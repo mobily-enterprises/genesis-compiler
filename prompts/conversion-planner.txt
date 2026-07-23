@@ -39,10 +39,28 @@ Genesis describes the smallest comprehensible public program, not the current
 file decomposition. Private helpers, algorithms, temporary data structures,
 framework mechanics, and test-only exports remain implementation details.
 
+“Independent production modules” means independently justified Genesis
+modules, not the JavaScript files that happen to exist before conversion.
+Begin with the required external boundaries as the module seeds. Assign their
+private implementation closures to those seeds before considering another
+module. Several auxiliary files owned by one Genesis module are still one
+production module, no matter how many of them import the same helper.
+
+A non-external shared Genesis module is justified only when its public symbol
+is directly needed by at least two independent boundary modules after
+traversal stops at every other boundary. Do not manufacture independence by
+first splitting one implementation subsystem into several modules and then
+calling their shared helpers public. Immediately before writing the proposal,
+try merging every non-external module into its sole boundary consumer. Keep it
+separate only when that would hide a genuinely shared interface.
+
 PLANNING RULES
 
 - Preserve every real package, command, framework, route, document, and
   application boundary.
+- Treat `requiredExternalBoundaries` as the initial module architecture, then
+  place the remaining implementation beneath those boundaries wherever the
+  source graph permits it.
 - Audit `requiredExternalBoundaries` immediately before writing the proposal.
   A proposal missing even one listed path is invalid.
 - Account for every supported unowned implementation file inside the selected
@@ -71,6 +89,8 @@ PLANNING RULES
   Genesis module.
 - Prefer fewer public modules and fewer public symbols, but never merge
   independent external boundaries or hide a real shared production interface.
+- A file used by many other files inside one proposed module is private to that
+  module. File count and raw import count never justify a Genesis module.
 - If evidence is insufficient or contradictory, return `blocked` with precise
   diagnostics. Do not guess.
 

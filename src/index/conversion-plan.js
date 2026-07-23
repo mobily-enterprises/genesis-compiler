@@ -186,6 +186,87 @@ function validateModule(value, sourcePaths, testPaths) {
   };
 }
 
+function independentBoundaryRoots(discovery) {
+  const roots = new Set(
+    discovery.source.files
+      .filter((file) => file.boundary)
+      .map((file) => file.path),
+  );
+  for (const classification of [
+    ...discovery.inventory.completeModules,
+    ...discovery.inventory.partialModules,
+  ]) {
+    if (classification.primary) roots.add(classification.primary);
+  }
+  return roots;
+}
+
+function reachableWithinBoundary(root, roots, edgesByFrom) {
+  const reachable = new Set([root]);
+  const pending = [root];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    for (const edge of edgesByFrom.get(current) || []) {
+      if (edge.test || (roots.has(edge.to) && edge.to !== root)) continue;
+      if (reachable.has(edge.to)) continue;
+      reachable.add(edge.to);
+      pending.push(edge.to);
+    }
+  }
+  return reachable;
+}
+
+function validateIndependentSharedModules(modules, discovery) {
+  const roots = independentBoundaryRoots(discovery);
+  const edgesByFrom = new Map();
+  for (const edge of discovery.source.edges) {
+    if (!edgesByFrom.has(edge.from)) edgesByFrom.set(edge.from, []);
+    edgesByFrom.get(edge.from).push(edge);
+  }
+  const reachableByRoot = new Map(
+    [...roots].sort().map((root) => [
+      root,
+      reachableWithinBoundary(root, roots, edgesByFrom),
+    ]),
+  );
+  const violations = [];
+  for (const module of modules) {
+    if (roots.has(module.primary)) continue;
+    for (const symbol of module.publicSymbols) {
+      const name = symbol.name.replace(/\(\)$/u, '');
+      const consumers = [];
+      for (const [root, reachable] of reachableByRoot) {
+        const used = discovery.source.edges.some((edge) => (
+          !edge.test
+          && edge.to === module.primary
+          && reachable.has(edge.from)
+          && (edge.names.includes(name) || edge.names.includes('*'))
+        ));
+        if (used) consumers.push(root);
+      }
+      if (consumers.length < 2) {
+        violations.push({
+          genesisFile: module.genesisFile,
+          primary: module.primary,
+          symbol: symbol.name,
+          independentBoundaryConsumers: consumers,
+        });
+      }
+    }
+  }
+  if (violations.length > 0) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'Proposed shared modules are not used by two independent boundary modules.',
+      {
+        independentBoundaryRoots: [...roots].sort(),
+        violations,
+        guidance: 'Merge each unjustified module and its private implementation into its sole boundary owner.',
+      },
+    );
+  }
+}
+
 export function validateConversionProposal(value, discovery) {
   const expectedTopLevelKeys = [
     'diagnostics',
@@ -333,6 +414,7 @@ export function validateConversionProposal(value, discovery) {
         );
       }
     }
+    validateIndependentSharedModules(modules, discovery);
   }
   return {
     schemaVersion: 1,

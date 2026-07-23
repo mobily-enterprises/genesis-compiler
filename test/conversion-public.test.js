@@ -441,6 +441,106 @@ test("conversion rejects duplicate source ownership in the semantic plan", async
   );
 });
 
+test("conversion rejects modules manufactured from files inside one boundary", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const invalid = readyProposal();
+  invalid.modules[0].files = [invalid.modules[0].files[0]];
+  invalid.modules[0].implementationChanges = [
+    "Keep the helper in a separate module."
+  ];
+  invalid.modules.push({
+    genesisFile: "genesis/src/helper.js.md",
+    primary: "src/helper.js",
+    files: [{
+      source: "src/helper.js",
+      target: "src/helper.js",
+      role: "primary"
+    }],
+    publicSymbols: [{
+      name: "helper",
+      kind: "function",
+      reason: "used by the API implementation"
+    }],
+    implementationChanges: [],
+    testMigrations: [],
+    reason: "Incorrectly treats one implementation file as an independent module."
+  });
+
+  await assert.rejects(
+    convertProject({
+      paths: ["src"],
+      projectRoot: root,
+      runner: planner(invalid, [])
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /independentBoundaryConsumers/u.test(JSON.stringify(error.details))
+      && /src\/helper\.js/u.test(JSON.stringify(error.details))
+    )
+  );
+});
+
+test("conversion permits a real interface shared by two external boundaries", async (t) => {
+  const root = await createGitProject(t, {
+    "src/alpha.js": [
+      "import { shared } from './shared.js';",
+      "export function alpha(value) { return shared(value); }",
+      ""
+    ].join("\n"),
+    "src/beta.js": [
+      "import { shared } from './shared.js';",
+      "export function beta(value) { return shared(value); }",
+      ""
+    ].join("\n"),
+    "src/shared.js": "export function shared(value) { return value; }\n"
+  }, {
+    exports: {
+      "./alpha": "./src/alpha.js",
+      "./beta": "./src/beta.js"
+    }
+  });
+  const module = (name) => ({
+    genesisFile: `genesis/src/${name}.js.md`,
+    primary: `src/${name}.js`,
+    files: [{
+      source: `src/${name}.js`,
+      target: `src/${name}.js`,
+      role: "primary"
+    }],
+    publicSymbols: [{
+      name,
+      kind: "function",
+      reason: name === "shared"
+        ? "used by two independent package boundaries"
+        : "exposed by the package boundary"
+    }],
+    implementationChanges: [],
+    testMigrations: [],
+    reason: name === "shared"
+      ? "Both public package modules use this interface."
+      : "This is an external package boundary."
+  });
+  const proposal = {
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Two package boundaries use one genuinely shared interface.",
+    modules: [module("alpha"), module("beta"), module("shared")],
+    finalArtifacts: [],
+    diagnostics: []
+  };
+
+  const result = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: planner(proposal, [])
+  });
+  assert.equal(result.status, "planned");
+  assert.deepEqual(
+    result.semanticProposal.modules.map((entry) => entry.primary),
+    ["src/alpha.js", "src/beta.js", "src/shared.js"]
+  );
+});
+
 test("reviewed conversion moves a helper privately, migrates tests, verifies, and converges", async (t) => {
   const root = await sourceOnlyProject(t);
   const calls = [];
