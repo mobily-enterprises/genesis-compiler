@@ -284,9 +284,9 @@ async function sourceGraph(projectRoot, files) {
   for (const [file, value] of facts) {
     const packageContext = await nearestPackageContext(projectRoot, file);
     const packageBoundary = manifestExposesTarget(packageContext, projectRoot, file);
-    const processBoundary = Boolean(value.entrypoint)
-      || file.startsWith('bin/')
-      || file.endsWith('package.descriptor.mjs');
+    const commandBoundary = Boolean(value.entrypoint) || file.startsWith('bin/');
+    const descriptorBoundary = file.endsWith('package.descriptor.mjs');
+    const processBoundary = commandBoundary || descriptorBoundary;
     const frameworkBoundary = file.endsWith('.vue') || file.endsWith('.html');
     const consumers = edges.filter((edge) => edge.to === file);
     const productionConsumers = [...new Set(
@@ -298,6 +298,17 @@ async function sourceGraph(projectRoot, files) {
     evidence.push({
       path: file,
       boundary: packageBoundary || processBoundary || frameworkBoundary,
+      boundaryKind: commandBoundary
+        ? 'command'
+        : descriptorBoundary
+          ? 'value'
+          : file.endsWith('.vue')
+            ? 'component'
+            : file.endsWith('.html')
+              ? 'document'
+              : packageBoundary
+                ? 'package'
+                : null,
       boundaryReason: packageBoundary
         ? 'package manifest'
         : processBoundary

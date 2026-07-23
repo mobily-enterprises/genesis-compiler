@@ -7,6 +7,14 @@ The complete deterministic inventory, source graph, selected scope, and
 classification are in `.genesis/context.json`. The workspace contains only the
 bounded read-only project evidence named by that context.
 
+`requiredExternalBoundaries` is a deterministic obligation, not a suggestion.
+Every listed path must be the primary of exactly one proposed module. It may
+not be an auxiliary or final artifact. Preserve every listed
+`requiredExports` name in that module's public symbols, including `default`.
+When its `kind` is `command`, `component`, `document`, or `value`, at least one
+public symbol must have that exact kind. A thin executable wrapper is still a
+real command boundary.
+
 Your only permitted project write is:
 
 `.genesis/conversion-proposal.json`
@@ -32,6 +40,8 @@ PLANNING RULES
 
 - Preserve every real package, command, framework, route, document, and
   application boundary.
+- Audit `requiredExternalBoundaries` immediately before writing the proposal.
+  A proposal missing even one listed path is invalid.
 - Account for every supported unowned implementation file inside the selected
   scope exactly once: as one module's source file or as an explicitly retained
   final artifact.
@@ -109,6 +119,31 @@ Each `modules` item contains exactly:
 `kind` is `function`, `class`, `value`, `component`, `document`, or `command`.
 The primary file entry must have source and target equal to `primary`.
 Every auxiliary target must be below the primary's owned auxiliary directory.
+
+For example, an executable `bin/genesis.js` listed as a required command
+boundary must have its own module:
+
+{
+  "genesisFile": "genesis/bin/genesis.js.md",
+  "primary": "bin/genesis.js",
+  "files": [
+    {
+      "source": "bin/genesis.js",
+      "target": "bin/genesis.js",
+      "role": "primary"
+    }
+  ],
+  "publicSymbols": [
+    {
+      "name": "genesis",
+      "kind": "command",
+      "reason": "invoked through the package executable boundary"
+    }
+  ],
+  "implementationChanges": [],
+  "testMigrations": [],
+  "reason": "The executable is an external process boundary."
+}
 
 Each `finalArtifacts` item contains exactly:
 

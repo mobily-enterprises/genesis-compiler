@@ -187,15 +187,16 @@ function validateModule(value, sourcePaths, testPaths) {
 }
 
 export function validateConversionProposal(value, discovery) {
+  const expectedTopLevelKeys = [
+    'diagnostics',
+    'finalArtifacts',
+    'modules',
+    'schemaVersion',
+    'status',
+    'summary',
+  ];
   if (
-    !exactKeys(value, [
-      'diagnostics',
-      'finalArtifacts',
-      'modules',
-      'schemaVersion',
-      'status',
-      'summary',
-    ])
+    !exactKeys(value, expectedTopLevelKeys)
     || value.schemaVersion !== 1
     || !['blocked', 'ready'].includes(value.status)
     || typeof value.summary !== 'string'
@@ -204,7 +205,36 @@ export function validateConversionProposal(value, discovery) {
     || !Array.isArray(value.diagnostics)
     || value.diagnostics.some((entry) => typeof entry !== 'string')
   ) {
-    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal has a malformed top-level schema.');
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'Conversion proposal has a malformed top-level schema.',
+      {
+        expectedKeys: expectedTopLevelKeys,
+        actualKeys: plainObject(value) ? Object.keys(value).sort() : null,
+        expected: {
+          schemaVersion: 1,
+          status: ['blocked', 'ready'],
+          summary: 'string',
+          modules: 'array',
+          finalArtifacts: 'array',
+          diagnostics: 'array of strings',
+        },
+        actual: plainObject(value)
+          ? {
+            schemaVersion: value.schemaVersion,
+            status: value.status,
+            summary: typeof value.summary,
+            modules: Array.isArray(value.modules) ? 'array' : typeof value.modules,
+            finalArtifacts: Array.isArray(value.finalArtifacts)
+              ? 'array'
+              : typeof value.finalArtifacts,
+            diagnostics: Array.isArray(value.diagnostics)
+              ? `array containing ${value.diagnostics.map((entry) => typeof entry).join(', ')}`
+              : typeof value.diagnostics,
+          }
+          : { valueType: Array.isArray(value) ? 'array' : typeof value },
+      },
+    );
   }
   const sourcePaths = new Set(discovery.inventory.supportedUnowned.map((entry) => entry.path));
   const scopedSourcePaths = new Set(
@@ -264,14 +294,19 @@ export function validateConversionProposal(value, discovery) {
         file.path,
         file.exports
           .map((entry) => entry.name)
-          .filter((name) => name !== 'default' && name !== '*'),
+          .filter((name) => name !== '*'),
       ]),
   );
   for (const [file, symbols] of requiredBoundarySymbols) {
+    const boundary = discovery.source.files.find((entry) => entry.path === file);
     const module = modules.find((candidate) => candidate.primary === file);
     if (!module) {
       fail('CONVERSION_PROPOSAL_INVALID', `External boundary has no proposed module: ${file}`, {
         path: file,
+        boundaryKind: boundary?.boundaryKind,
+        boundaryReason: boundary?.boundaryReason,
+        requiredExports: symbols,
+        proposedPrimaries: modules.map((candidate) => candidate.primary).sort(),
       });
     }
     const proposed = new Set(module.publicSymbols.map((entry) => entry.name));
@@ -281,6 +316,20 @@ export function validateConversionProposal(value, discovery) {
         path: file,
         missing,
       });
+    }
+    if (
+      ['command', 'component', 'document', 'value'].includes(boundary?.boundaryKind)
+      && !module.publicSymbols.some((symbol) => symbol.kind === boundary.boundaryKind)
+    ) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `External boundary has the wrong public symbol kind: ${file}`,
+        {
+          path: file,
+          expectedKind: boundary.boundaryKind,
+          proposedSymbols: module.publicSymbols,
+        },
+      );
     }
   }
   return {
@@ -335,6 +384,21 @@ export async function requestConversionProposal({
     selectedScopes: discovery.scopes,
     inventory: discovery.inventory,
     sourceGraph: discovery.source,
+    requiredExternalBoundaries: discovery.source.files
+      .filter((file) => (
+        file.boundary
+        && discovery.inventory.supportedUnowned.some((entry) => (
+          entry.inScope && entry.path === file.path
+        ))
+      ))
+      .map((file) => ({
+        path: file.path,
+        kind: file.boundaryKind,
+        reason: file.boundaryReason,
+        requiredExports: file.exports
+          .map((entry) => entry.name)
+          .filter((name) => name !== '*'),
+      })),
     deterministicActions: discovery.deterministicActions,
   };
   const candidate = await createCandidate(
