@@ -21,7 +21,7 @@ while keeping private realization out of the public Program graph.
 
 * `programSource`: complete Program Markdown as text
 * an optional [Parse options] object containing the following field and defaulting to an empty object:
-  * `programPath`: the canonical Program path, defaulting to `program/unknown.js.md`
+  * `programPath`: the canonical Program path, defaulting to `genesis/unknown.js.md`
 
 #### What it does
 
@@ -47,16 +47,16 @@ while keeping private realization out of the public Program graph.
    level-two class section, and owns exactly one constructor plus its public
    level-three instance and explicitly prefixed static methods. Constructors,
    instance methods, and static methods remain distinct public member kinds.
-   Kind is derived in this order: `program/types.md` provides types; `.vue.md`
+   Kind is derived in this order: `genesis/types.md` provides types; `.vue.md`
    provides a component; `.html.md` provides a document; a path below
-   `program/bin/` ending in `.js.md` or `.mjs.md` provides a command when its
+   `genesis/bin/` ending in `.js.md` or `.mjs.md` provides a command when its
    symbol is the target filename without the JavaScript extension; a symbol
    ending in `()` is a function; and remaining symbols are values or root
    Program-library definitions. A remaining symbol is a `library` only when
    its file has no implementation target and is itself a root Program library;
    a remaining symbol in any targeted file is a `value`. Command recognition
    occurs before generic
-   JavaScript classification: `program/bin/example.js.md` providing `example`
+   JavaScript classification: `genesis/bin/example.js.md` providing `example`
    is a command, not an exported JavaScript value.
 4. Every function, method, and command must contain exactly one
    `#### Parameters`, `#### What it does`, and `#### Returns` section in that
@@ -249,7 +249,7 @@ The complete Program-authoring prompt text without modification.
    `CODEX_RESULT_MISSING` or `CODEX_RESULT_INVALID`. It validates the final
    report with `Synchronizer result schema`.
 6. It permits candidate writes only to the selected Program file, primary
-   target, controlled shared `program/types.md` when appropriate, and regular
+   target, controlled shared `genesis/types.md` when appropriate, and regular
    files below the owned auxiliary root. It rejects deletion, symlinks, writes
    elsewhere, mismatched reports, malformed Program, unparseable targets
    (including invalid JavaScript in an embedded HTML script),
@@ -262,7 +262,7 @@ The complete Program-authoring prompt text without modification.
    `ATOMIC_WRITE_BOUNDARY_VIOLATION`, includes the sorted offending paths in
    `details.forbidden`, and is never retried.
    `CREATE_PROGRAM`, `IMPLEMENTATION_TO_PROGRAM`, and `RECONCILE_BOTH` may
-   create `program/types.md` when absent or update only shared complex types
+   create `genesis/types.md` when absent or update only shared complex types
    referenced by the selected module; implementation-directed modes cannot
    edit shared types. Every structural rejection identifies the exact observed
    and required public facts. In particular, a missing expected export uses
@@ -353,7 +353,7 @@ recovery fail with a stable diagnostic code and structured evidence.
 #### What it does
 
 1. It obtains tracked and untracked paths changed from the requested Git base,
-   ignoring generated `.program/index/` projections. It maps supported Program
+   ignoring generated `.genesis/index/` projections. It maps supported Program
    and implementation paths to unique module pairs and records unrelated or
    unsupported paths separately.
 2. It parses the Program graph without AI. Changes to a Program provider,
@@ -402,23 +402,23 @@ A [Status result] with `reconciled` true exactly when the selected mode is
 #### Parameters
 
 * a [Program check request] object containing:
-  * `projectRoot`: the explicit root whose `program/` tree is checked
+  * `projectRoot`: the explicit root whose `genesis/` tree is checked
 
 #### What it does
 
-1. It finds every Markdown file below `program/` in stable path order and
-   parses it without AI. Its projection path removes the leading `program/`
-   from the Program path, prefixes `.program/index/`, and appends `.json`.
-   Thus `program/src/name.js.md` maps exactly to
-   `.program/index/src/name.js.md.json`, and `program/types.md` maps to
-   `.program/index/types.md.json`; `.program/index/program/` is never created.
+1. It finds every Markdown file below `genesis/` in stable path order and
+   parses it without AI. Its projection path removes the leading `genesis/`
+   from the Program path, prefixes `.genesis/index/`, and appends `.json`.
+   Thus `genesis/src/name.js.md` maps exactly to
+   `.genesis/index/src/name.js.md.json`, and `genesis/types.md` maps to
+   `.genesis/index/types.md.json`; `.genesis/index/genesis/` is never created.
    It refuses a symlink anywhere in the projection path and never follows one
    while reading, writing, or removing projections.
    It materializes each byte-stable projection when absent or stale and removes
    only projection files at that exact mapping whose Program source no longer
    exists.
 2. It validates every project Uses link against the exact provided identity and
-   resolves every implicit type reference through `program/types.md`.
+   resolves every implicit type reference through `genesis/types.md`.
 3. It builds production and test consumer sets separately. A path containing a
    `test` or `tests` segment, or whose target name contains `.test.` or `.spec.`,
    is a Program test and receives `PROGRAM_TEST_MODULE_FORBIDDEN`. Tests never
@@ -435,7 +435,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    to the returned provided symbols so the City can display runtime, type, and
    generation edges without interpreting English. An unresolved project Use
    receives `UNRESOLVED_PROGRAM_USE`; an implicit type absent from
-   `program/types.md` receives `UNRESOLVED_PROGRAM_TYPE`.
+   `genesis/types.md` receives `UNRESOLVED_PROGRAM_TYPE`.
 
 #### Returns
 

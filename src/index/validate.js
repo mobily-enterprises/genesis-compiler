@@ -663,7 +663,7 @@ async function validateJavaScript(candidateRoot, pair, parsed, programAnalysis) 
       const provider = programAnalysis?.providers.get(use.provider);
       const providerFile = use.provider.slice(2).split('#')[0];
       const providerTarget = provider?.module.target.targetFile
-        || targetDetails(`program/${providerFile}`).targetFile;
+        || targetDetails(`genesis/${providerFile}`).targetFile;
       if (!providerTarget) continue;
       const requestedSymbol = provider?.provide.name.replace(/\(\)$/, '');
       const importedProviderSymbol = provider?.provide.kind === 'component'
@@ -1263,22 +1263,22 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
   let afterSource = null;
   try {
     beforeSource = (
-      await readRegularFileInside(realRoot, 'program/types.md', 'INVALID_PROGRAM')
+      await readRegularFileInside(realRoot, 'genesis/types.md', 'INVALID_PROGRAM')
     ).toString('utf8');
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
   }
   try {
     afterSource = (
-      await readRegularFileInside(candidateRoot, 'program/types.md', 'INVALID_PROGRAM')
+      await readRegularFileInside(candidateRoot, 'genesis/types.md', 'INVALID_PROGRAM')
     ).toString('utf8');
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
   }
   if (beforeSource === afterSource) return;
   if (afterSource === null) {
-    fail('INVALID_PROGRAM', 'Candidate removed program/types.md; shared types cannot be removed.', {
-      path: 'program/types.md',
+    fail('INVALID_PROGRAM', 'Candidate removed genesis/types.md; shared types cannot be removed.', {
+      path: 'genesis/types.md',
     });
   }
   const selectedSource = (
@@ -1286,23 +1286,23 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
   ).toString('utf8');
   const selected = parseProgramSource(selectedSource, { programPath: pair.programPath });
   const permitted = new Set(selected.typeReferences.map((reference) => reference.name));
-  const after = parseProgramSource(afterSource, { programPath: 'program/types.md' });
+  const after = parseProgramSource(afterSource, { programPath: 'genesis/types.md' });
   if (!after.valid) {
     throw new GenesisError('INVALID_PROGRAM', 'Candidate shared types are invalid.', {
-      path: 'program/types.md',
+      path: 'genesis/types.md',
       diagnostics: after.diagnostics,
     });
   }
   const before = beforeSource === null
     ? null
-    : parseProgramSource(beforeSource, { programPath: 'program/types.md' });
+    : parseProgramSource(beforeSource, { programPath: 'genesis/types.md' });
   if (before && (
     before.title !== after.title
     || before.preamble !== after.preamble
     || JSON.stringify(before.uses) !== JSON.stringify(after.uses)
   )) {
     fail('INVALID_PROGRAM', 'Candidate changed unrelated shared-type module structure.', {
-      path: 'program/types.md',
+      path: 'genesis/types.md',
     });
   }
   const beforeTypes = new Map((before?.provides || []).map((provide) => [provide.name, provide]));
@@ -1311,7 +1311,7 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
   const retainedAfterOrder = [...afterTypes.keys()].filter((name) => beforeTypes.has(name));
   if (JSON.stringify(beforeOrder) !== JSON.stringify(retainedAfterOrder)) {
     fail('INVALID_PROGRAM', 'Candidate reordered existing shared types.', {
-      path: 'program/types.md',
+      path: 'genesis/types.md',
       expectedOrder: beforeOrder,
       actualOrder: retainedAfterOrder,
     });
@@ -1320,7 +1320,7 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
     const next = afterTypes.get(name);
     if (!next) {
       fail('INVALID_PROGRAM', `Candidate removed shared type ${name}; shared types cannot be removed.`, {
-        path: 'program/types.md',
+        path: 'genesis/types.md',
         type: name,
       });
     }
@@ -1332,7 +1332,7 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
       )
     ) {
       fail('INVALID_PROGRAM', `Candidate changed unrelated shared type ${name}.`, {
-        path: 'program/types.md',
+        path: 'genesis/types.md',
         type: name,
       });
     }
@@ -1340,7 +1340,7 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
   for (const name of afterTypes.keys()) {
     if (!beforeTypes.has(name) && !permitted.has(name)) {
       fail('INVALID_PROGRAM', `Candidate added unrelated shared type ${name}.`, {
-        path: 'program/types.md',
+        path: 'genesis/types.md',
         type: name,
       });
     }

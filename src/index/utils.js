@@ -82,8 +82,8 @@ export function relativeInside(root, input) {
 
 export function targetDetails(programPath) {
   const canonical = normalizeRelative(programPath);
-  const withoutRoot = canonical.startsWith('program/') ? canonical.slice('program/'.length) : canonical;
-  if (canonical === 'program/types.md') {
+  const withoutRoot = canonical.startsWith('genesis/') ? canonical.slice('genesis/'.length) : canonical;
+  if (canonical === 'genesis/types.md') {
     return { targetFile: null, targetKind: 'types', auxiliaryRoot: null };
   }
   if (!canonical.endsWith('.md')) {
@@ -107,7 +107,7 @@ export function pairFromInput(projectRoot, inputPath) {
   const relative = relativeInside(projectRoot, inputPath);
   let programPath;
   let implementationPath;
-  if (relative.startsWith('program/') && relative.endsWith('.md')) {
+  if (relative.startsWith('genesis/') && relative.endsWith('.md')) {
     const details = targetDetails(relative);
     if (!details.targetFile) {
       fail('UNSUPPORTED_PROGRAM_TARGET', `Program file has no supported implementation target: ${relative}`, {
@@ -116,9 +116,9 @@ export function pairFromInput(projectRoot, inputPath) {
     }
     programPath = relative;
     implementationPath = details.targetFile;
-  } else if (/\.(?:js|mjs|vue|html)$/.test(relative) && !relative.startsWith('.program/')) {
+  } else if (/\.(?:js|mjs|vue|html)$/.test(relative) && !relative.startsWith('.genesis/')) {
     implementationPath = relative;
-    programPath = `program/${relative}.md`;
+    programPath = `genesis/${relative}.md`;
   } else {
     fail('UNSUPPORTED_INPUT_PATH', `Path is not a supported Program or implementation file: ${relative}`, {
       inputPath: relative,

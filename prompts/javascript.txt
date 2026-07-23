@@ -52,7 +52,7 @@ package context.
   objects remain implementation details.
 - Treat JSDoc records and object shapes crossing exported function or class
   boundaries as candidate shared complex types. Reuse the exact existing type
-  when one matches; otherwise define it in `program/types.md` when that path is
+  when one matches; otherwise define it in `genesis/types.md` when that path is
   writable.
 - Semantic `[Type]` references require no JavaScript declaration, import, or
   JSDoc. Erase them by default. Preserve existing JSDoc as compatible managed

@@ -19,7 +19,7 @@ import {
 } from './utils.js';
 
 export function projectionPathFor(programPath) {
-  return `.program/index/${programPath.replace(/^program\//, '')}.json`;
+  return `.genesis/index/${programPath.replace(/^genesis\//, '')}.json`;
 }
 
 async function writeAtomically(projectRoot, relativePath, content) {
@@ -102,16 +102,16 @@ export async function prepareModuleProjection(projectRoot, sourceRoot, programPa
 
 async function removeOrphanedProjections(projectRoot, programPaths) {
   const removed = [];
-  await ensureNoSymlink(projectRoot, '.program/index');
-  const entries = await listRegularFiles(projectRoot, '.program/index');
+  await ensureNoSymlink(projectRoot, '.genesis/index');
+  const entries = await listRegularFiles(projectRoot, '.genesis/index');
   for (const entry of entries) {
     if (entry.symlink) {
       await ensureNoSymlink(projectRoot, entry.path);
       continue;
     }
     if (!entry.path.endsWith('.md.json')) continue;
-    const relative = entry.path.slice('.program/index/'.length, -'.json'.length);
-    const programPath = `program/${relative}`;
+    const relative = entry.path.slice('.genesis/index/'.length, -'.json'.length);
+    const programPath = `genesis/${relative}`;
     if (programPaths.has(programPath)) continue;
     const sourceExists = await exists(path.join(projectRoot, programPath));
     if (sourceExists) continue;

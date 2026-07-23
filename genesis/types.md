@@ -57,7 +57,7 @@ A `Program provide` contains:
 
 A `Projected Program provide` contains:
 
-* `id`: the stable identity `@/<Program path without program/>#<anchor>`
+* `id`: the stable identity `@/<Program path without genesis/>#<anchor>`
 * `name`, optional `owner`, optional `memberKind`, `kind`, `description`, and
   `source` copied from the [Program provide]
 * for a function, method, or command only, `parameters`, `behavior`, and
@@ -98,7 +98,7 @@ one Program file. It contains exactly:
 
 * `schemaVersion`: the number `2`
 * `programFile`: the canonical project-relative Program path
-* `targetFile`: the path obtained by removing `program/` and the final `.md`, or
+* `targetFile`: the path obtained by removing `genesis/` and the final `.md`, or
   `null` for a shared type or Program-library file
 * `targetKind`: the inferred target kind, `types`, or `library`
 * `auxiliaryRoot`: the target path without its final extension and with a final
@@ -117,7 +117,7 @@ contains no meaning absent from Program and no private implementation symbols.
 ### `Parse options`
 
 `Parse options` contains optional `programPath`, defaulting to
-`program/unknown.js.md`, which controls target-kind classification and stable
+`genesis/unknown.js.md`, which controls target-kind classification and stable
 identities without changing the supplied Program text.
 
 ### `Projection request`
@@ -168,7 +168,7 @@ It never silently presents partial consumer evidence as complete.
 ### `Synchronization request`
 
 A `Synchronization request` contains `projectRoot`, the explicit Git worktree
-subtree that owns `program/`; `inputPath`, one Program or implementation path
+subtree that owns `genesis/`; `inputPath`, one Program or implementation path
 inside that root; optional `operation`, one of `sync`, `import`, or `compile`
 defaulting to `sync`; optional `base`, an explicit Git revision that bypasses
 accepted private state; optional `dependencyChanged` defaulting to false;
@@ -230,7 +230,7 @@ candidate or filesystem mutation.
 ### `Program check request`
 
 A `Program check request` contains `projectRoot`, the explicit root whose
-`program/` tree and `.program/index/` projection tree are checked.
+`genesis/` tree and `.genesis/index/` projection tree are checked.
 
 ### `Program file check`
 

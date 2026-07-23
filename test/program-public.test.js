@@ -34,7 +34,7 @@ test("exports only the seven public library operations", async () => {
 
 test("parses the three-part public function format", () => {
   const parsed = parseProgram(GREETING_PROGRAM, {
-    programPath: "program/src/greet.js.md"
+    programPath: "genesis/src/greet.js.md"
   });
   assert.equal(parsed.valid, true);
   assert.equal(parsed.title, "Greeting");
@@ -52,7 +52,7 @@ test("parses positional and object arguments without flattening them", () => {
     "* `name`: the recipient name as text",
     "* `prefix`: text placed first\n* an object containing:\n  * `name`: recipient text\n  * `punctuation`: optional text defaulting to `!`"
   );
-  const parsed = parseProgram(source, { programPath: "program/src/greet.js.md" });
+  const parsed = parseProgram(source, { programPath: "genesis/src/greet.js.md" });
   assert.equal(parsed.valid, true);
   assert.deepEqual(parsed.provides[0].parameters.map((parameter) => ({
     fields: parameter.fields.map((field) => field.name),
@@ -66,7 +66,7 @@ test("parses positional and object arguments without flattening them", () => {
 test("reports malformed operation sections instead of guessing", () => {
   const parsed = parseProgram(
     GREETING_PROGRAM.replace("#### Returns", "#### Result"),
-    { programPath: "program/src/greet.js.md" }
+    { programPath: "genesis/src/greet.js.md" }
   );
   assert.equal(parsed.valid, false);
   assert.equal(parsed.diagnostics.some((entry) => (
@@ -79,7 +79,7 @@ test("reports malformed operation sections instead of guessing", () => {
   const ambiguousUse = parseProgram(GREETING_PROGRAM.replace(
     "- Nothing outside this file.",
     "- [`format()`](@/src/first.js.md#format)\n- [`format()`](@/src/second.js.md#format)"
-  ), { programPath: "program/src/greet.js.md" });
+  ), { programPath: "genesis/src/greet.js.md" });
   assert.equal(ambiguousUse.valid, false);
   assert.equal(ambiguousUse.diagnostics.some((entry) => (
     entry.message.includes("format()")
@@ -88,7 +88,7 @@ test("reports malformed operation sections instead of guessing", () => {
   const duplicateUse = parseProgram(GREETING_PROGRAM.replace(
     "- Nothing outside this file.",
     "- [`format()`](@/src/format.js.md#format)\n- [`format()`](@/src/format.js.md#format)"
-  ), { programPath: "program/src/greet.js.md" });
+  ), { programPath: "genesis/src/greet.js.md" });
   assert.equal(duplicateUse.valid, false);
 });
 
@@ -97,7 +97,7 @@ test("keeps types implicit and excludes Markdown links and code examples", () =>
     "The resulting greeting as text.",
     "A [Greeting result]; `[Not a type]`, ``[Still not a type]` inside one tick``, ```[Also not a type]```, `````[Not a type at any delimiter length]`````, and [`link`](@/other.md#link) are examples."
   );
-  const parsed = parseProgram(source, { programPath: "program/src/greet.js.md" });
+  const parsed = parseProgram(source, { programPath: "genesis/src/greet.js.md" });
   assert.deepEqual(parsed.typeReferences.map((entry) => entry.name), ["Greeting result"]);
 });
 
@@ -165,7 +165,7 @@ The new \`Counter\`.
 test("parses canonical class constructors and instance and static methods", () => {
   const source = counterProgram();
   const parsed = parseProgram(source, {
-    programPath: "program/src/counter.js.md"
+    programPath: "genesis/src/counter.js.md"
   });
   assert.equal(parsed.valid, true, JSON.stringify(parsed.diagnostics));
   assert.deepEqual(parsed.provides.map((provided) => ({
@@ -181,7 +181,7 @@ test("parses canonical class constructors and instance and static methods", () =
   ]);
 
   const projection = buildProgramProjection({
-    programPath: "program/src/counter.js.md",
+    programPath: "genesis/src/counter.js.md",
     programSource: source
   });
   assert.equal(new Set(projection.provides.map((provided) => provided.id)).size, 4);
@@ -192,24 +192,24 @@ test("parses canonical class constructors and instance and static methods", () =
 
   const missingConstructor = parseProgram(
     source.replace(/### `constructor\(\)`[\s\S]*?(?=### `increment\(\)`)/u, ""),
-    { programPath: "program/src/counter.js.md" }
+    { programPath: "genesis/src/counter.js.md" }
   );
   assert.equal(missingConstructor.valid, false);
 
   const staticConstructor = parseProgram(
     source.replace("### `constructor()`", "### `static constructor()`"),
-    { programPath: "program/src/counter.js.md" }
+    { programPath: "genesis/src/counter.js.md" }
   );
   assert.equal(staticConstructor.valid, false);
 });
 
 test("rejects a candidate that changes a static class method into an instance method", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/counter.js.md": counterProgram()
+    "genesis/src/counter.js.md": counterProgram()
   }, { exports: "./src/counter.js" });
   let attempts = 0;
   await synchronizeFile({
-    inputPath: "program/src/counter.js.md",
+    inputPath: "genesis/src/counter.js.md",
     projectRoot: root,
     runner: async ({ mode, prompt, workspaceRoot }) => {
       attempts += 1;
@@ -235,13 +235,13 @@ test("ignores headings and type syntax inside an info-string code fence", () => 
     "It places `Hello, ` before `name` and `!` after it.",
     "It preserves the requested greeting form.\n\n````markdown\n```\n#### Returns\nA [Not a project type].\n````\n\n~~~~text\n~~~\n#### Parameters\nAn [Also hidden type].\n~~~~"
   );
-  const parsed = parseProgram(source, { programPath: "program/src/greet.js.md" });
+  const parsed = parseProgram(source, { programPath: "genesis/src/greet.js.md" });
   assert.equal(parsed.valid, true);
   assert.deepEqual(parsed.typeReferences, []);
   assert.equal(parsed.provides[0].returns, "The resulting greeting as text.");
 
   const carriageReturns = parseProgram(GREETING_PROGRAM.replaceAll("\n", "\r"), {
-    programPath: "program/src/greet.js.md"
+    programPath: "genesis/src/greet.js.md"
   });
   assert.equal(carriageReturns.valid, true);
   assert.equal(carriageReturns.source, GREETING_PROGRAM);
@@ -249,11 +249,11 @@ test("ignores headings and type syntax inside an info-string code fence", () => 
 
 test("builds a deterministic schema-version-2 City projection", () => {
   const first = buildProgramProjection({
-    programPath: "program/src/greet.js.md",
+    programPath: "genesis/src/greet.js.md",
     programSource: GREETING_PROGRAM
   });
   const second = buildProgramProjection({
-    programPath: "program/src/greet.js.md",
+    programPath: "genesis/src/greet.js.md",
     programSource: GREETING_PROGRAM
   });
   assert.deepEqual(first, second);
@@ -270,7 +270,7 @@ test("classifies root Program libraries as generation dependencies", () => {
     "- [`Primary action`](@/interface.md#primary-action)"
   );
   const projection = buildProgramProjection({
-    programPath: "program/src/greet.js.md",
+    programPath: "genesis/src/greet.js.md",
     programSource: source
   });
   assert.equal(projection.uses[0].kind, "generation");
@@ -278,7 +278,7 @@ test("classifies root Program libraries as generation dependencies", () => {
 
 test("classifies targeted values and omits inapplicable projection fields", () => {
   const descriptor = buildProgramProjection({
-    programPath: "program/package.descriptor.mjs.md",
+    programPath: "genesis/package.descriptor.mjs.md",
     programSource: `# Descriptor
 
 ## Uses
@@ -296,7 +296,7 @@ The exported descriptor value.
   assert.equal(Object.hasOwn(descriptor.provides[0], "owner"), false);
 
   const command = buildProgramProjection({
-    programPath: "program/bin/example.js.md",
+    programPath: "genesis/bin/example.js.md",
     programSource: `# Example command
 
 ## Uses
@@ -358,10 +358,10 @@ test("check writes projections and separates external and one-consumer symbols",
   const provider = GREETING_PROGRAM.replaceAll("greet", "formatGreeting");
   const consumer = `# Consumer\n\n## Uses\n\n- [\`formatGreeting()\`](@/src/provider.js.md#formatgreeting)\n\n## Provides\n\n### \`consume()\`\n\n#### Parameters\n\n* \`name\`: text\n\n#### What it does\n\nIt calls \`formatGreeting()\` with \`name\` and returns that result.\n\n#### Returns\n\nThe formatted text.\n`;
   const root = await createGitProject(t, {
-    "program/src/provider.js.md": provider,
-    "program/src/public.js.md": GREETING_PROGRAM,
-    "program/src/consumer.js.md": consumer,
-    "program/types.md": "# Types\n\n## Uses\n\n- Nothing outside this file.\n\n## Provides\n\n### `Unused shape`\n\nAn object with `value`.\n"
+    "genesis/src/provider.js.md": provider,
+    "genesis/src/public.js.md": GREETING_PROGRAM,
+    "genesis/src/consumer.js.md": consumer,
+    "genesis/types.md": "# Types\n\n## Uses\n\n- Nothing outside this file.\n\n## Provides\n\n### `Unused shape`\n\nAn object with `value`.\n"
   }, {
     exports: { ".": "./src/public.js", "./consumer": "./src/consumer.js" }
   });
@@ -375,18 +375,18 @@ test("check writes projections and separates external and one-consumer symbols",
   )), true);
   assert.equal(publicCheck.provides[0].externallyInvoked, true);
   assert.deepEqual(providerCheck.provides[0].productionConsumers, [
-    "program/src/consumer.js.md"
+    "genesis/src/consumer.js.md"
   ]);
   assert.equal(
     JSON.parse(await fs.readFile(
-      path.join(root, ".program/index/src/public.js.md.json"),
+      path.join(root, ".genesis/index/src/public.js.md.json"),
       "utf8"
     )).schemaVersion,
     2
   );
 
   await writeFiles(root, {
-    "program/src/public.js.md": GREETING_PROGRAM.replace(
+    "genesis/src/public.js.md": GREETING_PROGRAM.replace(
       "The resulting greeting as text.",
       "A [Missing public type]."
     )
@@ -422,8 +422,8 @@ It calls \`testHelper()\` with \`test\`.
 No value.
 `;
   const root = await createGitProject(t, {
-    "program/src/helper.js.md": helper,
-    "program/test/helper.test.js.md": testConsumer
+    "genesis/src/helper.js.md": helper,
+    "genesis/test/helper.test.js.md": testConsumer
   });
 
   const result = await checkProgram({ projectRoot: root });

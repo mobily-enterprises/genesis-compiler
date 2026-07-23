@@ -44,7 +44,7 @@ function runHarness(source, { env = process.env } = {}) {
 
 test("creates a primary target and private auxiliary as one owned module", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   const runner = async ({ allowedPathPrefixes, mode, workspaceRoot }) => {
     const context = await readContext(workspaceRoot);
@@ -63,13 +63,13 @@ test("creates a primary target and private auxiliary as one owned module", async
   };
 
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     operation: "compile",
     projectRoot: root,
     runner
   });
   assert.equal(result.mode, "CREATE_IMPLEMENTATION");
-  assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith(".program/")), [
+  assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith(".genesis/")), [
     "src/greet.js",
     "src/greet/format.js"
   ]);
@@ -86,7 +86,7 @@ test("creates a primary target and private auxiliary as one owned module", async
 
 test("rejects a concurrent synchronization while the pair lock is live", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   let enterRunner;
   let releaseRunner;
@@ -97,7 +97,7 @@ test("rejects a concurrent synchronization while the pair lock is live", async (
     releaseRunner = resolve;
   });
   const first = synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {
       enterRunner();
@@ -115,7 +115,7 @@ test("rejects a concurrent synchronization while the pair lock is live", async (
   try {
     await assert.rejects(
       synchronizeFile({
-        inputPath: "program/src/greet.js.md",
+        inputPath: "genesis/src/greet.js.md",
         projectRoot: root,
         runner: async () => {
           throw new Error("A contending synchronization reached its runner.");
@@ -131,12 +131,12 @@ test("rejects a concurrent synchronization while the pair lock is live", async (
 
 test("recovers an abandoned pair owner without prescribing its private lock layout", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   let ownerPath;
   let ownerRecord;
   await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {
       const gitDirectory = (await git(root, [
@@ -185,7 +185,7 @@ test("recovers an abandoned pair owner without prescribing its private lock layo
   }
   const abandonedOwner = `${JSON.stringify(abandonedOwnerRecord)}\n`;
   const synchronizeWithoutRunner = () => synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async () => {
       throw new Error("A reconciled pair invoked its runner during lock recovery.");
@@ -200,7 +200,7 @@ test("recovers an abandoned pair owner without prescribing its private lock layo
 
 test("a recycled local PID cannot retain an unrelated pair lock", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, { exports: "./src/greet.js" });
   let ownerPath;
@@ -265,14 +265,14 @@ test("a recycled local PID cannot retain an unrelated pair lock", async (t) => {
 
 test("replaces an incompatible private state object without invoking the runner", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, { exports: "./src/greet.js" });
   const blob = (await git(root, ["hash-object", "-w", "package.json"])).trim();
   await git(root, ["update-ref", "refs/worktree/genesis/state", blob]);
 
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async () => {
       throw new Error("An unchanged pair invoked the runner.");
@@ -349,11 +349,11 @@ A calculated line containing numeric \`subtotal\`.
     operation: "import",
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {
-      await writeWorkspace(workspaceRoot, "program/src/line-total.js.md", program);
-      await writeWorkspace(workspaceRoot, "program/types.md", types);
+      await writeWorkspace(workspaceRoot, "genesis/src/line-total.js.md", program);
+      await writeWorkspace(workspaceRoot, "genesis/types.md", types);
       return report(mode, "updated", "Created readable Program and shared types.", {
         programChanges: [
-          "Created program/src/line-total.js.md.",
+          "Created genesis/src/line-total.js.md.",
           "Created the Line item and Line total shared types."
         ],
         implementationChanges: []
@@ -362,11 +362,11 @@ A calculated line containing numeric \`subtotal\`.
   });
 
   assert.equal(result.mode, "CREATE_PROGRAM");
-  assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith(".program/")), [
-    "program/src/line-total.js.md",
-    "program/types.md"
+  assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith(".genesis/")), [
+    "genesis/src/line-total.js.md",
+    "genesis/types.md"
   ]);
-  assert.match(await fs.readFile(path.join(root, "program/types.md"), "utf8"), /Line total/u);
+  assert.match(await fs.readFile(path.join(root, "genesis/types.md"), "utf8"), /Line total/u);
   assert.equal((await statusFile({
     inputPath: "src/line-total.js",
     projectRoot: root
@@ -375,7 +375,7 @@ A calculated line containing numeric \`subtotal\`.
 
 test("NO_CHANGE never checkpoints a pair changed after discovery", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, { exports: "./src/greet.js" });
   let changed = false;
@@ -408,7 +408,7 @@ test("NO_CHANGE never checkpoints a pair changed after discovery", async (t) => 
 
 test("preserves and checkpoints an implementation-only auxiliary refinement", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": 'export { greet } from "./greet/format.js";\n',
     "src/greet/format.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, { exports: "./src/greet.js" });
@@ -433,12 +433,12 @@ test("preserves and checkpoints an implementation-only auxiliary refinement", as
 
 test("retries a structurally rejected candidate with the complete diagnostic", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   let attempts = 0;
   let firstWorkspace;
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async ({ mode, prompt, workspaceRoot }) => {
       attempts += 1;
@@ -472,12 +472,12 @@ test("retries a structurally rejected candidate with the complete diagnostic", a
 
 test("retries a candidate whose private named import cannot link", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   let attempts = 0;
   let firstWorkspace;
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async ({ mode, prompt, workspaceRoot }) => {
       attempts += 1;
@@ -541,8 +541,8 @@ It calls \`greet()\` with \`name\`.
 The text returned by \`greet()\`.
 `;
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
-    "program/src/welcome.js.md": welcomeProgram,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/welcome.js.md": welcomeProgram,
     "src/greet.js": 'export { greet } from "./greet/format.js";\n',
     "src/greet/format.js":
       'export function greet(name) { return `Hello, ${name}!`; }\n',
@@ -555,7 +555,7 @@ The text returned by \`greet()\`.
     }
   });
   const result = await synchronizeFile({
-    inputPath: "program/src/welcome.js.md",
+    inputPath: "genesis/src/welcome.js.md",
     projectRoot: root,
     runner: async () => {
       throw new Error("NO_CHANGE must not invoke a runner.");
@@ -570,11 +570,11 @@ The text returned by \`greet()\`.
 
 test("rejects candidate writes outside exact paths and the owned root", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   });
   await assert.rejects(
     synchronizeFile({
-      inputPath: "program/src/greet.js.md",
+      inputPath: "genesis/src/greet.js.md",
       projectRoot: root,
       runner: async ({ mode, workspaceRoot }) => {
         await writeWorkspace(workspaceRoot, "src/greet.js", "export function greet(name) { return name; }\n");
@@ -592,10 +592,10 @@ test("rejects candidate writes outside exact paths and the owned root", async (t
 
 test("a dry run changes neither files nor private accepted state", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {
       await writeWorkspace(workspaceRoot, "src/greet.js", "export function greet(name) { return `Hello, ${name}!`; }\n");
@@ -611,7 +611,7 @@ test("a dry run changes neither files nor private accepted state", async (t) => 
 
 test("a failed default runner leaves no descendant process behind", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const childPidPath = path.join(root, "runner-child.pid");
   const fakeCodex = `#!/usr/bin/env node
@@ -638,7 +638,7 @@ setInterval(() => {}, 1000);
 import { synchronizeFile } from ${JSON.stringify(packageEntry)};
 try {
   await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: ${JSON.stringify(root)}
   });
   process.stdout.write(JSON.stringify({ code: null }));
@@ -677,7 +677,7 @@ try {
 
 test("cancelling the default runner leaves no detached descendant", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const childPidPath = path.join(root, "cancelled-runner-child.pid");
   const fakeCodex = `#!/usr/bin/env node
@@ -702,7 +702,7 @@ setInterval(() => {}, 1000);
   const harnessSource = `
 import { synchronizeFile } from ${JSON.stringify(packageEntry)};
 await synchronizeFile({
-  inputPath: "program/src/greet.js.md",
+  inputPath: "genesis/src/greet.js.md",
   projectRoot: ${JSON.stringify(root)}
 });
 `;
@@ -767,7 +767,7 @@ await synchronizeFile({
 
 test("the default runner is pinned and receives no ambient agent capabilities", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const argsPath = path.join(root, "runner-args.json");
   const fakeCodex = `#!/usr/bin/env node
@@ -800,7 +800,7 @@ fs.writeFileSync(args[outputIndex + 1], JSON.stringify(report));
   const completion = await runHarness(`
 import { synchronizeFile } from ${JSON.stringify(packageEntry)};
 const result = await synchronizeFile({
-  inputPath: "program/src/greet.js.md",
+  inputPath: "genesis/src/greet.js.md",
   projectRoot: ${JSON.stringify(root)}
 });
 process.stdout.write(JSON.stringify({ status: result.status }));
@@ -851,7 +851,7 @@ process.stdout.write(JSON.stringify({ status: result.status }));
 
 test("candidate Git ignores hostile ambient routing, signing, identity, and hooks", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   const hostileRoot = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-hostile-git-"));
   t.after(() => fs.rm(hostileRoot, { recursive: true, force: true }));
@@ -877,7 +877,7 @@ import path from "node:path";
 import { statusFile, synchronizeFile } from ${JSON.stringify(packageEntry)};
 const root = ${JSON.stringify(root)};
 const result = await synchronizeFile({
-  inputPath: "program/src/greet.js.md",
+  inputPath: "genesis/src/greet.js.md",
   projectRoot: root,
   runner: async ({ mode, workspaceRoot }) => {
     await fs.mkdir(path.join(workspaceRoot, "src"), { recursive: true });
@@ -917,10 +917,10 @@ process.stdout.write(JSON.stringify({ reconciled: status.reconciled, status: res
 
 test("commands become executable and then converge without another runner", async (t) => {
   const root = await createGitProject(t, {
-    "program/bin/example.js.md": COMMAND_PROGRAM
+    "genesis/bin/example.js.md": COMMAND_PROGRAM
   }, { bin: { example: "./bin/example.js" } });
   await synchronizeFile({
-    inputPath: "program/bin/example.js.md",
+    inputPath: "genesis/bin/example.js.md",
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {
       await writeWorkspace(workspaceRoot, "bin/example.js", "#!/usr/bin/env node\nprocess.exitCode = 0;\n");
@@ -939,11 +939,11 @@ test("commands become executable and then converge without another runner", asyn
 test("syncChanged finds a Program edit and updates its implementation", async (t) => {
   const implementation = "export function greet(name) { return `Hello, ${name}!`; }\n";
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": implementation
   }, { exports: "./src/greet.js" });
   await writeFiles(root, {
-    "program/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
   });
   const result = await syncChanged({
     projectRoot: root,
@@ -960,9 +960,9 @@ test("syncChanged finds a Program edit and updates its implementation", async (t
 test("requires Git and rejects a module path through a symlink", async (t) => {
   const plain = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-oracle-nongit-"));
   t.after(() => fs.rm(plain, { recursive: true, force: true }));
-  await writeFiles(plain, { "program/src/greet.js.md": GREETING_PROGRAM });
+  await writeFiles(plain, { "genesis/src/greet.js.md": GREETING_PROGRAM });
   await assert.rejects(
-    synchronizeFile({ inputPath: "program/src/greet.js.md", projectRoot: plain }),
+    synchronizeFile({ inputPath: "genesis/src/greet.js.md", projectRoot: plain }),
     (error) => error.code === "GIT_REPOSITORY_REQUIRED"
   );
 
@@ -979,11 +979,11 @@ test("requires Git and rejects a module path through a symlink", async (t) => {
 test("works when the explicit project root is a nested Git subtree", async (t) => {
   const repository = await createGitProject(t, {
     "tool/package.json": "{\n  \"name\": \"nested-tool\",\n  \"type\": \"module\",\n  \"exports\": \"./src/greet.js\"\n}\n",
-    "tool/program/src/greet.js.md": GREETING_PROGRAM
+    "tool/genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const projectRoot = path.join(repository, "tool");
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot,
     runner: async ({ mode, workspaceRoot }) => {
       await writeWorkspace(workspaceRoot, "src/greet.js", 'export { greet } from "./greet/private.js";\n');

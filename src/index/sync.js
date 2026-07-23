@@ -280,12 +280,12 @@ function allowedBoundary(mode, pair, operation = 'sync') {
     return { allowedPaths: [pair.implementationPath], allowedPrefixes: [pair.auxiliaryRoot] };
   }
   if (mode === 'CREATE_PROGRAM' || mode === 'IMPLEMENTATION_TO_PROGRAM') {
-    return { allowedPaths: [pair.programPath, 'program/types.md'], allowedPrefixes: [] };
+    return { allowedPaths: [pair.programPath, 'genesis/types.md'], allowedPrefixes: [] };
   }
   if (mode === 'RECONCILE_BOTH') {
     enforceOperationDirection(operation, mode);
     return {
-      allowedPaths: [pair.programPath, pair.implementationPath, 'program/types.md'],
+      allowedPaths: [pair.programPath, pair.implementationPath, 'genesis/types.md'],
       allowedPrefixes: [pair.auxiliaryRoot],
     };
   }
@@ -295,7 +295,7 @@ function allowedBoundary(mode, pair, operation = 'sync') {
 function validateModeWrites(mode, pair, changedFiles, report) {
   if (report.status === 'unchanged' && changedFiles.length === 0) return;
   const programChanged = changedFiles.includes(pair.programPath)
-    || changedFiles.includes('program/types.md');
+    || changedFiles.includes('genesis/types.md');
   const implementationChanged = changedFiles.includes(pair.implementationPath)
     || changedFiles.some((file) => file.startsWith(pair.auxiliaryRoot));
   if (
@@ -646,8 +646,8 @@ export async function synchronize(request) {
       discovery.pair,
       normalized.operation,
     );
-    const sharedTypeExpected = boundary.allowedPaths.includes('program/types.md')
-      ? await pathState(path.join(discovery.projectRoot, 'program/types.md'))
+    const sharedTypeExpected = boundary.allowedPaths.includes('genesis/types.md')
+      ? await pathState(path.join(discovery.projectRoot, 'genesis/types.md'))
       : null;
     const projectionExpected = await pathState(path.join(
       discovery.projectRoot,
@@ -711,7 +711,7 @@ export async function synchronize(request) {
           const result = resultBase(discovery, report);
           return result;
         }
-        if (writes.changed.includes('program/types.md')) {
+        if (writes.changed.includes('genesis/types.md')) {
           await validateSharedTypeEdits(
             discovery.projectRoot,
             candidate.workspaceRoot,
@@ -966,7 +966,7 @@ export async function status(request) {
 
 function directPairsForPath(file, modules) {
   const pairs = [];
-  if (file.startsWith('program/') && file.endsWith('.md')) {
+  if (file.startsWith('genesis/') && file.endsWith('.md')) {
     const target = targetDetails(file);
     if (target.targetFile) pairs.push({
       inputPath: file,
@@ -976,7 +976,7 @@ function directPairsForPath(file, modules) {
     });
   } else if (
     /\.(?:js|mjs|vue|html)$/.test(file)
-    && !file.startsWith('.program/')
+    && !file.startsWith('.genesis/')
     && !modules.some((candidate) => (
       candidate.target.auxiliaryRoot && file.startsWith(candidate.target.auxiliaryRoot)
     ))
@@ -984,7 +984,7 @@ function directPairsForPath(file, modules) {
     const module = modules.find((candidate) => candidate.target.targetFile === file);
     pairs.push({
       inputPath: file,
-      programPath: module?.programPath || `program/${file}.md`,
+      programPath: module?.programPath || `genesis/${file}.md`,
       implementationPath: file,
       dependencyChanged: false,
     });
@@ -1009,7 +1009,7 @@ export async function synchronizeChanged(request) {
     ? context.head
     : await resolveRevision(context, request.base);
   const changedPaths = (await changedGitPaths(context, baseCommit))
-    .filter((file) => !file.startsWith('.program/index/'));
+    .filter((file) => !file.startsWith('.genesis/index/'));
   const modules = await readProgramGraph(projectRoot);
   const analysis = await analyzeProgramGraph(projectRoot, modules);
   const queued = new Map();
@@ -1031,7 +1031,7 @@ export async function synchronizeChanged(request) {
       if (file === pair.programPath) changedPrograms.add(pair.programPath);
     }
   }
-  if (changedPaths.includes('program/types.md')) {
+  if (changedPaths.includes('genesis/types.md')) {
     for (const module of modules.filter((candidate) => (
       candidate.target.targetFile && candidate.parsed.typeReferences.length > 0
     ))) {
@@ -1042,7 +1042,7 @@ export async function synchronizeChanged(request) {
         dependencyChanged: true,
       });
     }
-    coveredPaths.add('program/types.md');
+    coveredPaths.add('genesis/types.md');
   }
   const changedPackageManifests = new Set(
     changedPaths.filter((file) => file === 'package.json' || file.endsWith('/package.json')),
@@ -1104,7 +1104,7 @@ export async function synchronizeChanged(request) {
     if (!queuedPair) continue;
     const dependsOnChangedProvider = module.parsed.uses.some((use) => {
       if (!use.provider.startsWith('@/')) return false;
-      const providerPath = `program/${use.provider.slice(2).split('#')[0]}`;
+      const providerPath = `genesis/${use.provider.slice(2).split('#')[0]}`;
       return providerPath !== module.programPath && affected.has(providerPath);
     });
     if (dependsOnChangedProvider) queuedPair.dependencyChanged = true;

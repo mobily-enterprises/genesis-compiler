@@ -4,7 +4,7 @@ import { parseProgramSource } from './parser.js';
 import { buildProjection } from './projection.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
 
-export function parseProgram(programSource, { programPath = 'program/unknown.js.md' } = {}) {
+export function parseProgram(programSource, { programPath = 'genesis/unknown.js.md' } = {}) {
   return parseProgramSource(programSource, { programPath });
 }
 

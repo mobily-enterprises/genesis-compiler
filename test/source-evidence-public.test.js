@@ -58,7 +58,7 @@ test("source assimilation receives package and production-consumer evidence", as
 
 test("Program checking recognizes wildcard package export targets", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/features/greet.js.md": GREETING_PROGRAM
+    "genesis/src/features/greet.js.md": GREETING_PROGRAM
   }, {
     exports: {
       "./features/*": {

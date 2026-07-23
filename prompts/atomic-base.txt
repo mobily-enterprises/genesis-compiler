@@ -59,7 +59,7 @@ MODULE AND WRITE BOUNDARY
   boundary.
 - Do not delete or rename files. If correctness genuinely requires either,
   return blocked with the exact required operation.
-- `program/types.md` is writable only when listed explicitly. Add or refine
+- `genesis/types.md` is writable only when listed explicitly. Add or refine
   only complex public types required by this module, preserve unrelated
   definitions verbatim, and never remove a shared type.
 - Every Git subprocess must discard inherited `GIT_*` routing variables before
@@ -71,7 +71,7 @@ MODULE AND WRITE BOUNDARY
 PROGRAM FORMAT
 
 Every Program file has one H1 title, optional preamble, one `## Uses`, and one
-`## Provides`. Project links begin at `@/`, meaning the `program/` root. Types
+`## Provides`. Project links begin at `@/`, meaning the `genesis/` root. Types
 use `[Type name]` and never appear in Uses.
 
 Every function, method, and command contains exactly:
@@ -223,7 +223,7 @@ IMPLEMENTATION REQUIREMENTS
   module remains a `checkProgram()` diagnostic, but does not by itself prevent
   one otherwise valid pair from synchronizing while the project graph is being
   assembled.
-- When changed synchronization sees `program/types.md`, schedule only
+- When changed synchronization sees `genesis/types.md`, schedule only
   target-bound modules that contain at least one implicit shared-type
   reference. Schedule exact retained-asset consumers for an asset change and
   every target-bound module in a package for retained package-context changes.

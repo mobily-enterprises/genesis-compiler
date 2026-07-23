@@ -583,7 +583,7 @@ export async function sourceSurfaceEvidence(projectRoot, implementationPath, sou
   }
   const files = visibleFiles
     .filter((file) => /\.(?:cjs|html|js|mjs|vue)$/.test(file))
-    .filter((file) => file !== implementationPath && !file.startsWith('.program/'));
+    .filter((file) => file !== implementationPath && !file.startsWith('.genesis/'));
   const implementationAbsolute = path.resolve(projectRoot, implementationPath);
   const implementationExtension = path.posix.extname(implementationPath);
   const currentAuxiliaryRoot = `${implementationPath.slice(

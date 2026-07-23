@@ -52,7 +52,7 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
 
 test("status on a wide module emits no process-listener warning", async (t) => {
   const files = {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   };
   for (let index = 0; index < 12; index += 1) {
@@ -62,7 +62,7 @@ test("status on a wide module emits no process-listener warning", async (t) => {
   const result = await executeFile(process.execPath, [
     executable,
     "status",
-    "program/src/greet.js.md",
+    "genesis/src/greet.js.md",
     "--project-root",
     root,
     "--json"

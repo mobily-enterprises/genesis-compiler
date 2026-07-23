@@ -20,7 +20,7 @@ import {
 function expectedTargetState(relative, pair, expectedSnapshot, expectedSharedType) {
   if (relative === pair.programPath) return expectedSnapshot.program;
   if (relative === pair.implementationPath) return expectedSnapshot.implementation;
-  if (relative === 'program/types.md') return expectedSharedType;
+  if (relative === 'genesis/types.md') return expectedSharedType;
   if (relative.startsWith(pair.auxiliaryRoot)) {
     return expectedSnapshot.auxiliaries?.[relative] || { exists: false };
   }
@@ -48,12 +48,12 @@ export async function guardedInstall({
     );
   }
   if (expectedSharedType) {
-    const observedType = await pathState(path.join(projectRoot, 'program/types.md'));
+    const observedType = await pathState(path.join(projectRoot, 'genesis/types.md'));
     if (!statesEqual(expectedSharedType, observedType)) {
       throw new GenesisError(
         'CONCURRENT_PROJECT_CHANGE',
         'Writable shared types changed while the candidate was generated.',
-        { path: 'program/types.md' },
+        { path: 'genesis/types.md' },
       );
     }
   }

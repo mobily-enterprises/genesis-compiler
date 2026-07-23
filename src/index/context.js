@@ -45,13 +45,13 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
   for (const module of modules) {
     for (const provide of module.parsed.provides) {
       const anchor = symbolAnchor(provide.kind === 'class' ? `class-${provide.name}` : provide.name);
-      providers.set(`@/${module.programPath.replace(/^program\//, '')}#${anchor}`, {
+      providers.set(`@/${module.programPath.replace(/^genesis\//, '')}#${anchor}`, {
         module,
         provide,
       });
     }
   }
-  const typesModule = modules.find((module) => module.programPath === 'program/types.md');
+  const typesModule = modules.find((module) => module.programPath === 'genesis/types.md');
   const typeProvides = new Map(
     (typesModule?.parsed.provides || []).map((provide) => [provide.name, provide]),
   );
@@ -109,13 +109,13 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
       if (seenTypes.has(type.name)) continue;
       seenTypes.add(type.name);
       const provide = typeProvides.get(type.name);
-      const typeState = await pathState(path.join(projectRoot, 'program/types.md'), false);
+      const typeState = await pathState(path.join(projectRoot, 'genesis/types.md'), false);
       references.push({
         symbol: type.name,
         provider: `@/types.md#${symbolAnchor(type.name)}`,
         kind: 'type',
         description: provide?.description || '',
-        programPath: 'program/types.md',
+        programPath: 'genesis/types.md',
         targetFile: null,
         targetImport: null,
         mode: typeState.mode,
@@ -184,10 +184,10 @@ async function candidateInputPaths({
     pair.programPath,
     pair.implementationPath,
     ...Object.keys(current.auxiliaries || {}),
-    `.program/index/${pair.programPath.replace(/^program\//, '')}.json`,
+    `.genesis/index/${pair.programPath.replace(/^genesis\//, '')}.json`,
   ]);
-  if (modules.some((module) => module.programPath === 'program/types.md')) {
-    paths.add('program/types.md');
+  if (modules.some((module) => module.programPath === 'genesis/types.md')) {
+    paths.add('genesis/types.md');
   }
   for (const reference of references) {
     if (reference.kind === 'asset' && reference.targetFile) {
@@ -387,9 +387,9 @@ export async function assembleContext({
     retainedPackageContext: await retainedManifest(packageContext, projectRoot),
     runnerProfile: { model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' },
     sharedTypes: {
-      exists: Boolean(modules.find((module) => module.programPath === 'program/types.md')),
-      editable: allowedPaths.includes('program/types.md'),
-      path: 'program/types.md',
+      exists: Boolean(modules.find((module) => module.programPath === 'genesis/types.md')),
+      editable: allowedPaths.includes('genesis/types.md'),
+      path: 'genesis/types.md',
     },
     compilerAssets: {
       atomic: compilerAssets.atomic,

@@ -408,11 +408,11 @@ function typeReferenceNamesInRange(lines, fenced, start, end) {
 }
 
 function classification(programPath, symbol) {
-  if (programPath === 'program/types.md') return 'type';
+  if (programPath === 'genesis/types.md') return 'type';
   if (programPath.endsWith('.vue.md')) return 'component';
   if (programPath.endsWith('.html.md')) return 'document';
   if (
-    programPath.startsWith('program/bin/')
+    programPath.startsWith('genesis/bin/')
     && (programPath.endsWith('.js.md') || programPath.endsWith('.mjs.md'))
     && symbol === programPath.split('/').at(-1).replace(/\.(?:m?js)\.md$/, '')
   ) return 'command';
@@ -580,7 +580,7 @@ function parseProvides(lines, headings, fenced, providesHeading, programPath, di
   return provides;
 }
 
-export function parseProgramSource(programSource, { programPath = 'program/unknown.js.md' } = {}) {
+export function parseProgramSource(programSource, { programPath = 'genesis/unknown.js.md' } = {}) {
   const source = normalizeSource(programSource);
   const diagnostics = [];
   try {
@@ -626,7 +626,7 @@ export function parseProgramSource(programSource, { programPath = 'program/unkno
       programPath,
       diagnostics,
     );
-    if (programPath.startsWith('program/bin/') && /\.(?:m?js)\.md$/.test(programPath)) {
+    if (programPath.startsWith('genesis/bin/') && /\.(?:m?js)\.md$/.test(programPath)) {
       const commands = provides.filter((provide) => provide.kind === 'command');
       if (commands.length !== 1 || provides.length !== 1) {
         pushDiagnostic(diagnostics, diagnostic(

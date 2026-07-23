@@ -9,7 +9,7 @@ import {
 
 function projectedProvide(programPath, provide) {
   const projected = {
-    id: `@/${programPath.replace(/^program\//, '')}#${symbolAnchor(
+    id: `@/${programPath.replace(/^genesis\//, '')}#${symbolAnchor(
       provide.kind === 'class' ? `class-${provide.name}` : provide.name,
     )}`,
     name: provide.name,

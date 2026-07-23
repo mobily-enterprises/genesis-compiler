@@ -163,7 +163,7 @@ async function hiddenGenesisFiles(root) {
 
 test("checkpoint selection remains safe across branches and linked worktrees", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": GREETING_IMPLEMENTATION
   }, { exports: "./src/greet.js" });
 
@@ -185,15 +185,15 @@ test("checkpoint selection remains safe across branches and linked worktrees", a
   assert.equal(exactBranch.mode, "NO_CHANGE");
 
   await writeFiles(root, {
-    "program/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
   });
   const changedBranch = await statusFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root
   });
   assert.equal(changedBranch.mode, "PROGRAM_TO_IMPLEMENTATION");
 
-  await writeFiles(root, { "program/src/greet.js.md": GREETING_PROGRAM });
+  await writeFiles(root, { "genesis/src/greet.js.md": GREETING_PROGRAM });
   const linked = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-oracle-worktree-"));
   await fs.rmdir(linked);
   t.after(async () => {
@@ -212,31 +212,31 @@ test("checkpoint selection remains safe across branches and linked worktrees", a
   assert.equal(linkedInitial.baselineKind, "git");
 
   await writeFiles(linked, {
-    "program/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
   });
   assert.equal((await statusFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: linked
   })).mode, "PROGRAM_TO_IMPLEMENTATION");
   assert.equal((await statusFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: root
   })).mode, "NO_CHANGE");
 });
 
 test("a pair mutation during generation prevents every candidate write", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": GREETING_IMPLEMENTATION
   }, { exports: "./src/greet.js" });
   const changedProgram = GREETING_PROGRAM.replace("Hello, ", "Welcome, ");
   const concurrentImplementation =
     "// Concurrent human edit.\nexport function greet(name) { return name; }\n";
-  await writeFiles(root, { "program/src/greet.js.md": changedProgram });
+  await writeFiles(root, { "genesis/src/greet.js.md": changedProgram });
 
   await assert.rejects(
     synchronizeFile({
-      inputPath: "program/src/greet.js.md",
+      inputPath: "genesis/src/greet.js.md",
       projectRoot: root,
       runner: async ({ mode, workspaceRoot }) => {
         await writeWorkspace(
@@ -256,7 +256,7 @@ test("a pair mutation during generation prevents every candidate write", async (
     concurrentImplementation
   );
   await assert.rejects(
-    fs.stat(path.join(root, ".program/index/src/greet.js.md.json")),
+    fs.stat(path.join(root, ".genesis/index/src/greet.js.md.json")),
     /ENOENT/u
   );
 });
@@ -305,7 +305,7 @@ It reads the \`amount\` field from \`line\`.
 The numeric amount.
 `;
   const root = await createGitProject(t, {
-    "program/types.md": initialTypes,
+    "genesis/types.md": initialTypes,
     "src/amount.js": "export function amount(line) { return line.amount; }\n"
   }, { exports: "./src/amount.js" });
 
@@ -315,9 +315,9 @@ The numeric amount.
       operation: "import",
       projectRoot: root,
       runner: async ({ mode, workspaceRoot }) => {
-        await writeWorkspace(workspaceRoot, "program/src/amount.js.md", amountProgram);
-        await writeWorkspace(workspaceRoot, "program/types.md", candidateTypes);
-        await writeFiles(root, { "program/types.md": concurrentTypes });
+        await writeWorkspace(workspaceRoot, "genesis/src/amount.js.md", amountProgram);
+        await writeWorkspace(workspaceRoot, "genesis/types.md", candidateTypes);
+        await writeFiles(root, { "genesis/types.md": concurrentTypes });
         return report(mode);
       }
     }),
@@ -325,28 +325,28 @@ The numeric amount.
   );
 
   assert.equal(
-    await fs.readFile(path.join(root, "program/types.md"), "utf8"),
+    await fs.readFile(path.join(root, "genesis/types.md"), "utf8"),
     concurrentTypes
   );
-  await assert.rejects(fs.stat(path.join(root, "program/src/amount.js.md")), /ENOENT/u);
+  await assert.rejects(fs.stat(path.join(root, "genesis/src/amount.js.md")), /ENOENT/u);
 });
 
 test("a rejected multi-file candidate installs none of its writes", async (t) => {
   const primary = 'export { greet } from "./greet/format.js";\n';
   const auxiliary = "export function greet(name) { return `Hello, ${name}!`; }\n";
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": primary,
     "src/greet/format.js": auxiliary
   }, { exports: "./src/greet.js" });
   await writeFiles(root, {
-    "program/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
   });
 
   let attempts = 0;
   await assert.rejects(
     synchronizeFile({
-      inputPath: "program/src/greet.js.md",
+      inputPath: "genesis/src/greet.js.md",
       projectRoot: root,
       runner: async ({ mode, workspaceRoot }) => {
         attempts += 1;
@@ -378,10 +378,10 @@ test("a rejected multi-file candidate installs none of its writes", async (t) =>
 test("syncChanged propagates shared types, retained assets, and package context", async (t) => {
   const root = await createGitProject(t, {
     "config.json": "{\"name\":\"before\"}\n",
-    "program/src/asset-consumer.js.md": ASSET_CONSUMER_PROGRAM,
-    "program/src/package-consumer.js.md": PACKAGE_CONSUMER_PROGRAM,
-    "program/src/type-consumer.js.md": TYPE_CONSUMER_PROGRAM,
-    "program/types.md": TYPES_PROGRAM,
+    "genesis/src/asset-consumer.js.md": ASSET_CONSUMER_PROGRAM,
+    "genesis/src/package-consumer.js.md": PACKAGE_CONSUMER_PROGRAM,
+    "genesis/src/type-consumer.js.md": TYPE_CONSUMER_PROGRAM,
+    "genesis/types.md": TYPES_PROGRAM,
     "src/asset-consumer.js":
       'import configuration from "../config.json" with { type: "json" };\nexport function configuredName() { return configuration.name; }\n',
     "src/package-consumer.js": "export function packageValue() { return 1; }\n",
@@ -396,7 +396,7 @@ test("syncChanged propagates shared types, retained assets, and package context"
   });
 
   await writeFiles(root, {
-    "program/types.md": TYPES_PROGRAM.replace(
+    "genesis/types.md": TYPES_PROGRAM.replace(
       "containing a `text` field",
       "containing a required `text` field"
     )
@@ -409,7 +409,7 @@ test("syncChanged propagates shared types, retained assets, and package context"
       return report(mode, "unchanged", "The type refinement needs no code change.");
     }
   });
-  assert.deepEqual(typeCalls, ["program/src/type-consumer.js.md"]);
+  assert.deepEqual(typeCalls, ["genesis/src/type-consumer.js.md"]);
   assert.equal(typeResult.results.length, 1);
   assert.equal(typeResult.results[0].mode, "PROGRAM_TO_IMPLEMENTATION");
   await commitAll(root, "refine shared type");
@@ -428,7 +428,7 @@ test("syncChanged propagates shared types, retained assets, and package context"
       return report(mode, "unchanged", "Only retained data changed.");
     }
   });
-  assert.deepEqual(assetCalls, ["program/src/asset-consumer.js.md"]);
+  assert.deepEqual(assetCalls, ["genesis/src/asset-consumer.js.md"]);
   assert.deepEqual(assetResult.skippedPaths, []);
   await commitAll(root, "update retained configuration");
 
@@ -446,9 +446,9 @@ test("syncChanged propagates shared types, retained assets, and package context"
     }
   });
   assert.deepEqual(packageCalls.sort(), [
-    "program/src/asset-consumer.js.md",
-    "program/src/package-consumer.js.md",
-    "program/src/type-consumer.js.md"
+    "genesis/src/asset-consumer.js.md",
+    "genesis/src/package-consumer.js.md",
+    "genesis/src/type-consumer.js.md"
   ]);
   assert.equal(packageResult.results.length, 3);
   assert.deepEqual(packageResult.skippedPaths, []);
@@ -458,7 +458,7 @@ test("malformed Vue and HTML candidates are rejected through synchronization", a
   const cases = [
     {
       implementationPath: "src/Broken.vue",
-      programPath: "program/src/Broken.vue.md",
+      programPath: "genesis/src/Broken.vue.md",
       programSource: `# Broken component
 
 ## Uses
@@ -475,7 +475,7 @@ A component that displays one message.
     },
     {
       implementationPath: "public/broken.html",
-      programPath: "program/public/broken.html.md",
+      programPath: "genesis/public/broken.html.md",
       programSource: `# Broken document
 
 ## Uses
@@ -518,10 +518,10 @@ An HTML document that displays one message.
 
 test("CommonJS and renamed forwarding exports conform to one Program surface", async (t) => {
   const commonRoot = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { type: "commonjs" });
   const commonResult = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: commonRoot,
     runner: async ({ mode, workspaceRoot }) => {
       await writeWorkspace(
@@ -539,10 +539,10 @@ test("CommonJS and renamed forwarding exports conform to one Program surface", a
   );
 
   const forwardRoot = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const forwardResult = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     projectRoot: forwardRoot,
     runner: async ({ mode, workspaceRoot }) => {
       await writeWorkspace(
@@ -564,7 +564,7 @@ test("CommonJS and renamed forwarding exports conform to one Program surface", a
     "Hello, Ada!"
   );
   assert.deepEqual(
-    forwardResult.changedFiles.filter((entry) => !entry.startsWith(".program/")),
+    forwardResult.changedFiles.filter((entry) => !entry.startsWith(".genesis/")),
     ["src/greet.js", "src/greet/format.js"]
   );
 });
@@ -574,9 +574,9 @@ test("Program checking never traverses a symlinked projection tree", async (t) =
   t.after(() => fs.rm(outside, { force: true, recursive: true }));
   const victim = path.join(outside, "orphan.js.md.json");
   await fs.writeFile(victim, "do not alter\n", "utf8");
-  const root = await createGitProject(t, { "program/types.md": TYPES_PROGRAM });
-  await fs.mkdir(path.join(root, ".program"), { recursive: true });
-  await fs.symlink(outside, path.join(root, ".program/index"));
+  const root = await createGitProject(t, { "genesis/types.md": TYPES_PROGRAM });
+  await fs.mkdir(path.join(root, ".genesis"), { recursive: true });
+  await fs.symlink(outside, path.join(root, ".genesis/index"));
 
   await assert.rejects(
     checkProgram({ projectRoot: root }),
@@ -587,7 +587,7 @@ test("Program checking never traverses a symlinked projection tree", async (t) =
 
 test("an explicit Git base bypasses an accepted dirty pair", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": GREETING_IMPLEMENTATION
   }, { exports: "./src/greet.js" });
   await synchronizeFile({
@@ -598,7 +598,7 @@ test("an explicit Git base bypasses an accepted dirty pair", async (t) => {
     }
   });
   await writeFiles(root, {
-    "program/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, "),
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, "),
     "src/greet.js": GREETING_IMPLEMENTATION.replace("Hello, ", "Welcome, ")
   });
   await synchronizeFile({
@@ -627,7 +627,7 @@ test("an explicit Git base bypasses an accepted dirty pair", async (t) => {
 test("an explicit Git base ignores stale accepted dependency context", async (t) => {
   const root = await createGitProject(t, {
     "config.json": "{\"name\":\"before\"}\n",
-    "program/src/asset-consumer.js.md": ASSET_CONSUMER_PROGRAM,
+    "genesis/src/asset-consumer.js.md": ASSET_CONSUMER_PROGRAM,
     "src/asset-consumer.js":
       'import configuration from "../config.json" with { type: "json" };\nexport function configuredName() { return configuration.name; }\n'
   }, { exports: "./src/asset-consumer.js" });
@@ -670,11 +670,11 @@ test("an explicit Git base ignores stale accepted dependency context", async (t)
 
 test("syncChanged dry-run reports its patch without changing either side", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": GREETING_IMPLEMENTATION
   }, { exports: "./src/greet.js" });
   await writeFiles(root, {
-    "program/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
   });
 
   const result = await syncChanged({
@@ -706,12 +706,12 @@ test("syncChanged dry-run reports its patch without changing either side", async
 
 test("candidate Git ignores candidate-controlled filter configuration", async (t) => {
   const root = await createGitProject(t, {
-    "program/src/greet.js.md": GREETING_PROGRAM
+    "genesis/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
   const marker = path.join(root, "candidate-filter-executed");
 
   const result = await synchronizeFile({
-    inputPath: "program/src/greet.js.md",
+    inputPath: "genesis/src/greet.js.md",
     operation: "compile",
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {

@@ -17,12 +17,12 @@ import {
 
 export function provideIdentity(programPath, provide) {
   const anchorSource = provide.kind === 'class' ? `class-${provide.name}` : provide.name;
-  return `@/${programPath.replace(/^program\//, '')}#${symbolAnchor(anchorSource)}`;
+  return `@/${programPath.replace(/^genesis\//, '')}#${symbolAnchor(anchorSource)}`;
 }
 
 export async function readProgramGraph(projectRoot) {
-  await ensureNoSymlink(projectRoot, 'program');
-  const discovered = await listRegularFiles(projectRoot, 'program');
+  await ensureNoSymlink(projectRoot, 'genesis');
+  const discovered = await listRegularFiles(projectRoot, 'genesis');
   const symbolicProgram = discovered.find((entry) => (
     (entry.symlink || entry.special) && entry.path.endsWith('.md')
   ));
@@ -122,7 +122,7 @@ export async function analyzeProgramGraph(projectRoot, modules) {
     for (const provide of module.parsed.provides) {
       const identity = provideIdentity(module.programPath, provide);
       providers.set(identity, { module, provide, identity });
-      if (module.programPath === 'program/types.md' && provide.kind === 'type') {
+      if (module.programPath === 'genesis/types.md' && provide.kind === 'type') {
         typeNames.add(provide.name);
       }
     }
@@ -163,7 +163,7 @@ export async function analyzeProgramGraph(projectRoot, modules) {
       if (!typeNames.has(reference.name)) {
         diagnostics.push({
           code: 'UNRESOLVED_PROGRAM_TYPE',
-          message: `Type [${reference.name}] is not provided by program/types.md.`,
+          message: `Type [${reference.name}] is not provided by genesis/types.md.`,
           line: reference.source.line,
           details: {
             name: reference.name,
@@ -191,7 +191,7 @@ export async function analyzeProgramGraph(projectRoot, modules) {
       || provide.kind === 'document'
       || provide.kind === 'library'
       || module.programPath.endsWith('/package.descriptor.mjs.md')
-      || module.programPath === 'program/package.descriptor.mjs.md'
+      || module.programPath === 'genesis/package.descriptor.mjs.md'
       || manifestExposesTarget(packageContext, projectRoot, targetFile);
     provider.productionConsumers = [...consumer.production].sort();
     provider.testConsumers = [...consumer.tests].sort();
@@ -244,7 +244,7 @@ export function reachableProgramModules(parsed, modules, analysis) {
       queue.push(dependency.parsed);
     }
     if (current.typeReferences.length > 0) {
-      const types = modules.find((module) => module.programPath === 'program/types.md');
+      const types = modules.find((module) => module.programPath === 'genesis/types.md');
       if (
         types
         && types.programPath !== parsed.programPath
@@ -271,7 +271,7 @@ export function transitiveConsumers(changedProgramPaths, modules, analysis) {
         if (provider && scheduled.has(provider.module.programPath)) return true;
         if (!use.provider.startsWith('@/')) return false;
         const file = use.provider.slice(2).split('#')[0];
-        return scheduled.has(`program/${file}`);
+        return scheduled.has(`genesis/${file}`);
       });
       if (depends) {
         scheduled.add(module.programPath);

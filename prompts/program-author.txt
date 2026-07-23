@@ -54,12 +54,12 @@ CANONICAL FILE STRUCTURE
 - When nothing public is used outside the module, Uses contains exactly
   `- Nothing outside this file.`
 - Every Uses item is a Markdown link with a backticked visible symbol and an
-  exact provider. Project paths use `@/` from the `program/` root, never `../`.
+  exact provider. Project paths use `@/` from the `genesis/` root, never `../`.
 - Project providers have the form
   `@/<program-file>.md#<provided-anchor>`. External providers use a supported
   `package:`, `platform:`, or `asset:` identity.
 - Types never appear in Uses. `[Type name]` resolves case-sensitively through
-  `program/types.md`.
+  `genesis/types.md`.
 - Each visible Used symbol may occur only once and must link to exactly one
   provider. If two providers expose the same local name, rename the local
   binding in Program rather than writing an ambiguous Uses list.
@@ -111,7 +111,7 @@ CANONICAL FILE STRUCTURE
   standalone function.
 - A command beneath `bin/` uses its filename stem as a level-three backticked
   heading without parentheses. Commands are real external boundaries.
-- Do not create `program/test/*.md`. Tests are independent verification, not
+- Do not create `genesis/test/*.md`. Tests are independent verification, not
   Program architecture.
 
 Every function, method, and command uses exactly this body:
@@ -193,7 +193,7 @@ PROGRAMMING DATA FLOW
 
 TYPES
 
-- Put a complex shape in `program/types.md` when it crosses a public boundary
+- Put a complex shape in `genesis/types.md` when it crosses a public boundary
   or is reused as a semantic value. Primitive aliases and ordinary IDs remain
   prose types.
 - Define each complex type once under `## Provides` as a level-three
