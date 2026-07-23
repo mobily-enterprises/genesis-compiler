@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "path": "package.descriptor.mjs",
+      "role": "primary"
+    }
+  ],
+  "genesisFile": "genesis/package.descriptor.mjs.md",
+  "schemaVersion": 1
+}

@@ -29,7 +29,9 @@ import {
 } from './graph.js';
 import { guardedInstall } from './install.js';
 import { acquirePairLock } from './lock.js';
+import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
 import { invokeRunner } from './runner.js';
+import { readProjectIndex } from './project-index.js';
 import {
   checkpointSnapshot,
   currentPairSnapshot,
@@ -543,6 +545,11 @@ export async function synchronize(request) {
         discovery.projectRoot,
         discovery.pair.programPath,
       );
+      const ownership = await prepareOwnershipWrite({
+        projectRoot: discovery.projectRoot,
+        sourceRoot: discovery.projectRoot,
+        pair: discovery.pair,
+      });
       const commandChanged = normalized.operation !== 'import'
         && parsed.provides.some((provide) => provide.kind === 'command')
         && discovery.current.implementation.mode !== 0o100755;
@@ -563,7 +570,7 @@ export async function synchronize(request) {
         commandWrite,
       );
       let diff = '';
-      if (projection.changed || commandWrite) {
+      if (projection.changed || ownership.changed || commandWrite) {
         candidate = await createCandidate(
           discovery.projectRoot,
           noChangeContext,
@@ -575,13 +582,16 @@ export async function synchronize(request) {
             mode: 0o644,
           });
         }
+        if (ownership.changed) {
+          await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
+        }
         if (commandWrite) {
           await materializeGeneratedWrite(candidate.workspaceRoot, commandWrite);
         }
         diff = await candidateDiff(candidate);
       }
       let finalized = null;
-      if (normalized.write && (projection?.changed || commandWrite)) {
+      if (normalized.write && (projection?.changed || ownership.changed || commandWrite)) {
         finalized = await guardedInstall({
           projectRoot: discovery.projectRoot,
           candidateRoot: discovery.projectRoot,
@@ -589,7 +599,7 @@ export async function synchronize(request) {
           changedFiles: [],
           expectedSnapshot: discovery.current,
           expectedSharedType: null,
-          generatedWrites: [projection, commandWrite].filter(Boolean),
+          generatedWrites: [projection, ownership, commandWrite].filter(Boolean),
           preflight: async () => {
             await lock.assertOwned();
             await assertGitContextUnchanged(discovery);
@@ -616,6 +626,7 @@ export async function synchronize(request) {
       result.diff = diff;
       if (commandChanged) result.changedFiles.push(discovery.pair.implementationPath);
       if (projection?.changed) result.changedFiles.push(projection.relative);
+      if (ownership.changed) result.changedFiles.push(ownership.relative);
       result.applied = normalized.write && result.changedFiles.length > 0;
       await lock.assertOwned();
       if (normalized.write) {
@@ -795,6 +806,15 @@ export async function synchronize(request) {
         mode: 0o644,
       });
     }
+    const ownership = await prepareOwnershipWrite({
+      projectRoot: discovery.projectRoot,
+      sourceRoot: candidate.workspaceRoot,
+      pair: discovery.pair,
+      changedFiles: writes.changed,
+    });
+    if (ownership.changed) {
+      await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
+    }
     const diff = await candidateDiff(candidate);
     const result = resultBase(discovery, report);
     result.diff = diff;
@@ -805,6 +825,10 @@ export async function synchronize(request) {
     }
     if (projection.changed && !result.changedFiles.includes(projection.relative)) {
       result.changedFiles.push(projection.relative);
+      result.changedFiles.sort();
+    }
+    if (ownership.changed && !result.changedFiles.includes(ownership.relative)) {
+      result.changedFiles.push(ownership.relative);
       result.changedFiles.sort();
     }
     if (!normalized.write) {
@@ -819,7 +843,7 @@ export async function synchronize(request) {
       changedFiles: writes.changed,
       expectedSnapshot: discovery.current,
       expectedSharedType: sharedTypeExpected,
-      generatedWrites: [projection, commandWrite].filter(Boolean),
+      generatedWrites: [projection, ownership, commandWrite].filter(Boolean),
       preflight: async () => {
         await lock.assertOwned();
         await assertGitContextUnchanged(discovery);
@@ -861,6 +885,7 @@ export async function synchronize(request) {
           [projection.relative],
         );
         await validateCandidateModule(discovery.projectRoot, discovery.pair);
+        await readModuleOwnership(discovery.projectRoot, discovery.pair.programPath);
         const installed = await currentPairSnapshot(
           discovery.projectRoot,
           discovery.pair,
@@ -888,7 +913,10 @@ export async function synchronize(request) {
         return { checkpoint, installed };
       },
     });
-    result.applied = writes.changed.length > 0 || projection.changed || Boolean(commandWrite);
+    result.applied = writes.changed.length > 0
+      || projection.changed
+      || ownership.changed
+      || Boolean(commandWrite);
     result.checkpoint = finalized.checkpoint;
     result.checkpointed = true;
     await emit(normalized.onEvent, {
@@ -965,6 +993,14 @@ export async function status(request) {
 }
 
 function directPairsForPath(file, modules) {
+  const ownsAuxiliary = (module) => {
+    if (module.ownership) {
+      return module.ownership.files.some((entry) => (
+        entry.role === 'auxiliary' && entry.path === file
+      ));
+    }
+    return module.target.auxiliaryRoot && file.startsWith(module.target.auxiliaryRoot);
+  };
   const pairs = [];
   if (file.startsWith('genesis/') && file.endsWith('.md')) {
     const target = targetDetails(file);
@@ -977,9 +1013,7 @@ function directPairsForPath(file, modules) {
   } else if (
     /\.(?:js|mjs|vue|html)$/.test(file)
     && !file.startsWith('.genesis/')
-    && !modules.some((candidate) => (
-      candidate.target.auxiliaryRoot && file.startsWith(candidate.target.auxiliaryRoot)
-    ))
+    && !modules.some(ownsAuxiliary)
   ) {
     const module = modules.find((candidate) => candidate.target.targetFile === file);
     pairs.push({
@@ -990,7 +1024,7 @@ function directPairsForPath(file, modules) {
     });
   }
   for (const module of modules) {
-    if (module.target.auxiliaryRoot && file.startsWith(module.target.auxiliaryRoot)) {
+    if (ownsAuxiliary(module)) {
       pairs.push({
         inputPath: module.programPath,
         programPath: module.programPath,
@@ -1010,8 +1044,9 @@ export async function synchronizeChanged(request) {
     : await resolveRevision(context, request.base);
   const changedPaths = (await changedGitPaths(context, baseCommit))
     .filter((file) => !file.startsWith('.genesis/index/'));
-  const modules = await readProgramGraph(projectRoot);
-  const analysis = await analyzeProgramGraph(projectRoot, modules);
+  const project = await readProjectIndex(projectRoot);
+  const { modules } = project;
+  const analysis = project.program;
   const queued = new Map();
   const enqueue = (pair) => {
     const existing = queued.get(pair.programPath);

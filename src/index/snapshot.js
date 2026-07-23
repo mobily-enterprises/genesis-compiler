@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { fail } from './errors.js';
 import { gitAuxiliaryStates, gitFileState } from './git.js';
+import { readModuleOwnership } from './ownership.js';
 import {
   ensureNoSymlink,
   listRegularFiles,
@@ -14,13 +15,21 @@ export async function currentPairSnapshot(projectRoot, pair) {
   await ensureNoSymlink(projectRoot, pair.implementationPath);
   await ensureNoSymlink(projectRoot, pair.auxiliaryRoot);
   const auxiliaries = {};
-  for (const entry of await listRegularFiles(projectRoot, pair.auxiliaryRoot)) {
-    if (entry.symlink || entry.special) {
-      fail('SYMLINKED_PROJECT_PATH', `Owned auxiliary path is not a regular file: ${entry.path}`, {
-        path: entry.path,
-      });
+  const ownership = await readModuleOwnership(projectRoot, pair.programPath);
+  if (ownership) {
+    for (const file of ownership.value.files.filter((entry) => entry.role === 'auxiliary')) {
+      await ensureNoSymlink(projectRoot, file.path);
+      auxiliaries[file.path] = await pathState(path.join(projectRoot, file.path));
     }
-    auxiliaries[entry.path] = await pathState(path.join(projectRoot, entry.path));
+  } else {
+    for (const entry of await listRegularFiles(projectRoot, pair.auxiliaryRoot)) {
+      if (entry.symlink || entry.special) {
+        fail('SYMLINKED_PROJECT_PATH', `Owned auxiliary path is not a regular file: ${entry.path}`, {
+          path: entry.path,
+        });
+      }
+      auxiliaries[entry.path] = await pathState(path.join(projectRoot, entry.path));
+    }
   }
   const program = await pathState(path.join(projectRoot, pair.programPath));
   const implementation = await pathState(path.join(projectRoot, pair.implementationPath));
@@ -42,10 +51,20 @@ export async function currentPairSnapshot(projectRoot, pair) {
 }
 
 export async function gitPairSnapshot(context, revision, pair) {
+  const ownership = await readModuleOwnership(context.projectRoot, pair.programPath);
+  let auxiliaries;
+  if (ownership) {
+    auxiliaries = {};
+    for (const file of ownership.value.files.filter((entry) => entry.role === 'auxiliary')) {
+      auxiliaries[file.path] = await gitFileState(context, revision, file.path);
+    }
+  } else {
+    auxiliaries = await gitAuxiliaryStates(context, revision, pair.auxiliaryRoot);
+  }
   return {
     program: await gitFileState(context, revision, pair.programPath),
     implementation: await gitFileState(context, revision, pair.implementationPath),
-    auxiliaries: await gitAuxiliaryStates(context, revision, pair.auxiliaryRoot),
+    auxiliaries,
   };
 }
 

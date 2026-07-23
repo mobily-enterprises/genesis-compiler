@@ -9,7 +9,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
-import { analyzeProgramGraph, readProgramGraph } from './graph.js';
+import { readProjectIndex } from './project-index.js';
 import {
   ensureNoSymlink,
   exists,
@@ -127,8 +127,9 @@ async function removeOrphanedProjections(projectRoot, programPaths) {
 
 export async function checkProgramTree({ projectRoot }) {
   const absoluteRoot = path.resolve(projectRoot);
-  const modules = await readProgramGraph(absoluteRoot);
-  const analysis = await analyzeProgramGraph(absoluteRoot, modules);
+  const project = await readProjectIndex(absoluteRoot);
+  const { modules } = project;
+  const analysis = project.program;
   const files = [];
   for (const module of modules) {
     const projectionState = await projectionStatus(absoluteRoot, module);
@@ -143,8 +144,13 @@ export async function checkProgramTree({ projectRoot }) {
     });
     files.push({
       programPath: module.programPath,
-      diagnostics: analysis.diagnosticsByPath.get(module.programPath),
+      diagnostics: [
+        ...analysis.diagnosticsByPath.get(module.programPath),
+        ...(project.ownership.diagnosticsByProgram.get(module.programPath) || []),
+      ],
       ...projectionState,
+      ownershipPath: module.ownershipPath,
+      ownership: module.ownership,
       uses: module.projection.uses,
       typeReferences: module.projection.typeReferences,
       provides,
@@ -155,8 +161,14 @@ export async function checkProgramTree({ projectRoot }) {
     new Set(modules.map((module) => module.programPath)),
   );
   return {
-    status: files.every((file) => file.diagnostics.length === 0) ? 'ok' : 'invalid',
+    status: (
+      files.every((file) => file.diagnostics.length === 0)
+      && project.ownership.diagnostics.length === 0
+    ) ? 'ok' : 'invalid',
     files,
+    diagnostics: project.ownership.diagnostics.filter((entry) => (
+      !files.some((file) => file.diagnostics.includes(entry))
+    )),
     removedProjectionPaths,
   };
 }

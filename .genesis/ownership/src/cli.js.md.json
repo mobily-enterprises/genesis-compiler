@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "path": "src/cli.js",
+      "role": "primary"
+    }
+  ],
+  "genesisFile": "genesis/src/cli.js.md",
+  "schemaVersion": 1
+}

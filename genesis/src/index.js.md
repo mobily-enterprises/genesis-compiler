@@ -301,12 +301,16 @@ The complete Program-authoring prompt text without modification.
    failure code and messages such as `Program provides greet()` so the runner
    can correct the candidate without reconstructing it. Every other failure
    passes to the caller immediately.
-8. Unless `write` is false, it installs all effective writes and deterministic
-   projections as one guarded operation. It first confirms that the real pair,
-   owned auxiliaries, and writable shared types still equal the snapshot
-   captured before the Atomic runner began. That expected shared-type snapshot
-   is never refreshed after candidate generation; a concurrent edit made while
-   the runner works therefore aborts the entire installation before any write.
+8. It deterministically prepares the module's committed ownership manifest,
+   recording its mechanical primary and the exact private auxiliary files
+   retained or created by the candidate. Unless `write` is false, it installs
+   all effective writes, that ownership manifest, and deterministic projections
+   as one guarded operation. It first confirms that the real pair, owned
+   auxiliaries, prior ownership, and writable shared types still equal the
+   snapshot captured before the Atomic runner began. That expected shared-type
+   snapshot is never refreshed after candidate generation; a concurrent edit
+   made while the runner works therefore aborts the entire installation before
+   any write.
    An ordinary staging or installation failure restores displaced files in
    reverse order; a concurrent edit is never overwritten. If another process
    recreates a target after its original was displaced, Genesis retains both
@@ -323,12 +327,13 @@ The complete Program-authoring prompt text without modification.
    the exact raw object as the compare-and-swap expected value. It atomically
    replaces that object and uses it as a commit parent only when Git confirms
    that it is a commit.
-10. `NO_CHANGE` invokes no AI, but still validates conformance, refreshes a stale
-   projection, and ensures a Program command is executable. A dry run produces
-   the complete candidate diff and report, including every created file and
-   content or executable-mode change, but changes neither project files nor
-   accepted state. Every path, mode, baseline, change source, and decision is
-   recorded as ordered discovery evidence.
+10. `NO_CHANGE` invokes no AI, but still validates conformance, refreshes a
+   stale projection or missing ownership manifest, and ensures a Program
+   command is executable. A dry run produces the complete candidate diff and
+   report, including every created file and content or executable-mode change,
+   but changes neither project files nor accepted state. Every path, mode,
+   baseline, change source, and decision is recorded as ordered discovery
+   evidence.
 
 These guarantees exist so large batches can be synchronized file-atomically
 without losing either public meaning or mature private implementation work.
@@ -417,9 +422,14 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    It materializes each byte-stable projection when absent or stale and removes
    only projection files at that exact mapping whose Program source no longer
    exists.
-2. It validates every project Uses link against the exact provided identity and
+2. For every target-bound module, it joins the committed ownership manifest
+   from `.genesis/ownership/` without adding ownership to the semantic
+   projection. It reports missing or malformed manifests, invalid mechanical
+   primaries, missing or symbolic owned files, and any implementation path
+   claimed by more than one module.
+3. It validates every project Uses link against the exact provided identity and
    resolves every implicit type reference through `genesis/types.md`.
-3. It builds production and test consumer sets separately. A path containing a
+4. It builds production and test consumer sets separately. A path containing a
    `test` or `tests` segment, or whose target name contains `.test.` or `.spec.`,
    is a Program test and receives `PROGRAM_TEST_MODULE_FORBIDDEN`. Tests never
    count as production consumers. A callable that is not an external package,
@@ -427,7 +437,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS` when used by fewer than two
    distinct production Program modules; a callable used by tests but no
    production module instead receives `TEST_ONLY_PROGRAM_SYMBOL`.
-4. It identifies external boundaries from commands, framework/document kinds,
+5. It identifies external boundaries from commands, framework/document kinds,
    package descriptors, and the nearest package manifest's `exports`, `main`,
    `module`, and `bin` targets. Package target patterns containing `*` match the
    corresponding implementation segment, including nested conditional export

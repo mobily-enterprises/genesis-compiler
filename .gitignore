@@ -1,4 +1,5 @@
 node_modules/
 coverage/
+.genesis/index/
 *.log
 *.tmp

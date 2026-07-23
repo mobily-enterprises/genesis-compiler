@@ -232,24 +232,39 @@ candidate or filesystem mutation.
 A `Program check request` contains `projectRoot`, the explicit root whose
 `genesis/` tree and `.genesis/index/` projection tree are checked.
 
+### `Ownership file`
+
+An `Ownership file` contains an exact normalized project-relative `path` and a
+`role`, equal to `primary` or `auxiliary`.
+
+### `Ownership manifest`
+
+An `Ownership manifest` contains `schemaVersion`, equal to `1`; `genesisFile`,
+the exact target-bound Genesis module path; and ordered `files` of
+[Ownership file] values. It contains exactly one primary whose path is the
+module's mechanical implementation counterpart. Every auxiliary path is below
+that primary's owned auxiliary directory.
+
 ### `Program file check`
 
 A `Program file check` contains `programPath`; ordered structural and graph
 `diagnostics`; `projectionPath`; `projectionCurrent`; `projectionUpdated`;
-public Uses; and implicit type references. Each projected provide additionally
-contains `productionConsumers`, the sorted distinct production Program paths;
-`testConsumers`, the sorted distinct Program-test paths; and
-`externallyInvoked`, true for a command, component, document, package
-descriptor, or target exposed by the nearest package manifest's `exports`,
-`main`, `module`, or `bin`. The field is named `externallyInvoked`, not
-`externalBoundary`.
+`ownershipPath`, null only for a non-targeted library; `ownership`, a matching
+[Ownership manifest] or null; public Uses; and implicit type references. Each
+projected provide additionally contains `productionConsumers`, the sorted
+distinct production Program paths; `testConsumers`, the sorted distinct
+Program-test paths; and `externallyInvoked`, true for a command, component,
+document, package descriptor, or target exposed by the nearest package
+manifest's `exports`, `main`, `module`, or `bin`. The field is named
+`externallyInvoked`, not `externalBoundary`.
 
 ### `Program check result`
 
 A `Program check result` contains `status`, equal to `ok` only when every file
 has no diagnostic and otherwise `invalid`; ordered `files` of
-[Program file check]; and ordered `removedProjectionPaths` for orphaned
-generated projections removed during the check.
+[Program file check]; project-wide ownership `diagnostics`; and ordered
+`removedProjectionPaths` for orphaned generated projections removed during the
+check.
 
 ### `Vibe64 package descriptor`
 

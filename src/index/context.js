@@ -25,6 +25,7 @@ import {
   stableJson,
   symbolAnchor,
 } from './utils.js';
+import { ownershipPathFor } from './ownership.js';
 
 function stateText(state) {
   const content = decodeStateContent(state);
@@ -185,6 +186,7 @@ async function candidateInputPaths({
     pair.implementationPath,
     ...Object.keys(current.auxiliaries || {}),
     `.genesis/index/${pair.programPath.replace(/^genesis\//, '')}.json`,
+    ownershipPathFor(pair.programPath),
   ]);
   if (modules.some((module) => module.programPath === 'genesis/types.md')) {
     paths.add('genesis/types.md');

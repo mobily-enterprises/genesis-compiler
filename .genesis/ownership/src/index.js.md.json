@@ -1,0 +1,94 @@
+{
+  "files": [
+    {
+      "path": "src/index.js",
+      "role": "primary"
+    },
+    {
+      "path": "src/index/assets.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/candidate.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/check.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/context.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/errors.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/git.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/graph.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/install.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/lock.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/ownership.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/parser.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/process.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/project-index.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/projection.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/public.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/runner.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/snapshot.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/source.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/sync.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/utils.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/validate.js",
+      "role": "auxiliary"
+    }
+  ],
+  "genesisFile": "genesis/src/index.js.md",
+  "schemaVersion": 1
+}

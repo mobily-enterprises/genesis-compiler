@@ -119,6 +119,14 @@ function report(
   };
 }
 
+function ownershipManifest(genesisFile, files) {
+  return `${JSON.stringify({
+    schemaVersion: 1,
+    genesisFile,
+    files
+  }, null, 2)}\n`;
+}
+
 async function readContext(workspaceRoot) {
   return JSON.parse(await fs.readFile(
     path.join(workspaceRoot, ".genesis/context.json"),
@@ -140,6 +148,7 @@ export {
   GREETING_PROGRAM,
   createGitProject,
   git,
+  ownershipManifest,
   readContext,
   report,
   writeFiles,

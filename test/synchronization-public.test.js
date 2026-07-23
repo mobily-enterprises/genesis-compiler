@@ -73,6 +73,17 @@ test("creates a primary target and private auxiliary as one owned module", async
     "src/greet.js",
     "src/greet/format.js"
   ]);
+  assert.deepEqual(JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/src/greet.js.md.json"),
+    "utf8"
+  )), {
+    files: [
+      { path: "src/greet.js", role: "primary" },
+      { path: "src/greet/format.js", role: "auxiliary" }
+    ],
+    genesisFile: "genesis/src/greet.js.md",
+    schemaVersion: 1
+  });
   assert.equal((await import(`${pathToFileURL(path.join(root, "src/greet.js")).href}?v=1`)).greet("Ada"), "Hello, Ada!");
   assert.notEqual((await git(root, ["show-ref", "refs/worktree/genesis/state"])).trim(), "");
 

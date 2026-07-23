@@ -5,6 +5,7 @@ import { checkProgram, synchronizeFile } from "../src/index.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
+  ownershipManifest,
   readContext,
   report
 } from "./oracle-helpers.js";
@@ -58,7 +59,12 @@ test("source assimilation receives package and production-consumer evidence", as
 
 test("Program checking recognizes wildcard package export targets", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/src/features/greet.js.md": GREETING_PROGRAM
+    "genesis/src/features/greet.js.md": GREETING_PROGRAM,
+    ".genesis/ownership/src/features/greet.js.md.json": ownershipManifest(
+      "genesis/src/features/greet.js.md",
+      [{ path: "src/features/greet.js", role: "primary" }]
+    ),
+    "src/features/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, {
     exports: {
       "./features/*": {
