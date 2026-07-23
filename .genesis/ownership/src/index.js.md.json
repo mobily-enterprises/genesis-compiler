@@ -21,6 +21,26 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/conversion-apply.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/conversion-inventory.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/conversion-journal.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/conversion-plan.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/convert.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/errors.js",
       "role": "auxiliary"
     },

@@ -1,6 +1,7 @@
 export {
   buildProgramProjection,
   checkProgram,
+  convertProject,
   parseProgram,
   readProgramAuthorPrompt,
   statusFile,

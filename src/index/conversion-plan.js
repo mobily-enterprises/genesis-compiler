@@ -1,0 +1,592 @@
+import { randomBytes } from 'node:crypto';
+import {
+  mkdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  createCandidate,
+  inspectCandidateWrites,
+  removeCandidate,
+} from './candidate.js';
+import { readInstalledAsset } from './assets.js';
+import { GenesisError, asDiagnostic, fail } from './errors.js';
+import { invokeRunner } from './runner.js';
+import {
+  normalizeRelative,
+  readRegularFileInside,
+  sha256,
+  stableJson,
+  targetDetails,
+} from './utils.js';
+
+const PROPOSAL_PATH = '.genesis/conversion-proposal.json';
+const PLAN_VERSION = 1;
+
+function plainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function exactKeys(value, expected) {
+  return plainObject(value)
+    && JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...expected].sort());
+}
+
+function exactPath(value, label) {
+  if (
+    typeof value !== 'string'
+    || value.length === 0
+    || value.includes('\\')
+    || value.split('/').some((segment) => segment === '.' || segment === '..')
+  ) {
+    fail('CONVERSION_PROPOSAL_INVALID', `${label} is not an exact project path.`, {
+      path: value,
+    });
+  }
+  const canonical = normalizeRelative(value);
+  if (canonical !== value) {
+    fail('CONVERSION_PROPOSAL_INVALID', `${label} is not canonical: ${value}`, {
+      path: value,
+    });
+  }
+  return canonical;
+}
+
+function validatePublicSymbol(value, module) {
+  if (
+    !exactKeys(value, ['kind', 'name', 'reason'])
+    || typeof value.name !== 'string'
+    || value.name.length === 0
+    || !['class', 'command', 'component', 'document', 'function', 'value'].includes(value.kind)
+    || typeof value.reason !== 'string'
+    || value.reason.length === 0
+  ) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Module has an invalid public symbol: ${module.primary}`, {
+      module: module.primary,
+      symbol: value,
+    });
+  }
+  return { name: value.name, kind: value.kind, reason: value.reason };
+}
+
+function validateTestMigration(value, testPaths, module) {
+  if (
+    !exactKeys(value, ['path', 'reason'])
+    || typeof value.reason !== 'string'
+    || value.reason.length === 0
+  ) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Module has an invalid test migration: ${module.primary}`, {
+      module: module.primary,
+      migration: value,
+    });
+  }
+  const file = exactPath(value.path, 'Test migration path');
+  if (!testPaths.has(file)) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Proposed test migration is not a discovered test: ${file}`, {
+      path: file,
+      module: module.primary,
+    });
+  }
+  return { path: file, reason: value.reason };
+}
+
+function validateModule(value, sourcePaths, testPaths) {
+  if (!exactKeys(value, [
+    'files',
+    'genesisFile',
+    'implementationChanges',
+    'primary',
+    'publicSymbols',
+    'reason',
+    'testMigrations',
+  ])) {
+    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal contains a malformed module.', {
+      module: value,
+    });
+  }
+  const primary = exactPath(value.primary, 'Module primary');
+  const genesisFile = exactPath(value.genesisFile, 'Genesis module path');
+  if (genesisFile !== `genesis/${primary}.md` || targetDetails(genesisFile).targetFile !== primary) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Genesis module does not map mechanically to its primary: ${genesisFile}`,
+      { genesisFile, primary },
+    );
+  }
+  if (
+    !Array.isArray(value.files)
+    || !Array.isArray(value.publicSymbols)
+    || !Array.isArray(value.implementationChanges)
+    || !Array.isArray(value.testMigrations)
+    || typeof value.reason !== 'string'
+    || value.reason.length === 0
+    || value.implementationChanges.some((entry) => typeof entry !== 'string')
+  ) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Conversion module is incomplete: ${primary}`, {
+      primary,
+    });
+  }
+  const auxiliaryRoot = targetDetails(genesisFile).auxiliaryRoot;
+  const files = value.files.map((entry) => {
+    if (
+      !exactKeys(entry, ['role', 'source', 'target'])
+      || !['auxiliary', 'primary'].includes(entry.role)
+    ) {
+      fail('CONVERSION_PROPOSAL_INVALID', `Module file mapping is malformed: ${primary}`, {
+        primary,
+        file: entry,
+      });
+    }
+    const source = exactPath(entry.source, 'Module source path');
+    const target = exactPath(entry.target, 'Module target path');
+    if (!sourcePaths.has(source)) {
+      fail('CONVERSION_PROPOSAL_INVALID', `Module source was not discovered: ${source}`, {
+        primary,
+        source,
+      });
+    }
+    if (entry.role === 'primary' && (source !== primary || target !== primary)) {
+      fail('CONVERSION_PROPOSAL_INVALID', `Module primary mapping is invalid: ${primary}`, {
+        primary,
+        source,
+        target,
+      });
+    }
+    if (entry.role === 'auxiliary' && !target.startsWith(auxiliaryRoot)) {
+      fail('CONVERSION_PROPOSAL_INVALID', `Auxiliary target is outside ${auxiliaryRoot}: ${target}`, {
+        primary,
+        target,
+      });
+    }
+    return { source, target, role: entry.role };
+  });
+  const primaries = files.filter((entry) => entry.role === 'primary');
+  if (primaries.length !== 1) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Module must contain exactly one primary: ${primary}`, {
+      primary,
+    });
+  }
+  const publicSymbols = value.publicSymbols.map((entry) => validatePublicSymbol(entry, { primary }));
+  if (publicSymbols.length === 0) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Module has no public surface: ${primary}`, { primary });
+  }
+  return {
+    genesisFile,
+    primary,
+    files,
+    publicSymbols,
+    implementationChanges: [...value.implementationChanges],
+    testMigrations: value.testMigrations.map((entry) => (
+      validateTestMigration(entry, testPaths, { primary })
+    )),
+    reason: value.reason,
+  };
+}
+
+export function validateConversionProposal(value, discovery) {
+  if (
+    !exactKeys(value, [
+      'diagnostics',
+      'finalArtifacts',
+      'modules',
+      'schemaVersion',
+      'status',
+      'summary',
+    ])
+    || value.schemaVersion !== 1
+    || !['blocked', 'ready'].includes(value.status)
+    || typeof value.summary !== 'string'
+    || !Array.isArray(value.modules)
+    || !Array.isArray(value.finalArtifacts)
+    || !Array.isArray(value.diagnostics)
+    || value.diagnostics.some((entry) => typeof entry !== 'string')
+  ) {
+    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal has a malformed top-level schema.');
+  }
+  const sourcePaths = new Set(discovery.inventory.supportedUnowned.map((entry) => entry.path));
+  const scopedSourcePaths = new Set(
+    discovery.inventory.supportedUnowned
+      .filter((entry) => entry.inScope)
+      .map((entry) => entry.path),
+  );
+  const testPaths = new Set(discovery.inventory.tests.map((entry) => entry.path));
+  const modules = value.modules.map((entry) => validateModule(entry, sourcePaths, testPaths));
+  const finalArtifacts = value.finalArtifacts.map((entry) => {
+    if (
+      !exactKeys(entry, ['path', 'reason'])
+      || typeof entry.reason !== 'string'
+      || entry.reason.length === 0
+    ) {
+      fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal has a malformed final artifact.', {
+        artifact: entry,
+      });
+    }
+    const file = exactPath(entry.path, 'Final-artifact path');
+    if (!sourcePaths.has(file)) {
+      fail('CONVERSION_PROPOSAL_INVALID', `Final artifact was not a supported unowned source: ${file}`, {
+        path: file,
+      });
+    }
+    return { path: file, reason: entry.reason };
+  });
+  const accounted = new Map();
+  const account = (file, location) => {
+    if (accounted.has(file)) {
+      fail('CONVERSION_PROPOSAL_INVALID', `Source file is proposed more than once: ${file}`, {
+        path: file,
+        first: accounted.get(file),
+        second: location,
+      });
+    }
+    accounted.set(file, location);
+  };
+  for (const module of modules) {
+    for (const file of module.files) account(file.source, module.genesisFile);
+  }
+  for (const artifact of finalArtifacts) account(artifact.path, 'final artifact');
+  const omitted = [...scopedSourcePaths].filter((file) => !accounted.has(file)).sort();
+  if (value.status === 'ready' && omitted.length > 0) {
+    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal omitted selected supported source files.', {
+      omitted,
+    });
+  }
+  const duplicateGenesis = modules.map((module) => module.genesisFile);
+  if (new Set(duplicateGenesis).size !== duplicateGenesis.length) {
+    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal repeats a Genesis module path.');
+  }
+  const requiredBoundarySymbols = new Map(
+    discovery.source.files
+      .filter((file) => file.boundary && scopedSourcePaths.has(file.path))
+      .map((file) => [
+        file.path,
+        file.exports
+          .map((entry) => entry.name)
+          .filter((name) => name !== 'default' && name !== '*'),
+      ]),
+  );
+  for (const [file, symbols] of requiredBoundarySymbols) {
+    const module = modules.find((candidate) => candidate.primary === file);
+    if (!module) {
+      fail('CONVERSION_PROPOSAL_INVALID', `External boundary has no proposed module: ${file}`, {
+        path: file,
+      });
+    }
+    const proposed = new Set(module.publicSymbols.map((entry) => entry.name));
+    const missing = symbols.filter((symbol) => !proposed.has(symbol));
+    if (missing.length > 0) {
+      fail('CONVERSION_PROPOSAL_INVALID', `External boundary omits exported public symbols: ${file}`, {
+        path: file,
+        missing,
+      });
+    }
+  }
+  return {
+    schemaVersion: 1,
+    status: value.status,
+    summary: value.summary,
+    modules,
+    finalArtifacts,
+    diagnostics: [...value.diagnostics],
+  };
+}
+
+async function readProposal(workspaceRoot) {
+  let source;
+  try {
+    source = (
+      await readRegularFileInside(
+        workspaceRoot,
+        PROPOSAL_PATH,
+        'CONVERSION_PROPOSAL_INVALID',
+        4 * 1024 * 1024,
+      )
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      throw new GenesisError(
+        'CONVERSION_PROPOSAL_MISSING',
+        'Conversion planner did not write its required proposal.',
+      );
+    }
+    throw error;
+  }
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    throw new GenesisError('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal is malformed JSON.', {
+      cause: error.message,
+    });
+  }
+}
+
+export async function requestConversionProposal({
+  projectRoot,
+  discovery,
+  runner,
+  onEvent,
+}) {
+  const plannerPrompt = await readInstalledAsset('conversionPlanner');
+  const plannerContext = {
+    contextVersion: 1,
+    task: 'convert-existing-codebase',
+    selectedScopes: discovery.scopes,
+    inventory: discovery.inventory,
+    sourceGraph: discovery.source,
+    deterministicActions: discovery.deterministicActions,
+  };
+  const candidate = await createCandidate(
+    projectRoot,
+    plannerContext,
+    discovery.inspectedPaths,
+  );
+  try {
+    const diagnostics = [];
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const repair = diagnostics.length === 0
+        ? ''
+        : `\n\nREPAIR THE PROPOSAL IN PLACE.\nRe-audit the complete inventory and proposal, not only the first reported mismatch.\nDiagnostics:\n${stableJson(diagnostics)}\n`;
+      const prompt = `${plannerPrompt}\n\nThe deterministic discovery hash is ${discovery.inputHash}.\n${repair}`;
+      const report = await invokeRunner(runner, {
+        workspaceRoot: candidate.workspaceRoot,
+        prompt,
+        mode: 'CONVERT_PROJECT',
+        allowedPaths: [PROPOSAL_PATH],
+        allowedPathPrefixes: [],
+        onEvent,
+      });
+      try {
+        const writes = await inspectCandidateWrites(candidate, [PROPOSAL_PATH], []);
+        if (report.status === 'blocked') {
+          if (writes.changed.length > 0) {
+            const proposal = validateConversionProposal(
+              await readProposal(candidate.workspaceRoot),
+              discovery,
+            );
+            if (proposal.status !== 'blocked') {
+              fail(
+                'CONVERSION_PROPOSAL_INVALID',
+                'Blocked planner report contains a ready proposal.',
+              );
+            }
+            return { proposal, report };
+          }
+          return {
+            proposal: {
+              schemaVersion: 1,
+              status: 'blocked',
+              summary: report.summary,
+              modules: [],
+              finalArtifacts: [],
+              diagnostics: [...report.diagnostics],
+            },
+            report,
+          };
+        }
+        if (report.status !== 'updated' || !writes.changed.includes(PROPOSAL_PATH)) {
+          fail(
+            'CONVERSION_PROPOSAL_INVALID',
+            'Conversion planner did not report and write a complete proposal.',
+            { status: report.status, changedFiles: writes.changed },
+          );
+        }
+        const proposal = validateConversionProposal(
+          await readProposal(candidate.workspaceRoot),
+          discovery,
+        );
+        if (proposal.status !== 'ready') {
+          fail('CONVERSION_PROPOSAL_INVALID', 'Updated planner report contains a blocked proposal.');
+        }
+        return { proposal, report };
+      } catch (error) {
+        if (
+          ![
+            'CONVERSION_PROPOSAL_INVALID',
+            'CONVERSION_PROPOSAL_MISSING',
+            'INVALID_IMPLEMENTATION',
+          ].includes(error?.code)
+          || attempt === 3
+        ) {
+          throw error;
+        }
+        diagnostics.push(asDiagnostic(error));
+        if (onEvent) {
+          await onEvent({
+            type: 'genesis.conversion',
+            code: 'CONVERSION_PLAN_REPAIR',
+            message: 'Repairing a rejected semantic conversion proposal.',
+            details: {
+              attempt: attempt + 1,
+              diagnostic: asDiagnostic(error),
+            },
+          });
+        }
+      }
+    }
+    throw new GenesisError(
+      'CONVERSION_PROPOSAL_INVALID',
+      'Conversion planner exhausted its proposal repair attempts.',
+      { diagnostics },
+    );
+  } finally {
+    await removeCandidate(candidate).catch(() => {});
+  }
+}
+
+export function buildConversionPlan({
+  context,
+  discovery,
+  proposal,
+  plannerReport = null,
+}) {
+  const outsideScopeWrites = [];
+  const inScope = new Set(
+    discovery.inventory.supportedUnowned
+      .filter((file) => file.inScope)
+      .map((file) => file.path),
+  );
+  for (const module of proposal?.modules || []) {
+    for (const file of module.files) {
+      if (!inScope.has(file.source)) {
+        outsideScopeWrites.push({
+          path: file.source,
+          reason: `source reorganized into ${module.genesisFile}`,
+        });
+      }
+    }
+    for (const migration of module.testMigrations) {
+      const test = discovery.inventory.tests.find((entry) => entry.path === migration.path);
+      if (test && !test.inScope) {
+        outsideScopeWrites.push({ path: migration.path, reason: migration.reason });
+      }
+    }
+  }
+  outsideScopeWrites.sort((left, right) => left.path.localeCompare(right.path));
+  const status = discovery.blocked || proposal?.status === 'blocked'
+    ? 'blocked'
+    : discovery.deterministicActions.length === 0
+      && !discovery.semanticPlanningRequired
+      ? 'converged'
+      : 'planned';
+  const core = {
+    schemaVersion: PLAN_VERSION,
+    status,
+    base: {
+      branch: context.branch,
+      head: context.head,
+      subtree: context.subtree,
+    },
+    inputHash: discovery.inputHash,
+    inputStates: discovery.inputStates,
+    scopes: discovery.scopes,
+    inventory: discovery.inventory,
+    sourceGraph: discovery.source,
+    deterministicActions: discovery.deterministicActions,
+    semanticProposal: proposal,
+    outsideScopeWrites,
+    planner: plannerReport
+      ? {
+        mode: plannerReport.mode,
+        status: plannerReport.status,
+        summary: plannerReport.summary,
+      }
+      : null,
+  };
+  return {
+    ...core,
+    planId: sha256(stableJson(core)),
+  };
+}
+
+export function privateConversionDirectory(context) {
+  return path.join(context.gitDirectory, 'genesis', 'convert');
+}
+
+export function conversionPlanPath(context) {
+  return path.join(privateConversionDirectory(context), 'plan.json');
+}
+
+async function atomicPrivateWrite(file, source) {
+  await mkdir(path.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp-${process.pid}-${randomBytes(12).toString('hex')}`;
+  try {
+    await writeFile(temporary, source, { flag: 'wx', mode: 0o600 });
+    await rename(temporary, file);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+export function persistConversionPlan(context, plan) {
+  return atomicPrivateWrite(conversionPlanPath(context), stableJson(plan));
+}
+
+export async function loadConversionPlan(context) {
+  const file = conversionPlanPath(context);
+  let source;
+  try {
+    source = await readRegularFileInside(
+      path.dirname(file),
+      path.basename(file),
+      'CONVERSION_PLAN_INVALID',
+      32 * 1024 * 1024,
+    );
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(source.toString('utf8'));
+  } catch (error) {
+    fail('CONVERSION_PLAN_INVALID', 'Saved conversion plan is malformed JSON.', {
+      cause: error.message,
+    });
+  }
+  if (
+    !plainObject(value)
+    || value.schemaVersion !== PLAN_VERSION
+    || typeof value.planId !== 'string'
+  ) {
+    fail('CONVERSION_PLAN_INVALID', 'Saved conversion plan has an unsupported schema.');
+  }
+  const { planId, ...core } = value;
+  if (planId !== sha256(stableJson(core))) {
+    fail('CONVERSION_PLAN_INVALID', 'Saved conversion plan has been modified or corrupted.');
+  }
+  return value;
+}
+
+export function assertCompatiblePlan(plan, context, discovery) {
+  if (!plan) {
+    fail(
+      'CONVERSION_PLAN_REQUIRED',
+      'No reviewed conversion plan exists. Run genesis convert without --write first.',
+    );
+  }
+  const actual = {
+    branch: context.branch,
+    head: context.head,
+    subtree: context.subtree,
+    inputHash: discovery.inputHash,
+    scopes: discovery.scopes,
+  };
+  const expected = {
+    ...plan.base,
+    inputHash: plan.inputHash,
+    scopes: plan.scopes,
+  };
+  if (stableJson(actual) !== stableJson(expected)) {
+    fail(
+      'CONVERSION_PLAN_STALE',
+      'The branch, base, selected scope, or reviewed conversion input has changed.',
+      { expected, actual, planId: plan.planId },
+    );
+  }
+  return plan;
+}
+
+export { PLAN_VERSION, PROPOSAL_PATH };

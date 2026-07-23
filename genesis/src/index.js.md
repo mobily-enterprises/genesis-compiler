@@ -11,6 +11,8 @@ while keeping private realization out of the public Program graph.
 - [`JavaScript target instructions`](asset:prompts/javascript.txt)
 - [`HTML target instructions`](asset:prompts/html.txt)
 - [`Vue target instructions`](asset:prompts/vue.txt)
+- [`Conversion planning instructions`](asset:prompts/conversion-planner.txt)
+- [`Conversion module instructions`](asset:prompts/conversion-module.txt)
 - [`Synchronizer result schema`](asset:schemas/synchronizer-result.schema.json)
 
 ## Provides
@@ -401,6 +403,67 @@ does not refresh projections, and records no checkpoint.
 
 A [Status result] with `reconciled` true exactly when the selected mode is
 `NO_CHANGE`.
+
+### `convertProject()`
+
+#### Parameters
+
+* a [Conversion request] object containing:
+  * `onEvent`: an optional operation receiving ordered progress records
+  * `paths`: an optional list of project-relative adoption scopes, defaulting to the whole project
+  * `projectRoot`: the explicit project root inside a Git worktree
+  * `resume`: whether to resume the unfinished reviewed plan, defaulting to false
+  * `runner`: an optional [Atomic runner], defaulting to the isolated Codex runner
+  * `write`: whether to apply the reviewed plan, defaulting to false
+
+#### What it does
+
+1. It deterministically inventories Git-visible implementation, tests,
+   generated or ignored paths, Genesis modules, semantic projections,
+   ownership manifests, and explicit final-artifact exceptions. It classifies
+   complete and partial modules, owned primaries and auxiliaries, supported
+   unowned files, unsupported retained artifacts, missing owned files,
+   ownership conflicts, and orphaned Genesis modules. Optional `paths`
+   restrict which implementation may be adopted while allowing bounded
+   read-only dependency and consumer evidence elsewhere.
+2. Without `write` or `resume`, it invokes `Conversion planning instructions`
+   only when scoped supported files require semantic decisions. The isolated
+   planner must account for every selected source file, minimize public module
+   boundaries, keep test-only and single-consumer helpers private, identify
+   required test migrations, and report every proposed write outside the
+   selected scope. It saves the exact reviewable plan below the current
+   worktree's private Git metadata. A converged or deterministically partial
+   project invokes no planning AI.
+3. With `write`, it requires the compatible saved plan, unchanged branch and
+   base commit, matching inspected inputs, and a clean starting worktree. It
+   applies one reviewed module action at a time. Existing partial modules use
+   the ordinary synchronization behavior; supported unowned source is
+   assimilated with `Conversion module instructions`; and unsupported
+   exceptions are recorded without changing their bytes.
+4. Module assimilation preserves the mature implementation, moves only files
+   named in the reviewed plan, exposes only the reviewed public surface, and
+   writes concise Genesis Markdown, exact ownership, and deterministic
+   projection metadata atomically. It may reorganize JavaScript private files
+   below the public primary's owned auxiliary directory. Candidate exports,
+   argument grouping, mappings, Program structure, tests, and Git context are
+   checked before installation. A rejected candidate receives its complete
+   diagnostics for a bounded retry rather than being partially installed.
+5. It records accepted actions and their resulting project state in a private
+   conversion journal. `resume` uses the saved scope and continues after the
+   last complete action without repeating it; incompatible branch, base,
+   inputs, plan, or concurrent edits block rather than being overwritten.
+6. After all actions, it runs the module's own Program checker and the
+   project's declared npm test command when present. It then inventories the
+   scope again and succeeds only when no supported unowned file, deterministic
+   action, or ownership conflict remains. A later planning run over that
+   converged state performs no AI call and proposes no change.
+
+#### Returns
+
+Without `write`, a [Conversion plan]. With `write` or `resume`, a
+[Conversion result]. Blocking semantic proposals return a blocked plan;
+invalid ownership, stale review state, unsafe candidates, verification
+failures, and incomplete convergence fail with stable diagnostic evidence.
 
 ### `checkProgram()`
 

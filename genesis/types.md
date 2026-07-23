@@ -216,6 +216,79 @@ A `Changed synchronization result` contains overall `status`; optional
 `skippedPaths` that were changed but neither a supported pair nor a dependency
 of one.
 
+### `Conversion request`
+
+A `Conversion request` contains `projectRoot`; optional project-relative
+`paths`, defaulting to the whole project; optional `write`, defaulting to
+false; optional `resume`, defaulting to false; optional `runner`, an
+[Atomic runner]; and optional `onEvent`.
+
+### `Conversion inventory`
+
+A `Conversion inventory` contains ordered lists of:
+
+* `completeModules` and `partialModules`, identifying Genesis modules and the
+  reason any module is incomplete
+* `ownedPrimaries` and `ownedAuxiliaries`, identifying each implementation
+  path and its owning Genesis module
+* `supportedUnowned`, identifying implementation paths still requiring
+  assimilation and whether each is inside the selected scope
+* `finalArtifacts`, identifying retained unsupported or explicitly exempt
+  paths and why they are not managed
+* `tests`, identifying test paths, target support, and scope membership
+* `generatedOrIgnored`, identifying paths excluded from assimilation
+* `missingOwnedFiles`, `ownershipConflicts`, and
+  `orphanedGenesisModules`, identifying unsafe or inconsistent project state
+
+It also retains deterministic metadata paths needed to establish the conversion
+input without treating them as implementation modules.
+
+### `Conversion module proposal`
+
+A `Conversion module proposal` contains:
+
+* `genesisFile`, the proposed readable module
+* `primary`, its exact mechanical implementation counterpart
+* `files`, assigning every assimilated source to one exact target and the role
+  `primary` or `auxiliary`
+* `publicSymbols`, the smallest reviewed public callable or value surface and
+  the reason each symbol is genuinely public
+* `implementationChanges`, behavior-preserving reorganizations required by the
+  proposed boundary
+* `testMigrations`, tests that must stop depending on private implementation
+* `reason`, explaining why this is the appropriate public module boundary
+
+### `Conversion plan`
+
+A `Conversion plan` contains:
+
+* `schemaVersion` and content-derived `planId`
+* `status`, equal to `planned`, `blocked`, or `converged`
+* `base`, containing the exact Git branch, commit, and project subtree
+* `inputHash` and ordered `inputStates` covering every inspected conversion
+  input
+* normalized adoption `scopes`
+* the [Conversion inventory]
+* the deterministic source dependency and boundary graph
+* ordered `deterministicActions` for incomplete existing modules
+* an optional semantic proposal containing ordered
+  [Conversion module proposal] values, final-artifact decisions, and
+  diagnostics
+* every proposed `outsideScopeWrite`
+* the semantic planner's summarized report when it was invoked
+
+The exact plan is persisted below worktree-private Git metadata. Changing its
+reviewed content changes its `planId`.
+
+### `Conversion result`
+
+A `Conversion result` contains `status`, equal to `completed` or `blocked`;
+the consumed `planId`; ordered per-action `results`; completed verification
+evidence; final convergence counts and input identity; and a summarized private
+journal containing its status and completed action identities. A blocked result
+identifies the action that could not produce an acceptable candidate without
+installing that candidate.
+
 ### `Status request`
 
 A `Status request` contains `projectRoot`, `inputPath`, and optional `base`.
@@ -275,7 +348,7 @@ A `Vibe64 package descriptor` contains exactly:
 * `version`: `0.1.0`
 * `kind`: `runtime`
 * `description`: exactly `Owns Program parsing, projection, Git-aware
-  synchronization, and the standalone genesis CLI.`
+  synchronization and conversion, and the standalone genesis CLI.`
 * `dependsOn`: an empty list
 * `capabilities`: an object whose `provides` is the one-item list
   `library.genesis` and whose `requires` is an empty list
@@ -285,7 +358,7 @@ A `Vibe64 package descriptor` contains exactly:
   * `apiSummary`: an object containing:
     * `surfaces`: in order:
       * an object containing `subpath` equal to `.` and `summary` exactly
-        `Exposes extraction-ready Program parsing, indexing, and synchronization APIs.`
+        `Exposes extraction-ready Program parsing, indexing, synchronization, and conversion APIs.`
       * an object containing `subpath` equal to `./cli` and `summary` exactly
         `Exposes the standalone Genesis command-line entrypoint.`
     * `containerTokens`: an object whose `server` and `client` are empty lists

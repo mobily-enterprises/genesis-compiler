@@ -2,6 +2,7 @@ import process from "node:process";
 
 import {
   checkProgram,
+  convertProject,
   readProgramAuthorPrompt,
   statusFile,
   syncChanged,
@@ -15,6 +16,9 @@ const USAGE = `Usage:
   genesis compile <Program>
   genesis sync <program-or-implementation>
   genesis sync --changed
+  genesis convert [path...]
+  genesis convert [path...] --write
+  genesis convert --resume
   genesis check
   genesis author-prompt
 
@@ -25,6 +29,7 @@ Options:
   --write                Install changes (required by import)
   --json                 Emit machine-readable JSON
   --changed              Synchronize all changed modules
+  --resume               Resume the reviewed conversion plan
   -h, --help             Show this help
 `;
 
@@ -32,6 +37,7 @@ const COMMANDS = new Set([
   "author-prompt",
   "check",
   "compile",
+  "convert",
   "import",
   "status",
   "sync",
@@ -44,6 +50,7 @@ const OPTION_NAMES = new Map([
   ["--write", "write"],
   ["--json", "json"],
   ["--changed", "changed"],
+  ["--resume", "resume"],
 ]);
 
 const OPTIONS_WITH_VALUES = new Set(["--project-root", "--base"]);
@@ -79,13 +86,14 @@ function parseArguments(argv) {
   }
 
   let command = null;
-  let inputPath = null;
+  const inputPaths = [];
   const options = {
     base: undefined,
     changed: false,
     dryRun: false,
     json: false,
     projectRoot: undefined,
+    resume: false,
     write: false,
   };
   const suppliedOptions = new Set();
@@ -121,20 +129,12 @@ function parseArguments(argv) {
       continue;
     }
 
-    if (command === null && inputPath === null && COMMANDS.has(argument)) {
+    if (command === null && inputPaths.length === 0 && COMMANDS.has(argument)) {
       command = argument;
       continue;
     }
 
-    if (inputPath !== null) {
-      throw argumentDiagnostic(
-        "CLI_EXTRA_PATH",
-        `Unexpected extra module path: ${argument}`,
-        argument,
-        { firstPath: inputPath },
-      );
-    }
-    inputPath = argument;
+    inputPaths.push(argument);
   }
 
   if (command === null) {
@@ -150,11 +150,11 @@ function parseArguments(argv) {
     );
   }
 
-  if (inputPath !== null && options.changed) {
+  if (inputPaths.length > 0 && options.changed) {
     throw argumentDiagnostic(
       "CLI_PATH_WITH_CHANGED",
-      `Module path ${inputPath} cannot be combined with --changed`,
-      inputPath,
+      `Module path ${inputPaths[0]} cannot be combined with --changed`,
+      inputPaths[0],
       { conflictingArgument: "--changed" },
     );
   }
@@ -172,34 +172,51 @@ function parseArguments(argv) {
   }
 
   if (command === "sync" && options.changed) {
-    if (inputPath !== null) {
+    if (inputPaths.length > 0) {
       throw argumentDiagnostic(
         "CLI_PATH_WITH_CHANGED",
-        `Module path ${inputPath} cannot be combined with --changed`,
-        inputPath,
+        `Module path ${inputPaths[0]} cannot be combined with --changed`,
+        inputPaths[0],
         { conflictingArgument: "--changed" },
       );
     }
   } else if (["compile", "import", "status", "sync"].includes(command)) {
-    if (inputPath === null) {
+    if (inputPaths.length === 0) {
       throw argumentDiagnostic(
         "CLI_MISSING_PATH",
         `Command ${command} requires one module path`,
         command,
       );
     }
-  } else if (inputPath !== null) {
+    if (inputPaths.length > 1) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected extra module path: ${inputPaths[1]}`,
+        inputPaths[1],
+        { firstPath: inputPaths[0] },
+      );
+    }
+  } else if (command === "convert") {
+    if (options.resume && inputPaths.length > 0) {
+      throw argumentDiagnostic(
+        "CLI_PATH_WITH_RESUME",
+        "Command convert --resume does not accept paths",
+        inputPaths[0],
+      );
+    }
+  } else if (inputPaths.length > 0) {
     throw argumentDiagnostic(
       "CLI_EXTRA_PATH",
-      `Command ${command} does not accept a module path: ${inputPath}`,
-      inputPath,
+      `Command ${command} does not accept a module path: ${inputPaths[0]}`,
+      inputPaths[0],
       { command },
     );
   }
 
   return {
     command,
-    inputPath,
+    inputPath: inputPaths[0] ?? null,
+    inputPaths,
     options,
   };
 }
@@ -228,6 +245,14 @@ function applicableOptions(command) {
       return new Set(["--project-root", "--base", "--json"]);
     case "check":
       return new Set(["--project-root", "--json"]);
+    case "convert":
+      return new Set([
+        "--project-root",
+        "--write",
+        "--dry-run",
+        "--json",
+        "--resume",
+      ]);
     case "author-prompt":
       return new Set(["--json"]);
     default:
@@ -463,6 +488,32 @@ function writeProgramCheckResult(result) {
   writeLine(process.stdout, `Program check: ${result.status}`);
 }
 
+function writeConversionResult(result) {
+  const inventory = result.inventory ?? {};
+  writeLine(process.stdout, `Conversion plan: ${result.status}`);
+  if (result.planId) writeLine(process.stdout, `Plan: ${result.planId}`);
+  for (const [label, field] of [
+    ["Complete modules", "completeModules"],
+    ["Partial modules", "partialModules"],
+    ["Owned primaries", "ownedPrimaries"],
+    ["Owned auxiliaries", "ownedAuxiliaries"],
+    ["Supported unowned files", "supportedUnowned"],
+    ["Final artifacts", "finalArtifacts"],
+    ["Tests", "tests"],
+    ["Generated or ignored files", "generatedOrIgnored"],
+    ["Missing owned files", "missingOwnedFiles"],
+    ["Ownership conflicts", "ownershipConflicts"],
+    ["Orphaned Genesis modules", "orphanedGenesisModules"],
+  ]) {
+    writeNamedItems(label, inventory[field]);
+  }
+  writeNamedItems("Deterministic actions", result.deterministicActions);
+  writeNamedItems("Proposed modules", result.semanticProposal?.modules);
+  writeNamedItems("Proposed final artifacts", result.semanticProposal?.finalArtifacts);
+  writeNamedItems("Writes outside selected scope", result.outsideScopeWrites);
+  writeDiagnosticItems(result.semanticProposal?.diagnostics, "  ");
+}
+
 function writeStatusResult(result) {
   const pair = formatPair(result.pair);
   const prefix = pair === null ? "Pair" : pair;
@@ -487,6 +538,9 @@ function writeHumanResult(command, result) {
       break;
     case "status":
       writeStatusResult(result);
+      break;
+    case "convert":
+      writeConversionResult(result);
       break;
     case "changed":
       writeChangedResult(result);
@@ -532,7 +586,7 @@ function resultStatus(command, result) {
 }
 
 async function executeCommand(parsed) {
-  const { command, inputPath, options } = parsed;
+  const { command, inputPath, inputPaths, options } = parsed;
   const onEvent = createProgressWriter(options.json);
 
   switch (command) {
@@ -546,6 +600,17 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await checkProgram({
           projectRoot: options.projectRoot ?? process.cwd(),
+        }),
+      };
+    case "convert":
+      return {
+        outputCommand: command,
+        result: await convertProject({
+          onEvent,
+          paths: inputPaths,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          resume: options.resume,
+          write: options.write && !options.dryRun,
         }),
       };
     case "status":

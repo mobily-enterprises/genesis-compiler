@@ -9,6 +9,7 @@ their results for people or tools.
 - [`syncChanged()`](@/src/index.js.md#syncchanged)
 - [`statusFile()`](@/src/index.js.md#statusfile)
 - [`checkProgram()`](@/src/index.js.md#checkprogram)
+- [`convertProject()`](@/src/index.js.md#convertproject)
 - [`readProgramAuthorPrompt()`](@/src/index.js.md#readprogramauthorprompt)
 - [`process`](package:npm/node:process#default) supplies default arguments, current directory, output streams, and the process environment.
 
@@ -25,21 +26,27 @@ their results for people or tools.
 1. With no arguments, `help`, `--help`, or `-h`, it writes usage whose bare-path
    form is exactly `genesis <program-or-implementation>` and which also covers
    `status`; compatibility commands `import`, `compile`, and `sync`; `sync
-   --changed`; `check`; `author-prompt`; and the supported options. It then
+   --changed`; `convert [path...]`, `convert [path...] --write`, and `convert
+   --resume`; `check`; `author-prompt`; and the supported options. It then
    succeeds without requiring a project.
-2. It accepts at most one module path and recognizes `--project-root <path>`,
-   defaulting to the current directory; `--base <revision>`; `--dry-run`;
-   `--write`; `--json`; and `--changed`. Missing option values, unknown options,
-   extra paths, `--write` combined with `--dry-run`, a path combined with
-   `--changed`, and options inapplicable to a command fail with stable
-   diagnostics that identify the offending argument.
+2. It recognizes `--project-root <path>`, defaulting to the current directory;
+   `--base <revision>`; `--dry-run`; `--write`; `--json`; `--changed`; and
+   `--resume`. Synchronization commands accept at most one module path;
+   `convert` accepts any number of adoption scopes, except that `--resume`
+   accepts none. Missing option values, unknown options, extra paths,
+   `--write` combined with `--dry-run`, a path combined with `--changed`, and
+   options inapplicable to a command fail with stable diagnostics that identify
+   the offending argument.
 3. A bare path or `sync <path>` calls `synchronizeFile()` with operation `sync`;
    `import <implementation>` calls it with operation `import` and writes only
    when `--write` is present; `compile <Program>` calls it with operation
    `compile`; `sync --changed` calls `syncChanged()`; `status <path>` calls
-   `statusFile()`; `check` calls `checkProgram()`; and `author-prompt` calls
-   `readProgramAuthorPrompt()`. It passes the exact root, base, and write choice
-   derived from arguments.
+   `statusFile()`; `convert [path...]` calls `convertProject()` to save a
+   non-writing review plan; the same command with `--write` applies that saved
+   plan; `convert --resume` continues its private journal; `check` calls
+   `checkProgram()`; and `author-prompt` calls `readProgramAuthorPrompt()`. It
+   passes the exact root, scopes, base, resume, and write choice derived from
+   arguments.
 4. Unless JSON output was requested, it writes discovery and Codex lifecycle
    progress to standard error; candidate diffs, summaries, diagnostics, skipped
    counts, Program-check results, and final pair status to standard output. JSON

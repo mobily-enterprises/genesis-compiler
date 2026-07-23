@@ -9,7 +9,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
     packageId: "genesis-compiler",
     version: "0.1.0",
     kind: "runtime",
-    description: "Owns Program parsing, projection, Git-aware synchronization, and the standalone genesis CLI.",
+    description: "Owns Program parsing, projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
     dependsOn: [],
     capabilities: {
       provides: ["library.genesis"],
@@ -24,7 +24,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
         surfaces: [
           {
             subpath: ".",
-            summary: "Exposes extraction-ready Program parsing, indexing, and synchronization APIs."
+            summary: "Exposes extraction-ready Program parsing, indexing, synchronization, and conversion APIs."
           },
           {
             subpath: "./cli",

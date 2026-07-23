@@ -600,6 +600,7 @@ export async function synchronize(request) {
           expectedSnapshot: discovery.current,
           expectedSharedType: null,
           generatedWrites: [projection, ownership, commandWrite].filter(Boolean),
+          onPrepared: normalized.onInstallPrepared,
           preflight: async () => {
             await lock.assertOwned();
             await assertGitContextUnchanged(discovery);
@@ -844,6 +845,7 @@ export async function synchronize(request) {
       expectedSnapshot: discovery.current,
       expectedSharedType: sharedTypeExpected,
       generatedWrites: [projection, ownership, commandWrite].filter(Boolean),
+      onPrepared: normalized.onInstallPrepared,
       preflight: async () => {
         await lock.assertOwned();
         await assertGitContextUnchanged(discovery);

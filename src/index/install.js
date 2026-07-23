@@ -17,7 +17,14 @@ import {
   statesEqual,
 } from './utils.js';
 
-function expectedTargetState(relative, pair, expectedSnapshot, expectedSharedType) {
+function expectedTargetState(
+  relative,
+  pair,
+  expectedSnapshot,
+  expectedSharedType,
+  expectedFiles,
+) {
+  if (expectedFiles.has(relative)) return expectedFiles.get(relative);
   if (relative === pair.programPath) return expectedSnapshot.program;
   if (relative === pair.implementationPath) return expectedSnapshot.implementation;
   if (relative === 'genesis/types.md') return expectedSharedType;
@@ -27,17 +34,31 @@ function expectedTargetState(relative, pair, expectedSnapshot, expectedSharedTyp
   return null;
 }
 
+function stateIdentity(state) {
+  return {
+    exists: Boolean(state?.exists),
+    ...(state?.symlink ? { symlink: true } : {}),
+    ...(state?.special ? { special: true } : {}),
+    hash: state?.hash ?? null,
+    mode: state?.mode ?? null,
+  };
+}
+
 export async function guardedInstall({
   projectRoot,
   candidateRoot,
   pair,
   changedFiles,
+  deletedFiles = [],
   expectedSnapshot,
   expectedSharedType,
+  expectedFiles = [],
   generatedWrites = [],
+  onPrepared,
   preflight,
   finalize,
 }) {
+  const expectedFileStates = new Map(expectedFiles.map((entry) => [entry.path, entry.state]));
   if (preflight) await preflight();
   const observed = await currentPairSnapshot(projectRoot, pair);
   if (!pairSnapshotsEqual(expectedSnapshot, observed)) {
@@ -92,6 +113,7 @@ export async function guardedInstall({
         pair,
         expectedSnapshot,
         expectedSharedType,
+        expectedFileStates,
       );
       if (expectedState && !statesEqual(expectedState, originalState)) {
         throw new GenesisError(
@@ -124,6 +146,45 @@ export async function guardedInstall({
         hadOriginal: originalState.exists,
         installed: false,
         backupCreated: false,
+        deletion: false,
+      });
+    }
+    for (const relative of deletedFiles) {
+      await ensureNoSymlink(projectRoot, relative);
+      const target = path.join(projectRoot, relative);
+      const originalState = await pathState(target);
+      const expectedState = expectedTargetState(
+        relative,
+        pair,
+        expectedSnapshot,
+        expectedSharedType,
+        expectedFileStates,
+      );
+      if (!originalState.exists || originalState.symlink || originalState.special) {
+        throw new GenesisError(
+          'INVALID_IMPLEMENTATION',
+          `Candidate deletion target is not a regular file: ${relative}`,
+          { path: relative },
+        );
+      }
+      if (expectedState && !statesEqual(expectedState, originalState)) {
+        throw new GenesisError(
+          'CONCURRENT_PROJECT_CHANGE',
+          `Deletion target changed while its candidate was prepared: ${relative}`,
+          { path: relative },
+        );
+      }
+      staged.push({
+        relative,
+        target,
+        stage: null,
+        backup: `${target}.genesis-backup-${transaction}`,
+        candidateState: { exists: false, hash: null, mode: null },
+        originalState,
+        hadOriginal: true,
+        installed: false,
+        backupCreated: false,
+        deletion: true,
       });
     }
     for (const generated of generatedWrites.filter((item) => item.changed)) {
@@ -161,6 +222,7 @@ export async function guardedInstall({
         hadOriginal: originalState.exists,
         installed: false,
         backupCreated: false,
+        deletion: false,
       });
     }
     for (const item of staged) {
@@ -172,6 +234,15 @@ export async function guardedInstall({
           { path: item.relative },
         );
       }
+    }
+    if (onPrepared) {
+      await onPrepared({
+        writes: staged.map((item) => ({
+          path: item.relative,
+          before: stateIdentity(item.originalState),
+          after: stateIdentity(item.candidateState),
+        })),
+      });
     }
     for (const item of staged) {
       const immediatelyBefore = await pathState(item.target);
@@ -211,7 +282,8 @@ export async function guardedInstall({
           );
         }
       }
-      await rename(item.stage, item.target);
+      if (item.deletion) await rm(item.target);
+      else await rename(item.stage, item.target);
       item.installed = true;
     }
     for (const item of staged) {
@@ -265,7 +337,9 @@ export async function guardedInstall({
         void recoveryError;
       }
     }
-    for (const item of staged) await rm(item.stage, { force: true }).catch(() => {});
+    for (const item of staged) {
+      if (item.stage) await rm(item.stage, { force: true }).catch(() => {});
+    }
     if (failure instanceof GenesisError && recoveryPaths.length === 0) {
       throw failure;
     }
@@ -279,7 +353,7 @@ export async function guardedInstall({
   }
   for (const item of staged) {
     await rm(item.backup, { force: true }).catch(() => {});
-    await rm(item.stage, { force: true }).catch(() => {});
+    if (item.stage) await rm(item.stage, { force: true }).catch(() => {});
   }
   return finalizeResult;
 }

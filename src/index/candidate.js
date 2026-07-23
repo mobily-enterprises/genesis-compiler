@@ -143,7 +143,12 @@ function permitted(file, allowedPaths, allowedPrefixes) {
     || allowedPrefixes.some((prefix) => file.startsWith(prefix));
 }
 
-export async function inspectCandidateWrites(candidate, allowedPaths, allowedPrefixes) {
+export async function inspectCandidateWrites(
+  candidate,
+  allowedPaths,
+  allowedPrefixes,
+  { allowDeletions = [] } = {},
+) {
   const current = await walk(candidate.workspaceRoot);
   const changed = [];
   const deleted = [];
@@ -170,10 +175,13 @@ export async function inspectCandidateWrites(candidate, allowedPaths, allowedPre
       { forbidden },
     );
   }
-  if (deleted.length) {
-    fail('INVALID_IMPLEMENTATION', `Candidate deleted managed paths: ${deleted.join(', ')}`, {
-      deleted,
-    });
+  const forbiddenDeletions = deleted.filter((file) => !allowDeletions.includes(file));
+  if (forbiddenDeletions.length) {
+    fail(
+      'INVALID_IMPLEMENTATION',
+      `Candidate deleted managed paths without explicit permission: ${forbiddenDeletions.join(', ')}`,
+      { deleted: forbiddenDeletions },
+    );
   }
   for (const file of changed) {
     const state = current.get(file);
@@ -188,7 +196,7 @@ export async function inspectCandidateWrites(candidate, allowedPaths, allowedPre
       });
     }
   }
-  return { changed, current };
+  return { changed, deleted, current };
 }
 
 export async function candidateDiff(candidate) {

@@ -1,0 +1,595 @@
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
+
+import { asDiagnostic, fail } from './errors.js';
+import {
+  manifestExposesTarget,
+  nearestPackageContext,
+} from './graph.js';
+import { projectionPathFor } from './check.js';
+import { runGit } from './process.js';
+import { readProjectIndex } from './project-index.js';
+import { sourceFactsForFile } from './source.js';
+import {
+  normalizeRelative,
+  pathState,
+  readRegularFileInside,
+  relativeInside,
+  sha256,
+  stableJson,
+} from './utils.js';
+
+const SUPPORTED_IMPLEMENTATION = /\.(?:html|js|mjs|vue)$/u;
+const GENERATED_DIRECTORIES = new Set([
+  '.next',
+  '.nuxt',
+  '.output',
+  'build',
+  'coverage',
+  'dist',
+  'out',
+]);
+const FINAL_ARTIFACT_CONFIG = '.genesis/final-artifacts.json';
+
+function isTestPath(file) {
+  const segments = file.split('/');
+  const name = segments.at(-1) || '';
+  return segments.some((segment) => segment === 'test' || segment === 'tests')
+    || name.includes('.test.')
+    || name.includes('.spec.');
+}
+
+function isGeneratedPath(file) {
+  return file.split('/').some((segment) => GENERATED_DIRECTORIES.has(segment));
+}
+
+function supportedImplementation(file) {
+  return SUPPORTED_IMPLEMENTATION.test(file)
+    && !file.startsWith('genesis/')
+    && !file.startsWith('.genesis/');
+}
+
+function exactKeys(value, keys) {
+  return value !== null
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
+}
+
+function explicitFinalPath(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.includes('\\')) {
+    fail('FINAL_ARTIFACT_CONFIG_INVALID', 'Final-artifact paths must be canonical text.', {
+      path: value,
+    });
+  }
+  const directory = value.endsWith('/');
+  const source = directory ? value.slice(0, -1) : value;
+  if (
+    source.split('/').some((segment) => segment === '..' || segment === '.')
+    || /[*?[\]{}]/u.test(source)
+  ) {
+    fail('FINAL_ARTIFACT_CONFIG_INVALID', `Final-artifact path is not exact: ${value}`, {
+      path: value,
+    });
+  }
+  const canonical = normalizeRelative(source);
+  if (!canonical || canonical !== source || canonical.startsWith('.git/')) {
+    fail('FINAL_ARTIFACT_CONFIG_INVALID', `Final-artifact path is not canonical: ${value}`, {
+      path: value,
+    });
+  }
+  return directory ? `${canonical}/` : canonical;
+}
+
+async function readFinalArtifactConfig(projectRoot) {
+  let source;
+  try {
+    source = (
+      await readRegularFileInside(
+        projectRoot,
+        FINAL_ARTIFACT_CONFIG,
+        'FINAL_ARTIFACT_CONFIG_INVALID',
+        1024 * 1024,
+      )
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      return { path: FINAL_ARTIFACT_CONFIG, paths: [] };
+    }
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(source);
+  } catch (error) {
+    fail('FINAL_ARTIFACT_CONFIG_INVALID', 'Final-artifact configuration is not valid JSON.', {
+      path: FINAL_ARTIFACT_CONFIG,
+      cause: error.message,
+    });
+  }
+  if (
+    !exactKeys(value, ['paths', 'schemaVersion'])
+    || value.schemaVersion !== 1
+    || !Array.isArray(value.paths)
+  ) {
+    fail('FINAL_ARTIFACT_CONFIG_INVALID', 'Final-artifact configuration has a malformed schema.', {
+      path: FINAL_ARTIFACT_CONFIG,
+    });
+  }
+  const paths = value.paths.map(explicitFinalPath);
+  if (new Set(paths).size !== paths.length) {
+    fail('FINAL_ARTIFACT_CONFIG_INVALID', 'Final-artifact configuration repeats a path.', {
+      path: FINAL_ARTIFACT_CONFIG,
+    });
+  }
+  return { path: FINAL_ARTIFACT_CONFIG, paths: paths.sort() };
+}
+
+function explicitlyFinal(file, paths) {
+  return paths.some((candidate) => (
+    candidate.endsWith('/')
+      ? file.startsWith(candidate)
+      : file === candidate
+  ));
+}
+
+async function gitVisibleFiles(context) {
+  const result = await runGit(context.repositoryRoot, [
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    context.subtree ? `:(top,literal)${context.subtree}` : '.',
+  ]);
+  const prefix = context.subtree ? `${context.subtree}/` : '';
+  return result.stdout.toString('utf8').split('\0')
+    .filter(Boolean)
+    .map((file) => prefix && file.startsWith(prefix) ? file.slice(prefix.length) : file)
+    .filter((file) => !prefix || !file.startsWith(`${context.subtree}/`))
+    .sort();
+}
+
+async function gitIgnoredEntries(context) {
+  const result = await runGit(context.repositoryRoot, [
+    'ls-files',
+    '-z',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '--',
+    context.subtree ? `:(top,literal)${context.subtree}` : '.',
+  ]);
+  const prefix = context.subtree ? `${context.subtree}/` : '';
+  return result.stdout.toString('utf8').split('\0')
+    .filter(Boolean)
+    .map((file) => prefix && file.startsWith(prefix) ? file.slice(prefix.length) : file)
+    .filter((file) => !prefix || !file.startsWith(`${context.subtree}/`))
+    .sort();
+}
+
+async function normalizeScopes(projectRoot, requested) {
+  if (!requested || requested.length === 0) return [];
+  const scopes = [];
+  for (const input of requested) {
+    const relative = relativeInside(projectRoot, input);
+    const absolute = path.join(projectRoot, relative);
+    let info;
+    try {
+      info = await lstat(absolute);
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+        fail('CONVERSION_SCOPE_MISSING', `Conversion scope does not exist: ${input}`, {
+          path: relative,
+        });
+      }
+      throw error;
+    }
+    if (info.isSymbolicLink()) {
+      fail('CONVERSION_SCOPE_SYMBOLIC', `Conversion scope is symbolic: ${input}`, {
+        path: relative,
+      });
+    }
+    scopes.push({
+      path: relative,
+      directory: info.isDirectory(),
+    });
+  }
+  return scopes.sort((left, right) => left.path.localeCompare(right.path));
+}
+
+function scopeMatcher(scopes, project) {
+  if (scopes.length === 0) return () => true;
+  const expanded = [...scopes];
+  for (const scope of scopes) {
+    if (scope.directory) continue;
+    const module = project.modules.find((candidate) => (
+      candidate.programPath === scope.path
+      || candidate.target.targetFile === scope.path
+      || candidate.ownership?.files.some((file) => file.path === scope.path)
+    ));
+    if (!module) continue;
+    expanded.push({ path: module.programPath, directory: false });
+    if (module.target.targetFile) {
+      expanded.push({ path: module.target.targetFile, directory: false });
+    }
+    for (const file of module.ownership?.files || []) {
+      expanded.push({ path: file.path, directory: false });
+    }
+  }
+  return (file) => expanded.some((scope) => (
+    scope.directory
+      ? file === scope.path || file.startsWith(`${scope.path}/`)
+      : file === scope.path
+  ));
+}
+
+function relativeImportTargets(importer, specifier) {
+  if (!specifier.startsWith('.')) return [];
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier));
+  if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return [];
+  return [
+    base,
+    `${base}.js`,
+    `${base}.mjs`,
+    `${base}.vue`,
+    `${base}.html`,
+    `${base}/index.js`,
+    `${base}/index.mjs`,
+  ];
+}
+
+async function sourceGraph(projectRoot, files) {
+  const facts = new Map();
+  const diagnostics = [];
+  for (const file of files.filter(supportedImplementation)) {
+    try {
+      facts.set(file, await sourceFactsForFile(projectRoot, file));
+    } catch (error) {
+      diagnostics.push({
+        ...asDiagnostic(error),
+        details: { ...(error?.details || {}), path: file },
+      });
+      facts.set(file, {
+        ambientNames: [],
+        diagnostics: [],
+        entrypoint: null,
+        exports: [],
+        imports: [],
+      });
+    }
+  }
+  const known = new Set(facts.keys());
+  const edges = [];
+  for (const [from, value] of facts) {
+    for (const imported of value.imports || []) {
+      const to = relativeImportTargets(from, imported.source).find((candidate) => known.has(candidate));
+      if (!to) continue;
+      edges.push({
+        from,
+        to,
+        names: imported.names.map((entry) => entry.imported).sort(),
+        test: isTestPath(from),
+      });
+    }
+  }
+  edges.sort((left, right) => (
+    left.from.localeCompare(right.from)
+    || left.to.localeCompare(right.to)
+    || JSON.stringify(left.names).localeCompare(JSON.stringify(right.names))
+  ));
+  const evidence = [];
+  for (const [file, value] of facts) {
+    const packageContext = await nearestPackageContext(projectRoot, file);
+    const packageBoundary = manifestExposesTarget(packageContext, projectRoot, file);
+    const processBoundary = Boolean(value.entrypoint)
+      || file.startsWith('bin/')
+      || file.endsWith('package.descriptor.mjs');
+    const frameworkBoundary = file.endsWith('.vue') || file.endsWith('.html');
+    const consumers = edges.filter((edge) => edge.to === file);
+    const productionConsumers = [...new Set(
+      consumers.filter((edge) => !edge.test).map((edge) => edge.from),
+    )].sort();
+    const testConsumers = [...new Set(
+      consumers.filter((edge) => edge.test).map((edge) => edge.from),
+    )].sort();
+    evidence.push({
+      path: file,
+      boundary: packageBoundary || processBoundary || frameworkBoundary,
+      boundaryReason: packageBoundary
+        ? 'package manifest'
+        : processBoundary
+          ? 'process entrypoint'
+          : frameworkBoundary
+            ? 'framework or document entrypoint'
+            : null,
+      exports: value.exports.map((item) => ({
+        name: item.name,
+        kind: item.kind,
+        parameterGroups: item.parameterGroups,
+        publicCandidate: packageBoundary
+          || processBoundary
+          || frameworkBoundary
+          || productionConsumers.length >= 2,
+      })),
+      imports: value.imports,
+      productionConsumers,
+      testConsumers,
+      diagnostics: value.diagnostics || [],
+    });
+  }
+  evidence.sort((left, right) => left.path.localeCompare(right.path));
+  return { diagnostics, edges, files: evidence };
+}
+
+async function projectionCurrent(projectRoot, module) {
+  const relative = projectionPathFor(module.programPath);
+  let source;
+  try {
+    source = (
+      await readRegularFileInside(projectRoot, relative)
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      return { path: relative, current: false, missing: true };
+    }
+    return {
+      path: relative,
+      current: false,
+      missing: false,
+      diagnostic: asDiagnostic(error),
+    };
+  }
+  return {
+    path: relative,
+    current: source === stableJson(module.projection),
+    missing: false,
+  };
+}
+
+async function moduleClassifications(projectRoot, project) {
+  const complete = [];
+  const partial = [];
+  const orphaned = [];
+  const missingOwnedFiles = [];
+  const ownedPrimaries = [];
+  const ownedAuxiliaries = [];
+  for (const module of project.modules) {
+    if (!module.target.targetFile) continue;
+    const moduleDiagnostics = project.ownership.diagnosticsByProgram.get(module.programPath) || [];
+    const projection = await projectionCurrent(projectRoot, module);
+    const primaryState = await pathState(path.join(projectRoot, module.target.targetFile), false);
+    const reasons = [];
+    if (!module.parsed.valid) reasons.push('invalid Genesis Markdown');
+    if (!module.ownership) reasons.push('missing or invalid ownership');
+    if (!primaryState.exists) reasons.push('missing primary implementation');
+    if (!projection.current) reasons.push(projection.missing ? 'missing projection' : 'stale projection');
+    for (const value of moduleDiagnostics) {
+      if (!reasons.includes(value.message)) reasons.push(value.message);
+      if (value.code === 'OWNERSHIP_FILE_MISSING') {
+        missingOwnedFiles.push(value.details);
+      }
+    }
+    if (module.ownership) {
+      for (const file of module.ownership.files) {
+        (file.role === 'primary' ? ownedPrimaries : ownedAuxiliaries).push({
+          path: file.path,
+          genesisFile: module.programPath,
+        });
+      }
+    }
+    const summary = {
+      genesisFile: module.programPath,
+      primary: module.target.targetFile,
+      ownershipPath: module.ownershipPath,
+      projectionPath: projection.path,
+      reasons,
+    };
+    if (reasons.length === 0) complete.push(summary);
+    else partial.push(summary);
+    if (!primaryState.exists) orphaned.push(summary);
+  }
+  const sortPath = (left, right) => left.genesisFile.localeCompare(right.genesisFile);
+  complete.sort(sortPath);
+  partial.sort(sortPath);
+  orphaned.sort(sortPath);
+  ownedPrimaries.sort((left, right) => left.path.localeCompare(right.path));
+  ownedAuxiliaries.sort((left, right) => left.path.localeCompare(right.path));
+  missingOwnedFiles.sort((left, right) => left.path.localeCompare(right.path));
+  return {
+    complete,
+    partial,
+    orphaned,
+    missingOwnedFiles,
+    ownedPrimaries,
+    ownedAuxiliaries,
+  };
+}
+
+function implementationClaims(project) {
+  const values = new Map();
+  for (const [file, owners] of project.ownership.claims) {
+    values.set(file, owners);
+  }
+  for (const module of project.modules) {
+    if (!module.target.targetFile || values.has(module.target.targetFile)) continue;
+    values.set(module.target.targetFile, [{
+      genesisFile: module.programPath,
+      manifestPath: module.ownershipPath,
+      role: 'primary',
+      inferred: true,
+    }]);
+  }
+  return values;
+}
+
+async function inputStates(projectRoot, files) {
+  const states = [];
+  for (const file of files) {
+    states.push({
+      path: file,
+      state: await pathState(path.join(projectRoot, file), false),
+    });
+  }
+  return states;
+}
+
+export async function discoverConversion({
+  projectRoot,
+  paths = [],
+  scopeDefinitions = null,
+  gitContext,
+}) {
+  const root = path.resolve(projectRoot);
+  const [project, finalArtifactConfig, scopes, listedFiles, ignored] = await Promise.all([
+    readProjectIndex(root),
+    readFinalArtifactConfig(root),
+    scopeDefinitions === null
+      ? normalizeScopes(root, paths)
+      : Promise.resolve(scopeDefinitions),
+    gitVisibleFiles(gitContext),
+    gitIgnoredEntries(gitContext),
+  ]);
+  const visibleFiles = [];
+  for (const file of listedFiles) {
+    if ((await pathState(path.join(root, file), false)).exists) visibleFiles.push(file);
+  }
+  const inScope = scopeMatcher(scopes, project);
+  const modules = await moduleClassifications(root, project);
+  const claims = implementationClaims(project);
+  const supportedUnowned = [];
+  const finalArtifacts = [];
+  const tests = [];
+  const generatedOrIgnored = ignored.map((file) => ({ path: file, reason: 'ignored by Git' }));
+  const metadata = [];
+  for (const file of visibleFiles) {
+    if (file.startsWith('.genesis/index/')) {
+      generatedOrIgnored.push({ path: file, reason: 'generated semantic projection' });
+      continue;
+    }
+    if (
+      file.startsWith('genesis/')
+      || file.startsWith('.genesis/ownership/')
+      || file === FINAL_ARTIFACT_CONFIG
+    ) {
+      metadata.push(file);
+      continue;
+    }
+    const implicitAuxiliary = project.modules.some((module) => (
+      !module.ownership
+      && module.target.auxiliaryRoot
+      && file.startsWith(module.target.auxiliaryRoot)
+    ));
+    if (claims.has(file) || implicitAuxiliary) continue;
+    if (isGeneratedPath(file)) {
+      generatedOrIgnored.push({ path: file, reason: 'generated directory' });
+    } else if (isTestPath(file)) {
+      tests.push({ path: file, supported: supportedImplementation(file), inScope: inScope(file) });
+    } else if (explicitlyFinal(file, finalArtifactConfig.paths)) {
+      finalArtifacts.push({ path: file, reason: 'explicit final-artifact exception' });
+    } else if (supportedImplementation(file)) {
+      supportedUnowned.push({ path: file, inScope: inScope(file) });
+    } else {
+      finalArtifacts.push({ path: file, reason: 'unsupported retained artifact' });
+    }
+  }
+  const source = await sourceGraph(
+    root,
+    visibleFiles.filter((file) => supportedImplementation(file)),
+  );
+  const conflicts = project.ownership.diagnostics.filter((entry) => (
+    entry.code === 'OWNERSHIP_CONFLICT'
+    || entry.code === 'OWNERSHIP_PATH_SYMBOLIC'
+    || entry.code === 'OWNERSHIP_MANIFEST_MALFORMED'
+    || entry.code === 'OWNERSHIP_MODULE_MISMATCH'
+    || entry.code === 'OWNERSHIP_PRIMARY_INVALID'
+    || entry.code === 'OWNERSHIP_AUXILIARY_INVALID'
+    || entry.code === 'OWNERSHIP_PATH_INVALID'
+  ));
+  const deterministicActions = [];
+  for (const module of modules.partial) {
+    if (!inScope(module.genesisFile) && !inScope(module.primary)) continue;
+    if (module.reasons.some((reason) => reason.includes('missing or invalid ownership'))) {
+      deterministicActions.push({
+        kind: 'create-ownership',
+        genesisFile: module.genesisFile,
+        primary: module.primary,
+      });
+    }
+    if (module.reasons.includes('missing projection') || module.reasons.includes('stale projection')) {
+      deterministicActions.push({
+        kind: 'refresh-projection',
+        genesisFile: module.genesisFile,
+        projectionPath: module.projectionPath,
+      });
+    }
+    if (module.reasons.includes('missing primary implementation')) {
+      deterministicActions.push({
+        kind: 'create-implementation',
+        genesisFile: module.genesisFile,
+        primary: module.primary,
+      });
+    }
+  }
+  deterministicActions.sort((left, right) => (
+    left.genesisFile.localeCompare(right.genesisFile)
+    || left.kind.localeCompare(right.kind)
+  ));
+  supportedUnowned.sort((left, right) => left.path.localeCompare(right.path));
+  finalArtifacts.sort((left, right) => left.path.localeCompare(right.path));
+  tests.sort((left, right) => left.path.localeCompare(right.path));
+  generatedOrIgnored.sort((left, right) => left.path.localeCompare(right.path));
+  const inspectedPaths = [...new Set([
+    ...visibleFiles.filter((file) => (
+      supportedImplementation(file)
+      || isTestPath(file)
+      || file.startsWith('genesis/')
+      || file.startsWith('.genesis/ownership/')
+      || file.endsWith('package.json')
+      || file === FINAL_ARTIFACT_CONFIG
+    )),
+  ])].sort();
+  const inventory = {
+    completeModules: modules.complete,
+    partialModules: modules.partial,
+    ownedPrimaries: modules.ownedPrimaries,
+    ownedAuxiliaries: modules.ownedAuxiliaries,
+    supportedUnowned,
+    finalArtifacts,
+    tests,
+    generatedOrIgnored,
+    missingOwnedFiles: modules.missingOwnedFiles,
+    ownershipConflicts: conflicts,
+    orphanedGenesisModules: modules.orphaned,
+    metadata,
+  };
+  const states = await inputStates(root, inspectedPaths);
+  return {
+    inputHash: sha256(stableJson(states)),
+    inputStates: states,
+    inspectedPaths,
+    inventory,
+    source,
+    scopes,
+    deterministicActions,
+    semanticPlanningRequired: supportedUnowned.some((file) => file.inScope),
+    blocked: conflicts.length > 0,
+  };
+}
+
+export function conversionDiscoveryHash(discovery) {
+  return sha256(stableJson({
+    inputHash: discovery.inputHash,
+    inventory: discovery.inventory,
+    scopes: discovery.scopes,
+    deterministicActions: discovery.deterministicActions,
+  }));
+}
+
+export {
+  FINAL_ARTIFACT_CONFIG,
+  isTestPath,
+  supportedImplementation,
+};

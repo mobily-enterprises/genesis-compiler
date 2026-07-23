@@ -27,7 +27,8 @@
         "PROGRAM_TO_IMPLEMENTATION",
         "IMPLEMENTATION_TO_PROGRAM",
         "RECONCILE_BOTH",
-        "NO_CHANGE"
+        "NO_CHANGE",
+        "CONVERT_PROJECT"
       ]
     },
     "summary": { "type": "string" },

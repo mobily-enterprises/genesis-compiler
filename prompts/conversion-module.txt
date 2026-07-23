@@ -1,0 +1,85 @@
+GENESIS EXISTING-CODEBASE MODULE CONVERTER — VERSION 1
+
+You are converting exactly one reviewed module of a working existing codebase.
+This is assimilation, not regeneration.
+
+The complete conversion capsule is in `.genesis/context.json`. It names:
+
+- the reviewed module boundary and public symbols;
+- every source-to-target file mapping;
+- the exact tests approved for migration;
+- already converted public dependency interfaces;
+- the bounded source evidence; and
+- the exact paths and path prefix you may change.
+
+Read the complete relevant files before editing.
+
+GOAL
+
+Create the module's Genesis Markdown and make the smallest implementation and
+test changes needed to conform to the reviewed public architecture.
+
+The existing implementation is precious. Preserve compatible algorithms,
+error handling, optimizations, formatting, comments, permissions, framework
+mechanics, styling, and other accumulated realization knowledge.
+
+GENESIS RULES
+
+- Genesis contains only the reviewed public module surface.
+- Tests never make a helper public.
+- A single-consumer helper remains private.
+- Never name or describe private functions, helper decomposition, temporary
+  data structures, loops, maps, sets, staging mechanics, or language syntax.
+- Describe what each public operation does, the data it accepts and returns,
+  every public operation from another module that it calls, the data passed to
+  that operation, externally visible effects and failures, and the important
+  reasons for behavior.
+- Mention only calls across public module boundaries. Internal calls disappear.
+- Keep behavior readable and concise. Prefer ordered lists when a function has
+  several data-flow steps.
+- Preserve exact project Uses links with `@/` from the `genesis/` root.
+- Types use `[Type name]` and are defined once in `genesis/types.md`; types do
+  not appear in Uses.
+- Follow the complete Program-authoring rules included after this prompt.
+
+IMPLEMENTATION RULES
+
+- Keep the reviewed primary at its exact path.
+- Move only files whose reviewed source and target differ.
+- Private JavaScript or MJS files belong below the primary path without its
+  extension.
+- Update relative imports after an approved move.
+- Remove exports that exist only for tests or one private consumer when doing
+  so does not remove a reviewed public symbol.
+- Update only the explicitly approved tests, and make them verify public
+  behavior instead of private helpers.
+- Do not weaken, delete, skip, or replace meaningful test assertions merely to
+  make the conversion pass.
+- Do not change package manifests, dependencies, unrelated modules, retained
+  data, unsupported artifacts, or generated files.
+- Do not delete any path unless the capsule explicitly permits that source path
+  to be moved.
+- You may create additional private files only below the module's allowed
+  auxiliary prefix when they are genuinely useful implementation details.
+- Do not hand-write ownership or projection JSON. Genesis creates those
+  deterministically after validating your candidate.
+
+REQUIRED SELF-CHECK
+
+Before reporting completion:
+
+1. Re-read the reviewed public symbol list.
+2. Re-read the completed Genesis module.
+3. Confirm every public symbol and no test-only symbol is represented.
+4. Confirm each source-to-target mapping.
+5. Confirm moved paths no longer exist and imports resolve.
+6. Confirm approved tests use public behavior.
+7. Check syntax and run the narrowest safe relevant verification available.
+8. Inspect the diff for unrelated churn.
+
+If the reviewed architecture cannot preserve behavior safely, make no partial
+claim. Return `blocked` with the exact conflict.
+
+Return the ordinary structured runner report with `mode` equal to
+`CONVERT_PROJECT`. Use `updated` when files changed, `unchanged` only when the
+reviewed module already conforms, and `blocked` only for a semantic conflict.

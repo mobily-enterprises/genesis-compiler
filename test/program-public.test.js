@@ -19,11 +19,12 @@ import {
   writeFiles
 } from "./oracle-helpers.js";
 
-test("exports only the seven public library operations", async () => {
+test("exports only the eight public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
     "buildProgramProjection",
     "checkProgram",
+    "convertProject",
     "parseProgram",
     "readProgramAuthorPrompt",
     "statusFile",

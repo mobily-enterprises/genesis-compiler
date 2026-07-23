@@ -1,5 +1,6 @@
 import { readInstalledAsset } from './assets.js';
 import { checkProgramTree } from './check.js';
+import { convert } from './convert.js';
 import { parseProgramSource } from './parser.js';
 import { buildProjection } from './projection.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
@@ -54,4 +55,22 @@ export function statusFile({ base, inputPath, projectRoot }) {
 
 export function checkProgram({ projectRoot }) {
   return checkProgramTree({ projectRoot });
+}
+
+export function convertProject({
+  onEvent,
+  paths = [],
+  projectRoot,
+  resume = false,
+  runner,
+  write = false,
+}) {
+  return convert({
+    onEvent,
+    paths,
+    projectRoot,
+    resume,
+    runner,
+    write,
+  });
 }

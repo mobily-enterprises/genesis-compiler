@@ -27,6 +27,8 @@ test("the executable prints help without requiring a project", async () => {
   });
   assert.match(result.stdout, /genesis <program-or-implementation>/u);
   assert.match(result.stdout, /genesis sync --changed/u);
+  assert.match(result.stdout, /genesis convert \[path\.\.\.\] --write/u);
+  assert.match(result.stdout, /genesis convert --resume/u);
   assert.equal(result.stderr, "");
 });
 
@@ -69,4 +71,30 @@ test("status on a wide module emits no process-listener warning", async (t) => {
   ], { encoding: "utf8" });
   assert.equal(result.stderr, "");
   assert.equal(JSON.parse(result.stdout).mode, "NO_CHANGE");
+});
+
+test("convert accepts multiple adoption scopes and emits its deterministic plan", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, {
+    exports: "./src/greet.js"
+  });
+  const result = await executeFile(process.execPath, [
+    executable,
+    "convert",
+    "genesis/src/greet.js.md",
+    "src/greet.js",
+    "--project-root",
+    root,
+    "--json"
+  ], { encoding: "utf8" });
+  assert.equal(result.stderr, "");
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.status, "planned");
+  assert.deepEqual(plan.scopes.map((scope) => scope.path), [
+    "genesis/src/greet.js.md",
+    "src/greet.js"
+  ]);
+  assert.equal(plan.semanticProposal, null);
 });
