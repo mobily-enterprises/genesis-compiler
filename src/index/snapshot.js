@@ -1,0 +1,117 @@
+import path from 'node:path';
+
+import { fail } from './errors.js';
+import { gitAuxiliaryStates, gitFileState } from './git.js';
+import {
+  ensureNoSymlink,
+  listRegularFiles,
+  pathState,
+  statesEqual,
+} from './utils.js';
+
+export async function currentPairSnapshot(projectRoot, pair) {
+  await ensureNoSymlink(projectRoot, pair.programPath);
+  await ensureNoSymlink(projectRoot, pair.implementationPath);
+  await ensureNoSymlink(projectRoot, pair.auxiliaryRoot);
+  const auxiliaries = {};
+  for (const entry of await listRegularFiles(projectRoot, pair.auxiliaryRoot)) {
+    if (entry.symlink || entry.special) {
+      fail('SYMLINKED_PROJECT_PATH', `Owned auxiliary path is not a regular file: ${entry.path}`, {
+        path: entry.path,
+      });
+    }
+    auxiliaries[entry.path] = await pathState(path.join(projectRoot, entry.path));
+  }
+  const program = await pathState(path.join(projectRoot, pair.programPath));
+  const implementation = await pathState(path.join(projectRoot, pair.implementationPath));
+  for (const [side, state, selectedPath] of [
+    ['Program', program, pair.programPath],
+    ['implementation', implementation, pair.implementationPath],
+  ]) {
+    if (state.special) {
+      fail('SYMLINKED_PROJECT_PATH', `Selected ${side} path is not a regular file: ${selectedPath}`, {
+        path: selectedPath,
+      });
+    }
+  }
+  return {
+    program,
+    implementation,
+    auxiliaries,
+  };
+}
+
+export async function gitPairSnapshot(context, revision, pair) {
+  return {
+    program: await gitFileState(context, revision, pair.programPath),
+    implementation: await gitFileState(context, revision, pair.implementationPath),
+    auxiliaries: await gitAuxiliaryStates(context, revision, pair.auxiliaryRoot),
+  };
+}
+
+export function snapshotChanges(baseline, current) {
+  const programChanged = !statesEqual(baseline.program, current.program);
+  const primaryChanged = !statesEqual(baseline.implementation, current.implementation);
+  const auxiliaryPaths = [...new Set([
+    ...Object.keys(baseline.auxiliaries || {}),
+    ...Object.keys(current.auxiliaries || {}),
+  ])].sort();
+  const changedAuxiliaries = auxiliaryPaths.filter((file) => (
+    !statesEqual(
+      baseline.auxiliaries?.[file] || { exists: false },
+      current.auxiliaries?.[file] || { exists: false },
+    )
+  ));
+  return {
+    programChanged,
+    primaryChanged,
+    changedAuxiliaries,
+    implementationChanged: primaryChanged || changedAuxiliaries.length > 0,
+  };
+}
+
+export function pairSnapshotsEqual(left, right) {
+  if (!statesEqual(left.program, right.program)) return false;
+  if (!statesEqual(left.implementation, right.implementation)) return false;
+  const files = [...new Set([
+    ...Object.keys(left.auxiliaries || {}),
+    ...Object.keys(right.auxiliaries || {}),
+  ])];
+  return files.every((file) => statesEqual(
+    left.auxiliaries?.[file] || { exists: false },
+    right.auxiliaries?.[file] || { exists: false },
+  ));
+}
+
+export function selectMode(baseline, current, changes, dependencyChanged = false) {
+  if (baseline.program?.exists && !current.program?.exists) {
+    fail(
+      'EXPLICIT_DELETION_REQUIRED',
+      'The Program side existed at the baseline and is now missing; deletion or rename must be explicit.',
+      { side: 'program' },
+    );
+  }
+  if (baseline.implementation?.exists && !current.implementation?.exists) {
+    fail(
+      'EXPLICIT_DELETION_REQUIRED',
+      'The implementation side existed at the baseline and is now missing; deletion or rename must be explicit.',
+      { side: 'implementation' },
+    );
+  }
+  if (current.program?.exists && !current.implementation?.exists) return 'CREATE_IMPLEMENTATION';
+  if (!current.program?.exists && current.implementation?.exists) return 'CREATE_PROGRAM';
+  if (!current.program?.exists && !current.implementation?.exists) {
+    fail('PAIR_NOT_FOUND', 'Neither the Program nor implementation side exists.');
+  }
+  if (changes.implementationChanged && (changes.programChanged || dependencyChanged)) {
+    return 'RECONCILE_BOTH';
+  }
+  if (changes.programChanged || dependencyChanged) return 'PROGRAM_TO_IMPLEMENTATION';
+  if (changes.implementationChanged) return 'IMPLEMENTATION_TO_PROGRAM';
+  return 'NO_CHANGE';
+}
+
+export function checkpointSnapshot(module) {
+  if (!module?.snapshot) return null;
+  return module.snapshot;
+}

@@ -1,0 +1,32 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+const packageRoot = new URL('../../', import.meta.url);
+
+export const assetUrls = {
+  programAuthor: new URL('prompts/program-author.txt', packageRoot),
+  atomic: new URL('prompts/atomic-base.txt', packageRoot),
+  javascript: new URL('prompts/javascript.txt', packageRoot),
+  html: new URL('prompts/html.txt', packageRoot),
+  vue: new URL('prompts/vue.txt', packageRoot),
+  schema: new URL('schemas/synchronizer-result.schema.json', packageRoot),
+};
+
+export function installedAssetPath(name) {
+  return fileURLToPath(assetUrls[name]);
+}
+
+export async function readInstalledAsset(name) {
+  return readFile(assetUrls[name], 'utf8');
+}
+
+export async function readCompilerAssets() {
+  const [atomic, javascript, html, vue, schema] = await Promise.all([
+    readInstalledAsset('atomic'),
+    readInstalledAsset('javascript'),
+    readInstalledAsset('html'),
+    readInstalledAsset('vue'),
+    readInstalledAsset('schema'),
+  ]);
+  return { atomic, javascript, html, vue, schema };
+}

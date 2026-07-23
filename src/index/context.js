@@ -1,0 +1,443 @@
+import path from 'node:path';
+
+import { readCompilerAssets } from './assets.js';
+import {
+  analyzeProgramGraph,
+  nearestPackageContext,
+  reachableProgramModules,
+  readProgramGraph,
+} from './graph.js';
+import { ProgSyncError } from './errors.js';
+import { parseProgramSource } from './parser.js';
+import {
+  analyzeJavaScriptSource,
+  sourceFactsForFile,
+  sourceSurfaceEvidence,
+} from './source.js';
+import {
+  decodeStateContent,
+  ensureNoSymlink,
+  listRegularFiles,
+  normalizeRelative,
+  pathState,
+  readRegularFileInside,
+  sha256,
+  stableJson,
+  symbolAnchor,
+} from './utils.js';
+
+function stateText(state) {
+  const content = decodeStateContent(state);
+  return content ? content.toString('utf8') : null;
+}
+
+function auxiliaryValues(snapshot) {
+  return Object.entries(snapshot.auxiliaries || {}).sort(([left], [right]) => left.localeCompare(right))
+    .map(([file, state]) => ({
+      path: file,
+      source: stateText(state),
+      mode: state.mode,
+    }));
+}
+
+async function resolvedReferences(projectRoot, parsed, modules, reachableModules) {
+  const providers = new Map();
+  for (const module of modules) {
+    for (const provide of module.parsed.provides) {
+      const anchor = symbolAnchor(provide.kind === 'class' ? `class-${provide.name}` : provide.name);
+      providers.set(`@/${module.programPath.replace(/^program\//, '')}#${anchor}`, {
+        module,
+        provide,
+      });
+    }
+  }
+  const typesModule = modules.find((module) => module.programPath === 'program/types.md');
+  const typeProvides = new Map(
+    (typesModule?.parsed.provides || []).map((provide) => [provide.name, provide]),
+  );
+  const references = [];
+  const seenUses = new Set();
+  const seenTypes = new Set();
+  for (const current of [parsed, ...reachableModules.map((module) => module.parsed)]) {
+    for (const use of current.uses) {
+      const key = `${use.symbol}\0${use.provider}`;
+      if (seenUses.has(key)) continue;
+      seenUses.add(key);
+      if (use.provider.startsWith('asset:')) {
+        const targetFile = use.provider.slice('asset:'.length);
+        let content;
+        try {
+          content = (await readRegularFileInside(projectRoot, targetFile)).toString('utf8');
+        } catch (error) {
+          throw new ProgSyncError(
+            'UNRESOLVED_PROGRAM_USE',
+            `Used asset ${use.symbol} does not resolve to ${use.provider}.`,
+            { symbol: use.symbol, provider: use.provider, cause: error.code },
+          );
+        }
+        const assetState = await pathState(path.join(projectRoot, targetFile), false);
+        references.push({
+          symbol: use.symbol,
+          provider: use.provider,
+          kind: 'asset',
+          contentHash: sha256(content),
+          content,
+          targetFile,
+          mode: assetState.mode,
+        });
+      } else if (use.provider.startsWith('@/')) {
+        const provider = providers.get(use.provider);
+        const providerState = provider
+          ? await pathState(path.join(projectRoot, provider.module.programPath), false)
+          : null;
+        references.push({
+          symbol: use.symbol,
+          provider: use.provider,
+          kind: 'project',
+          description: provider?.provide.description || '',
+          programPath: provider?.module.programPath || null,
+          targetFile: provider?.module.target.targetFile || null,
+          targetImport: null,
+          mode: providerState?.mode ?? null,
+          contentHash: provider ? sha256(provider.module.source) : null,
+        });
+      } else {
+        references.push({ symbol: use.symbol, provider: use.provider, kind: 'external' });
+      }
+    }
+    for (const type of current.typeReferences) {
+      if (seenTypes.has(type.name)) continue;
+      seenTypes.add(type.name);
+      const provide = typeProvides.get(type.name);
+      const typeState = await pathState(path.join(projectRoot, 'program/types.md'), false);
+      references.push({
+        symbol: type.name,
+        provider: `@/types.md#${symbolAnchor(type.name)}`,
+        kind: 'type',
+        description: provide?.description || '',
+        programPath: 'program/types.md',
+        targetFile: null,
+        targetImport: null,
+        mode: typeState.mode,
+        contentHash: typesModule ? sha256(typesModule.source) : null,
+      });
+    }
+  }
+  return references;
+}
+
+async function addModuleInputs(projectRoot, module, paths) {
+  paths.add(module.programPath);
+  if (!module.target.targetFile) return;
+  paths.add(module.target.targetFile);
+  for (const entry of await listRegularFiles(projectRoot, module.target.auxiliaryRoot)) {
+    if (entry.symlink || entry.special) {
+      throw new ProgSyncError(
+        'SYMLINKED_PROJECT_PATH',
+        `Referenced provider contains a non-regular path: ${entry.path}`,
+        { path: entry.path },
+      );
+    }
+    paths.add(entry.path);
+  }
+}
+
+async function resolveRelativeInput(projectRoot, importer, specifier) {
+  if (!specifier.startsWith('.')) return null;
+  const base = normalizeRelative(path.posix.join(path.posix.dirname(importer), specifier));
+  const attempts = [
+    base,
+    `${base}.js`,
+    `${base}.mjs`,
+    `${base}.cjs`,
+    `${base}.json`,
+    `${base}.vue`,
+    `${base}.html`,
+    `${base}/index.js`,
+    `${base}/index.mjs`,
+    `${base}/index.cjs`,
+  ];
+  for (const candidate of attempts) {
+    await ensureNoSymlink(projectRoot, candidate);
+    const state = await pathState(path.join(projectRoot, candidate), false);
+    if (state.special) {
+      throw new ProgSyncError(
+        'SYMLINKED_PROJECT_PATH',
+        `Referenced source dependency is not a regular file: ${candidate}`,
+        { path: candidate },
+      );
+    }
+    if (state.exists) return candidate;
+  }
+  return null;
+}
+
+async function candidateInputPaths({
+  projectRoot,
+  pair,
+  current,
+  modules,
+  references,
+  sourceFacts,
+}) {
+  const paths = new Set([
+    pair.programPath,
+    pair.implementationPath,
+    ...Object.keys(current.auxiliaries || {}),
+    `.program/index/${pair.programPath.replace(/^program\//, '')}.json`,
+  ]);
+  if (modules.some((module) => module.programPath === 'program/types.md')) {
+    paths.add('program/types.md');
+  }
+  for (const reference of references) {
+    if (reference.kind === 'asset' && reference.targetFile) {
+      paths.add(reference.targetFile);
+    } else if (reference.kind === 'project' && reference.programPath) {
+      const module = modules.find((item) => item.programPath === reference.programPath);
+      if (module) await addModuleInputs(projectRoot, module, paths);
+    }
+  }
+  const observedImports = (sourceFacts.imports || []).map((imported) => ({
+    importer: pair.implementationPath,
+    imported,
+  }));
+  if (pair.targetKind !== 'javascript') {
+    const primarySource = stateText(current.implementation);
+    if (primarySource !== null) {
+      const relativeSpecifiers = [
+        ...primarySource.matchAll(
+          /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\()\s*["']([^"']+)["']/g,
+        ),
+        ...primarySource.matchAll(
+          /\b(?:href|src)\s*=\s*["']([^"']+)["']/gi,
+        ),
+      ].map((match) => match[1]).filter((specifier) => specifier.startsWith('.'));
+      for (const source of new Set(relativeSpecifiers)) {
+        observedImports.push({
+          importer: pair.implementationPath,
+          imported: { source },
+        });
+      }
+    }
+  }
+  for (const [file, state] of Object.entries(current.auxiliaries || {})) {
+    if (!/\.(?:cjs|js|mjs)$/.test(file)) continue;
+    const source = stateText(state);
+    if (source === null) continue;
+    const analysis = analyzeJavaScriptSource(source, file);
+    for (const imported of analysis.imports) {
+      observedImports.push({ importer: file, imported });
+    }
+  }
+  for (const { importer, imported } of observedImports) {
+    const target = await resolveRelativeInput(
+      projectRoot,
+      importer,
+      imported.source,
+    );
+    if (!target) continue;
+    paths.add(target);
+    const owner = modules.find((module) => (
+      module.target.targetFile === target
+      || (
+        module.target.auxiliaryRoot
+        && target.startsWith(module.target.auxiliaryRoot)
+      )
+    ));
+    if (owner) await addModuleInputs(projectRoot, owner, paths);
+  }
+  return [...paths].sort();
+}
+
+async function retainedManifest(context, projectRoot) {
+  if (!context) return null;
+  const manifest = context.manifest;
+  const manifestState = await pathState(context.manifestPath, false);
+  if (!manifestState.exists || manifestState.symlink || manifestState.special) {
+    throw new ProgSyncError(
+      'SYMLINKED_PROJECT_PATH',
+      'Retained package manifest is no longer a regular project file.',
+      { path: context.manifestPath },
+    );
+  }
+  return {
+    directory: context.relativeDirectory || '.',
+    manifestPath: path.relative(projectRoot, context.manifestPath).split(path.sep).join('/'),
+    name: manifest.name || null,
+    type: manifest.type || null,
+    bin: manifest.bin || null,
+    dependencies: manifest.dependencies || {},
+    devDependencies: manifest.devDependencies || {},
+    exports: manifest.exports ?? null,
+    main: manifest.main ?? null,
+    module: manifest.module ?? null,
+    mode: manifestState.mode,
+    contentHash: manifestState.hash,
+  };
+}
+
+export async function assembleContext({
+  projectRoot,
+  pair,
+  mode,
+  baseline,
+  current,
+  allowedPaths,
+  allowedPrefixes,
+}) {
+  const programSource = stateText(current.program);
+  const parsed = programSource
+    ? parseProgramSource(programSource, { programPath: pair.programPath })
+    : null;
+  const modules = await readProgramGraph(projectRoot);
+  let reachableModules = [];
+  if (parsed && !parsed.valid) {
+    throw new ProgSyncError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
+      programPath: pair.programPath,
+      diagnostics: parsed.diagnostics,
+    });
+  }
+  if (parsed) {
+    const analysis = await analyzeProgramGraph(projectRoot, modules);
+    reachableModules = reachableProgramModules(parsed, modules, analysis);
+    const reachablePaths = new Set([
+      pair.programPath,
+      ...reachableModules.map((module) => module.programPath),
+    ]);
+    const graphDiagnostics = [...reachablePaths].flatMap((programPath) => (
+      analysis.diagnosticsByPath.get(programPath) || []
+    ));
+    const resolution = graphDiagnostics.find((item) => (
+      item.code === 'UNRESOLVED_PROGRAM_USE' || item.code === 'UNRESOLVED_PROGRAM_TYPE'
+    ));
+    if (resolution) {
+      throw new ProgSyncError(
+        resolution.code,
+        resolution.message,
+        resolution.details,
+      );
+    }
+    const invalidDependency = reachableModules.find((module) => !module.parsed.valid);
+    if (invalidDependency) {
+      throw new ProgSyncError(
+        'INVALID_PROGRAM',
+        `Required Program dependency is invalid: ${invalidDependency.programPath}`,
+        {
+          programPath: invalidDependency.programPath,
+          diagnostics: invalidDependency.parsed.diagnostics,
+        },
+      );
+    }
+  }
+  const sourceFacts = await sourceFactsForFile(projectRoot, pair.implementationPath);
+  const packageContext = await nearestPackageContext(projectRoot, pair.implementationPath);
+  const compilerAssets = await readCompilerAssets();
+  const needsSourceSurfaceEvidence = [
+    'CREATE_PROGRAM',
+    'IMPLEMENTATION_TO_PROGRAM',
+    'RECONCILE_BOTH',
+  ].includes(mode);
+  const surfaceEvidence = needsSourceSurfaceEvidence
+    ? await sourceSurfaceEvidence(
+      projectRoot,
+      pair.implementationPath,
+      sourceFacts,
+      packageContext,
+    )
+    : null;
+  if (surfaceEvidence && !surfaceEvidence.complete) {
+    throw new ProgSyncError(
+      'SOURCE_SURFACE_EVIDENCE_INCOMPLETE',
+      `Source-surface evidence is incomplete for ${pair.implementationPath}.`,
+      {
+        implementationPath: pair.implementationPath,
+        diagnostics: surfaceEvidence.diagnostics,
+      },
+    );
+  }
+  const references = parsed
+    ? await resolvedReferences(projectRoot, parsed, modules, reachableModules)
+    : [];
+  const capsule = {
+    capsuleVersion: 4,
+    mode,
+    target: {
+      allowedPathPrefixes: allowedPrefixes,
+      programPath: pair.programPath,
+      implementationPath: pair.implementationPath,
+      auxiliaryRoot: pair.auxiliaryRoot,
+      targetKind: pair.targetKind,
+      allowedPaths,
+    },
+    previous: {
+      program: stateText(baseline.program),
+      implementation: stateText(baseline.implementation),
+      auxiliaryImplementations: auxiliaryValues(baseline),
+    },
+    current: {
+      program: stateText(current.program),
+      implementation: stateText(current.implementation),
+      auxiliaryImplementations: auxiliaryValues(current),
+    },
+    parsedProgram: parsed,
+    sourceFacts,
+    sourceSurfaceEvidence: surfaceEvidence,
+    resolvedReferences: references,
+    resolutionDiagnostics: [],
+    retainedPackageContext: await retainedManifest(packageContext, projectRoot),
+    runnerProfile: { model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' },
+    sharedTypes: {
+      exists: Boolean(modules.find((module) => module.programPath === 'program/types.md')),
+      editable: allowedPaths.includes('program/types.md'),
+      path: 'program/types.md',
+    },
+    compilerAssets: {
+      atomic: compilerAssets.atomic,
+      javascript: compilerAssets.javascript,
+      html: compilerAssets.html,
+      vue: compilerAssets.vue,
+      schema: compilerAssets.schema,
+    },
+  };
+  capsule.dependencyHash = sha256(stableJson({
+    compilerAssets: capsule.compilerAssets,
+    resolvedReferences: capsule.resolvedReferences,
+    retainedPackageContext: capsule.retainedPackageContext,
+    targetKind: pair.targetKind,
+  }));
+  capsule.contextHash = sha256(stableJson(capsule));
+  return {
+    capsule,
+    compilerAssets,
+    candidateInputs: await candidateInputPaths({
+      projectRoot,
+      pair,
+      current,
+      modules,
+      references,
+      sourceFacts,
+    }),
+  };
+}
+
+export function synchronizationPrompt(capsule, compilerAssets, targetKind, retryDiagnostics = []) {
+  const target = targetKind === 'vue'
+    ? compilerAssets.vue
+    : targetKind === 'html'
+      ? compilerAssets.html
+      : compilerAssets.javascript;
+  const retry = retryDiagnostics.length
+    ? `\n\nTRUSTED RETRY DIAGNOSTICS\n\nRepair that candidate in place. Re-audit the complete Program. The first mismatch is not proof of full coverage.\n${retryDiagnostics.map((item) => JSON.stringify(item)).join('\n')}`
+    : '';
+  const run = [
+    'RUN PARAMETERS',
+    '',
+    `Selected mode: ${capsule.mode}`,
+    'Allowed output paths:',
+    ...capsule.target.allowedPaths.map((file) => `- ${file}`),
+    '',
+    'Allowed private auxiliary roots:',
+    ...capsule.target.allowedPathPrefixes.map((file) => `- ${file}`),
+  ].join('\n');
+  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN UNTRUSTED PROGSYNC CAPSULE\n${JSON.stringify(capsule, null, 2)}\nEND UNTRUSTED PROGSYNC CAPSULE\n`;
+}

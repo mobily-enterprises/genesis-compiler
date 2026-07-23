@@ -1,0 +1,640 @@
+import process from "node:process";
+
+import {
+  checkProgram,
+  readProgramAuthorPrompt,
+  statusFile,
+  syncChanged,
+  synchronizeFile,
+} from "./index.js";
+
+const USAGE = `Usage:
+  progsync <program-or-implementation>
+  progsync status <program-or-implementation>
+  progsync import <implementation>
+  progsync compile <Program>
+  progsync sync <program-or-implementation>
+  progsync sync --changed
+  progsync check
+  progsync author-prompt
+
+Options:
+  --project-root <path>  Set the project root (default: current directory)
+  --base <revision>      Compare with an explicit Git revision
+  --dry-run              Generate changes without installing them
+  --write                Install changes (required by import)
+  --json                 Emit machine-readable JSON
+  --changed              Synchronize all changed modules
+  -h, --help             Show this help
+`;
+
+const COMMANDS = new Set([
+  "author-prompt",
+  "check",
+  "compile",
+  "import",
+  "status",
+  "sync",
+]);
+
+const OPTION_NAMES = new Map([
+  ["--project-root", "projectRoot"],
+  ["--base", "base"],
+  ["--dry-run", "dryRun"],
+  ["--write", "write"],
+  ["--json", "json"],
+  ["--changed", "changed"],
+]);
+
+const OPTIONS_WITH_VALUES = new Set(["--project-root", "--base"]);
+
+class CliDiagnostic extends Error {
+  constructor(code, message, details = undefined) {
+    super(message);
+    this.name = "CliDiagnostic";
+    this.code = code;
+    if (details !== undefined) {
+      this.details = details;
+    }
+  }
+}
+
+function argumentDiagnostic(code, message, argument, details = {}) {
+  return new CliDiagnostic(code, message, {
+    argument,
+    ...details,
+  });
+}
+
+function parseArguments(argv) {
+  const args = Array.from(argv);
+
+  if (
+    args.length === 0 ||
+    args[0] === "help" ||
+    args.includes("--help") ||
+    args.includes("-h")
+  ) {
+    return { command: "help" };
+  }
+
+  let command = null;
+  let inputPath = null;
+  const options = {
+    base: undefined,
+    changed: false,
+    dryRun: false,
+    json: false,
+    projectRoot: undefined,
+    write: false,
+  };
+  const suppliedOptions = new Set();
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+
+    if (argument.startsWith("-")) {
+      const optionName = OPTION_NAMES.get(argument);
+      if (optionName === undefined) {
+        throw argumentDiagnostic(
+          "CLI_UNKNOWN_OPTION",
+          `Unknown option: ${argument}`,
+          argument,
+        );
+      }
+
+      suppliedOptions.add(argument);
+      if (OPTIONS_WITH_VALUES.has(argument)) {
+        const value = args[index + 1];
+        if (value === undefined || value.startsWith("-")) {
+          throw argumentDiagnostic(
+            "CLI_MISSING_OPTION_VALUE",
+            `Option ${argument} requires a value`,
+            argument,
+          );
+        }
+        options[optionName] = value;
+        index += 1;
+      } else {
+        options[optionName] = true;
+      }
+      continue;
+    }
+
+    if (command === null && inputPath === null && COMMANDS.has(argument)) {
+      command = argument;
+      continue;
+    }
+
+    if (inputPath !== null) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected extra module path: ${argument}`,
+        argument,
+        { firstPath: inputPath },
+      );
+    }
+    inputPath = argument;
+  }
+
+  if (command === null) {
+    command = "sync";
+  }
+
+  if (options.write && options.dryRun) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      "Options --write and --dry-run cannot be used together",
+      "--write",
+      { conflictingArgument: "--dry-run" },
+    );
+  }
+
+  if (inputPath !== null && options.changed) {
+    throw argumentDiagnostic(
+      "CLI_PATH_WITH_CHANGED",
+      `Module path ${inputPath} cannot be combined with --changed`,
+      inputPath,
+      { conflictingArgument: "--changed" },
+    );
+  }
+
+  const applicable = applicableOptions(command);
+  for (const option of suppliedOptions) {
+    if (!applicable.has(option)) {
+      throw argumentDiagnostic(
+        "CLI_OPTION_NOT_APPLICABLE",
+        `Option ${option} is not applicable to ${command}`,
+        option,
+        { command },
+      );
+    }
+  }
+
+  if (command === "sync" && options.changed) {
+    if (inputPath !== null) {
+      throw argumentDiagnostic(
+        "CLI_PATH_WITH_CHANGED",
+        `Module path ${inputPath} cannot be combined with --changed`,
+        inputPath,
+        { conflictingArgument: "--changed" },
+      );
+    }
+  } else if (["compile", "import", "status", "sync"].includes(command)) {
+    if (inputPath === null) {
+      throw argumentDiagnostic(
+        "CLI_MISSING_PATH",
+        `Command ${command} requires one module path`,
+        command,
+      );
+    }
+  } else if (inputPath !== null) {
+    throw argumentDiagnostic(
+      "CLI_EXTRA_PATH",
+      `Command ${command} does not accept a module path: ${inputPath}`,
+      inputPath,
+      { command },
+    );
+  }
+
+  return {
+    command,
+    inputPath,
+    options,
+  };
+}
+
+function applicableOptions(command) {
+  switch (command) {
+    case "sync":
+      return new Set([
+        "--project-root",
+        "--base",
+        "--dry-run",
+        "--write",
+        "--json",
+        "--changed",
+      ]);
+    case "compile":
+    case "import":
+      return new Set([
+        "--project-root",
+        "--base",
+        "--dry-run",
+        "--write",
+        "--json",
+      ]);
+    case "status":
+      return new Set(["--project-root", "--base", "--json"]);
+    case "check":
+      return new Set(["--project-root", "--json"]);
+    case "author-prompt":
+      return new Set(["--json"]);
+    default:
+      return new Set();
+  }
+}
+
+function toDiagnostic(error) {
+  if (error instanceof CliDiagnostic) {
+    return {
+      code: error.code,
+      message: error.message,
+      ...(error.details === undefined ? {} : { details: error.details }),
+    };
+  }
+
+  if (
+    error !== null &&
+    typeof error === "object" &&
+    error.diagnostic !== null &&
+    typeof error.diagnostic === "object"
+  ) {
+    return error.diagnostic;
+  }
+
+  const code =
+    error !== null &&
+    typeof error === "object" &&
+    typeof error.code === "string"
+      ? error.code
+      : "CLI_EXECUTION_FAILED";
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "The command failed";
+
+  return {
+    code,
+    message,
+    ...(error !== null &&
+    typeof error === "object" &&
+    error.details !== undefined
+      ? { details: error.details }
+      : {}),
+  };
+}
+
+function writeText(stream, text) {
+  stream.write(String(text));
+}
+
+function writeLine(stream, value = "") {
+  const text = String(value);
+  writeText(stream, text.endsWith("\n") ? text : `${text}\n`);
+}
+
+function formatProgress(event) {
+  if (typeof event === "string") {
+    return event;
+  }
+  if (event === null || typeof event !== "object") {
+    return String(event);
+  }
+
+  const label =
+    event.message ??
+    event.summary ??
+    event.detail ??
+    event.phase ??
+    event.type ??
+    event.kind;
+
+  if (label !== undefined) {
+    return String(label);
+  }
+  return JSON.stringify(event);
+}
+
+function createProgressWriter(json) {
+  if (json) {
+    return undefined;
+  }
+
+  return (event) => {
+    writeLine(process.stderr, formatProgress(event));
+  };
+}
+
+function formatPair(pair) {
+  if (typeof pair === "string") {
+    return pair;
+  }
+  if (pair === null || typeof pair !== "object") {
+    return null;
+  }
+
+  return (
+    pair.programPath ??
+    pair.implementationPath ??
+    pair.inputPath ??
+    pair.path ??
+    null
+  );
+}
+
+function writeDiagnosticItems(diagnostics, indent = "") {
+  if (!Array.isArray(diagnostics)) {
+    return;
+  }
+
+  for (const diagnostic of diagnostics) {
+    if (typeof diagnostic === "string") {
+      writeLine(process.stdout, `${indent}${diagnostic}`);
+      continue;
+    }
+    if (diagnostic === null || typeof diagnostic !== "object") {
+      writeLine(process.stdout, `${indent}${String(diagnostic)}`);
+      continue;
+    }
+
+    const code =
+      typeof diagnostic.code === "string" ? `${diagnostic.code}: ` : "";
+    const message =
+      diagnostic.message ??
+      diagnostic.summary ??
+      diagnostic.reason ??
+      JSON.stringify(diagnostic);
+    writeLine(process.stdout, `${indent}${code}${message}`);
+  }
+}
+
+function writeNamedItems(label, items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return;
+  }
+
+  writeLine(process.stdout, `${label}:`);
+  for (const item of items) {
+    writeLine(
+      process.stdout,
+      `  - ${typeof item === "string" ? item : JSON.stringify(item)}`,
+    );
+  }
+}
+
+function writeSynchronizationResult(result, includePair = true) {
+  if (typeof result.diff === "string" && result.diff.length > 0) {
+    writeLine(process.stdout, result.diff);
+  }
+
+  const report =
+    result.report !== null && typeof result.report === "object"
+      ? result.report
+      : null;
+  const summary = report?.summary ?? result.summary;
+  if (typeof summary === "string" && summary.length > 0) {
+    writeLine(process.stdout, summary);
+  }
+
+  writeNamedItems("Program changes", report?.programChanges);
+  writeNamedItems("Implementation changes", report?.implementationChanges);
+  writeNamedItems(
+    "Preserved implementation details",
+    report?.preservedImplementationDetails,
+  );
+  writeNamedItems("Shared definition proposals", report?.sharedDefinitionProposals);
+
+  const diagnostics = [
+    ...(Array.isArray(result.diagnostics) ? result.diagnostics : []),
+    ...(Array.isArray(report?.diagnostics) ? report.diagnostics : []),
+  ];
+  if (diagnostics.length > 0) {
+    writeLine(process.stdout, "Diagnostics:");
+    writeDiagnosticItems(diagnostics, "  ");
+  }
+
+  const pair = includePair ? formatPair(result.pair) : null;
+  const status = result.status ?? report?.status ?? "completed";
+  const mode = typeof result.mode === "string" ? ` (${result.mode})` : "";
+  const pairLabel = pair === null ? "" : ` ${pair}:`;
+  writeLine(process.stdout, `${pairLabel} ${status}${mode}`.trimStart());
+}
+
+function writeChangedResult(result) {
+  if (Array.isArray(result.results)) {
+    for (const item of result.results) {
+      if (item !== null && typeof item === "object") {
+        writeSynchronizationResult(item);
+      }
+    }
+  }
+
+  const skipped = Array.isArray(result.skippedPaths) ? result.skippedPaths : [];
+  writeLine(
+    process.stdout,
+    `Skipped ${skipped.length} changed path${skipped.length === 1 ? "" : "s"}.`,
+  );
+  for (const path of skipped) {
+    writeLine(
+      process.stdout,
+      `  - ${typeof path === "string" ? path : JSON.stringify(path)}`,
+    );
+  }
+  writeLine(process.stdout, `Changed synchronization: ${result.status}`);
+}
+
+function writeProgramCheckResult(result) {
+  const files = Array.isArray(result.files) ? result.files : [];
+  for (const file of files) {
+    if (file === null || typeof file !== "object") {
+      writeLine(process.stdout, String(file));
+      continue;
+    }
+
+    const diagnostics = Array.isArray(file.diagnostics) ? file.diagnostics : [];
+    writeLine(
+      process.stdout,
+      `${file.programPath ?? "(unknown Program file)"}: ${
+        diagnostics.length === 0 ? "ok" : "invalid"
+      }`,
+    );
+    writeDiagnosticItems(diagnostics, "  ");
+  }
+
+  const removed = Array.isArray(result.removedProjectionPaths)
+    ? result.removedProjectionPaths
+    : [];
+  if (removed.length > 0) {
+    writeNamedItems("Removed projection paths", removed);
+  }
+  writeLine(process.stdout, `Program check: ${result.status}`);
+}
+
+function writeStatusResult(result) {
+  const pair = formatPair(result.pair);
+  const prefix = pair === null ? "Pair" : pair;
+  const mode = typeof result.mode === "string" ? ` (${result.mode})` : "";
+  writeLine(process.stdout, `${prefix}: ${result.status}${mode}`);
+}
+
+function writeHumanResult(command, result) {
+  if (typeof result === "string") {
+    writeText(process.stdout, result);
+    return;
+  }
+
+  if (result === null || typeof result !== "object") {
+    writeLine(process.stdout, result);
+    return;
+  }
+
+  switch (command) {
+    case "check":
+      writeProgramCheckResult(result);
+      break;
+    case "status":
+      writeStatusResult(result);
+      break;
+    case "changed":
+      writeChangedResult(result);
+      break;
+    default:
+      writeSynchronizationResult(result);
+      break;
+  }
+}
+
+function writeJsonResult(result) {
+  writeLine(process.stdout, JSON.stringify(result));
+}
+
+function writeFailure(diagnostic, json) {
+  if (json) {
+    writeLine(process.stderr, JSON.stringify(diagnostic));
+    return;
+  }
+
+  const code =
+    typeof diagnostic.code === "string" ? `${diagnostic.code}: ` : "";
+  writeLine(process.stderr, `${code}${diagnostic.message ?? "The command failed"}`);
+}
+
+function resultStatus(command, result) {
+  if (command === "check") {
+    return result?.status === "invalid" ? 2 : 0;
+  }
+
+  if (
+    result?.status === "blocked" ||
+    result?.report?.status === "blocked" ||
+    (Array.isArray(result?.results) &&
+      result.results.some(
+        (item) =>
+          item?.status === "blocked" || item?.report?.status === "blocked",
+      ))
+  ) {
+    return 2;
+  }
+  return 0;
+}
+
+async function executeCommand(parsed) {
+  const { command, inputPath, options } = parsed;
+  const onEvent = createProgressWriter(options.json);
+
+  switch (command) {
+    case "author-prompt":
+      return {
+        outputCommand: command,
+        result: await readProgramAuthorPrompt(),
+      };
+    case "check":
+      return {
+        outputCommand: command,
+        result: await checkProgram({
+          projectRoot: options.projectRoot ?? process.cwd(),
+        }),
+      };
+    case "status":
+      return {
+        outputCommand: command,
+        result: await statusFile({
+          base: options.base,
+          inputPath,
+          projectRoot: options.projectRoot ?? process.cwd(),
+        }),
+      };
+    case "sync":
+      if (options.changed) {
+        return {
+          outputCommand: "changed",
+          result: await syncChanged({
+            base: options.base,
+            onEvent,
+            projectRoot: options.projectRoot ?? process.cwd(),
+            write: !options.dryRun,
+          }),
+        };
+      }
+      return {
+        outputCommand: command,
+        result: await synchronizeFile({
+          base: options.base,
+          inputPath,
+          onEvent,
+          operation: "sync",
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: !options.dryRun,
+        }),
+      };
+    case "import":
+      return {
+        outputCommand: command,
+        result: await synchronizeFile({
+          base: options.base,
+          inputPath,
+          onEvent,
+          operation: "import",
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: options.write && !options.dryRun,
+        }),
+      };
+    case "compile":
+      return {
+        outputCommand: command,
+        result: await synchronizeFile({
+          base: options.base,
+          inputPath,
+          onEvent,
+          operation: "compile",
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: !options.dryRun,
+        }),
+      };
+    default:
+      throw new CliDiagnostic(
+        "CLI_UNKNOWN_COMMAND",
+        `Unknown command: ${command}`,
+        { argument: command },
+      );
+  }
+}
+
+export async function runCli(argv = process.argv.slice(2)) {
+  let json = false;
+
+  try {
+    const args = Array.from(argv);
+    json = args.includes("--json");
+    const parsed = parseArguments(args);
+    if (parsed.command === "help") {
+      writeText(process.stdout, USAGE);
+      return 0;
+    }
+
+    json = parsed.options.json;
+    const { outputCommand, result } = await executeCommand(parsed);
+    if (json) {
+      writeJsonResult(result);
+    } else {
+      writeHumanResult(outputCommand, result);
+    }
+    return resultStatus(outputCommand, result);
+  } catch (error) {
+    writeFailure(toDiagnostic(error), json);
+    return 1;
+  }
+}

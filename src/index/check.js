@@ -1,0 +1,162 @@
+import {
+  chmod,
+  lstat,
+  mkdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+
+import { analyzeProgramGraph, readProgramGraph } from './graph.js';
+import {
+  ensureNoSymlink,
+  exists,
+  listRegularFiles,
+  readRegularFileInside,
+  stableJson,
+} from './utils.js';
+
+export function projectionPathFor(programPath) {
+  return `.program/index/${programPath.replace(/^program\//, '')}.json`;
+}
+
+async function writeAtomically(projectRoot, relativePath, content) {
+  await ensureNoSymlink(projectRoot, relativePath);
+  const filePath = path.join(projectRoot, relativePath);
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await ensureNoSymlink(projectRoot, relativePath);
+  const temporary = `${filePath}.tmp-${process.pid}-${randomBytes(12).toString('hex')}`;
+  try {
+    await writeFile(temporary, content, { mode: 0o644, flag: 'wx' });
+    await chmod(temporary, 0o644);
+    await rename(temporary, filePath);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function projectionStatus(projectRoot, module) {
+  const projectionPath = projectionPathFor(module.programPath);
+  await ensureNoSymlink(projectRoot, projectionPath);
+  const expected = stableJson(module.projection);
+  let current = false;
+  try {
+    current = (
+      await readRegularFileInside(projectRoot, projectionPath)
+    ).toString('utf8') === expected;
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  if (!current) await writeAtomically(projectRoot, projectionPath, expected);
+  return {
+    projectionPath,
+    projectionCurrent: current,
+    projectionUpdated: !current,
+  };
+}
+
+export async function refreshModuleProjection(projectRoot, programPath) {
+  const source = (
+    await readRegularFileInside(projectRoot, programPath)
+  ).toString('utf8');
+  const { parseProgramSource } = await import('./parser.js');
+  const { buildProjection } = await import('./projection.js');
+  const parsed = parseProgramSource(source, { programPath });
+  const module = {
+    programPath,
+    projection: buildProjection({ parsedProgram: parsed, programPath, programSource: source }),
+  };
+  return projectionStatus(projectRoot, module);
+}
+
+export async function prepareModuleProjection(projectRoot, sourceRoot, programPath) {
+  const source = (
+    await readRegularFileInside(sourceRoot, programPath)
+  ).toString('utf8');
+  const { parseProgramSource } = await import('./parser.js');
+  const { buildProjection } = await import('./projection.js');
+  const parsed = parseProgramSource(source, { programPath });
+  const projection = buildProjection({ parsedProgram: parsed, programPath, programSource: source });
+  const relative = projectionPathFor(programPath);
+  await ensureNoSymlink(projectRoot, relative);
+  const absolute = path.join(projectRoot, relative);
+  const content = stableJson(projection);
+  let observed = null;
+  try {
+    observed = (
+      await readRegularFileInside(projectRoot, relative)
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  return {
+    relative,
+    content,
+    changed: observed !== content,
+    expectedState: await import('./utils.js').then(({ pathState }) => pathState(absolute)),
+  };
+}
+
+async function removeOrphanedProjections(projectRoot, programPaths) {
+  const removed = [];
+  await ensureNoSymlink(projectRoot, '.program/index');
+  const entries = await listRegularFiles(projectRoot, '.program/index');
+  for (const entry of entries) {
+    if (entry.symlink) {
+      await ensureNoSymlink(projectRoot, entry.path);
+      continue;
+    }
+    if (!entry.path.endsWith('.md.json')) continue;
+    const relative = entry.path.slice('.program/index/'.length, -'.json'.length);
+    const programPath = `program/${relative}`;
+    if (programPaths.has(programPath)) continue;
+    const sourceExists = await exists(path.join(projectRoot, programPath));
+    if (sourceExists) continue;
+    const absolute = path.join(projectRoot, entry.path);
+    await ensureNoSymlink(projectRoot, entry.path);
+    const info = await lstat(absolute);
+    if (!info.isFile()) continue;
+    await rm(absolute);
+    removed.push(entry.path);
+  }
+  return removed.sort();
+}
+
+export async function checkProgramTree({ projectRoot }) {
+  const absoluteRoot = path.resolve(projectRoot);
+  const modules = await readProgramGraph(absoluteRoot);
+  const analysis = await analyzeProgramGraph(absoluteRoot, modules);
+  const files = [];
+  for (const module of modules) {
+    const projectionState = await projectionStatus(absoluteRoot, module);
+    const provides = module.projection.provides.map((provide) => {
+      const analyzed = analysis.providers.get(provide.id);
+      return {
+        ...provide,
+        productionConsumers: analyzed?.productionConsumers || [],
+        testConsumers: analyzed?.testConsumers || [],
+        externallyInvoked: analyzed?.externallyInvoked || false,
+      };
+    });
+    files.push({
+      programPath: module.programPath,
+      diagnostics: analysis.diagnosticsByPath.get(module.programPath),
+      ...projectionState,
+      uses: module.projection.uses,
+      typeReferences: module.projection.typeReferences,
+      provides,
+    });
+  }
+  const removedProjectionPaths = await removeOrphanedProjections(
+    absoluteRoot,
+    new Set(modules.map((module) => module.programPath)),
+  );
+  return {
+    status: files.every((file) => file.diagnostics.length === 0) ? 'ok' : 'invalid',
+    files,
+    removedProjectionPaths,
+  };
+}

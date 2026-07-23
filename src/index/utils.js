@@ -1,0 +1,353 @@
+import { createHash } from 'node:crypto';
+import { constants as fsConstants } from 'node:fs';
+import {
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  readdir,
+  stat,
+} from 'node:fs/promises';
+import path from 'node:path';
+
+import { fail } from './errors.js';
+
+export const textDecoder = new TextDecoder('utf-8', { fatal: true });
+
+export function normalizeSource(source) {
+  return String(source).replace(/\r\n?/g, '\n');
+}
+
+export function sha256(source) {
+  return `sha256:${createHash('sha256').update(source).digest('hex')}`;
+}
+
+export function stableObject(value) {
+  if (Array.isArray(value)) return value.map(stableObject);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, stableObject(value[key])]),
+    );
+  }
+  return value;
+}
+
+export function stableJson(value) {
+  return `${JSON.stringify(stableObject(value), null, 2)}\n`;
+}
+
+export function symbolAnchor(symbol) {
+  if (symbol === '*') return 'all-exports';
+  return symbol
+    .replace(/\(\)$/, '')
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function toPosix(value) {
+  return value.split(path.sep).join('/');
+}
+
+export function fromPosix(value) {
+  return value.split('/').join(path.sep);
+}
+
+export function normalizeRelative(value) {
+  if (String(value).includes('\\') && path.sep !== '\\') {
+    fail('PROJECT_PATH_OUTSIDE_ROOT', `Path is not canonical: ${value}`, { path: value });
+  }
+  const normalized = path.posix.normalize(toPosix(value).replace(/^\.\//, ''));
+  if (
+    normalized === '..'
+    || normalized.startsWith('../')
+    || path.posix.isAbsolute(normalized)
+    || normalized.includes('\0')
+  ) {
+    fail('PROJECT_PATH_OUTSIDE_ROOT', `Path is outside the project root: ${value}`, { path: value });
+  }
+  return normalized === '.' ? '' : normalized;
+}
+
+export function relativeInside(root, input) {
+  const absoluteRoot = path.resolve(root);
+  const absoluteInput = path.isAbsolute(input) ? path.resolve(input) : path.resolve(root, input);
+  const relative = path.relative(absoluteRoot, absoluteInput);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    fail('PROJECT_PATH_OUTSIDE_ROOT', `Path is outside the project root: ${input}`, { path: input });
+  }
+  return toPosix(relative);
+}
+
+export function targetDetails(programPath) {
+  const canonical = normalizeRelative(programPath);
+  const withoutRoot = canonical.startsWith('program/') ? canonical.slice('program/'.length) : canonical;
+  if (canonical === 'program/types.md') {
+    return { targetFile: null, targetKind: 'types', auxiliaryRoot: null };
+  }
+  if (!canonical.endsWith('.md')) {
+    return { targetFile: null, targetKind: 'library', auxiliaryRoot: null };
+  }
+  const candidate = withoutRoot.slice(0, -3);
+  let targetKind = null;
+  if (candidate.endsWith('.js') || candidate.endsWith('.mjs')) targetKind = 'javascript';
+  else if (candidate.endsWith('.vue')) targetKind = 'vue';
+  else if (candidate.endsWith('.html')) targetKind = 'html';
+  if (!targetKind) return { targetFile: null, targetKind: 'library', auxiliaryRoot: null };
+  const extension = path.posix.extname(candidate);
+  return {
+    targetFile: candidate,
+    targetKind,
+    auxiliaryRoot: `${candidate.slice(0, -extension.length)}/`,
+  };
+}
+
+export function pairFromInput(projectRoot, inputPath) {
+  const relative = relativeInside(projectRoot, inputPath);
+  let programPath;
+  let implementationPath;
+  if (relative.startsWith('program/') && relative.endsWith('.md')) {
+    const details = targetDetails(relative);
+    if (!details.targetFile) {
+      fail('UNSUPPORTED_PROGRAM_TARGET', `Program file has no supported implementation target: ${relative}`, {
+        inputPath: relative,
+      });
+    }
+    programPath = relative;
+    implementationPath = details.targetFile;
+  } else if (/\.(?:js|mjs|vue|html)$/.test(relative) && !relative.startsWith('.program/')) {
+    implementationPath = relative;
+    programPath = `program/${relative}.md`;
+  } else {
+    fail('UNSUPPORTED_INPUT_PATH', `Path is not a supported Program or implementation file: ${relative}`, {
+      inputPath: relative,
+    });
+  }
+  const extension = path.posix.extname(implementationPath);
+  const targetKind = extension === '.vue'
+    ? 'vue'
+    : extension === '.html'
+      ? 'html'
+      : 'javascript';
+  return {
+    projectRoot: path.resolve(projectRoot),
+    programPath,
+    implementationPath,
+    auxiliaryRoot: `${implementationPath.slice(0, -extension.length)}/`,
+    targetKind,
+    target: {
+      extension,
+      kind: targetKind,
+      prompt: targetKind,
+    },
+  };
+}
+
+export async function pathState(filePath, includeContent = true) {
+  let handle;
+  try {
+    const info = await lstat(filePath);
+    if (info.isSymbolicLink()) {
+      return { exists: true, symlink: true, mode: null, hash: null };
+    }
+    if (!info.isFile()) {
+      return {
+        exists: true,
+        special: true,
+        mode: null,
+        hash: null,
+      };
+    }
+    handle = await open(
+      filePath,
+      fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0),
+    );
+    const observed = await handle.stat();
+    if (!observed.isFile()) {
+      return {
+        exists: true,
+        special: true,
+        mode: null,
+        hash: null,
+      };
+    }
+    const content = await handle.readFile();
+    const result = {
+      exists: true,
+      hash: sha256(content),
+      mode: (observed.mode & 0o111) === 0 ? 0o100644 : 0o100755,
+    };
+    if (includeContent) result.content = content.toString('base64');
+    return result;
+  } catch (error) {
+    if (error?.code === 'ELOOP') {
+      return { exists: true, symlink: true, mode: null, hash: null };
+    }
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      return { exists: false, hash: null, mode: null };
+    }
+    throw error;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+export function statesEqual(left, right) {
+  return Boolean(left?.exists) === Boolean(right?.exists)
+    && Boolean(left?.symlink) === Boolean(right?.symlink)
+    && Boolean(left?.special) === Boolean(right?.special)
+    && (!left?.exists || (left.hash === right.hash && left.mode === right.mode));
+}
+
+export async function listRegularFiles(root, relativePrefix = '') {
+  const absolute = path.join(root, fromPosix(relativePrefix));
+  let entries;
+  try {
+    entries = await readdir(absolute, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return [];
+    throw error;
+  }
+  const files = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const relative = relativePrefix
+      ? `${relativePrefix.replace(/\/$/, '')}/${entry.name}`
+      : entry.name;
+    if (entry.isSymbolicLink()) {
+      files.push({ path: relative, symlink: true });
+    } else if (entry.isDirectory()) {
+      files.push(...await listRegularFiles(root, relative));
+    } else if (entry.isFile()) {
+      files.push({ path: relative, symlink: false });
+    } else {
+      files.push({ path: relative, symlink: false, special: true });
+    }
+  }
+  return files;
+}
+
+export async function ensureNoSymlink(root, relativePath, code = 'SYMLINKED_PROJECT_PATH') {
+  const segments = normalizeRelative(relativePath).split('/').filter(Boolean);
+  let cursor = path.resolve(root);
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    try {
+      const info = await lstat(cursor);
+      if (info.isSymbolicLink()) {
+        fail(code, `A selected project path is symbolic: ${relativePath}`, {
+          path: relativePath,
+          symlink: toPosix(path.relative(root, cursor)),
+        });
+      }
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return;
+      throw error;
+    }
+  }
+}
+
+export async function readRegularFileInside(
+  root,
+  relativePath,
+  code = 'SYMLINKED_PROJECT_PATH',
+  maxBytes = Number.POSITIVE_INFINITY,
+) {
+  const canonical = normalizeRelative(relativePath);
+  await ensureNoSymlink(root, canonical, code);
+  const absolute = path.join(path.resolve(root), fromPosix(canonical));
+  let handle;
+  try {
+    handle = await open(
+      absolute,
+      fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0),
+    );
+    const [resolvedRoot, resolvedFile] = await Promise.all([
+      realpath(path.resolve(root)),
+      realpath(absolute),
+    ]);
+    const containment = path.relative(resolvedRoot, resolvedFile);
+    if (
+      containment === '..'
+      || containment.startsWith(`..${path.sep}`)
+      || path.isAbsolute(containment)
+    ) {
+      fail(code, `A selected project path resolves outside its root: ${canonical}`, {
+        path: canonical,
+        resolvedPath: resolvedFile,
+      });
+    }
+    const info = await handle.stat();
+    if (!info.isFile()) {
+      fail(code, `A selected project path is not a regular file: ${canonical}`, {
+        path: canonical,
+      });
+    }
+    if (info.size > maxBytes) {
+      fail(code, `A selected project file exceeds its size limit: ${canonical}`, {
+        path: canonical,
+        size: info.size,
+        maxBytes,
+      });
+    }
+    return await handle.readFile();
+  } catch (error) {
+    if (error?.code === 'ELOOP') {
+      fail(code, `A selected project path is symbolic: ${canonical}`, {
+        path: canonical,
+      });
+    }
+    throw error;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+export async function ensureDirectory(filePath) {
+  await mkdir(path.dirname(filePath), { recursive: true });
+}
+
+export async function exists(filePath) {
+  try {
+    await stat(filePath);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+
+export function decodeStateContent(state) {
+  if (!state?.exists || typeof state.content !== 'string') return null;
+  return Buffer.from(state.content, 'base64');
+}
+
+export function isProgramTest(programPath) {
+  const segments = programPath.split('/');
+  const target = segments.at(-1) || '';
+  return segments.some((segment) => segment === 'test' || segment === 'tests')
+    || target.includes('.test.')
+    || target.includes('.spec.');
+}
+
+export function wildcardMatch(pattern, candidate) {
+  const parts = pattern
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
+  const escaped = parts.reduce((result, part, index) => {
+    if (index === 0) return part;
+    return `${result}${index === 1 ? '(?<wildcard>.*)' : '\\k<wildcard>'}${part}`;
+  }, '');
+  return new RegExp(`^${escaped}$`).test(candidate);
+}
+
+export function flattenManifestTargets(value, output = []) {
+  if (typeof value === 'string') output.push(value);
+  else if (Array.isArray(value)) {
+    for (const item of value) flattenManifestTargets(item, output);
+  } else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) flattenManifestTargets(item, output);
+  }
+  return output;
+}
