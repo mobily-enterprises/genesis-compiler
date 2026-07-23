@@ -48,6 +48,12 @@ PLANNING RULES
 - Account for every supported unowned implementation file inside the selected
   scope exactly once: as one module's source file or as an explicitly retained
   final artifact.
+- `inventory.finalArtifacts` already contains unsupported or previously
+  exempted files. Preserve them silently; never repeat them in the proposal's
+  `finalArtifacts` list.
+- The proposal's `finalArtifacts` list is only for a path from
+  `inventory.supportedUnowned` that is deliberately left unmanaged instead of
+  belonging to a proposed module.
 - A module has one public primary implementation. JavaScript and MJS private
   implementation files live below the primary path without its extension:
   `src/name.js` owns private targets below `src/name/`.

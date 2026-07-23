@@ -252,7 +252,7 @@ function conversionCapsule(plan, discovery, module) {
   };
 }
 
-async function moduleInputPaths(discovery, plan, module) {
+async function modulePromptInputPaths(discovery, plan, module) {
   const values = new Set([
     ...module.files.flatMap((file) => [file.source, file.target]),
     ...module.testMigrations.map((migration) => migration.path),
@@ -270,6 +270,13 @@ async function moduleInputPaths(discovery, plan, module) {
     values.add(candidate.genesisFile);
   }
   return [...values].sort();
+}
+
+async function moduleCandidateInputPaths(discovery, plan, module) {
+  return [...new Set([
+    ...discovery.inspectedPaths,
+    ...await modulePromptInputPaths(discovery, plan, module),
+  ])].sort();
 }
 
 async function embeddedCandidateFiles(candidateRoot, inputPaths, genesisFile) {
@@ -343,11 +350,12 @@ export async function applySemanticModule({
   const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
   const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
   const capsule = conversionCapsule(plan, discovery, module);
-  const inputPaths = await moduleInputPaths(discovery, plan, module);
+  const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
+  const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
   const candidate = await createCandidate(
     projectRoot,
     capsule,
-    inputPaths,
+    candidateInputPaths,
   );
   const converterPrompt = await readInstalledAsset('conversionModule');
   const authorPrompt = await readInstalledAsset('programAuthor');
@@ -355,7 +363,7 @@ export async function applySemanticModule({
     ...capsule,
     inputFiles: await embeddedCandidateFiles(
       candidate.workspaceRoot,
-      inputPaths,
+      promptInputPaths,
       module.genesisFile,
     ),
   };

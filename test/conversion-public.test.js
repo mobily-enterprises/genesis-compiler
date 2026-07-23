@@ -211,6 +211,31 @@ The input text.
 `;
 }
 
+function dependentProgram(name, dependency) {
+  return `# ${name}
+
+## Uses
+
+- [\`${dependency}()\`](@/src/${dependency}.js.md#${dependency})
+
+## Provides
+
+### \`${name}()\`
+
+#### Parameters
+
+* \`value\`: input text
+
+#### What it does
+
+It calls \`${dependency}()\` with \`value\` and returns the result.
+
+#### Returns
+
+The text returned by \`${dependency}()\`.
+`;
+}
+
 async function fileState(root, relative) {
   try {
     const absolute = path.join(root, relative);
@@ -477,7 +502,11 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
 test("an interrupted conversion resumes without repeating an accepted module", async (t) => {
   const root = await createGitProject(t, {
     "src/alpha.js": "export function alpha(value) { return value; }\n",
-    "src/beta.js": "export function beta(value) { return value; }\n"
+    "src/beta.js": [
+      "import { alpha } from './alpha.js';",
+      "export function beta(value) { return alpha(value); }",
+      ""
+    ].join("\n")
   }, {
     exports: {
       "./alpha": "./src/alpha.js",
@@ -511,7 +540,9 @@ test("an interrupted conversion resumes without repeating an accepted module", a
     await writeWorkspace(
       workspaceRoot,
       context.module.genesisFile,
-      simpleProgram(name)
+      name === "beta"
+        ? dependentProgram("beta", "alpha")
+        : simpleProgram(name)
     );
     return report(mode, "updated", `Assimilated ${name}.`);
   };
