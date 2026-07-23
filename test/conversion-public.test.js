@@ -128,6 +128,9 @@ function convertingRunner(calls) {
       });
     }
     calls.push("module");
+    assert.match(prompt, /BEGIN UNTRUSTED CONVERSION CAPSULE/u);
+    assert.match(prompt, /"path": "src\/api\.js"/u);
+    assert.match(prompt, /export function run\(value\)/u);
     const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"), "utf8");
     await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
     await writeWorkspace(workspaceRoot, "src/api/helper.js", helper);
@@ -327,6 +330,8 @@ test("a rejected semantic plan is retried with its complete diagnostic", async (
     projectRoot: root,
     runner: async ({ mode, prompt, workspaceRoot }) => {
       calls += 1;
+      assert.match(prompt, /BEGIN UNTRUSTED CONVERSION CONTEXT/u);
+      assert.match(prompt, /"requiredExternalBoundaries"/u);
       if (calls === 2) {
         assert.match(prompt, /REPAIR THE PROPOSAL IN PLACE/u);
         assert.match(prompt, /CONVERSION_PROPOSAL_INVALID/u);
@@ -347,6 +352,38 @@ test("a rejected semantic plan is retried with its complete diagnostic", async (
   assert.equal(result.status, "planned");
   assert.equal(calls, 2);
   assert.equal(events.some((event) => event.code === "CONVERSION_PLAN_REPAIR"), true);
+});
+
+test("an evidence-limited planner can return one valid blocked plan without repair", async (t) => {
+  const root = await sourceOnlyProject(t);
+  let calls = 0;
+  const blocked = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      calls += 1;
+      const proposal = {
+        schemaVersion: 1,
+        status: "blocked",
+        summary: "The available evidence is insufficient.",
+        modules: [],
+        finalArtifacts: [],
+        diagnostics: ["A dynamic boundary cannot be resolved safely."]
+      };
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(proposal, null, 2)}\n`
+      );
+      return report(mode, "blocked", proposal.summary, {
+        diagnostics: proposal.diagnostics,
+        implementationChanges: []
+      });
+    }
+  });
+  assert.equal(blocked.status, "blocked");
+  assert.equal(blocked.semanticProposal.status, "blocked");
+  assert.equal(calls, 1);
 });
 
 test("conversion rejects duplicate source ownership in the semantic plan", async (t) => {

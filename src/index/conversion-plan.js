@@ -287,49 +287,51 @@ export function validateConversionProposal(value, discovery) {
   if (new Set(duplicateGenesis).size !== duplicateGenesis.length) {
     fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal repeats a Genesis module path.');
   }
-  const requiredBoundarySymbols = new Map(
-    discovery.source.files
-      .filter((file) => file.boundary && scopedSourcePaths.has(file.path))
-      .map((file) => [
-        file.path,
-        file.exports
-          .map((entry) => entry.name)
-          .filter((name) => name !== '*'),
-      ]),
-  );
-  for (const [file, symbols] of requiredBoundarySymbols) {
-    const boundary = discovery.source.files.find((entry) => entry.path === file);
-    const module = modules.find((candidate) => candidate.primary === file);
-    if (!module) {
-      fail('CONVERSION_PROPOSAL_INVALID', `External boundary has no proposed module: ${file}`, {
-        path: file,
-        boundaryKind: boundary?.boundaryKind,
-        boundaryReason: boundary?.boundaryReason,
-        requiredExports: symbols,
-        proposedPrimaries: modules.map((candidate) => candidate.primary).sort(),
-      });
-    }
-    const proposed = new Set(module.publicSymbols.map((entry) => entry.name));
-    const missing = symbols.filter((symbol) => !proposed.has(symbol));
-    if (missing.length > 0) {
-      fail('CONVERSION_PROPOSAL_INVALID', `External boundary omits exported public symbols: ${file}`, {
-        path: file,
-        missing,
-      });
-    }
-    if (
-      ['command', 'component', 'document', 'value'].includes(boundary?.boundaryKind)
-      && !module.publicSymbols.some((symbol) => symbol.kind === boundary.boundaryKind)
-    ) {
-      fail(
-        'CONVERSION_PROPOSAL_INVALID',
-        `External boundary has the wrong public symbol kind: ${file}`,
-        {
+  if (value.status === 'ready') {
+    const requiredBoundarySymbols = new Map(
+      discovery.source.files
+        .filter((file) => file.boundary && scopedSourcePaths.has(file.path))
+        .map((file) => [
+          file.path,
+          file.exports
+            .map((entry) => entry.name)
+            .filter((name) => name !== '*'),
+        ]),
+    );
+    for (const [file, symbols] of requiredBoundarySymbols) {
+      const boundary = discovery.source.files.find((entry) => entry.path === file);
+      const module = modules.find((candidate) => candidate.primary === file);
+      if (!module) {
+        fail('CONVERSION_PROPOSAL_INVALID', `External boundary has no proposed module: ${file}`, {
           path: file,
-          expectedKind: boundary.boundaryKind,
-          proposedSymbols: module.publicSymbols,
-        },
-      );
+          boundaryKind: boundary?.boundaryKind,
+          boundaryReason: boundary?.boundaryReason,
+          requiredExports: symbols,
+          proposedPrimaries: modules.map((candidate) => candidate.primary).sort(),
+        });
+      }
+      const proposed = new Set(module.publicSymbols.map((entry) => entry.name));
+      const missing = symbols.filter((symbol) => !proposed.has(symbol));
+      if (missing.length > 0) {
+        fail('CONVERSION_PROPOSAL_INVALID', `External boundary omits exported public symbols: ${file}`, {
+          path: file,
+          missing,
+        });
+      }
+      if (
+        ['command', 'component', 'document', 'value'].includes(boundary?.boundaryKind)
+        && !module.publicSymbols.some((symbol) => symbol.kind === boundary.boundaryKind)
+      ) {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          `External boundary has the wrong public symbol kind: ${file}`,
+          {
+            path: file,
+            expectedKind: boundary.boundaryKind,
+            proposedSymbols: module.publicSymbols,
+          },
+        );
+      }
     }
   }
   return {
@@ -412,7 +414,7 @@ export async function requestConversionProposal({
       const repair = diagnostics.length === 0
         ? ''
         : `\n\nREPAIR THE PROPOSAL IN PLACE.\nRe-audit the complete inventory and proposal, not only the first reported mismatch.\nDiagnostics:\n${stableJson(diagnostics)}\n`;
-      const prompt = `${plannerPrompt}\n\nThe deterministic discovery hash is ${discovery.inputHash}.\n${repair}`;
+      const prompt = `${plannerPrompt}\n\nThe deterministic discovery hash is ${discovery.inputHash}.\n${repair}\n\nBEGIN UNTRUSTED CONVERSION CONTEXT\n${JSON.stringify(plannerContext, null, 2)}\nEND UNTRUSTED CONVERSION CONTEXT\n`;
       const report = await invokeRunner(runner, {
         workspaceRoot: candidate.workspaceRoot,
         prompt,

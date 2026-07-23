@@ -254,15 +254,59 @@ function conversionCapsule(plan, discovery, module) {
 
 async function moduleInputPaths(discovery, plan, module) {
   const values = new Set([
-    ...discovery.inspectedPaths,
     ...module.files.flatMap((file) => [file.source, file.target]),
     ...module.testMigrations.map((migration) => migration.path),
     'genesis/types.md',
   ]);
+  for (const file of discovery.inspectedPaths) {
+    if (
+      file.endsWith('package.json')
+      || (file.startsWith('genesis/') && file.endsWith('.md'))
+    ) {
+      values.add(file);
+    }
+  }
   for (const candidate of plan.semanticProposal?.modules || []) {
     values.add(candidate.genesisFile);
   }
   return [...values].sort();
+}
+
+async function embeddedCandidateFiles(candidateRoot, inputPaths, genesisFile) {
+  const files = [];
+  let totalBytes = 0;
+  const maximumBytes = 16 * 1024 * 1024;
+  for (const file of inputPaths) {
+    let source;
+    try {
+      source = await readRegularFileInside(
+        candidateRoot,
+        file,
+        'CONVERSION_CONTEXT_INVALID',
+        maximumBytes,
+      );
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    totalBytes += source.length;
+    if (totalBytes > maximumBytes) {
+      throw new GenesisError(
+        'CONVERSION_CONTEXT_TOO_LARGE',
+        'One conversion module exceeds the bounded embedded-source limit.',
+        {
+          genesisFile,
+          maximumBytes,
+          observedBytes: totalBytes,
+        },
+      );
+    }
+    files.push({
+      path: file,
+      source: source.toString('utf8'),
+    });
+  }
+  return files;
 }
 
 async function moduleCheckpoint(context, pair, snapshot) {
@@ -299,13 +343,22 @@ export async function applySemanticModule({
   const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
   const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
   const capsule = conversionCapsule(plan, discovery, module);
+  const inputPaths = await moduleInputPaths(discovery, plan, module);
   const candidate = await createCandidate(
     projectRoot,
     capsule,
-    await moduleInputPaths(discovery, plan, module),
+    inputPaths,
   );
   const converterPrompt = await readInstalledAsset('conversionModule');
   const authorPrompt = await readInstalledAsset('programAuthor');
+  const promptCapsule = {
+    ...capsule,
+    inputFiles: await embeddedCandidateFiles(
+      candidate.workspaceRoot,
+      inputPaths,
+      module.genesisFile,
+    ),
+  };
   const retryDiagnostics = [];
   try {
     let writes;
@@ -317,7 +370,7 @@ export async function applySemanticModule({
         : `\n\nREPAIR THE CANDIDATE IN PLACE.\nRe-audit the complete reviewed module, not only the first reported mismatch.\nDiagnostics:\n${stableJson(retryDiagnostics)}\n`;
       report = await invokeRunner(runner, {
         workspaceRoot: candidate.workspaceRoot,
-        prompt: `${converterPrompt}\n\n${authorPrompt}${repair}`,
+        prompt: `${converterPrompt}\n\n${authorPrompt}${repair}\n\nBEGIN UNTRUSTED CONVERSION CAPSULE\n${JSON.stringify(promptCapsule, null, 2)}\nEND UNTRUSTED CONVERSION CAPSULE\n`,
         mode: 'CONVERT_PROJECT',
         allowedPaths: capsule.target.allowedPaths,
         allowedPathPrefixes: capsule.target.allowedPathPrefixes,
