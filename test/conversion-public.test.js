@@ -541,6 +541,50 @@ test("conversion permits a real interface shared by two external boundaries", as
   );
 });
 
+test("scoped conversion cannot make unselected source a final artifact", async (t) => {
+  const root = await createGitProject(t, {
+    "src/api.js": "export function run(value) { return value; }\n",
+    "src/unselected.js": "export const retained = true;\n"
+  }, {
+    exports: "./src/api.js"
+  });
+  const invalid = {
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Convert the API and incorrectly exempt unselected source.",
+    modules: [{
+      genesisFile: "genesis/src/api.js.md",
+      primary: "src/api.js",
+      files: [{ source: "src/api.js", target: "src/api.js", role: "primary" }],
+      publicSymbols: [{
+        name: "run",
+        kind: "function",
+        reason: "exposed by the package boundary"
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "This is the selected package boundary."
+    }],
+    finalArtifacts: [{
+      path: "src/unselected.js",
+      reason: "Incorrectly retained merely because it was not selected."
+    }],
+    diagnostics: []
+  };
+
+  await assert.rejects(
+    convertProject({
+      paths: ["src/api.js"],
+      projectRoot: root,
+      runner: planner(invalid, [])
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /outside the selected conversion scope/u.test(error.message)
+    )
+  );
+});
+
 test("reviewed conversion moves a helper privately, migrates tests, verifies, and converges", async (t) => {
   const root = await sourceOnlyProject(t);
   const calls = [];

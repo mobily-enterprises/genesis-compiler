@@ -341,6 +341,16 @@ export function validateConversionProposal(value, discovery) {
         path: file,
       });
     }
+    if (!scopedSourcePaths.has(file)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Final artifact is outside the selected conversion scope: ${file}`,
+        {
+          path: file,
+          guidance: 'Leave unselected supported source pending for a later conversion.',
+        },
+      );
+    }
     return { path: file, reason: entry.reason };
   });
   const accounted = new Map();
