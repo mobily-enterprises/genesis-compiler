@@ -1,5 +1,5 @@
 {
-  "name": "@local/genesis",
+  "name": "genesis-compiler",
   "version": "0.1.0",
   "private": true,
   "type": "module",

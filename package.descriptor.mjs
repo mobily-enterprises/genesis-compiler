@@ -10,7 +10,7 @@ function deepFreeze(value) {
 
 const descriptor = deepFreeze({
   packageVersion: 1,
-  packageId: "@local/genesis",
+  packageId: "genesis-compiler",
   version: "0.1.0",
   kind: "runtime",
   description:

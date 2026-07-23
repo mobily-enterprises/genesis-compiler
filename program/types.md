@@ -256,7 +256,7 @@ generated projections removed during the check.
 A `Vibe64 package descriptor` contains exactly:
 
 * `packageVersion`: `1`
-* `packageId`: `@local/genesis`
+* `packageId`: `genesis-compiler`
 * `version`: `0.1.0`
 * `kind`: `runtime`
 * `description`: exactly `Owns Program parsing, projection, Git-aware

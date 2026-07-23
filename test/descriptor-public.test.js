@@ -6,7 +6,7 @@ import descriptor from "../package.descriptor.mjs";
 test("the external Vibe64 descriptor has the exact public package shape", () => {
   assert.deepEqual(descriptor, {
     packageVersion: 1,
-    packageId: "@local/genesis",
+    packageId: "genesis-compiler",
     version: "0.1.0",
     kind: "runtime",
     description: "Owns Program parsing, projection, Git-aware synchronization, and the standalone genesis CLI.",
