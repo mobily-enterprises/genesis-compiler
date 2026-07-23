@@ -422,14 +422,20 @@ export async function assembleContext({
   };
 }
 
-export function synchronizationPrompt(capsule, compilerAssets, targetKind, retryDiagnostics = []) {
+export function synchronizationPrompt(
+  capsule,
+  compilerAssets,
+  targetKind,
+  retryDiagnostics = [],
+  candidateFiles = [],
+) {
   const target = targetKind === 'vue'
     ? compilerAssets.vue
     : targetKind === 'html'
       ? compilerAssets.html
       : compilerAssets.javascript;
   const retry = retryDiagnostics.length
-    ? `\n\nTRUSTED RETRY DIAGNOSTICS\n\nRepair that candidate in place. Re-audit the complete Program. The first mismatch is not proof of full coverage.\n${retryDiagnostics.map((item) => JSON.stringify(item)).join('\n')}`
+    ? `\n\nTRUSTED RETRY DIAGNOSTICS\n\nRepair that candidate in place. The current rejected writable files are embedded below; edit them instead of appending duplicate definitions. Re-audit the complete Program. The first mismatch is not proof of full coverage.\n${retryDiagnostics.map((item) => JSON.stringify(item)).join('\n')}`
     : '';
   const run = [
     'RUN PARAMETERS',
@@ -441,5 +447,8 @@ export function synchronizationPrompt(capsule, compilerAssets, targetKind, retry
     'Allowed private auxiliary roots:',
     ...capsule.target.allowedPathPrefixes.map((file) => `- ${file}`),
   ].join('\n');
-  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN UNTRUSTED GENESIS CAPSULE\n${JSON.stringify(capsule, null, 2)}\nEND UNTRUSTED GENESIS CAPSULE\n`;
+  const rejected = candidateFiles.length > 0
+    ? `\n\nBEGIN UNTRUSTED CURRENT CANDIDATE\n${JSON.stringify(candidateFiles, null, 2)}\nEND UNTRUSTED CURRENT CANDIDATE`
+    : '';
+  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN UNTRUSTED GENESIS CAPSULE\n${JSON.stringify(capsule, null, 2)}\nEND UNTRUSTED GENESIS CAPSULE${rejected}\n`;
 }

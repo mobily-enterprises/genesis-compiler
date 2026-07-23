@@ -27,6 +27,7 @@ import { currentPairSnapshot } from './snapshot.js';
 import { synchronize } from './sync.js';
 import {
   pairFromInput,
+  listRegularFiles,
   pathState,
   readRegularFileInside,
   stableJson,
@@ -316,6 +317,21 @@ async function embeddedCandidateFiles(candidateRoot, inputPaths, genesisFile) {
   return files;
 }
 
+async function currentModulePromptPaths(candidateRoot, inputPaths, genesisFile) {
+  const auxiliaryRoot = targetDetails(genesisFile).auxiliaryRoot;
+  const auxiliaryFiles = auxiliaryRoot
+    ? (await listRegularFiles(candidateRoot, auxiliaryRoot))
+      .filter((entry) => !entry.symlink && !entry.special)
+      .map((entry) => entry.path)
+    : [];
+  return [...new Set([
+    ...inputPaths,
+    genesisFile,
+    'genesis/types.md',
+    ...auxiliaryFiles,
+  ])].sort();
+}
+
 async function moduleCheckpoint(context, pair, snapshot) {
   return writeCheckpoint(context, pair.programPath, {
     head: context.head,
@@ -359,14 +375,6 @@ export async function applySemanticModule({
   );
   const converterPrompt = await readInstalledAsset('conversionModule');
   const authorPrompt = await readInstalledAsset('programAuthor');
-  const promptCapsule = {
-    ...capsule,
-    inputFiles: await embeddedCandidateFiles(
-      candidate.workspaceRoot,
-      promptInputPaths,
-      module.genesisFile,
-    ),
-  };
   const retryDiagnostics = [];
   try {
     let writes;
@@ -375,7 +383,21 @@ export async function applySemanticModule({
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const repair = retryDiagnostics.length === 0
         ? ''
-        : `\n\nREPAIR THE CANDIDATE IN PLACE.\nRe-audit the complete reviewed module, not only the first reported mismatch.\nDiagnostics:\n${stableJson(retryDiagnostics)}\n`;
+        : `\n\nREPAIR THE CURRENT CANDIDATE IN PLACE.\nThe inputFiles in this attempt contain the exact current rejected candidate, including files written by prior attempts. Edit those files; do not append a second copy of a function, section, or module. Re-audit the complete reviewed module and address every diagnostic, not only the first reported mismatch.\nDiagnostics:\n${stableJson(retryDiagnostics)}\n`;
+      const currentPromptPaths = await currentModulePromptPaths(
+        candidate.workspaceRoot,
+        promptInputPaths,
+        module.genesisFile,
+      );
+      const promptCapsule = {
+        ...capsule,
+        candidateAttempt: attempt,
+        inputFiles: await embeddedCandidateFiles(
+          candidate.workspaceRoot,
+          currentPromptPaths,
+          module.genesisFile,
+        ),
+      };
       report = await invokeRunner(runner, {
         workspaceRoot: candidate.workspaceRoot,
         prompt: `${converterPrompt}\n\n${authorPrompt}${repair}\n\nBEGIN UNTRUSTED CONVERSION CAPSULE\n${JSON.stringify(promptCapsule, null, 2)}\nEND UNTRUSTED CONVERSION CAPSULE\n`,

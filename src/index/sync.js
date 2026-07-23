@@ -43,6 +43,7 @@ import {
 import { validateCandidateModule, validateSharedTypeEdits } from './validate.js';
 import {
   pairFromInput,
+  listRegularFiles,
   pathState,
   readRegularFileInside,
   relativeInside,
@@ -361,6 +362,42 @@ async function materializeGeneratedWrite(root, generated) {
   await mkdir(path.dirname(absolute), { recursive: true });
   await writeFile(absolute, generated.content);
   await chmod(absolute, generated.mode ?? 0o644);
+}
+
+async function currentCandidateWrites(candidateRoot, boundary) {
+  const paths = new Set(boundary.allowedPaths);
+  for (const prefix of boundary.allowedPrefixes) {
+    for (const entry of await listRegularFiles(candidateRoot, prefix)) {
+      if (!entry.symlink && !entry.special) paths.add(entry.path);
+    }
+  }
+  const values = [];
+  let totalBytes = 0;
+  const maximumBytes = 16 * 1024 * 1024;
+  for (const file of [...paths].sort()) {
+    let source;
+    try {
+      source = await readRegularFileInside(
+        candidateRoot,
+        file,
+        'INVALID_IMPLEMENTATION',
+        maximumBytes,
+      );
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    totalBytes += source.length;
+    if (totalBytes > maximumBytes) {
+      throw new GenesisError(
+        'SYNCHRONIZATION_CONTEXT_TOO_LARGE',
+        'The rejected candidate exceeds the bounded embedded-source limit.',
+        { maximumBytes, observedBytes: totalBytes },
+      );
+    }
+    values.push({ path: file, source: source.toString('utf8') });
+  }
+  return values;
 }
 
 async function moduleCheckpoint(
@@ -691,11 +728,15 @@ export async function synchronize(request) {
     let candidateParsed;
     const retryDiagnostics = [];
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const rejectedCandidate = retryDiagnostics.length > 0
+        ? await currentCandidateWrites(candidate.workspaceRoot, boundary)
+        : [];
       const prompt = synchronizationPrompt(
         capsule,
         compilerAssets,
         discovery.pair.targetKind,
         retryDiagnostics,
+        rejectedCandidate,
       );
       report = await invokeRunner(normalized.runner, {
         workspaceRoot: candidate.workspaceRoot,

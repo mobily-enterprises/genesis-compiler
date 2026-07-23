@@ -1316,13 +1316,16 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
       actualOrder: retainedAfterOrder,
     });
   }
+  const unrelated = [];
   for (const [name, prior] of beforeTypes) {
     const next = afterTypes.get(name);
     if (!next) {
-      fail('INVALID_PROGRAM', `Candidate removed shared type ${name}; shared types cannot be removed.`, {
-        path: 'genesis/types.md',
+      unrelated.push({
+        code: 'SHARED_TYPE_REMOVED',
+        message: `Candidate removed shared type ${name}; shared types cannot be removed.`,
         type: name,
       });
+      continue;
     }
     if (
       !permitted.has(name)
@@ -1331,18 +1334,30 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
         || JSON.stringify(prior.typeReferences) !== JSON.stringify(next.typeReferences)
       )
     ) {
-      fail('INVALID_PROGRAM', `Candidate changed unrelated shared type ${name}.`, {
-        path: 'genesis/types.md',
+      unrelated.push({
+        code: 'UNRELATED_SHARED_TYPE_CHANGED',
+        message: `Candidate changed unrelated shared type ${name}.`,
         type: name,
       });
     }
   }
   for (const name of afterTypes.keys()) {
     if (!beforeTypes.has(name) && !permitted.has(name)) {
-      fail('INVALID_PROGRAM', `Candidate added unrelated shared type ${name}.`, {
-        path: 'genesis/types.md',
+      unrelated.push({
+        code: 'UNRELATED_SHARED_TYPE_ADDED',
+        message: `Candidate added unrelated shared type ${name}.`,
         type: name,
       });
     }
+  }
+  if (unrelated.length > 0) {
+    throw new GenesisError(
+      'INVALID_PROGRAM',
+      'Candidate made unrelated shared-type changes.',
+      {
+        path: 'genesis/types.md',
+        diagnostics: unrelated,
+      },
+    );
   }
 }

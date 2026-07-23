@@ -466,6 +466,8 @@ test("retries a structurally rejected candidate with the complete diagnostic", a
         assert.match(prompt, /Program provides greet\(\)/u);
         assert.match(prompt, /Repair that candidate in place/u);
         assert.match(prompt, /Re-audit the complete Program/u);
+        assert.match(prompt, /BEGIN UNTRUSTED CURRENT CANDIDATE/u);
+        assert.match(prompt, /export function farewell/u);
       }
       await writeWorkspace(
         workspaceRoot,

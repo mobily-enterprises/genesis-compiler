@@ -499,6 +499,95 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
   );
 });
 
+test("a module repair receives the rejected candidate and every unrelated shared type diagnostic", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const badTypes = `# Shared types
+
+Complex data shared between Program modules.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Implementation scratch state\`
+
+An object used only while arranging implementation files.
+
+### \`Temporary parser record\`
+
+An object used only by one private parser.
+`;
+  let moduleAttempt = 0;
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(readyProposal(), null, 2)}\n`
+      );
+      return report(mode, "updated", "Planned one API module.", {
+        implementationChanges: []
+      });
+    }
+
+    moduleAttempt += 1;
+    if (moduleAttempt === 1) {
+      const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"), "utf8");
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
+      await writeWorkspace(workspaceRoot, "genesis/types.md", badTypes);
+      await writeWorkspace(workspaceRoot, "src/api/helper.js", helper);
+      await fs.rm(path.join(workspaceRoot, "src/helper.js"));
+      await writeWorkspace(
+        workspaceRoot,
+        "src/api.js",
+        [
+          "import { helper } from './api/helper.js';",
+          "export function run(value) { return helper(value); }",
+          ""
+        ].join("\n")
+      );
+      await writeWorkspace(
+        workspaceRoot,
+        "test/api.test.js",
+        [
+          "import assert from 'node:assert/strict';",
+          "import { run } from '../src/api.js';",
+          "assert.equal(run(2), 4);",
+          ""
+        ].join("\n")
+      );
+      return report(mode, "updated", "Created a candidate with speculative shared types.");
+    }
+
+    assert.equal(moduleAttempt, 2);
+    assert.match(prompt, /REPAIR THE CURRENT CANDIDATE IN PLACE/u);
+    assert.match(prompt, /"candidateAttempt": 2/u);
+    assert.match(prompt, /Implementation scratch state/u);
+    assert.match(prompt, /Temporary parser record/u);
+    assert.match(prompt, /UNRELATED_SHARED_TYPE_ADDED/u);
+    assert.match(prompt, /# Public API/u);
+    await fs.rm(path.join(workspaceRoot, "genesis/types.md"));
+    return report(mode, "updated", "Removed both speculative shared types.");
+  };
+
+  await convertProject({ paths: ["src"], projectRoot: root, runner });
+  const converted = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner,
+    write: true
+  });
+  assert.equal(converted.status, "completed");
+  assert.equal(moduleAttempt, 2);
+  await assert.rejects(fs.stat(path.join(root, "genesis/types.md")), /ENOENT/u);
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/src/api.js.md"), "utf8"),
+    apiProgram()
+  );
+});
+
 test("an interrupted conversion resumes without repeating an accepted module", async (t) => {
   const root = await createGitProject(t, {
     "src/alpha.js": "export function alpha(value) { return value; }\n",

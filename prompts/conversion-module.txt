@@ -47,6 +47,9 @@ GENESIS RULES
 - Preserve exact project Uses links with `@/` from the `genesis/` root.
 - Types use `[Type name]` and are defined once in `genesis/types.md`; types do
   not appear in Uses.
+- Add a shared type only when the completed module actually contains that
+  exact `[Type name]` reference. Never copy implementation-only structures into
+  `genesis/types.md` preemptively.
 - Follow the complete Program-authoring rules included after this prompt.
 
 IMPLEMENTATION RULES
@@ -83,6 +86,8 @@ Before reporting completion:
 6. Confirm approved tests use public behavior.
 7. Check syntax and run the narrowest safe relevant verification available.
 8. Inspect the diff for unrelated churn.
+9. For every type newly added to `genesis/types.md`, confirm the completed
+   module contains its exact bracketed type reference.
 
 If the reviewed architecture cannot preserve behavior safely, make no partial
 claim. Return `blocked` with the exact conflict.
