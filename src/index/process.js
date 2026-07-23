@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 
-import { ProgSyncError } from './errors.js';
+import { GenesisError } from './errors.js';
 
 export function cleanGitEnvironment(overrides = {}) {
   const environment = {};
@@ -65,7 +65,7 @@ export function runProcess(command, args, {
       if (timer) clearTimeout(timer);
       if (settled) return;
       settled = true;
-      reject(new ProgSyncError(code, `${command} could not be started: ${error.message}`, {
+      reject(new GenesisError(code, `${command} could not be started: ${error.message}`, {
         command,
         args,
         cause: error.code,
@@ -84,13 +84,13 @@ export function runProcess(command, args, {
         timedOut,
       };
       if (killError || inputError) {
-        reject(new ProgSyncError(code, `${command} input or termination failed.`, {
+        reject(new GenesisError(code, `${command} input or termination failed.`, {
           command,
           args,
           cause: (killError || inputError).message,
         }));
       } else if (status === 0 && !overflow && !timedOut) resolve(result);
-      else reject(new ProgSyncError(code, `${command} exited unsuccessfully.`, {
+      else reject(new GenesisError(code, `${command} exited unsuccessfully.`, {
         command,
         args,
         status,

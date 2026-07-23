@@ -1,4 +1,4 @@
-# ProgSync library
+# Genesis library
 
 Synchronizes readable Program modules with persistent managed implementation
 while keeping private realization out of the public Program graph.
@@ -188,10 +188,10 @@ The complete Program-authoring prompt text without modification.
    realization refinement therefore selects `IMPLEMENTATION_TO_PROGRAM`, not
    `RECONCILE_BOTH`.
 4. It reads `Atomic synchronizer prompt`, all target instructions, and
-   `Synchronizer result schema` relative to the installed ProgSync package that
+   `Synchronizer result schema` relative to the installed Genesis package that
    provides this function. These compiler-owned assets never resolve relative
    to the request's `projectRoot`; that root is the unrelated project being
-   synchronized and need not contain ProgSync prompts or schemas. It assembles
+   synchronized and need not contain Genesis prompts or schemas. It assembles
    a closed capsule containing those exact assets, complete previous and current
    Program, primary implementation, owned auxiliaries, mechanically extracted
    public source facts, reachable Uses and complex types, retained package
@@ -309,17 +309,17 @@ The complete Program-authoring prompt text without modification.
    the runner works therefore aborts the entire installation before any write.
    An ordinary staging or installation failure restores displaced files in
    reverse order; a concurrent edit is never overwritten. If another process
-   recreates a target after its original was displaced, ProgSync retains both
+   recreates a target after its original was displaced, Genesis retains both
    the external replacement and the original at the reported recovery path.
    Unsafe incomplete recovery is reported with its recovery paths rather than
    hidden.
 9. It re-reads and validates the complete installed module, then records exact
    Program, primary, auxiliary, permission, context, Git-branch, and runner
-   state in the single worktree-private ref `refs/worktree/progsync/state`.
+   state in the single worktree-private ref `refs/worktree/genesis/state`.
    Checkpoint updates preserve other modules through compare-and-swap retries
    and never change HEAD, the project index, branch history, or ordinary push
    contents. If that ref already contains a missing, malformed, unsupported, or
-   non-commit object, ProgSync treats its state as inapplicable but still uses
+   non-commit object, Genesis treats its state as inapplicable but still uses
    the exact raw object as the compare-and-swap expected value. It atomically
    replaces that object and uses it as a commit parent only when Git confirms
    that it is a commit.

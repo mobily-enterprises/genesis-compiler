@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parse as parseVueSfc, compileScript } from '@vue/compiler-sfc';
 import { parse as parseVueTemplate } from '@vue/compiler-dom';
 
-import { ProgSyncError, fail } from './errors.js';
+import { GenesisError, fail } from './errors.js';
 import {
   analyzeProgramGraph,
   reachableProgramModules,
@@ -590,7 +590,7 @@ async function validateJavaScript(candidateRoot, pair, parsed, programAnalysis) 
       });
     } catch (error) {
       if (error?.code === 'INVALID_IMPLEMENTATION') {
-        throw new ProgSyncError('INVALID_IMPLEMENTATION', `Target syntax check failed for ${file}.`, {
+        throw new GenesisError('INVALID_IMPLEMENTATION', `Target syntax check failed for ${file}.`, {
           file,
           cause: error.details || error.message,
         });
@@ -1139,7 +1139,7 @@ async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
   }
   if (descriptor.scriptSetup) {
     try {
-      compileScript(descriptor, { id: 'progsync-validation' });
+      compileScript(descriptor, { id: 'genesis-validation' });
     } catch (error) {
       fail('INVALID_IMPLEMENTATION', `Vue setup script is invalid: ${pair.implementationPath}`, {
         file: pair.implementationPath,
@@ -1198,7 +1198,7 @@ export async function validateCandidateModule(candidateRoot, pair) {
     ).toString('utf8');
   } catch (error) {
     if (error?.code === 'ENOENT') {
-      throw new ProgSyncError('INVALID_PROGRAM', `Program target is missing: ${pair.programPath}`, {
+      throw new GenesisError('INVALID_PROGRAM', `Program target is missing: ${pair.programPath}`, {
         programPath: pair.programPath,
       });
     }
@@ -1206,7 +1206,7 @@ export async function validateCandidateModule(candidateRoot, pair) {
   }
   const parsed = parseProgramSource(programSource, { programPath: pair.programPath });
   if (!parsed.valid) {
-    throw new ProgSyncError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
+    throw new GenesisError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
       programPath: pair.programPath,
       diagnostics: parsed.diagnostics,
     });
@@ -1222,14 +1222,14 @@ export async function validateCandidateModule(candidateRoot, pair) {
     item.code === 'UNRESOLVED_PROGRAM_USE' || item.code === 'UNRESOLVED_PROGRAM_TYPE'
   ));
   if (blockingGraphDiagnostics.length) {
-    throw new ProgSyncError('INVALID_PROGRAM', `Program graph is invalid: ${pair.programPath}`, {
+    throw new GenesisError('INVALID_PROGRAM', `Program graph is invalid: ${pair.programPath}`, {
       programPath: pair.programPath,
       diagnostics: blockingGraphDiagnostics,
     });
   }
   const invalidDependency = reachableModules.find((module) => !module.parsed.valid);
   if (invalidDependency) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'INVALID_PROGRAM',
       `Required Program dependency is invalid: ${invalidDependency.programPath}`,
       {
@@ -1247,7 +1247,7 @@ export async function validateCandidateModule(candidateRoot, pair) {
       );
       void asset;
     } catch (error) {
-      throw new ProgSyncError('INVALID_PROGRAM', `Used asset does not resolve: ${use.provider}`, {
+      throw new GenesisError('INVALID_PROGRAM', `Used asset does not resolve: ${use.provider}`, {
         symbol: use.symbol,
         provider: use.provider,
         cause: error.code,
@@ -1288,7 +1288,7 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
   const permitted = new Set(selected.typeReferences.map((reference) => reference.name));
   const after = parseProgramSource(afterSource, { programPath: 'program/types.md' });
   if (!after.valid) {
-    throw new ProgSyncError('INVALID_PROGRAM', 'Candidate shared types are invalid.', {
+    throw new GenesisError('INVALID_PROGRAM', 'Candidate shared types are invalid.', {
       path: 'program/types.md',
       diagnostics: after.diagnostics,
     });

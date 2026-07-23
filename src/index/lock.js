@@ -11,7 +11,7 @@ import {
 import path from 'node:path';
 import os from 'node:os';
 
-import { ProgSyncError } from './errors.js';
+import { GenesisError } from './errors.js';
 
 function processAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -85,7 +85,7 @@ export async function acquirePairLock(context, programPath) {
   const digest = createHash('sha256')
     .update(`${context.subtree}\0${programPath}`)
     .digest('hex');
-  const parent = path.join(context.gitDirectory, 'progsync', 'locks');
+  const parent = path.join(context.gitDirectory, 'genesis', 'locks');
   const lockPath = path.join(parent, digest);
   const host = os.hostname();
   const token = randomBytes(24).toString('hex');
@@ -135,7 +135,7 @@ export async function acquirePairLock(context, programPath) {
           || Number(observed?.pid) !== process.pid
           || observed?.processIdentity !== identity
         ) {
-          throw new ProgSyncError(
+          throw new GenesisError(
             'PAIR_LOCK_LOST',
             `Program pair lock ownership was lost: ${programPath}`,
             { programPath, expectedOwner: { host, pid: process.pid }, observedOwner: observed },
@@ -201,7 +201,7 @@ export async function acquirePairLock(context, programPath) {
             : ownerAge > maximumHeartbeatAgeMs
         : ownerAge > maximumHeartbeatAgeMs;
       if (!stale) {
-        throw new ProgSyncError('PAIR_BUSY', `Program pair is already being synchronized: ${programPath}`, {
+        throw new GenesisError('PAIR_BUSY', `Program pair is already being synchronized: ${programPath}`, {
           programPath,
           owner,
         });
@@ -220,7 +220,7 @@ export async function acquirePairLock(context, programPath) {
         || Number(displacedInfo?.mtimeMs) !== Number(lockInfo?.mtimeMs)
       ) {
         const restored = await restoreDisplacedLock(lockPath, abandonedPath);
-        throw new ProgSyncError(
+        throw new GenesisError(
           'PAIR_BUSY',
           `Program pair ownership changed while its stale lock was displaced: ${programPath}`,
           {
@@ -234,7 +234,7 @@ export async function acquirePairLock(context, programPath) {
       await rm(abandonedPath, { recursive: true, force: true });
     }
   }
-  throw new ProgSyncError('PAIR_BUSY', `Program pair could not be claimed: ${programPath}`, {
+  throw new GenesisError('PAIR_BUSY', `Program pair could not be claimed: ${programPath}`, {
     programPath,
   });
 }

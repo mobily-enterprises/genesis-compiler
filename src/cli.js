@@ -9,14 +9,14 @@ import {
 } from "./index.js";
 
 const USAGE = `Usage:
-  progsync <program-or-implementation>
-  progsync status <program-or-implementation>
-  progsync import <implementation>
-  progsync compile <Program>
-  progsync sync <program-or-implementation>
-  progsync sync --changed
-  progsync check
-  progsync author-prompt
+  genesis <program-or-implementation>
+  genesis status <program-or-implementation>
+  genesis import <implementation>
+  genesis compile <Program>
+  genesis sync <program-or-implementation>
+  genesis sync --changed
+  genesis check
+  genesis author-prompt
 
 Options:
   --project-root <path>  Set the project root (default: current directory)

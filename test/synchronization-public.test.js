@@ -74,7 +74,7 @@ test("creates a primary target and private auxiliary as one owned module", async
     "src/greet/format.js"
   ]);
   assert.equal((await import(`${pathToFileURL(path.join(root, "src/greet.js")).href}?v=1`)).greet("Ada"), "Hello, Ada!");
-  assert.notEqual((await git(root, ["show-ref", "refs/worktree/progsync/state"])).trim(), "");
+  assert.notEqual((await git(root, ["show-ref", "refs/worktree/genesis/state"])).trim(), "");
 
   const status = await statusFile({
     inputPath: "src/greet.js",
@@ -269,7 +269,7 @@ test("replaces an incompatible private state object without invoking the runner"
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, { exports: "./src/greet.js" });
   const blob = (await git(root, ["hash-object", "-w", "package.json"])).trim();
-  await git(root, ["update-ref", "refs/worktree/progsync/state", blob]);
+  await git(root, ["update-ref", "refs/worktree/genesis/state", blob]);
 
   const result = await synchronizeFile({
     inputPath: "program/src/greet.js.md",
@@ -283,7 +283,7 @@ test("replaces an incompatible private state object without invoking the runner"
   assert.equal(result.checkpointed, true);
   const stateObject = (await git(root, [
     "rev-parse",
-    "refs/worktree/progsync/state"
+    "refs/worktree/genesis/state"
   ])).trim();
   assert.notEqual(stateObject, blob);
   assert.equal((await statusFile({
@@ -606,7 +606,7 @@ test("a dry run changes neither files nor private accepted state", async (t) => 
   assert.equal(result.applied, false);
   assert.match(result.diff, /src\/greet\.js/u);
   await assert.rejects(fs.stat(path.join(root, "src/greet.js")), /ENOENT/u);
-  await assert.rejects(git(root, ["show-ref", "--verify", "refs/worktree/progsync/state"]));
+  await assert.rejects(git(root, ["show-ref", "--verify", "refs/worktree/genesis/state"]));
 });
 
 test("a failed default runner leaves no descendant process behind", async (t) => {
@@ -621,11 +621,11 @@ import fs from "node:fs";
 const child = spawn(process.execPath, [
   "-e",
   "process.on('SIGTERM', () => {}); process.send?.('ready'); setInterval(() => {}, 1000)",
-  "progsync-oracle-runner-child"
+  "genesis-oracle-runner-child"
 ], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 
 child.once("message", () => {
-  fs.writeFileSync(process.env.PROGSYNC_ORACLE_CHILD_PID_PATH, String(child.pid));
+  fs.writeFileSync(process.env.GENESIS_ORACLE_CHILD_PID_PATH, String(child.pid));
   process.stdout.write(Buffer.alloc(17 * 1024 * 1024, 120));
 });
 setInterval(() => {}, 1000);
@@ -652,7 +652,7 @@ try {
       env: {
         ...process.env,
         PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-        PROGSYNC_ORACLE_CHILD_PID_PATH: childPidPath
+        GENESIS_ORACLE_CHILD_PID_PATH: childPidPath
       }
     });
     assert.equal(completion.code, 0, completion.stderr);
@@ -687,11 +687,11 @@ import fs from "node:fs";
 const child = spawn(process.execPath, [
   "-e",
   "process.on('SIGTERM', () => {}); process.send?.('ready'); setInterval(() => {}, 1000)",
-  "progsync-oracle-cancelled-child"
+  "genesis-oracle-cancelled-child"
 ], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 
 child.once("message", () => {
-  fs.writeFileSync(process.env.PROGSYNC_ORACLE_CHILD_PID_PATH, String(child.pid));
+  fs.writeFileSync(process.env.GENESIS_ORACLE_CHILD_PID_PATH, String(child.pid));
 });
 setInterval(() => {}, 1000);
 `;
@@ -710,7 +710,7 @@ await synchronizeFile({
     env: {
       ...process.env,
       PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-      PROGSYNC_ORACLE_CHILD_PID_PATH: childPidPath
+      GENESIS_ORACLE_CHILD_PID_PATH: childPidPath
     },
     stdio: "ignore"
   });
@@ -735,7 +735,7 @@ await synchronizeFile({
       new Promise((resolve) => harness.once("close", (code, signal) => resolve({ code, signal }))),
       new Promise((_, reject) => {
         completionTimer = setTimeout(
-          () => reject(new Error("cancelled ProgSync process did not exit")),
+          () => reject(new Error("cancelled Genesis process did not exit")),
           10_000
         );
       })
@@ -775,7 +775,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
-fs.writeFileSync(process.env.PROGSYNC_ORACLE_ARGS_PATH, JSON.stringify(args));
+fs.writeFileSync(process.env.GENESIS_ORACLE_ARGS_PATH, JSON.stringify(args));
 fs.mkdirSync(path.join(process.cwd(), "src"), { recursive: true });
 fs.writeFileSync(path.join(process.cwd(), "src/greet.js"), "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n");
 const outputIndex = args.indexOf("--output-last-message");
@@ -808,7 +808,7 @@ process.stdout.write(JSON.stringify({ status: result.status }));
     env: {
       ...process.env,
       PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-      PROGSYNC_ORACLE_ARGS_PATH: argsPath
+      GENESIS_ORACLE_ARGS_PATH: argsPath
     }
   });
   assert.equal(completion.code, 0, completion.stderr);
@@ -853,7 +853,7 @@ test("candidate Git ignores hostile ambient routing, signing, identity, and hook
   const root = await createGitProject(t, {
     "program/src/greet.js.md": GREETING_PROGRAM
   }, { exports: "./src/greet.js" });
-  const hostileRoot = await fs.mkdtemp(path.join(os.tmpdir(), "progsync-hostile-git-"));
+  const hostileRoot = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-hostile-git-"));
   t.after(() => fs.rm(hostileRoot, { recursive: true, force: true }));
   const hooksPath = path.join(hostileRoot, "hooks");
   const hookMarker = path.join(hostileRoot, "hook-ran");
@@ -958,7 +958,7 @@ test("syncChanged finds a Program edit and updates its implementation", async (t
 });
 
 test("requires Git and rejects a module path through a symlink", async (t) => {
-  const plain = await fs.mkdtemp(path.join(os.tmpdir(), "progsync-oracle-nongit-"));
+  const plain = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-oracle-nongit-"));
   t.after(() => fs.rm(plain, { recursive: true, force: true }));
   await writeFiles(plain, { "program/src/greet.js.md": GREETING_PROGRAM });
   await assert.rejects(

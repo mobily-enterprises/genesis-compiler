@@ -1,4 +1,4 @@
-# Vibe64 ProgSync package descriptor
+# Vibe64 Genesis package descriptor
 
 Declares the temporary Vibe64 package boundary without participating in runtime
 synchronization.

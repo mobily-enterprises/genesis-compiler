@@ -13,7 +13,7 @@ import {
 
 const executeFile = promisify(execFile);
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const executable = path.join(packageRoot, "bin/progsync.js");
+const executable = path.join(packageRoot, "bin/genesis.js");
 
 test("exports only the public CLI entrypoint", async () => {
   const module = await import("../src/cli.js");
@@ -25,8 +25,8 @@ test("the executable prints help without requiring a project", async () => {
   const result = await executeFile(process.execPath, [executable, "--help"], {
     encoding: "utf8"
   });
-  assert.match(result.stdout, /progsync <program-or-implementation>/u);
-  assert.match(result.stdout, /progsync sync --changed/u);
+  assert.match(result.stdout, /genesis <program-or-implementation>/u);
+  assert.match(result.stdout, /genesis sync --changed/u);
   assert.equal(result.stderr, "");
 });
 

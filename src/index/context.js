@@ -7,7 +7,7 @@ import {
   reachableProgramModules,
   readProgramGraph,
 } from './graph.js';
-import { ProgSyncError } from './errors.js';
+import { GenesisError } from './errors.js';
 import { parseProgramSource } from './parser.js';
 import {
   analyzeJavaScriptSource,
@@ -69,7 +69,7 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
         try {
           content = (await readRegularFileInside(projectRoot, targetFile)).toString('utf8');
         } catch (error) {
-          throw new ProgSyncError(
+          throw new GenesisError(
             'UNRESOLVED_PROGRAM_USE',
             `Used asset ${use.symbol} does not resolve to ${use.provider}.`,
             { symbol: use.symbol, provider: use.provider, cause: error.code },
@@ -132,7 +132,7 @@ async function addModuleInputs(projectRoot, module, paths) {
   paths.add(module.target.targetFile);
   for (const entry of await listRegularFiles(projectRoot, module.target.auxiliaryRoot)) {
     if (entry.symlink || entry.special) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         'SYMLINKED_PROJECT_PATH',
         `Referenced provider contains a non-regular path: ${entry.path}`,
         { path: entry.path },
@@ -161,7 +161,7 @@ async function resolveRelativeInput(projectRoot, importer, specifier) {
     await ensureNoSymlink(projectRoot, candidate);
     const state = await pathState(path.join(projectRoot, candidate), false);
     if (state.special) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         'SYMLINKED_PROJECT_PATH',
         `Referenced source dependency is not a regular file: ${candidate}`,
         { path: candidate },
@@ -254,7 +254,7 @@ async function retainedManifest(context, projectRoot) {
   const manifest = context.manifest;
   const manifestState = await pathState(context.manifestPath, false);
   if (!manifestState.exists || manifestState.symlink || manifestState.special) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'SYMLINKED_PROJECT_PATH',
       'Retained package manifest is no longer a regular project file.',
       { path: context.manifestPath },
@@ -292,7 +292,7 @@ export async function assembleContext({
   const modules = await readProgramGraph(projectRoot);
   let reachableModules = [];
   if (parsed && !parsed.valid) {
-    throw new ProgSyncError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
+    throw new GenesisError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
       programPath: pair.programPath,
       diagnostics: parsed.diagnostics,
     });
@@ -311,7 +311,7 @@ export async function assembleContext({
       item.code === 'UNRESOLVED_PROGRAM_USE' || item.code === 'UNRESOLVED_PROGRAM_TYPE'
     ));
     if (resolution) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         resolution.code,
         resolution.message,
         resolution.details,
@@ -319,7 +319,7 @@ export async function assembleContext({
     }
     const invalidDependency = reachableModules.find((module) => !module.parsed.valid);
     if (invalidDependency) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         'INVALID_PROGRAM',
         `Required Program dependency is invalid: ${invalidDependency.programPath}`,
         {
@@ -346,7 +346,7 @@ export async function assembleContext({
     )
     : null;
   if (surfaceEvidence && !surfaceEvidence.complete) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'SOURCE_SURFACE_EVIDENCE_INCOMPLETE',
       `Source-surface evidence is incomplete for ${pair.implementationPath}.`,
       {
@@ -439,5 +439,5 @@ export function synchronizationPrompt(capsule, compilerAssets, targetKind, retry
     'Allowed private auxiliary roots:',
     ...capsule.target.allowedPathPrefixes.map((file) => `- ${file}`),
   ].join('\n');
-  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN UNTRUSTED PROGSYNC CAPSULE\n${JSON.stringify(capsule, null, 2)}\nEND UNTRUSTED PROGSYNC CAPSULE\n`;
+  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN UNTRUSTED GENESIS CAPSULE\n${JSON.stringify(capsule, null, 2)}\nEND UNTRUSTED GENESIS CAPSULE\n`;
 }

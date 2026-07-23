@@ -72,11 +72,11 @@ async function git(root, args) {
 }
 
 async function createGitProject(t, files = {}, packageManifest = {}) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "progsync-v2-oracle-"));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-v2-oracle-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   await writeFiles(root, {
     "package.json": `${JSON.stringify({
-      name: "progsync-oracle-fixture",
+      name: "genesis-oracle-fixture",
       private: true,
       type: "module",
       ...packageManifest
@@ -86,7 +86,7 @@ async function createGitProject(t, files = {}, packageManifest = {}) {
   await git(root, ["init", "--quiet"]);
   await git(root, ["add", "--all"]);
   await git(root, [
-    "-c", "user.name=ProgSync Oracle",
+    "-c", "user.name=Genesis Oracle",
     "-c", "user.email=oracle@local",
     "commit", "--quiet", "-m", "fixture"
   ]);
@@ -121,7 +121,7 @@ function report(
 
 async function readContext(workspaceRoot) {
   return JSON.parse(await fs.readFile(
-    path.join(workspaceRoot, ".progsync/context.json"),
+    path.join(workspaceRoot, ".genesis/context.json"),
     "utf8"
   ));
 }

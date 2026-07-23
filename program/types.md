@@ -1,6 +1,6 @@
-# ProgSync public types
+# Genesis public types
 
-Shared complex values crossing ProgSync's public module boundaries.
+Shared complex values crossing Genesis's public module boundaries.
 
 ## Uses
 
@@ -183,9 +183,9 @@ identify the supported translator.
 
 ### `Discovery record`
 
-A `Discovery record` contains `type` equal to `progsync.discovery`, stable
+A `Discovery record` contains `type` equal to `genesis.discovery`, stable
 `code`, readable `message`, and structured `details`. Records appear in the
-order ProgSync established the input, counterpart, target, baseline, changes,
+order Genesis established the input, counterpart, target, baseline, changes,
 owned auxiliaries, context, and selected mode.
 
 ### `Synchronizer report`
@@ -256,14 +256,14 @@ generated projections removed during the check.
 A `Vibe64 package descriptor` contains exactly:
 
 * `packageVersion`: `1`
-* `packageId`: `@local/progsync`
+* `packageId`: `@local/genesis`
 * `version`: `0.1.0`
 * `kind`: `runtime`
 * `description`: exactly `Owns Program parsing, projection, Git-aware
-  synchronization, and the standalone progsync CLI.`
+  synchronization, and the standalone genesis CLI.`
 * `dependsOn`: an empty list
 * `capabilities`: an object whose `provides` is the one-item list
-  `library.progsync` and whose `requires` is an empty list
+  `library.genesis` and whose `requires` is an empty list
 * `runtime`: an object whose `server` and `client` each contain an empty
   `providers` list
 * `metadata`: an object containing:
@@ -272,7 +272,7 @@ A `Vibe64 package descriptor` contains exactly:
       * an object containing `subpath` equal to `.` and `summary` exactly
         `Exposes extraction-ready Program parsing, indexing, and synchronization APIs.`
       * an object containing `subpath` equal to `./cli` and `summary` exactly
-        `Exposes the standalone ProgSync command-line entrypoint.`
+        `Exposes the standalone Genesis command-line entrypoint.`
     * `containerTokens`: an object whose `server` and `client` are empty lists
   * `jskit`: an object whose `scaffoldShape` is `library-v1`, whose
     `scaffoldMode` is `manual`, and whose `lane` is `default`

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 import { installedAssetPath } from './assets.js';
-import { ProgSyncError } from './errors.js';
+import { GenesisError } from './errors.js';
 import { cleanGitEnvironment } from './process.js';
 import { readRegularFileInside } from './utils.js';
 
@@ -23,29 +23,29 @@ const resultKeys = [
 
 export function validateRunnerReport(value, mode) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new ProgSyncError('CODEX_RESULT_INVALID', 'Atomic runner returned a non-object report.');
+    throw new GenesisError('CODEX_RESULT_INVALID', 'Atomic runner returned a non-object report.');
   }
   const keys = Object.keys(value).sort();
   const expected = [...resultKeys].sort();
   if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
-    throw new ProgSyncError('CODEX_RESULT_INVALID', 'Atomic runner report has an invalid field set.', {
+    throw new GenesisError('CODEX_RESULT_INVALID', 'Atomic runner report has an invalid field set.', {
       expected,
       actual: keys,
     });
   }
   if (!['updated', 'unchanged', 'blocked'].includes(value.status) || value.mode !== mode) {
-    throw new ProgSyncError('CODEX_RESULT_INVALID', 'Atomic runner report has an invalid status or mode.', {
+    throw new GenesisError('CODEX_RESULT_INVALID', 'Atomic runner report has an invalid status or mode.', {
       expectedMode: mode,
       actualMode: value.mode,
       status: value.status,
     });
   }
   if (typeof value.summary !== 'string') {
-    throw new ProgSyncError('CODEX_RESULT_INVALID', 'Atomic runner report summary must be text.');
+    throw new GenesisError('CODEX_RESULT_INVALID', 'Atomic runner report summary must be text.');
   }
   for (const key of resultKeys.slice(3)) {
     if (!Array.isArray(value[key]) || value[key].some((entry) => typeof entry !== 'string')) {
-      throw new ProgSyncError('CODEX_RESULT_INVALID', `Atomic runner report ${key} must be a text list.`);
+      throw new GenesisError('CODEX_RESULT_INVALID', `Atomic runner report ${key} must be a text list.`);
     }
   }
   return value;
@@ -70,7 +70,7 @@ export async function isolatedCodexRunner({
 }) {
   const reportPath = path.join(
     workspaceRoot,
-    '.progsync',
+    '.genesis',
     `report-${process.pid}-${randomBytes(8).toString('hex')}.json`,
   );
   const disabled = [
@@ -105,7 +105,7 @@ export async function isolatedCodexRunner({
   );
   if (onEvent) {
     await onEvent({
-      type: 'progsync.codex',
+      type: 'genesis.codex',
       code: 'CODEX_STARTED',
       message: `Codex candidate generation started for ${mode}.`,
       details: { mode },
@@ -163,14 +163,14 @@ export async function isolatedCodexRunner({
     };
     child.on('error', (error) => {
       cleanup();
-      reject(new ProgSyncError('CODEX_EXEC_FAILED', `Codex could not be started: ${error.message}`, {
+      reject(new GenesisError('CODEX_EXEC_FAILED', `Codex could not be started: ${error.message}`, {
         cause: error.code,
       }));
     });
     child.on('close', (status, signal) => {
       cleanup();
       if (parentSignal) {
-        reject(new ProgSyncError(
+        reject(new GenesisError(
           'PROCESS_CANCELLED',
           `Codex was cancelled by ${parentSignal}.`,
           { signal: parentSignal },
@@ -178,9 +178,9 @@ export async function isolatedCodexRunner({
         return;
       }
       if (timedOut) {
-        reject(new ProgSyncError('CODEX_TIMEOUT', 'Codex exceeded the sixty-minute limit.'));
+        reject(new GenesisError('CODEX_TIMEOUT', 'Codex exceeded the sixty-minute limit.'));
       } else if (overflow || inputError || status !== 0) {
-        reject(new ProgSyncError('CODEX_EXEC_FAILED', 'Codex execution failed.', {
+        reject(new GenesisError('CODEX_EXEC_FAILED', 'Codex execution failed.', {
           status,
           signal,
           overflow,
@@ -198,7 +198,7 @@ export async function isolatedCodexRunner({
   } catch (error) {
     if (onEvent) {
       await onEvent({
-        type: 'progsync.codex',
+        type: 'genesis.codex',
         code: 'CODEX_FAILED',
         message: `Codex candidate generation failed for ${mode}.`,
         details: { mode, diagnostic: error.code || error.message },
@@ -216,8 +216,8 @@ export async function isolatedCodexRunner({
     );
     source = content.toString('utf8');
   } catch (error) {
-    if (error instanceof ProgSyncError) throw error;
-    throw new ProgSyncError('CODEX_RESULT_MISSING', 'Codex did not produce its final structured report.', {
+    if (error instanceof GenesisError) throw error;
+    throw new GenesisError('CODEX_RESULT_MISSING', 'Codex did not produce its final structured report.', {
       cause: error.code,
     });
   } finally {
@@ -227,14 +227,14 @@ export async function isolatedCodexRunner({
   try {
     report = JSON.parse(source);
   } catch (error) {
-    throw new ProgSyncError('CODEX_RESULT_INVALID', 'Codex final report is malformed JSON.', {
+    throw new GenesisError('CODEX_RESULT_INVALID', 'Codex final report is malformed JSON.', {
       cause: error.message,
     });
   }
   const validated = validateRunnerReport(report, mode);
   if (onEvent) {
     await onEvent({
-      type: 'progsync.codex',
+      type: 'genesis.codex',
       code: 'CODEX_COMPLETED',
       message: `Codex candidate generation completed for ${mode}.`,
       details: { mode },

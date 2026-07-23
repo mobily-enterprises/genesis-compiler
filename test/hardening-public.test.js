@@ -115,7 +115,7 @@ The number \`1\`.
 
 function packageManifest(overrides = {}) {
   return `${JSON.stringify({
-    name: "progsync-hardening-fixture",
+    name: "genesis-hardening-fixture",
     private: true,
     type: "module",
     exports: {
@@ -130,13 +130,13 @@ function packageManifest(overrides = {}) {
 async function commitAll(root, message) {
   await git(root, ["add", "--all"]);
   await git(root, [
-    "-c", "user.name=ProgSync Oracle",
+    "-c", "user.name=Genesis Oracle",
     "-c", "user.email=oracle@local",
     "commit", "--quiet", "-m", message
   ]);
 }
 
-async function hiddenProgSyncFiles(root) {
+async function hiddenGenesisFiles(root) {
   const found = [];
   async function visit(directory) {
     let entries = [];
@@ -152,7 +152,7 @@ async function hiddenProgSyncFiles(root) {
       const absolutePath = path.join(directory, entry.name);
       if (entry.isDirectory()) {
         await visit(absolutePath);
-      } else if (/\.progsync-(?:backup-)?/u.test(entry.name)) {
+      } else if (/\.genesis-(?:backup-)?/u.test(entry.name)) {
         found.push(path.relative(root, absolutePath));
       }
     }
@@ -194,7 +194,7 @@ test("checkpoint selection remains safe across branches and linked worktrees", a
   assert.equal(changedBranch.mode, "PROGRAM_TO_IMPLEMENTATION");
 
   await writeFiles(root, { "program/src/greet.js.md": GREETING_PROGRAM });
-  const linked = await fs.mkdtemp(path.join(os.tmpdir(), "progsync-oracle-worktree-"));
+  const linked = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-oracle-worktree-"));
   await fs.rmdir(linked);
   t.after(async () => {
     await git(root, ["worktree", "remove", "--force", linked]).catch(() => {});
@@ -372,7 +372,7 @@ test("a rejected multi-file candidate installs none of its writes", async (t) =>
     await fs.readFile(path.join(root, "src/greet/format.js"), "utf8"),
     auxiliary
   );
-  assert.deepEqual(await hiddenProgSyncFiles(root), []);
+  assert.deepEqual(await hiddenGenesisFiles(root), []);
 });
 
 test("syncChanged propagates shared types, retained assets, and package context", async (t) => {
@@ -570,7 +570,7 @@ test("CommonJS and renamed forwarding exports conform to one Program surface", a
 });
 
 test("Program checking never traverses a symlinked projection tree", async (t) => {
-  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "progsync-oracle-index-"));
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-oracle-index-"));
   t.after(() => fs.rm(outside, { force: true, recursive: true }));
   const victim = path.join(outside, "orphan.js.md.json");
   await fs.writeFile(victim, "do not alter\n", "utf8");

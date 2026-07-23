@@ -10,14 +10,14 @@ function deepFreeze(value) {
 
 const descriptor = deepFreeze({
   packageVersion: 1,
-  packageId: "@local/progsync",
+  packageId: "@local/genesis",
   version: "0.1.0",
   kind: "runtime",
   description:
-    "Owns Program parsing, projection, Git-aware synchronization, and the standalone progsync CLI.",
+    "Owns Program parsing, projection, Git-aware synchronization, and the standalone genesis CLI.",
   dependsOn: [],
   capabilities: {
-    provides: ["library.progsync"],
+    provides: ["library.genesis"],
     requires: [],
   },
   runtime: {
@@ -38,7 +38,7 @@ const descriptor = deepFreeze({
         },
         {
           subpath: "./cli",
-          summary: "Exposes the standalone ProgSync command-line entrypoint.",
+          summary: "Exposes the standalone Genesis command-line entrypoint.",
         },
       ],
       containerTokens: {

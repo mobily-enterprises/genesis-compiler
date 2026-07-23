@@ -40,7 +40,7 @@ package context.
   filename stem, using a level-three backticked heading without parentheses.
   Describe its arguments, outside calls, effects, failure behavior, and exit
   result without claiming that the command is a JavaScript export.
-- ProgSync enforces executable permission bits for a provided command
+- Genesis enforces executable permission bits for a provided command
   deterministically. Preserve or create its shebang, but do not block solely
   because your file-editing tools cannot change permission bits.
 - Do not create Program test counterparts. Existing tests are independent

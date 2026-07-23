@@ -1,6 +1,6 @@
-# ProgSync command-line interface
+# Genesis command-line interface
 
-Turns command arguments into the public ProgSync library operations and renders
+Turns command arguments into the public Genesis library operations and renders
 their results for people or tools.
 
 ## Uses
@@ -23,7 +23,7 @@ their results for people or tools.
 #### What it does
 
 1. With no arguments, `help`, `--help`, or `-h`, it writes usage whose bare-path
-   form is exactly `progsync <program-or-implementation>` and which also covers
+   form is exactly `genesis <program-or-implementation>` and which also covers
    `status`; compatibility commands `import`, `compile`, and `sync`; `sync
    --changed`; `check`; `author-prompt`; and the supported options. It then
    succeeds without requiring a project.

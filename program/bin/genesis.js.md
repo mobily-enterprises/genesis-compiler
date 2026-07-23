@@ -1,6 +1,6 @@
-# ProgSync executable
+# Genesis executable
 
-Exposes the ProgSync command-line interface as the package's executable.
+Exposes the Genesis command-line interface as the package's executable.
 
 ## Uses
 
@@ -9,7 +9,7 @@ Exposes the ProgSync command-line interface as the package's executable.
 
 ## Provides
 
-### `progsync`
+### `genesis`
 
 #### Parameters
 

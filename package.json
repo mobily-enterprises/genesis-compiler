@@ -1,11 +1,11 @@
 {
-  "name": "@local/progsync",
+  "name": "@local/genesis",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Keeps readable Program modules and their managed implementations synchronized.",
   "bin": {
-    "progsync": "./bin/progsync.js"
+    "genesis": "./bin/genesis.js"
   },
   "exports": {
     ".": "./src/index.js",

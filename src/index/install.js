@@ -8,7 +8,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
-import { ProgSyncError } from './errors.js';
+import { GenesisError } from './errors.js';
 import { currentPairSnapshot, pairSnapshotsEqual } from './snapshot.js';
 import {
   ensureNoSymlink,
@@ -41,7 +41,7 @@ export async function guardedInstall({
   if (preflight) await preflight();
   const observed = await currentPairSnapshot(projectRoot, pair);
   if (!pairSnapshotsEqual(expectedSnapshot, observed)) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The selected Program/implementation pair changed while its candidate was generated.',
       { pair },
@@ -50,7 +50,7 @@ export async function guardedInstall({
   if (expectedSharedType) {
     const observedType = await pathState(path.join(projectRoot, 'program/types.md'));
     if (!statesEqual(expectedSharedType, observedType)) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         'CONCURRENT_PROJECT_CHANGE',
         'Writable shared types changed while the candidate was generated.',
         { path: 'program/types.md' },
@@ -60,7 +60,7 @@ export async function guardedInstall({
   for (const generated of generatedWrites) {
     const observedGenerated = await pathState(path.join(projectRoot, generated.relative));
     if (!statesEqual(generated.expectedState, observedGenerated)) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         'CONCURRENT_PROJECT_CHANGE',
         'A generated projection changed while the candidate was prepared.',
         { path: generated.relative },
@@ -78,14 +78,14 @@ export async function guardedInstall({
       const source = path.join(candidateRoot, relative);
       const candidateState = await pathState(source);
       if (!candidateState.exists || candidateState.symlink) {
-        throw new ProgSyncError('INVALID_IMPLEMENTATION', `Candidate target is not a regular file: ${relative}`, {
+        throw new GenesisError('INVALID_IMPLEMENTATION', `Candidate target is not a regular file: ${relative}`, {
           path: relative,
         });
       }
       await mkdir(path.dirname(target), { recursive: true });
       await ensureNoSymlink(projectRoot, relative);
-      const stage = `${target}.progsync-stage-${transaction}`;
-      const backup = `${target}.progsync-backup-${transaction}`;
+      const stage = `${target}.genesis-stage-${transaction}`;
+      const backup = `${target}.genesis-backup-${transaction}`;
       const originalState = await pathState(target);
       const expectedState = expectedTargetState(
         relative,
@@ -94,7 +94,7 @@ export async function guardedInstall({
         expectedSharedType,
       );
       if (expectedState && !statesEqual(expectedState, originalState)) {
-        throw new ProgSyncError(
+        throw new GenesisError(
           'CONCURRENT_PROJECT_CHANGE',
           `Installation target changed while its candidate was prepared: ${relative}`,
           { path: relative },
@@ -132,12 +132,12 @@ export async function guardedInstall({
       const target = path.join(projectRoot, relative);
       await mkdir(path.dirname(target), { recursive: true });
       await ensureNoSymlink(projectRoot, relative);
-      const stage = `${target}.progsync-stage-${transaction}`;
-      const backup = `${target}.progsync-backup-${transaction}`;
+      const stage = `${target}.genesis-stage-${transaction}`;
+      const backup = `${target}.genesis-backup-${transaction}`;
       const generatedMode = generated.mode ?? 0o644;
       const originalState = await pathState(target);
       if (!statesEqual(generated.expectedState, originalState)) {
-        throw new ProgSyncError(
+        throw new GenesisError(
           'CONCURRENT_PROJECT_CHANGE',
           `Installation target changed while its generated write was prepared: ${relative}`,
           { path: relative },
@@ -166,7 +166,7 @@ export async function guardedInstall({
     for (const item of staged) {
       const beforeInstallation = await pathState(item.target);
       if (!statesEqual(item.originalState, beforeInstallation)) {
-        throw new ProgSyncError(
+        throw new GenesisError(
           'CONCURRENT_PROJECT_CHANGE',
           `Installation target changed before installation began: ${item.relative}`,
           { path: item.relative },
@@ -176,7 +176,7 @@ export async function guardedInstall({
     for (const item of staged) {
       const immediatelyBefore = await pathState(item.target);
       if (!statesEqual(item.originalState, immediatelyBefore)) {
-        throw new ProgSyncError(
+        throw new GenesisError(
           'CONCURRENT_PROJECT_CHANGE',
           `Installation target changed before it could be replaced: ${item.relative}`,
           { path: item.relative },
@@ -204,7 +204,7 @@ export async function guardedInstall({
           !statesEqual(item.originalState, backupState)
           || !statesEqual(item.originalState, beforeReplacement)
         ) {
-          throw new ProgSyncError(
+          throw new GenesisError(
             'CONCURRENT_PROJECT_CHANGE',
             `Installation target changed while its recovery copy was prepared: ${item.relative}`,
             { path: item.relative },
@@ -217,7 +217,7 @@ export async function guardedInstall({
     for (const item of staged) {
       const installedState = await pathState(item.target);
       if (!statesEqual(installedState, item.candidateState)) {
-        throw new ProgSyncError(
+        throw new GenesisError(
           'CONCURRENT_PROJECT_CHANGE',
           `Installation target changed before the guarded operation completed: ${item.relative}`,
           { path: item.relative },
@@ -243,7 +243,7 @@ export async function guardedInstall({
           }
         } else if (item.installed && targetState.exists) {
           if (item.backupCreated) {
-            const recovery = `${item.target}.progsync-recovery-${transaction}`;
+            const recovery = `${item.target}.genesis-recovery-${transaction}`;
             await rename(item.backup, recovery);
             item.backupCreated = false;
             recoveryPaths.push(recovery);
@@ -266,10 +266,10 @@ export async function guardedInstall({
       }
     }
     for (const item of staged) await rm(item.stage, { force: true }).catch(() => {});
-    if (failure instanceof ProgSyncError && recoveryPaths.length === 0) {
+    if (failure instanceof GenesisError && recoveryPaths.length === 0) {
       throw failure;
     }
-    throw new ProgSyncError(
+    throw new GenesisError(
       recoveryPaths.length ? 'INCOMPLETE_INSTALLATION_RECOVERY' : 'INSTALLATION_FAILED',
       recoveryPaths.length
         ? 'Candidate installation failed and original files require manual recovery.'

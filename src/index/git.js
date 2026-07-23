@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { ProgSyncError, fail } from './errors.js';
+import { GenesisError, fail } from './errors.js';
 import { runGit, runGitText } from './process.js';
 import {
   normalizeRelative,
@@ -124,7 +124,7 @@ export async function gitFileState(context, revision, projectRelative) {
       ])
     ).stdout.toString('utf8');
   } catch (error) {
-    throw new ProgSyncError('INVALID_GIT_BASE', `Git revision cannot be read: ${revision}`, {
+    throw new GenesisError('INVALID_GIT_BASE', `Git revision cannot be read: ${revision}`, {
       revision,
       cause: error.message,
     });
@@ -157,7 +157,7 @@ export async function gitAuxiliaryStates(context, revision, auxiliaryRoot) {
       ])
     ).stdout.toString('utf8');
   } catch (error) {
-    throw new ProgSyncError('INVALID_GIT_BASE', `Git revision cannot be read: ${revision}`, {
+    throw new GenesisError('INVALID_GIT_BASE', `Git revision cannot be read: ${revision}`, {
       revision,
       cause: error.message,
     });
@@ -198,7 +198,7 @@ export async function rawStateRef(context) {
       '--verify',
       '--quiet',
       '--end-of-options',
-      'refs/worktree/progsync/state',
+      'refs/worktree/genesis/state',
     ]);
     return result.stdout.toString('utf8').trimEnd();
   } catch (error) {
@@ -238,7 +238,7 @@ export async function readCheckpointState(context, object) {
     return null;
   }
   if (!Number.isSafeInteger(size) || size < 0 || size > 16 * 1024 * 1024) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CHECKPOINT_STATE_TOO_LARGE',
       'Private accepted state exceeds the 16 MiB safety limit.',
       { object, size },
@@ -301,18 +301,18 @@ export async function writeCheckpoint(context, programPath, moduleState) {
       input: `100644 blob ${blob}\tstate.json\n`,
     });
     const commitArgs = [
-      '-c', 'user.name=ProgSync',
-      '-c', 'user.email=progsync@localhost',
+      '-c', 'user.name=Genesis',
+      '-c', 'user.email=genesis@localhost',
       'commit-tree', tree,
     ];
     if (type === 'commit') commitArgs.push('-p', expected);
     const commit = await runGitText(context.repositoryRoot, commitArgs, {
-      input: `ProgSync private accepted state for ${programPath}\n`,
+      input: `Genesis private accepted state for ${programPath}\n`,
       env: {
-        GIT_AUTHOR_NAME: 'ProgSync',
-        GIT_AUTHOR_EMAIL: 'progsync@localhost',
-        GIT_COMMITTER_NAME: 'ProgSync',
-        GIT_COMMITTER_EMAIL: 'progsync@localhost',
+        GIT_AUTHOR_NAME: 'Genesis',
+        GIT_AUTHOR_EMAIL: 'genesis@localhost',
+        GIT_COMMITTER_NAME: 'Genesis',
+        GIT_COMMITTER_EMAIL: 'genesis@localhost',
       },
     });
     const objectFormat = await runGitText(context.repositoryRoot, ['rev-parse', '--show-object-format'])
@@ -321,14 +321,14 @@ export async function writeCheckpoint(context, programPath, moduleState) {
     try {
       await runGit(context.repositoryRoot, [
         'update-ref',
-        'refs/worktree/progsync/state',
+        'refs/worktree/genesis/state',
         commit,
         expected || missingExpected,
       ]);
       return commit;
     } catch (error) {
       if (attempt === 3) {
-        throw new ProgSyncError('CHECKPOINT_UPDATE_FAILED', 'Private accepted state changed repeatedly.', {
+        throw new GenesisError('CHECKPOINT_UPDATE_FAILED', 'Private accepted state changed repeatedly.', {
           programPath,
           cause: error.message,
         });
@@ -352,7 +352,7 @@ export async function changedGitPaths(context, base = 'HEAD') {
       '--',
     ]);
   } catch (error) {
-    throw new ProgSyncError('INVALID_GIT_BASE', `Git revision cannot be compared: ${base}`, {
+    throw new GenesisError('INVALID_GIT_BASE', `Git revision cannot be compared: ${base}`, {
       revision: base,
       cause: error.message,
     });

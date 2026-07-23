@@ -11,7 +11,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
-import { ProgSyncError, fail } from './errors.js';
+import { GenesisError, fail } from './errors.js';
 import { runGit, runGitText } from './process.js';
 import {
   ensureNoSymlink,
@@ -85,8 +85,8 @@ async function walk(root, relative = '', output = new Map()) {
 }
 
 export async function createCandidate(projectRoot, context, inputPaths) {
-  const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), 'progsync-candidate-'));
-  const gitDirectory = await mkdtemp(path.join(os.tmpdir(), 'progsync-candidate-git-'));
+  const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-candidate-'));
+  const gitDirectory = await mkdtemp(path.join(os.tmpdir(), 'genesis-candidate-git-'));
   const gitOptions = {
     env: {
       GIT_DIR: gitDirectory,
@@ -97,26 +97,26 @@ export async function createCandidate(projectRoot, context, inputPaths) {
     for (const relative of [...new Set(inputPaths)].sort()) {
       await copyRequiredFile(projectRoot, workspaceRoot, relative);
     }
-    await mkdir(path.join(workspaceRoot, '.progsync'), { recursive: true });
+    await mkdir(path.join(workspaceRoot, '.genesis'), { recursive: true });
     await writeFile(
-      path.join(workspaceRoot, '.progsync/context.json'),
+      path.join(workspaceRoot, '.genesis/context.json'),
       `${JSON.stringify(context, null, 2)}\n`,
       { mode: 0o444, flag: 'wx' },
     );
     await runGit(workspaceRoot, ['init', '--quiet'], gitOptions);
     await runGit(workspaceRoot, ['add', '--all', '--force'], gitOptions);
     await runGit(workspaceRoot, [
-      '-c', 'user.name=ProgSync',
-      '-c', 'user.email=progsync@localhost',
-      'commit', '--quiet', '--no-gpg-sign', '--no-verify', '-m', 'ProgSync candidate baseline',
+      '-c', 'user.name=Genesis',
+      '-c', 'user.email=genesis@localhost',
+      'commit', '--quiet', '--no-gpg-sign', '--no-verify', '-m', 'Genesis candidate baseline',
     ], {
       ...gitOptions,
       env: {
         ...gitOptions.env,
-        GIT_AUTHOR_NAME: 'ProgSync',
-        GIT_AUTHOR_EMAIL: 'progsync@localhost',
-        GIT_COMMITTER_NAME: 'ProgSync',
-        GIT_COMMITTER_EMAIL: 'progsync@localhost',
+        GIT_AUTHOR_NAME: 'Genesis',
+        GIT_AUTHOR_EMAIL: 'genesis@localhost',
+        GIT_COMMITTER_NAME: 'Genesis',
+        GIT_COMMITTER_EMAIL: 'genesis@localhost',
       },
     });
     const baselineCommit = await runGitText(
@@ -157,7 +157,7 @@ export async function inspectCandidateWrites(candidate, allowedPaths, allowedPre
       || !statesEqual(before, after)
       || Boolean(before.exists) !== Boolean(after.exists)
     ) {
-      if (file.startsWith('.progsync/report-')) continue;
+      if (file.startsWith('.genesis/report-')) continue;
       changed.push(file);
       if (before.exists && !after.exists) deleted.push(file);
     }
@@ -204,7 +204,7 @@ export async function candidateDiff(candidate) {
       'diff', '--binary', '--no-ext-diff', candidate.baselineCommit, '--',
     ], gitOptions);
   } catch (error) {
-    throw new ProgSyncError('GIT_EXEC_FAILED', 'Candidate diff could not be generated.', {
+    throw new GenesisError('GIT_EXEC_FAILED', 'Candidate diff could not be generated.', {
       cause: error.message,
     });
   }
@@ -219,7 +219,7 @@ export async function assertCandidateInputsCurrent(
 ) {
   const ignored = new Set(ignoredPaths);
   for (const [file, expected] of candidate.initial) {
-    if (file.startsWith('.progsync/') || ignored.has(file)) continue;
+    if (file.startsWith('.genesis/') || ignored.has(file)) continue;
     if (
       mutablePaths.includes(file)
       || mutablePrefixes.some((prefix) => file.startsWith(prefix))
@@ -227,7 +227,7 @@ export async function assertCandidateInputsCurrent(
     await ensureNoSymlink(projectRoot, file);
     const observed = await pathState(path.join(projectRoot, file));
     if (!statesEqual(expected, observed)) {
-      throw new ProgSyncError(
+      throw new GenesisError(
         'CONCURRENT_PROJECT_CHANGE',
         `A read-only candidate input changed during synchronization: ${file}`,
         { path: file },

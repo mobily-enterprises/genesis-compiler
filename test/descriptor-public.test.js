@@ -6,13 +6,13 @@ import descriptor from "../package.descriptor.mjs";
 test("the external Vibe64 descriptor has the exact public package shape", () => {
   assert.deepEqual(descriptor, {
     packageVersion: 1,
-    packageId: "@local/progsync",
+    packageId: "@local/genesis",
     version: "0.1.0",
     kind: "runtime",
-    description: "Owns Program parsing, projection, Git-aware synchronization, and the standalone progsync CLI.",
+    description: "Owns Program parsing, projection, Git-aware synchronization, and the standalone genesis CLI.",
     dependsOn: [],
     capabilities: {
-      provides: ["library.progsync"],
+      provides: ["library.genesis"],
       requires: []
     },
     runtime: {
@@ -28,7 +28,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
           },
           {
             subpath: "./cli",
-            summary: "Exposes the standalone ProgSync command-line entrypoint."
+            summary: "Exposes the standalone Genesis command-line entrypoint."
           }
         ],
         containerTokens: {

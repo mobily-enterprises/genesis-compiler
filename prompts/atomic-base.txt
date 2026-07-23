@@ -7,7 +7,7 @@ output. Preserve the knowledge owned by both.
 
 The orchestration layer has created a disposable candidate workspace and
 appended a complete context capsule. The same capsule is available read-only at
-`.progsync/context.json`. It contains the mode, previous accepted state,
+`.genesis/context.json`. It contains the mode, previous accepted state,
 current state, parsed Program, mechanically extracted facts, reachable public
 definitions, retained package context, the primary target, its auxiliary root,
 exact write boundaries, and—when Program may be recovered from source—a
@@ -38,8 +38,8 @@ AUTHORITY
 - A named retained asset is exact source input. Read or bind that supplied
   asset; never paraphrase, shorten, regenerate, or embed an approximation of
   its contents.
-- When generating ProgSync itself, its compiler prompts and result schema are
-  installed-package assets. Resolve them from the generated ProgSync module's
+- When generating Genesis itself, its compiler prompts and result schema are
+  installed-package assets. Resolve them from the generated Genesis module's
   own location at runtime, never from the `projectRoot` argument naming an
   unrelated project to synchronize. Project-owned `asset:` Uses remain rooted
   in that project as supplied by its capsule.
@@ -54,7 +54,7 @@ MODULE AND WRITE BOUNDARY
   or Uses.
 - Edit only exact paths in `target.allowedPaths` or regular files below an
   entry in `target.allowedPathPrefixes`.
-- Do not edit `.progsync/context.json`, package metadata, tests, dependencies,
+- Do not edit `.genesis/context.json`, package metadata, tests, dependencies,
   unrelated Program files, or retained inputs. Never write outside the module's
   boundary.
 - Do not delete or rename files. If correctness genuinely requires either,

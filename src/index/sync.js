@@ -14,7 +14,7 @@ import {
 } from './candidate.js';
 import { prepareModuleProjection, projectionPathFor } from './check.js';
 import { assembleContext, synchronizationPrompt } from './context.js';
-import { ProgSyncError, asDiagnostic } from './errors.js';
+import { GenesisError, asDiagnostic } from './errors.js';
 import {
   applicableCheckpoint,
   changedGitPaths,
@@ -58,7 +58,7 @@ const repairableCodes = new Set([
 
 function discoveryRecord(code, message, details) {
   return {
-    type: 'progsync.discovery',
+    type: 'genesis.discovery',
     code,
     message,
     details,
@@ -104,7 +104,7 @@ async function resolveRevision(context, revision) {
       `${revision}^{commit}`,
     ]);
   } catch (error) {
-    throw new ProgSyncError('INVALID_GIT_BASE', `Git revision cannot be resolved: ${revision}`, {
+    throw new GenesisError('INVALID_GIT_BASE', `Git revision cannot be resolved: ${revision}`, {
       revision,
       cause: error.message,
     });
@@ -120,7 +120,7 @@ async function assertGitContextUnchanged(discovery) {
     || observed.head !== discovery.context.head
     || observed.branch !== discovery.context.branch
   ) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The Git worktree or branch changed during synchronization.',
       {
@@ -149,14 +149,14 @@ async function discover(request) {
   const pair = pairFromInput(projectRoot, request.inputPath);
   const selectedPath = relativeInside(projectRoot, request.inputPath);
   if (request.operation === 'import' && selectedPath !== pair.implementationPath) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'OPERATION_DIRECTION_MISMATCH',
       `Import requires an implementation path, but received ${selectedPath}.`,
       { operation: request.operation, inputPath: selectedPath, requiredSide: 'implementation' },
     );
   }
   if (request.operation === 'compile' && selectedPath !== pair.programPath) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'OPERATION_DIRECTION_MISMATCH',
       `Compile requires a Program path, but received ${selectedPath}.`,
       { operation: request.operation, inputPath: selectedPath, requiredSide: 'program' },
@@ -267,7 +267,7 @@ function enforceOperationDirection(operation, mode) {
         'NO_CHANGE',
       ]);
   if (!permitted.has(mode)) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'OPERATION_DIRECTION_MISMATCH',
       `Operation ${operation} cannot perform synchronization mode ${mode}.`,
       { operation, mode, permittedModes: [...permitted] },
@@ -302,7 +302,7 @@ function validateModeWrites(mode, pair, changedFiles, report) {
     ['CREATE_PROGRAM', 'IMPLEMENTATION_TO_PROGRAM'].includes(mode)
     && !programChanged
   ) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'IMPLEMENTATION_MODE_MISMATCH',
       `Mode ${mode} did not produce an effective Program-side change.`,
       { mode, changedFiles, requiredSide: 'program' },
@@ -312,7 +312,7 @@ function validateModeWrites(mode, pair, changedFiles, report) {
     ['CREATE_IMPLEMENTATION', 'PROGRAM_TO_IMPLEMENTATION'].includes(mode)
     && !implementationChanged
   ) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'IMPLEMENTATION_MODE_MISMATCH',
       `Mode ${mode} did not produce an effective implementation-side change.`,
       { mode, changedFiles, requiredSide: 'implementation' },
@@ -401,7 +401,7 @@ async function validateAndCheckpointNoChange({
     discovery.pair,
   );
   if (!pairSnapshotsEqual(expectedSnapshot, beforeValidation)) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The Program/implementation pair changed after no-change discovery.',
       { pair: discovery.pair },
@@ -413,7 +413,7 @@ async function validateAndCheckpointNoChange({
     discovery.pair,
   );
   if (!pairSnapshotsEqual(beforeValidation, afterValidation)) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The Program/implementation pair changed during no-change validation.',
       { pair: discovery.pair },
@@ -434,14 +434,14 @@ async function validateAndCheckpointNoChange({
     discovery.pair,
   );
   if (!pairSnapshotsEqual(afterValidation, beforeCheckpoint)) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The Program/implementation pair changed before no-change checkpointing.',
       { pair: discovery.pair },
     );
   }
   if (capsule.dependencyHash !== expectedDependencyHash) {
-    throw new ProgSyncError(
+    throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'A retained dependency changed during no-change verification.',
       {
@@ -467,7 +467,7 @@ export async function synchronize(request) {
     write: request.write !== false,
   };
   if (!['sync', 'import', 'compile'].includes(normalized.operation)) {
-    throw new ProgSyncError('INVALID_OPERATION', `Unsupported synchronization operation: ${normalized.operation}`, {
+    throw new GenesisError('INVALID_OPERATION', `Unsupported synchronization operation: ${normalized.operation}`, {
       operation: normalized.operation,
     });
   }
@@ -702,7 +702,7 @@ export async function synchronize(request) {
         );
         if (report.status === 'blocked') {
           if (writes.changed.length) {
-            throw new ProgSyncError(
+            throw new GenesisError(
               'IMPLEMENTATION_MODE_MISMATCH',
               'A blocked candidate must not retain file changes.',
               { changedFiles: writes.changed },
@@ -726,14 +726,14 @@ export async function synchronize(request) {
           report,
         );
         if (writes.changed.length === 0 && report.status !== 'unchanged') {
-          throw new ProgSyncError(
+          throw new GenesisError(
             'IMPLEMENTATION_MODE_MISMATCH',
             'Atomic runner reported an update without an effective candidate change.',
             { mode: discovery.mode, status: report.status },
           );
         }
         if (writes.changed.length > 0 && report.status !== 'updated') {
-          throw new ProgSyncError(
+          throw new GenesisError(
             'IMPLEMENTATION_MODE_MISMATCH',
             'Atomic runner changed candidate files but did not report updated.',
             { status: report.status, changedFiles: writes.changed },
@@ -840,7 +840,7 @@ export async function synchronize(request) {
           allowedPrefixes: boundary.allowedPrefixes,
         });
         if (observedContext.contextHash !== capsule.contextHash) {
-          throw new ProgSyncError(
+          throw new GenesisError(
             'CONCURRENT_PROJECT_CHANGE',
             'A synchronization input or dependency changed while the candidate was generated.',
             {
