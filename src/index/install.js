@@ -296,7 +296,13 @@ export async function guardedInstall({
         );
       }
     }
-    if (finalize) finalizeResult = await finalize();
+    if (finalize) {
+      finalizeResult = await finalize({
+        transientPaths: staged
+          .filter((item) => item.backupCreated)
+          .map((item) => `${item.relative}.genesis-backup-${transaction}`),
+      });
+    }
   } catch (failure) {
     for (const item of [...staged].reverse()) {
       try {

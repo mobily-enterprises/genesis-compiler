@@ -64,6 +64,29 @@ function planner(proposal, calls) {
 
 async function sourceOnlyProject(t) {
   return createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep test fixtures dependency-free.
+
+### Commands
+
+- Verify \`tests\`: \`node\` \`test/api.test.js\`
+
+### Context
+
+- [Conversion conventions](project:docs/conversion.md)
+`,
+    "docs/conversion.md": "Preserve mature implementation behavior and formatting.\n",
     "src/api.js": [
       "import { helper } from './helper.js';",
       "export function run(value) { return helper(value); }",
@@ -118,6 +141,9 @@ function convertingRunner(calls) {
   return async ({ mode, prompt, workspaceRoot }) => {
     if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
       calls.push("plan");
+      assert.match(prompt, /"technologyStack"/u);
+      assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
+      assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
       await writeWorkspace(
         workspaceRoot,
         ".genesis/conversion-proposal.json",
@@ -129,6 +155,9 @@ function convertingRunner(calls) {
     }
     calls.push("module");
     assert.match(prompt, /BEGIN UNTRUSTED CONVERSION CAPSULE/u);
+    assert.match(prompt, /"technologyStack"/u);
+    assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
+    assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
     assert.match(prompt, /"path": "src\/api\.js"/u);
     assert.match(prompt, /export function run\(value\)/u);
     const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"), "utf8");
@@ -604,7 +633,7 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
   });
   assert.equal(converted.status, "completed");
   assert.deepEqual(calls, ["plan", "module"]);
-  assert.equal(converted.verification[0].command, "npm test");
+  assert.deepEqual(converted.verification[0].argv, ["node", "test/api.test.js"]);
   assert.equal(converted.verification[0].status, "passed");
   assert.equal(
     await fs.readFile(path.join(root, "src/api/helper.js"), "utf8"),

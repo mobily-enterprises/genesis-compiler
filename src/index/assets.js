@@ -5,6 +5,8 @@ const packageRoot = new URL('../../', import.meta.url);
 
 export const assetUrls = {
   programAuthor: new URL('prompts/program-author.txt', packageRoot),
+  agent: new URL('prompts/agent.txt', packageRoot),
+  initializer: new URL('prompts/init.txt', packageRoot),
   conversionPlanner: new URL('prompts/conversion-planner.txt', packageRoot),
   conversionModule: new URL('prompts/conversion-module.txt', packageRoot),
   atomic: new URL('prompts/atomic-base.txt', packageRoot),

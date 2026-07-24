@@ -791,6 +791,19 @@ const args = process.argv.slice(2);
 fs.writeFileSync(process.env.GENESIS_ORACLE_ARGS_PATH, JSON.stringify(args));
 fs.mkdirSync(path.join(process.cwd(), "src"), { recursive: true });
 fs.writeFileSync(path.join(process.cwd(), "src/greet.js"), "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n");
+process.stdout.write(JSON.stringify({ type: "turn.started" }) + "\\n");
+process.stdout.write(JSON.stringify({
+  type: "item.completed",
+  item: { type: "reasoning", text: "Tracing the public greeting data flow." }
+}) + "\\n");
+process.stdout.write(JSON.stringify({
+  type: "item.completed",
+  item: { type: "file_change", changes: [{ path: "src/greet.js" }] }
+}) + "\\n");
+process.stdout.write(JSON.stringify({
+  type: "turn.completed",
+  usage: { input_tokens: 10, output_tokens: 5 }
+}) + "\\n");
 const outputIndex = args.indexOf("--output-last-message");
 const report = {
   status: "updated",
@@ -812,11 +825,18 @@ fs.writeFileSync(args[outputIndex + 1], JSON.stringify(report));
   const packageEntry = new URL("../src/index.js", import.meta.url).href;
   const completion = await runHarness(`
 import { synchronizeFile } from ${JSON.stringify(packageEntry)};
+const events = [];
 const result = await synchronizeFile({
   inputPath: "genesis/src/greet.js.md",
-  projectRoot: ${JSON.stringify(root)}
+  projectRoot: ${JSON.stringify(root)},
+  onEvent: async (event) => events.push(event)
 });
-process.stdout.write(JSON.stringify({ status: result.status }));
+process.stdout.write(JSON.stringify({
+  status: result.status,
+  progress: events
+    .filter((event) => event.type === "genesis.codex.progress")
+    .map((event) => event.code)
+}));
 `, {
     env: {
       ...process.env,
@@ -825,7 +845,15 @@ process.stdout.write(JSON.stringify({ status: result.status }));
     }
   });
   assert.equal(completion.code, 0, completion.stderr);
-  assert.deepEqual(JSON.parse(completion.stdout), { status: "updated" });
+  assert.deepEqual(JSON.parse(completion.stdout), {
+    status: "updated",
+    progress: [
+      "CODEX_TURN_STARTED",
+      "CODEX_REASONING_SUMMARY",
+      "CODEX_FILE_CHANGE",
+      "CODEX_TURN_COMPLETED"
+    ]
+  });
   const args = JSON.parse(await fs.readFile(argsPath, "utf8"));
   const valuesFor = (name) => args.flatMap((value, index) => (
     value === name ? [args[index + 1]] : []
@@ -833,6 +861,8 @@ process.stdout.write(JSON.stringify({ status: result.status }));
   assert.equal(args[0], "exec");
   assert.equal(valuesFor("--model")[0], "gpt-5.6-sol");
   assert.equal(valuesFor("--config").includes('model_reasoning_effort="xhigh"'), true);
+  assert.equal(valuesFor("--config").includes('model_reasoning_summary="detailed"'), true);
+  assert.equal(valuesFor("--config").includes("hide_agent_reasoning=false"), true);
   assert.equal(valuesFor("--config").includes('web_search="disabled"'), true);
   assert.equal(args.includes("--ephemeral"), true);
   assert.equal(args.includes("--ignore-user-config"), true);
@@ -992,6 +1022,7 @@ test("requires Git and rejects a module path through a symlink", async (t) => {
 test("works when the explicit project root is a nested Git subtree", async (t) => {
   const repository = await createGitProject(t, {
     "tool/package.json": "{\n  \"name\": \"nested-tool\",\n  \"type\": \"module\",\n  \"exports\": \"./src/greet.js\"\n}\n",
+    "tool/genesis/stack.md": "# Stack\n\n## Provided\n\n- Use JavaScript modules running on Node.js.\n\n## Decided\n\n- Keep the project dependency-free.\n",
     "tool/genesis/src/greet.js.md": GREETING_PROGRAM
   });
   const projectRoot = path.join(repository, "tool");

@@ -1,6 +1,7 @@
 import { readInstalledAsset } from './assets.js';
 import { checkProgramTree } from './check.js';
 import { convert } from './convert.js';
+import { initialize } from './init.js';
 import { parseProgramSource } from './parser.js';
 import { buildProjection } from './projection.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
@@ -15,6 +16,28 @@ export function buildProgramProjection({ parsedProgram, programPath, programSour
 
 export function readProgramAuthorPrompt() {
   return readInstalledAsset('programAuthor');
+}
+
+export function readAgentPrompt() {
+  return readInstalledAsset('agent');
+}
+
+export function initializeProject({
+  initializerRunner,
+  onEvent,
+  projectRoot,
+  runner,
+  verifier,
+  write = true,
+}) {
+  return initialize({
+    initializerRunner,
+    onEvent,
+    projectRoot,
+    runner,
+    verifier,
+    write,
+  });
 }
 
 export function synchronizeFile({

@@ -19,13 +19,15 @@ import {
   writeFiles
 } from "./oracle-helpers.js";
 
-test("exports only the eight public library operations", async () => {
+test("exports only the ten public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
     "buildProgramProjection",
     "checkProgram",
     "convertProject",
+    "initializeProject",
     "parseProgram",
+    "readAgentPrompt",
     "readProgramAuthorPrompt",
     "statusFile",
     "syncChanged",
@@ -334,9 +336,16 @@ test("the packaged author prompt states the golden rule and canonical format", a
   assert.match(prompt, /#### What it does/u);
   assert.match(prompt, /#### Returns/u);
   assert.match(prompt, /Never name a private helper/u);
+  assert.match(prompt, /The list marker and link must be the entire line/u);
+  assert.match(
+    prompt,
+    /- \[`App`\]\(@\/src\/App\.vue\.md#app\), the root application component\./u
+  );
   assert.match(prompt, /- The exported class \[`Name`\]\(#class-name\)\./u);
   assert.match(prompt, /### `constructor\(\)`/u);
   assert.match(prompt, /### `static create\(\)`/u);
+  assert.match(prompt, /`technologyStack\.contextFiles`/u);
+  assert.match(prompt, /Never select conventions by scanning physical neighbors/u);
 });
 
 test("the public prompt reader observes packaged prompt updates in one process", async (t) => {

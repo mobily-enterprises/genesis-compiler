@@ -15,6 +15,7 @@ import {
 import { readInstalledAsset } from './assets.js';
 import { GenesisError, asDiagnostic, fail } from './errors.js';
 import { invokeRunner } from './runner.js';
+import { technologyStackContext } from './stack.js';
 import {
   normalizeRelative,
   readRegularFileInside,
@@ -468,6 +469,7 @@ async function readProposal(workspaceRoot) {
 export async function requestConversionProposal({
   projectRoot,
   discovery,
+  technologyStack,
   runner,
   onEvent,
 }) {
@@ -475,6 +477,7 @@ export async function requestConversionProposal({
   const plannerContext = {
     contextVersion: 1,
     task: 'convert-existing-codebase',
+    technologyStack: technologyStackContext(technologyStack),
     selectedScopes: discovery.scopes,
     inventory: discovery.inventory,
     sourceGraph: discovery.source,

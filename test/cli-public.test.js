@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -7,6 +9,7 @@ import { promisify } from "node:util";
 
 import { runCli } from "../src/cli.js";
 import {
+  COMMAND_PROGRAM,
   GREETING_PROGRAM,
   createGitProject
 } from "./oracle-helpers.js";
@@ -29,6 +32,9 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis sync --changed/u);
   assert.match(result.stdout, /genesis convert \[path\.\.\.\] --write/u);
   assert.match(result.stdout, /genesis convert --resume/u);
+  assert.match(result.stdout, /genesis init/u);
+  assert.match(result.stdout, /genesis agent-prompt/u);
+  assert.match(result.stdout, /--jsonl/u);
   assert.equal(result.stderr, "");
 });
 
@@ -42,6 +48,36 @@ test("the executable returns the strict author prompt", async () => {
   assert.match(result.stdout, /Tests never count as consumers/u);
 });
 
+test("the executable returns the project-agent workflow prompt", async () => {
+  const result = await executeFile(process.execPath, [executable, "agent-prompt"], {
+    encoding: "utf8",
+    maxBuffer: 2 * 1024 * 1024
+  });
+  assert.match(result.stdout, /project-development agent/u);
+  assert.match(result.stdout, /genesis init/u);
+  assert.match(result.stdout, /implementation defect/u);
+  assert.match(result.stdout, /After every direct managed-implementation change/u);
+  assert.match(result.stdout, /run synchronization again and require it to[\s\S]*converge/u);
+  assert.match(result.stdout, /never infer a convention from physical proximity/u);
+});
+
+test("JSON-lines mode emits one machine-readable final result", async (t) => {
+  const root = await createGitProject(t);
+  const result = await executeFile(process.execPath, [
+    executable,
+    "check",
+    "--project-root",
+    root,
+    "--jsonl"
+  ], { encoding: "utf8" });
+  assert.equal(result.stderr, "");
+  const lines = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].type, "genesis.result");
+  assert.equal(lines[0].command, "check");
+  assert.equal(lines[0].result.stack.path, "genesis/stack.md");
+});
+
 test("invalid CLI options fail with a stable readable diagnostic", async () => {
   await assert.rejects(
     executeFile(process.execPath, [executable, "sync", "--unknown"], {
@@ -50,6 +86,121 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
     (error) => error.code === 1 &&
       /^[^\n]+: Unknown option: --unknown\n$/u.test(error.stderr)
   );
+});
+
+test("init defaults its project root to cwd in an unborn Git repository", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-cli-unborn-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await executeFile("git", ["init", "--quiet"], {
+    cwd: root,
+    encoding: "utf8"
+  });
+
+  await assert.rejects(
+    executeFile(process.execPath, [executable, "init"], {
+      cwd: root,
+      encoding: "utf8"
+    }),
+    (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /^STACK_REQUIRED: Genesis requires genesis\/stack\.md/u);
+      assert.doesNotMatch(error.stderr, /GIT_EXEC_FAILED/u);
+      return true;
+    }
+  );
+});
+
+test("interactive reasoning progress uses color instead of Markdown bold markers", async (t) => {
+  const root = await createGitProject(t);
+  const fakeBin = path.join(root, "fake-bin");
+  await fs.mkdir(fakeBin, { recursive: true });
+  const initializedStack = `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep test fixtures dependency-free.
+
+### Commands
+
+- Develop \`application\`: \`node\` \`./bin/example.js\`
+- Verify \`syntax\`: \`node\` \`--check\` \`./bin/example.js\`
+`;
+  const fakeCodex = `#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const prompt = fs.readFileSync(0, "utf8");
+const args = process.argv.slice(2);
+const output = args[args.indexOf("--output-last-message") + 1];
+const initializing = prompt.includes('"task": "initialize-minimum-program"');
+const mode = initializing ? "INITIALIZE_PROGRAM" : "CREATE_IMPLEMENTATION";
+if (initializing) {
+  fs.writeFileSync(path.join(process.cwd(), "genesis/stack.md"), ${JSON.stringify(initializedStack)});
+  fs.mkdirSync(path.join(process.cwd(), "genesis/bin"), { recursive: true });
+  fs.writeFileSync(path.join(process.cwd(), "genesis/bin/example.js.md"), ${JSON.stringify(COMMAND_PROGRAM)});
+  fs.writeFileSync(path.join(process.cwd(), "package.json"), JSON.stringify({
+    name: "colored-progress-fixture",
+    private: true,
+    type: "module",
+    bin: { example: "./bin/example.js" }
+  }, null, 2) + "\\n");
+} else {
+  fs.mkdirSync(path.join(process.cwd(), "bin"), { recursive: true });
+  fs.writeFileSync(
+    path.join(process.cwd(), "bin/example.js"),
+    "#!/usr/bin/env node\\nprocess.exitCode = 0;\\n"
+  );
+}
+process.stdout.write(JSON.stringify({
+  type: "item.completed",
+  item: { type: "reasoning", text: "**Planning colored output**" }
+}) + "\\n");
+fs.writeFileSync(output, JSON.stringify({
+  status: "updated",
+  mode,
+  summary: "Prepared the candidate.",
+  programChanges: initializing ? ["Created Program."] : [],
+  implementationChanges: initializing ? [] : ["Created implementation."],
+  preservedImplementationDetails: [],
+  sharedDefinitionProposals: [],
+  diagnostics: [],
+  verificationPerformed: [],
+  verificationStillRequired: []
+}));
+`;
+  const fakeExecutable = path.join(fakeBin, "codex");
+  await fs.writeFile(fakeExecutable, fakeCodex, { mode: 0o755 });
+  const colorEnvironment = { ...process.env };
+  delete colorEnvironment.NO_COLOR;
+
+  const result = await executeFile(process.execPath, [
+    executable,
+    "init",
+    "--project-root",
+    root,
+    "--dry-run"
+  ], {
+    encoding: "utf8",
+    env: {
+      ...colorEnvironment,
+      FORCE_COLOR: "1",
+      PATH: `${fakeBin}:${process.env.PATH}`
+    }
+  });
+
+  assert.match(
+    result.stderr,
+    /\u001b\[36mPlanning colored output\u001b\[0m/u
+  );
+  assert.doesNotMatch(result.stderr, /\*\*Planning colored output\*\*/u);
 });
 
 test("sync tells the CLI user to import an unowned implementation explicitly", async (t) => {

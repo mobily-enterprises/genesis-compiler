@@ -24,6 +24,13 @@ Your only permitted project write is:
 
 Do not modify, delete, rename, format, or create any other file.
 
+The conversion context may contain explicitly selected
+`technologyStack.contextFiles`. They are project-wide realization guidance,
+not evidence that a nearby implementation file is a public module. Whole-
+project source evidence may be inspected because this command is choosing
+architecture; physical proximity alone never establishes ownership, a
+boundary, or a convention.
+
 THE ARCHITECTURAL RULE
 
 A callable belongs in Genesis only when:

@@ -38,6 +38,7 @@ import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
 import { sourceFactsForFile } from './source.js';
+import { readTechnologyStack, STACK_PATH } from './stack.js';
 import {
   checkpointSnapshot,
   currentPairSnapshot,
@@ -90,6 +91,9 @@ function contextDiscoveryRecord(capsule) {
       allowedPathPrefixes: capsule.target.allowedPathPrefixes,
       useCount: capsule.parsedProgram?.uses?.length || 0,
       typeReferenceCount: capsule.parsedProgram?.typeReferences?.length || 0,
+      stackHash: capsule.technologyStack.sourceHash,
+      stackContextHash: capsule.technologyStack.contextHash,
+      stackContextFileCount: capsule.technologyStack.contextFiles.length,
     },
   );
 }
@@ -1407,6 +1411,10 @@ export async function synchronizeChanged(request) {
   const changedPaths = (await changedGitPaths(context, baseCommit))
     .filter((file) => !file.startsWith('.genesis/index/'));
   const project = await readProjectIndex(projectRoot);
+  const technologyStack = await readTechnologyStack(projectRoot);
+  const stackContextPaths = new Set(
+    technologyStack.contextFiles.map((file) => file.path),
+  );
   const { modules } = project;
   const analysis = project.program;
   const queued = new Map();
@@ -1424,12 +1432,15 @@ export async function synchronizeChanged(request) {
   const unownedImplementations = [];
   for (const file of changedPaths) {
     const direct = directPairsForPath(file, project);
-    if (direct.unowned) unownedImplementations.push(direct.unowned);
+    if (direct.unowned && !stackContextPaths.has(file)) {
+      unownedImplementations.push(direct.unowned);
+    }
     for (const pair of direct.pairs) {
       enqueue(pair);
       coveredPaths.add(file);
       if (file === pair.programPath) changedPrograms.add(pair.programPath);
     }
+    if (stackContextPaths.has(file)) coveredPaths.add(file);
   }
   if (unownedImplementations.length > 0) {
     throw new GenesisError(
@@ -1453,6 +1464,22 @@ export async function synchronizeChanged(request) {
       });
     }
     coveredPaths.add('genesis/types.md');
+  }
+  const sharedStackContextChanged = changedPaths.includes(STACK_PATH)
+    || changedPaths.some((file) => stackContextPaths.has(file));
+  if (sharedStackContextChanged) {
+    for (const module of modules.filter((candidate) => candidate.target.targetFile)) {
+      enqueue({
+        inputPath: module.programPath,
+        programPath: module.programPath,
+        implementationPath: module.target.targetFile,
+        dependencyChanged: true,
+      });
+    }
+    if (changedPaths.includes(STACK_PATH)) coveredPaths.add(STACK_PATH);
+    for (const contextPath of stackContextPaths) {
+      if (changedPaths.includes(contextPath)) coveredPaths.add(contextPath);
+    }
   }
   const changedPackageManifests = new Set(
     changedPaths.filter((file) => file === 'package.json' || file.endsWith('/package.json')),

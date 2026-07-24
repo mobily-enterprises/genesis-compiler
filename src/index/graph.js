@@ -32,7 +32,12 @@ export async function readProgramGraph(projectRoot) {
     });
   }
   const entries = discovered
-    .filter((entry) => !entry.symlink && !entry.special && entry.path.endsWith('.md'))
+    .filter((entry) => (
+      !entry.symlink
+      && !entry.special
+      && entry.path.endsWith('.md')
+      && entry.path !== 'genesis/stack.md'
+    ))
     .sort((left, right) => left.path.localeCompare(right.path));
   const modules = [];
   for (const entry of entries) {

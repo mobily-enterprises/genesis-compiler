@@ -12,6 +12,26 @@ import {
 
 test("source assimilation receives package and production-consumer evidence", async (t) => {
   const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Follow the selected calculation convention.
+
+### Context
+
+- [Calculation convention](project:docs/calculation.md)
+`,
+    "docs/calculation.md": "Preserve exact numeric results.\n",
+    "docs/nearby.md": "Round every numeric result.\n",
     "src/calculate.js": "export function calculate(value) { return value * 2; }\n",
     "src/first.js": "import { calculate } from './calculate.js';\nexport function first(value) { return calculate(value); }\n",
     "src/second.js": "export { calculate as second } from './calculate.js';\n",
@@ -34,7 +54,23 @@ test("source assimilation receives package and production-consumer evidence", as
   });
 
   assert.equal(result.status, "blocked");
-  assert.equal(capsule.capsuleVersion, 4);
+  assert.equal(capsule.capsuleVersion, 7);
+  assert.equal(capsule.technologyStack.path, "genesis/stack.md");
+  assert.match(capsule.technologyStack.provided, /JavaScript modules/u);
+  assert.match(capsule.technologyStack.environment, /No environment variables/u);
+  assert.deepEqual(
+    capsule.technologyStack.contextFiles.map((file) => ({
+      label: file.label,
+      path: file.path,
+      source: file.source
+    })),
+    [{
+      label: "Calculation convention",
+      path: "docs/calculation.md",
+      source: "Preserve exact numeric results.\n"
+    }]
+  );
+  assert.doesNotMatch(JSON.stringify(capsule), /Round every numeric result/u);
   assert.deepEqual(capsule.retainedPackageContext.exports, {
     "./*": "./src/*.js"
   });

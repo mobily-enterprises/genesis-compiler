@@ -27,12 +27,12 @@ import {
 import { discoverConversion } from './conversion-inventory.js';
 import { GenesisError } from './errors.js';
 import { changedGitPaths, gitContext } from './git.js';
-import { runProcess } from './process.js';
+import { readTechnologyStack } from './stack.js';
 import {
   pathState,
-  readRegularFileInside,
   statesEqual,
 } from './utils.js';
+import { executeStackCommands } from './verification.js';
 
 async function emit(onEvent, value) {
   if (onEvent) await onEvent(value);
@@ -62,30 +62,23 @@ function discoveryEvent(discovery) {
   };
 }
 
-async function verifyProject(projectRoot) {
-  let manifest = null;
-  try {
-    manifest = JSON.parse((
-      await readRegularFileInside(projectRoot, 'package.json')
-    ).toString('utf8'));
-  } catch (error) {
-    if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
-  }
-  const verification = [];
-  if (typeof manifest?.scripts?.test === 'string' && manifest.scripts.test.trim()) {
-    const result = await runProcess('npm', ['test'], {
-      cwd: projectRoot,
-      timeout: 15 * 60 * 1000,
-      maxBytes: 32 * 1024 * 1024,
-      code: 'CONVERSION_TESTS_FAILED',
-    });
-    verification.push({
-      command: 'npm test',
-      status: 'passed',
-      output: result.stdout.toString('utf8').slice(-16_384),
-    });
-  }
-  return verification;
+function verifyProject(projectRoot, stack, onEvent) {
+  return executeStackCommands({
+    projectRoot,
+    stack,
+    kinds: ['verify'],
+    failureCode: () => 'CONVERSION_VERIFICATION_FAILED',
+    commandStarted: (command) => emit(onEvent, {
+      type: 'genesis.conversion',
+      code: 'CONVERSION_VERIFICATION_COMMAND',
+      message: `Verifying the converted project: ${command.label}.`,
+      details: {
+        kind: command.kind,
+        label: command.label,
+        argv: command.argv,
+      },
+    }),
+  });
 }
 
 function assertResumeBase(plan, context) {
@@ -245,6 +238,7 @@ async function executeReviewedPlan({
   resume,
   runner,
   onEvent,
+  technologyStack,
 }) {
   if (!plan) {
     throw new GenesisError(
@@ -347,6 +341,7 @@ async function executeReviewedPlan({
         onEvent,
         observeGitContext: () => gitContext(root),
         onInstallPrepared,
+        technologyStack,
       });
     } else if (action.kind === 'record-final-artifacts') {
       result = await applyFinalArtifacts({
@@ -377,6 +372,7 @@ async function executeReviewedPlan({
       projectRoot: root,
       scopeDefinitions: plan.scopes,
       gitContext: context,
+      stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
     });
     journal = await completeJournalAction(
       context,
@@ -411,11 +407,12 @@ async function executeReviewedPlan({
       },
     );
   }
-  const verification = await verifyProject(root);
+  const verification = await verifyProject(root, technologyStack, onEvent);
   const finalDiscovery = await discoverConversion({
     projectRoot: root,
     scopeDefinitions: plan.scopes,
     gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
   });
   const remaining = finalDiscovery.inventory.supportedUnowned
     .filter((file) => file.inScope);
@@ -462,6 +459,8 @@ export async function convert({
 }) {
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
   if (resume && paths.length > 0) {
     throw new GenesisError(
       'CONVERSION_RESUME_SCOPE_FORBIDDEN',
@@ -480,6 +479,7 @@ export async function convert({
     paths: effectivePaths,
     scopeDefinitions: resume && savedPlan ? savedPlan.scopes : null,
     gitContext: context,
+    stackContextPaths,
   });
   await emit(onEvent, discoveryEvent(discovery));
 
@@ -492,6 +492,7 @@ export async function convert({
       resume,
       runner,
       onEvent,
+      technologyStack,
     });
   }
 
@@ -507,6 +508,7 @@ export async function convert({
     ({ proposal, report: plannerReport } = await requestConversionProposal({
       projectRoot: root,
       discovery,
+      technologyStack,
       runner,
       onEvent,
     }));

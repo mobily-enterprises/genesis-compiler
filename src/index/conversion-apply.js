@@ -24,6 +24,7 @@ import {
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { currentPairSnapshot } from './snapshot.js';
+import { technologyStackContext } from './stack.js';
 import { synchronize } from './sync.js';
 import {
   pairFromInput,
@@ -222,7 +223,7 @@ async function ensureReviewedMappings(candidateRoot, module) {
   }
 }
 
-function conversionCapsule(plan, discovery, module) {
+function conversionCapsule(plan, discovery, module, technologyStack) {
   const allowedPaths = [
     module.genesisFile,
     module.primary,
@@ -235,6 +236,7 @@ function conversionCapsule(plan, discovery, module) {
     contextVersion: 1,
     task: 'assimilate-existing-module',
     planId: plan.planId,
+    technologyStack: technologyStackContext(technologyStack),
     module,
     plannedInterfaces: (plan.semanticProposal?.modules || []).map((candidate) => ({
       genesisFile: candidate.genesisFile,
@@ -355,6 +357,7 @@ export async function applySemanticModule({
   onEvent,
   observeGitContext,
   onInstallPrepared,
+  technologyStack,
 }) {
   const { module } = action;
   const pair = pairFromInput(projectRoot, module.genesisFile);
@@ -365,7 +368,7 @@ export async function applySemanticModule({
   const ownershipRelative = `.genesis/ownership/${module.genesisFile.slice('genesis/'.length)}.json`;
   const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
   const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
-  const capsule = conversionCapsule(plan, discovery, module);
+  const capsule = conversionCapsule(plan, discovery, module, technologyStack);
   const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
   const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
   const candidate = await createCandidate(

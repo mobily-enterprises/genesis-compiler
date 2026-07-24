@@ -10,6 +10,12 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
 import { readProjectIndex } from './project-index.js';
+import { asDiagnostic } from './errors.js';
+import {
+  buildStackProjection,
+  readTechnologyStack,
+  STACK_PROJECTION_PATH,
+} from './stack.js';
 import {
   ensureNoSymlink,
   exists,
@@ -53,6 +59,27 @@ async function projectionStatus(projectRoot, module) {
   if (!current) await writeAtomically(projectRoot, projectionPath, expected);
   return {
     projectionPath,
+    projectionCurrent: current,
+    projectionUpdated: !current,
+  };
+}
+
+async function stackProjectionStatus(projectRoot, stack) {
+  await ensureNoSymlink(projectRoot, STACK_PROJECTION_PATH);
+  const expected = stableJson(buildStackProjection(stack));
+  let current = false;
+  try {
+    current = (
+      await readRegularFileInside(projectRoot, STACK_PROJECTION_PATH)
+    ).toString('utf8') === expected;
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  if (!current) {
+    await writeAtomically(projectRoot, STACK_PROJECTION_PATH, expected);
+  }
+  return {
+    projectionPath: STACK_PROJECTION_PATH,
     projectionCurrent: current,
     projectionUpdated: !current,
   };
@@ -127,6 +154,15 @@ async function removeOrphanedProjections(projectRoot, programPaths) {
 
 export async function checkProgramTree({ projectRoot }) {
   const absoluteRoot = path.resolve(projectRoot);
+  let stack = null;
+  let stackProjection = null;
+  const stackDiagnostics = [];
+  try {
+    stack = await readTechnologyStack(absoluteRoot);
+    stackProjection = await stackProjectionStatus(absoluteRoot, stack);
+  } catch (error) {
+    stackDiagnostics.push(asDiagnostic(error));
+  }
   const project = await readProjectIndex(absoluteRoot);
   const { modules } = project;
   const analysis = project.program;
@@ -164,11 +200,35 @@ export async function checkProgramTree({ projectRoot }) {
     status: (
       files.every((file) => file.diagnostics.length === 0)
       && project.ownership.diagnostics.length === 0
+      && stackDiagnostics.length === 0
     ) ? 'ok' : 'invalid',
+    stack: stack
+      ? {
+        path: stack.path,
+        format: stack.format,
+        providedHash: stack.providedHash,
+        sourceHash: stack.sourceHash,
+        contextHash: stack.contextHash,
+        contextFiles: stack.contextFiles.map((file) => ({
+          label: file.label,
+          path: file.path,
+          sourceHash: file.sourceHash,
+        })),
+        commands: stack.commands.map(({ kind, label, argv }) => ({
+          kind,
+          label,
+          argv,
+        })),
+        ...stackProjection,
+      }
+      : null,
     files,
-    diagnostics: project.ownership.diagnostics.filter((entry) => (
-      !files.some((file) => file.diagnostics.includes(entry))
-    )),
+    diagnostics: [
+      ...stackDiagnostics,
+      ...project.ownership.diagnostics.filter((entry) => (
+        !files.some((file) => file.diagnostics.includes(entry))
+      )),
+    ],
     removedProjectionPaths,
   };
 }

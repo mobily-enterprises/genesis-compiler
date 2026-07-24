@@ -28,7 +28,8 @@
         "IMPLEMENTATION_TO_PROGRAM",
         "RECONCILE_BOTH",
         "NO_CHANGE",
-        "CONVERT_PROJECT"
+        "CONVERT_PROJECT",
+        "INITIALIZE_PROGRAM"
       ]
     },
     "summary": { "type": "string" },

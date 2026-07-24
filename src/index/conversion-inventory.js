@@ -452,6 +452,7 @@ export async function discoverConversion({
   paths = [],
   scopeDefinitions = null,
   gitContext,
+  stackContextPaths = [],
 }) {
   const root = path.resolve(projectRoot);
   const [project, finalArtifactConfig, scopes, listedFiles, ignored] = await Promise.all([
@@ -553,6 +554,7 @@ export async function discoverConversion({
   tests.sort((left, right) => left.path.localeCompare(right.path));
   generatedOrIgnored.sort((left, right) => left.path.localeCompare(right.path));
   const inspectedPaths = [...new Set([
+    ...stackContextPaths,
     ...visibleFiles.filter((file) => (
       supportedImplementation(file)
       || isTestPath(file)

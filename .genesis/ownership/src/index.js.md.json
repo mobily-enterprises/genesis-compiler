@@ -53,6 +53,10 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/init.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/install.js",
       "role": "auxiliary"
     },
@@ -97,11 +101,19 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/stack.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/sync.js",
       "role": "auxiliary"
     },
     {
       "path": "src/index/utils.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/verification.js",
       "role": "auxiliary"
     },
     {

@@ -5,6 +5,12 @@ artifacts below the supplied auxiliary root. `.mjs` is ESM. For `.js`, preserve
 the module system established by the current implementation and retained
 package context.
 
+Use the supplied technology stack to select permitted packages, frameworks,
+runtime conventions, and project-wide implementation rules. Package and SDK
+imports that realize the stack are private implementation detail unless Program
+itself names an externally observable protocol or public Program dependency.
+Never add those imports to Program Uses during reverse synchronization.
+
 - Read every callable boundary from its `Parameters`, `What it does`, and
   `Returns` sections. Do not infer an older opening-signature convention.
 - Source facts expose `parameterGroups`; each entry is one actual argument.

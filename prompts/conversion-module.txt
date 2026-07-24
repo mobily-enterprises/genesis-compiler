@@ -30,6 +30,11 @@ The existing implementation is precious. Preserve compatible algorithms,
 error handling, optimizations, formatting, comments, permissions, framework
 mechanics, styling, and other accumulated realization knowledge.
 
+The capsule's `technologyStack.contextFiles` are explicitly selected
+project-wide realization guidance. Follow relevant instructions there, but do
+not turn them into Program behavior or Uses. Do not infer additional patterns
+from neighboring or similarly named files.
+
 GENESIS RULES
 
 - Genesis contains only the reviewed public module surface.

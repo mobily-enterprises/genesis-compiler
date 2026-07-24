@@ -54,6 +54,21 @@ It completes successfully without producing output.
 No direct value; the process status is zero.
 `;
 
+const STACK_SOURCE = `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep test fixtures dependency-free.
+`;
+
 async function writeFiles(root, files) {
   for (const [relativePath, source] of Object.entries(files)) {
     const absolutePath = path.join(root, ...relativePath.split("/"));
@@ -81,6 +96,7 @@ async function createGitProject(t, files = {}, packageManifest = {}) {
       type: "module",
       ...packageManifest
     }, null, 2)}\n`,
+    "genesis/stack.md": STACK_SOURCE,
     ...files
   });
   await git(root, ["init", "--quiet"]);
@@ -146,6 +162,7 @@ async function writeWorkspace(workspaceRoot, relativePath, source, mode = null) 
 export {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
+  STACK_SOURCE,
   createGitProject,
   git,
   ownershipManifest,

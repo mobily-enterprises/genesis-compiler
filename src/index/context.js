@@ -28,6 +28,11 @@ import {
   symbolAnchor,
 } from './utils.js';
 import { ownershipPathFor } from './ownership.js';
+import {
+  readTechnologyStack,
+  STACK_PATH,
+  technologyStackContext,
+} from './stack.js';
 
 function stateText(state) {
   const content = decodeStateContent(state);
@@ -232,6 +237,7 @@ async function candidateInputPaths({
   modules,
   references,
   sourceFacts,
+  technologyStack,
 }) {
   const paths = new Set([
     pair.programPath,
@@ -239,9 +245,13 @@ async function candidateInputPaths({
     ...Object.keys(current.auxiliaries || {}),
     `.genesis/index/${pair.programPath.replace(/^genesis\//, '')}.json`,
     ownershipPathFor(pair.programPath),
+    STACK_PATH,
   ]);
   if (modules.some((module) => module.programPath === 'genesis/types.md')) {
     paths.add('genesis/types.md');
+  }
+  for (const contextFile of technologyStack.contextFiles) {
+    paths.add(contextFile.path);
   }
   for (const reference of references) {
     if (reference.kind === 'asset' && reference.targetFile) {
@@ -387,6 +397,7 @@ export async function assembleContext({
   const sourceFacts = await sourceFactsForFile(projectRoot, pair.implementationPath);
   const packageContext = await nearestPackageContext(projectRoot, pair.implementationPath);
   const compilerAssets = await readCompilerAssets();
+  const technologyStack = await readTechnologyStack(projectRoot);
   const needsSourceSurfaceEvidence = [
     'CREATE_PROGRAM',
     'IMPLEMENTATION_TO_PROGRAM',
@@ -417,7 +428,7 @@ export async function assembleContext({
       ? await sourceImportReferences(projectRoot, pair, sourceFacts, modules)
       : [];
   const capsule = {
-    capsuleVersion: 4,
+    capsuleVersion: 7,
     mode,
     target: {
       allowedPathPrefixes: allowedPrefixes,
@@ -443,6 +454,7 @@ export async function assembleContext({
     resolvedReferences: references,
     resolutionDiagnostics: [],
     retainedPackageContext: await retainedManifest(packageContext, projectRoot),
+    technologyStack: technologyStackContext(technologyStack),
     runnerProfile: { model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' },
     sharedTypes: {
       exists: Boolean(modules.find((module) => module.programPath === 'genesis/types.md')),
@@ -461,6 +473,7 @@ export async function assembleContext({
     compilerAssets: capsule.compilerAssets,
     resolvedReferences: capsule.resolvedReferences,
     retainedPackageContext: capsule.retainedPackageContext,
+    technologyStack: capsule.technologyStack,
     targetKind: pair.targetKind,
   }));
   capsule.contextHash = sha256(stableJson(capsule));
@@ -474,6 +487,7 @@ export async function assembleContext({
       modules,
       references,
       sourceFacts,
+      technologyStack,
     }),
   };
 }

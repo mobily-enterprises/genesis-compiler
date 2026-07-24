@@ -3,6 +3,8 @@ import process from "node:process";
 import {
   checkProgram,
   convertProject,
+  initializeProject,
+  readAgentPrompt,
   readProgramAuthorPrompt,
   statusFile,
   syncChanged,
@@ -19,26 +21,31 @@ const USAGE = `Usage:
   genesis convert [path...]
   genesis convert [path...] --write
   genesis convert --resume
+  genesis init
   genesis check
   genesis author-prompt
+  genesis agent-prompt
 
 Options:
   --project-root <path>  Set the project root (default: current directory)
   --base <revision>      Compare with an explicit Git revision
   --dry-run              Generate changes without installing them
-  --write                Install changes (required by import)
+  --write                Install import or a reviewed conversion plan
   --json                 Emit machine-readable JSON
+  --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
   --resume               Resume the reviewed conversion plan
   -h, --help             Show this help
 `;
 
 const COMMANDS = new Set([
+  "agent-prompt",
   "author-prompt",
   "check",
   "compile",
   "convert",
   "import",
+  "init",
   "status",
   "sync",
 ]);
@@ -49,6 +56,7 @@ const OPTION_NAMES = new Map([
   ["--dry-run", "dryRun"],
   ["--write", "write"],
   ["--json", "json"],
+  ["--jsonl", "jsonl"],
   ["--changed", "changed"],
   ["--resume", "resume"],
 ]);
@@ -92,6 +100,7 @@ function parseArguments(argv) {
     changed: false,
     dryRun: false,
     json: false,
+    jsonl: false,
     projectRoot: undefined,
     resume: false,
     write: false,
@@ -147,6 +156,15 @@ function parseArguments(argv) {
       "Options --write and --dry-run cannot be used together",
       "--write",
       { conflictingArgument: "--dry-run" },
+    );
+  }
+
+  if (options.json && options.jsonl) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      "Options --json and --jsonl cannot be used together",
+      "--json",
+      { conflictingArgument: "--jsonl" },
     );
   }
 
@@ -230,6 +248,7 @@ function applicableOptions(command) {
         "--dry-run",
         "--write",
         "--json",
+        "--jsonl",
         "--changed",
       ]);
     case "compile":
@@ -240,19 +259,24 @@ function applicableOptions(command) {
         "--dry-run",
         "--write",
         "--json",
+        "--jsonl",
       ]);
     case "status":
-      return new Set(["--project-root", "--base", "--json"]);
+      return new Set(["--project-root", "--base", "--json", "--jsonl"]);
     case "check":
-      return new Set(["--project-root", "--json"]);
+      return new Set(["--project-root", "--json", "--jsonl"]);
     case "convert":
       return new Set([
         "--project-root",
         "--write",
         "--dry-run",
         "--json",
+        "--jsonl",
         "--resume",
       ]);
+    case "init":
+      return new Set(["--project-root", "--dry-run", "--json", "--jsonl"]);
+    case "agent-prompt":
     case "author-prompt":
       return new Set(["--json"]);
     default:
@@ -311,7 +335,19 @@ function writeLine(stream, value = "") {
   writeText(stream, text.endsWith("\n") ? text : `${text}\n`);
 }
 
-function formatProgress(event) {
+function terminalColorEnabled(stream) {
+  if (process.env.NO_COLOR !== undefined) return false;
+  if (process.env.FORCE_COLOR === "0") return false;
+  if (
+    process.env.FORCE_COLOR !== undefined &&
+    process.env.FORCE_COLOR !== ""
+  ) {
+    return true;
+  }
+  return Boolean(stream.isTTY);
+}
+
+function formatProgress(event, color = false) {
   if (typeof event === "string") {
     return event;
   }
@@ -328,18 +364,30 @@ function formatProgress(event) {
     event.kind;
 
   if (label !== undefined) {
-    return String(label);
+    const text = String(label);
+    if (event.code === "CODEX_REASONING_SUMMARY") {
+      const plain = text.replace(/\*\*/gu, "");
+      return color ? `\u001b[36m${plain}\u001b[0m` : plain;
+    }
+    return text;
   }
   return JSON.stringify(event);
 }
 
-function createProgressWriter(json) {
+function createProgressWriter(json, jsonl) {
   if (json) {
     return undefined;
   }
 
+  if (jsonl) {
+    return (event) => {
+      writeLine(process.stdout, JSON.stringify(event));
+    };
+  }
+
+  const color = terminalColorEnabled(process.stderr);
   return (event) => {
-    writeLine(process.stderr, formatProgress(event));
+    writeLine(process.stderr, formatProgress(event, color));
   };
 }
 
@@ -521,6 +569,21 @@ function writeStatusResult(result) {
   writeLine(process.stdout, `${prefix}: ${result.status}${mode}`);
 }
 
+function writeInitializationResult(result) {
+  if (typeof result.diff === "string" && result.diff.length > 0) {
+    writeLine(process.stdout, result.diff);
+  }
+  if (result.summary) writeLine(process.stdout, result.summary);
+  writeNamedItems("Program files", result.programFiles);
+  writeNamedItems("Implementation files", result.implementationFiles);
+  writeNamedItems("Retained files", result.retainedFiles);
+  writeNamedItems("Verification", result.verification);
+  writeLine(
+    process.stdout,
+    `Initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+  );
+}
+
 function writeHumanResult(command, result) {
   if (typeof result === "string") {
     writeText(process.stdout, result);
@@ -542,6 +605,9 @@ function writeHumanResult(command, result) {
     case "convert":
       writeConversionResult(result);
       break;
+    case "init":
+      writeInitializationResult(result);
+      break;
     case "changed":
       writeChangedResult(result);
       break;
@@ -555,7 +621,22 @@ function writeJsonResult(result) {
   writeLine(process.stdout, JSON.stringify(result));
 }
 
-function writeFailure(diagnostic, json) {
+function writeJsonlResult(command, result) {
+  writeLine(process.stdout, JSON.stringify({
+    type: "genesis.result",
+    command,
+    result,
+  }));
+}
+
+function writeFailure(diagnostic, json, jsonl = false) {
+  if (jsonl) {
+    writeLine(process.stdout, JSON.stringify({
+      type: "genesis.error",
+      diagnostic,
+    }));
+    return;
+  }
   if (json) {
     writeLine(process.stderr, JSON.stringify(diagnostic));
     return;
@@ -587,9 +668,14 @@ function resultStatus(command, result) {
 
 async function executeCommand(parsed) {
   const { command, inputPath, inputPaths, options } = parsed;
-  const onEvent = createProgressWriter(options.json);
+  const onEvent = createProgressWriter(options.json, options.jsonl);
 
   switch (command) {
+    case "agent-prompt":
+      return {
+        outputCommand: command,
+        result: await readAgentPrompt(),
+      };
     case "author-prompt":
       return {
         outputCommand: command,
@@ -611,6 +697,15 @@ async function executeCommand(parsed) {
           projectRoot: options.projectRoot ?? process.cwd(),
           resume: options.resume,
           write: options.write && !options.dryRun,
+        }),
+      };
+    case "init":
+      return {
+        outputCommand: command,
+        result: await initializeProject({
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: !options.dryRun,
         }),
       };
     case "status":
@@ -680,10 +775,12 @@ async function executeCommand(parsed) {
 
 export async function runCli(argv = process.argv.slice(2)) {
   let json = false;
+  let jsonl = false;
 
   try {
     const args = Array.from(argv);
     json = args.includes("--json");
+    jsonl = args.includes("--jsonl");
     const parsed = parseArguments(args);
     if (parsed.command === "help") {
       writeText(process.stdout, USAGE);
@@ -691,15 +788,18 @@ export async function runCli(argv = process.argv.slice(2)) {
     }
 
     json = parsed.options.json;
+    jsonl = parsed.options.jsonl;
     const { outputCommand, result } = await executeCommand(parsed);
     if (json) {
       writeJsonResult(result);
+    } else if (jsonl) {
+      writeJsonlResult(outputCommand, result);
     } else {
       writeHumanResult(outputCommand, result);
     }
     return resultStatus(outputCommand, result);
   } catch (error) {
-    writeFailure(toDiagnostic(error), json);
+    writeFailure(toDiagnostic(error), json, jsonl);
     return 1;
   }
 }

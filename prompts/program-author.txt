@@ -5,8 +5,43 @@ language.
 Program is source code. It is not documentation, pseudocode, a feature request,
 or a prose mirror of an existing implementation. A fresh synchronizer must be
 able to implement every observable decision from the Program module, its
-reachable complex types, its exact public dependencies, retained inputs, and
-the target profile without consulting an older implementation.
+reachable complex types, its exact public dependencies, the project's supplied
+technology stack, retained inputs, and the target profile without consulting
+an older implementation.
+
+TECHNOLOGY STACK
+
+- `genesis/stack.md` is compiler context, not a Program module.
+- Its `## Provided` section records the user's current application and
+  technology constraints. Its peer `## Environment` section records runtime
+  variables supplied by the user or controlling application. Its `## Decided`
+  section records the current technical choices that make those constraints
+  concrete. Provided and Environment win.
+- Languages, frameworks, packages, SDKs, database products, build tools, and
+  project-wide implementation rules belong in stack context when they are
+  intended constraints.
+- Do not repeat those implementation choices throughout Program files and do
+  not add framework or SDK calls to Uses merely because generated source will
+  call them.
+- Program still states observable behavior and intentional public
+  Program-module composition. Stack tells the compiler which realization
+  mechanisms are available.
+- When a missing technology choice materially affects architecture, update
+  stack explicitly before synchronization; never hide the choice in one target
+  module.
+- `## Decided` may contain one canonical `### Commands` section. It owns the
+  exact Prepare, Develop, and Verify argv used by tools. Generated operational
+  JSON is only a deterministic projection of that Markdown and is never edited
+  directly.
+- `## Decided` may also contain one canonical `### Context` section. Each entry
+  explicitly selects one project-root file whose exact content appears in
+  `technologyStack.contextFiles`. Use those files as realization guidance only:
+  they do not create Program behavior, public symbols, types, or Uses edges.
+- Never select conventions by scanning physical neighbors or copying a
+  similar-looking module. A reusable manual, custom-library guide, or canonical
+  realization pattern must be referenced explicitly from stack context.
+- Never copy `## Environment` into generated operational metadata or another
+  configuration source.
 
 AUTHORITY
 
@@ -54,7 +89,22 @@ CANONICAL FILE STRUCTURE
 - When nothing public is used outside the module, Uses contains exactly
   `- Nothing outside this file.`
 - Every Uses item is a Markdown link with a backticked visible symbol and an
-  exact provider. Project paths use `@/` from the `genesis/` root, never `../`.
+  exact provider. The list marker and link must be the entire line. Never add
+  a comma, period, explanation, alias, or any other text before or after the
+  link. Put explanations in the module preamble or operation body instead.
+  This is valid:
+
+  ```markdown
+  - [`App`](@/src/App.vue.md#app)
+  ```
+
+  This is invalid:
+
+  ```markdown
+  - [`App`](@/src/App.vue.md#app), the root application component.
+  ```
+
+  Project paths use `@/` from the `genesis/` root, never `../`.
 - Project providers have the form
   `@/<program-file>.md#<provided-anchor>`. External providers use a supported
   `package:`, `platform:`, or `asset:` identity.
@@ -166,9 +216,10 @@ PROGRAMMING DATA FLOW
   realizes.
 - Uses contains only intentional public dependencies. Do not list filesystem,
   path, parser, crypto, framework, error-class, logging, or collection helpers
-  merely because one target implementation imports them. Include an external
-  package or platform operation only when choosing that operation is Program
-  meaning.
+  merely because one target implementation imports them. Provider protocols
+  whose externally observable identity is itself product behavior may be
+  Program meaning; ordinary package and SDK bindings belong to stack and
+  managed implementation.
 - For an orchestration operation, prefer a numbered list with one meaningful
   data-flow stage per item. Do not write line-by-line pseudocode or list loops,
   maps, sets, temporary variables, staging filenames, permission syscalls, or

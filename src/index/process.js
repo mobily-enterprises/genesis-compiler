@@ -97,6 +97,7 @@ export function runProcess(command, args, {
         signal,
         overflow,
         timedOut,
+        stdout: result.stdout.toString('utf8').slice(0, 16_384),
         stderr: result.stderr.toString('utf8').slice(0, 16_384),
       }));
     });

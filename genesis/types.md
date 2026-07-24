@@ -139,6 +139,75 @@ An `Atomic runner` is an operation that accepts an [Atomic runner request], may
 write only within its supplied candidate boundary, and returns a
 [Synchronizer report]. It never writes the real project directly.
 
+### `Stack command`
+
+A `Stack command` contains `kind`, equal to `prepare`, `develop`, or `verify`;
+`label`, its short human-readable identity; `argv`, the ordered non-empty text
+values passed directly to a process without a shell; and `line`, the one-based
+line in `genesis/stack.md`. Its deterministic projection omits `line`.
+
+### `Parsed stack`
+
+A `Parsed stack` contains its path, complete normalized source, `plain` or
+`structured` format, the exact Provided text, the exact Environment text and
+whether that peer section was explicitly supplied, the Decided text, source
+and Provided hashes, ordered [Stack command] values, ordered
+[Stack context reference] values, resolved [Stack context file] values, and a
+context hash derived from the referenced identities and contents. Environment
+is generation context from `genesis/stack.md`; it is never copied into [Stack
+projection].
+
+### `Stack context reference`
+
+A `Stack context reference` contains its unique human-readable `label`, exact
+canonical project-root `path`, and one-based source `line`. It is declared
+under `### Context` in `genesis/stack.md` and selects one file explicitly
+without inferring anything from physical proximity.
+
+### `Stack context file`
+
+A `Stack context file` contains the reference `label`, exact project-relative
+`path`, complete UTF-8 `source`, and its `sourceHash`. It is read-only untrusted
+realization context. It does not itself define Program behavior, a provided
+symbol, a type, or a Uses edge.
+
+### `Stack projection`
+
+A `Stack projection` contains `schemaVersion`, equal to `1`; `stackPath`,
+equal to `genesis/stack.md`; the stack `sourceHash` and `providedHash`; and the
+ordered projected [Stack command] values. It contains no command or technology
+decision absent from `genesis/stack.md`, no Environment content, and no copied
+Stack context contents or hashes.
+
+### `Initialization verifier`
+
+An `Initialization verifier` is an operation that receives the disposable
+candidate root, its [Parsed stack], and an
+optional progress operation. It verifies the complete initial application
+without changing the real project and returns an ordered list of verification
+records. The default verifier copies the candidate, executes only its declared
+`prepare` and `verify` argv without a shell, and never interprets the chosen
+technology. Each record contains `kind`, `label`, `argv`, status, and bounded
+output evidence.
+
+### `Initialization request`
+
+An `Initialization request` contains `projectRoot`, the explicit new-project
+root inside a Git worktree; optional `initializerRunner`, an [Atomic runner]
+for the Program-first architecture pass; optional `runner`, an [Atomic runner]
+for compiling each target module; optional `verifier`, an [Initialization
+verifier]; optional `onEvent`; and optional `write`, defaulting to true.
+
+### `Initialization result`
+
+Every `Initialization result` contains `status`, `mode`, `summary`, `applied`,
+`changedFiles`, ordered per-module [Synchronization result] values, and
+ordered verification records. A successful result also contains `stackPath`;
+ordered `programFiles`, `implementationFiles`, and `retainedFiles`; the
+complete candidate `diff`; and the architecture [Synchronizer report]. A
+blocked result contains the blocking [Synchronizer report], additionally
+identifies the blocked module when applicable, and installs no project file.
+
 ### `Source exported-symbol evidence`
 
 A `Source exported-symbol evidence` contains `name`, the exact implementation
@@ -336,8 +405,12 @@ manifest's `exports`, `main`, `module`, or `bin`. The field is named
 ### `Program check result`
 
 A `Program check result` contains `status`, equal to `ok` only when every file
-has no diagnostic and otherwise `invalid`; ordered `files` of
-[Program file check]; project-wide ownership `diagnostics`; and ordered
+has no diagnostic and the stack is valid and otherwise `invalid`; `stack`,
+containing the stack path, format, Provided hash, source hash, projected
+[Stack command] values, the context hash, resolved Context-file labels, paths,
+and source hashes, and stack-projection status or null when the stack could not
+be read; ordered `files` of [Program file check];
+project-wide stack and ownership `diagnostics`; and ordered
 `removedProjectionPaths` for orphaned generated projections removed during the
 check.
 

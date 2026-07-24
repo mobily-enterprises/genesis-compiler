@@ -10,6 +10,8 @@ their results for people or tools.
 - [`statusFile()`](@/src/index.js.md#statusfile)
 - [`checkProgram()`](@/src/index.js.md#checkprogram)
 - [`convertProject()`](@/src/index.js.md#convertproject)
+- [`initializeProject()`](@/src/index.js.md#initializeproject)
+- [`readAgentPrompt()`](@/src/index.js.md#readagentprompt)
 - [`readProgramAuthorPrompt()`](@/src/index.js.md#readprogramauthorprompt)
 - [`process`](package:npm/node:process#default) supplies default arguments, current directory, output streams, and the process environment.
 
@@ -27,11 +29,12 @@ their results for people or tools.
    form is exactly `genesis <program-or-implementation>` and which also covers
    `status`; compatibility commands `import`, `compile`, and `sync`; `sync
    --changed`; `convert [path...]`, `convert [path...] --write`, and `convert
-   --resume`; `check`; `author-prompt`; and the supported options. It then
-   succeeds without requiring a project.
+   --resume`; `init`; `check`; `author-prompt`; `agent-prompt`; and the
+   supported options. It then succeeds without requiring a project.
 2. It recognizes `--project-root <path>`, defaulting to the current directory;
-   `--base <revision>`; `--dry-run`; `--write`; `--json`; `--changed`; and
-   `--resume`. Synchronization commands accept at most one module path;
+   `--base <revision>`; `--dry-run`; `--write`; `--json`; `--jsonl`;
+   `--changed`; and `--resume`. JSON and JSON-lines output are mutually
+   exclusive. Synchronization commands accept at most one module path;
    `convert` accepts any number of adoption scopes, except that `--resume`
    accepts none. Missing option values, unknown options, extra paths,
    `--write` combined with `--dry-run`, a path combined with `--changed`, and
@@ -44,14 +47,23 @@ their results for people or tools.
    `statusFile()`; `convert [path...]` calls `convertProject()` to save a
    non-writing review plan; the same command with `--write` applies that saved
    plan; `convert --resume` continues its private journal; `check` calls
-   `checkProgram()`; and `author-prompt` calls `readProgramAuthorPrompt()`. It
-   passes the exact root, scopes, base, resume, and write choice derived from
-   arguments.
-4. Unless JSON output was requested, it writes discovery and Codex lifecycle
-   progress to standard error; candidate diffs, summaries, diagnostics, skipped
-   counts, Program-check results, and final pair status to standard output. JSON
-   mode emits the complete result on standard output or one structured
-   diagnostic on standard error without interleaved prose.
+   `checkProgram()`; `init` calls `initializeProject()` and writes unless
+   `--dry-run` is present; `author-prompt` calls
+   `readProgramAuthorPrompt()`; and `agent-prompt` calls
+   `readAgentPrompt()`. It passes the exact root, scopes, base, resume, and
+   write choice derived from arguments.
+4. In ordinary output mode, it writes discovery, initialization, verification,
+   and Codex lifecycle progress to standard error; candidate diffs, summaries,
+   diagnostics, skipped counts, Program-check results, and final status to
+   standard output. It removes Markdown bold markers from Codex reasoning
+   summaries; on a color-capable interactive standard-error terminal it
+   displays those summaries in cyan, while redirected or color-disabled output
+   remains plain text without ANSI escapes. `NO_COLOR` disables color and a
+   nonzero `FORCE_COLOR` enables it. JSON mode emits the complete final result
+   on standard output or one structured diagnostic on standard error without
+   progress. JSON-lines mode emits ordered progress records followed by
+   exactly one `genesis.result` record on standard output; a failure emits one
+   `genesis.error` record there. It never combines JSON and JSON-lines output.
 5. It reports success for valid completed and unchanged operations, status `2`
    for blocked synchronization or invalid Program checks, and status `1` for
    argument, environment, or execution failure. It does not throw an expected

@@ -30,7 +30,10 @@ function validFileState(value) {
 function validCheckpointModule(value) {
   if (
     !plainObject(value)
-    || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value.head)
+    || !(
+      value.head === null
+      || /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value.head)
+    )
     || !plainObject(value.pair)
     || typeof value.pair.programPath !== 'string'
     || typeof value.pair.implementationPath !== 'string'
@@ -88,7 +91,22 @@ export async function gitContext(projectRoot) {
       repositoryRoot,
     });
   }
-  const head = await runGitText(projectRoot, ['rev-parse', 'HEAD']);
+  let head = null;
+  try {
+    head = await runGitText(projectRoot, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      'HEAD',
+    ], {
+      code: 'GIT_HEAD_UNAVAILABLE',
+    });
+  } catch (error) {
+    if (
+      error?.code !== 'GIT_HEAD_UNAVAILABLE'
+      || error?.details?.status !== 1
+    ) throw error;
+  }
   const branch = await runGitText(projectRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     .catch(() => null);
   const gitDirectory = await runGitText(projectRoot, ['rev-parse', '--absolute-git-dir']);
@@ -111,6 +129,9 @@ function literalPathspec(projectPath) {
 }
 
 export async function gitFileState(context, revision, projectRelative) {
+  if (revision === null) {
+    return { exists: false, hash: null, mode: null };
+  }
   const repositoryRelative = repositoryPath(context, projectRelative);
   let listing;
   try {
@@ -143,6 +164,7 @@ export async function gitFileState(context, revision, projectRelative) {
 }
 
 export async function gitAuxiliaryStates(context, revision, auxiliaryRoot) {
+  if (revision === null) return {};
   const repositoryPrefix = repositoryPath(context, auxiliaryRoot.replace(/\/$/, ''));
   let listing;
   try {
@@ -281,18 +303,29 @@ export async function applicableCheckpoint(context, pair) {
     return { raw, state, module, applicable: false };
   }
   const applicable = module.head === context.head
-    || (typeof module.head === 'string' && await isAncestor(context, module.head, context.head));
+    || (
+      typeof module.head === 'string'
+      && typeof context.head === 'string'
+      && await isAncestor(context, module.head, context.head)
+    );
   return { raw, state, module, applicable };
 }
 
-export async function writeCheckpoint(context, programPath, moduleState) {
-  const key = checkpointKey(context, programPath);
+export async function writeCheckpoints(context, modules) {
+  const updates = modules.map(({ programPath, moduleState }) => ({
+    key: checkpointKey(context, programPath),
+    programPath,
+    moduleState,
+  }));
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const expected = await rawStateRef(context);
     const type = await objectType(context, expected);
     const prior = type === 'commit' ? await readCheckpointState(context, expected) : null;
     const next = prior || { version: 1, modules: {} };
-    next.modules = { ...next.modules, [key]: moduleState };
+    next.modules = { ...next.modules };
+    for (const update of updates) {
+      next.modules[update.key] = update.moduleState;
+    }
     const source = `${JSON.stringify(next, null, 2)}\n`;
     const blob = await runGitText(context.repositoryRoot, ['hash-object', '-w', '--stdin'], {
       input: source,
@@ -307,7 +340,7 @@ export async function writeCheckpoint(context, programPath, moduleState) {
     ];
     if (type === 'commit') commitArgs.push('-p', expected);
     const commit = await runGitText(context.repositoryRoot, commitArgs, {
-      input: `Genesis private accepted state for ${programPath}\n`,
+      input: `Genesis private accepted state for ${updates.map((entry) => entry.programPath).join(', ')}\n`,
       env: {
         GIT_AUTHOR_NAME: 'Genesis',
         GIT_AUTHOR_EMAIL: 'genesis@localhost',
@@ -329,7 +362,7 @@ export async function writeCheckpoint(context, programPath, moduleState) {
     } catch (error) {
       if (attempt === 3) {
         throw new GenesisError('CHECKPOINT_UPDATE_FAILED', 'Private accepted state changed repeatedly.', {
-          programPath,
+          programPaths: updates.map((entry) => entry.programPath),
           cause: error.message,
         });
       }
@@ -338,7 +371,27 @@ export async function writeCheckpoint(context, programPath, moduleState) {
   return null;
 }
 
+export function writeCheckpoint(context, programPath, moduleState) {
+  return writeCheckpoints(context, [{ programPath, moduleState }]);
+}
+
 export async function changedGitPaths(context, base = 'HEAD') {
+  if (base === null) {
+    const result = await runGit(context.repositoryRoot, [
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+    ]);
+    const prefix = context.subtree ? `${context.subtree}/` : '';
+    return [...new Set(
+      result.stdout.toString('utf8').split('\0').filter(Boolean),
+    )]
+      .filter((entry) => !prefix || entry.startsWith(prefix))
+      .map((entry) => prefix ? entry.slice(prefix.length) : entry)
+      .sort();
+  }
   let trackedResult;
   try {
     trackedResult = await runGit(context.repositoryRoot, [

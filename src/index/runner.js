@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -62,6 +62,97 @@ function killGroup(child) {
   }
 }
 
+function boundedProgressText(value) {
+  if (typeof value !== 'string') return null;
+  const normalized = value
+    .replace(/\0/gu, '')
+    .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '')
+    .trim();
+  if (!normalized) return null;
+  return normalized.length > 4_000
+    ? `${normalized.slice(0, 3_997)}...`
+    : normalized;
+}
+
+function progressText(value) {
+  if (typeof value === 'string') return boundedProgressText(value);
+  if (!Array.isArray(value)) return null;
+  return boundedProgressText(value
+    .map((entry) => (
+      typeof entry === 'string'
+        ? entry
+        : entry && typeof entry === 'object'
+          ? entry.text || entry.summary || ''
+          : ''
+    ))
+    .filter(Boolean)
+    .join('\n'));
+}
+
+function codexProgressEvent(event, mode) {
+  if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+  if (event.type === 'turn.started') {
+    return {
+      type: 'genesis.codex.progress',
+      code: 'CODEX_TURN_STARTED',
+      message: 'Codex started reasoning about the candidate.',
+      details: { mode },
+    };
+  }
+  if (event.type === 'turn.completed') {
+    return {
+      type: 'genesis.codex.progress',
+      code: 'CODEX_TURN_COMPLETED',
+      message: 'Codex completed its candidate turn.',
+      details: {
+        mode,
+        ...(event.usage && typeof event.usage === 'object' ? { usage: event.usage } : {}),
+      },
+    };
+  }
+  if (event.type !== 'item.started' && event.type !== 'item.completed') return null;
+  const item = event.item;
+  if (!item || typeof item !== 'object') return null;
+  if (item.type === 'reasoning') {
+    const message = progressText(item.text || item.summary || item.content);
+    if (!message) return null;
+    return {
+      type: 'genesis.codex.progress',
+      code: 'CODEX_REASONING_SUMMARY',
+      message,
+      details: { mode },
+    };
+  }
+  if (item.type === 'file_change' && event.type === 'item.completed') {
+    const paths = Array.isArray(item.changes)
+      ? item.changes
+        .map((change) => change?.path)
+        .filter((file) => typeof file === 'string')
+        .slice(0, 100)
+      : [];
+    return {
+      type: 'genesis.codex.progress',
+      code: 'CODEX_FILE_CHANGE',
+      message: paths.length > 0
+        ? `Codex prepared file changes: ${paths.join(', ')}.`
+        : 'Codex prepared candidate file changes.',
+      details: { mode, paths },
+    };
+  }
+  if (item.type === 'command_execution' && event.type === 'item.completed') {
+    const command = boundedProgressText(item.command);
+    return {
+      type: 'genesis.codex.progress',
+      code: 'CODEX_COMMAND_COMPLETED',
+      message: command
+        ? `Codex completed a candidate command: ${command}`
+        : 'Codex completed a candidate command.',
+      details: { mode, status: item.status || null },
+    };
+  }
+  return null;
+}
+
 export async function isolatedCodexRunner({
   workspaceRoot,
   prompt,
@@ -73,6 +164,7 @@ export async function isolatedCodexRunner({
     '.genesis',
     `report-${process.pid}-${randomBytes(8).toString('hex')}.json`,
   );
+  await mkdir(path.dirname(reportPath), { recursive: true });
   const disabled = [
     'shell_tool',
     'web_search',
@@ -88,6 +180,8 @@ export async function isolatedCodexRunner({
     'exec',
     '--model', 'gpt-5.6-sol',
     '--config', 'model_reasoning_effort="xhigh"',
+    '--config', 'model_reasoning_summary="detailed"',
+    '--config', 'hide_agent_reasoning=false',
     '--ephemeral',
     '--ignore-user-config',
     '--ignore-rules',
@@ -114,86 +208,129 @@ export async function isolatedCodexRunner({
   let child;
   try {
     await new Promise((resolve, reject) => {
-    child = spawn('codex', args, {
-      cwd: workspaceRoot,
-      env: cleanGitEnvironment({
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-      }),
-      shell: false,
-      detached: process.platform !== 'win32',
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    let bytes = 0;
-    let overflow = false;
-    let timedOut = false;
-    let parentSignal = null;
-    let stderr = '';
-    let inputError = null;
-    const onData = (chunk) => {
-      bytes += chunk.length;
-      if (bytes > 16 * 1024 * 1024 && !overflow) {
-        overflow = true;
+      child = spawn('codex', args, {
+        cwd: workspaceRoot,
+        env: cleanGitEnvironment({
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+        }),
+        shell: false,
+        detached: process.platform !== 'win32',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      let bytes = 0;
+      let overflow = false;
+      let timedOut = false;
+      let parentSignal = null;
+      let stderr = '';
+      let stdoutLine = '';
+      let progressQueue = Promise.resolve();
+      let progressEvents = 0;
+      let lastProgress = null;
+      let inputError = null;
+      const countData = (chunk) => {
+        bytes += chunk.length;
+        if (bytes > 16 * 1024 * 1024 && !overflow) {
+          overflow = true;
+          killGroup(child);
+        }
+      };
+      const queueProgress = (event) => {
+        if (!onEvent || !event || progressEvents >= 256) return;
+        const identity = `${event.code}\0${event.message}`;
+        if (identity === lastProgress) return;
+        lastProgress = identity;
+        progressEvents += 1;
+        progressQueue = progressQueue.then(() => onEvent(event));
+      };
+      const parseProgressLine = (line) => {
+        if (!line.trim()) return;
+        try {
+          queueProgress(codexProgressEvent(JSON.parse(line), mode));
+        } catch {
+          // Codex owns stdout. Non-JSON diagnostic noise is intentionally not
+          // forwarded into Genesis's structured progress channel.
+        }
+      };
+      child.stdout.on('data', (chunk) => {
+        countData(chunk);
+        stdoutLine += chunk.toString('utf8');
+        if (stdoutLine.length > 64 * 1024 && !stdoutLine.includes('\n')) {
+          stdoutLine = '';
+          return;
+        }
+        const lines = stdoutLine.split('\n');
+        stdoutLine = lines.pop() || '';
+        for (const line of lines) parseProgressLine(line);
+      });
+      child.stderr.on('data', (chunk) => {
+        countData(chunk);
+        if (stderr.length < 16_384) stderr += chunk.toString('utf8');
+      });
+      const signalHandler = (signal) => {
+        if (parentSignal) return;
+        parentSignal = signal;
         killGroup(child);
-      }
-    };
-    child.stdout.on('data', onData);
-    child.stderr.on('data', (chunk) => {
-      onData(chunk);
-      if (stderr.length < 16_384) stderr += chunk.toString('utf8');
-    });
-    const signalHandler = (signal) => {
-      if (parentSignal) return;
-      parentSignal = signal;
-      killGroup(child);
-    };
-    const onSigint = () => signalHandler('SIGINT');
-    const onSigterm = () => signalHandler('SIGTERM');
-    process.once('SIGINT', onSigint);
-    process.once('SIGTERM', onSigterm);
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killGroup(child);
-    }, 60 * 60 * 1000);
-    const cleanup = () => {
-      clearTimeout(timer);
-      process.removeListener('SIGINT', onSigint);
-      process.removeListener('SIGTERM', onSigterm);
-    };
-    child.on('error', (error) => {
-      cleanup();
-      reject(new GenesisError('CODEX_EXEC_FAILED', `Codex could not be started: ${error.message}`, {
-        cause: error.code,
-      }));
-    });
-    child.on('close', (status, signal) => {
-      cleanup();
-      if (parentSignal) {
-        reject(new GenesisError(
-          'PROCESS_CANCELLED',
-          `Codex was cancelled by ${parentSignal}.`,
-          { signal: parentSignal },
-        ));
-        return;
-      }
-      if (timedOut) {
-        reject(new GenesisError('CODEX_TIMEOUT', 'Codex exceeded the sixty-minute limit.'));
-      } else if (overflow || inputError || status !== 0) {
-        reject(new GenesisError('CODEX_EXEC_FAILED', 'Codex execution failed.', {
-          status,
-          signal,
-          overflow,
-          inputError: inputError?.message,
-          stderr: stderr.slice(0, 16_384),
+      };
+      const onSigint = () => signalHandler('SIGINT');
+      const onSigterm = () => signalHandler('SIGTERM');
+      process.once('SIGINT', onSigint);
+      process.once('SIGTERM', onSigterm);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        killGroup(child);
+      }, 60 * 60 * 1000);
+      const cleanup = () => {
+        clearTimeout(timer);
+        process.removeListener('SIGINT', onSigint);
+        process.removeListener('SIGTERM', onSigterm);
+      };
+      child.on('error', (error) => {
+        cleanup();
+        reject(new GenesisError('CODEX_EXEC_FAILED', `Codex could not be started: ${error.message}`, {
+          cause: error.code,
         }));
-      } else resolve();
-    });
-    child.stdin.on('error', (error) => {
-      inputError = error;
-      killGroup(child);
-    });
-    child.stdin.end(prompt);
+      });
+      child.on('close', (status, signal) => {
+        void (async () => {
+          parseProgressLine(stdoutLine);
+          cleanup();
+          try {
+            await progressQueue;
+          } catch (error) {
+            reject(new GenesisError(
+              'PROGRESS_HANDLER_FAILED',
+              `A Genesis progress handler failed: ${error.message}`,
+            ));
+            return;
+          }
+          if (parentSignal) {
+            reject(new GenesisError(
+              'PROCESS_CANCELLED',
+              `Codex was cancelled by ${parentSignal}.`,
+              { signal: parentSignal },
+            ));
+            return;
+          }
+          if (timedOut) {
+            reject(new GenesisError('CODEX_TIMEOUT', 'Codex exceeded the sixty-minute limit.'));
+          } else if (overflow || inputError || status !== 0) {
+            reject(new GenesisError('CODEX_EXEC_FAILED', 'Codex execution failed.', {
+              status,
+              signal,
+              overflow,
+              inputError: inputError?.message,
+              stderr: stderr.slice(0, 16_384),
+            }));
+          } else resolve();
+        })();
+      });
+      child.stdin.on('error', (error) => {
+        inputError = error;
+        killGroup(child);
+      });
+      child.stdin.end(prompt);
     });
   } catch (error) {
     if (onEvent) {

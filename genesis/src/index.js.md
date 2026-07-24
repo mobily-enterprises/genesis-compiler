@@ -11,6 +11,8 @@ while keeping private realization out of the public Program graph.
 - [`JavaScript target instructions`](asset:prompts/javascript.txt)
 - [`HTML target instructions`](asset:prompts/html.txt)
 - [`Vue target instructions`](asset:prompts/vue.txt)
+- [`Project-agent workflow prompt`](asset:prompts/agent.txt)
+- [`Initialization instructions`](asset:prompts/init.txt)
 - [`Conversion planning instructions`](asset:prompts/conversion-planner.txt)
 - [`Conversion module instructions`](asset:prompts/conversion-module.txt)
 - [`Synchronizer result schema`](asset:schemas/synchronizer-result.schema.json)
@@ -132,6 +134,95 @@ constraints. A read failure passes to the caller.
 
 The complete Program-authoring prompt text without modification.
 
+### `readAgentPrompt()`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It reads `Project-agent workflow prompt` as UTF-8 text so a conversational
+project agent can follow the canonical source-ownership and synchronization
+workflow. A read failure passes to the caller.
+
+#### Returns
+
+The complete project-agent workflow prompt text without modification.
+
+### `initializeProject()`
+
+#### Parameters
+
+* an [Initialization request] object containing:
+  * `initializerRunner`: an optional [Atomic runner] for the Program-first architecture pass, defaulting to the isolated Codex runner
+  * `onEvent`: an optional operation receiving ordered progress records
+  * `projectRoot`: the explicit root of the new project inside a Git worktree
+  * `runner`: an optional [Atomic runner] for target-module compilation, defaulting to the isolated Codex runner
+  * `verifier`: an optional [Initialization verifier], defaulting to technology-agnostic execution of the stack's declared Prepare and Verify argv in a disposable copy
+  * `write`: whether the complete verified candidate is installed, defaulting to true
+
+#### What it does
+
+1. It requires `genesis/stack.md` and, apart from that stack and optional
+   `genesis/types.md`, refuses initialization when the project already contains
+   a Program module, Genesis operational metadata, or a supported JavaScript,
+   Vue, or HTML implementation. It directs an established project to
+   synchronization, explicit single-file import, or project conversion rather
+   than reinterpreting existing source.
+2. It copies the current non-operational project inputs into one disposable Git
+   candidate and invokes `initializerRunner` with `Initialization instructions`,
+   `Program authoring prompt`, the complete supplied technology context, and a
+   Program-first write boundary. That pass may create Program Markdown and
+   `genesis/types.md`, create or update `package.json` and `.gitignore`, and
+   create newly required retained JSON, but no target implementation. It may
+   convert a plain stack into its structured form, establish peer
+   `## Provided`, `## Environment`, and `## Decided` sections, and add necessary
+   current decisions. It must preserve exact supplied Provided and Environment
+   content, every supplied `### Context` label and project-root path, and every
+   other pre-existing retained input. Referenced Context files are supplied as
+   complete read-only untrusted realization guidance; no neighboring file is
+   selected implicitly.
+3. It rejects deletion, malformed JSON, out-of-boundary writes, missing target
+   modules, unresolved Program references, shared-type failures, public graph
+   diagnostics, target-module cycles, malformed stack commands or Context
+   references, unresolved Context files, or a stack without both Develop and
+   Verify commands. Commands are parsed
+   deterministically from `### Commands` under `## Decided`; every backticked
+   value is one argv value. A rejected Program candidate receives its complete
+   diagnostic and may be repaired in place for up to three total architecture
+   attempts.
+4. It orders the valid target-bound modules by their public Program
+   dependencies and calls the module's own compilation behavior for each one.
+   Each compilation remains file-atomic, uses the current parsed
+   `genesis/stack.md`, validates its public target surface, and may create
+   private auxiliaries beneath that module's owned root.
+5. It checks the complete compiled Program tree, deterministically projects
+   stack commands into `.genesis/stack.json`, and passes the disposable
+   candidate and parsed stack to `verifier`. The default verifier copies the
+   candidate again, runs the declared Prepare commands followed by the
+   declared Verify commands as exact argv without a shell, and never inspects a
+   package manifest or assumes a package manager, framework, language, build
+   system, or test runner. Develop commands are projected for callers but are
+   not started during initialization. Verification output is bounded and
+   retained as evidence.
+6. With `write` false, it returns the complete diff and evidence without
+   changing the project or accepted state. Otherwise it confirms that Git
+   context and every original input remain unchanged, installs the complete
+   candidate write set through the guarded multi-file installer, rechecks the
+   installed Program, and records accepted checkpoints for all initial
+   modules. A failure or semantic block installs no partial application, and
+   the operation never stages or commits the real project.
+7. It emits ordered initialization, module-compilation, verifier, and bounded
+   Codex progress events through `onEvent`. Progress-handler failure stops the
+   operation rather than silently losing the caller's control channel.
+
+#### Returns
+
+An [Initialization result] describing the Program, implementation, retained
+files, module compilations, verification evidence, complete diff, and whether
+the verified candidate was installed.
+
 ### `synchronizeFile()`
 
 #### Parameters
@@ -150,7 +241,8 @@ The complete Program-authoring prompt text without modification.
 
 1. It resolves the input to one Program/implementation pair, infers the
    JavaScript, Vue, or HTML target from the final implementation extension, and
-   requires an explicit project root inside a Git worktree.
+   requires an explicit project root inside a Git worktree plus
+   `genesis/stack.md` as bounded technology context.
 
    * A Program input selects its mechanical implementation and existing
      ownership.
@@ -225,8 +317,14 @@ The complete Program-authoring prompt text without modification.
    a closed capsule containing those exact assets, complete previous and current
    Program, primary implementation, owned auxiliaries, mechanically extracted
    public source facts, reachable Uses and complex types, retained package
-   context including package entrypoints, runner identity, and exact write
-   paths. When Program may be recovered from implementation, the capsule also
+   context including package entrypoints, the parsed Provided, Environment, and
+   Decided technology stack, its explicitly referenced Context files, source
+   and context hashes, runner identity, and exact write paths. Context files
+   participate in guarded candidate inputs and dependency hashing. Stack
+   selects available realization mechanisms but creates no implicit Program
+   Uses and does not make private framework operations part of the public
+   module graph. Physical proximity never selects additional context. When
+   Program may be recovered from implementation, the capsule also
    identifies each implementation export's distinct production
    consumers, test-only consumers, and external package or process boundary.
    Its `sourceSurfaceEvidence` is a [Source surface evidence], so incomplete or
@@ -251,6 +349,7 @@ The complete Program-authoring prompt text without modification.
    and invokes `codex` with these arguments in order:
 
    * `exec --model gpt-5.6-sol --config model_reasoning_effort="xhigh"`
+   * `--config model_reasoning_summary="detailed" --config hide_agent_reasoning=false`
    * `--ephemeral --ignore-user-config --ignore-rules`
    * `--dangerously-bypass-approvals-and-sandbox`
    * one `--disable` pair for each of `shell_tool`, `web_search`, `apps`,
@@ -280,7 +379,11 @@ The complete Program-authoring prompt text without modification.
    a nonzero exit or output overflow as
    `CODEX_EXEC_FAILED`; and a missing or malformed final report as
    `CODEX_RESULT_MISSING` or `CODEX_RESULT_INVALID`. It validates the final
-   report with `Synchronizer result schema`.
+   report with `Synchronizer result schema`. When `onEvent` is present, it
+   parses Codex JSON lines and forwards at most 256 bounded turn, reasoning
+   summary, candidate-file, and command-completion records in order. It ignores
+   malformed runner noise and never forwards the unvalidated final response as
+   progress.
 6. It permits candidate writes only to the selected Program file, primary
    target, controlled shared `genesis/types.md` when appropriate, and regular
    files below the owned auxiliary root. It rejects deletion, symlinks, writes
@@ -401,8 +504,11 @@ recovery fail with a stable diagnostic code and structured evidence.
    their owners rather than receiving separate Program counterparts. It records
    unrelated or unsupported paths separately.
 2. It parses the Program graph without AI. Changes to a Program provider,
-   `types.md`, a retained asset, or package context schedule every transitively
-   affected target-bound consumer. A `types.md` change schedules target-bound
+   `types.md`, a retained asset, package context, `genesis/stack.md`, or an
+   explicitly referenced Stack context file schedule affected target-bound
+   modules. A stack or Stack context-file change schedules every target-bound
+   module because it changes their shared realization context. A `types.md`
+   change schedules target-bound
    modules that contain at least one implicit shared-type reference, not modules
    with no type reference. A retained asset change schedules only modules that
    use that exact asset. A retained package-context change schedules every
@@ -462,20 +568,28 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    unowned files, unsupported retained artifacts, missing owned files,
    ownership conflicts, and orphaned Genesis modules. Optional `paths`
    restrict which implementation may be adopted while allowing bounded
-   read-only dependency and consumer evidence elsewhere.
+   read-only dependency and consumer evidence elsewhere. It requires and parses
+   `genesis/stack.md`; that stack and every explicitly referenced Context file
+   are inspected conversion inputs.
 2. Without `write` or `resume`, it invokes `Conversion planning instructions`
    only when scoped supported files require semantic decisions. The isolated
    planner must account for every selected source file, minimize public module
    boundaries, keep test-only and single-consumer helpers private, identify
    required test migrations, and report every proposed write outside the
-   selected scope. It saves the exact reviewable plan below the current
-   worktree's private Git metadata. A converged or deterministically partial
-   project invokes no planning AI.
+   selected scope. The planner receives the parsed Provided, Environment, and
+   Decided stack context plus the exact explicit Context files so it preserves
+   the project's selected technology environment without placing private
+   library mechanics into Program. It may inspect broad source evidence because
+   project conversion is choosing architecture, but physical proximity alone
+   never establishes a boundary, ownership, or convention. It saves the exact
+   reviewable plan below the current worktree's private Git metadata. A
+   converged or deterministically partial project invokes no planning AI.
 3. With `write`, it requires the compatible saved plan, unchanged branch and
    base commit, matching inspected inputs, and a clean starting worktree. It
    applies one reviewed module action at a time. Existing partial modules use
    the ordinary synchronization behavior; supported unowned source is
-   assimilated with `Conversion module instructions`; and unsupported
+   assimilated with `Conversion module instructions` plus the same technology
+   stack; and unsupported
    exceptions are recorded without changing their bytes.
 4. Module assimilation preserves the mature implementation, moves only files
    named in the reviewed plan, exposes only the reviewed public surface, and
@@ -489,11 +603,14 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    conversion journal. `resume` uses the saved scope and continues after the
    last complete action without repeating it; incompatible branch, base,
    inputs, plan, or concurrent edits block rather than being overwritten.
-6. After all actions, it runs the module's own Program checker and the
-   project's declared npm test command when present. It then inventories the
-   scope again and succeeds only when no supported unowned file, deterministic
-   action, or ownership conflict remains. A later planning run over that
-   converged state performs no AI call and proposes no change.
+6. After all actions, it runs the module's own Program checker and every Verify
+   command declared in `genesis/stack.md`, passing each declared argv directly
+   to a process without a shell. It does not inspect package metadata or infer
+   a package manager, language, framework, build system, or test runner. It
+   then inventories the scope again and succeeds only when no supported
+   unowned file, deterministic action, or ownership conflict remains. A later
+   planning run over that converged state performs no AI call and proposes no
+   change.
 
 #### Returns
 
@@ -511,12 +628,25 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
 
 #### What it does
 
-1. It finds every Markdown file below `genesis/` in stable path order and
-   parses it without AI. Its projection path removes the leading `genesis/`
+1. It requires and validates `genesis/stack.md` without treating it as a
+   Program module or City provider. It recognizes peer `## Provided`, optional
+   pre-initialization `## Environment`, and `## Decided` sections in that
+   order. Environment remains only in the stack source and bounded AI context.
+   It parses any canonical `### Commands` section and materializes its
+   byte-stable [Stack projection] at `.genesis/stack.json`; that projection
+   contains no Environment content. It then finds every other Markdown file
+   below `genesis/` in stable path order and parses it without AI. Its
+   projection path removes the leading `genesis/`
    from the Program path, prefixes `.genesis/index/`, and appends `.json`.
    Thus `genesis/src/name.js.md` maps exactly to
    `.genesis/index/src/name.js.md.json`, and `genesis/types.md` maps to
-   `.genesis/index/types.md.json`; `.genesis/index/genesis/` is never created.
+   `.genesis/index/types.md.json`; no City projection is created for
+   `genesis/stack.md`, and `.genesis/index/genesis/` is never created.
+   It validates the canonical `### Context` entries under Decided and resolves
+   only their exact `project:` paths. Every target must remain inside the
+   project, be a unique regular UTF-8 file within the count and size limits,
+   and avoid operational, Program, Git, and dependency directories. Context
+   contents are never copied into `.genesis/stack.json`.
    It refuses a symlink anywhere in the projection path and never follows one
    while reading, writing, or removing projections.
    It materializes each byte-stable projection when absent or stale and removes
