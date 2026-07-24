@@ -1,0 +1,132 @@
+# Genesis near-term work
+
+This file records near-term product work that is intentionally outside the
+currently implemented scope. Historical experiment reports remain historical;
+new conclusions belong here.
+
+## Now: strict single-file synchronization and import
+
+Keep the immediate implementation narrow.
+
+### Existing Genesis module
+
+- Supplying a target-bound Genesis Markdown file selects that module.
+- Supplying an implementation primary resolves to its existing Genesis module.
+- Supplying an owned auxiliary must refuse, identify its exact Genesis owner,
+  and tell the caller to synchronize that owner.
+- Multiple ownership claims must block.
+- Reverse ownership resolution must use the committed ownership index rather
+  than mechanically inventing a Markdown counterpart.
+
+### Unowned implementation
+
+- `genesis sync src/name.js` must not make an architectural assumption.
+- `genesis import src/name.js` is the developer's explicit declaration that
+  `src/name.js` is the primary of a new Genesis module.
+- An existing mechanical Genesis counterpart with missing ownership is an
+  incomplete module, not a new module.
+- Single-file import must not silently claim a same-named directory or other
+  unowned local implementation.
+- When the selected file cannot be understood as a closed module without
+  deciding ownership of additional unowned project files, single-file import
+  must refuse and direct the developer to project-level conversion.
+
+Test this behavior first with small synthetic Git repositories whose correct
+ownership is known exactly. Unit tests use simulated runners and never invoke
+an LLM. Follow them with one real pinned Sol/xhigh end-to-end exercise.
+
+## Very soon: whole-codebase Genesis reconstruction
+
+Status: high-priority deferred mode. It is not part of the single-file work
+above.
+
+Genesis needs a separate operation for a wholly non-Genesis legacy codebase
+whose existing physical structure cannot be trusted as its semantic
+architecture.
+
+This operation is distinct from:
+
+- synchronization of an established Genesis module;
+- explicit import of one closed implementation file; and
+- the existing preservation-first `genesis convert`, which assimilates a
+  project while preserving its precious implementation.
+
+The reconstruction operation treats the complete legacy project as behavioral
+and architectural evidence. It creates a **new, separate Genesis-first
+codebase** with the same externally observable program, while allowing its
+module boundaries, private file organization, helper decomposition, and tests
+to be rebuilt.
+
+### Read and write boundary
+
+- The architectural planner may read the complete relevant legacy project:
+  implementation, tests, manifests, configuration, routes, registrations,
+  documentation, and retained structured inputs.
+- It must exclude dependencies, secrets, runtime state, and generated output
+  unless an explicitly reviewed reason requires them as evidence.
+- Planning may write only its proposal.
+- Reconstruction writes only to a separate destination. It must never
+  restructure or overwrite the legacy project in place.
+
+Full-project knowledge does not require concatenating every byte into one
+prompt. A repository-aware planner may search and read the complete read-only
+project, supported by deterministic inventories and source graphs. No source
+file may be silently omitted merely because the original directory layout made
+it inconvenient to discover.
+
+### Required architectural work
+
+The operation must:
+
+1. Discover every real external boundary, including package exports, commands,
+   framework entrypoints, routes, protocols, documents, and application
+   startup behavior.
+2. Determine the smallest comprehensible set of Genesis modules and public
+   symbols.
+3. Treat tests as behavioral evidence without preserving exports that exist
+   only for white-box testing.
+4. Keep a callable public only when it is externally invoked or intentionally
+   shared by at least two independent production modules.
+5. Classify every relevant legacy file as evidence for a public module,
+   private implementation, a test, a retained artifact, generated/vendor
+   material, unused code, or an unresolved item.
+6. Produce a reviewable architecture proposal containing public modules,
+   symbols, ownership, intended implementation layout, retained inputs, test
+   strategy, uncertainties, and every proposed external-contract change.
+7. Block rather than guess when the external contract or architectural intent
+   cannot be established.
+8. After review, author the complete Genesis source, ownership metadata,
+   managed implementation, and public-facing tests in the new destination.
+9. Build and exercise the reconstructed project, repairing implementation
+   defects while reflecting genuine missing program meaning back into Genesis.
+10. Compare externally observable behavior and exact public surfaces. Textual
+    equality, original helper boundaries, and private file correspondence are
+    not success criteria.
+
+The first version should remain grounded in the currently supported concrete
+targets, especially `.js.md` and `.mjs.md`. Architecture-independent targets,
+general plugins, and `.gen.md` remain separate future work.
+
+### Adversarial evaluation
+
+Use deterministic synthetic repositories first so the intended public and
+private architecture is objectively known. Include:
+
+- flat and misleading directory layouts;
+- distant single-consumer helpers;
+- genuinely shared operations;
+- forwarding exports and barrel files;
+- test-only exports;
+- cycles and dynamic registration;
+- commands plus library entrypoints; and
+- files that must cause a blocked architectural decision.
+
+Then exercise the operation against a disposable copy of
+`/home/merc/Development/current/json-rest-api`. That repository is a useful
+real adversarial corpus because it has a forwarding package entrypoint, many
+public plugins, deep helper trees, large implementation modules, and extensive
+tests. Begin with proposal-only planning; never modify the original repository.
+
+The command name and final user interface for reconstruction remain undecided.
+Do not overload existing `sync`, `import`, or preservation-first `convert`
+semantics merely to avoid adding a clearly distinct operation.

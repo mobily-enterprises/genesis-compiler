@@ -19,6 +19,11 @@ selected scope while preserving the existing implementation.
 This is assimilation, not regeneration. Do not delete and recreate a working
 implementation.
 
+This goal is also distinct from the planned whole-codebase reconstruction mode
+recorded in `TODO.md`. Reconstruction will use a complete legacy repository as
+evidence to create a separate, newly organized Genesis-first codebase. That
+stronger operation is deliberately outside this preservation-first converter.
+
 ## Fixed v1 model
 
 - Human-authored readable source lives below `genesis/`.
