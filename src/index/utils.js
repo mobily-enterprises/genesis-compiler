@@ -46,6 +46,21 @@ export function symbolAnchor(symbol) {
     .replace(/^-+|-+$/g, '');
 }
 
+export function provideImplementationName(provide) {
+  if (provide?.kind === 'component') return 'default';
+  const name = provide?.name || '';
+  return (
+    (provide?.kind === 'function' || provide?.kind === 'method')
+    && name.endsWith('()')
+  )
+    ? name.slice(0, -2)
+    : name;
+}
+
+export function provideIsModuleExport(provide) {
+  return !provide?.owner;
+}
+
 export function toPosix(value) {
   return value.split(path.sep).join('/');
 }

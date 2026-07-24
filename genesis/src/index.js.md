@@ -150,9 +150,37 @@ The complete Program-authoring prompt text without modification.
 
 1. It resolves the input to one Program/implementation pair, infers the
    JavaScript, Vue, or HTML target from the final implementation extension, and
-   requires an explicit project root inside a Git worktree. A missing side is
-   created from the existing side; a side that existed at the accepted baseline
-   and disappeared requires an explicit deletion or rename instead of being
+   requires an explicit project root inside a Git worktree.
+
+   * A Program input selects its mechanical implementation and existing
+     ownership.
+   * An implementation input is first looked up in the complete committed
+     ownership index. An owned primary selects its Genesis module. An owned
+     auxiliary fails with `IMPLEMENTATION_OWNED_AS_AUXILIARY`, identifies its
+     exact owner and manifest, and never receives a separate Program
+     counterpart. Conflicting claims fail with `OWNERSHIP_CONFLICT`.
+   * An implementation whose mechanical Program counterpart already exists but
+     lacks ownership is treated as an incomplete existing module whose metadata
+     may be repaired.
+   * `sync` never turns an unowned implementation into a new Program module. It
+     fails with `UNOWNED_IMPLEMENTATION` and directs the caller to explicit
+     `import` or project conversion.
+   * `import` of an unowned implementation is the developer's explicit
+     declaration that the selected file and its exported surface form a new
+     public module. Before invoking AI, it requires a closed single-file
+     boundary. Existing files below the would-be auxiliary root, unresolved or
+     dynamically selected local dependencies, non-relative dependencies that
+     are neither runtime built-ins nor declared packages, imports of another
+     module's private auxiliary, and imports of other unowned supported
+     implementation fail with `SINGLE_FILE_CONVERSION_REQUIRED`. Imports of an
+     established module must name symbols on that module's public Genesis
+     surface. The diagnostic lists the evidence and directs the caller to
+     project conversion. It never silently claims a same-named directory or
+     another existing implementation file.
+
+   A missing side of an established or explicitly imported pair is created from
+   the existing side; a side that existed at the accepted baseline and
+   disappeared requires an explicit deletion or rename instead of being
    inferred. A root outside Git fails with `GIT_REPOSITORY_REQUIRED`; any
    symlink in the selected module path fails with `SYMLINKED_PROJECT_PATH`
    before the linked target is read or changed. `projectRoot` may be the
@@ -207,8 +235,11 @@ The complete Program-authoring prompt text without modification.
    It obtains that evidence from tracked and non-ignored untracked source
    without supplying consumer implementations to the Atomic runner. Missing or
    ambiguous public providers or source-surface evidence block rather than
-   being guessed. Package boundary evidence expands `*` patterns in manifest
-   targets, including targets nested inside conditional export objects.
+   being guessed. For an explicit new-module import, its exported surface is
+   marked as developer-declared external behavior and the capsule supplies the
+   public Genesis interfaces of every established local module it imports.
+   Package boundary evidence expands `*` patterns in manifest targets,
+   including targets nested inside conditional export objects.
    Malformed Program, unresolved required Uses or types, and incomplete source
    evidence may block synchronization. Golden-module policy diagnostics such as
    too few production consumers or a test Program module remain deterministic
@@ -305,9 +336,11 @@ The complete Program-authoring prompt text without modification.
    passes to the caller immediately.
 8. It deterministically prepares the module's committed ownership manifest,
    recording its mechanical primary and the exact private auxiliary files
-   retained or created by the candidate. Unless `write` is false, it installs
-   all effective writes, that ownership manifest, and deterministic projections
-   as one guarded operation. It first confirms that the real pair, owned
+   retained or created by the candidate. A first explicit single-file import
+   records only the selected primary; it does not infer ownership from
+   neighboring paths. Unless `write` is false, it installs all effective writes,
+   that ownership manifest, and deterministic projections as one guarded
+   operation. It first confirms that the real pair, owned
    auxiliaries, prior ownership, and writable shared types still equal the
    snapshot captured before the Atomic runner began. That expected shared-type
    snapshot is never refreshed after candidate generation; a concurrent edit
@@ -361,8 +394,12 @@ recovery fail with a stable diagnostic code and structured evidence.
 
 1. It obtains tracked and untracked paths changed from the requested Git base,
    ignoring generated `.genesis/index/` projections. It maps supported Program
-   and implementation paths to unique module pairs and records unrelated or
-   unsupported paths separately.
+   and implementation paths to unique established module pairs through the
+   ownership index. A changed supported implementation with no established
+   owner or Program counterpart fails with `UNOWNED_IMPLEMENTATION`; batch
+   synchronization never imports it implicitly. Owned auxiliaries schedule
+   their owners rather than receiving separate Program counterparts. It records
+   unrelated or unsupported paths separately.
 2. It parses the Program graph without AI. Changes to a Program provider,
    `types.md`, a retained asset, or package context schedule every transitively
    affected target-bound consumer. A `types.md` change schedules target-bound

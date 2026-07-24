@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { parse } from '@babel/parser';
+import { parse as parseVueSfc } from '@vue/compiler-sfc';
 
 import { fail } from './errors.js';
 import { readProgramGraph } from './graph.js';
@@ -370,18 +371,95 @@ export function parameterGroups(node) {
   });
 }
 
+function emptySourceFacts() {
+  return {
+    ambientNames: [],
+    diagnostics: [],
+    entrypoint: null,
+    exports: [],
+    imports: [],
+  };
+}
+
+function mergeScriptAnalysis(target, source, filename, extraPlugins = []) {
+  const analysis = analyzeJavaScriptSource(source, filename, extraPlugins);
+  target.imports.push(...analysis.imports);
+  target.diagnostics.push(...analysis.diagnostics);
+}
+
+function embeddedSourceFacts(source, relativePath) {
+  const facts = emptySourceFacts();
+  if (relativePath.endsWith('.vue')) {
+    const parsed = parseVueSfc(source, { filename: relativePath });
+    if (parsed.errors.length > 0) {
+      const messages = parsed.errors.map((error) => error?.message || String(error));
+      fail(
+        'INVALID_IMPLEMENTATION',
+        `Vue source is not parseable in ${relativePath}: ${messages.join('; ')}`,
+        { file: relativePath, errors: messages },
+      );
+    }
+    for (const [kind, block] of [
+      ['script', parsed.descriptor.script],
+      ['script setup', parsed.descriptor.scriptSetup],
+    ]) {
+      if (!block) continue;
+      if (block.src) {
+        facts.imports.push({
+          source: block.src,
+          names: [{ local: '*', imported: '*' }],
+        });
+        continue;
+      }
+      const plugins = /^(?:ts|tsx)$/u.test(block.lang || '') ? ['typescript'] : [];
+      mergeScriptAnalysis(
+        facts,
+        block.content,
+        `${relativePath}#${kind}`,
+        plugins,
+      );
+    }
+    return facts;
+  }
+  if (relativePath.endsWith('.html')) {
+    const scripts = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/giu;
+    let match;
+    while ((match = scripts.exec(source))) {
+      const attributes = match[1];
+      const sourceMatch = attributes.match(
+        /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu,
+      );
+      if (sourceMatch) {
+        facts.imports.push({
+          source: sourceMatch[1] || sourceMatch[2] || sourceMatch[3],
+          names: [{ local: '*', imported: '*' }],
+        });
+        continue;
+      }
+      const typeMatch = attributes.match(
+        /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/iu,
+      );
+      const type = (typeMatch?.[1] || typeMatch?.[2] || typeMatch?.[3] || '')
+        .toLowerCase()
+        .split(';', 1)[0]
+        .trim();
+      const module = type === 'module';
+      const classic = !type || /^(?:application|text)\/(?:java|ecma)script$/u.test(type);
+      if (!module && !classic) continue;
+      mergeScriptAnalysis(facts, match[2], `${relativePath}#script`);
+    }
+    return facts;
+  }
+  return facts;
+}
+
 export async function sourceFactsForFile(projectRoot, relativePath) {
   try {
     const source = (await readRegularFileInside(projectRoot, relativePath)).toString('utf8');
-    if (!/\.(?:js|mjs)$/.test(relativePath)) {
-      return {
-        ambientNames: [],
-        diagnostics: [],
-        entrypoint: null,
-        exports: [],
-        imports: [],
-      };
+    if (/\.(?:html|vue)$/u.test(relativePath)) {
+      return embeddedSourceFacts(source, relativePath);
     }
+    if (!/\.(?:cjs|js|mjs)$/u.test(relativePath)) return emptySourceFacts();
     const analyses = new Map([[relativePath, analyzeJavaScriptSource(source, relativePath)]]);
     const loadAnalysis = async (file) => {
       if (analyses.has(file)) return analyses.get(file);
@@ -462,20 +540,18 @@ export async function sourceFactsForFile(projectRoot, relativePath) {
       imports: analysis.imports,
     };
   } catch (error) {
-    if (error?.code === 'ENOENT') {
-      return {
-        ambientNames: [],
-        diagnostics: [],
-        entrypoint: null,
-        exports: [],
-        imports: [],
-      };
-    }
+    if (error?.code === 'ENOENT') return emptySourceFacts();
     throw error;
   }
 }
 
-export async function sourceSurfaceEvidence(projectRoot, implementationPath, sourceFacts, manifestContext) {
+export async function sourceSurfaceEvidence(
+  projectRoot,
+  implementationPath,
+  sourceFacts,
+  manifestContext,
+  { explicitModuleImport = false } = {},
+) {
   const diagnostics = [];
   const exports = sourceFacts.exports.map((exported) => ({
     name: exported.name,
@@ -520,8 +596,13 @@ export async function sourceSurfaceEvidence(projectRoot, implementationPath, sou
   const processEntrypoint = Boolean(sourceFacts.entrypoint) || manifestCommand;
   const descriptorBoundary = implementationPath.endsWith('package.descriptor.mjs');
   let documentBoundary = false;
-  const initiallyExternal = packageExposed || processEntrypoint || descriptorBoundary;
-  for (const exported of exports) exported.externallyInvoked = packageExposed;
+  const initiallyExternal = packageExposed
+    || processEntrypoint
+    || descriptorBoundary
+    || explicitModuleImport;
+  for (const exported of exports) {
+    exported.externallyInvoked = packageExposed || explicitModuleImport;
+  }
   const result = () => {
     const targetBoundary = { externallyInvoked: initiallyExternal || documentBoundary };
     if (manifestContext && (packageTarget || commandTarget)) {
@@ -536,6 +617,7 @@ export async function sourceSurfaceEvidence(projectRoot, implementationPath, sou
     else if (sourceFacts.entrypoint) targetBoundary.reason = 'executable entrypoint';
     else if (descriptorBoundary) targetBoundary.reason = 'package descriptor';
     else if (documentBoundary) targetBoundary.reason = 'document script';
+    else if (explicitModuleImport) targetBoundary.reason = 'explicit single-file import';
     const value = {
       complete: diagnostics.length === 0,
       diagnostics,

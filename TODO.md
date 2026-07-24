@@ -4,9 +4,10 @@ This file records near-term product work that is intentionally outside the
 currently implemented scope. Historical experiment reports remain historical;
 new conclusions belong here.
 
-## Now: strict single-file synchronization and import
+## Implemented foundation: strict single-file synchronization and import
 
-Keep the immediate implementation narrow.
+This narrow behavior is now part of the synchronizer and is protected by
+public black-box tests. Keep it stable while adding broader conversion modes.
 
 ### Existing Genesis module
 
@@ -31,9 +32,19 @@ Keep the immediate implementation narrow.
   deciding ownership of additional unowned project files, single-file import
   must refuse and direct the developer to project-level conversion.
 
-Test this behavior first with small synthetic Git repositories whose correct
-ownership is known exactly. Unit tests use simulated runners and never invoke
-an LLM. Follow them with one real pinned Sol/xhigh end-to-end exercise.
+The deterministic suite uses small synthetic Git repositories whose correct
+ownership is known exactly and simulated runners that never invoke an LLM.
+Release validation also includes a disposable real pinned Sol/xhigh import.
+
+Validation on 2026-07-24 used the real CLI against one committed standalone
+JavaScript invoice module in a disposable repository. The first run rejected
+all candidates because the Atomic prompt did not state the exact no-dependency
+body required in a newly created `genesis/types.md`. After adding that canonical
+structure to the general prompt, the unchanged fixture succeeded on its first
+candidate. It created one Program module, two shared complex types, one
+primary-only ownership manifest, and one deterministic projection; left the
+JavaScript byte-identical; passed `genesis check` and runtime assertions; and
+immediately reported `NO_CHANGE` through reverse ownership lookup.
 
 ## Very soon: whole-codebase Genesis reconstruction
 

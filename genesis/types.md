@@ -144,13 +144,15 @@ write only within its supplied candidate boundary, and returns a
 A `Source exported-symbol evidence` contains `name`, the exact implementation
 export; `kind`; ordered distinct `productionConsumers`; ordered distinct
 `testConsumers`; and `externallyInvoked`, true when the export crosses an
-external package or process boundary.
+external package or process boundary or the developer explicitly imports that
+file as a new public module.
 
 ### `Source target-boundary evidence`
 
 A `Source target-boundary evidence` contains `externallyInvoked`; optional
 `manifestPath` and `matchedTarget`; and optional `reason` describing the
-entrypoint, component, document, descriptor, or package-manifest boundary.
+entrypoint, component, document, descriptor, package-manifest, or explicit
+developer-declared single-file module boundary.
 
 ### `Source surface evidence`
 

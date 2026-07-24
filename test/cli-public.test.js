@@ -52,6 +52,33 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
   );
 });
 
+test("sync tells the CLI user to import an unowned implementation explicitly", async (t) => {
+  const root = await createGitProject(t, {
+    "src/line-total.js":
+      "export function lineTotal(price, quantity) { return price * quantity; }\n"
+  });
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "sync",
+      "src/line-total.js",
+      "--project-root",
+      root,
+      "--json"
+    ], { encoding: "utf8" }),
+    (error) => {
+      assert.equal(error.code, 1);
+      const diagnostic = JSON.parse(error.stderr);
+      assert.equal(diagnostic.code, "UNOWNED_IMPLEMENTATION");
+      assert.match(
+        diagnostic.details.guidance,
+        /genesis import src\/line-total\.js/u
+      );
+      return true;
+    }
+  );
+});
+
 test("status on a wide module emits no process-listener warning", async (t) => {
   const files = {
     "genesis/src/greet.js.md": GREETING_PROGRAM,

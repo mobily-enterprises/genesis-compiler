@@ -71,8 +71,39 @@ MODULE AND WRITE BOUNDARY
 PROGRAM FORMAT
 
 Every Program file has one H1 title, optional preamble, one `## Uses`, and one
-`## Provides`. Project links begin at `@/`, meaning the `genesis/` root. Types
-use `[Type name]` and never appear in Uses.
+`## Provides`. When a module has no public dependency, the complete body of
+`## Uses` is exactly:
+
+```markdown
+- Nothing outside this file.
+```
+
+Do not leave Uses empty and do not substitute prose such as “None.” Project
+links begin at `@/`, meaning the `genesis/` root. Types use `[Type name]` and
+never appear in Uses.
+
+When `genesis/types.md` does not yet exist and a required complex public type
+must be added, create it with this exact structural skeleton and add each type
+as a level-three backticked heading below Provides:
+
+```markdown
+# Project types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### `Type name`
+
+The complete public shape.
+```
+
+Standalone functions, values, components, documents, and types begin directly
+with their level-three heading under Provides. Do not add a redundant Provides
+index, self-link, or list item. Only the canonical exported-class form requires
+its class list item.
 
 Every function, method, and command contains exactly:
 
@@ -113,6 +144,14 @@ production module consumers. Tests never count. If `sourceSurfaceEvidence` is
 absent, incomplete, or contains an ambiguity affecting that decision, return
 blocked rather than mirroring exports. Add only established public complex
 types.
+
+When `sourceSurfaceEvidence.targetBoundary.reason` is
+`explicit single-file import`, the developer has deliberately declared the
+selected file to be a new public module. Its export entries are marked
+`externallyInvoked` for that reason and belong in Provides even when no
+pre-existing production consumer exposes them. Use supplied project references
+for known local public dependencies. Never turn an unresolved local file or
+another module's private auxiliary into a Program Use.
 
 CREATE_IMPLEMENTATION
 

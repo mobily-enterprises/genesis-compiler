@@ -65,6 +65,10 @@ CANONICAL FILE STRUCTURE
   binding in Program rather than writing an ambiguous Uses list.
 - Standalone functions appear beneath Provides as exact level-three backticked
   headings ending in `()`, for example `### `synchronizeFile()``.
+- Standalone functions, values, components, and documents begin directly with
+  their level-three heading. Do not add a redundant Provides index, self-link,
+  or list item before those headings. Only the canonical exported-class form
+  below uses a Provides list item.
 - Every exported class uses this exact structure (with its real name and
   lowercase Markdown anchor):
 

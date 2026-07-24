@@ -3,6 +3,7 @@ import {
   mkdir,
   writeFile,
 } from 'node:fs/promises';
+import { isBuiltin } from 'node:module';
 import path from 'node:path';
 
 import {
@@ -13,7 +14,11 @@ import {
   removeCandidate,
 } from './candidate.js';
 import { prepareModuleProjection, projectionPathFor } from './check.js';
-import { assembleContext, synchronizationPrompt } from './context.js';
+import {
+  assembleContext,
+  resolveRelativeInput,
+  synchronizationPrompt,
+} from './context.js';
 import { GenesisError, asDiagnostic } from './errors.js';
 import {
   applicableCheckpoint,
@@ -32,6 +37,7 @@ import { acquirePairLock } from './lock.js';
 import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
+import { sourceFactsForFile } from './source.js';
 import {
   checkpointSnapshot,
   currentPairSnapshot,
@@ -42,9 +48,13 @@ import {
 } from './snapshot.js';
 import { validateCandidateModule, validateSharedTypeEdits } from './validate.js';
 import {
-  pairFromInput,
+  ensureNoSymlink,
+  isProgramTest,
   listRegularFiles,
+  pairFromInput,
   pathState,
+  provideImplementationName,
+  provideIsModuleExport,
   readRegularFileInside,
   relativeInside,
   targetDetails,
@@ -146,25 +156,330 @@ async function assertGitContextUnchanged(discovery) {
   }
 }
 
-async function discover(request) {
-  const projectRoot = path.resolve(request.projectRoot);
-  const context = await gitContext(projectRoot);
-  const pair = pairFromInput(projectRoot, request.inputPath);
-  const selectedPath = relativeInside(projectRoot, request.inputPath);
-  if (request.operation === 'import' && selectedPath !== pair.implementationPath) {
+function ownershipClaims(project, implementationPath) {
+  return project.ownership.claims.get(implementationPath) || [];
+}
+
+function ownershipConflict(implementationPath, owners, expectedGenesisFile = undefined) {
+  const details = { path: implementationPath, owners };
+  if (expectedGenesisFile !== undefined) details.expectedGenesisFile = expectedGenesisFile;
+  throw new GenesisError(
+    'OWNERSHIP_CONFLICT',
+    `Implementation file does not have one unambiguous Genesis owner: ${implementationPath}`,
+    details,
+  );
+}
+
+function matchingTargetModule(project, implementationPath) {
+  return project.modules.find((module) => module.target.targetFile === implementationPath);
+}
+
+function modulesWhoseAuxiliaryRootContains(project, implementationPath) {
+  return project.modules.filter((module) => (
+    module.target.auxiliaryRoot
+    && implementationPath.startsWith(module.target.auxiliaryRoot)
+  ));
+}
+
+function supportedLocalImplementation(file) {
+  return /\.(?:cjs|html|js|mjs|vue)$/u.test(file);
+}
+
+function packageNameFromSpecifier(specifier) {
+  if (specifier.startsWith('@')) {
+    const [scope, name] = specifier.split('/');
+    return scope && name ? `${scope}/${name}` : null;
+  }
+  const [name] = specifier.split('/');
+  return name || null;
+}
+
+function declaredPackageNames(packageContext) {
+  const manifest = packageContext?.manifest || {};
+  return new Set([
+    ...Object.keys(manifest.dependencies || {}),
+    ...Object.keys(manifest.devDependencies || {}),
+    ...Object.keys(manifest.optionalDependencies || {}),
+    ...Object.keys(manifest.peerDependencies || {}),
+  ]);
+}
+
+function knownExternalSpecifier(specifier, packages) {
+  if (isBuiltin(specifier)) return true;
+  if (/^(?:https?|data|blob):/u.test(specifier)) return true;
+  const packageName = packageNameFromSpecifier(specifier);
+  return packageName !== null && packages.has(packageName);
+}
+
+function missingPublicImports(module, imported) {
+  const provided = new Set(
+    module.parsed.provides
+      .filter(provideIsModuleExport)
+      .map((provide) => provideImplementationName(provide)),
+  );
+  return (imported.names || [])
+    .map((name) => name.imported)
+    .filter((name) => name !== '*' && !provided.has(name));
+}
+
+async function assertClosedSingleFileImport(projectRoot, pair, project) {
+  const auxiliaryEntries = await listRegularFiles(projectRoot, pair.auxiliaryRoot);
+  const sourceFacts = await sourceFactsForFile(projectRoot, pair.implementationPath);
+  const packageContext = await nearestPackageContext(
+    projectRoot,
+    pair.implementationPath,
+  );
+  const packages = declaredPackageNames(packageContext);
+  const unresolvedDependencies = [];
+  for (const imported of sourceFacts.imports || []) {
+    if (!imported.source.startsWith('.')) {
+      if (!knownExternalSpecifier(imported.source, packages)) {
+        unresolvedDependencies.push({
+          specifier: imported.source,
+          reason: 'non-relative dependency is not a runtime builtin or declared package',
+        });
+      }
+      continue;
+    }
+    const target = await resolveRelativeInput(
+      projectRoot,
+      pair.implementationPath,
+      imported.source,
+    );
+    if (!target) {
+      unresolvedDependencies.push({
+        specifier: imported.source,
+        reason: 'relative dependency does not resolve to a regular project file',
+      });
+      continue;
+    }
+    if (!supportedLocalImplementation(target) || target === pair.implementationPath) continue;
+    const claims = ownershipClaims(project, target);
+    if (claims.length > 1) ownershipConflict(target, claims);
+    if (claims.length === 1) {
+      const [claim] = claims;
+      if (claim.role === 'primary') {
+        const provider = project.modules.find(
+          (module) => module.programPath === claim.genesisFile,
+        );
+        const missing = provider ? missingPublicImports(provider, imported) : [];
+        if (missing.length === 0) continue;
+        unresolvedDependencies.push({
+          specifier: imported.source,
+          target,
+          reason: 'dependency imports symbols absent from its public Genesis surface',
+          owner: claim.genesisFile,
+          missingSymbols: missing,
+        });
+        continue;
+      }
+      unresolvedDependencies.push({
+        specifier: imported.source,
+        target,
+        reason: 'dependency is private implementation owned by another Genesis module',
+        owner: claim.genesisFile,
+        manifestPath: claim.manifestPath,
+      });
+      continue;
+    }
+    const provider = matchingTargetModule(project, target);
+    if (provider) {
+      const missing = missingPublicImports(provider, imported);
+      if (missing.length === 0) continue;
+      unresolvedDependencies.push({
+        specifier: imported.source,
+        target,
+        reason: 'dependency imports symbols absent from its public Genesis surface',
+        owner: provider.programPath,
+        missingSymbols: missing,
+      });
+      continue;
+    }
+    unresolvedDependencies.push({
+      specifier: imported.source,
+      target,
+      reason: 'dependency is another unowned implementation file',
+    });
+  }
+  const sourceDiagnostics = (sourceFacts.diagnostics || []).map((item) => ({
+    code: item.code,
+    message: item.message,
+    details: item.details,
+  }));
+  if (
+    auxiliaryEntries.length === 0
+    && unresolvedDependencies.length === 0
+    && sourceDiagnostics.length === 0
+  ) return;
+  throw new GenesisError(
+    'SINGLE_FILE_CONVERSION_REQUIRED',
+    `Single-file import cannot establish a closed module boundary for ${pair.implementationPath}.`,
+    {
+      inputPath: pair.implementationPath,
+      auxiliaryRoot: pair.auxiliaryRoot,
+      existingAuxiliaryPaths: auxiliaryEntries.map((entry) => entry.path),
+      unresolvedDependencies,
+      sourceDiagnostics,
+      guidance: 'Use genesis convert with an appropriate project scope so ownership can be planned.',
+    },
+  );
+}
+
+async function resolveSynchronizationInput(projectRoot, inputPath, operation) {
+  const selectedPath = relativeInside(projectRoot, inputPath);
+  const mechanicalPair = pairFromInput(projectRoot, inputPath);
+  await ensureNoSymlink(projectRoot, selectedPath);
+  const selectedProgram = selectedPath === mechanicalPair.programPath;
+  if (operation === 'import' && selectedProgram) {
     throw new GenesisError(
       'OPERATION_DIRECTION_MISMATCH',
       `Import requires an implementation path, but received ${selectedPath}.`,
-      { operation: request.operation, inputPath: selectedPath, requiredSide: 'implementation' },
+      { operation, inputPath: selectedPath, requiredSide: 'implementation' },
     );
   }
-  if (request.operation === 'compile' && selectedPath !== pair.programPath) {
+  if (operation === 'compile' && !selectedProgram) {
     throw new GenesisError(
       'OPERATION_DIRECTION_MISMATCH',
       `Compile requires a Program path, but received ${selectedPath}.`,
-      { operation: request.operation, inputPath: selectedPath, requiredSide: 'program' },
+      { operation, inputPath: selectedPath, requiredSide: 'program' },
     );
   }
+  const project = await readProjectIndex(projectRoot);
+  if (selectedProgram) {
+    const claims = ownershipClaims(project, mechanicalPair.implementationPath);
+    if (
+      claims.length > 1
+      || (
+        claims.length === 1
+        && (
+          claims[0].genesisFile !== mechanicalPair.programPath
+          || claims[0].role !== 'primary'
+        )
+      )
+    ) {
+      ownershipConflict(
+        mechanicalPair.implementationPath,
+        claims,
+        mechanicalPair.programPath,
+      );
+    }
+    return {
+      pair: mechanicalPair,
+      selectedPath,
+      resolution: discoveryRecord(
+        'PROGRAM_MODULE_SELECTED',
+        `Selected Genesis module ${mechanicalPair.programPath}.`,
+        {
+          stage: 'ownership',
+          inputPath: selectedPath,
+          programPath: mechanicalPair.programPath,
+        },
+      ),
+    };
+  }
+
+  const claims = ownershipClaims(project, selectedPath);
+  if (claims.length > 1) ownershipConflict(selectedPath, claims);
+  if (claims.length === 1) {
+    const [claim] = claims;
+    if (claim.role === 'auxiliary') {
+      throw new GenesisError(
+        'IMPLEMENTATION_OWNED_AS_AUXILIARY',
+        `Implementation is private auxiliary state owned by ${claim.genesisFile}: ${selectedPath}`,
+        {
+          inputPath: selectedPath,
+          ownerGenesisFile: claim.genesisFile,
+          ownershipManifest: claim.manifestPath,
+          role: claim.role,
+          guidance: `Run genesis sync ${claim.genesisFile}.`,
+        },
+      );
+    }
+    return {
+      pair: pairFromInput(projectRoot, claim.genesisFile),
+      selectedPath,
+      resolution: discoveryRecord(
+        'IMPLEMENTATION_OWNER_RESOLVED',
+        `Resolved implementation primary ${selectedPath} to ${claim.genesisFile}.`,
+        {
+          stage: 'ownership',
+          inputPath: selectedPath,
+          programPath: claim.genesisFile,
+          ownershipManifest: claim.manifestPath,
+        },
+      ),
+    };
+  }
+
+  const existingModule = matchingTargetModule(project, selectedPath);
+  if (existingModule) {
+    return {
+      pair: pairFromInput(projectRoot, existingModule.programPath),
+      selectedPath,
+      resolution: discoveryRecord(
+        'INCOMPLETE_MODULE_RESOLVED',
+        `Resolved ${selectedPath} through its existing Genesis counterpart despite missing ownership.`,
+        {
+          stage: 'ownership',
+          inputPath: selectedPath,
+          programPath: existingModule.programPath,
+          missingOwnership: true,
+        },
+      ),
+    };
+  }
+
+  const containingModules = modulesWhoseAuxiliaryRootContains(project, selectedPath);
+  if (containingModules.length > 0) {
+    throw new GenesisError(
+      'SINGLE_FILE_CONVERSION_REQUIRED',
+      `Unowned implementation lies within an existing module's private auxiliary root: ${selectedPath}`,
+      {
+        inputPath: selectedPath,
+        possibleOwners: containingModules.map((module) => module.programPath).sort(),
+        guidance: 'Synchronize the owning module or use genesis convert to review ownership.',
+      },
+    );
+  }
+
+  if (operation !== 'import') {
+    throw new GenesisError(
+      'UNOWNED_IMPLEMENTATION',
+      `Implementation has no established Genesis module: ${selectedPath}`,
+      {
+        inputPath: selectedPath,
+        mechanicalProgramPath: mechanicalPair.programPath,
+        guidance: `Run genesis import ${selectedPath} to declare a new module, or use genesis convert.`,
+      },
+    );
+  }
+
+  await assertClosedSingleFileImport(projectRoot, mechanicalPair, project);
+  return {
+    pair: mechanicalPair,
+    selectedPath,
+    explicitModuleImport: true,
+    resolution: discoveryRecord(
+      'EXPLICIT_MODULE_IMPORT',
+      `Explicitly importing ${selectedPath} as a new Genesis module.`,
+      {
+        stage: 'ownership',
+        inputPath: selectedPath,
+        programPath: mechanicalPair.programPath,
+      },
+    ),
+  };
+}
+
+async function discover(request) {
+  const projectRoot = path.resolve(request.projectRoot);
+  const context = await gitContext(projectRoot);
+  const resolved = await resolveSynchronizationInput(
+    projectRoot,
+    request.inputPath,
+    request.operation,
+  );
+  const { pair, selectedPath } = resolved;
   const current = await currentPairSnapshot(projectRoot, pair);
   const checkpoint = await applicableCheckpoint(context, pair);
   let baseline;
@@ -205,6 +520,7 @@ async function discover(request) {
         subtree: context.subtree,
       },
     ),
+    resolved.resolution,
     discoveryRecord(
       'PAIR_RESOLVED',
       `Resolved ${pair.programPath} and ${pair.implementationPath}.`,
@@ -253,6 +569,7 @@ async function discover(request) {
     mode,
     checkpoint,
     discovery,
+    explicitModuleImport: Boolean(resolved.explicitModuleImport),
   };
 }
 
@@ -710,6 +1027,7 @@ export async function synchronize(request) {
       current: discovery.current,
       allowedPaths: boundary.allowedPaths,
       allowedPrefixes: boundary.allowedPrefixes,
+      explicitModuleImport: discovery.explicitModuleImport,
     });
     discovery.discovery.push(contextDiscoveryRecord(capsule));
     discovery.discovery.push(modeDiscoveryRecord(
@@ -905,6 +1223,7 @@ export async function synchronize(request) {
           current: discovery.current,
           allowedPaths: boundary.allowedPaths,
           allowedPrefixes: boundary.allowedPrefixes,
+          explicitModuleImport: discovery.explicitModuleImport,
         });
         if (observedContext.contextHash !== capsule.contextHash) {
           throw new GenesisError(
@@ -1035,15 +1354,8 @@ export async function status(request) {
   return result;
 }
 
-function directPairsForPath(file, modules) {
-  const ownsAuxiliary = (module) => {
-    if (module.ownership) {
-      return module.ownership.files.some((entry) => (
-        entry.role === 'auxiliary' && entry.path === file
-      ));
-    }
-    return module.target.auxiliaryRoot && file.startsWith(module.target.auxiliaryRoot);
-  };
+function directPairsForPath(file, project) {
+  const { modules } = project;
   const pairs = [];
   if (file.startsWith('genesis/') && file.endsWith('.md')) {
     const target = targetDetails(file);
@@ -1054,29 +1366,36 @@ function directPairsForPath(file, modules) {
       dependencyChanged: false,
     });
   } else if (
-    /\.(?:js|mjs|vue|html)$/.test(file)
+    /\.(?:js|mjs|vue|html)$/u.test(file)
     && !file.startsWith('.genesis/')
-    && !modules.some(ownsAuxiliary)
+    && !isProgramTest(file)
   ) {
-    const module = modules.find((candidate) => candidate.target.targetFile === file);
-    pairs.push({
-      inputPath: file,
-      programPath: module?.programPath || `genesis/${file}.md`,
-      implementationPath: file,
-      dependencyChanged: false,
-    });
-  }
-  for (const module of modules) {
-    if (ownsAuxiliary(module)) {
+    const claims = ownershipClaims(project, file);
+    if (claims.length > 1) ownershipConflict(file, claims);
+    if (claims.length === 1) {
+      const owner = modules.find((module) => module.programPath === claims[0].genesisFile);
+      if (!owner?.target.targetFile) ownershipConflict(file, claims);
       pairs.push({
-        inputPath: module.programPath,
-        programPath: module.programPath,
-        implementationPath: module.target.targetFile,
+        inputPath: owner.programPath,
+        programPath: owner.programPath,
+        implementationPath: owner.target.targetFile,
         dependencyChanged: false,
       });
+    } else {
+      const module = matchingTargetModule(project, file);
+      if (module) {
+        pairs.push({
+          inputPath: module.programPath,
+          programPath: module.programPath,
+          implementationPath: module.target.targetFile,
+          dependencyChanged: false,
+        });
+      } else {
+        return { pairs, unowned: file };
+      }
     }
   }
-  return pairs;
+  return { pairs, unowned: null };
 }
 
 export async function synchronizeChanged(request) {
@@ -1102,12 +1421,25 @@ export async function synchronizeChanged(request) {
   };
   const coveredPaths = new Set();
   const changedPrograms = new Set();
+  const unownedImplementations = [];
   for (const file of changedPaths) {
-    for (const pair of directPairsForPath(file, modules)) {
+    const direct = directPairsForPath(file, project);
+    if (direct.unowned) unownedImplementations.push(direct.unowned);
+    for (const pair of direct.pairs) {
       enqueue(pair);
       coveredPaths.add(file);
       if (file === pair.programPath) changedPrograms.add(pair.programPath);
     }
+  }
+  if (unownedImplementations.length > 0) {
+    throw new GenesisError(
+      'UNOWNED_IMPLEMENTATION',
+      'Changed implementation files have no established Genesis modules.',
+      {
+        paths: [...new Set(unownedImplementations)].sort(),
+        guidance: 'Import each intentional standalone module explicitly or use genesis convert.',
+      },
+    );
   }
   if (changedPaths.includes('genesis/types.md')) {
     for (const module of modules.filter((candidate) => (

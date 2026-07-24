@@ -20,6 +20,8 @@ import {
   listRegularFiles,
   normalizeRelative,
   pathState,
+  provideImplementationName,
+  provideIsModuleExport,
   readRegularFileInside,
   sha256,
   stableJson,
@@ -127,6 +129,55 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
   return references;
 }
 
+async function sourceImportReferences(projectRoot, pair, sourceFacts, modules) {
+  const references = [];
+  const seen = new Set();
+  for (const imported of sourceFacts.imports || []) {
+    if (!imported.source.startsWith('.')) continue;
+    const targetFile = await resolveRelativeInput(
+      projectRoot,
+      pair.implementationPath,
+      imported.source,
+    );
+    const module = modules.find((candidate) => candidate.target.targetFile === targetFile);
+    if (!module) continue;
+    const moduleState = await pathState(path.join(projectRoot, module.programPath), false);
+    for (const name of imported.names || []) {
+      const exportedProvides = module.parsed.provides.filter(provideIsModuleExport);
+      const provides = name.imported === '*'
+        ? exportedProvides
+        : exportedProvides.filter(
+          (provide) => provideImplementationName(provide) === name.imported,
+        );
+      for (const provide of provides) {
+        const anchorSource = provide.kind === 'class'
+          ? `class-${provide.name}`
+          : provide.name;
+        const symbol = name.imported === '*' || name.local === '*'
+          ? provide.name
+          : name.local;
+        const provider = `@/${module.programPath.replace(/^genesis\//, '')}`
+          + `#${symbolAnchor(anchorSource)}`;
+        const key = `${symbol}\0${provider}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        references.push({
+          symbol,
+          provider,
+          kind: 'project',
+          description: provide.description || '',
+          programPath: module.programPath,
+          targetFile: module.target.targetFile,
+          targetImport: imported.source,
+          mode: moduleState.mode,
+          contentHash: sha256(module.source),
+        });
+      }
+    }
+  }
+  return references;
+}
+
 async function addModuleInputs(projectRoot, module, paths) {
   paths.add(module.programPath);
   if (!module.target.targetFile) return;
@@ -143,9 +194,10 @@ async function addModuleInputs(projectRoot, module, paths) {
   }
 }
 
-async function resolveRelativeInput(projectRoot, importer, specifier) {
+export async function resolveRelativeInput(projectRoot, importer, specifier) {
   if (!specifier.startsWith('.')) return null;
   const base = normalizeRelative(path.posix.join(path.posix.dirname(importer), specifier));
+  if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return null;
   const attempts = [
     base,
     `${base}.js`,
@@ -286,6 +338,7 @@ export async function assembleContext({
   current,
   allowedPaths,
   allowedPrefixes,
+  explicitModuleImport = false,
 }) {
   const programSource = stateText(current.program);
   const parsed = programSource
@@ -345,6 +398,7 @@ export async function assembleContext({
       pair.implementationPath,
       sourceFacts,
       packageContext,
+      { explicitModuleImport },
     )
     : null;
   if (surfaceEvidence && !surfaceEvidence.complete) {
@@ -359,7 +413,9 @@ export async function assembleContext({
   }
   const references = parsed
     ? await resolvedReferences(projectRoot, parsed, modules, reachableModules)
-    : [];
+    : explicitModuleImport
+      ? await sourceImportReferences(projectRoot, pair, sourceFacts, modules)
+      : [];
   const capsule = {
     capsuleVersion: 4,
     mode,
