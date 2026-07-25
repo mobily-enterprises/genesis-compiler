@@ -62,11 +62,13 @@ const INITIALIZED_STACK = `# Stack
 - Verify \`command\`: \`node\` \`./bin/hello.js\`
 `;
 
-function initializer(stackSource = INITIALIZED_STACK) {
+function constructor(stackSource = INITIALIZED_STACK) {
   return async ({ mode, workspaceRoot }) => {
-    assert.equal(mode, "INITIALIZE_PROGRAM");
+    assert.equal(mode, "INITIALIZE_PROJECT");
     await writeWorkspace(workspaceRoot, "genesis/stack.md", stackSource);
-    await writeWorkspace(workspaceRoot, "genesis/bin/hello.js.md", HELLO_PROGRAM);
+    await writeWorkspace(workspaceRoot, "bin/hello.js",
+      "#!/usr/bin/env node\nconsole.log(\"Hello from Genesis\");\n", 0o755);
+    await writeWorkspace(workspaceRoot, ".gitignore", "node_modules/\ndist/\n");
     await writeWorkspace(workspaceRoot, "package.json", `${JSON.stringify({
       name: "initialized-example",
       private: true,
@@ -75,39 +77,94 @@ function initializer(stackSource = INITIALIZED_STACK) {
         hello: "./bin/hello.js"
       },
       scripts: {
-        build: "node --check ./bin/hello.js",
         test: "node ./bin/hello.js"
       }
     }, null, 2)}\n`);
-    return report(mode, "updated", "Created the minimum command Program.", {
-      programChanges: ["Created genesis/bin/hello.js.md."]
+    return report(mode, "updated", "Constructed the native command.", {
+      implementationChanges: ["Created the working command application."]
     });
   };
 }
 
-function compiler() {
-  return async ({ mode, workspaceRoot }) => {
-    assert.equal(mode, "CREATE_IMPLEMENTATION");
-    await writeWorkspace(
-      workspaceRoot,
-      "bin/hello.js",
-      "#!/usr/bin/env node\nconsole.log(\"Hello from Genesis\");\n"
-    );
-    return report(mode, "updated", "Created the command implementation.");
+function reviewer() {
+  return async ({ mode }) => {
+    assert.equal(mode, "REVIEW_INITIALIZATION");
+    return report(mode, "unchanged", "The native construction conforms to the stack.");
   };
 }
 
-test("init creates Program first, compiles it, verifies it, and checkpoints the result", async (t) => {
+function conversionRunner() {
+  return async ({ mode, prompt, workspaceRoot }) => {
+    assert.equal(mode, "CONVERT_PROJECT");
+    if (prompt.includes("GENESIS EXISTING-CODEBASE PLANNER")) {
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify({
+          schemaVersion: 1,
+          status: "ready",
+          summary: "Use the executable command as the one public module.",
+          modules: [{
+            genesisFile: "genesis/bin/hello.js.md",
+            primary: "bin/hello.js",
+            files: [{
+              source: "bin/hello.js",
+              target: "bin/hello.js",
+              role: "primary"
+            }],
+            publicSymbols: [{
+              name: "hello",
+              kind: "command",
+              reason: "The package executable is the external boundary."
+            }],
+            implementationChanges: [],
+            testMigrations: [],
+            reason: "The executable is the complete public application boundary."
+          }],
+          finalArtifacts: [],
+          diagnostics: []
+        }, null, 2)}\n`
+      );
+      return report(mode, "updated", "Planned one public command module.");
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "draft-program") {
+      assert.match(prompt, /GENESIS EXISTING-CODEBASE PROGRAM DRAFTER/u);
+      await writeWorkspace(
+        workspaceRoot,
+        "genesis/bin/hello.js.md",
+        HELLO_PROGRAM
+      );
+      return report(mode, "updated", "Drafted the public command module.");
+    }
+    assert.equal(context.task, "align-implementation");
+    assert.match(prompt, /GENESIS EXISTING-CODEBASE IMPLEMENTATION ALIGNER/u);
+    return report(mode, "unchanged", "The command implementation already aligns.");
+  };
+}
+
+function initOptions(root, values = {}) {
+  return {
+    initializerRunner: constructor(),
+    projectRoot: root,
+    reviewerRunner: reviewer(),
+    runner: conversionRunner(),
+    ...values
+  };
+}
+
+test("init constructs natively, assimilates Program, verifies, and checkpoints", async (t) => {
   const root = await createGitProject(t);
   const events = [];
-  const result = await initializeProject({
-    initializerRunner: initializer(),
-    onEvent: async (entry) => events.push(entry),
-    projectRoot: root,
-    runner: compiler()
-  });
+  const result = await initializeProject(initOptions(root, {
+    onEvent: async (entry) => events.push(entry)
+  }));
 
   assert.equal(result.status, "updated");
+  assert.equal(result.mode, "INITIALIZE_PROJECT");
   assert.equal(result.applied, true);
   assert.deepEqual(result.programFiles, ["genesis/bin/hello.js.md"]);
   assert.equal(result.implementationFiles.includes("bin/hello.js"), true);
@@ -127,8 +184,25 @@ test("init creates Program first, compiles it, verifies it, and checkpoints the 
     })).reconciled,
     true
   );
-  assert.equal(events.some((entry) => entry.code === "INIT_PROGRAM_VALIDATED"), true);
+  assert.equal(events.some((entry) => entry.code === "INIT_CONSTRUCTION_ACCEPTED"), true);
+  assert.equal(events.some((entry) => entry.code === "INIT_ASSIMILATION_COMPLETED"), true);
   assert.equal(events.some((entry) => entry.code === "INIT_COMPLETED"), true);
+});
+
+test("a custom initialization verifier receives a disposable source copy", async (t) => {
+  const root = await createGitProject(t);
+  const result = await initializeProject(initOptions(root, {
+    verifier: async ({ workspaceRoot }) => {
+      await writeWorkspace(workspaceRoot, "verification-only.txt", "temporary\n");
+      return [];
+    }
+  }));
+
+  assert.equal(result.applied, true);
+  await assert.rejects(
+    fs.stat(path.join(root, "verification-only.txt")),
+    /ENOENT/u
+  );
 });
 
 test("init and its accepted checkpoint work before the first project commit", async (t) => {
@@ -137,11 +211,7 @@ test("init and its accepted checkpoint work before the first project commit", as
   await git(root, ["init", "--quiet"]);
   await writeWorkspace(root, "genesis/stack.md", INITIALIZED_STACK);
 
-  const result = await initializeProject({
-    initializerRunner: initializer(),
-    projectRoot: root,
-    runner: compiler()
-  });
+  const result = await initializeProject(initOptions(root));
 
   assert.equal(result.applied, true);
   assert.equal(
@@ -151,31 +221,42 @@ test("init and its accepted checkpoint work before the first project commit", as
     })).reconciled,
     true
   );
-  await assert.rejects(
-    git(root, ["rev-parse", "--verify", "HEAD"])
-  );
+  await assert.rejects(git(root, ["rev-parse", "--verify", "HEAD"]));
 });
 
-test("init dry-run validates the complete candidate without installing it", async (t) => {
+test("init dry-run preserves a ready candidate and resume installs it without reconstructing", async (t) => {
   const root = await createGitProject(t);
-  const result = await initializeProject({
-    initializerRunner: initializer(),
-    projectRoot: root,
-    runner: compiler(),
+  let constructions = 0;
+  const base = constructor();
+  const options = initOptions(root, {
+    initializerRunner: async (request) => {
+      constructions += 1;
+      return base(request);
+    },
     write: false
   });
+  const preview = await initializeProject(options);
 
-  assert.equal(result.applied, false);
-  assert.match(result.diff, /genesis\/bin\/hello\.js\.md/u);
-  await assert.rejects(fs.stat(path.join(root, "genesis/bin/hello.js.md")), /ENOENT/u);
+  assert.equal(preview.applied, false);
+  assert.match(preview.diff, /genesis\/bin\/hello\.js\.md/u);
   await assert.rejects(fs.stat(path.join(root, "bin/hello.js")), /ENOENT/u);
+  assert.equal(constructions, 1);
+
+  const installed = await initializeProject({
+    ...options,
+    resume: true,
+    write: true
+  });
+  assert.equal(installed.applied, true);
+  assert.equal(constructions, 1);
+  assert.match(await fs.readFile(path.join(root, "bin/hello.js"), "utf8"), /Hello from Genesis/u);
 });
 
 test("init accepts a plain user stack and canonicalizes it without changing its meaning", async (t) => {
   const root = await createGitProject(t, {
     "genesis/stack.md": "A dependency-free command-line application.\n"
   });
-  const baseInitializer = initializer(`# Stack
+  const initialized = `# Stack
 
 ## Provided
 
@@ -193,12 +274,10 @@ A dependency-free command-line application.
 
 - Develop \`application\`: \`node\` \`./bin/hello.js\`
 - Verify \`command\`: \`node\` \`./bin/hello.js\`
-`);
-  const result = await initializeProject({
-    initializerRunner: baseInitializer,
-    projectRoot: root,
-    runner: compiler()
-  });
+`;
+  const result = await initializeProject(initOptions(root, {
+    initializerRunner: constructor(initialized)
+  }));
 
   assert.equal(result.applied, true);
   assert.match(
@@ -207,59 +286,45 @@ A dependency-free command-line application.
   );
 });
 
-test("init never allows its architecture agent to rewrite user-provided stack context", async (t) => {
+test("init never allows native construction to rewrite Provided", async (t) => {
   const root = await createGitProject(t);
   let attempts = 0;
   await assert.rejects(
-    initializeProject({
+    initializeProject(initOptions(root, {
       initializerRunner: async ({ mode, workspaceRoot }) => {
         attempts += 1;
         await writeWorkspace(
           workspaceRoot,
           "genesis/stack.md",
-          "# Stack\n\n## Provided\n\n- Use Ruby.\n\n## Decided\n\n- Use no dependencies.\n"
+          INITIALIZED_STACK.replace("JavaScript modules running on Node.js", "Ruby")
         );
-        await writeWorkspace(workspaceRoot, "genesis/bin/hello.js.md", HELLO_PROGRAM);
+        await writeWorkspace(workspaceRoot, "bin/hello.js", "console.log('hello');\n");
         return report(mode);
-      },
-      projectRoot: root,
-      runner: compiler()
-    }),
+      }
+    })),
     (error) => error.code === "STACK_PROVIDED_CHANGED"
+      && typeof error.details?.runDirectory === "string"
   );
   assert.equal(attempts, 3);
   assert.match(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    /Use JavaScript modules/u
+    /JavaScript modules/u
   );
 });
 
-test("init never allows its architecture agent to rewrite supplied Environment", async (t) => {
-  const supplied = `# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Environment
-
-- \`DATABASE_HOST\`: \`database.internal\`
-
-## Decided
-
-- Keep the minimum application dependency-free.
-`;
-  const changed = supplied.replace("database.internal", "other.internal");
-  const root = await createGitProject(t, {
-    "genesis/stack.md": supplied
-  });
+test("init never allows native construction to rewrite supplied Environment", async (t) => {
+  const supplied = INITIALIZED_STACK.replace(
+    "- No environment variables were supplied.",
+    "- `DATABASE_HOST`: `database.internal`"
+  );
+  const root = await createGitProject(t, { "genesis/stack.md": supplied });
 
   await assert.rejects(
-    initializeProject({
-      initializerRunner: initializer(changed),
-      projectRoot: root,
-      runner: compiler()
-    }),
+    initializeProject(initOptions(root, {
+      initializerRunner: constructor(
+        supplied.replace("database.internal", "other.internal")
+      )
+    })),
     (error) => error.code === "STACK_ENVIRONMENT_CHANGED"
   );
   assert.match(
@@ -268,7 +333,7 @@ test("init never allows its architecture agent to rewrite supplied Environment",
   );
 });
 
-test("init receives explicit stack Context and preserves its references", async (t) => {
+test("init supplies exact stack Context and preserves the references", async (t) => {
   const supplied = `# Stack
 
 ## Provided
@@ -299,23 +364,45 @@ test("init receives explicit stack Context and preserves its references", async 
     "docs/commands.md": "Commands write one result and exit successfully.\n",
     "docs/nearby.md": "Commands remain running forever.\n"
   });
-  const baseInitializer = initializer(initialized);
-  const result = await initializeProject({
+  const base = constructor(initialized);
+  const result = await initializeProject(initOptions(root, {
     initializerRunner: async (request) => {
-      assert.match(
-        request.prompt,
-        /Commands write one result and exit successfully/u
-      );
+      assert.match(request.prompt, /Commands write one result and exit successfully/u);
       assert.doesNotMatch(request.prompt, /Commands remain running forever/u);
-      return baseInitializer(request);
+      return base(request);
     },
-    projectRoot: root,
-    runner: compiler(),
     write: false
-  });
+  }));
 
   assert.equal(result.status, "updated");
   assert.equal(result.applied, false);
+  await initializeProject({ projectRoot: root, abort: true });
+});
+
+test("init preserves supplied files even when the generated Git ignore rules exclude them", async (t) => {
+  const root = await createGitProject(t, {
+    ".gitignore": "config/local.txt\n",
+    "config/local.txt": "supplied local input\n"
+  });
+  const base = constructor();
+  const result = await initializeProject(initOptions(root, {
+    initializerRunner: async (request) => {
+      const completed = await base(request);
+      await writeWorkspace(
+        request.workspaceRoot,
+        ".gitignore",
+        "config/local.txt\nnode_modules/\ndist/\n"
+      );
+      return completed;
+    }
+  }));
+
+  assert.equal(result.applied, true);
+  assert.equal(
+    await fs.readFile(path.join(root, "config/local.txt"), "utf8"),
+    "supplied local input\n"
+  );
+  assert.equal(result.changedFiles.includes("config/local.txt"), false);
 });
 
 test("init rejects removal of a supplied stack Context reference", async (t) => {
@@ -341,11 +428,7 @@ test("init rejects removal of a supplied stack Context reference", async (t) => 
   });
 
   await assert.rejects(
-    initializeProject({
-      initializerRunner: initializer(INITIALIZED_STACK),
-      projectRoot: root,
-      runner: compiler()
-    }),
+    initializeProject(initOptions(root)),
     (error) => error.code === "STACK_CONTEXT_CHANGED"
   );
 });
@@ -357,7 +440,7 @@ test("init refuses an existing implementation tree before invoking AI", async (t
   await assert.rejects(
     initializeProject({
       initializerRunner: async () => {
-        throw new Error("Existing source reached the initializer.");
+        throw new Error("Existing source reached the constructor.");
       },
       projectRoot: root
     }),
@@ -365,50 +448,130 @@ test("init refuses an existing implementation tree before invoking AI", async (t
   );
 });
 
-test("the default runner creates its private report directory for a new project", async (t) => {
+test("failed initialization preserves its workspace and can be explicitly aborted", async (t) => {
   const root = await createGitProject(t);
+  let thrown;
+  try {
+    await initializeProject(initOptions(root, {
+      initializerRunner: async ({ mode, workspaceRoot }) => {
+        await writeWorkspace(
+          workspaceRoot,
+          "genesis/stack.md",
+          INITIALIZED_STACK
+        );
+        return report(mode);
+      }
+    }));
+  } catch (error) {
+    thrown = error;
+  }
+  assert.equal(thrown.code, "INIT_NO_SUPPORTED_IMPLEMENTATION");
+  assert.equal(typeof thrown.details?.workspaceRoot, "string");
+  assert.equal(
+    await fs.readFile(path.join(thrown.details.workspaceRoot, "genesis/stack.md"), "utf8"),
+    INITIALIZED_STACK
+  );
+  assert.notEqual(
+    await fs.readFile(path.join(thrown.details.workspaceRoot, "genesis/stack.md"), "utf8"),
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
+  );
+
+  const aborted = await initializeProject({ projectRoot: root, abort: true });
+  assert.equal(aborted.status, "aborted");
+  await assert.rejects(fs.stat(thrown.details.runDirectory), /ENOENT/u);
+});
+
+test("the default runner enables shell and live documentation and preserves evidence", async (t) => {
+  const root = await createGitProject(t);
+  const logRoot = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-codex-log-"));
+  t.after(() => fs.rm(logRoot, { recursive: true, force: true }));
+  const argsLog = path.join(logRoot, "codex-args.jsonl");
   const fakeCodex = `#!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
 
 const prompt = fs.readFileSync(0, "utf8");
 const args = process.argv.slice(2);
+let invocation = 0;
+try {
+  invocation = fs.readFileSync(process.env.FAKE_CODEX_ARGS_PATH, "utf8")
+    .trim().split("\\n").filter(Boolean).length;
+} catch {}
+fs.appendFileSync(process.env.FAKE_CODEX_ARGS_PATH, JSON.stringify(args) + "\\n");
 const outputIndex = args.indexOf("--output-last-message");
-const initializing = prompt.includes('"task": "initialize-minimum-program"');
-const mode = initializing ? "INITIALIZE_PROGRAM" : "CREATE_IMPLEMENTATION";
-if (initializing) {
-  fs.writeFileSync(
-    path.join(process.cwd(), "genesis/stack.md"),
-    ${JSON.stringify(INITIALIZED_STACK)}
-  );
-  fs.mkdirSync(path.join(process.cwd(), "genesis/bin"), { recursive: true });
-  fs.writeFileSync(
-    path.join(process.cwd(), "genesis/bin/hello.js.md"),
-    ${JSON.stringify(HELLO_PROGRAM)}
-  );
-  fs.writeFileSync(
-    path.join(process.cwd(), "package.json"),
-    JSON.stringify({
+const constructing = prompt.includes("GENESIS NATIVE PROJECT CONSTRUCTOR");
+const reviewing = prompt.includes("GENESIS INITIALIZATION CONFORMANCE REVIEWER");
+const planning = prompt.includes("GENESIS EXISTING-CODEBASE PLANNER");
+const drafting = prompt.includes("GENESIS EXISTING-CODEBASE PROGRAM DRAFTER");
+const aligning = prompt.includes("GENESIS EXISTING-CODEBASE IMPLEMENTATION ALIGNER");
+const mode = constructing
+  ? "INITIALIZE_PROJECT"
+  : reviewing
+    ? "REVIEW_INITIALIZATION"
+    : "CONVERT_PROJECT";
+if (constructing) {
+  fs.writeFileSync(path.join(process.cwd(), "genesis/stack.md"), ${JSON.stringify(INITIALIZED_STACK)});
+  fs.writeFileSync(path.join(process.cwd(), ".gitignore"), "node_modules/\\ndist/\\n");
+  if (invocation > 0) {
+    fs.mkdirSync(path.join(process.cwd(), "bin"), { recursive: true });
+    fs.writeFileSync(path.join(process.cwd(), "bin/hello.js"), "#!/usr/bin/env node\\nconsole.log(\\"Hello from Genesis\\");\\n");
+    fs.chmodSync(path.join(process.cwd(), "bin/hello.js"), 0o755);
+    fs.writeFileSync(path.join(process.cwd(), "package.json"), JSON.stringify({
       name: "default-runner-initialization",
       private: true,
       type: "module",
       bin: { hello: "./bin/hello.js" },
       scripts: { test: "node ./bin/hello.js" }
+    }, null, 2) + "\\n");
+  }
+} else if (planning) {
+  fs.mkdirSync(path.join(process.cwd(), ".genesis"), { recursive: true });
+  fs.writeFileSync(
+    path.join(process.cwd(), ".genesis/conversion-proposal.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      status: "ready",
+      summary: "Use the executable as the public module.",
+      modules: [{
+        genesisFile: "genesis/bin/hello.js.md",
+        primary: "bin/hello.js",
+        files: [{ source: "bin/hello.js", target: "bin/hello.js", role: "primary" }],
+        publicSymbols: [{
+          name: "hello",
+          kind: "command",
+          reason: "The package executable is the external boundary."
+        }],
+        implementationChanges: [],
+        testMigrations: [],
+        reason: "The command is the complete public application boundary."
+      }],
+      finalArtifacts: [],
+      diagnostics: []
     }, null, 2) + "\\n"
   );
-} else {
-  fs.mkdirSync(path.join(process.cwd(), "bin"), { recursive: true });
+} else if (drafting) {
+  fs.mkdirSync(path.join(process.cwd(), "genesis/bin"), { recursive: true });
   fs.writeFileSync(
-    path.join(process.cwd(), "bin/hello.js"),
-    "#!/usr/bin/env node\\nconsole.log(\\"Hello from Genesis\\");\\n"
+    path.join(process.cwd(), "genesis/bin/hello.js.md"),
+    ${JSON.stringify(HELLO_PROGRAM)}
   );
+} else if (aligning) {
+  // The generated command already conforms to the drafted Program.
 }
+process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "019fa111-1111-7111-8111-111111111111" }) + "\\n");
+process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "reasoning", text: "**Using the native workflow**" } }) + "\\n");
 fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
-  status: "updated",
+  status: reviewing ? "unchanged" : "updated",
   mode,
-  summary: "Created the candidate.",
-  programChanges: initializing ? ["Created initial Program."] : [],
-  implementationChanges: initializing ? [] : ["Created implementation."],
+  summary: constructing
+    ? "Constructed the candidate."
+    : reviewing
+      ? "Conformance passed."
+      : drafting
+        ? "Drafted the Program."
+        : "Aligned the implementation.",
+  programChanges: drafting ? ["Created Program."] : [],
+  implementationChanges: constructing ? ["Created implementation."] : [],
   preservedImplementationDetails: [],
   sharedDefinitionProposals: [],
   diagnostics: [],
@@ -418,14 +581,38 @@ fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
 `;
   await writeWorkspace(root, "fake-bin/codex", fakeCodex, 0o755);
   const previousPath = process.env.PATH;
+  const previousLog = process.env.FAKE_CODEX_ARGS_PATH;
   process.env.PATH = `${path.join(root, "fake-bin")}:${previousPath}`;
+  process.env.FAKE_CODEX_ARGS_PATH = argsLog;
   try {
     const result = await initializeProject({ projectRoot: root });
-    assert.equal(result.status, "updated");
     assert.equal(result.applied, true);
   } finally {
     process.env.PATH = previousPath;
+    if (previousLog === undefined) delete process.env.FAKE_CODEX_ARGS_PATH;
+    else process.env.FAKE_CODEX_ARGS_PATH = previousLog;
   }
+  const calls = (await fs.readFile(argsLog, "utf8"))
+    .trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(calls.length, 5);
+  const disabled = (args, capability) => args.some((entry, index) => (
+    entry === "--disable" && args[index + 1] === capability
+  ));
+  assert.equal(disabled(calls[0], "shell_tool"), false);
+  assert.equal(disabled(calls[0], "web_search"), false);
+  assert.equal(calls[0].some((entry) => entry === 'web_search="live"'), true);
+  assert.equal(calls[0].includes("--dangerously-bypass-approvals-and-sandbox"), true);
+  assert.deepEqual(calls[1].slice(0, 2), ["exec", "resume"]);
+  assert.equal(calls[1].includes("019fa111-1111-7111-8111-111111111111"), true);
+  assert.equal(calls[1].includes("--ephemeral"), false);
+  assert.equal(calls[1].includes("--cd"), false);
+  assert.equal(calls[1].includes("--color"), false);
+
+  const privateInit = path.join(root, ".git", "genesis", "init");
+  const artifacts = (await fs.readdir(privateInit, { recursive: true }))
+    .map(String);
+  assert.equal(artifacts.some((entry) => entry.endsWith(".jsonl")), true);
+  assert.equal(artifacts.some((entry) => entry.endsWith("result.json")), true);
 });
 
 test("the agent prompt exposes the low-level Genesis workflow", async () => {

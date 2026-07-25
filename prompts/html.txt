@@ -17,6 +17,7 @@ Program symbol is the document or fragment, not every element.
 - Treat malformed markup and unparseable embedded classic or module JavaScript
   as invalid implementation. A balanced element tree does not make a broken
   inline script acceptable.
-- Create or edit a separate stylesheet or script only when its path is inside
-  the supplied owned auxiliary root. Preserve every compatible existing
-  auxiliary refinement.
+- Create a new separate stylesheet or script only inside the supplied owned
+  auxiliary root. An existing exact fixed-path auxiliary may be edited only
+  when it is explicitly listed in the write boundary and must remain at that
+  path. Preserve every compatible auxiliary refinement.

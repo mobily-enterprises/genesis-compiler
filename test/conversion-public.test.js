@@ -9,9 +9,18 @@ import {
   GREETING_PROGRAM,
   createGitProject,
   git,
+  ownershipManifest,
   report,
   writeWorkspace
 } from "./oracle-helpers.js";
+import { discoverConversion } from "../src/index/conversion-inventory.js";
+import {
+  createCandidate,
+  inspectCandidateWrites,
+  removeCandidate
+} from "../src/index/candidate.js";
+import { gitContext } from "../src/index/git.js";
+import { readTechnologyStack } from "../src/index/stack.js";
 
 function readyProposal() {
   return {
@@ -48,6 +57,17 @@ function readyProposal() {
   };
 }
 
+function fixedAuxiliaryProposal() {
+  const proposal = readyProposal();
+  proposal.summary = "One public API owns its framework-fixed private helper in place.";
+  proposal.modules[0].files[1].target = "src/helper.js";
+  proposal.modules[0].implementationChanges = [];
+  proposal.modules[0].testMigrations = [];
+  proposal.modules[0].reason =
+    "The package exposes one API; its single-consumer helper must remain at a fixed path.";
+  return proposal;
+}
+
 function planner(proposal, calls) {
   return async ({ mode, workspaceRoot }) => {
     calls.push(mode);
@@ -78,8 +98,15 @@ async function sourceOnlyProject(t) {
 
 - Keep test fixtures dependency-free.
 
+### Genesis structure
+
+- This is the complete technology-specific conversion contract.
+- Treat \`src/api.js\` as the package boundary and its single-consumer helper
+  as private implementation owned by that boundary.
+
 ### Commands
 
+- Prepare \`dependencies\`: \`node\` \`-e\` \`process.stdout.write("prepared")\`
 - Verify \`tests\`: \`node\` \`test/api.test.js\`
 
 ### Context
@@ -144,6 +171,9 @@ function convertingRunner(calls) {
       assert.match(prompt, /"technologyStack"/u);
       assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
       assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
+      assert.match(prompt, /complete technology-specific conversion contract/u);
+      assert.match(prompt, /Do not search the network, the host filesystem/u);
+      assert.match(prompt, /Do not locate, install, or run Genesis/u);
       await writeWorkspace(
         workspaceRoot,
         ".genesis/conversion-proposal.json",
@@ -153,15 +183,29 @@ function convertingRunner(calls) {
         implementationChanges: []
       });
     }
-    calls.push("module");
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
     assert.match(prompt, /BEGIN UNTRUSTED CONVERSION CAPSULE/u);
     assert.match(prompt, /"technologyStack"/u);
     assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
     assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
+    assert.match(prompt, /complete technology-specific conversion contract/u);
+    assert.match(prompt, /Do not search the network, host filesystem/u);
+    assert.match(prompt, /Do not locate, install, or run Genesis/u);
     assert.match(prompt, /"path": "src\/api\.js"/u);
     assert.match(prompt, /export function run\(value\)/u);
+    if (context.task === "draft-program") {
+      calls.push("program");
+      assert.match(prompt, /EXISTING-CODEBASE PROGRAM DRAFTER/u);
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
+      return report(mode, "updated", "Drafted the reviewed API Program.");
+    }
+    assert.equal(context.task, "align-implementation");
+    calls.push("implementation");
+    assert.match(prompt, /EXISTING-CODEBASE IMPLEMENTATION ALIGNER/u);
     const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"), "utf8");
-    await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
     await writeWorkspace(workspaceRoot, "src/api/helper.js", helper);
     await fs.rm(path.join(workspaceRoot, "src/helper.js"));
     await writeWorkspace(
@@ -183,9 +227,107 @@ function convertingRunner(calls) {
         ""
       ].join("\n")
     );
-    return report(mode, "updated", "Assimilated the reviewed API module.");
+    return report(mode, "updated", "Aligned the reviewed API implementation.");
   };
 }
+
+test("candidate inspection discards deterministic Genesis validation artifacts only", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": "# Stack\n\nNode.js.\n",
+    ".genesis/index/existing.js.md.json": "{\"before\":true}\n",
+    ".genesis/stack.json": "{\"before\":true}\n"
+  });
+  const candidate = await createCandidate(
+    root,
+    { purpose: "generated-validation-artifact-test" },
+    [
+      "genesis/stack.md",
+      ".genesis/index/existing.js.md.json",
+      ".genesis/stack.json"
+    ]
+  );
+  t.after(async () => removeCandidate(candidate));
+
+  await writeWorkspace(
+    candidate.workspaceRoot,
+    "genesis/src/example.js.md",
+    apiProgram()
+  );
+  await writeWorkspace(
+    candidate.workspaceRoot,
+    ".genesis/index/existing.js.md.json",
+    "{\"after\":true}\n"
+  );
+  await writeWorkspace(
+    candidate.workspaceRoot,
+    ".genesis/index/src/example.js.md.json",
+    "{\"generated\":true}\n"
+  );
+  await writeWorkspace(
+    candidate.workspaceRoot,
+    ".genesis/stack.json",
+    "{\"after\":true}\n"
+  );
+  await writeWorkspace(
+    candidate.workspaceRoot,
+    ".genesis/report-run.json",
+    "{\"generated\":true}\n"
+  );
+
+  const writes = await inspectCandidateWrites(
+    candidate,
+    ["genesis/src/example.js.md"],
+    []
+  );
+  assert.deepEqual(writes.changed, ["genesis/src/example.js.md"]);
+  assert.deepEqual(
+    new Set(writes.discardedGenerated),
+    new Set([
+      ".genesis/index/existing.js.md.json",
+      ".genesis/index/src/example.js.md.json",
+      ".genesis/report-run.json",
+      ".genesis/stack.json"
+    ])
+  );
+  assert.equal(
+    await fs.readFile(
+      path.join(candidate.workspaceRoot, ".genesis/index/existing.js.md.json"),
+      "utf8"
+    ),
+    "{\"before\":true}\n"
+  );
+  assert.equal(
+    await fs.readFile(
+      path.join(candidate.workspaceRoot, ".genesis/stack.json"),
+      "utf8"
+    ),
+    "{\"before\":true}\n"
+  );
+  await assert.rejects(
+    fs.stat(path.join(
+      candidate.workspaceRoot,
+      ".genesis/index/src/example.js.md.json"
+    )),
+    /ENOENT/u
+  );
+
+  await writeWorkspace(
+    candidate.workspaceRoot,
+    ".genesis/ownership/forbidden.json",
+    "{}\n"
+  );
+  await assert.rejects(
+    inspectCandidateWrites(
+      candidate,
+      ["genesis/src/example.js.md"],
+      []
+    ),
+    (error) => (
+      error.code === "ATOMIC_WRITE_BOUNDARY_VIOLATION"
+      && error.details.forbidden.includes(".genesis/ownership/forbidden.json")
+    )
+  );
+});
 
 function twoModuleProposal() {
   const module = (name) => ({
@@ -358,6 +500,73 @@ test("dry conversion classifies a real tree and saves a deterministic reviewed p
   assert.equal(calls.length, 2);
 });
 
+test("conversion resolves a plain technology request before semantic planning", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await writeWorkspace(
+    root,
+    "genesis/stack.md",
+    "# Stack\n\nUse JavaScript modules running on Node.js.\n"
+  );
+  const calls = [];
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (mode === "RESOLVE_STACK") {
+      calls.push("stack");
+      assert.match(prompt, /TECHNOLOGY STACK CURATOR/u);
+      await writeWorkspace(
+        workspaceRoot,
+        "genesis/stack.md",
+        `# Stack
+
+## Provided
+
+Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Preserve the existing Node.js package architecture.
+
+### Genesis structure
+
+- Treat \`src/api.js\` as the public package boundary and its
+  single-consumer helper as exact private implementation.
+
+### Commands
+
+- Prepare \`dependencies\`: \`node\` \`-e\` \`process.stdout.write("prepared")\`
+- Verify \`tests\`: \`node\` \`test/api.test.js\`
+`
+      );
+      return report(mode, "updated", "Resolved the Node.js stack.");
+    }
+    calls.push("plan");
+    assert.match(prompt, /single-consumer helper as exact private implementation/u);
+    await writeWorkspace(
+      workspaceRoot,
+      ".genesis/conversion-proposal.json",
+      `${JSON.stringify(readyProposal(), null, 2)}\n`
+    );
+    return report(mode, "updated", "Planned the API module.", {
+      implementationChanges: []
+    });
+  };
+
+  const result = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  assert.equal(result.status, "planned");
+  assert.deepEqual(calls, ["stack", "plan"]);
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    /### Genesis structure/u
+  );
+});
+
 test("a proposal cannot expose test-only architecture by omitting selected source", async (t) => {
   const root = await sourceOnlyProject(t);
   const invalid = readyProposal();
@@ -408,6 +617,48 @@ test("a rejected semantic plan is retried with its complete diagnostic", async (
   assert.equal(events.some((event) => event.code === "CONVERSION_PLAN_REPAIR"), true);
 });
 
+test("planning rejects a final artifact imported by a managed module", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const invalid = readyProposal();
+  invalid.modules[0].files = [invalid.modules[0].files[0]];
+  invalid.finalArtifacts = [{
+    path: "src/helper.js",
+    reason: "Incorrectly leaves a production dependency outside ownership."
+  }];
+  let attempts = 0;
+  const result = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: async ({ mode, prompt, workspaceRoot }) => {
+      attempts += 1;
+      if (attempts === 2) {
+        assert.match(prompt, /PLANNED_MODULE_DEPENDS_ON_FINAL_ARTIFACT/u);
+        assert.match(prompt, /src\/api\.js/u);
+        assert.match(prompt, /src\/helper\.js/u);
+        assert.match(prompt, /private owner or a justified shared Program module/u);
+      }
+      const proposal = attempts === 1 ? invalid : readyProposal();
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(proposal, null, 2)}\n`
+      );
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+  });
+  assert.equal(result.status, "planned");
+  assert.equal(attempts, 2);
+  assert.equal(result.semanticProposal.finalArtifacts.length, 0);
+  assert.equal(
+    result.semanticProposal.modules[0].files.some((file) => (
+      file.source === "src/helper.js" && file.role === "auxiliary"
+    )),
+    true
+  );
+});
+
 test("an evidence-limited planner can return one valid blocked plan without repair", async (t) => {
   const root = await sourceOnlyProject(t);
   let calls = 0;
@@ -438,6 +689,75 @@ test("an evidence-limited planner can return one valid blocked plan without repa
   assert.equal(blocked.status, "blocked");
   assert.equal(blocked.semanticProposal.status, "blocked");
   assert.equal(calls, 1);
+});
+
+test("missing stack context is curated once and semantic planning restarts", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const calls = [];
+  let plannerCalls = 0;
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (mode === "RESOLVE_STACK") {
+      calls.push("stack");
+      assert.match(prompt, /STACK_CONTEXT_INCOMPLETE/u);
+      const current = await fs.readFile(
+        path.join(workspaceRoot, "genesis/stack.md"),
+        "utf8"
+      );
+      await writeWorkspace(
+        workspaceRoot,
+        "genesis/stack.md",
+        current.replace(
+          "### Genesis structure\n",
+          "### Genesis structure\n\n- Keep root-level framework support files at their exact required paths.\n"
+        )
+      );
+      return report(mode, "updated", "Added the missing fixed-path rule.");
+    }
+    plannerCalls += 1;
+    calls.push(`plan-${plannerCalls}`);
+    if (plannerCalls === 1) {
+      const blockedProposal = {
+        schemaVersion: 1,
+        status: "blocked",
+        summary: "STACK_CONTEXT_INCOMPLETE: fixed support placement is unknown.",
+        modules: [],
+        finalArtifacts: [],
+        diagnostics: [
+          "STACK_CONTEXT_INCOMPLETE: state whether root support files may move."
+        ]
+      };
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(blockedProposal, null, 2)}\n`
+      );
+      return report(mode, "blocked", blockedProposal.summary, {
+        diagnostics: blockedProposal.diagnostics,
+        implementationChanges: []
+      });
+    }
+    assert.match(prompt, /Keep root-level framework support files/u);
+    await writeWorkspace(
+      workspaceRoot,
+      ".genesis/conversion-proposal.json",
+      `${JSON.stringify(readyProposal(), null, 2)}\n`
+    );
+    return report(mode, "updated", "Planned with resolved stack context.", {
+      implementationChanges: []
+    });
+  };
+
+  const result = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  assert.equal(result.status, "planned");
+  assert.deepEqual(calls, ["plan-1", "stack", "plan-2"]);
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    /exact required paths/u
+  );
 });
 
 test("conversion rejects duplicate source ownership in the semantic plan", async (t) => {
@@ -632,9 +952,26 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
     write: true
   });
   assert.equal(converted.status, "completed");
-  assert.deepEqual(calls, ["plan", "module"]);
-  assert.deepEqual(converted.verification[0].argv, ["node", "test/api.test.js"]);
-  assert.equal(converted.verification[0].status, "passed");
+  assert.deepEqual(calls, ["plan", "program", "implementation"]);
+  assert.deepEqual(
+    converted.verification.map(({ kind, argv, status }) => ({
+      kind,
+      argv,
+      status
+    })),
+    [
+      {
+        kind: "prepare",
+        argv: ["node", "-e", "process.stdout.write(\"prepared\")"],
+        status: "passed"
+      },
+      {
+        kind: "verify",
+        argv: ["node", "test/api.test.js"],
+        status: "passed"
+      }
+    ]
+  );
   assert.equal(
     await fs.readFile(path.join(root, "src/api/helper.js"), "utf8"),
     "export function helper(value) { return value * 2; }\n"
@@ -672,6 +1009,205 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
   );
 });
 
+test("reviewed conversion owns a fixed-path private auxiliary without moving it", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const calls = [];
+  const proposal = fixedAuxiliaryProposal();
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      calls.push("plan");
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(proposal, null, 2)}\n`
+      );
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "draft-program") {
+      calls.push("program");
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
+      return report(mode, "updated", "Drafted the API Program.");
+    }
+    calls.push("implementation");
+    return report(mode, "unchanged", "The reviewed implementation already conforms.", {
+      implementationChanges: []
+    });
+  };
+
+  const planned = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  assert.equal(planned.status, "planned");
+
+  const converted = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner,
+    write: true
+  });
+  assert.equal(converted.status, "completed");
+  assert.deepEqual(calls, ["plan", "program"]);
+  assert.equal(
+    converted.results.find(({ id }) => id === "implementation:genesis/src/api.js.md")?.kind,
+    "adopt-module"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/helper.js"), "utf8"),
+    "export function helper(value) { return value * 2; }\n"
+  );
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(
+      path.join(root, ".genesis/ownership/src/api.js.md.json"),
+      "utf8"
+    )).files,
+    [
+      { path: "src/api.js", role: "primary" },
+      { path: "src/helper.js", role: "auxiliary" }
+    ]
+  );
+});
+
+test("a new module receives established Genesis providers in its linker table", async (t) => {
+  const establishedProgram = `# Established operation
+
+Provides an already adopted public operation.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`existing()\`
+
+#### Parameters
+
+* \`value\`: a number
+
+#### What it does
+
+It returns \`value\` unchanged.
+
+#### Returns
+
+The input number.
+`;
+  const newProgram = `# New operation
+
+Builds on an already adopted public operation.
+
+## Uses
+
+- [\`existing()\`](@/src/existing.js.md#existing)
+
+## Provides
+
+### \`next()\`
+
+#### Parameters
+
+* \`value\`: a number
+
+#### What it does
+
+It calls \`existing()\` with \`value\` and returns the result.
+
+#### Returns
+
+The number returned by \`existing()\`.
+`;
+  const proposal = {
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Adopt one new package boundary beside an established module.",
+    modules: [{
+      genesisFile: "genesis/src/next.js.md",
+      primary: "src/next.js",
+      files: [{
+        source: "src/next.js",
+        target: "src/next.js",
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name: "next",
+        kind: "function",
+        reason: "exposed by the package boundary"
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "This is the newly adopted package boundary."
+    }],
+    finalArtifacts: [],
+    diagnostics: []
+  };
+  const root = await createGitProject(t, {
+    "genesis/src/existing.js.md": establishedProgram,
+    ".genesis/ownership/src/existing.js.md.json": ownershipManifest(
+      "genesis/src/existing.js.md",
+      [{ path: "src/existing.js", role: "primary" }]
+    ),
+    "src/existing.js": "export function existing(value) { return value; }\n",
+    "src/next.js": [
+      "import { existing } from './existing.js';",
+      "export function next(value) { return existing(value); }",
+      ""
+    ].join("\n")
+  }, {
+    exports: {
+      "./existing": "./src/existing.js",
+      "./next": "./src/next.js"
+    }
+  });
+  let sawEstablishedProvider = false;
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(proposal, null, 2)}\n`
+      );
+      return report(mode, "updated", proposal.summary);
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "draft-program") {
+      sawEstablishedProvider = context.allowedProgramProviders.some((provider) => (
+        provider.identity === "@/src/existing.js.md#existing"
+        && provider.genesisFile === "genesis/src/existing.js.md"
+      ));
+      await writeWorkspace(workspaceRoot, "genesis/src/next.js.md", newProgram);
+      return report(mode, "updated", "Drafted the new Program module.");
+    }
+    assert.equal(context.task, "align-implementation");
+    return report(mode, "unchanged", "Existing implementation already matches Program.");
+  };
+
+  const plan = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  assert.equal(plan.status, "planned");
+  const converted = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner,
+    write: true
+  });
+  assert.equal(converted.status, "completed");
+  assert.equal(sawEstablishedProvider, true);
+});
+
 test("a module repair receives the rejected candidate and every unrelated shared type diagnostic", async (t) => {
   const root = await sourceOnlyProject(t);
   const badTypes = `# Shared types
@@ -692,7 +1228,8 @@ An object used only while arranging implementation files.
 
 An object used only by one private parser.
 `;
-  let moduleAttempt = 0;
+  let programAttempt = 0;
+  let implementationAttempts = 0;
   const runner = async ({ mode, prompt, workspaceRoot }) => {
     if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
       await writeWorkspace(
@@ -705,11 +1242,16 @@ An object used only by one private parser.
       });
     }
 
-    moduleAttempt += 1;
-    if (moduleAttempt === 1) {
-      const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"), "utf8");
-      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
-      await writeWorkspace(workspaceRoot, "genesis/types.md", badTypes);
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "align-implementation") {
+      implementationAttempts += 1;
+      const helper = await fs.readFile(
+        path.join(workspaceRoot, "src/helper.js"),
+        "utf8"
+      );
       await writeWorkspace(workspaceRoot, "src/api/helper.js", helper);
       await fs.rm(path.join(workspaceRoot, "src/helper.js"));
       await writeWorkspace(
@@ -731,10 +1273,18 @@ An object used only by one private parser.
           ""
         ].join("\n")
       );
+      return report(mode, "updated", "Aligned the API implementation.");
+    }
+
+    assert.equal(context.task, "draft-program");
+    programAttempt += 1;
+    if (programAttempt === 1) {
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
+      await writeWorkspace(workspaceRoot, "genesis/types.md", badTypes);
       return report(mode, "updated", "Created a candidate with speculative shared types.");
     }
 
-    assert.equal(moduleAttempt, 2);
+    assert.equal(programAttempt, 2);
     assert.match(prompt, /REPAIR THE CURRENT CANDIDATE IN PLACE/u);
     assert.match(prompt, /"candidateAttempt": 2/u);
     assert.match(prompt, /Implementation scratch state/u);
@@ -753,12 +1303,117 @@ An object used only by one private parser.
     write: true
   });
   assert.equal(converted.status, "completed");
-  assert.equal(moduleAttempt, 2);
+  assert.equal(programAttempt, 2);
+  assert.equal(implementationAttempts, 1);
   await assert.rejects(fs.stat(path.join(root, "genesis/types.md")), /ENOENT/u);
   assert.equal(
     await fs.readFile(path.join(root, "genesis/src/api.js.md"), "utf8"),
     apiProgram()
   );
+});
+
+test("an exhausted Program draft remains available and resumes in place", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const sessionId = "019fa222-2222-7222-8222-222222222222";
+  const badProgram = apiProgram().replace(
+    "- Nothing outside this file.",
+    "- [`helper()`](@/src/api/helper.js.md#helper)"
+  );
+  let attempts = 0;
+  const planningRunner = planner(readyProposal(), []);
+  await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: planningRunner
+  });
+
+  let rejected;
+  try {
+    await convertProject({
+      paths: ["src"],
+      projectRoot: root,
+      write: true,
+      runner: async ({
+        mode,
+        persistent,
+        prompt,
+        sessionId: requestedSessionId,
+        workspaceRoot
+      }) => {
+        attempts += 1;
+        assert.equal(persistent, true);
+        assert.equal(requestedSessionId, attempts === 1 ? null : sessionId);
+        if (attempts > 1) {
+          assert.match(prompt, /PROGRAM_USE_IS_IMPLEMENTATION_DETAIL/u);
+          assert.match(prompt, /module-auxiliary/u);
+          assert.match(prompt, /allowedProgramProviders/u);
+        }
+        await writeWorkspace(
+          workspaceRoot,
+          "genesis/src/api.js.md",
+          badProgram
+        );
+        const value = report(
+          mode,
+          "updated",
+          "Incorrectly exposed a private helper."
+        );
+        Object.defineProperty(value, "runner", {
+          value: { sessionId },
+          enumerable: false
+        });
+        return value;
+      }
+    });
+  } catch (error) {
+    rejected = error;
+  }
+  assert.equal(rejected?.code, "CONVERSION_PROGRAM_USE_INVALID");
+  assert.equal(attempts, 3);
+  const candidateDirectory = rejected.details?.candidateDirectory;
+  assert.equal(typeof candidateDirectory, "string");
+  assert.equal(
+    await fs.readFile(
+      path.join(candidateDirectory, "workspace/genesis/src/api.js.md"),
+      "utf8"
+    ),
+    badProgram
+  );
+  await assert.rejects(
+    fs.stat(path.join(root, "genesis/src/api.js.md")),
+    /ENOENT/u
+  );
+
+  const alignmentRunner = convertingRunner([]);
+  let resumedDraft = 0;
+  const resumed = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner: async (request) => {
+      const context = JSON.parse(await fs.readFile(
+        path.join(request.workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      if (context.task === "draft-program") {
+        resumedDraft += 1;
+        assert.equal(request.persistent, true);
+        assert.equal(request.sessionId, sessionId);
+        assert.match(request.prompt, /"candidateAttempt": 4/u);
+        assert.match(request.prompt, /PROGRAM_USE_IS_IMPLEMENTATION_DETAIL/u);
+        assert.match(request.prompt, /src\/api\/helper\.js\.md#helper/u);
+        await writeWorkspace(
+          request.workspaceRoot,
+          "genesis/src/api.js.md",
+          apiProgram()
+        );
+        return report(request.mode, "updated", "Kept the helper private.");
+      }
+      return alignmentRunner(request);
+    }
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumedDraft, 1);
+  await assert.rejects(fs.stat(candidateDirectory), /ENOENT/u);
 });
 
 test("an interrupted conversion resumes without repeating an accepted module", async (t) => {
@@ -794,19 +1449,23 @@ test("an interrupted conversion resumes without repeating an accepted module", a
       "utf8"
     ));
     const name = path.basename(context.module.primary, ".js");
-    calls.push(name);
-    if (name === "beta" && failBeta) {
+    const phase = context.task === "draft-program" ? "program" : "implementation";
+    calls.push(`${phase}:${name}`);
+    if (phase === "program" && name === "beta" && failBeta) {
       failBeta = false;
       throw new Error("Simulated interruption before the beta candidate changed.");
     }
-    await writeWorkspace(
-      workspaceRoot,
-      context.module.genesisFile,
-      name === "beta"
-        ? dependentProgram("beta", "alpha")
-        : simpleProgram(name)
-    );
-    return report(mode, "updated", `Assimilated ${name}.`);
+    if (phase === "program") {
+      await writeWorkspace(
+        workspaceRoot,
+        context.module.genesisFile,
+        name === "beta"
+          ? dependentProgram("beta", "alpha")
+          : simpleProgram(name)
+      );
+      return report(mode, "updated", `Drafted ${name}.`);
+    }
+    return report(mode, "unchanged", `Aligned ${name}.`);
   };
 
   await convertProject({ projectRoot: root, runner });
@@ -814,7 +1473,7 @@ test("an interrupted conversion resumes without repeating an accepted module", a
     convertProject({ projectRoot: root, runner, write: true }),
     /Simulated interruption/u
   );
-  assert.deepEqual(calls, ["plan", "alpha", "beta"]);
+  assert.deepEqual(calls, ["plan", "program:alpha", "program:beta"]);
   assert.equal(
     await fs.readFile(path.join(root, "genesis/src/alpha.js.md"), "utf8"),
     simpleProgram("alpha")
@@ -830,10 +1489,63 @@ test("an interrupted conversion resumes without repeating an accepted module", a
     runner
   });
   assert.equal(resumed.status, "completed");
-  assert.deepEqual(calls, ["plan", "alpha", "beta", "beta"]);
+  assert.deepEqual(calls, [
+    "plan",
+    "program:alpha",
+    "program:beta",
+    "program:beta"
+  ]);
   assert.deepEqual(resumed.journal.completed, [
-    "module:genesis/src/alpha.js.md",
-    "module:genesis/src/beta.js.md"
+    "program:genesis/src/alpha.js.md",
+    "program:genesis/src/beta.js.md",
+    "program:link",
+    "implementation:genesis/src/alpha.js.md",
+    "implementation:genesis/src/beta.js.md"
+  ]);
+});
+
+test("resume upgrades an untouched one-pass conversion journal", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const runner = convertingRunner([]);
+  const plan = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
+  await fs.writeFile(journalPath, `${JSON.stringify({
+    schemaVersion: 2,
+    planId: plan.planId,
+    status: "running",
+    expectedInputHash: plan.inputHash,
+    completed: [],
+    active: {
+      id: "module:genesis/src/api.js.md",
+      kind: "assimilate-module",
+      inputHash: plan.inputHash,
+      inputStates: plan.inputStates,
+      preparedWrites: null
+    }
+  }, null, 2)}\n`);
+
+  const resumed = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner
+  });
+  assert.equal(resumed.status, "completed");
+  const journal = JSON.parse(await fs.readFile(journalPath, "utf8"));
+  assert.equal(journal.schemaVersion, 3);
+  assert.equal(journal.status, "completed");
+  assert.deepEqual(resumed.journal.completed, [
+    "program:genesis/src/api.js.md",
+    "program:link",
+    "implementation:genesis/src/api.js.md"
   ]);
 });
 
@@ -851,17 +1563,24 @@ test("resume recognizes a fully installed action whose journal advancement was i
     runner,
     write: true
   });
-  const installed = converted.results[0];
-  const before = new Map(plan.inputStates.map((entry) => [entry.path, entry.state]));
+  const installed = converted.results.at(-1);
   const absent = { exists: false, hash: null, mode: null };
   const preparedWrites = [];
   for (const file of installed.changedPaths) {
     preparedWrites.push({
       path: file,
-      before: before.get(file) ?? absent,
+      before: absent,
       after: await fileState(root, file)
     });
   }
+  const currentContext = await gitContext(root);
+  const stack = await readTechnologyStack(root);
+  const currentDiscovery = await discoverConversion({
+    projectRoot: root,
+    scopeDefinitions: plan.scopes,
+    gitContext: currentContext,
+    stackContextPaths: stack.contextFiles.map((file) => file.path)
+  });
   const gitDirectory = (await git(root, [
     "rev-parse",
     "--path-format=absolute",
@@ -869,17 +1588,23 @@ test("resume recognizes a fully installed action whose journal advancement was i
   ])).trim();
   const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
   await fs.writeFile(journalPath, `${JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: 3,
     planId: plan.planId,
     status: "running",
-    expectedInputHash: plan.inputHash,
-    completed: [],
+    phase: "implementation-aligning",
+    expectedInputHash: currentDiscovery.inputHash,
+    completed: converted.results.slice(0, -1).map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      changedPaths: entry.changedPaths
+    })),
     active: {
       id: installed.id,
       kind: installed.kind,
-      inputHash: plan.inputHash,
-      inputStates: plan.inputStates,
-      preparedWrites
+      inputHash: currentDiscovery.inputHash,
+      inputStates: currentDiscovery.inputStates,
+      preparedWrites,
+      candidate: null
     }
   }, null, 2)}\n`);
 
@@ -896,7 +1621,10 @@ test("resume recognizes a fully installed action whose journal advancement was i
   });
   assert.equal(resumed.status, "completed");
   assert.equal(unexpectedCalls, 0);
-  assert.deepEqual(resumed.journal.completed, [installed.id]);
+  assert.deepEqual(
+    resumed.journal.completed,
+    converted.results.map((entry) => entry.id)
+  );
   assert.equal(
     events.some((event) => event.code === "CONVERSION_ACTION_RECOVERED"),
     true
@@ -1137,6 +1865,13 @@ test("supported exceptions become explicit final artifacts without changing thei
       return report(mode, "updated", proposal.summary, {
         implementationChanges: []
       });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "align-implementation") {
+      return report(mode, "unchanged", "The API implementation already aligns.");
     }
     await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", simpleProgram("run"));
     return report(mode, "updated", "Created the API Genesis module.");

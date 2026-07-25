@@ -16,6 +16,7 @@ import {
   GREETING_PROGRAM,
   createGitProject,
   git,
+  ownershipManifest,
   readContext,
   report,
   writeFiles,
@@ -442,6 +443,62 @@ test("preserves and checkpoints an implementation-only auxiliary refinement", as
   assert.equal((await statusFile({ inputPath: "src/greet.js", projectRoot: root })).reconciled, true);
 });
 
+test("updates and checkpoints a fixed-path owned auxiliary", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const fixedAuxiliary = "vite.shared.mjs";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      programPath,
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: fixedAuxiliary, role: "auxiliary" }
+      ]
+    ),
+    "src/greet.js": 'export { greet } from "../vite.shared.mjs";\n',
+    [fixedAuxiliary]:
+      "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: "./src/greet.js" });
+  await writeFiles(root, {
+    [programPath]: GREETING_PROGRAM.replace(
+      "It places `Hello, ` before `name` and `!` after it.",
+      "It places `Welcome, ` before `name` and `!` after it."
+    )
+  });
+
+  let observedContext;
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ allowedPaths, mode, workspaceRoot }) => {
+      observedContext = await readContext(workspaceRoot);
+      assert.equal(allowedPaths.includes(fixedAuxiliary), true);
+      await writeWorkspace(
+        workspaceRoot,
+        fixedAuxiliary,
+        "export function greet(name) { return `Welcome, ${name}!`; }\n"
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(result.mode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.equal(result.changedFiles.includes(fixedAuxiliary), true);
+  assert.deepEqual(
+    observedContext.current.auxiliaryImplementations.map(({ path: file }) => file),
+    [fixedAuxiliary]
+  );
+  assert.match(
+    await fs.readFile(path.join(root, fixedAuxiliary), "utf8"),
+    /Welcome/u
+  );
+  assert.equal(
+    (await statusFile({ inputPath: "src/greet.js", projectRoot: root })).reconciled,
+    true
+  );
+});
+
 test("retries a structurally rejected candidate with the complete diagnostic", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
@@ -778,7 +835,7 @@ await synchronizeFile({
   }
 });
 
-test("the default runner is pinned and receives no ambient agent capabilities", async (t) => {
+test("the default runner is pinned and disables unrelated agent orchestration", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
   });
@@ -863,7 +920,7 @@ process.stdout.write(JSON.stringify({
   assert.equal(valuesFor("--config").includes('model_reasoning_effort="xhigh"'), true);
   assert.equal(valuesFor("--config").includes('model_reasoning_summary="detailed"'), true);
   assert.equal(valuesFor("--config").includes("hide_agent_reasoning=false"), true);
-  assert.equal(valuesFor("--config").includes('web_search="disabled"'), true);
+  assert.equal(valuesFor("--config").includes('web_search="live"'), true);
   assert.equal(args.includes("--ephemeral"), true);
   assert.equal(args.includes("--ignore-user-config"), true);
   assert.equal(args.includes("--ignore-rules"), true);
@@ -885,11 +942,10 @@ process.stdout.write(JSON.stringify({
     "hooks",
     "memories",
     "multi_agent",
-    "remote_plugin",
-    "shell_snapshot",
-    "shell_tool",
-    "web_search"
+    "remote_plugin"
   ]);
+  assert.equal(valuesFor("--disable").includes("shell_tool"), false);
+  assert.equal(valuesFor("--disable").includes("web_search"), false);
 });
 
 test("candidate Git ignores hostile ambient routing, signing, identity, and hooks", async (t) => {

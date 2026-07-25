@@ -33,9 +33,83 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis convert \[path\.\.\.\] --write/u);
   assert.match(result.stdout, /genesis convert --resume/u);
   assert.match(result.stdout, /genesis init/u);
+  assert.match(result.stdout, /genesis stack resolve/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
   assert.match(result.stdout, /--jsonl/u);
   assert.equal(result.stderr, "");
+});
+
+test("stack resolve explicitly expands and installs technology context", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": "# Stack\n\nUse Node.js.\n"
+  });
+  const fakeBin = path.join(root, "fake-stack-bin");
+  await fs.mkdir(fakeBin, { recursive: true });
+  const fakeCodex = `#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const args = process.argv.slice(2);
+const output = args[args.indexOf("--output-last-message") + 1];
+fs.writeFileSync(path.join(process.cwd(), "genesis/stack.md"), ${JSON.stringify(`# Stack
+
+## Provided
+
+Use Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Use ECMAScript modules.
+
+### Genesis structure
+
+- Executable tool configuration is a Program primary.
+
+### Commands
+
+- Develop \`application\`: \`node\` \`src/index.js\`
+- Verify \`syntax\`: \`node\` \`--check\` \`src/index.js\`
+`)});
+fs.writeFileSync(output, JSON.stringify({
+  status: "updated",
+  mode: "RESOLVE_STACK",
+  summary: "Expanded stack context.",
+  programChanges: [],
+  implementationChanges: [],
+  preservedImplementationDetails: [],
+  sharedDefinitionProposals: [],
+  diagnostics: [],
+  verificationPerformed: [],
+  verificationStillRequired: []
+}));
+`;
+  const fakeExecutable = path.join(fakeBin, "codex");
+  await fs.writeFile(fakeExecutable, fakeCodex, { mode: 0o755 });
+  const result = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "resolve",
+    "--project-root",
+    root,
+    "--json"
+  ], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`
+    }
+  });
+  assert.equal(result.stderr, "");
+  const resolved = JSON.parse(result.stdout);
+  assert.equal(resolved.applied, true);
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    /### Genesis structure/u
+  );
 });
 
 test("the executable returns the strict author prompt", async () => {
@@ -140,35 +214,62 @@ import path from "node:path";
 const prompt = fs.readFileSync(0, "utf8");
 const args = process.argv.slice(2);
 const output = args[args.indexOf("--output-last-message") + 1];
-const initializing = prompt.includes('"task": "initialize-minimum-program"');
-const mode = initializing ? "INITIALIZE_PROGRAM" : "CREATE_IMPLEMENTATION";
-if (initializing) {
+const constructing = prompt.includes("GENESIS NATIVE PROJECT CONSTRUCTOR");
+const reviewing = prompt.includes("GENESIS INITIALIZATION CONFORMANCE REVIEWER");
+const planning = prompt.includes("GENESIS EXISTING-CODEBASE PLANNER");
+const drafting = prompt.includes("GENESIS EXISTING-CODEBASE PROGRAM DRAFTER");
+const aligning = prompt.includes("GENESIS EXISTING-CODEBASE IMPLEMENTATION ALIGNER");
+const mode = constructing
+  ? "INITIALIZE_PROJECT"
+  : reviewing
+    ? "REVIEW_INITIALIZATION"
+    : "CONVERT_PROJECT";
+if (constructing) {
   fs.writeFileSync(path.join(process.cwd(), "genesis/stack.md"), ${JSON.stringify(initializedStack)});
-  fs.mkdirSync(path.join(process.cwd(), "genesis/bin"), { recursive: true });
-  fs.writeFileSync(path.join(process.cwd(), "genesis/bin/example.js.md"), ${JSON.stringify(COMMAND_PROGRAM)});
+  fs.mkdirSync(path.join(process.cwd(), "bin"), { recursive: true });
+  fs.writeFileSync(path.join(process.cwd(), "bin/example.js"), "#!/usr/bin/env node\\nprocess.exitCode = 0;\\n");
+  fs.chmodSync(path.join(process.cwd(), "bin/example.js"), 0o755);
+  fs.writeFileSync(path.join(process.cwd(), ".gitignore"), "node_modules/\\ndist/\\n");
   fs.writeFileSync(path.join(process.cwd(), "package.json"), JSON.stringify({
     name: "colored-progress-fixture",
     private: true,
     type: "module",
     bin: { example: "./bin/example.js" }
   }, null, 2) + "\\n");
-} else {
-  fs.mkdirSync(path.join(process.cwd(), "bin"), { recursive: true });
-  fs.writeFileSync(
-    path.join(process.cwd(), "bin/example.js"),
-    "#!/usr/bin/env node\\nprocess.exitCode = 0;\\n"
-  );
+} else if (planning) {
+  fs.mkdirSync(path.join(process.cwd(), ".genesis"), { recursive: true });
+  fs.writeFileSync(path.join(process.cwd(), ".genesis/conversion-proposal.json"), JSON.stringify({
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Use the command as the one public module.",
+    modules: [{
+      genesisFile: "genesis/bin/example.js.md",
+      primary: "bin/example.js",
+      files: [{ source: "bin/example.js", target: "bin/example.js", role: "primary" }],
+      publicSymbols: [{ name: "example", kind: "command", reason: "package executable boundary" }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The executable is the external application boundary."
+    }],
+    finalArtifacts: [],
+    diagnostics: []
+  }, null, 2) + "\\n");
+} else if (drafting) {
+  fs.mkdirSync(path.join(process.cwd(), "genesis/bin"), { recursive: true });
+  fs.writeFileSync(path.join(process.cwd(), "genesis/bin/example.js.md"), ${JSON.stringify(COMMAND_PROGRAM)});
+} else if (aligning) {
+  // The framework-native command implementation already matches Program.
 }
 process.stdout.write(JSON.stringify({
   type: "item.completed",
   item: { type: "reasoning", text: "**Planning colored output**" }
 }) + "\\n");
 fs.writeFileSync(output, JSON.stringify({
-  status: "updated",
+  status: reviewing ? "unchanged" : "updated",
   mode,
   summary: "Prepared the candidate.",
-  programChanges: initializing ? ["Created Program."] : [],
-  implementationChanges: initializing ? [] : ["Created implementation."],
+  programChanges: drafting ? ["Created Program."] : [],
+  implementationChanges: constructing ? ["Created implementation."] : [],
   preservedImplementationDetails: [],
   sharedDefinitionProposals: [],
   diagnostics: [],

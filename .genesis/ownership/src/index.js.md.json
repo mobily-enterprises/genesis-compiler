@@ -25,6 +25,10 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/conversion-contract.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/conversion-inventory.js",
       "role": "auxiliary"
     },
@@ -54,6 +58,30 @@
     },
     {
       "path": "src/index/init.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/initialization-assimilation.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/initialization-candidate.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/initialization-constants.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/initialization-construction.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/initialization-run.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/initialization-tree.js",
       "role": "auxiliary"
     },
     {
@@ -98,6 +126,10 @@
     },
     {
       "path": "src/index/source.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-resolution.js",
       "role": "auxiliary"
     },
     {

@@ -14,15 +14,29 @@ import {
   removeCandidate,
 } from './candidate.js';
 import { prepareModuleProjection, projectionPathFor } from './check.js';
+import {
+  conversionProgramContract,
+  existingProviderIdentities,
+  existingProgramProviders,
+  plannedProgramProviders,
+  validateCompletePlannedProgramGraph,
+  validateDraftProgramUses,
+  validatePlannedSurface,
+} from './conversion-contract.js';
 import { FINAL_ARTIFACT_CONFIG } from './conversion-inventory.js';
+import { privateConversionDirectory } from './conversion-plan.js';
 import { GenesisError, asDiagnostic } from './errors.js';
-import { writeCheckpoint } from './git.js';
+import {
+  gitContextsEqual,
+  writeCheckpoint,
+} from './git.js';
 import { guardedInstall } from './install.js';
 import {
   prepareOwnershipWrite,
   readModuleOwnership,
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
+import { parseProgramSource } from './parser.js';
 import { currentPairSnapshot } from './snapshot.js';
 import { technologyStackContext } from './stack.js';
 import { synchronize } from './sync.js';
@@ -31,16 +45,19 @@ import {
   listRegularFiles,
   pathState,
   readRegularFileInside,
+  sha256,
   stableJson,
   targetDetails,
 } from './utils.js';
 import {
   validateCandidateModule,
+  validateProgramModule,
   validateSharedTypeEdits,
 } from './validate.js';
 
 const repairableConversionCodes = new Set([
   'CONVERSION_MODULE_INVALID',
+  'CONVERSION_PROGRAM_USE_INVALID',
   'INVALID_IMPLEMENTATION',
   'INVALID_PROGRAM',
   'PAIR_SURFACE_MISMATCH',
@@ -88,6 +105,12 @@ function orderedSemanticModules(plan) {
   return result;
 }
 
+function moduleRequiresAlignment(module) {
+  return module.implementationChanges.length > 0
+    || module.testMigrations.length > 0
+    || module.files.some((file) => file.source !== file.target);
+}
+
 export function conversionActions(plan) {
   const byModule = new Map();
   for (const item of plan.deterministicActions) {
@@ -104,9 +127,22 @@ export function conversionActions(plan) {
       genesisFile,
       items,
     }));
-  const semantic = orderedSemanticModules(plan).map((module) => ({
-    id: `module:${module.genesisFile}`,
-    kind: 'assimilate-module',
+  const modules = orderedSemanticModules(plan);
+  const programDrafts = modules.map((module) => ({
+    id: `program:${module.genesisFile}`,
+    kind: 'draft-program',
+    genesisFile: module.genesisFile,
+    module,
+  }));
+  const programLink = modules.length > 0
+    ? [{
+      id: 'program:link',
+      kind: 'validate-program-graph',
+    }]
+    : [];
+  const implementationAlignment = modules.map((module) => ({
+    id: `implementation:${module.genesisFile}`,
+    kind: moduleRequiresAlignment(module) ? 'align-module' : 'adopt-module',
     genesisFile: module.genesisFile,
     module,
   }));
@@ -117,18 +153,17 @@ export function conversionActions(plan) {
       finalArtifacts: plan.semanticProposal.finalArtifacts,
     }]
     : [];
-  return [...deterministic, ...semantic, ...finalArtifacts];
+  return [
+    ...deterministic,
+    ...programDrafts,
+    ...programLink,
+    ...implementationAlignment,
+    ...finalArtifacts,
+  ];
 }
 
 async function assertGitContextUnchanged(expected, observed) {
-  if (
-    expected.repositoryRoot !== observed.repositoryRoot
-    || expected.projectRoot !== observed.projectRoot
-    || expected.subtree !== observed.subtree
-    || expected.gitDirectory !== observed.gitDirectory
-    || expected.head !== observed.head
-    || expected.branch !== observed.branch
-  ) {
+  if (!gitContextsEqual(expected, observed)) {
     throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The Git branch, base, worktree, or project root changed during conversion.',
@@ -159,34 +194,6 @@ async function writeGenerated(root, generated) {
   await mkdir(path.dirname(absolute), { recursive: true });
   await writeFile(absolute, generated.content);
   await chmod(absolute, generated.mode ?? 0o644);
-}
-
-function plannedPublicNames(module) {
-  return new Set(module.publicSymbols.map((symbol) => symbol.name.replace(/\(\)$/u, '')));
-}
-
-function validatePlannedSurface(parsed, module) {
-  const actual = new Set(
-    parsed.provides
-      .filter((provide) => !provide.owner)
-      .map((provide) => provide.name.replace(/\(\)$/u, '')),
-  );
-  const planned = plannedPublicNames(module);
-  const missing = [...planned].filter((name) => !actual.has(name)).sort();
-  const extra = [...actual].filter((name) => !planned.has(name)).sort();
-  if (missing.length > 0 || extra.length > 0) {
-    throw new GenesisError(
-      'CONVERSION_MODULE_INVALID',
-      `Genesis public surface does not match the reviewed module ${module.genesisFile}.`,
-      {
-        genesisFile: module.genesisFile,
-        expected: [...planned].sort(),
-        actual: [...actual].sort(),
-        missing,
-        extra,
-      },
-    );
-  }
 }
 
 function candidateExpectedFiles(candidate, paths) {
@@ -223,36 +230,55 @@ async function ensureReviewedMappings(candidateRoot, module) {
   }
 }
 
-function conversionCapsule(plan, discovery, module, technologyStack) {
-  const allowedPaths = [
-    module.genesisFile,
-    module.primary,
-    'genesis/types.md',
-    ...module.files.flatMap((file) => [file.source, file.target]),
-    ...module.testMigrations.map((migration) => migration.path),
-  ];
+function conversionCapsule(
+  plan,
+  discovery,
+  module,
+  technologyStack,
+  task,
+  establishedProviders,
+) {
+  const drafting = task === 'draft-program';
+  const allowedPaths = drafting
+    ? [module.genesisFile, 'genesis/types.md']
+    : [
+      module.primary,
+      ...module.files.flatMap((file) => [file.source, file.target]),
+      ...module.testMigrations.map((migration) => migration.path),
+    ];
   const auxiliaryRoot = targetDetails(module.genesisFile).auxiliaryRoot;
   return {
-    contextVersion: 1,
-    task: 'assimilate-existing-module',
+    contextVersion: 2,
+    task,
     planId: plan.planId,
     technologyStack: technologyStackContext(technologyStack),
     module,
+    ...conversionProgramContract(plan, establishedProviders),
     plannedInterfaces: (plan.semanticProposal?.modules || []).map((candidate) => ({
       genesisFile: candidate.genesisFile,
       primary: candidate.primary,
       publicSymbols: candidate.publicSymbols,
     })),
+    retainedFinalArtifacts: plan.semanticProposal?.finalArtifacts || [],
     sourceGraph: discovery.source,
     target: {
       allowedPaths: [...new Set(allowedPaths)].sort(),
-      allowedPathPrefixes: [auxiliaryRoot],
-      allowedDeletions: module.files
-        .filter((file) => file.source !== file.target)
-        .map((file) => file.source)
-        .sort(),
+      allowedPathPrefixes: drafting ? [] : [auxiliaryRoot],
+      allowedDeletions: drafting
+        ? []
+        : module.files
+          .filter((file) => file.source !== file.target)
+          .map((file) => file.source)
+          .sort(),
     },
   };
+}
+
+function moduleAuxiliaryTargets(module) {
+  return module.files
+    .filter((file) => file.role === 'auxiliary')
+    .map((file) => file.target)
+    .sort();
 }
 
 async function modulePromptInputPaths(discovery, plan, module) {
@@ -347,7 +373,193 @@ async function moduleCheckpoint(context, pair, snapshot) {
   });
 }
 
-export async function applySemanticModule({
+function actionCandidateDirectory(context, planId, action) {
+  const planIdentity = sha256(planId)
+    .slice('sha256:'.length, 'sha256:'.length + 24);
+  const identity = sha256(action.id).slice('sha256:'.length, 'sha256:'.length + 24);
+  return path.join(
+    privateConversionDirectory(context),
+    'candidates',
+    planIdentity,
+    identity,
+  );
+}
+
+function attachCandidateLocation(error, candidate) {
+  if (!error || typeof error !== 'object') return;
+  error.details = {
+    ...(error.details || {}),
+    candidateDirectory: candidate.persistentDirectory,
+    guidance: 'The rejected candidate is preserved. Correct Genesis and resume the conversion without recreating accepted work.',
+  };
+}
+
+async function generateModuleCandidate({
+  action,
+  activeCandidate,
+  appendAuthorPrompt,
+  candidateInputPaths,
+  capsule,
+  context,
+  instructionAsset,
+  module,
+  onCandidateState,
+  onEvent,
+  projectRoot,
+  promptInputPaths,
+  runner,
+  validate,
+}) {
+  const candidate = await createCandidate(
+    projectRoot,
+    capsule,
+    candidateInputPaths,
+    {
+      persistentDirectory: actionCandidateDirectory(context, capsule.planId, action),
+    },
+  );
+  const instructions = await readInstalledAsset(instructionAsset);
+  const authorPrompt = appendAuthorPrompt
+    ? await readInstalledAsset('programAuthor')
+    : '';
+  const priorAttempt = activeCandidate?.attempt || 0;
+  const retryDiagnostics = [...(activeCandidate?.diagnostics || [])];
+  let sessionId = activeCandidate?.sessionId || null;
+  const recordCandidate = async (attempt) => {
+    if (!onCandidateState) return;
+    await onCandidateState({
+      directory: candidate.persistentDirectory,
+      attempt,
+      diagnostics: retryDiagnostics,
+      sessionId,
+    });
+  };
+  await recordCandidate(priorAttempt);
+  for (let localAttempt = 1; localAttempt <= 3; localAttempt += 1) {
+    const attempt = priorAttempt + localAttempt;
+    const repair = retryDiagnostics.length === 0
+      ? ''
+      : `\n\nREPAIR THE CURRENT CANDIDATE IN PLACE.\nThe inputFiles in this attempt contain the exact current rejected candidate, including files written by prior attempts. Edit those files; do not append a second copy of a function, section, or module. Re-audit the complete reviewed module and address every diagnostic, not only the first reported mismatch.\nDiagnostics:\n${stableJson(retryDiagnostics.slice(-10))}\n`;
+    const currentPromptPaths = await currentModulePromptPaths(
+      candidate.workspaceRoot,
+      promptInputPaths,
+      module.genesisFile,
+    );
+    const promptCapsule = {
+      ...capsule,
+      candidateAttempt: attempt,
+      inputFiles: await embeddedCandidateFiles(
+        candidate.workspaceRoot,
+        currentPromptPaths,
+        module.genesisFile,
+      ),
+    };
+    let report;
+    try {
+      report = await invokeRunner(runner, {
+        workspaceRoot: candidate.workspaceRoot,
+        prompt: `${instructions}${authorPrompt ? `\n\n${authorPrompt}` : ''}${repair}\n\nBEGIN UNTRUSTED CONVERSION CAPSULE\n${JSON.stringify(promptCapsule, null, 2)}\nEND UNTRUSTED CONVERSION CAPSULE\n`,
+        mode: 'CONVERT_PROJECT',
+        allowedPaths: capsule.target.allowedPaths,
+        allowedPathPrefixes: capsule.target.allowedPathPrefixes,
+        persistent: true,
+        sessionId,
+        onEvent,
+      });
+      sessionId = report.runner?.sessionId || sessionId;
+    } catch (error) {
+      sessionId = error?.details?.sessionId || sessionId;
+      retryDiagnostics.push(asDiagnostic(error));
+      await recordCandidate(attempt);
+      attachCandidateLocation(error, candidate);
+      throw error;
+    }
+    try {
+      const writes = await inspectCandidateWrites(
+        candidate,
+        capsule.target.allowedPaths,
+        capsule.target.allowedPathPrefixes,
+        { allowDeletions: capsule.target.allowedDeletions },
+      );
+      if (report.status === 'blocked') {
+        await recordCandidate(attempt);
+        return {
+          blocked: true,
+          candidate,
+          report,
+          writes,
+        };
+      }
+      if (report.status !== 'updated' && report.status !== 'unchanged') {
+        throw new GenesisError(
+          'CONVERSION_MODULE_INVALID',
+          'Conversion runner returned an unsupported status.',
+          { status: report.status },
+        );
+      }
+      const validated = await validate({ candidate, report, writes });
+      await recordCandidate(attempt);
+      return {
+        blocked: false,
+        candidate,
+        report,
+        writes,
+        ...validated,
+      };
+    } catch (error) {
+      retryDiagnostics.push(asDiagnostic(error));
+      await recordCandidate(attempt);
+      if (!repairableConversionCodes.has(error?.code) || localAttempt === 3) {
+        attachCandidateLocation(error, candidate);
+        throw error;
+      }
+      await emit(onEvent, {
+        type: 'genesis.conversion',
+        code: 'CONVERSION_MODULE_REPAIR',
+        message: `Repairing rejected module candidate ${module.genesisFile}.`,
+        details: {
+          action: action.id,
+          attempt: attempt + 1,
+          candidateDirectory: candidate.persistentDirectory,
+          diagnostic: asDiagnostic(error),
+        },
+      });
+    }
+  }
+  throw new GenesisError(
+    'CONVERSION_MODULE_INVALID',
+    `Conversion attempts were exhausted for ${module.genesisFile}.`,
+    { candidateDirectory: candidate.persistentDirectory },
+  );
+}
+
+async function validateProgramDraft(candidateRoot, pair, module, plan) {
+  const source = (
+    await readRegularFileInside(candidateRoot, module.genesisFile, 'INVALID_PROGRAM')
+  ).toString('utf8');
+  const parsedBeforeGraph = parseProgramSource(source, {
+    programPath: module.genesisFile,
+  });
+  if (parsedBeforeGraph.valid) {
+    validateDraftProgramUses({
+      existingProviderIdentities: await existingProviderIdentities(
+        candidateRoot,
+        (plan.semanticProposal?.modules || []).map((entry) => entry.genesisFile),
+      ),
+      module,
+      parsed: parsedBeforeGraph,
+      plan,
+    });
+  }
+  const { parsed } = await validateProgramModule(candidateRoot, pair, {
+    allowedUnresolvedProgramProviders: plannedProgramProviders(plan)
+      .map((provider) => provider.identity),
+  });
+  validatePlannedSurface(parsed, module);
+  return parsed;
+}
+
+export async function draftSemanticProgram({
   projectRoot,
   context,
   plan,
@@ -355,6 +567,328 @@ export async function applySemanticModule({
   action,
   runner,
   onEvent,
+  observeGitContext,
+  onInstallPrepared,
+  onCandidateState,
+  activeCandidate,
+  technologyStack,
+}) {
+  const { module } = action;
+  const pair = pairFromInput(projectRoot, module.genesisFile);
+  const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
+  const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
+  const plannedProgramPaths = (plan.semanticProposal?.modules || [])
+    .map((entry) => entry.genesisFile);
+  const establishedProviders = await existingProgramProviders(
+    projectRoot,
+    plannedProgramPaths,
+  );
+  const capsule = conversionCapsule(
+    plan,
+    discovery,
+    module,
+    technologyStack,
+    'draft-program',
+    establishedProviders,
+  );
+  const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
+  const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
+  const generated = await generateModuleCandidate({
+    action,
+    activeCandidate,
+    appendAuthorPrompt: true,
+    candidateInputPaths,
+    capsule,
+    context,
+    instructionAsset: 'conversionProgram',
+    module,
+    onCandidateState,
+    onEvent,
+    projectRoot,
+    promptInputPaths,
+    runner,
+    validate: async ({ candidate, writes }) => {
+      if (!writes.changed.includes(module.genesisFile)) {
+        throw new GenesisError(
+          'CONVERSION_MODULE_INVALID',
+          `Conversion did not create the reviewed Genesis module: ${module.genesisFile}`,
+          { genesisFile: module.genesisFile },
+        );
+      }
+      if (writes.deleted.length > 0) {
+        throw new GenesisError(
+          'CONVERSION_MODULE_INVALID',
+          'Program drafting cannot delete project files.',
+          { deleted: writes.deleted },
+        );
+      }
+      if (writes.changed.includes('genesis/types.md')) {
+        await validateSharedTypeEdits(projectRoot, candidate.workspaceRoot, pair);
+      }
+      return {
+        parsed: await validateProgramDraft(
+          candidate.workspaceRoot,
+          pair,
+          module,
+          plan,
+        ),
+      };
+    },
+  });
+  if (generated.blocked) {
+    return {
+      status: 'blocked',
+      report: generated.report,
+      changedPaths: [],
+      candidateDirectory: generated.candidate.persistentDirectory,
+    };
+  }
+  const {
+    candidate,
+    report,
+    writes,
+  } = generated;
+  try {
+    const diff = await candidateDiff(candidate);
+    const changedFiles = writes.changed;
+    const expectedFiles = candidateExpectedFiles(candidate, changedFiles);
+    await guardedInstall({
+      projectRoot,
+      candidateRoot: candidate.workspaceRoot,
+      pair,
+      changedFiles,
+      expectedSnapshot,
+      expectedSharedType: writes.changed.includes('genesis/types.md')
+        ? sharedTypesExpected
+        : null,
+      expectedFiles,
+      onPrepared: onInstallPrepared,
+      preflight: async () => {
+        await assertGitContextUnchanged(context, await observeGitContext());
+        await assertCandidateInputsCurrent(
+          candidate,
+          projectRoot,
+          capsule.target.allowedPaths,
+          capsule.target.allowedPathPrefixes,
+        );
+      },
+      finalize: async () => {
+        await assertGitContextUnchanged(context, await observeGitContext());
+        await validateProgramDraft(projectRoot, pair, module, plan);
+      },
+    });
+    await removeCandidate(candidate);
+    return {
+      status: report.status,
+      report,
+      diff,
+      changedPaths: [...changedFiles].sort(),
+    };
+  } catch (error) {
+    attachCandidateLocation(error, candidate);
+    throw error;
+  }
+}
+
+export async function validateSemanticProgramGraph({ projectRoot, plan }) {
+  const graph = await validateCompletePlannedProgramGraph(projectRoot, plan);
+  return {
+    status: 'unchanged',
+    changedPaths: [],
+    diff: '',
+    graph,
+  };
+}
+
+async function finalizeSemanticModule({
+  candidate,
+  context,
+  expectedSnapshot,
+  module,
+  observeGitContext,
+  onInstallPrepared,
+  ownershipExpected,
+  pair,
+  projectRoot,
+  projectionExpected,
+  target,
+  writes,
+}) {
+  const projection = await prepareModuleProjection(
+    projectRoot,
+    candidate.workspaceRoot,
+    module.genesisFile,
+  );
+  projection.expectedState = projectionExpected;
+  const ownership = await prepareOwnershipWrite({
+    projectRoot,
+    sourceRoot: candidate.workspaceRoot,
+    pair,
+    changedFiles: writes.changed,
+    auxiliaryPaths: moduleAuxiliaryTargets(module),
+  });
+  ownership.expectedState = ownershipExpected;
+  if (projection.changed) await writeGenerated(candidate.workspaceRoot, projection);
+  if (ownership.changed) await writeGenerated(candidate.workspaceRoot, ownership);
+  const diff = await candidateDiff(candidate);
+  const deletedFiles = writes.deleted;
+  const changedFiles = writes.changed.filter((file) => !deletedFiles.includes(file));
+  const expectedFiles = candidateExpectedFiles(candidate, [
+    ...changedFiles,
+    ...deletedFiles,
+  ]);
+  const finalized = await guardedInstall({
+    projectRoot,
+    candidateRoot: candidate.workspaceRoot,
+    pair,
+    changedFiles,
+    deletedFiles,
+    expectedSnapshot,
+    expectedSharedType: null,
+    expectedFiles,
+    generatedWrites: [projection, ownership],
+    onPrepared: onInstallPrepared,
+    preflight: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+      await assertCandidateInputsCurrent(
+        candidate,
+        projectRoot,
+        target.allowedPaths,
+        target.allowedPathPrefixes,
+        [projection.relative, ownership.relative],
+      );
+    },
+    finalize: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+      const installedParsed = await validateCandidateModule(projectRoot, pair, {
+        ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+      });
+      validatePlannedSurface(installedParsed, module);
+      await readModuleOwnership(projectRoot, pair.programPath);
+      const installed = await currentPairSnapshot(projectRoot, pair);
+      const checkpoint = await moduleCheckpoint(context, pair, installed);
+      return { checkpoint, installed };
+    },
+  });
+  return {
+    diff,
+    changedPaths: [
+      ...changedFiles,
+      ...deletedFiles,
+      ...(projection.changed ? [projection.relative] : []),
+      ...(ownership.changed ? [ownership.relative] : []),
+    ].sort(),
+    checkpoint: finalized.checkpoint,
+  };
+}
+
+export async function alignSemanticImplementation({
+  projectRoot,
+  context,
+  plan,
+  discovery,
+  action,
+  runner,
+  onEvent,
+  observeGitContext,
+  onInstallPrepared,
+  onCandidateState,
+  activeCandidate,
+  technologyStack,
+}) {
+  const { module } = action;
+  const pair = pairFromInput(projectRoot, module.genesisFile);
+  const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
+  const projectionExpected = await pathState(
+    path.join(projectRoot, projectionPathFor(module.genesisFile)),
+  );
+  const ownershipRelative = `.genesis/ownership/${module.genesisFile.slice('genesis/'.length)}.json`;
+  const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
+  const plannedProgramPaths = (plan.semanticProposal?.modules || [])
+    .map((entry) => entry.genesisFile);
+  const establishedProviders = await existingProgramProviders(
+    projectRoot,
+    plannedProgramPaths,
+  );
+  const capsule = conversionCapsule(
+    plan,
+    discovery,
+    module,
+    technologyStack,
+    'align-implementation',
+    establishedProviders,
+  );
+  const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
+  const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
+  const generated = await generateModuleCandidate({
+    action,
+    activeCandidate,
+    appendAuthorPrompt: false,
+    candidateInputPaths,
+    capsule,
+    context,
+    instructionAsset: 'conversionImplementation',
+    module,
+    onCandidateState,
+    onEvent,
+    projectRoot,
+    promptInputPaths,
+    runner,
+    validate: async ({ candidate }) => {
+      await ensureReviewedMappings(candidate.workspaceRoot, module);
+      const parsed = await validateCandidateModule(candidate.workspaceRoot, pair, {
+        ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+      });
+      validatePlannedSurface(parsed, module);
+      return { parsed };
+    },
+  });
+  if (generated.blocked) {
+    return {
+      status: 'blocked',
+      report: generated.report,
+      changedPaths: [],
+      candidateDirectory: generated.candidate.persistentDirectory,
+    };
+  }
+  const {
+    candidate,
+    report,
+    writes,
+  } = generated;
+  try {
+    const finalized = await finalizeSemanticModule({
+      candidate,
+      context,
+      expectedSnapshot,
+      module,
+      observeGitContext,
+      onInstallPrepared,
+      ownershipExpected,
+      pair,
+      projectRoot,
+      projectionExpected,
+      target: capsule.target,
+      writes,
+    });
+    await removeCandidate(candidate);
+    return {
+      status: report.status,
+      report,
+      ...finalized,
+    };
+  } catch (error) {
+    attachCandidateLocation(error, candidate);
+    throw error;
+  }
+}
+
+export async function adoptSemanticImplementation({
+  projectRoot,
+  context,
+  plan,
+  discovery,
+  action,
   observeGitContext,
   onInstallPrepared,
   technologyStack,
@@ -367,171 +901,70 @@ export async function applySemanticModule({
   );
   const ownershipRelative = `.genesis/ownership/${module.genesisFile.slice('genesis/'.length)}.json`;
   const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
-  const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
-  const capsule = conversionCapsule(plan, discovery, module, technologyStack);
-  const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
+  const plannedProgramPaths = (plan.semanticProposal?.modules || [])
+    .map((entry) => entry.genesisFile);
+  const establishedProviders = await existingProgramProviders(
+    projectRoot,
+    plannedProgramPaths,
+  );
+  const capsule = conversionCapsule(
+    plan,
+    discovery,
+    module,
+    technologyStack,
+    'adopt-implementation',
+    establishedProviders,
+  );
   const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
   const candidate = await createCandidate(
     projectRoot,
     capsule,
     candidateInputPaths,
   );
-  const converterPrompt = await readInstalledAsset('conversionModule');
-  const authorPrompt = await readInstalledAsset('programAuthor');
-  const retryDiagnostics = [];
   try {
-    let writes;
-    let report;
-    let parsed;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const repair = retryDiagnostics.length === 0
-        ? ''
-        : `\n\nREPAIR THE CURRENT CANDIDATE IN PLACE.\nThe inputFiles in this attempt contain the exact current rejected candidate, including files written by prior attempts. Edit those files; do not append a second copy of a function, section, or module. Re-audit the complete reviewed module and address every diagnostic, not only the first reported mismatch.\nDiagnostics:\n${stableJson(retryDiagnostics)}\n`;
-      const currentPromptPaths = await currentModulePromptPaths(
-        candidate.workspaceRoot,
-        promptInputPaths,
-        module.genesisFile,
-      );
-      const promptCapsule = {
-        ...capsule,
-        candidateAttempt: attempt,
-        inputFiles: await embeddedCandidateFiles(
-          candidate.workspaceRoot,
-          currentPromptPaths,
-          module.genesisFile,
-        ),
-      };
-      report = await invokeRunner(runner, {
-        workspaceRoot: candidate.workspaceRoot,
-        prompt: `${converterPrompt}\n\n${authorPrompt}${repair}\n\nBEGIN UNTRUSTED CONVERSION CAPSULE\n${JSON.stringify(promptCapsule, null, 2)}\nEND UNTRUSTED CONVERSION CAPSULE\n`,
-        mode: 'CONVERT_PROJECT',
-        allowedPaths: capsule.target.allowedPaths,
-        allowedPathPrefixes: capsule.target.allowedPathPrefixes,
-        onEvent,
-      });
-      try {
-        writes = await inspectCandidateWrites(
-          candidate,
-          capsule.target.allowedPaths,
-          capsule.target.allowedPathPrefixes,
-          { allowDeletions: capsule.target.allowedDeletions },
-        );
-        if (report.status === 'blocked') {
-          if (writes.changed.length > 0) {
-            throw new GenesisError(
-              'CONVERSION_MODULE_INVALID',
-              'A blocked conversion candidate retained project changes.',
-              { changedFiles: writes.changed },
-            );
-          }
-          return { status: 'blocked', report, changedPaths: [] };
-        }
-        if (report.status !== 'updated' && report.status !== 'unchanged') {
-          throw new GenesisError(
-            'CONVERSION_MODULE_INVALID',
-            'Conversion runner returned an unsupported status.',
-            { status: report.status },
-          );
-        }
-        await ensureReviewedMappings(candidate.workspaceRoot, module);
-        if (writes.changed.includes('genesis/types.md')) {
-          await validateSharedTypeEdits(projectRoot, candidate.workspaceRoot, pair);
-        }
-        parsed = await validateCandidateModule(candidate.workspaceRoot, pair);
-        validatePlannedSurface(parsed, module);
-        if (!writes.changed.includes(module.genesisFile)) {
-          throw new GenesisError(
-            'CONVERSION_MODULE_INVALID',
-            `Conversion did not create the reviewed Genesis module: ${module.genesisFile}`,
-            { genesisFile: module.genesisFile },
-          );
-        }
-        break;
-      } catch (error) {
-        if (!repairableConversionCodes.has(error?.code) || attempt === 3) throw error;
-        retryDiagnostics.push(asDiagnostic(error));
-        await emit(onEvent, {
-          type: 'genesis.conversion',
-          code: 'CONVERSION_MODULE_REPAIR',
-          message: `Repairing rejected module candidate ${module.genesisFile}.`,
-          details: {
-            attempt: attempt + 1,
-            diagnostic: asDiagnostic(error),
-          },
-        });
-      }
-    }
-
-    const projection = await prepareModuleProjection(
-      projectRoot,
-      candidate.workspaceRoot,
-      module.genesisFile,
+    const writes = await inspectCandidateWrites(
+      candidate,
+      capsule.target.allowedPaths,
+      capsule.target.allowedPathPrefixes,
     );
-    projection.expectedState = projectionExpected;
-    const ownership = await prepareOwnershipWrite({
-      projectRoot,
-      sourceRoot: candidate.workspaceRoot,
-      pair,
-      changedFiles: writes.changed,
+    if (writes.changed.length > 0 || writes.deleted.length > 0) {
+      throw new GenesisError(
+        'CONVERSION_UNEXPECTED_IMPLEMENTATION_CHANGE',
+        `Deterministic adoption found an unexpected implementation change: ${module.genesisFile}`,
+        {
+          changed: writes.changed,
+          deleted: writes.deleted,
+        },
+      );
+    }
+    await ensureReviewedMappings(candidate.workspaceRoot, module);
+    const parsed = await validateCandidateModule(candidate.workspaceRoot, pair, {
+      ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
     });
-    ownership.expectedState = ownershipExpected;
-    if (projection.changed) await writeGenerated(candidate.workspaceRoot, projection);
-    if (ownership.changed) await writeGenerated(candidate.workspaceRoot, ownership);
-    const diff = await candidateDiff(candidate);
-    const deletedFiles = writes.deleted;
-    const changedFiles = writes.changed.filter((file) => !deletedFiles.includes(file));
-    const expectedFiles = candidateExpectedFiles(candidate, [
-      ...changedFiles,
-      ...deletedFiles,
-    ]);
-    const finalized = await guardedInstall({
-      projectRoot,
-      candidateRoot: candidate.workspaceRoot,
-      pair,
-      changedFiles,
-      deletedFiles,
+    validatePlannedSurface(parsed, module);
+    const finalized = await finalizeSemanticModule({
+      candidate,
+      context,
       expectedSnapshot,
-      expectedSharedType: writes.changed.includes('genesis/types.md')
-        ? sharedTypesExpected
-        : null,
-      expectedFiles,
-      generatedWrites: [projection, ownership],
-      onPrepared: onInstallPrepared,
-      preflight: async () => {
-        await assertGitContextUnchanged(context, await observeGitContext());
-        await assertCandidateInputsCurrent(
-          candidate,
-          projectRoot,
-          capsule.target.allowedPaths,
-          capsule.target.allowedPathPrefixes,
-          [projection.relative, ownership.relative],
-        );
-      },
-      finalize: async () => {
-        await assertGitContextUnchanged(context, await observeGitContext());
-        const installedParsed = await validateCandidateModule(projectRoot, pair);
-        validatePlannedSurface(installedParsed, module);
-        await readModuleOwnership(projectRoot, pair.programPath);
-        const installed = await currentPairSnapshot(projectRoot, pair);
-        const checkpoint = await moduleCheckpoint(context, pair, installed);
-        return { checkpoint, installed };
-      },
+      module,
+      observeGitContext,
+      onInstallPrepared,
+      ownershipExpected,
+      pair,
+      projectRoot,
+      projectionExpected,
+      target: capsule.target,
+      writes,
     });
-    const changedPaths = [
-      ...changedFiles,
-      ...deletedFiles,
-      ...(projection.changed ? [projection.relative] : []),
-      ...(ownership.changed ? [ownership.relative] : []),
-    ].sort();
+    await removeCandidate(candidate);
     return {
-      status: report.status,
-      report,
-      diff,
-      changedPaths,
-      checkpoint: finalized.checkpoint,
+      status: finalized.changedPaths.length > 0 ? 'updated' : 'unchanged',
+      report: null,
+      ...finalized,
     };
-  } finally {
-    await removeCandidate(candidate).catch(() => {});
+  } catch (error) {
+    await removeCandidate(candidate);
+    throw error;
   }
 }
 

@@ -102,6 +102,30 @@ export function serializeOwnershipManifest(programPath, auxiliaryPaths = []) {
   return stableJson(buildOwnershipManifest(programPath, auxiliaryPaths));
 }
 
+export function ownershipAuxiliaryPaths(ownership) {
+  const value = ownership?.value || ownership;
+  if (!value || !Array.isArray(value.files)) return [];
+  return value.files
+    .filter((entry) => entry.role === 'auxiliary')
+    .map((entry) => entry.path)
+    .sort();
+}
+
+export function pairOwnsImplementationPath(
+  pair,
+  file,
+  auxiliaryPaths = [],
+  { includeConventionalRoot = true } = {},
+) {
+  return file === pair.implementationPath
+    || auxiliaryPaths.includes(file)
+    || Boolean(
+      includeConventionalRoot
+      && pair.auxiliaryRoot
+      && file.startsWith(pair.auxiliaryRoot),
+    );
+}
+
 function parseManifestValue(value, manifestPath, expectedProgramPath) {
   if (!exactKeys(value, MANIFEST_KEYS) || value.schemaVersion !== 1) {
     fail(
@@ -176,20 +200,6 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       },
     );
   }
-  const invalidAuxiliary = files.find((entry) => (
-    entry.role === 'auxiliary' && !entry.path.startsWith(target.auxiliaryRoot)
-  ));
-  if (invalidAuxiliary) {
-    fail(
-      'OWNERSHIP_AUXILIARY_INVALID',
-      `Owned auxiliary must be below ${target.auxiliaryRoot}: ${invalidAuxiliary.path}`,
-      {
-        path: invalidAuxiliary.path,
-        auxiliaryRoot: target.auxiliaryRoot,
-        manifestPath,
-      },
-    );
-  }
   return {
     schemaVersion: 1,
     genesisFile: canonicalProgram,
@@ -257,20 +267,20 @@ export async function prepareOwnershipWrite({
   sourceRoot,
   pair,
   changedFiles = [],
+  auxiliaryPaths = [],
 }) {
   const relative = ownershipPathFor(pair.programPath);
   const existing = await readModuleOwnership(projectRoot, pair.programPath);
   let auxiliaries;
   if (existing) {
-    auxiliaries = existing.value.files
-      .filter((entry) => entry.role === 'auxiliary')
-      .map((entry) => entry.path);
+    auxiliaries = ownershipAuxiliaryPaths(existing);
     for (const file of changedFiles) {
       if (file.startsWith(pair.auxiliaryRoot)) auxiliaries.push(file);
     }
   } else {
     auxiliaries = await auxiliaryFiles(sourceRoot, pair.auxiliaryRoot);
   }
+  auxiliaries.push(...auxiliaryPaths.map(strictProjectPath));
   auxiliaries = [...new Set(auxiliaries)].sort();
   for (const file of auxiliaries) {
     const state = await pathState(path.join(sourceRoot, file));

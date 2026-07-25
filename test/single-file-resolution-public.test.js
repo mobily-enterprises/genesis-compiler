@@ -166,6 +166,35 @@ test("an owned auxiliary refuses direct synchronization and identifies its owner
   );
 });
 
+test("a fixed-path owned auxiliary resolves through exact metadata instead of directory shape", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      "genesis/src/greet.js.md",
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: "vite.shared.mjs", role: "auxiliary" }
+      ]
+    ),
+    "src/greet.js": GREETING_SOURCE,
+    "vite.shared.mjs": "export const sharedViteConfig = {};\n"
+  }, { exports: "./src/greet.js" });
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "vite.shared.mjs",
+      projectRoot: root,
+      runner: neverRunner("A fixed-path auxiliary reached the runner.")
+    }),
+    (error) => {
+      assert.equal(error.code, "IMPLEMENTATION_OWNED_AS_AUXILIARY");
+      assert.equal(error.details.inputPath, "vite.shared.mjs");
+      assert.equal(error.details.ownerGenesisFile, "genesis/src/greet.js.md");
+      return true;
+    }
+  );
+});
+
 test("an owned primary resolves through reverse ownership metadata", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,

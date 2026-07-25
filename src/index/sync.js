@@ -24,6 +24,7 @@ import {
   applicableCheckpoint,
   changedGitPaths,
   gitContext,
+  gitContextsEqual,
   writeCheckpoint,
 } from './git.js';
 import {
@@ -38,6 +39,10 @@ import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
 import { sourceFactsForFile } from './source.js';
+import {
+  resolveTechnologyStack,
+  stackContextIncomplete,
+} from './stack-resolution.js';
 import { readTechnologyStack, STACK_PATH } from './stack.js';
 import {
   checkpointSnapshot,
@@ -50,6 +55,7 @@ import {
 import { validateCandidateModule, validateSharedTypeEdits } from './validate.js';
 import {
   ensureNoSymlink,
+  isSupportedTargetPath,
   isProgramTest,
   listRegularFiles,
   pairFromInput,
@@ -130,13 +136,7 @@ async function resolveRevision(context, revision) {
 
 async function assertGitContextUnchanged(discovery) {
   const observed = await gitContext(discovery.projectRoot);
-  if (
-    observed.repositoryRoot !== discovery.context.repositoryRoot
-    || observed.subtree !== discovery.context.subtree
-    || observed.gitDirectory !== discovery.context.gitDirectory
-    || observed.head !== discovery.context.head
-    || observed.branch !== discovery.context.branch
-  ) {
+  if (!gitContextsEqual(discovery.context, observed)) {
     throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
       'The Git worktree or branch changed during synchronization.',
@@ -599,9 +599,13 @@ function enforceOperationDirection(operation, mode) {
   }
 }
 
-function allowedBoundary(mode, pair, operation = 'sync') {
+function allowedBoundary(mode, pair, operation = 'sync', snapshot = null) {
+  const ownedAuxiliaryPaths = Object.keys(snapshot?.auxiliaries || {}).sort();
   if (mode === 'CREATE_IMPLEMENTATION' || mode === 'PROGRAM_TO_IMPLEMENTATION') {
-    return { allowedPaths: [pair.implementationPath], allowedPrefixes: [pair.auxiliaryRoot] };
+    return {
+      allowedPaths: [pair.implementationPath, ...ownedAuxiliaryPaths],
+      allowedPrefixes: [pair.auxiliaryRoot],
+    };
   }
   if (mode === 'CREATE_PROGRAM' || mode === 'IMPLEMENTATION_TO_PROGRAM') {
     return { allowedPaths: [pair.programPath, 'genesis/types.md'], allowedPrefixes: [] };
@@ -609,19 +613,27 @@ function allowedBoundary(mode, pair, operation = 'sync') {
   if (mode === 'RECONCILE_BOTH') {
     enforceOperationDirection(operation, mode);
     return {
-      allowedPaths: [pair.programPath, pair.implementationPath, 'genesis/types.md'],
+      allowedPaths: [
+        pair.programPath,
+        pair.implementationPath,
+        'genesis/types.md',
+        ...ownedAuxiliaryPaths,
+      ],
       allowedPrefixes: [pair.auxiliaryRoot],
     };
   }
   return { allowedPaths: [], allowedPrefixes: [] };
 }
 
-function validateModeWrites(mode, pair, changedFiles, report) {
+function validateModeWrites(mode, pair, changedFiles, report, ownedAuxiliaryPaths = []) {
   if (report.status === 'unchanged' && changedFiles.length === 0) return;
   const programChanged = changedFiles.includes(pair.programPath)
     || changedFiles.includes('genesis/types.md');
   const implementationChanged = changedFiles.includes(pair.implementationPath)
-    || changedFiles.some((file) => file.startsWith(pair.auxiliaryRoot));
+    || changedFiles.some((file) => (
+      ownedAuxiliaryPaths.includes(file)
+      || file.startsWith(pair.auxiliaryRoot)
+    ));
   if (
     ['CREATE_PROGRAM', 'IMPLEMENTATION_TO_PROGRAM'].includes(mode)
     && !programChanged
@@ -767,7 +779,9 @@ async function validateAndCheckpointNoChange({
       { pair: discovery.pair },
     );
   }
-  await validateCandidateModule(discovery.projectRoot, discovery.pair);
+  await validateCandidateModule(discovery.projectRoot, discovery.pair, {
+    ownedAuxiliaryPaths: Object.keys(beforeValidation.auxiliaries || {}),
+  });
   const afterValidation = await currentPairSnapshot(
     discovery.projectRoot,
     discovery.pair,
@@ -779,7 +793,12 @@ async function validateAndCheckpointNoChange({
       { pair: discovery.pair },
     );
   }
-  const boundary = allowedBoundary('NO_CHANGE', discovery.pair, operation);
+  const boundary = allowedBoundary(
+    'NO_CHANGE',
+    discovery.pair,
+    operation,
+    afterValidation,
+  );
   const { capsule } = await assembleContext({
     projectRoot: discovery.projectRoot,
     pair: discovery.pair,
@@ -832,6 +851,15 @@ export async function synchronize(request) {
     });
   }
   const initial = await discover(normalized);
+  if (normalized.write) {
+    await resolveTechnologyStack({
+      projectRoot: normalized.projectRoot,
+      operation: normalized.operation,
+      runner: normalized.runner,
+      onEvent: normalized.onEvent,
+      write: true,
+    });
+  }
   const lock = await acquirePairLock(initial.context, initial.pair.programPath);
   let candidate = null;
   let cancellationSignal = null;
@@ -854,6 +882,7 @@ export async function synchronize(request) {
         'NO_CHANGE',
         discovery.pair,
         normalized.operation,
+        discovery.current,
       );
       ({
         capsule: noChangeContext,
@@ -897,7 +926,9 @@ export async function synchronize(request) {
       }
     }
     if (discovery.mode === 'NO_CHANGE') {
-      const parsed = await validateCandidateModule(discovery.projectRoot, discovery.pair);
+      const parsed = await validateCandidateModule(discovery.projectRoot, discovery.pair, {
+        ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
+      });
       const projection = await prepareModuleProjection(
         discovery.projectRoot,
         discovery.projectRoot,
@@ -1015,6 +1046,7 @@ export async function synchronize(request) {
       discovery.mode,
       discovery.pair,
       normalized.operation,
+      discovery.current,
     );
     const sharedTypeExpected = boundary.allowedPaths.includes('genesis/types.md')
       ? await pathState(path.join(discovery.projectRoot, 'genesis/types.md'))
@@ -1084,6 +1116,28 @@ export async function synchronize(request) {
             );
           }
           const result = resultBase(discovery, report);
+          if (stackContextIncomplete(report.summary, report.diagnostics)) {
+            const stackResolution = await resolveTechnologyStack({
+              projectRoot: discovery.projectRoot,
+              operation: normalized.operation,
+              runner: normalized.runner,
+              onEvent: normalized.onEvent,
+              reasons: [
+                report.summary,
+                ...(report.diagnostics || []),
+              ].filter(Boolean),
+              force: true,
+              write: normalized.write,
+            });
+            result.stackResolution = {
+              applied: stackResolution.applied,
+              changedFiles: stackResolution.changedFiles,
+              sourceHash: stackResolution.stack.sourceHash,
+            };
+            result.guidance = normalized.write
+              ? 'The durable stack was enriched. Run the same synchronization command again.'
+              : 'Review the proposed stack resolution and rerun without --dry-run to install it.';
+          }
           return result;
         }
         if (writes.changed.includes('genesis/types.md')) {
@@ -1093,12 +1147,19 @@ export async function synchronize(request) {
             discovery.pair,
           );
         }
-        candidateParsed = await validateCandidateModule(candidate.workspaceRoot, discovery.pair);
+        candidateParsed = await validateCandidateModule(
+          candidate.workspaceRoot,
+          discovery.pair,
+          {
+            ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
+          },
+        );
         validateModeWrites(
           discovery.mode,
           discovery.pair,
           writes.changed,
           report,
+          Object.keys(discovery.current.auxiliaries || {}),
         );
         if (writes.changed.length === 0 && report.status !== 'unchanged') {
           throw new GenesisError(
@@ -1250,7 +1311,9 @@ export async function synchronize(request) {
           boundary.allowedPrefixes,
           [projection.relative],
         );
-        await validateCandidateModule(discovery.projectRoot, discovery.pair);
+        await validateCandidateModule(discovery.projectRoot, discovery.pair, {
+          ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
+        });
         await readModuleOwnership(discovery.projectRoot, discovery.pair.programPath);
         const installed = await currentPairSnapshot(
           discovery.projectRoot,
@@ -1260,6 +1323,7 @@ export async function synchronize(request) {
           'NO_CHANGE',
           discovery.pair,
           normalized.operation,
+          installed,
         );
         const { capsule: postContext } = await assembleContext({
           projectRoot: discovery.projectRoot,
@@ -1311,7 +1375,12 @@ export async function synchronize(request) {
 
 export async function status(request) {
   const discovery = await discover({ ...request, dependencyChanged: false, operation: 'sync' });
-  const boundary = allowedBoundary(discovery.mode, discovery.pair, 'sync');
+  const boundary = allowedBoundary(
+    discovery.mode,
+    discovery.pair,
+    'sync',
+    discovery.current,
+  );
   const { capsule } = await assembleContext({
     projectRoot: discovery.projectRoot,
     pair: discovery.pair,
@@ -1370,7 +1439,7 @@ function directPairsForPath(file, project) {
       dependencyChanged: false,
     });
   } else if (
-    /\.(?:js|mjs|vue|html)$/u.test(file)
+    isSupportedTargetPath(file)
     && !file.startsWith('.genesis/')
     && !isProgramTest(file)
   ) {

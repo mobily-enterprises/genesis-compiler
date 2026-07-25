@@ -489,6 +489,33 @@ export function parseStackSource(value) {
   };
 }
 
+export function stackDecidedSection(stack, name) {
+  if (stack.format !== 'structured') return null;
+  const lines = stack.source.split('\n');
+  const headings = structuralHeadings(lines);
+  const decided = headings.find((heading) => (
+    heading.level === 2 && heading.name === 'Decided'
+  ));
+  if (!decided) return null;
+  const section = decidedSection(
+    lines,
+    decided.index + 1,
+    name,
+    (message, line) => {
+      throw new GenesisError('STACK_INVALID', message, {
+        path: STACK_PATH,
+        ...(line === undefined ? {} : { line }),
+      });
+    },
+  );
+  if (!section) return null;
+  return normalizedSection(lines.slice(section.start, section.end)) || null;
+}
+
+export function technologyStackNeedsResolution(stack) {
+  return stack.format === 'plain';
+}
+
 export async function readTechnologyStack(projectRoot, { required = true } = {}) {
   const state = await pathState(path.join(projectRoot, STACK_PATH));
   if (!state.exists) {
@@ -546,12 +573,12 @@ export function assertSuppliedStackUnchanged(previous, current) {
     before.environmentDeclared
     && (
       !after.environmentDeclared
-      || before.environment !== after.environment
+      || !after.environment.includes(before.environment)
     )
   ) {
     throw new GenesisError(
       'STACK_ENVIRONMENT_CHANGED',
-      'Genesis initialization must preserve the supplied ## Environment stack context.',
+      'Genesis must preserve supplied ## Environment entries exactly; it may only add missing declarations.',
       {
         path: STACK_PATH,
         expectedEnvironmentHash: sha256(before.environment),

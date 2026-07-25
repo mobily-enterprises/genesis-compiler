@@ -6,6 +6,7 @@ import {
   initializeProject,
   readAgentPrompt,
   readProgramAuthorPrompt,
+  resolveStack,
   statusFile,
   syncChanged,
   synchronizeFile,
@@ -22,6 +23,9 @@ const USAGE = `Usage:
   genesis convert [path...] --write
   genesis convert --resume
   genesis init
+  genesis init --resume
+  genesis init --abort
+  genesis stack resolve
   genesis check
   genesis author-prompt
   genesis agent-prompt
@@ -34,7 +38,8 @@ Options:
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
-  --resume               Resume the reviewed conversion plan
+  --resume               Resume an interrupted conversion or initialization
+  --abort                Discard an unfinished initialization run
   -h, --help             Show this help
 `;
 
@@ -46,6 +51,7 @@ const COMMANDS = new Set([
   "convert",
   "import",
   "init",
+  "stack",
   "status",
   "sync",
 ]);
@@ -59,6 +65,7 @@ const OPTION_NAMES = new Map([
   ["--jsonl", "jsonl"],
   ["--changed", "changed"],
   ["--resume", "resume"],
+  ["--abort", "abort"],
 ]);
 
 const OPTIONS_WITH_VALUES = new Set(["--project-root", "--base"]);
@@ -96,6 +103,7 @@ function parseArguments(argv) {
   let command = null;
   const inputPaths = [];
   const options = {
+    abort: false,
     base: undefined,
     changed: false,
     dryRun: false,
@@ -168,6 +176,24 @@ function parseArguments(argv) {
     );
   }
 
+  if (command === "init" && options.resume && options.abort) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      "Options --resume and --abort cannot be used together",
+      "--resume",
+      { conflictingArgument: "--abort" },
+    );
+  }
+
+  if (command === "init" && options.abort && options.dryRun) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      "Options --abort and --dry-run cannot be used together",
+      "--abort",
+      { conflictingArgument: "--dry-run" },
+    );
+  }
+
   if (inputPaths.length > 0 && options.changed) {
     throw argumentDiagnostic(
       "CLI_PATH_WITH_CHANGED",
@@ -220,6 +246,21 @@ function parseArguments(argv) {
         "CLI_PATH_WITH_RESUME",
         "Command convert --resume does not accept paths",
         inputPaths[0],
+      );
+    }
+  } else if (command === "stack") {
+    if (inputPaths[0] !== "resolve") {
+      throw argumentDiagnostic(
+        "CLI_STACK_ACTION_REQUIRED",
+        "Command stack requires the action resolve",
+        inputPaths[0] ?? "stack",
+      );
+    }
+    if (inputPaths.length > 1) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected argument for stack resolve: ${inputPaths[1]}`,
+        inputPaths[1],
       );
     }
   } else if (inputPaths.length > 0) {
@@ -275,7 +316,21 @@ function applicableOptions(command) {
         "--resume",
       ]);
     case "init":
-      return new Set(["--project-root", "--dry-run", "--json", "--jsonl"]);
+      return new Set([
+        "--project-root",
+        "--dry-run",
+        "--json",
+        "--jsonl",
+        "--resume",
+        "--abort",
+      ]);
+    case "stack":
+      return new Set([
+        "--project-root",
+        "--dry-run",
+        "--json",
+        "--jsonl",
+      ]);
     case "agent-prompt":
     case "author-prompt":
       return new Set(["--json"]);
@@ -540,6 +595,8 @@ function writeConversionResult(result) {
   const inventory = result.inventory ?? {};
   writeLine(process.stdout, `Conversion plan: ${result.status}`);
   if (result.planId) writeLine(process.stdout, `Plan: ${result.planId}`);
+  writeNamedItems("Stack context changes", result.stackResolution?.changedFiles);
+  if (result.guidance) writeLine(process.stdout, result.guidance);
   for (const [label, field] of [
     ["Complete modules", "completeModules"],
     ["Partial modules", "partialModules"],
@@ -584,6 +641,19 @@ function writeInitializationResult(result) {
   );
 }
 
+function writeStackResolutionResult(result) {
+  if (typeof result.diff === "string" && result.diff.length > 0) {
+    writeLine(process.stdout, result.diff);
+  }
+  if (result.report?.summary) writeLine(process.stdout, result.report.summary);
+  writeNamedItems("Stack context changes", result.changedFiles);
+  writeDiagnosticItems(result.report?.diagnostics, "  ");
+  writeLine(
+    process.stdout,
+    `Stack resolution: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+  );
+}
+
 function writeHumanResult(command, result) {
   if (typeof result === "string") {
     writeText(process.stdout, result);
@@ -607,6 +677,9 @@ function writeHumanResult(command, result) {
       break;
     case "init":
       writeInitializationResult(result);
+      break;
+    case "stack":
+      writeStackResolutionResult(result);
       break;
     case "changed":
       writeChangedResult(result);
@@ -654,6 +727,7 @@ function resultStatus(command, result) {
 
   if (
     result?.status === "blocked" ||
+    result?.status === "replan-required" ||
     result?.report?.status === "blocked" ||
     (Array.isArray(result?.results) &&
       result.results.some(
@@ -703,6 +777,17 @@ async function executeCommand(parsed) {
       return {
         outputCommand: command,
         result: await initializeProject({
+          abort: options.abort,
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          resume: options.resume,
+          write: !options.dryRun,
+        }),
+      };
+    case "stack":
+      return {
+        outputCommand: command,
+        result: await resolveStack({
           onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
           write: !options.dryRun,

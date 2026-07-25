@@ -9,6 +9,11 @@ import {
   reachableProgramModules,
   readProgramGraph,
 } from './graph.js';
+import {
+  ownershipAuxiliaryPaths,
+  pairOwnsImplementationPath,
+  readModuleOwnership,
+} from './ownership.js';
 import { parseProgramSource } from './parser.js';
 import { runProcess } from './process.js';
 import {
@@ -20,6 +25,7 @@ import {
 import {
   ensureNoSymlink,
   listRegularFiles,
+  pathState,
   readRegularFileInside,
   targetDetails,
 } from './utils.js';
@@ -102,10 +108,51 @@ function literalBindsPath(value, importer, target) {
   ) === target;
 }
 
-async function candidateSources(candidateRoot, pair) {
+async function candidateAuxiliaryPaths(candidateRoot, pair, explicitPaths = []) {
+  const files = new Set(explicitPaths);
+  const ownership = await readModuleOwnership(candidateRoot, pair.programPath);
+  for (const file of ownershipAuxiliaryPaths(ownership)) files.add(file);
+  await ensureNoSymlink(candidateRoot, pair.auxiliaryRoot, 'INVALID_IMPLEMENTATION');
+  for (const entry of await listRegularFiles(candidateRoot, pair.auxiliaryRoot)) {
+    if (entry.symlink || entry.special) {
+      fail('INVALID_IMPLEMENTATION', `Owned implementation contains a non-regular path: ${entry.path}`, {
+        path: entry.path,
+      });
+    }
+    files.add(entry.path);
+  }
+  for (const file of files) {
+    await ensureNoSymlink(candidateRoot, file, 'INVALID_IMPLEMENTATION');
+    const state = await pathState(path.join(candidateRoot, file), false);
+    if (!state.exists || state.symlink || state.special) {
+      fail('INVALID_IMPLEMENTATION', `Owned auxiliary implementation is missing or invalid: ${file}`, {
+        path: file,
+        genesisFile: pair.programPath,
+      });
+    }
+  }
+  return [...files].sort();
+}
+
+async function providerOwnsPredicate(candidateRoot, provider, providerTarget) {
+  const ownership = provider?.module?.programPath
+    ? await readModuleOwnership(candidateRoot, provider.module.programPath)
+    : null;
+  const auxiliaryPaths = ownershipAuxiliaryPaths(ownership);
+  return (file) => pairOwnsImplementationPath(
+    {
+      implementationPath: providerTarget,
+      auxiliaryRoot: provider?.module?.target?.auxiliaryRoot,
+    },
+    file,
+    auxiliaryPaths,
+    { includeConventionalRoot: !ownership },
+  );
+}
+
+async function candidateSources(candidateRoot, pair, explicitAuxiliaryPaths = []) {
   const files = new Map();
   await ensureNoSymlink(candidateRoot, pair.implementationPath, 'INVALID_IMPLEMENTATION');
-  await ensureNoSymlink(candidateRoot, pair.auxiliaryRoot, 'INVALID_IMPLEMENTATION');
   const primary = (
     await readRegularFileInside(
       candidateRoot,
@@ -114,19 +161,18 @@ async function candidateSources(candidateRoot, pair) {
     )
   ).toString('utf8');
   files.set(pair.implementationPath, primary);
-  for (const entry of await listRegularFiles(candidateRoot, pair.auxiliaryRoot)) {
-    if (entry.symlink || entry.special) {
-      fail('INVALID_IMPLEMENTATION', `Owned implementation contains a non-regular path: ${entry.path}`, {
-        path: entry.path,
-      });
-    }
-    if (/\.(?:cjs|js|mjs|json)$/.test(entry.path)) {
+  for (const file of await candidateAuxiliaryPaths(
+    candidateRoot,
+    pair,
+    explicitAuxiliaryPaths,
+  )) {
+    if (/\.(?:cjs|js|mjs|json)$/.test(file)) {
       files.set(
-        entry.path,
+        file,
         (
           await readRegularFileInside(
             candidateRoot,
-            entry.path,
+            file,
             'INVALID_IMPLEMENTATION',
           )
         ).toString('utf8'),
@@ -301,8 +347,14 @@ function validateGroups(symbol, provide, actual) {
   }
 }
 
-async function validateJavaScript(candidateRoot, pair, parsed, programAnalysis) {
-  const files = await candidateSources(candidateRoot, pair);
+async function validateJavaScript(
+  candidateRoot,
+  pair,
+  parsed,
+  programAnalysis,
+  explicitAuxiliaryPaths,
+) {
+  const files = await candidateSources(candidateRoot, pair, explicitAuxiliaryPaths);
   const analyses = new Map();
   for (const [file, source] of files) {
     if (file.endsWith('.json')) {
@@ -317,8 +369,10 @@ async function validateJavaScript(candidateRoot, pair, parsed, programAnalysis) 
     } else analyses.set(file, analyzeJavaScriptSource(source, file));
   }
   const expected = expectedExports(parsed, pair.programPath);
-  const selectedOwns = (file) => (
-    file === pair.implementationPath || file.startsWith(pair.auxiliaryRoot)
+  const selectedOwns = (file) => pairOwnsImplementationPath(
+    pair,
+    file,
+    explicitAuxiliaryPaths,
   );
   const actualNames = [...await effectiveExportNames(
     candidateRoot,
@@ -704,10 +758,10 @@ async function validateJavaScript(candidateRoot, pair, parsed, programAnalysis) 
           details,
         );
       }
-      const providerAuxiliaryRoot = provider?.module.target.auxiliaryRoot;
-      const providerOwns = (file) => (
-        file === providerTarget
-        || Boolean(providerAuxiliaryRoot && file.startsWith(providerAuxiliaryRoot))
+      const providerOwns = await providerOwnsPredicate(
+        candidateRoot,
+        provider,
+        providerTarget,
       );
       const providerValid = provider?.provide.kind === 'component'
         ? providerTarget.endsWith('.vue')
@@ -743,6 +797,7 @@ async function validateEmbeddedLinkage(
   programAnalysis,
   primaryAnalyses,
   retainedLiterals = new Set(),
+  explicitAuxiliaryPaths = [],
 ) {
   const allFiles = new Map();
   for (const entry of await listRegularFiles(candidateRoot)) {
@@ -755,14 +810,18 @@ async function validateEmbeddedLinkage(
   }
   const analyses = new Map();
   const records = [...primaryAnalyses];
-  for (const entry of await listRegularFiles(candidateRoot, pair.auxiliaryRoot)) {
-    if (!/\.(?:cjs|js|mjs)$/.test(entry.path)) continue;
+  for (const file of await candidateAuxiliaryPaths(
+    candidateRoot,
+    pair,
+    explicitAuxiliaryPaths,
+  )) {
+    if (!/\.(?:cjs|js|mjs)$/.test(file)) continue;
     const source = (
-      await readRegularFileInside(candidateRoot, entry.path, 'INVALID_IMPLEMENTATION')
+      await readRegularFileInside(candidateRoot, file, 'INVALID_IMPLEMENTATION')
     ).toString('utf8');
-    const analysis = analyzeJavaScriptSource(source, entry.path);
-    analyses.set(entry.path, analysis);
-    records.push({ file: entry.path, analysis });
+    const analysis = analyzeJavaScriptSource(source, file);
+    analyses.set(file, analysis);
+    records.push({ file, analysis });
   }
   const declaredTargets = new Set();
   for (const use of parsed.uses) {
@@ -775,8 +834,10 @@ async function validateEmbeddedLinkage(
       }
     }
   }
-  const selectedOwns = (file) => (
-    file === pair.implementationPath || file.startsWith(pair.auxiliaryRoot)
+  const selectedOwns = (file) => pairOwnsImplementationPath(
+    pair,
+    file,
+    explicitAuxiliaryPaths,
   );
   const imports = [];
   for (const { file: importer, analysis } of records) {
@@ -972,10 +1033,10 @@ async function validateEmbeddedLinkage(
         );
       }
       if (provider?.provide.kind !== 'component') {
-        const providerAuxiliaryRoot = provider?.module.target.auxiliaryRoot;
-        const providerOwns = (file) => (
-          file === providerTarget
-          || Boolean(providerAuxiliaryRoot && file.startsWith(providerAuxiliaryRoot))
+        const providerOwns = await providerOwnsPredicate(
+          candidateRoot,
+          provider,
+          providerTarget,
         );
         if (!await resolveExport(
           candidateRoot,
@@ -1071,7 +1132,13 @@ function validateHtml(source, file) {
   return { analyses, retainedLiterals };
 }
 
-async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
+async function validateTarget(
+  candidateRoot,
+  pair,
+  parsed,
+  programAnalysis,
+  explicitAuxiliaryPaths,
+) {
   let source;
   try {
     source = (
@@ -1105,7 +1172,13 @@ async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
         actual: { shebang: false },
       });
     }
-    return validateJavaScript(candidateRoot, pair, parsed, programAnalysis);
+    return validateJavaScript(
+      candidateRoot,
+      pair,
+      parsed,
+      programAnalysis,
+      explicitAuxiliaryPaths,
+    );
   }
   if (pair.targetKind === 'html') {
     const linkage = validateHtml(source, pair.implementationPath);
@@ -1116,6 +1189,7 @@ async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
       programAnalysis,
       linkage.analyses,
       linkage.retainedLiterals,
+      explicitAuxiliaryPaths,
     );
     return;
   }
@@ -1162,6 +1236,7 @@ async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
       programAnalysis,
       [{ file: pair.implementationPath, analysis }],
       retainedLiterals,
+      explicitAuxiliaryPaths,
     );
   } else {
     await validateEmbeddedLinkage(
@@ -1171,6 +1246,7 @@ async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
       programAnalysis,
       [],
       retainedLiterals,
+      explicitAuxiliaryPaths,
     );
   }
   if (descriptor.template) {
@@ -1189,7 +1265,11 @@ async function validateTarget(candidateRoot, pair, parsed, programAnalysis) {
   }
 }
 
-export async function validateCandidateModule(candidateRoot, pair) {
+export async function validateProgramModule(
+  candidateRoot,
+  pair,
+  { allowedUnresolvedProgramProviders = [] } = {},
+) {
   await ensureNoSymlink(candidateRoot, pair.programPath, 'INVALID_PROGRAM');
   let programSource;
   try {
@@ -1218,8 +1298,13 @@ export async function validateCandidateModule(candidateRoot, pair) {
     pair.programPath,
     ...reachableModules.map((module) => module.programPath),
   ].flatMap((programPath) => analysis.diagnosticsByPath.get(programPath) || []);
+  const allowedProviders = new Set(allowedUnresolvedProgramProviders);
   const blockingGraphDiagnostics = graphDiagnostics.filter((item) => (
-    item.code === 'UNRESOLVED_PROGRAM_USE' || item.code === 'UNRESOLVED_PROGRAM_TYPE'
+    (
+      item.code === 'UNRESOLVED_PROGRAM_USE'
+      && !allowedProviders.has(item.details?.provider)
+    )
+    || item.code === 'UNRESOLVED_PROGRAM_TYPE'
   ));
   if (blockingGraphDiagnostics.length) {
     throw new GenesisError('INVALID_PROGRAM', `Program graph is invalid: ${pair.programPath}`, {
@@ -1254,7 +1339,26 @@ export async function validateCandidateModule(candidateRoot, pair) {
       });
     }
   }
-  await validateTarget(candidateRoot, pair, parsed, analysis);
+  return { parsed, analysis };
+}
+
+export async function validateCandidateModule(
+  candidateRoot,
+  pair,
+  options = {},
+) {
+  const { parsed, analysis } = await validateProgramModule(
+    candidateRoot,
+    pair,
+    options,
+  );
+  await validateTarget(
+    candidateRoot,
+    pair,
+    parsed,
+    analysis,
+    options.ownedAuxiliaryPaths || [],
+  );
   return parsed;
 }
 

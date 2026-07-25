@@ -53,7 +53,15 @@ function validCheckpointModule(value) {
   }
   return Object.entries(value.snapshot.auxiliaries).every(([file, state]) => {
     try {
-      return normalizeRelative(file).startsWith(value.pair.auxiliaryRoot)
+      const canonical = normalizeRelative(file);
+      return canonical === file
+        && canonical !== value.pair.implementationPath
+        && canonical !== '.git'
+        && !canonical.startsWith('.git/')
+        && canonical !== '.genesis'
+        && !canonical.startsWith('.genesis/')
+        && canonical !== 'genesis'
+        && !canonical.startsWith('genesis/')
         && validFileState(state);
     } catch {
       return false;
@@ -118,6 +126,15 @@ export async function gitContext(projectRoot) {
     branch,
     gitDirectory,
   };
+}
+
+export function gitContextsEqual(left, right) {
+  return left.repositoryRoot === right.repositoryRoot
+    && left.projectRoot === right.projectRoot
+    && left.subtree === right.subtree
+    && left.gitDirectory === right.gitDirectory
+    && left.head === right.head
+    && left.branch === right.branch;
 }
 
 export function repositoryPath(context, projectRelative) {

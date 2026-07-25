@@ -13,6 +13,16 @@ import path from 'node:path';
 import { fail } from './errors.js';
 
 export const textDecoder = new TextDecoder('utf-8', { fatal: true });
+export const SUPPORTED_TARGET_EXTENSIONS = Object.freeze([
+  '.js',
+  '.mjs',
+  '.vue',
+  '.html',
+]);
+
+export function isSupportedTargetPath(file) {
+  return SUPPORTED_TARGET_EXTENSIONS.some((extension) => file.endsWith(extension));
+}
 
 export function normalizeSource(source) {
   return String(source).replace(/\r\n?/g, '\n');
@@ -131,7 +141,7 @@ export function pairFromInput(projectRoot, inputPath) {
     }
     programPath = relative;
     implementationPath = details.targetFile;
-  } else if (/\.(?:js|mjs|vue|html)$/.test(relative) && !relative.startsWith('.genesis/')) {
+  } else if (isSupportedTargetPath(relative) && !relative.startsWith('.genesis/')) {
     implementationPath = relative;
     programPath = `genesis/${relative}.md`;
   } else {
@@ -206,6 +216,16 @@ export async function pathState(filePath, includeContent = true) {
   } finally {
     await handle?.close().catch(() => {});
   }
+}
+
+export function stateIdentity(state) {
+  return {
+    exists: Boolean(state?.exists),
+    ...(state?.symlink ? { symlink: true } : {}),
+    ...(state?.special ? { special: true } : {}),
+    hash: state?.hash ?? null,
+    mode: state?.mode ?? null,
+  };
 }
 
 export function statesEqual(left, right) {

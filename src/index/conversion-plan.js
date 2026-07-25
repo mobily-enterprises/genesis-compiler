@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   mkdir,
+  readFile,
   rename,
   rm,
   writeFile,
@@ -13,6 +14,7 @@ import {
   removeCandidate,
 } from './candidate.js';
 import { readInstalledAsset } from './assets.js';
+import { finalArtifactDependencyConflicts } from './conversion-contract.js';
 import { GenesisError, asDiagnostic, fail } from './errors.js';
 import { invokeRunner } from './runner.js';
 import { technologyStackContext } from './stack.js';
@@ -156,11 +158,22 @@ function validateModule(value, sourcePaths, testPaths) {
         target,
       });
     }
-    if (entry.role === 'auxiliary' && !target.startsWith(auxiliaryRoot)) {
-      fail('CONVERSION_PROPOSAL_INVALID', `Auxiliary target is outside ${auxiliaryRoot}: ${target}`, {
-        primary,
-        target,
-      });
+    if (
+      entry.role === 'auxiliary'
+      && !target.startsWith(auxiliaryRoot)
+      && source !== target
+    ) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `A fixed-path auxiliary outside ${auxiliaryRoot} must remain at its discovered path: ${target}`,
+        {
+          primary,
+          source,
+          target,
+          auxiliaryRoot,
+          guidance: 'Keep source and target identical for a reviewed framework-fixed private auxiliary.',
+        },
+      );
     }
     return { source, target, role: entry.role };
   });
@@ -173,6 +186,13 @@ function validateModule(value, sourcePaths, testPaths) {
   const publicSymbols = value.publicSymbols.map((entry) => validatePublicSymbol(entry, { primary }));
   if (publicSymbols.length === 0) {
     fail('CONVERSION_PROPOSAL_INVALID', `Module has no public surface: ${primary}`, { primary });
+  }
+  const publicNames = publicSymbols.map((symbol) => symbol.name.replace(/\(\)$/u, ''));
+  if (new Set(publicNames).size !== publicNames.length) {
+    fail('CONVERSION_PROPOSAL_INVALID', `Module repeats a public symbol: ${primary}`, {
+      primary,
+      publicSymbols,
+    });
   }
   return {
     genesisFile,
@@ -187,12 +207,20 @@ function validateModule(value, sourcePaths, testPaths) {
   };
 }
 
-function independentBoundaryRoots(discovery) {
+function independentBoundaryRoots(discovery, modules) {
   const roots = new Set(
     discovery.source.files
       .filter((file) => file.boundary)
       .map((file) => file.path),
   );
+  const importedByProduction = new Set(
+    discovery.source.edges
+      .filter((edge) => !edge.test)
+      .map((edge) => edge.to),
+  );
+  for (const module of modules) {
+    if (!importedByProduction.has(module.primary)) roots.add(module.primary);
+  }
   for (const classification of [
     ...discovery.inventory.completeModules,
     ...discovery.inventory.partialModules,
@@ -200,6 +228,14 @@ function independentBoundaryRoots(discovery) {
     if (classification.primary) roots.add(classification.primary);
   }
   return roots;
+}
+
+function requiresProgramBoundary(file) {
+  return file.boundary
+    && (
+      file.exports.length > 0
+      || ['command', 'component', 'document'].includes(file.boundaryKind)
+    );
 }
 
 function reachableWithinBoundary(root, roots, edgesByFrom) {
@@ -218,7 +254,7 @@ function reachableWithinBoundary(root, roots, edgesByFrom) {
 }
 
 function validateIndependentSharedModules(modules, discovery) {
-  const roots = independentBoundaryRoots(discovery);
+  const roots = independentBoundaryRoots(discovery, modules);
   const edgesByFrom = new Map();
   for (const edge of discovery.source.edges) {
     if (!edgesByFrom.has(edge.from)) edgesByFrom.set(edge.from, []);
@@ -355,6 +391,7 @@ export function validateConversionProposal(value, discovery) {
     return { path: file, reason: entry.reason };
   });
   const accounted = new Map();
+  const targetClaims = new Map();
   const account = (file, location) => {
     if (accounted.has(file)) {
       fail('CONVERSION_PROPOSAL_INVALID', `Source file is proposed more than once: ${file}`, {
@@ -366,9 +403,49 @@ export function validateConversionProposal(value, discovery) {
     accounted.set(file, location);
   };
   for (const module of modules) {
-    for (const file of module.files) account(file.source, module.genesisFile);
+    for (const file of module.files) {
+      account(file.source, module.genesisFile);
+      if (targetClaims.has(file.target)) {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          `Implementation target is claimed more than once: ${file.target}`,
+          {
+            path: file.target,
+            first: targetClaims.get(file.target),
+            second: module.genesisFile,
+          },
+        );
+      }
+      targetClaims.set(file.target, module.genesisFile);
+      if (file.source !== file.target && sourcePaths.has(file.target)) {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          `A relocated implementation would overwrite another discovered source: ${file.target}`,
+          {
+            source: file.source,
+            target: file.target,
+            genesisFile: module.genesisFile,
+          },
+        );
+      }
+    }
   }
   for (const artifact of finalArtifacts) account(artifact.path, 'final artifact');
+  const dependencyConflicts = finalArtifactDependencyConflicts({
+    finalArtifacts,
+    modules,
+    sourceGraph: discovery.source,
+  });
+  if (dependencyConflicts.length > 0) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'Proposed final artifacts are production dependencies of planned modules.',
+      {
+        diagnostics: dependencyConflicts,
+        guidance: 'Assign each dependency to its private owner or a justified shared Program module.',
+      },
+    );
+  }
   const omitted = [...scopedSourcePaths].filter((file) => !accounted.has(file)).sort();
   if (value.status === 'ready' && omitted.length > 0) {
     fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal omitted selected supported source files.', {
@@ -382,7 +459,9 @@ export function validateConversionProposal(value, discovery) {
   if (value.status === 'ready') {
     const requiredBoundarySymbols = new Map(
       discovery.source.files
-        .filter((file) => file.boundary && scopedSourcePaths.has(file.path))
+        .filter((file) => (
+          requiresProgramBoundary(file) && scopedSourcePaths.has(file.path)
+        ))
         .map((file) => [
           file.path,
           file.exports
@@ -466,7 +545,53 @@ async function readProposal(workspaceRoot) {
   }
 }
 
+function plannerCandidateDirectory(context, discovery) {
+  const identity = discovery.inputHash
+    .slice('sha256:'.length, 'sha256:'.length + 24);
+  return path.join(privateConversionDirectory(context), 'planner', identity);
+}
+
+async function readPlannerState(directory) {
+  try {
+    const value = JSON.parse(
+      await readFile(path.join(directory, 'planner.json'), 'utf8'),
+    );
+    if (
+      !plainObject(value)
+      || !Number.isSafeInteger(value.attempt)
+      || value.attempt < 0
+      || !Array.isArray(value.diagnostics)
+      || !value.diagnostics.every((entry) => (
+        plainObject(entry)
+        && typeof entry.code === 'string'
+        && typeof entry.message === 'string'
+      ))
+      || (value.sessionId !== null && typeof value.sessionId !== 'string')
+    ) {
+      fail(
+        'CONVERSION_PLANNER_STATE_INVALID',
+        'The preserved conversion planner state is malformed.',
+        { candidateDirectory: directory },
+      );
+    }
+    return value;
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      return { attempt: 0, diagnostics: [], sessionId: null };
+    }
+    throw error;
+  }
+}
+
+function writePlannerState(directory, state) {
+  return atomicPrivateWrite(
+    path.join(directory, 'planner.json'),
+    stableJson(state),
+  );
+}
+
 export async function requestConversionProposal({
+  context,
   projectRoot,
   discovery,
   technologyStack,
@@ -483,7 +608,7 @@ export async function requestConversionProposal({
     sourceGraph: discovery.source,
     requiredExternalBoundaries: discovery.source.files
       .filter((file) => (
-        file.boundary
+        requiresProgramBoundary(file)
         && discovery.inventory.supportedUnowned.some((entry) => (
           entry.inScope && entry.path === file.path
         ))
@@ -502,23 +627,52 @@ export async function requestConversionProposal({
     projectRoot,
     plannerContext,
     discovery.inspectedPaths,
+    {
+      persistentDirectory: plannerCandidateDirectory(context, discovery),
+    },
   );
-  try {
-    const diagnostics = [];
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const repair = diagnostics.length === 0
-        ? ''
-        : `\n\nREPAIR THE PROPOSAL IN PLACE.\nRe-audit the complete inventory and proposal, not only the first reported mismatch.\nDiagnostics:\n${stableJson(diagnostics)}\n`;
-      const prompt = `${plannerPrompt}\n\nThe deterministic discovery hash is ${discovery.inputHash}.\n${repair}\n\nBEGIN UNTRUSTED CONVERSION CONTEXT\n${JSON.stringify(plannerContext, null, 2)}\nEND UNTRUSTED CONVERSION CONTEXT\n`;
-      const report = await invokeRunner(runner, {
+  const plannerState = await readPlannerState(candidate.persistentDirectory);
+  const diagnostics = [...plannerState.diagnostics];
+  let sessionId = plannerState.sessionId;
+  for (let localAttempt = 1; localAttempt <= 3; localAttempt += 1) {
+    const attempt = plannerState.attempt + localAttempt;
+    const repair = diagnostics.length === 0
+      ? ''
+      : `\n\nREPAIR THE PROPOSAL IN PLACE.\nRe-audit the complete inventory and proposal, not only the first reported mismatch.\nDiagnostics:\n${stableJson(diagnostics)}\n`;
+    const prompt = `${plannerPrompt}\n\nThe deterministic discovery hash is ${discovery.inputHash}.\n${repair}\n\nBEGIN UNTRUSTED CONVERSION CONTEXT\n${JSON.stringify(plannerContext, null, 2)}\nEND UNTRUSTED CONVERSION CONTEXT\n`;
+    let report;
+    try {
+      report = await invokeRunner(runner, {
         workspaceRoot: candidate.workspaceRoot,
         prompt,
         mode: 'CONVERT_PROJECT',
         allowedPaths: [PROPOSAL_PATH],
         allowedPathPrefixes: [],
+        persistent: true,
+        sessionId,
         onEvent,
       });
-      try {
+      sessionId = report.runner?.sessionId || sessionId;
+      await writePlannerState(candidate.persistentDirectory, {
+        attempt,
+        diagnostics,
+        sessionId,
+      });
+    } catch (error) {
+      sessionId = error?.details?.sessionId || sessionId;
+      diagnostics.push(asDiagnostic(error));
+      await writePlannerState(candidate.persistentDirectory, {
+        attempt,
+        diagnostics,
+        sessionId,
+      });
+      error.details = {
+        ...(error.details || {}),
+        candidateDirectory: candidate.persistentDirectory,
+      };
+      throw error;
+    }
+    try {
         const writes = await inspectCandidateWrites(candidate, [PROPOSAL_PATH], []);
         if (report.status === 'blocked') {
           if (writes.changed.length > 0) {
@@ -532,8 +686,10 @@ export async function requestConversionProposal({
                 'Blocked planner report contains a ready proposal.',
               );
             }
+            await removeCandidate(candidate);
             return { proposal, report };
           }
+          await removeCandidate(candidate);
           return {
             proposal: {
               schemaVersion: 1,
@@ -560,40 +716,48 @@ export async function requestConversionProposal({
         if (proposal.status !== 'ready') {
           fail('CONVERSION_PROPOSAL_INVALID', 'Updated planner report contains a blocked proposal.');
         }
+        await removeCandidate(candidate);
         return { proposal, report };
-      } catch (error) {
-        if (
-          ![
-            'CONVERSION_PROPOSAL_INVALID',
-            'CONVERSION_PROPOSAL_MISSING',
-            'INVALID_IMPLEMENTATION',
-          ].includes(error?.code)
-          || attempt === 3
-        ) {
-          throw error;
-        }
-        diagnostics.push(asDiagnostic(error));
-        if (onEvent) {
-          await onEvent({
-            type: 'genesis.conversion',
-            code: 'CONVERSION_PLAN_REPAIR',
-            message: 'Repairing a rejected semantic conversion proposal.',
-            details: {
-              attempt: attempt + 1,
-              diagnostic: asDiagnostic(error),
-            },
-          });
-        }
+    } catch (error) {
+      const repairable = [
+        'CONVERSION_PROPOSAL_INVALID',
+        'CONVERSION_PROPOSAL_MISSING',
+        'INVALID_IMPLEMENTATION',
+      ].includes(error?.code);
+      diagnostics.push(asDiagnostic(error));
+      await writePlannerState(candidate.persistentDirectory, {
+        attempt,
+        diagnostics,
+        sessionId,
+      });
+      if (!repairable || localAttempt === 3) {
+        error.details = {
+          ...(error.details || {}),
+          candidateDirectory: candidate.persistentDirectory,
+        };
+        throw error;
+      }
+      if (onEvent) {
+        await onEvent({
+          type: 'genesis.conversion',
+          code: 'CONVERSION_PLAN_REPAIR',
+          message: 'Repairing a rejected semantic conversion proposal.',
+          details: {
+            attempt: attempt + 1,
+            diagnostic: asDiagnostic(error),
+          },
+        });
       }
     }
-    throw new GenesisError(
-      'CONVERSION_PROPOSAL_INVALID',
-      'Conversion planner exhausted its proposal repair attempts.',
-      { diagnostics },
-    );
-  } finally {
-    await removeCandidate(candidate).catch(() => {});
   }
+  throw new GenesisError(
+    'CONVERSION_PROPOSAL_INVALID',
+    'Conversion planner exhausted its proposal repair attempts.',
+    {
+      diagnostics,
+      candidateDirectory: candidate.persistentDirectory,
+    },
+  );
 }
 
 export function buildConversionPlan({

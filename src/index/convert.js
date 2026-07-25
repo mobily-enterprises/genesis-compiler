@@ -2,11 +2,17 @@ import path from 'node:path';
 
 import { checkProgramTree } from './check.js';
 import {
+  adoptSemanticImplementation,
+  alignSemanticImplementation,
   applyExistingModule,
   applyFinalArtifacts,
-  applySemanticModule,
   conversionActions,
+  draftSemanticProgram,
+  validateSemanticProgramGraph,
 } from './conversion-apply.js';
+import {
+  assertConversionPlanContract,
+} from './conversion-contract.js';
 import {
   beginJournalAction,
   completeConversionJournal,
@@ -15,6 +21,7 @@ import {
   prepareJournalAction,
   readConversionJournal,
   resetJournalAction,
+  updateJournalCandidate,
   writeConversionJournal,
 } from './conversion-journal.js';
 import {
@@ -27,7 +34,11 @@ import {
 import { discoverConversion } from './conversion-inventory.js';
 import { GenesisError } from './errors.js';
 import { changedGitPaths, gitContext } from './git.js';
-import { readTechnologyStack } from './stack.js';
+import {
+  resolveTechnologyStack,
+  stackContextIncomplete,
+} from './stack-resolution.js';
+import { readTechnologyStack, STACK_PATH, STACK_PROJECTION_PATH } from './stack.js';
 import {
   pathState,
   statesEqual,
@@ -66,12 +77,18 @@ function verifyProject(projectRoot, stack, onEvent) {
   return executeStackCommands({
     projectRoot,
     stack,
-    kinds: ['verify'],
-    failureCode: () => 'CONVERSION_VERIFICATION_FAILED',
+    kinds: ['prepare', 'verify'],
+    failureCode: (command) => (
+      command.kind === 'prepare'
+        ? 'CONVERSION_PREPARATION_FAILED'
+        : 'CONVERSION_VERIFICATION_FAILED'
+    ),
     commandStarted: (command) => emit(onEvent, {
       type: 'genesis.conversion',
-      code: 'CONVERSION_VERIFICATION_COMMAND',
-      message: `Verifying the converted project: ${command.label}.`,
+      code: command.kind === 'prepare'
+        ? 'CONVERSION_PREPARATION_COMMAND'
+        : 'CONVERSION_VERIFICATION_COMMAND',
+      message: `${command.kind === 'prepare' ? 'Preparing' : 'Verifying'} the converted project: ${command.label}.`,
       details: {
         kind: command.kind,
         label: command.label,
@@ -220,6 +237,19 @@ async function recoverActiveAction({
     });
     return recovered;
   }
+  if (journal.active.candidate) {
+    await emit(onEvent, {
+      type: 'genesis.conversion',
+      code: 'CONVERSION_CANDIDATE_RESUMED',
+      message: `Resuming preserved conversion candidate: ${action.id}.`,
+      details: {
+        id: action.id,
+        candidateDirectory: journal.active.candidate.directory,
+        attempt: journal.active.candidate.attempt,
+      },
+    });
+    return journal;
+  }
   const reset = await resetJournalAction(context, journal);
   await emit(onEvent, {
     type: 'genesis.conversion',
@@ -236,6 +266,7 @@ async function executeReviewedPlan({
   plan,
   discovery,
   resume,
+  allowDirtyStart,
   runner,
   onEvent,
   technologyStack,
@@ -257,14 +288,25 @@ async function executeReviewedPlan({
       },
     );
   }
+  assertConversionPlanContract(plan);
   if (!resume) {
     assertCompatiblePlan(plan, context, discovery);
-    const dirty = await changedGitPaths(context, context.head);
-    if (dirty.length > 0) {
+    const dirty = allowDirtyStart
+      ? []
+      : await changedGitPaths(context, context.head);
+    const unreviewedDirty = dirty.filter((file) => (
+      file !== STACK_PATH && file !== STACK_PROJECTION_PATH
+    ));
+    if (!allowDirtyStart && unreviewedDirty.length > 0) {
       throw new GenesisError(
         'CONVERSION_DIRTY_WORKTREE',
         'Conversion application requires the reviewed clean Git starting state.',
-        { changedPaths: dirty },
+        {
+          changedPaths: unreviewedDirty,
+          reviewedStackChanges: dirty.filter((file) => (
+            file === STACK_PATH || file === STACK_PROJECTION_PATH
+          )),
+        },
       );
     }
   } else {
@@ -319,19 +361,30 @@ async function executeReviewedPlan({
   let currentDiscovery = discovery;
   for (const action of conversionActions(plan)) {
     if (completed.has(action.id)) continue;
-    journal = await beginJournalAction(context, journal, action, currentDiscovery);
-    await emit(onEvent, {
-      type: 'genesis.conversion',
-      code: 'CONVERSION_ACTION_STARTED',
-      message: `Conversion action started: ${action.id}.`,
-      details: { id: action.id, kind: action.kind },
-    });
+    const resumedActiveAction = journal.active?.id === action.id;
+    if (!resumedActiveAction) {
+      journal = await beginJournalAction(context, journal, action, currentDiscovery);
+      await emit(onEvent, {
+        type: 'genesis.conversion',
+        code: 'CONVERSION_ACTION_STARTED',
+        message: `Conversion action started: ${action.id}.`,
+        details: { id: action.id, kind: action.kind },
+      });
+    }
     const onInstallPrepared = async ({ writes }) => {
       journal = await prepareJournalAction(context, journal, action, writes);
     };
+    const onCandidateState = async (candidate) => {
+      journal = await updateJournalCandidate(
+        context,
+        journal,
+        action,
+        candidate,
+      );
+    };
     let result;
-    if (action.kind === 'assimilate-module') {
-      result = await applySemanticModule({
+    if (action.kind === 'draft-program') {
+      result = await draftSemanticProgram({
         projectRoot: root,
         context,
         plan,
@@ -339,6 +392,39 @@ async function executeReviewedPlan({
         action,
         runner,
         onEvent,
+        observeGitContext: () => gitContext(root),
+        onInstallPrepared,
+        onCandidateState,
+        activeCandidate: journal.active?.candidate,
+        technologyStack,
+      });
+    } else if (action.kind === 'validate-program-graph') {
+      result = await validateSemanticProgramGraph({
+        projectRoot: root,
+        plan,
+      });
+    } else if (action.kind === 'align-module') {
+      result = await alignSemanticImplementation({
+        projectRoot: root,
+        context,
+        plan,
+        discovery: currentDiscovery,
+        action,
+        runner,
+        onEvent,
+        observeGitContext: () => gitContext(root),
+        onInstallPrepared,
+        onCandidateState,
+        activeCandidate: journal.active?.candidate,
+        technologyStack,
+      });
+    } else if (action.kind === 'adopt-module') {
+      result = await adoptSemanticImplementation({
+        projectRoot: root,
+        context,
+        plan,
+        discovery: currentDiscovery,
+        action,
         observeGitContext: () => gitContext(root),
         onInstallPrepared,
         technologyStack,
@@ -361,6 +447,41 @@ async function executeReviewedPlan({
     }
     results.push({ id: action.id, kind: action.kind, ...result });
     if (result.status === 'blocked') {
+      if (stackContextIncomplete(result.report?.summary, result.report?.diagnostics)) {
+        const reasons = [
+          result.report?.summary,
+          ...(result.report?.diagnostics || []),
+        ].filter(Boolean);
+        const stackResolution = await resolveTechnologyStack({
+          projectRoot: root,
+          operation: 'convert',
+          runner,
+          onEvent,
+          reasons,
+          force: true,
+          write: true,
+        });
+        await emit(onEvent, {
+          type: 'genesis.conversion',
+          code: 'CONVERSION_REPLAN_REQUIRED',
+          message: 'The stack was enriched with missing technology context; conversion must be replanned against it.',
+          details: {
+            planId: plan.planId,
+            changedFiles: stackResolution.changedFiles,
+          },
+        });
+        return {
+          status: 'replan-required',
+          planId: plan.planId,
+          results,
+          stackResolution: {
+            changedFiles: stackResolution.changedFiles,
+            sourceHash: stackResolution.stack.sourceHash,
+          },
+          guidance: 'Review genesis/stack.md, then run genesis convert again to create a new plan.',
+          journal,
+        };
+      }
       return {
         status: 'blocked',
         planId: plan.planId,
@@ -454,13 +575,24 @@ export async function convert({
   paths = [],
   write = false,
   resume = false,
+  allowDirtyStart = false,
   runner,
   onEvent,
 }) {
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
-  const technologyStack = await readTechnologyStack(root);
-  const stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
+  let technologyStack = await readTechnologyStack(root);
+  if (!write && !resume) {
+    const stackResolution = await resolveTechnologyStack({
+      projectRoot: root,
+      operation: 'convert',
+      runner,
+      onEvent,
+      write: true,
+    });
+    technologyStack = stackResolution.stack;
+  }
+  let stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
   if (resume && paths.length > 0) {
     throw new GenesisError(
       'CONVERSION_RESUME_SCOPE_FORBIDDEN',
@@ -474,7 +606,7 @@ export async function convert({
     : (write || resume) && savedPlan
       ? savedPlan.scopes.map((scope) => scope.path)
       : [];
-  const discovery = await discoverConversion({
+  let discovery = await discoverConversion({
     projectRoot: root,
     paths: effectivePaths,
     scopeDefinitions: resume && savedPlan ? savedPlan.scopes : null,
@@ -490,6 +622,7 @@ export async function convert({
       plan: savedPlan,
       discovery,
       resume,
+      allowDirtyStart,
       runner,
       onEvent,
       technologyStack,
@@ -506,12 +639,63 @@ export async function convert({
       details: { inputHash: discovery.inputHash },
     });
     ({ proposal, report: plannerReport } = await requestConversionProposal({
+      context,
       projectRoot: root,
       discovery,
       technologyStack,
       runner,
       onEvent,
     }));
+    if (stackContextIncomplete(
+      proposal?.summary,
+      proposal?.diagnostics,
+      plannerReport?.summary,
+      plannerReport?.diagnostics,
+    )) {
+      const reasons = [
+        proposal?.summary,
+        ...(proposal?.diagnostics || []),
+        plannerReport?.summary,
+        ...(plannerReport?.diagnostics || []),
+      ].filter(Boolean);
+      const stackResolution = await resolveTechnologyStack({
+        projectRoot: root,
+        operation: 'convert',
+        runner,
+        onEvent,
+        reasons,
+        force: true,
+        write: true,
+      });
+      technologyStack = stackResolution.stack;
+      stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
+      discovery = await discoverConversion({
+        projectRoot: root,
+        paths: effectivePaths,
+        gitContext: context,
+        stackContextPaths,
+      });
+      await emit(onEvent, discoveryEvent(discovery));
+      if (!discovery.blocked && discovery.semanticPlanningRequired) {
+        await emit(onEvent, {
+          type: 'genesis.conversion',
+          code: 'CONVERSION_PLANNING_RESTARTED',
+          message: 'Restarted semantic planning with the enriched technology stack.',
+          details: { inputHash: discovery.inputHash },
+        });
+        ({ proposal, report: plannerReport } = await requestConversionProposal({
+          context,
+          projectRoot: root,
+          discovery,
+          technologyStack,
+          runner,
+          onEvent,
+        }));
+      } else {
+        proposal = null;
+        plannerReport = null;
+      }
+    }
   }
   const plan = buildConversionPlan({
     context,

@@ -63,10 +63,13 @@ MODULE AND WRITE BOUNDARY
 
 - The primary implementation path exports exactly the public surface described
   by this Program module.
-- Private implementation may remain in or be created below
-  `target.auxiliaryRoot`. It has no separate Program counterpart. Its exports
-  are private implementation links and must not be added to Program Provides
-  or Uses.
+- `target.auxiliaryRoot` is the default allocation namespace for new private
+  implementation. An established ownership manifest may also place an existing
+  private auxiliary at an exact path listed in `target.allowedPaths`, including
+  a framework-fixed path outside that root. Both forms have no separate Program
+  counterpart; their exports are private implementation links and must not be
+  added to Program Provides or Uses. Never relocate an exact fixed-path
+  auxiliary merely to make the directory shape conventional.
 - Edit only exact paths in `target.allowedPaths` or regular files below an
   entry in `target.allowedPathPrefixes`.
 - Do not edit `.genesis/context.json`, package metadata, tests, dependencies,
@@ -142,10 +145,12 @@ Uses. Conversely, every exact Program Use must be realized through its supplied
 binding and called with the data stated by Program.
 
 The technology stack is compiler context, not a hidden Program dependency.
-Choose only mechanisms it permits. If a required technology decision is absent
-and materially different choices would change the project architecture, return
-blocked with a `STACK_DECISION_REQUIRED` diagnostic. Never edit stack context
-inside one atomic module translation.
+Choose only mechanisms it permits. If a required technology fact is absent and
+materially different choices would change the project architecture or
+framework contract, return blocked with
+`STACK_CONTEXT_INCOMPLETE: <exact missing fact and affected paths>` in the
+diagnostics. Never edit stack context inside one atomic module translation; the
+controlling Genesis process centrally curates it for future fresh agents.
 
 Private functions, same-module calls, loops, maps, sets, temporary values,
 staging paths, and target syntax never become Program symbols. Implement the
@@ -176,10 +181,11 @@ another module's private auxiliary into a Program Use.
 
 CREATE_IMPLEMENTATION
 
-Create a complete primary implementation and any useful private files below the
-auxiliary root. Program, reachable definitions, technology stack, retained
-inputs, and target instructions are the entire semantic source. Do not invent
-public behavior.
+Create a complete primary implementation and any useful new private files below
+the auxiliary root. Preserve and update supplied exact fixed-path auxiliaries
+in place. Program, reachable definitions, technology stack, retained inputs,
+and target instructions are the entire semantic source. Do not invent public
+behavior.
 You may choose private decomposition freely, but keep the primary public
 surface exact.
 

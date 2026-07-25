@@ -1,9 +1,10 @@
 TARGET INSTRUCTIONS: JAVASCRIPT
 
-This target has one primary `.js` or `.mjs` module and may have private owned
-artifacts below the supplied auxiliary root. `.mjs` is ESM. For `.js`, preserve
-the module system established by the current implementation and retained
-package context.
+This target has one primary `.js` or `.mjs` module. New private owned artifacts
+use the supplied auxiliary root. Existing exact auxiliary paths listed in the
+write boundary remain private and stay at those paths. `.mjs` is ESM. For
+`.js`, preserve the module system established by the current implementation
+and retained package context.
 
 Use the supplied technology stack to select permitted packages, frameworks,
 runtime conventions, and project-wide implementation rules. Package and SDK
@@ -29,7 +30,8 @@ Never add those imports to Program Uses during reverse synchronization.
   `(source, options)` and never `({ source, options })`.
 - The primary target must expose exactly the Program Provides surface. It may
   use named, default, forwarded, or CommonJS exports as appropriate to the
-  retained package context. Exports inside the owned auxiliary root are private
+  retained package context. Exports in any owned auxiliary—whether below the
+  conventional root or at an exact framework-fixed path—are private
   implementation and do not add Program symbols.
 - A callable default export is provided as `default()`. A forwarding export
   uses its exact public exported name; `export *` is represented by `*` while

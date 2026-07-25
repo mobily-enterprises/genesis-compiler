@@ -14,6 +14,7 @@ import {
   ensureNoSymlink,
   pathState,
   readRegularFileInside,
+  stateIdentity,
   statesEqual,
 } from './utils.js';
 
@@ -28,20 +29,13 @@ function expectedTargetState(
   if (relative === pair.programPath) return expectedSnapshot.program;
   if (relative === pair.implementationPath) return expectedSnapshot.implementation;
   if (relative === 'genesis/types.md') return expectedSharedType;
+  if (Object.hasOwn(expectedSnapshot.auxiliaries || {}, relative)) {
+    return expectedSnapshot.auxiliaries[relative];
+  }
   if (relative.startsWith(pair.auxiliaryRoot)) {
     return expectedSnapshot.auxiliaries?.[relative] || { exists: false };
   }
   return null;
-}
-
-function stateIdentity(state) {
-  return {
-    exists: Boolean(state?.exists),
-    ...(state?.symlink ? { symlink: true } : {}),
-    ...(state?.special ? { special: true } : {}),
-    hash: state?.hash ?? null,
-    mode: state?.mode ?? null,
-  };
 }
 
 export async function guardedInstall({

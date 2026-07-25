@@ -1,5 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  rm,
+} from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -20,6 +24,7 @@ const resultKeys = [
   'verificationPerformed',
   'verificationStillRequired',
 ];
+const MAX_CODEX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 export function validateRunnerReport(value, mode) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -91,6 +96,14 @@ function progressText(value) {
 
 function codexProgressEvent(event, mode) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+  if (event.type === 'thread.started' && typeof event.thread_id === 'string') {
+    return {
+      type: 'genesis.codex.progress',
+      code: 'CODEX_THREAD_STARTED',
+      message: 'Codex created or resumed its candidate session.',
+      details: { mode, threadId: event.thread_id },
+    };
+  }
   if (event.type === 'turn.started') {
     return {
       type: 'genesis.codex.progress',
@@ -153,50 +166,91 @@ function codexProgressEvent(event, mode) {
   return null;
 }
 
-export async function isolatedCodexRunner({
+function codexArguments({
+  persistent,
+  reportPath,
+  sessionId,
   workspaceRoot,
-  prompt,
-  mode,
-  onEvent,
 }) {
-  const reportPath = path.join(
-    workspaceRoot,
-    '.genesis',
-    `report-${process.pid}-${randomBytes(8).toString('hex')}.json`,
-  );
-  await mkdir(path.dirname(reportPath), { recursive: true });
-  const disabled = [
-    'shell_tool',
-    'web_search',
+  const capabilitiesToDisable = [
     'apps',
     'multi_agent',
     'goals',
     'hooks',
     'memories',
     'remote_plugin',
-    'shell_snapshot',
   ];
-  const args = [
-    'exec',
+  const options = [
     '--model', 'gpt-5.6-sol',
     '--config', 'model_reasoning_effort="xhigh"',
     '--config', 'model_reasoning_summary="detailed"',
     '--config', 'hide_agent_reasoning=false',
-    '--ephemeral',
+    '--config', 'web_search="live"',
     '--ignore-user-config',
     '--ignore-rules',
     '--dangerously-bypass-approvals-and-sandbox',
-  ];
-  for (const capability of disabled) args.push('--disable', capability);
-  args.push(
-    '--config', 'web_search="disabled"',
-    '--color', 'never',
     '--json',
     '--output-schema', installedAssetPath('schema'),
     '--output-last-message', reportPath,
-    '--cd', workspaceRoot,
+  ];
+  if (!persistent && sessionId === null) options.push('--ephemeral');
+  for (const capability of capabilitiesToDisable) {
+    options.push('--disable', capability);
+  }
+  if (sessionId === null) {
+    return [
+      'exec',
+      ...options,
+      '--cd', workspaceRoot,
+      '-',
+    ];
+  }
+  return [
+    'exec',
+    'resume',
+    ...options,
+    sessionId,
     '-',
+  ];
+}
+
+function runnerFailure(error, evidence) {
+  return new GenesisError(
+    error?.code || 'CODEX_EXEC_FAILED',
+    error instanceof Error ? error.message : String(error),
+    {
+      ...(error?.details && typeof error.details === 'object'
+        ? error.details
+        : {}),
+      ...evidence,
+    },
   );
+}
+
+export async function isolatedCodexRunner({
+  artifactDirectory = null,
+  workspaceRoot,
+  prompt,
+  mode,
+  onEvent,
+  persistent = false,
+  sessionId = null,
+}) {
+  const artifactRoot = artifactDirectory
+    ? path.resolve(artifactDirectory)
+    : path.join(workspaceRoot, '.genesis');
+  const artifactId = `${process.pid}-${randomBytes(8).toString('hex')}`;
+  const reportPath = path.join(artifactRoot, `report-${artifactId}.json`);
+  const eventLogPath = artifactDirectory
+    ? path.join(artifactRoot, `events-${artifactId}.jsonl`)
+    : null;
+  await mkdir(path.dirname(reportPath), { recursive: true });
+  const args = codexArguments({
+    persistent,
+    reportPath,
+    sessionId,
+    workspaceRoot,
+  });
   if (onEvent) {
     await onEvent({
       type: 'genesis.codex',
@@ -206,14 +260,18 @@ export async function isolatedCodexRunner({
     });
   }
   let child;
+  let observedThreadId = sessionId;
+  const evidence = () => ({
+    artifactDirectory: artifactDirectory ? artifactRoot : null,
+    eventLogPath,
+    reportPath: artifactDirectory ? reportPath : null,
+    sessionId: observedThreadId,
+  });
   try {
     await new Promise((resolve, reject) => {
       child = spawn('codex', args, {
         cwd: workspaceRoot,
-        env: cleanGitEnvironment({
-          GIT_CONFIG_NOSYSTEM: '1',
-          GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-        }),
+        env: cleanGitEnvironment(),
         shell: false,
         detached: process.platform !== 'win32',
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -231,7 +289,7 @@ export async function isolatedCodexRunner({
       let inputError = null;
       const countData = (chunk) => {
         bytes += chunk.length;
-        if (bytes > 16 * 1024 * 1024 && !overflow) {
+        if (bytes > MAX_CODEX_OUTPUT_BYTES && !overflow) {
           overflow = true;
           killGroup(child);
         }
@@ -246,8 +304,16 @@ export async function isolatedCodexRunner({
       };
       const parseProgressLine = (line) => {
         if (!line.trim()) return;
+        if (eventLogPath) {
+          progressQueue = progressQueue.then(() => appendFile(eventLogPath, `${line}\n`));
+        }
         try {
-          queueProgress(codexProgressEvent(JSON.parse(line), mode));
+          const parsed = JSON.parse(line);
+          if (
+            parsed?.type === 'thread.started'
+            && typeof parsed.thread_id === 'string'
+          ) observedThreadId = parsed.thread_id;
+          queueProgress(codexProgressEvent(parsed, mode));
         } catch {
           // Codex owns stdout. Non-JSON diagnostic noise is intentionally not
           // forwarded into Genesis's structured progress channel.
@@ -341,34 +407,57 @@ export async function isolatedCodexRunner({
         details: { mode, diagnostic: error.code || error.message },
       });
     }
-    throw error;
+    throw runnerFailure(error, evidence());
   }
   let source;
   try {
+    const reportRoot = artifactDirectory ? artifactRoot : workspaceRoot;
     const content = await readRegularFileInside(
-      workspaceRoot,
-      path.relative(workspaceRoot, reportPath),
+      reportRoot,
+      path.relative(reportRoot, reportPath),
       'CODEX_RESULT_INVALID',
-      16 * 1024 * 1024,
+      MAX_CODEX_OUTPUT_BYTES,
     );
     source = content.toString('utf8');
   } catch (error) {
-    if (error instanceof GenesisError) throw error;
-    throw new GenesisError('CODEX_RESULT_MISSING', 'Codex did not produce its final structured report.', {
-      cause: error.code,
-    });
+    if (error instanceof GenesisError) throw runnerFailure(error, evidence());
+    throw runnerFailure(new GenesisError(
+      'CODEX_RESULT_MISSING',
+      'Codex did not produce its final structured report.',
+      { cause: error.code },
+    ), evidence());
   } finally {
-    await rm(reportPath, { force: true }).catch(() => {});
+    if (!artifactDirectory) {
+      await rm(reportPath, { force: true }).catch(() => {});
+    }
   }
   let report;
   try {
     report = JSON.parse(source);
   } catch (error) {
-    throw new GenesisError('CODEX_RESULT_INVALID', 'Codex final report is malformed JSON.', {
-      cause: error.message,
-    });
+    throw runnerFailure(new GenesisError(
+      'CODEX_RESULT_INVALID',
+      'Codex final report is malformed JSON.',
+      { cause: error.message },
+    ), evidence());
   }
-  const validated = validateRunnerReport(report, mode);
+  let validated;
+  try {
+    validated = validateRunnerReport(report, mode);
+  } catch (error) {
+    throw runnerFailure(error, evidence());
+  }
+  Object.defineProperty(validated, 'runner', {
+    configurable: false,
+    enumerable: false,
+    writable: false,
+    value: {
+      artifactDirectory: artifactDirectory ? artifactRoot : null,
+      eventLogPath,
+      reportPath: artifactDirectory ? reportPath : null,
+      sessionId: observedThreadId,
+    },
+  });
   if (onEvent) {
     await onEvent({
       type: 'genesis.codex',

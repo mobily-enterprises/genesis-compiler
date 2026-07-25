@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readFile,
   readlink,
   readdir,
   rm,
@@ -19,9 +20,19 @@ import {
   pathState,
   readRegularFileInside,
   sha256,
+  stableJson,
   statesEqual,
   toPosix,
 } from './utils.js';
+
+const CANDIDATE_STATE_VERSION = 1;
+const GENERATED_CANDIDATE_EXACT_PATHS = new Set([
+  '.genesis/stack.json',
+]);
+const GENERATED_CANDIDATE_PREFIXES = [
+  '.genesis/index/',
+  '.genesis/report-',
+];
 
 async function copyRequiredFile(projectRoot, workspaceRoot, relativePath) {
   const relative = normalizeRelative(relativePath);
@@ -84,9 +95,102 @@ async function walk(root, relative = '', output = new Map()) {
   return output;
 }
 
-export async function createCandidate(projectRoot, context, inputPaths) {
-  const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-candidate-'));
-  const gitDirectory = await mkdtemp(path.join(os.tmpdir(), 'genesis-candidate-git-'));
+function candidateContextHash(context) {
+  return sha256(stableJson(context));
+}
+
+function candidateGitOptions(candidate) {
+  return {
+    env: {
+      GIT_DIR: candidate.gitDirectory,
+      GIT_WORK_TREE: candidate.workspaceRoot,
+    },
+  };
+}
+
+function decodeCandidateState(value, directory, expectedContextHash) {
+  if (
+    !value
+    || typeof value !== 'object'
+    || Array.isArray(value)
+    || value.schemaVersion !== CANDIDATE_STATE_VERSION
+    || value.contextHash !== expectedContextHash
+    || typeof value.baselineCommit !== 'string'
+    || !Array.isArray(value.initial)
+    || value.initial.some((entry) => (
+      !Array.isArray(entry)
+      || entry.length !== 2
+      || typeof entry[0] !== 'string'
+      || !entry[1]
+      || typeof entry[1] !== 'object'
+      || Array.isArray(entry[1])
+    ))
+  ) {
+    throw new GenesisError(
+      'CONVERSION_CANDIDATE_STALE',
+      'The preserved conversion candidate does not match the current action context.',
+      { candidateDirectory: directory },
+    );
+  }
+  return {
+    workspaceRoot: path.join(directory, 'workspace'),
+    gitDirectory: path.join(directory, 'git'),
+    baselineCommit: value.baselineCommit,
+    initial: new Map(value.initial),
+    persistentDirectory: directory,
+    reused: true,
+  };
+}
+
+async function loadPersistentCandidate(directory, expectedContextHash) {
+  let source;
+  try {
+    source = await readFile(path.join(directory, 'candidate.json'), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(source);
+  } catch (error) {
+    throw new GenesisError(
+      'CONVERSION_CANDIDATE_INVALID',
+      'The preserved conversion candidate state is malformed JSON.',
+      {
+        candidateDirectory: directory,
+        cause: error.message,
+      },
+    );
+  }
+  return decodeCandidateState(value, directory, expectedContextHash);
+}
+
+export async function createCandidate(
+  projectRoot,
+  context,
+  inputPaths,
+  { persistentDirectory = null } = {},
+) {
+  const contextHash = candidateContextHash(context);
+  if (persistentDirectory) {
+    const existing = await loadPersistentCandidate(persistentDirectory, contextHash);
+    if (existing) return existing;
+    await rm(persistentDirectory, { recursive: true, force: true });
+    await mkdir(persistentDirectory, { recursive: true, mode: 0o700 });
+  }
+  const workspaceRoot = persistentDirectory
+    ? path.join(persistentDirectory, 'workspace')
+    : await mkdtemp(path.join(os.tmpdir(), 'genesis-candidate-'));
+  const gitDirectory = persistentDirectory
+    ? path.join(persistentDirectory, 'git')
+    : await mkdtemp(path.join(os.tmpdir(), 'genesis-candidate-git-'));
+  if (persistentDirectory) {
+    await Promise.all([
+      mkdir(workspaceRoot, { recursive: true, mode: 0o700 }),
+      mkdir(gitDirectory, { recursive: true, mode: 0o700 }),
+    ]);
+  }
   const gitOptions = {
     env: {
       GIT_DIR: gitDirectory,
@@ -125,15 +229,34 @@ export async function createCandidate(projectRoot, context, inputPaths) {
       gitOptions,
     );
     const initial = await walk(workspaceRoot);
-    return {
+    const candidate = {
       workspaceRoot,
       gitDirectory,
       baselineCommit,
       initial,
+      persistentDirectory,
+      reused: false,
     };
+    if (persistentDirectory) {
+      await writeFile(
+        path.join(persistentDirectory, 'candidate.json'),
+        stableJson({
+          schemaVersion: CANDIDATE_STATE_VERSION,
+          contextHash,
+          baselineCommit,
+          initial: [...initial.entries()],
+        }),
+        { flag: 'wx', mode: 0o600 },
+      );
+    }
+    return candidate;
   } catch (error) {
-    await rm(workspaceRoot, { recursive: true, force: true }).catch(() => {});
-    await rm(gitDirectory, { recursive: true, force: true }).catch(() => {});
+    if (persistentDirectory) {
+      await rm(persistentDirectory, { recursive: true, force: true }).catch(() => {});
+    } else {
+      await rm(workspaceRoot, { recursive: true, force: true }).catch(() => {});
+      await rm(gitDirectory, { recursive: true, force: true }).catch(() => {});
+    }
     throw error;
   }
 }
@@ -143,13 +266,58 @@ function permitted(file, allowedPaths, allowedPrefixes) {
     || allowedPrefixes.some((prefix) => file.startsWith(prefix));
 }
 
+function generatedCandidateArtifact(file) {
+  return GENERATED_CANDIDATE_EXACT_PATHS.has(file)
+    || file === '.genesis/index'
+    || GENERATED_CANDIDATE_PREFIXES.some((prefix) => file.startsWith(prefix));
+}
+
+async function discardGeneratedCandidateArtifacts(candidate, observed) {
+  const paths = [...new Set([
+    ...candidate.initial.keys(),
+    ...observed.keys(),
+  ])]
+    .filter(generatedCandidateArtifact)
+    .filter((file) => {
+      const before = candidate.initial.get(file) || { exists: false };
+      const after = observed.get(file) || { exists: false };
+      return (
+        before.symlink !== after.symlink
+        || before.special !== after.special
+        || !statesEqual(before, after)
+        || Boolean(before.exists) !== Boolean(after.exists)
+      );
+    })
+    .sort((left, right) => right.length - left.length || left.localeCompare(right));
+  for (const file of paths) {
+    const absolute = path.join(candidate.workspaceRoot, normalizeRelative(file));
+    const initial = candidate.initial.get(file);
+    if (!initial?.exists) {
+      await rm(absolute, { recursive: true, force: true });
+      continue;
+    }
+    await rm(absolute, { recursive: true, force: true });
+    await mkdir(path.dirname(absolute), { recursive: true });
+    await runGit(candidate.workspaceRoot, [
+      'restore',
+      `--source=${candidate.baselineCommit}`,
+      '--worktree',
+      '--',
+      `:(literal)${file}`,
+    ], candidateGitOptions(candidate));
+  }
+  return paths;
+}
+
 export async function inspectCandidateWrites(
   candidate,
   allowedPaths,
   allowedPrefixes,
   { allowDeletions = [] } = {},
 ) {
-  const current = await walk(candidate.workspaceRoot);
+  let current = await walk(candidate.workspaceRoot);
+  const discardedGenerated = await discardGeneratedCandidateArtifacts(candidate, current);
+  if (discardedGenerated.length > 0) current = await walk(candidate.workspaceRoot);
   const changed = [];
   const deleted = [];
   const paths = [...new Set([...candidate.initial.keys(), ...current.keys()])].sort();
@@ -162,7 +330,6 @@ export async function inspectCandidateWrites(
       || !statesEqual(before, after)
       || Boolean(before.exists) !== Boolean(after.exists)
     ) {
-      if (file.startsWith('.genesis/report-')) continue;
       changed.push(file);
       if (before.exists && !after.exists) deleted.push(file);
     }
@@ -196,16 +363,16 @@ export async function inspectCandidateWrites(
       });
     }
   }
-  return { changed, deleted, current };
+  return {
+    changed,
+    deleted,
+    current,
+    discardedGenerated,
+  };
 }
 
 export async function candidateDiff(candidate) {
-  const gitOptions = {
-    env: {
-      GIT_DIR: candidate.gitDirectory,
-      GIT_WORK_TREE: candidate.workspaceRoot,
-    },
-  };
+  const gitOptions = candidateGitOptions(candidate);
   try {
     await runGit(candidate.workspaceRoot, ['add', '--all', '--force'], gitOptions);
     return await runGitText(candidate.workspaceRoot, [
@@ -245,6 +412,10 @@ export async function assertCandidateInputsCurrent(
 }
 
 export async function removeCandidate(candidate) {
+  if (candidate.persistentDirectory) {
+    await rm(candidate.persistentDirectory, { recursive: true, force: true });
+    return;
+  }
   await Promise.all([
     rm(candidate.workspaceRoot, { recursive: true, force: true }),
     rm(candidate.gitDirectory, { recursive: true, force: true }),

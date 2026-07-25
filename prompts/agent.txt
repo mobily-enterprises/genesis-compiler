@@ -25,6 +25,10 @@ SOURCE OWNERSHIP
   refinements.
 - `.genesis/` contains generated indexes, ownership metadata, and private
   operational state. Never hand-edit it.
+- Ownership manifests list every exact managed implementation path. The
+  primary-without-extension directory is the default location for new private
+  files, not a compulsory relocation target: framework-fixed private
+  auxiliaries may remain at exact reviewed paths outside it.
 
 WORKFLOW
 
@@ -47,6 +51,12 @@ WORKFLOW
      implementation mechanics.
    - If the repair reveals a project-wide technology decision, update
      `genesis/stack.md`.
+   - If conversion or repeated development reveals a stable
+     technology-specific file/ownership convention, record it under
+     `### Genesis structure` inside `## Decided` in `genesis/stack.md`.
+     Describe public primaries, private auxiliary placement, framework-fixed
+     paths, and retained artifacts without recording module-specific
+     implementation details.
    - Never promote private helpers, algorithms, framework workarounds, private
      CSS mechanics, or temporary structures into Program merely because they
      appeared in the repair.
@@ -56,9 +66,16 @@ WORKFLOW
    or `genesis sync --changed` when several tracked inputs changed.
 7. Without making another change, run synchronization again and require it to
    converge with no further Program or implementation patch.
-8. If Genesis reports a real missing technical decision, update
-   `genesis/stack.md` explicitly and run synchronization again. Do not hide that
-   decision in one implementation.
+8. If an atomic operation reports `STACK_CONTEXT_INCOMPLETE`, Genesis invokes
+   one central stack curator. It may inspect the broad project and authoritative
+   technology evidence, preserves Provided and supplied Environment/Context
+   entries, and updates only `genesis/stack.md`. Review that durable update and
+   run the same operation again. If curation itself blocks, supply the exact
+   missing fact in stack.md; never hide it in one implementation.
+   When preparing for a large conversion or when stack context is known to be
+   incomplete, run `genesis stack resolve` proactively. It uses that same
+   central curator and can be reviewed with `--dry-run`; do not ask each module
+   agent to rediscover the stack.
 9. Run `genesis check`, the Prepare and Verify commands declared by the stack,
    and any required runtime or browser verification. Do not guess project
    commands from package manifests or from the implementation.
@@ -70,9 +87,13 @@ NEW PROJECTS
 For a new project, obtain or write `genesis/stack.md` first. It may be as small
 as a user statement such as “A web app”; initialization places that meaning
 under `## Provided`, adds `## Environment`, and records technical choices under
-`## Decided`. Then run `genesis init`. Initialization creates and validates
-Program first, compiles each target-bound module atomically, verifies the
-candidate, and installs it only when the whole minimum application succeeds.
+`## Decided`. Then run `genesis init`. Initialization uses the real native
+generator or construction workflow selected by the stack, verifies and
+independently reviews the working implementation, assimilates it into the
+smallest public Program architecture, and installs it only when the whole
+minimum application succeeds. Resume a preserved failed or dry-run candidate
+with `genesis init --resume`; discard it explicitly with
+`genesis init --abort`.
 
 Use `genesis author-prompt` whenever you write or substantially restructure a
 Program module. Its canonical structure and public-symbol golden rule are

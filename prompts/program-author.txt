@@ -73,8 +73,10 @@ currently exports it. Use the narrow boundary exception only for a real
 boundary, never to preserve a convenient helper or white-box test.
 
 Prefer fewer, larger public operations. A Program module may own a primary
-target and any number of private files below its deterministic auxiliary root.
-Those files and their imports do not receive Program headings or Uses edges.
+target and any number of private implementation files. New private files use
+its deterministic auxiliary root; reviewed framework-fixed auxiliaries may
+remain at exact paths recorded only in ownership metadata. Neither form
+receives Program headings or Uses edges.
 
 Before assimilating existing source, audit every export for production
 consumers, test-only consumers, external invocation, and intended ownership.

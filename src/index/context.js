@@ -27,7 +27,11 @@ import {
   stableJson,
   symbolAnchor,
 } from './utils.js';
-import { ownershipPathFor } from './ownership.js';
+import {
+  ownershipAuxiliaryPaths,
+  ownershipPathFor,
+  readOwnershipIndex,
+} from './ownership.js';
 import {
   readTechnologyStack,
   STACK_PATH,
@@ -134,7 +138,27 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
   return references;
 }
 
-async function sourceImportReferences(projectRoot, pair, sourceFacts, modules) {
+function implementationOwner(modules, ownership, targetFile) {
+  const claims = ownership.claims.get(targetFile) || [];
+  if (claims.length === 1) {
+    return modules.find((module) => module.programPath === claims[0].genesisFile) || null;
+  }
+  const primary = modules.find((module) => module.target.targetFile === targetFile);
+  if (primary) return primary;
+  return modules.find((module) => (
+    !ownership.manifests.has(module.programPath)
+    && module.target.auxiliaryRoot
+    && targetFile.startsWith(module.target.auxiliaryRoot)
+  )) || null;
+}
+
+async function sourceImportReferences(
+  projectRoot,
+  pair,
+  sourceFacts,
+  modules,
+  ownership,
+) {
   const references = [];
   const seen = new Set();
   for (const imported of sourceFacts.imports || []) {
@@ -144,7 +168,7 @@ async function sourceImportReferences(projectRoot, pair, sourceFacts, modules) {
       pair.implementationPath,
       imported.source,
     );
-    const module = modules.find((candidate) => candidate.target.targetFile === targetFile);
+    const module = implementationOwner(modules, ownership, targetFile);
     if (!module) continue;
     const moduleState = await pathState(path.join(projectRoot, module.programPath), false);
     for (const name of imported.names || []) {
@@ -183,10 +207,15 @@ async function sourceImportReferences(projectRoot, pair, sourceFacts, modules) {
   return references;
 }
 
-async function addModuleInputs(projectRoot, module, paths) {
+async function addModuleInputs(projectRoot, module, paths, ownership) {
   paths.add(module.programPath);
   if (!module.target.targetFile) return;
   paths.add(module.target.targetFile);
+  const manifest = ownership.manifests.get(module.programPath);
+  if (manifest) {
+    for (const file of ownershipAuxiliaryPaths(manifest)) paths.add(file);
+    return;
+  }
   for (const entry of await listRegularFiles(projectRoot, module.target.auxiliaryRoot)) {
     if (entry.symlink || entry.special) {
       throw new GenesisError(
@@ -235,6 +264,7 @@ async function candidateInputPaths({
   pair,
   current,
   modules,
+  ownership,
   references,
   sourceFacts,
   technologyStack,
@@ -258,7 +288,7 @@ async function candidateInputPaths({
       paths.add(reference.targetFile);
     } else if (reference.kind === 'project' && reference.programPath) {
       const module = modules.find((item) => item.programPath === reference.programPath);
-      if (module) await addModuleInputs(projectRoot, module, paths);
+      if (module) await addModuleInputs(projectRoot, module, paths, ownership);
     }
   }
   const observedImports = (sourceFacts.imports || []).map((imported) => ({
@@ -301,14 +331,8 @@ async function candidateInputPaths({
     );
     if (!target) continue;
     paths.add(target);
-    const owner = modules.find((module) => (
-      module.target.targetFile === target
-      || (
-        module.target.auxiliaryRoot
-        && target.startsWith(module.target.auxiliaryRoot)
-      )
-    ));
-    if (owner) await addModuleInputs(projectRoot, owner, paths);
+    const owner = implementationOwner(modules, ownership, target);
+    if (owner) await addModuleInputs(projectRoot, owner, paths, ownership);
   }
   return [...paths].sort();
 }
@@ -355,6 +379,7 @@ export async function assembleContext({
     ? parseProgramSource(programSource, { programPath: pair.programPath })
     : null;
   const modules = await readProgramGraph(projectRoot);
+  const ownership = await readOwnershipIndex(projectRoot, modules);
   let reachableModules = [];
   if (parsed && !parsed.valid) {
     throw new GenesisError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
@@ -425,7 +450,13 @@ export async function assembleContext({
   const references = parsed
     ? await resolvedReferences(projectRoot, parsed, modules, reachableModules)
     : explicitModuleImport
-      ? await sourceImportReferences(projectRoot, pair, sourceFacts, modules)
+      ? await sourceImportReferences(
+        projectRoot,
+        pair,
+        sourceFacts,
+        modules,
+        ownership,
+      )
       : [];
   const capsule = {
     capsuleVersion: 7,
@@ -485,6 +516,7 @@ export async function assembleContext({
       pair,
       current,
       modules,
+      ownership,
       references,
       sourceFacts,
       technologyStack,

@@ -4,6 +4,7 @@ import { convert } from './convert.js';
 import { initialize } from './init.js';
 import { parseProgramSource } from './parser.js';
 import { buildProjection } from './projection.js';
+import { resolveTechnologyStack } from './stack-resolution.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
 
 export function parseProgram(programSource, { programPath = 'genesis/unknown.js.md' } = {}) {
@@ -22,18 +23,40 @@ export function readAgentPrompt() {
   return readInstalledAsset('agent');
 }
 
+export function resolveStack({
+  onEvent,
+  projectRoot,
+  runner,
+  write = true,
+}) {
+  return resolveTechnologyStack({
+    force: true,
+    onEvent,
+    operation: 'resolve',
+    projectRoot,
+    runner,
+    write,
+  });
+}
+
 export function initializeProject({
+  abort = false,
   initializerRunner,
   onEvent,
   projectRoot,
+  resume = false,
+  reviewerRunner,
   runner,
   verifier,
   write = true,
 }) {
   return initialize({
+    abort,
     initializerRunner,
     onEvent,
     projectRoot,
+    resume,
+    reviewerRunner,
     runner,
     verifier,
     write,

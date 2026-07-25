@@ -74,6 +74,23 @@ test("ownership reports missing files and malformed schemas", async (t) => {
   );
 });
 
+test("ownership accepts an exact framework-fixed auxiliary outside the conventional root", async (t) => {
+  const root = await validProject(t, {
+    [OWNERSHIP_PATH]: ownershipManifest(PROGRAM_PATH, [
+      { path: IMPLEMENTATION_PATH, role: "primary" },
+      { path: "vite.shared.mjs", role: "auxiliary" }
+    ]),
+    "vite.shared.mjs": "export const sharedViteConfig = {};\n"
+  });
+
+  const result = await checkProgram({ projectRoot: root });
+  assert.equal(result.status, "ok", JSON.stringify(result, null, 2));
+  assert.deepEqual(result.files[0].ownership.files, [
+    { path: IMPLEMENTATION_PATH, role: "primary" },
+    { path: "vite.shared.mjs", role: "auxiliary" }
+  ]);
+});
+
 test("ownership rejects traversal, invalid primaries, and symlinks", async (t) => {
   const traversalRoot = await validProject(t, {
     [OWNERSHIP_PATH]: ownershipManifest(PROGRAM_PATH, [

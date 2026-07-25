@@ -5,6 +5,7 @@ import { parse as parseVueSfc } from '@vue/compiler-sfc';
 
 import { fail } from './errors.js';
 import { readProgramGraph } from './graph.js';
+import { readOwnershipIndex } from './ownership.js';
 import { runGit } from './process.js';
 import {
   readRegularFileInside,
@@ -629,8 +630,10 @@ export async function sourceSurfaceEvidence(
   };
   if (sourceFacts.exports.length === 0) return result();
   let programModules;
+  let ownership = { claims: new Map(), manifests: new Map() };
   try {
     programModules = await readProgramGraph(projectRoot);
+    ownership = await readOwnershipIndex(projectRoot, programModules);
   } catch (error) {
     recordDiagnostic(
       'SOURCE_PROGRAM_GRAPH_UNAVAILABLE',
@@ -639,13 +642,22 @@ export async function sourceSurfaceEvidence(
     );
     programModules = [];
   }
-  const owningModule = programModules.find((module) => (
-    module.target.targetFile === implementationPath
-    || (
-      module.target.auxiliaryRoot
-      && implementationPath.startsWith(module.target.auxiliaryRoot)
-    )
-  ));
+  const moduleForImplementation = (file) => {
+    const claims = ownership.claims.get(file) || [];
+    if (claims.length === 1) {
+      return programModules.find(
+        (module) => module.programPath === claims[0].genesisFile,
+      ) || null;
+    }
+    const primary = programModules.find((module) => module.target.targetFile === file);
+    if (primary) return primary;
+    return programModules.find((module) => (
+      !ownership.manifests.has(module.programPath)
+      && module.target.auxiliaryRoot
+      && file.startsWith(module.target.auxiliaryRoot)
+    )) || null;
+  };
+  const owningModule = moduleForImplementation(implementationPath);
   let visibleFiles = [];
   try {
     const result = await runGit(projectRoot, [
@@ -717,10 +729,7 @@ export async function sourceSurfaceEvidence(
         });
       }
     }
-    const consumerModule = programModules.find((module) => (
-      module.target.targetFile === file
-      || (module.target.auxiliaryRoot && file.startsWith(module.target.auxiliaryRoot))
-    ));
+    const consumerModule = moduleForImplementation(file);
     if (consumerModule && consumerModule.programPath === owningModule?.programPath) continue;
     const consumerIdentity = consumerModule?.programPath || file;
     const isTest = consumerModule?.test

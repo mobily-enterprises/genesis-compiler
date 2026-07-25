@@ -29,7 +29,9 @@
         "RECONCILE_BOTH",
         "NO_CHANGE",
         "CONVERT_PROJECT",
-        "INITIALIZE_PROGRAM"
+        "INITIALIZE_PROJECT",
+        "REVIEW_INITIALIZATION",
+        "RESOLVE_STACK"
       ]
     },
     "summary": { "type": "string" },

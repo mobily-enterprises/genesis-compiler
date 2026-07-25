@@ -10,7 +10,9 @@ import { projectionPathFor } from './check.js';
 import { runGit } from './process.js';
 import { readProjectIndex } from './project-index.js';
 import { sourceFactsForFile } from './source.js';
+import { STACK_PROJECTION_PATH } from './stack.js';
 import {
+  isSupportedTargetPath,
   normalizeRelative,
   pathState,
   readRegularFileInside,
@@ -19,7 +21,6 @@ import {
   stableJson,
 } from './utils.js';
 
-const SUPPORTED_IMPLEMENTATION = /\.(?:html|js|mjs|vue)$/u;
 const GENERATED_DIRECTORIES = new Set([
   '.next',
   '.nuxt',
@@ -44,7 +45,7 @@ function isGeneratedPath(file) {
 }
 
 function supportedImplementation(file) {
-  return SUPPORTED_IMPLEMENTATION.test(file)
+  return isSupportedTargetPath(file)
     && !file.startsWith('genesis/')
     && !file.startsWith('.genesis/');
 }
@@ -477,7 +478,10 @@ export async function discoverConversion({
   const generatedOrIgnored = ignored.map((file) => ({ path: file, reason: 'ignored by Git' }));
   const metadata = [];
   for (const file of visibleFiles) {
-    if (file.startsWith('.genesis/index/')) {
+    if (
+      file === STACK_PROJECTION_PATH
+      || file.startsWith('.genesis/index/')
+    ) {
       generatedOrIgnored.push({ path: file, reason: 'generated semantic projection' });
       continue;
     }

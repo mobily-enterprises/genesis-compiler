@@ -11,7 +11,15 @@ import { fail } from './errors.js';
 import { privateConversionDirectory } from './conversion-plan.js';
 import { readRegularFileInside, stableJson } from './utils.js';
 
-const JOURNAL_VERSION = 2;
+const JOURNAL_VERSION = 3;
+const JOURNAL_PHASES = new Set([
+  'existing-modules',
+  'program-drafting',
+  'program-linking',
+  'implementation-aligning',
+  'finalizing',
+  'completed',
+]);
 
 function validFileState(value) {
   return value !== null
@@ -43,6 +51,38 @@ function validPreparedWrite(value) {
     && validFileState(value.after);
 }
 
+function validCompletedEntry(entry) {
+  return entry !== null
+    && typeof entry === 'object'
+    && !Array.isArray(entry)
+    && typeof entry.id === 'string'
+    && typeof entry.kind === 'string'
+    && Array.isArray(entry.changedPaths)
+    && entry.changedPaths.every((file) => typeof file === 'string');
+}
+
+function validCandidate(value) {
+  return value !== null
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && typeof value.directory === 'string'
+    && path.isAbsolute(value.directory)
+    && Number.isSafeInteger(value.attempt)
+    && value.attempt >= 0
+    && Array.isArray(value.diagnostics)
+    && value.diagnostics.every((entry) => (
+      entry !== null
+      && typeof entry === 'object'
+      && !Array.isArray(entry)
+      && typeof entry.code === 'string'
+      && typeof entry.message === 'string'
+    ))
+    && (
+      value.sessionId === null
+      || typeof value.sessionId === 'string'
+    );
+}
+
 export function conversionJournalPath(context) {
   return path.join(privateConversionDirectory(context), 'journal.json');
 }
@@ -66,13 +106,9 @@ function validJournal(value) {
     && value.schemaVersion === JOURNAL_VERSION
     && typeof value.planId === 'string'
     && ['completed', 'running'].includes(value.status)
+    && JOURNAL_PHASES.has(value.phase)
     && Array.isArray(value.completed)
-    && value.completed.every((entry) => (
-      entry !== null
-      && typeof entry === 'object'
-      && typeof entry.id === 'string'
-      && Array.isArray(entry.changedPaths)
-    ))
+    && value.completed.every(validCompletedEntry)
     && (value.active === null || (
       value.active !== null
       && typeof value.active === 'object'
@@ -81,6 +117,10 @@ function validJournal(value) {
       && typeof value.active.inputHash === 'string'
       && Array.isArray(value.active.inputStates)
       && value.active.inputStates.every(validInputState)
+      && (
+        value.active.candidate === null
+        || validCandidate(value.active.candidate)
+      )
       && (
         value.active.preparedWrites === null
         || (
@@ -97,8 +137,93 @@ export function newConversionJournal(plan) {
     schemaVersion: JOURNAL_VERSION,
     planId: plan.planId,
     status: 'running',
+    phase: 'program-drafting',
     expectedInputHash: plan.inputHash,
     completed: [],
+    active: null,
+  };
+}
+
+function phaseForAction(action) {
+  if (action.kind === 'draft-program') return 'program-drafting';
+  if (action.kind === 'validate-program-graph') return 'program-linking';
+  if (action.kind === 'align-module') return 'implementation-aligning';
+  if (action.kind === 'record-final-artifacts') return 'finalizing';
+  return 'existing-modules';
+}
+
+function migratedCompletedEntries(entries) {
+  return entries.flatMap((entry) => {
+    if (entry.kind !== 'assimilate-module' || !entry.id.startsWith('module:')) {
+      return [entry];
+    }
+    const genesisFile = entry.id.slice('module:'.length);
+    return [
+      {
+        id: `program:${genesisFile}`,
+        kind: 'draft-program',
+        changedPaths: entry.changedPaths,
+      },
+      {
+        id: `implementation:${genesisFile}`,
+        kind: 'align-module',
+        changedPaths: entry.changedPaths,
+      },
+    ];
+  });
+}
+
+function validVersionTwoJournal(value) {
+  return value !== null
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && value.schemaVersion === 2
+    && typeof value.planId === 'string'
+    && ['completed', 'running'].includes(value.status)
+    && typeof value.expectedInputHash === 'string'
+    && Array.isArray(value.completed)
+    && value.completed.every(validCompletedEntry)
+    && (
+      value.active === null
+      || (
+        value.active !== null
+        && typeof value.active === 'object'
+        && !Array.isArray(value.active)
+        && typeof value.active.id === 'string'
+        && typeof value.active.kind === 'string'
+        && typeof value.active.inputHash === 'string'
+        && Array.isArray(value.active.inputStates)
+        && value.active.inputStates.every(validInputState)
+        && (
+          value.active.preparedWrites === null
+          || (
+            Array.isArray(value.active.preparedWrites)
+            && value.active.preparedWrites.every(validPreparedWrite)
+          )
+        )
+      )
+    );
+}
+
+function migrateVersionTwo(value) {
+  if (!validVersionTwoJournal(value)) return null;
+  if ((value.active?.preparedWrites || []).length > 0) {
+    fail(
+      'CONVERSION_JOURNAL_UPGRADE_UNSAFE',
+      'The older conversion journal contains a prepared installation and cannot be upgraded automatically.',
+      {
+        active: value.active,
+        guidance: 'Resume with the Genesis version that prepared the write, or inspect the recovery journal before upgrading.',
+      },
+    );
+  }
+  return {
+    schemaVersion: JOURNAL_VERSION,
+    planId: value.planId,
+    status: value.status,
+    phase: value.status === 'completed' ? 'completed' : 'program-drafting',
+    expectedInputHash: value.expectedInputHash,
+    completed: migratedCompletedEntries(value.completed),
     active: null,
   };
 }
@@ -132,6 +257,10 @@ export async function readConversionJournal(context) {
       cause: error.message,
     });
   }
+  if (value?.schemaVersion === 2) {
+    value = migrateVersionTwo(value);
+    if (value) await atomicJournalWrite(file, value);
+  }
   if (!validJournal(value)) {
     fail('CONVERSION_JOURNAL_INVALID', 'Conversion journal has an unsupported schema.');
   }
@@ -142,12 +271,41 @@ export async function beginJournalAction(context, journal, action, discovery) {
   const next = {
     ...journal,
     status: 'running',
+    phase: phaseForAction(action),
     active: {
       id: action.id,
       kind: action.kind,
       inputHash: discovery.inputHash,
       inputStates: discovery.inputStates,
       preparedWrites: null,
+      candidate: null,
+    },
+  };
+  await writeConversionJournal(context, next);
+  return next;
+}
+
+export async function updateJournalCandidate(context, journal, action, candidate) {
+  if (journal.active?.id !== action.id) {
+    fail(
+      'CONVERSION_JOURNAL_INVALID',
+      'The preserved candidate does not match the active conversion action.',
+      {
+        expected: journal.active?.id,
+        actual: action.id,
+      },
+    );
+  }
+  const next = {
+    ...journal,
+    active: {
+      ...journal.active,
+      candidate: {
+        directory: candidate.directory,
+        attempt: candidate.attempt,
+        diagnostics: [...candidate.diagnostics],
+        sessionId: candidate.sessionId || null,
+      },
     },
   };
   await writeConversionJournal(context, next);
@@ -219,6 +377,7 @@ export async function completeConversionJournal(context, journal, expectedInputH
   const next = {
     ...journal,
     status: 'completed',
+    phase: 'completed',
     expectedInputHash,
     active: null,
   };

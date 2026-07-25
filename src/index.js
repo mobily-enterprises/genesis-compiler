@@ -6,6 +6,7 @@ export {
   parseProgram,
   readAgentPrompt,
   readProgramAuthorPrompt,
+  resolveStack,
   statusFile,
   syncChanged,
   synchronizeFile,

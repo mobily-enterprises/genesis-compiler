@@ -131,7 +131,9 @@ from exactly that source.
 An `Atomic runner request` contains `workspaceRoot`, the disposable candidate
 root; `prompt`, the complete trusted synchronizer prompt and delimited
 untrusted capsule; `mode`; exact `allowedPaths`; owned
-`allowedPathPrefixes`; and optional `onEvent` for progress records.
+`allowedPathPrefixes`; optional `onEvent` for progress records; optional
+private `artifactDirectory`; optional `persistent`, selecting a resumable
+runner session; and optional `sessionId`, selecting the exact prior session.
 
 ### `Atomic runner`
 
@@ -157,6 +159,26 @@ context hash derived from the referenced identities and contents. Environment
 is generation context from `genesis/stack.md`; it is never copied into [Stack
 projection].
 
+Genesis may centrally replace plain stack input with this structured form or
+enrich Decided after a `STACK_CONTEXT_INCOMPLETE` diagnostic. It preserves
+Provided exactly, preserves supplied Environment entries while allowing new
+declarations, and preserves supplied Context references. Atomic module agents
+never mutate stack context themselves.
+
+### `Stack resolution request`
+
+A `Stack resolution request` contains `projectRoot`, the explicit project root
+inside a Git worktree; optional `onEvent`; optional `runner`, defaulting to the
+isolated Codex runner; and optional `write`, defaulting to true.
+
+### `Stack resolution result`
+
+A `Stack resolution result` contains `status`, `applied`, the resolved [Parsed
+stack], ordered `changedFiles`, and the candidate `diff`. It contains the
+[Synchronizer report] when a curator was invoked and identifies the preserved
+private candidate when the result was not installed. A successful installed
+result changes only `genesis/stack.md` and, when stale, [Stack projection].
+
 ### `Stack context reference`
 
 A `Stack context reference` contains its unique human-readable `label`, exact
@@ -181,8 +203,8 @@ Stack context contents or hashes.
 
 ### `Initialization verifier`
 
-An `Initialization verifier` is an operation that receives the disposable
-candidate root, its [Parsed stack], and an
+An `Initialization verifier` is an operation that receives a disposable copy
+of the durable candidate, its [Parsed stack], and an
 optional progress operation. It verifies the complete initial application
 without changing the real project and returns an ordered list of verification
 records. The default verifier copies the candidate, executes only its declared
@@ -193,20 +215,29 @@ output evidence.
 ### `Initialization request`
 
 An `Initialization request` contains `projectRoot`, the explicit new-project
-root inside a Git worktree; optional `initializerRunner`, an [Atomic runner]
-for the Program-first architecture pass; optional `runner`, an [Atomic runner]
-for compiling each target module; optional `verifier`, an [Initialization
-verifier]; optional `onEvent`; and optional `write`, defaulting to true.
+root inside a Git worktree; optional `abort`, defaulting to false; optional
+`initializerRunner`, an [Atomic runner] used only for native project
+construction and defaulting to `runner`; optional `reviewerRunner`, an
+independent [Atomic runner] used only for read-only construction conformance
+review and defaulting to `runner`; optional `runner`, the common [Atomic runner]
+used for whole-project assimilation and as the fallback for either specialized
+runner; optional `verifier`, an [Initialization verifier]; optional `onEvent`;
+optional `resume`, defaulting to false; and optional `write`, defaulting to
+true. When all runners are omitted, every AI phase uses the isolated Codex
+runner.
 
 ### `Initialization result`
 
 Every `Initialization result` contains `status`, `mode`, `summary`, `applied`,
-`changedFiles`, ordered per-module [Synchronization result] values, and
-ordered verification records. A successful result also contains `stackPath`;
-ordered `programFiles`, `implementationFiles`, and `retainedFiles`; the
-complete candidate `diff`; and the architecture [Synchronizer report]. A
-blocked result contains the blocking [Synchronizer report], additionally
-identifies the blocked module when applicable, and installs no project file.
+`changedFiles`, and its private `runId`. A successful result also contains
+`stackPath`; ordered `programFiles`, `implementationFiles`, and
+`retainedFiles`; the complete candidate `diff`; the construction and
+independent-review [Synchronizer report] values; the assimilation result;
+ordered native `verification` records; and ordered
+`assimilationVerification` records. A blocked result preserves the private run
+and identifies its directory, candidate workspace, resume command, and abort
+command; a thrown initialization failure carries the same recovery details.
+An aborted result identifies the discarded run and contains no changed file.
 
 ### `Source exported-symbol evidence`
 
@@ -273,7 +304,10 @@ A `Synchronization result` contains `status`; selected `mode`; resolved
 `pair`; `baselineKind`; optional `baseCommit`; Git and accepted-state change
 summaries; ordered `discovery`; candidate `diff`; `changedFiles`; `applied`;
 `checkpointed`; optional `checkpoint`; and the [Synchronizer report]. A blocked
-or dry-run result changes no real project file.
+result caused by missing technology context may additionally contain
+`stackResolution` and rerun `guidance`: its selected module remains unchanged,
+but a writing operation may have centrally enriched `genesis/stack.md`. A
+dry-run result changes no real project file.
 
 ### `Changed synchronization request`
 
@@ -321,11 +355,14 @@ A `Conversion module proposal` contains:
 * `genesisFile`, the proposed readable module
 * `primary`, its exact mechanical implementation counterpart
 * `files`, assigning every assimilated source to one exact target and the role
-  `primary` or `auxiliary`
+  `primary` or `auxiliary`; a private target normally uses the conventional
+  auxiliary directory, while an evidence-backed fixed-path auxiliary keeps
+  identical source and target paths
 * `publicSymbols`, the smallest reviewed public callable or value surface and
   the reason each symbol is genuinely public
-* `implementationChanges`, behavior-preserving reorganizations required by the
-  proposed boundary
+* `implementationChanges`, concrete behavior-preserving implementation edits
+  required by the proposed boundary; preserving an identity mapping is not a
+  change and leaves this list empty
 * `testMigrations`, tests that must stop depending on private implementation
 * `reason`, explaining why this is the appropriate public module boundary
 
@@ -349,16 +386,25 @@ A `Conversion plan` contains:
 * the semantic planner's summarized report when it was invoked
 
 The exact plan is persisted below worktree-private Git metadata. Changing its
-reviewed content changes its `planId`.
+reviewed content changes its `planId`. A supported final artifact cannot be a
+production dependency imported by a planned module; such a file must instead
+be owned privately or exposed through a justified shared Program module.
 
 ### `Conversion result`
 
-A `Conversion result` contains `status`, equal to `completed` or `blocked`;
+A `Conversion result` contains `status`, equal to `completed`, `blocked`, or
+`replan-required`;
 the consumed `planId`; ordered per-action `results`; completed verification
 evidence; final convergence counts and input identity; and a summarized private
 journal containing its status and completed action identities. A blocked result
 identifies the action that could not produce an acceptable candidate without
-installing that candidate.
+installing that candidate. Rejected or interrupted AI actions retain a private
+candidate directory, accumulated diagnostics, attempt count, and resumable
+runner-session identity until the action succeeds or the conversion is
+explicitly abandoned. `replan-required` means an action identified missing
+project-wide technology context, Genesis centrally enriched
+`genesis/stack.md`, and the reviewed plan must be rebuilt rather than silently
+changing architecture during application.
 
 ### `Status request`
 
@@ -386,8 +432,10 @@ An `Ownership file` contains an exact normalized project-relative `path` and a
 An `Ownership manifest` contains `schemaVersion`, equal to `1`; `genesisFile`,
 the exact target-bound Genesis module path; and ordered `files` of
 [Ownership file] values. It contains exactly one primary whose path is the
-module's mechanical implementation counterpart. Every auxiliary path is below
-that primary's owned auxiliary directory.
+module's mechanical implementation counterpart. Each auxiliary is an exact
+managed implementation path. New auxiliaries normally use the primary's
+mechanical auxiliary directory; an evidence-backed framework-fixed auxiliary
+may remain elsewhere without an additional flag.
 
 ### `Program file check`
 
