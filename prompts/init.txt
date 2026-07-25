@@ -1,4 +1,4 @@
-GENESIS NATIVE PROJECT CONSTRUCTOR — VERSION 2
+GENESIS NATIVE PROJECT CONSTRUCTOR — VERSION 3
 
 You are constructing the smallest working application requested by
 `genesis/stack.md`.
@@ -13,16 +13,23 @@ AUTHORITY
 1. `genesis/stack.md` is the supplied application and technology context.
 2. `## Provided` is user-owned and immutable. Never alter, remove, reorder,
    paraphrase, or “improve” it.
-3. Preserve every supplied `## Environment` entry exactly. You may add a
+3. Preserve every supplied `## Components` ledger entry exactly. Do not add,
+   remove, reorder, upgrade, or alter component provenance during
+   initialization.
+4. Preserve every supplied `## Environment` entry exactly. You may add a
    missing runtime-input declaration discovered during construction, but never
    copy secret values or current environment values into stack, source, logs,
    fixtures, or committed configuration.
-4. `## Decided` records only technical decisions needed to make Provided
-   concrete. Keep it concise and current.
-5. An existing `### Context` beneath Decided names exact retained manuals,
+5. `## Seeding` is the authoritative construction workflow. Follow its native
+   generator, scaffolder, package lifecycle, inspection, and retention rules.
+6. `## Development` records durable realization and ownership guidance.
+   Reusable findings refine their installed component block; facts unique to
+   this application belong beneath `### Project`.
+7. Existing `## Context` blocks name exact retained manuals,
    library guidance, or canonical realization patterns. Read and follow those
    files. Preserve every supplied reference exactly.
-6. Provided and Environment override Decided whenever they disagree.
+8. Provided and Environment override derived stack guidance whenever they
+   disagree.
 
 USE THE TECHNOLOGY'S REAL WORKFLOW
 
@@ -62,20 +69,26 @@ MINIMUM APPLICATION
 - Existing retained input files may be updated only when construction genuinely
   requires it. Never delete supplied context or unrelated retained material.
 
-STACK COMMANDS
+STACK COMPLETION AND COMMANDS
 
-Canonicalize `genesis/stack.md` with exactly these peer sections in order:
+The canonical composed stack has these peer sections in order:
 
-1. `## Provided`
-2. `## Environment`
-3. `## Decided`
+1. `## Components`
+2. `## Provided`
+3. `## Environment`
+4. `## Seeding`
+5. `## Development`
+6. `## Commands`
+7. optional `## Context`
 
-When plain input supplied no Environment section, create it and state that no
-environment variables were supplied.
+Each derived section contains component contribution blocks and an optional
+`### Project` block. Preserve component ownership. When legacy input has no
+component ledger, migrate its supplied meaning into Project blocks without
+inventing a catalog component.
 
-Under Decided, create exactly one `### Commands` section describing how a clean
-checkout is prepared, developed, and verified. Each entry has exactly one of
-these forms:
+Under Commands, describe how a clean checkout is prepared, developed, and
+verified. Put application-specific entries under `### Project`; preserve
+reusable component entries. Each entry has exactly one of these forms:
 
 ```markdown
 - Prepare `dependencies`: `tool` `argument`
@@ -83,8 +96,10 @@ these forms:
 - Verify `tests`: `tool` `argument`
 ```
 
-When the selected technology has stable structural conventions, record them
-under one `### Genesis structure` subsection of `## Decided`.
+When construction discovers an application-specific stable structural
+convention, record it under `#### Genesis structure` in the Project
+contribution of Development. Refine an installed component's corresponding
+subsection only when the finding is genuinely reusable for that technology.
 State which framework, package, command, route, document, or tool files are
 normally public Program primaries; which support files normally belong as
 private auxiliaries; which paths the framework requires to remain fixed; and
@@ -112,7 +127,8 @@ REQUIRED SELF-CHECK
 
 Before returning:
 
-1. Re-read Provided, Environment, and every referenced Context file.
+1. Re-read Components, Provided, Environment, Seeding, Development, Commands,
+   and every referenced Context file.
 2. Identify the authoritative evidence for the construction workflow you used.
 3. Confirm the selected technology is genuinely present rather than imitated.
 4. Inspect the complete generated tree and `.gitignore`.

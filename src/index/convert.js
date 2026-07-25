@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { checkProgramTree } from './check.js';
@@ -7,7 +8,12 @@ import {
   applyExistingModule,
   applyFinalArtifacts,
   conversionActions,
+  discardPreparedSemanticProgramDraft,
   draftSemanticProgram,
+  installPreparedSemanticProgramDraft,
+  prepareSemanticProgramDraft,
+  preparedDraftChangesSharedTypes,
+  reconcileSemanticOwnership,
   validateSemanticProgramGraph,
 } from './conversion-apply.js';
 import {
@@ -28,6 +34,7 @@ import {
   assertCompatiblePlan,
   buildConversionPlan,
   loadConversionPlan,
+  privateConversionDirectory,
   persistConversionPlan,
   requestConversionProposal,
 } from './conversion-plan.js';
@@ -64,6 +71,8 @@ function discoveryEvent(discovery) {
       completeModules: discovery.inventory.completeModules.length,
       partialModules: discovery.inventory.partialModules.length,
       supportedUnowned: discovery.inventory.supportedUnowned.length,
+      unsupportedProduction: discovery.inventory.unsupportedProduction.length,
+      unclassified: discovery.inventory.unclassified.length,
       tests: discovery.inventory.tests.length,
       finalArtifacts: discovery.inventory.finalArtifacts.length,
       deterministicActions: discovery.deterministicActions.length,
@@ -179,6 +188,75 @@ async function activeActionDisposition(projectRoot, active, discovery) {
         expectedAfter: write.after,
         observed: state,
       })),
+  };
+}
+
+async function abortConversion(context, projectRoot) {
+  const [plan, journal] = await Promise.all([
+    loadConversionPlan(context),
+    readConversionJournal(context),
+  ]);
+  if (!plan && !journal) {
+    throw new GenesisError(
+      'CONVERSION_RUN_REQUIRED',
+      'No unfinished conversion plan or journal exists to abort.',
+    );
+  }
+  if (journal?.status === 'completed') {
+    throw new GenesisError(
+      'CONVERSION_ABORT_COMPLETED',
+      'The conversion journal is already complete and is not an unfinished run.',
+      { planId: journal.planId },
+    );
+  }
+  if ((journal?.completed || []).length > 0) {
+    throw new GenesisError(
+      'CONVERSION_ABORT_PARTIAL_INSTALLATION',
+      'Conversion actions are already installed; refusing to hide a partially converted project.',
+      {
+        planId: journal.planId,
+        completed: journal.completed,
+        guidance: 'Resume the conversion, or deliberately revert the installed project changes with Git before discarding its private record.',
+      },
+    );
+  }
+  const prepared = journal?.active?.preparedWrites || [];
+  if (prepared.length > 0) {
+    const observed = await Promise.all(prepared.map(async (write) => ({
+      path: write.path,
+      before: write.before,
+      after: write.after,
+      current: await pathState(path.join(projectRoot, write.path), false),
+    })));
+    if (!observed.every((entry) => statesEqual(entry.current, entry.before))) {
+      throw new GenesisError(
+        'CONVERSION_ABORT_UNSAFE',
+        'The active conversion action is wholly or partly present in the project.',
+        {
+          planId: journal.planId,
+          writes: observed.map((entry) => ({
+            path: entry.path,
+            disposition: statesEqual(entry.current, entry.after)
+              ? 'after'
+              : statesEqual(entry.current, entry.before)
+                ? 'before'
+                : 'neither',
+          })),
+          guidance: 'Resume so Genesis can recover the journal, or inspect and deliberately revert the project changes.',
+        },
+      );
+    }
+  }
+  const directory = privateConversionDirectory(context);
+  await rm(directory, { recursive: true, force: true });
+  return {
+    status: 'aborted',
+    mode: 'ABORT_CONVERSION',
+    summary: 'Discarded the untouched unfinished conversion plan and private candidates.',
+    applied: false,
+    planId: plan?.planId || journal?.planId || null,
+    changedFiles: [],
+    runDirectory: directory,
   };
 }
 
@@ -357,9 +435,12 @@ async function executeReviewedPlan({
   }
 
   const completed = new Set(journal.completed.map((entry) => entry.id));
+  const actions = conversionActions(plan);
+  const prefetchedDrafts = new Map();
   const results = [];
   let currentDiscovery = discovery;
-  for (const action of conversionActions(plan)) {
+  for (let actionIndex = 0; actionIndex < actions.length; actionIndex += 1) {
+    const action = actions[actionIndex];
     if (completed.has(action.id)) continue;
     const resumedActiveAction = journal.active?.id === action.id;
     if (!resumedActiveAction) {
@@ -382,22 +463,133 @@ async function executeReviewedPlan({
         candidate,
       );
     };
+    const draftSerially = () => draftSemanticProgram({
+      projectRoot: root,
+      context,
+      plan,
+      discovery: currentDiscovery,
+      action,
+      runner,
+      onEvent,
+      observeGitContext: () => gitContext(root),
+      onInstallPrepared,
+      onCandidateState,
+      activeCandidate: journal.active?.candidate,
+      technologyStack,
+    });
     let result;
     if (action.kind === 'draft-program') {
-      result = await draftSemanticProgram({
-        projectRoot: root,
-        context,
-        plan,
-        discovery: currentDiscovery,
-        action,
-        runner,
-        onEvent,
-        observeGitContext: () => gitContext(root),
-        onInstallPrepared,
-        onCandidateState,
-        activeCandidate: journal.active?.candidate,
-        technologyStack,
-      });
+      const prefetched = prefetchedDrafts.get(action.id);
+      prefetchedDrafts.delete(action.id);
+      if (prefetched?.candidateState && !prefetched.serialRequired) {
+        await onCandidateState(prefetched.candidateState);
+      }
+      if (prefetched?.error) throw prefetched.error;
+      if (prefetched?.serialRequired) {
+        await discardPreparedSemanticProgramDraft(prefetched.prepared);
+        await emit(onEvent, {
+          type: 'genesis.conversion',
+          code: 'CONVERSION_PARALLEL_DRAFT_SERIALIZED',
+          message: `Serializing Program draft ${action.genesisFile} because both workers changed shared types.`,
+          details: {
+            action: action.id,
+            genesisFile: action.genesisFile,
+          },
+        });
+      }
+      if (prefetched?.prepared && !prefetched.serialRequired) {
+        result = await installPreparedSemanticProgramDraft({
+          prepared: prefetched.prepared,
+          observeGitContext: () => gitContext(root),
+          onInstallPrepared,
+        });
+      } else if (!resumedActiveAction) {
+        const next = actions[actionIndex + 1];
+        const mayPrefetch = next?.kind === 'draft-program'
+          && next.draftLayer === action.draftLayer
+          && !completed.has(next.id);
+        if (mayPrefetch) {
+          await emit(onEvent, {
+            type: 'genesis.conversion',
+            code: 'CONVERSION_PARALLEL_DRAFT_STARTED',
+            message: `Drafting two independent Program modules concurrently: ${action.genesisFile} and ${next.genesisFile}.`,
+            details: {
+              actions: [action.id, next.id],
+              maximumWorkers: 2,
+              draftLayer: action.draftLayer,
+            },
+          });
+          const common = {
+            projectRoot: root,
+            context,
+            plan,
+            discovery: currentDiscovery,
+            runner,
+            onEvent,
+            technologyStack,
+          };
+          let nextCandidateState = null;
+          const [currentOutcome, nextOutcome] = await Promise.allSettled([
+            prepareSemanticProgramDraft({
+              ...common,
+              action,
+              onCandidateState,
+              activeCandidate: journal.active?.candidate,
+            }),
+            prepareSemanticProgramDraft({
+              ...common,
+              action: next,
+              onCandidateState: async (candidate) => {
+                nextCandidateState = candidate;
+              },
+              activeCandidate: null,
+            }),
+          ]);
+          if (currentOutcome.status === 'rejected') throw currentOutcome.reason;
+          const currentPrepared = currentOutcome.value;
+          if (nextOutcome.status === 'rejected') {
+            prefetchedDrafts.set(next.id, {
+              candidateState: nextCandidateState,
+              error: nextOutcome.reason,
+            });
+          } else {
+            const nextPrepared = nextOutcome.value;
+            const sharedTypeCollision = preparedDraftChangesSharedTypes(currentPrepared)
+              && preparedDraftChangesSharedTypes(nextPrepared);
+            prefetchedDrafts.set(next.id, sharedTypeCollision
+              ? {
+                candidateState: nextCandidateState,
+                prepared: nextPrepared,
+                serialRequired: true,
+              }
+              : {
+                candidateState: nextCandidateState,
+                prepared: nextPrepared,
+                serialRequired: false,
+              });
+            await emit(onEvent, {
+              type: 'genesis.conversion',
+              code: sharedTypeCollision
+                ? 'CONVERSION_PARALLEL_DRAFT_TYPE_COLLISION'
+                : 'CONVERSION_PARALLEL_DRAFT_PREPARED',
+              message: sharedTypeCollision
+                ? `Both concurrent drafts changed genesis/types.md; ${next.genesisFile} will be regenerated serially after ${action.genesisFile} is installed.`
+                : `Prepared two isolated Program drafts; installation remains serial and deterministic.`,
+              details: {
+                actions: [action.id, next.id],
+                sharedTypeCollision,
+              },
+            });
+          }
+          result = await installPreparedSemanticProgramDraft({
+            prepared: currentPrepared,
+            observeGitContext: () => gitContext(root),
+            onInstallPrepared,
+          });
+        } else result = await draftSerially();
+      } else {
+        result = await draftSerially();
+      }
     } else if (action.kind === 'validate-program-graph') {
       result = await validateSemanticProgramGraph({
         projectRoot: root,
@@ -515,6 +707,28 @@ async function executeReviewedPlan({
     });
   }
 
+  const reconciledOwnership = await reconcileSemanticOwnership({
+    projectRoot: root,
+    context,
+    plan,
+    observeGitContext: () => gitContext(root),
+  });
+  if (reconciledOwnership.status === 'updated') {
+    results.push({
+      id: 'metadata:ownership-reconcile',
+      kind: 'repair-ownership',
+      ...reconciledOwnership,
+    });
+    await emit(onEvent, {
+      type: 'genesis.conversion',
+      code: 'CONVERSION_OWNERSHIP_RECONCILED',
+      message: 'Reconciled exact reviewed module ownership and accepted snapshots before final verification.',
+      details: {
+        changedPaths: reconciledOwnership.changedPaths,
+        checkpointedModules: reconciledOwnership.checkpointedModules,
+      },
+    });
+  }
   const checked = await checkProgramTree({ projectRoot: root });
   if (checked.status !== 'ok') {
     throw new GenesisError(
@@ -535,8 +749,11 @@ async function executeReviewedPlan({
     gitContext: context,
     stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
   });
-  const remaining = finalDiscovery.inventory.supportedUnowned
-    .filter((file) => file.inScope);
+  const remaining = [
+    ...finalDiscovery.inventory.supportedUnowned,
+    ...finalDiscovery.inventory.unsupportedProduction,
+    ...finalDiscovery.inventory.unclassified,
+  ].filter((file) => file.inScope);
   if (
     finalDiscovery.blocked
     || finalDiscovery.deterministicActions.length > 0
@@ -547,7 +764,7 @@ async function executeReviewedPlan({
       'Conversion completed its reviewed actions but actionable gaps remain.',
       {
         deterministicActions: finalDiscovery.deterministicActions,
-        supportedUnowned: remaining,
+        remainingConversionCandidates: remaining,
         ownershipConflicts: finalDiscovery.inventory.ownershipConflicts,
       },
     );
@@ -575,12 +792,23 @@ export async function convert({
   paths = [],
   write = false,
   resume = false,
+  abort = false,
   allowDirtyStart = false,
   runner,
   onEvent,
 }) {
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
+  if (abort) {
+    if (resume || write || paths.length > 0) {
+      throw new GenesisError(
+        'CONVERSION_ABORT_CONFLICT',
+        'Conversion abort accepts no scopes, resume, or write operation.',
+        { paths, resume, write },
+      );
+    }
+    return abortConversion(context, root);
+  }
   let technologyStack = await readTechnologyStack(root);
   if (!write && !resume) {
     const stackResolution = await resolveTechnologyStack({
@@ -588,8 +816,20 @@ export async function convert({
       operation: 'convert',
       runner,
       onEvent,
-      write: true,
+      write: false,
     });
+    if (stackResolution.changedFiles.includes(STACK_PATH)) {
+      throw new GenesisError(
+        'CONVERSION_STACK_UPDATE_REQUIRED',
+        'Conversion planning discovered missing technology context without changing the project.',
+        {
+          candidateDirectory: stackResolution.candidateDirectory,
+          changedFiles: stackResolution.changedFiles,
+          diff: stackResolution.diff,
+          guidance: 'Run genesis stack resolve, review the stack change, then run genesis convert again.',
+        },
+      );
+    }
     technologyStack = stackResolution.stack;
   }
   let stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
@@ -665,36 +905,19 @@ export async function convert({
         onEvent,
         reasons,
         force: true,
-        write: true,
+        write: false,
       });
-      technologyStack = stackResolution.stack;
-      stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
-      discovery = await discoverConversion({
-        projectRoot: root,
-        paths: effectivePaths,
-        gitContext: context,
-        stackContextPaths,
-      });
-      await emit(onEvent, discoveryEvent(discovery));
-      if (!discovery.blocked && discovery.semanticPlanningRequired) {
-        await emit(onEvent, {
-          type: 'genesis.conversion',
-          code: 'CONVERSION_PLANNING_RESTARTED',
-          message: 'Restarted semantic planning with the enriched technology stack.',
-          details: { inputHash: discovery.inputHash },
-        });
-        ({ proposal, report: plannerReport } = await requestConversionProposal({
-          context,
-          projectRoot: root,
-          discovery,
-          technologyStack,
-          runner,
-          onEvent,
-        }));
-      } else {
-        proposal = null;
-        plannerReport = null;
-      }
+      throw new GenesisError(
+        'CONVERSION_STACK_UPDATE_REQUIRED',
+        'Semantic planning identified missing technology context without changing the project.',
+        {
+          candidateDirectory: stackResolution.candidateDirectory,
+          changedFiles: stackResolution.changedFiles,
+          diff: stackResolution.diff,
+          reasons,
+          guidance: 'Run genesis stack resolve, review the stack change, then run genesis convert again.',
+        },
+      );
     }
   }
   const plan = buildConversionPlan({

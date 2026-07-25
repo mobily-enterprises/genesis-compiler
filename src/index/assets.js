@@ -9,6 +9,7 @@ export const assetUrls = {
   initializer: new URL('prompts/init.txt', packageRoot),
   initializationReviewer: new URL('prompts/init-review.txt', packageRoot),
   stackResolver: new URL('prompts/stack-resolver.txt', packageRoot),
+  stackSeeder: new URL('prompts/stack-seeder.txt', packageRoot),
   conversionPlanner: new URL('prompts/conversion-planner.txt', packageRoot),
   conversionProgram: new URL('prompts/conversion-program.txt', packageRoot),
   conversionImplementation: new URL('prompts/conversion-implementation.txt', packageRoot),

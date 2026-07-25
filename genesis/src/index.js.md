@@ -5,7 +5,7 @@ while keeping private realization out of the public Program graph.
 
 ## Uses
 
-- [`spawn()`](package:npm/node:child_process#spawn) runs Git, Codex, and target checks without a shell.
+- [`spawn()`](package:npm/node:child_process#spawn)
 - [`Program authoring prompt`](asset:prompts/program-author.txt)
 - [`Atomic synchronizer prompt`](asset:prompts/atomic-base.txt)
 - [`JavaScript target instructions`](asset:prompts/javascript.txt)
@@ -18,6 +18,11 @@ while keeping private realization out of the public Program graph.
 - [`Conversion Program instructions`](asset:prompts/conversion-program.txt)
 - [`Conversion implementation instructions`](asset:prompts/conversion-implementation.txt)
 - [`Stack resolution instructions`](asset:prompts/stack-resolver.txt)
+- [`Stack seeding instructions`](asset:prompts/stack-seeder.txt)
+- [`Node.js stack piece`](asset:stacks/pieces/nodejs.md)
+- [`MySQL stack piece`](asset:stacks/pieces/mysql.md)
+- [`JSKIT stack piece`](asset:stacks/pieces/jskit.md)
+- [`JSKIT MySQL stack piece`](asset:stacks/pieces/jskit-mysql.md)
 - [`Synchronizer result schema`](asset:schemas/synchronizer-result.schema.json)
 
 ## Provides
@@ -42,9 +47,10 @@ while keeping private realization out of the public Program graph.
    source line. It requires exactly one H1 title, one `## Uses`, and one
    `## Provides`.
 2. It parses Uses as either the sole sentence `- Nothing outside this file.` or
-   unique Markdown links with backticked symbols. An exact link may occur only
-   once, and one visible symbol may name only one provider; repeating the same
-   symbol with another provider is ambiguous and invalid. Project providers must be
+   unique Markdown links with backticked symbols occupying the complete list
+   item; trailing description or other text is invalid. An exact link may occur
+   only once, and one visible symbol may name only one provider; repeating the
+   same symbol with another provider is ambiguous and invalid. Project providers must be
    `@/<file>.md#<anchor>` without traversal; package and platform providers must
    have an anchor; asset identities must be relative and traversal-free. Types
    are rejected from Uses because `[Type name]` resolves implicitly.
@@ -153,6 +159,135 @@ workflow. A read failure passes to the caller.
 
 The complete project-agent workflow prompt text without modification.
 
+### `initializeStack()`
+
+#### Parameters
+
+* a [Stack initialization request] object containing:
+  * `onEvent`: an optional operation receiving ordered progress records
+  * `projectRoot`: the explicit project root inside a Git worktree
+  * `write`: whether the skeleton is installed, defaulting to true
+
+#### What it does
+
+1. It validates the Git project and serializes the operation with every other
+   stack write.
+2. When `genesis/stack.md` is absent, it prepares exactly `# Stack`, a blank
+   line, and `## Provided`. With `write` false it reports that candidate without
+   changing the project; otherwise it installs the file atomically with normal
+   non-executable permissions.
+3. It converges when that exact empty skeleton already exists. Any other file,
+   directory, or symbolic path at `genesis/stack.md` is refused and never
+   overwritten. It invokes no AI and creates no stack projection because an
+   empty Provided section is deliberately incomplete.
+
+#### Returns
+
+A [Stack initialization result].
+
+### `listStackPieces()`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+1. It reads every bundled stack piece, including the initial `Node.js stack
+   piece`, `MySQL stack piece`, `JSKIT stack piece`, and `JSKIT MySQL stack
+   piece`.
+2. It validates every piece against the stack-piece Markdown contract and
+   returns its ids, descriptions, dependencies, conflicts, and source hashes in
+   stable id order. Invalid or duplicate catalog content fails rather than
+   being omitted.
+
+#### Returns
+
+A list of [Stack piece summary] values.
+
+### `addStack()`
+
+#### Parameters
+
+* a [Stack add request] object containing:
+  * `onEvent`: an optional operation receiving ordered progress records
+  * `pieces`: one or more stack-piece ids
+  * `projectRoot`: the explicit project root inside a Git worktree
+  * `write`: whether the validated stack and projection are installed, defaulting to true
+
+#### What it does
+
+1. It validates and deduplicates the requested piece ids, reads
+   `genesis/stack.md`, and resolves every known piece's complete dependency
+   closure from the built-in catalog. Dependencies are ordered before their
+   consumers, lexical order breaks independent ties, and missing dependencies,
+   cycles, or conflicts block composition with exact diagnostics.
+2. For known pieces it performs no AI call. It migrates plain or legacy stack
+   input to the composed form, preserves Provided plus existing component and
+   Project content, records each new component's source, original seed hash,
+   requirements, and conflicts, and nests its Environment, Seeding,
+   Development, and Commands contribution under that component id.
+3. It validates the complete composed stack and atomically installs
+   `genesis/stack.md` with its [Stack projection]. With `write` false it reports
+   the same candidate without installation. Repeating the same request
+   converges without duplicating components or blocks.
+4. If any requested id has no built-in piece, it fails deterministically with
+   `STACK_PIECE_UNKNOWN`, leaves the stack untouched, and identifies the exact
+   `genesis seed-stack <piece>` command for explicit AI research. Mechanical
+   stack composition never escalates into an AI operation implicitly.
+
+#### Returns
+
+A [Stack add result].
+
+### `seedStack()`
+
+#### Parameters
+
+* a [Stack seeding request] object containing:
+  * `abort`: whether to discard the active private research run, defaulting to false
+  * `onEvent`: an optional operation receiving ordered progress records
+  * `pieces`: optional requested piece ids, defaulting to an empty list
+  * `projectRoot`: the explicit project root inside a Git worktree
+  * `resume`: whether to continue the active private research run, defaulting to false
+  * `runner`: an optional [Atomic runner], defaulting to the persistent isolated Codex runner
+  * `write`: whether the validated stack and projection are installed, defaulting to true
+
+#### What it does
+
+1. With `abort` true it accepts no piece ids or `resume`, discards the active
+   private research run, and returns without changing the project. Otherwise it
+   creates or resumes one Git-private durable research run tied to the
+   repository, project subtree, branch, base, and complete Git-visible input
+   hash. A resumed request accepts no new piece ids and continues its preserved
+   candidate, Codex session, diagnostics, and attempt count.
+2. It mechanically precomposes every known requested piece and gives
+   `Stack seeding instructions`, the full Git-visible project, installed-tool
+   evidence, shell and documentation access, and a disposable experiment
+   directory to one persistent runner. The runner may improve installed
+   component or Project blocks. For every unknown id it must create a separate
+   stack-piece proposal rather than inventing ledger provenance.
+3. It mechanically parses every proposal, resolves the complete dependency
+   closure, protects Provided, supplied Project Environment, Context
+   references, and the existing component ledger, and requires non-empty
+   Seeding, Development, and Genesis-structure guidance. Candidate writes
+   outside the stack, proposal directory, or disposable research directory are
+   rejected.
+4. A repairable failure is supplied to the same research session for at most
+   three attempts. The candidate, raw events, structured reports, diagnostics,
+   and proposals remain below private Git metadata if research stops or fails,
+   and `resume` continues them instead of restarting discovery.
+5. Before installation it confirms that Git context and every original input
+   are unchanged. It preserves validated unknown-piece proposals in the private
+   run for later catalog contribution, preserves the complete validated stack
+   candidate for review, removes disposable laboratory files, and atomically
+   installs only `genesis/stack.md` and its [Stack projection]. It never commits
+   the project.
+
+#### Returns
+
+A [Stack seeding result].
+
 ### `resolveStack()`
 
 #### Parameters
@@ -172,10 +307,12 @@ The complete project-agent workflow prompt text without modification.
    Its hard discovery budget is twelve shell or web commands and one fetch of
    any documentation artifact.
 2. The curator may write only `genesis/stack.md`. It preserves Provided
-   exactly, preserves supplied Environment entries and Context references,
-   adds only missing Environment declarations, and consolidates durable
-   technology decisions, the smallest non-redundant argv-safe Commands set,
-   and one complete `### Genesis structure` conversion contract. Executable
+   exactly, the complete Components ledger, supplied Project Environment
+   entries, and Context references. It may refine only blocks belonging to an
+   installed component or Project, adds only missing Environment declarations,
+   and consolidates durable Seeding and Development guidance, the smallest
+   non-redundant argv-safe Commands set, and one complete Genesis-structure
+   conversion contract. Executable
    JavaScript or MJS configuration invoked by a framework or tool is recorded
    as an external Program primary; fixed placement does not make that boundary
    private or final, and its single-consumer support may remain exact-path
@@ -231,10 +368,11 @@ A [Stack resolution result].
    that context; when no native generator exists it may create files directly.
    It builds the actual working implementation before Program. It may create
    source, package metadata, lockfiles, configuration, and other meaningful
-   technology output, and may add necessary current choices beneath
-   `## Decided`. It must preserve supplied Provided and Environment meaning,
-   every supplied Context reference, and every supplied file. It may not create
-   Program modules or Genesis operational metadata.
+   technology output, and may add necessary current choices to the appropriate
+   installed component or Project block. It must preserve supplied Provided and
+   Project Environment meaning, the complete component ledger, every supplied
+   Context reference, and every supplied file. It may not create Program
+   modules or Genesis operational metadata.
 4. It rejects deleted inputs, malformed or changed stack authority, missing
    Develop or Verify commands, invalid candidate Git state, dependency or build
    output presented as source, or a result with no implementation suffix
@@ -298,18 +436,24 @@ was installed.
 
 #### What it does
 
-1. It resolves the input to one Program/implementation pair, infers the
-   JavaScript, Vue, or HTML target from the final implementation extension, and
-   requires an explicit project root inside a Git worktree plus
-   `genesis/stack.md` as bounded technology context.
+1. It resolves the input to one Program/implementation pair and requires an
+   explicit project root inside a Git worktree plus `genesis/stack.md` as
+   bounded technology context. For any implementation input, including a file
+   whose extension cannot be a primary target, it performs exact reverse
+   ownership lookup before target-suffix validation. An owned primary then
+   selects its supported JavaScript, Vue, or HTML target; an owned auxiliary
+   identifies and refuses in favor of its owner. Only a completely unowned
+   input is classified by its suffix.
 
    * A Program input selects its mechanical implementation and existing
      ownership.
    * An implementation input is first looked up in the complete committed
-     ownership index. An owned primary selects its Genesis module. An owned
-     auxiliary fails with `IMPLEMENTATION_OWNED_AS_AUXILIARY`, identifies its
-     exact owner and manifest, and never receives a separate Program
-     counterpart. Conflicting claims fail with `OWNERSHIP_CONFLICT`.
+     ownership index without filtering by extension. An owned primary selects
+     its Genesis module. An owned auxiliary—including CSS, JSON, framework
+     configuration, or another exact fixed-path artifact—fails with
+     `IMPLEMENTATION_OWNED_AS_AUXILIARY`, identifies its exact owner and
+     manifest, and never receives a separate Program counterpart. Conflicting
+     claims fail with `OWNERSHIP_CONFLICT`.
    * An implementation whose mechanical Program counterpart already exists but
      lacks ownership is treated as an incomplete existing module whose metadata
      may be repaired.
@@ -344,9 +488,10 @@ was installed.
    shell/tool evidence, and authoritative documentation access, but may write
    only `genesis/stack.md`. Its discovery turn permits at most twelve shell or
    web commands and one fetch of any documentation artifact. It preserves
-   Provided exactly, preserves supplied Environment entries and Context
-   references, may add missing Environment declarations, and consolidates
-   current technology facts beneath Decided.
+   Provided exactly, the complete component ledger, supplied Project
+   Environment entries, and Context references. It may add missing Environment
+   declarations and consolidate current technology facts only inside installed
+   component or Project blocks.
    Its input is limited to fifty thousand files and one GiB; concurrent
    additions, removals, or changes block installation. A failed resolution
    retains its candidate, diagnostics, raw runner evidence, and session below
@@ -394,13 +539,17 @@ was installed.
    a closed capsule containing those exact assets, complete previous and current
    Program, primary implementation, owned auxiliaries, mechanically extracted
    public source facts, reachable Uses and complex types, retained package
-   context including package entrypoints, the parsed Provided, Environment, and
-   Decided technology stack, its explicitly referenced Context files, source
-   and context hashes, runner identity, and exact write paths. Context files
+   context including package entrypoints, the parsed Components, Provided,
+   Environment, Seeding, Development, and Commands technology stack, its
+   explicitly referenced Context files, source and context hashes, runner
+   identity, and exact write paths. Context files
    participate in guarded candidate inputs and dependency hashing. Stack
    selects available realization mechanisms but creates no implicit Program
    Uses and does not make private framework operations part of the public
-   module graph. Physical proximity never selects additional context. When
+   module graph. Installed compiler prompts and schemas are included in each
+   candidate context and its full context hash, but are not project
+   dependencies: changing Genesis itself does not schedule every unchanged
+   project module. Physical proximity never selects additional context. When
    Program may be recovered from implementation, the capsule also
    identifies each implementation export's distinct production
    consumers, test-only consumers, and external package or process boundary.
@@ -408,8 +557,14 @@ was installed.
    ambiguous consumer analysis is represented explicitly instead of being
    silently omitted.
    It obtains that evidence from tracked and non-ignored untracked source
-   without supplying consumer implementations to the Atomic runner. Missing or
-   ambiguous public providers or source-surface evidence block rather than
+   without supplying consumer implementations to the Atomic runner. Literal
+   dynamic imports and requires create ordinary exact consumer evidence.
+   A non-literal load is scoped to the source module containing it: it blocks
+   recovery of that module's Program surface, but it is not attributed to
+   every other module in the project merely because its target is unknown.
+   Consequently, unresolved test loads neither establish public architecture
+   nor block an unrelated module. Missing or ambiguous public providers or
+   source-surface evidence relevant to the selected module block rather than
    being guessed. For an explicit new-module import, its exported surface is
    marked as developer-declared external behavior and the capsule supplies the
    public Genesis interfaces of every established local module it imports.
@@ -490,9 +645,17 @@ was installed.
    behavior. A primary JavaScript target may directly declare a public symbol
    or forward it from one of its owned auxiliary files; forwarded functions are
    resolved through that file so their callability and parameter grouping can
-   be checked. A write outside the boundary fails immediately with
-   `ATOMIC_WRITE_BOUNDARY_VIOLATION`, includes the sorted offending paths in
-   `details.forbidden`, and is never retried.
+   be checked. An omitted JavaScript constructor satisfies a declared
+   zero-parameter constructor, and one public object argument may remain one
+   named implementation binding rather than being forced into destructuring.
+   A project Use may also be confirmed by declarative metadata that names an
+   exact provider-owned target and exported symbol, by a matching command
+   resource named on both sides of a cross-process interaction, or by a command
+   consuming the exact built artifact of a provided document. These
+   alternatives require unambiguous Program and implementation evidence and do
+   not fall back to fuzzy name matching. A write outside the boundary fails
+   immediately with `ATOMIC_WRITE_BOUNDARY_VIOLATION`, includes the sorted
+   offending paths in `details.forbidden`, and is never retried.
    `CREATE_PROGRAM`, `IMPLEMENTATION_TO_PROGRAM`, and `RECONCILE_BOTH` may
    create `genesis/types.md` when absent or update only shared complex types
    referenced by the selected module; implementation-directed modes cannot
@@ -535,13 +698,15 @@ was installed.
    passes to the caller immediately.
 8. It deterministically prepares the module's committed ownership manifest,
    recording its mechanical primary and the exact private auxiliary files
-   retained or created by the candidate. A first explicit single-file import
-   records only the selected primary; it does not infer ownership from
-   neighboring paths. New private files use the conventional auxiliary root;
-   existing evidence-backed framework-fixed private files may remain elsewhere
-   and require no additional manifest flag. Unless `write` is false, it installs all effective writes,
-   that ownership manifest, and deterministic projections as one guarded
-   operation. It first confirms that the real pair, owned
+   retained or created by the candidate while preserving any reviewed
+   `external` or `shared` boundary already recorded. A first explicit
+   single-file import records only the selected primary; it does not infer
+   ownership from neighboring paths. New private files use the conventional
+   auxiliary root; existing evidence-backed framework-fixed private files may
+   remain elsewhere and require no additional manifest flag. Unless `write` is
+   false, it installs all effective writes, that ownership manifest, and
+   deterministic projections as one guarded operation. It first confirms that
+   the real pair, owned
    auxiliaries, prior ownership, and writable shared types still equal the
    snapshot captured before the Atomic runner began. That expected shared-type
    snapshot is never refreshed after candidate generation; a concurrent edit
@@ -555,14 +720,20 @@ was installed.
    hidden.
 9. It re-reads and validates the complete installed module, then records exact
    Program, primary, auxiliary, permission, context, Git-branch, and runner
-   state in the single worktree-private ref `refs/worktree/genesis/state`.
-   Checkpoint updates preserve other modules through compare-and-swap retries
-   and never change HEAD, the project index, branch history, or ordinary push
-   contents. If that ref already contains a missing, malformed, unsupported, or
-   non-commit object, Genesis treats its state as inapplicable but still uses
-   the exact raw object as the compare-and-swap expected value. It atomically
-   replaces that object and uses it as a commit parent only when Git confirms
-   that it is a commit.
+   state as independently addressable blobs in the worktree-private ref
+   `refs/worktree/genesis/state`. The private commit contains a small
+   versioned manifest plus one canonical state blob per module; unchanged
+   module and file content is reused through Git object identity. Reading or
+   updating one module does not deserialize or rewrite every other module, and
+   no whole-project aggregate-size limit applies. Checkpoint updates preserve
+   other module tree entries through compare-and-swap retries and never change
+   HEAD, the project index, branch history, or ordinary push contents. A valid
+   legacy aggregate checkpoint is read and migrated to the sharded tree on the
+   next accepted write. If the ref contains a missing, malformed, unsupported,
+   or non-commit object, Genesis treats its state as inapplicable but still
+   uses the exact raw object as the compare-and-swap expected value. It
+   atomically replaces that object and uses it as a commit parent only when Git
+   confirms that it is a commit.
 10. `NO_CHANGE` invokes no AI, but still validates conformance, refreshes a
    stale projection or missing ownership manifest, and ensures a Program
    command is executable. A dry run produces the complete candidate diff and
@@ -580,6 +751,87 @@ A [Synchronization result]. A semantic conflict returns `blocked`; invalid
 inputs, unsafe candidates, concurrent changes, Git failures, and incomplete
 recovery fail with a stable diagnostic code and structured evidence.
 
+### `moveModule()`
+
+#### Parameters
+
+* a [Module move request] object containing:
+  * `destinationProgramPath`: the exact new `genesis/...md` path
+  * `inputPath`: the established Program or owned primary to move
+  * `projectRoot`: the explicit project root inside a Git worktree
+  * `write`: whether the validated move is installed, defaulting to true
+
+#### What it does
+
+1. It resolves `inputPath` through the same ownership-first module resolver as
+   synchronization. An auxiliary identifies its owner but cannot itself be
+   moved as a module. The destination must be an absent supported Program path
+   with the same target kind as the source and must not collide with another
+   Program, implementation, ownership claim, or generated metadata path.
+2. It maps the Program and primary to their new mechanical paths. Exact
+   auxiliaries beneath the old conventional root move to the corresponding
+   relative paths beneath the new root; reviewed fixed-path auxiliaries remain
+   at their exact paths. It updates project Program Uses links from the old
+   provider identity to the new identity without changing symbols or prose.
+   It updates statically resolvable project implementation imports whose exact
+   target moved, preserving each import's original relative or project form.
+   It discovers every ancestor package manifest that exposes the old primary,
+   combines that mechanical fact with any reviewed package-boundary evidence,
+   minimally replaces exact manifest targets, and proves each manifest exposes
+   the new primary. It updates evidence source paths that moved with the
+   module. Crossing an incompatible package boundary, an ambiguous reference,
+   or a dynamic reference blocks rather than being guessed.
+3. It validates the complete resulting Program graph, implementation links,
+   ownership uniqueness, path safety, and absence of remaining references to
+   the old module. With `write` false it returns the complete preview without
+   changing project or checkpoint state. Otherwise it atomically installs all
+   writes, moves, metadata updates, and old-path deletions after proving every
+   input is unchanged.
+4. It replaces the old accepted checkpoint identity with the exact installed
+   new module while preserving unrelated module checkpoints. It creates no Git
+   commit, stages nothing, and leaves no orphaned projection or ownership
+   metadata.
+
+#### Returns
+
+A [Module lifecycle result] listing every moved, changed, and deleted path and
+whether the operation was installed.
+
+### `removeModule()`
+
+#### Parameters
+
+* a [Module removal request] object containing:
+  * `inputPath`: the established Program or owned primary to remove
+  * `projectRoot`: the explicit project root inside a Git worktree
+  * `write`: whether the validated removal is installed, defaulting to false
+
+#### What it does
+
+1. It resolves the exact established module through ownership. It inventories
+   its Program, primary, auxiliaries, ownership, projection, accepted
+   checkpoint, every production or test Program consumer, and every
+   statically resolvable implementation or test import of an owned file.
+2. If any other Program still uses one of its provided symbols, it blocks with
+   the exact consumers and identities. It never removes or rewrites a consumer
+   implicitly and never infers module deletion from one missing side. It also
+   blocks with the exact importer, specifier, and target while implementation
+   or test source still statically references the primary or an owned
+   auxiliary. Finally, it scans ancestor package manifests and blocks while
+   any retained manifest still exposes the primary, whether or not legacy
+   ownership recorded that evidence. The developer must first remove every
+   remaining reference and public entry.
+3. Without `write`, it returns a complete deletion preview and changes
+   nothing. With `write`, it proves every previewed input is unchanged and then
+   atomically removes only the Program, primary, exact owned auxiliaries,
+   ownership manifest, generated projection, and private checkpoint entry.
+   Unowned files below the conventional auxiliary root are never removed.
+
+#### Returns
+
+A [Module lifecycle result] listing every path selected for deletion and
+whether the removal was installed.
+
 ### `syncChanged()`
 
 #### Parameters
@@ -594,13 +846,14 @@ recovery fail with a stable diagnostic code and structured evidence.
 #### What it does
 
 1. It obtains tracked and untracked paths changed from the requested Git base,
-   ignoring generated `.genesis/index/` projections. It maps supported Program
-   and implementation paths to unique established module pairs through the
-   ownership index. A changed supported implementation with no established
-   owner or Program counterpart fails with `UNOWNED_IMPLEMENTATION`; batch
-   synchronization never imports it implicitly. Owned auxiliaries schedule
-   their owners rather than receiving separate Program counterparts. It records
-   unrelated or unsupported paths separately.
+   ignoring generated `.genesis/index/` projections. It first maps every
+   changed path through exact reverse ownership without filtering by extension,
+   so any owned CSS, JSON, framework-fixed file, or other auxiliary schedules
+   its owner. It then maps unowned supported Program and implementation paths
+   to established module pairs. A changed supported implementation with no
+   established owner or Program counterpart fails with
+   `UNOWNED_IMPLEMENTATION`; batch synchronization never imports it
+   implicitly. Unowned unsupported paths are recorded separately.
 2. It parses the Program graph without AI. Changes to a Program provider,
    `types.md`, a retained asset, package context, `genesis/stack.md`, or an
    explicitly referenced Stack context file schedule affected target-bound
@@ -650,23 +903,30 @@ A [Status result] with `reconciled` true exactly when the selected mode is
 #### Parameters
 
 * a [Conversion request] object containing:
+  * `abort`: whether to discard an untouched unfinished conversion, defaulting to false
   * `onEvent`: an optional operation receiving ordered progress records
   * `paths`: an optional list of project-relative adoption scopes, defaulting to the whole project
   * `projectRoot`: the explicit project root inside a Git worktree
-  * `resume`: whether to resume the unfinished reviewed plan, defaulting to false
+  * `resume`: whether to resume and install the unfinished reviewed plan, defaulting to false
   * `runner`: an optional [Atomic runner], defaulting to the isolated Codex runner
   * `write`: whether to apply the reviewed plan, defaulting to false
 
 #### What it does
 
-1. It reads the supplied stack. Plain input first invokes one central,
-   persistent technology-stack curator with the bounded Git-visible project,
-   installed tool evidence, and authoritative documentation access. The
-   curator writes only `genesis/stack.md`, preserves user-owned Provided and
-   supplied Environment/Context entries, and establishes reusable Commands and
-   `### Genesis structure` guidance. Its validated update and deterministic
-   stack projection are installed atomically; failures retain their candidate,
-   diagnostics, event evidence, and runner session privately. Exact support
+1. It reads the supplied stack. Before semantic planning, it runs the central
+   persistent technology-stack curator in preview mode with the bounded
+   Git-visible project, installed tool evidence, and authoritative
+   documentation access. The curator may propose changes only to
+   `genesis/stack.md`; it preserves user-owned Provided, the component ledger,
+   and supplied Project Environment and Context entries, and establishes
+   reusable Seeding, Development, Commands, and Genesis-structure guidance in
+   component or Project blocks. Conversion planning never installs that
+   candidate. If it differs from the project stack, conversion stops with
+   `CONVERSION_STACK_UPDATE_REQUIRED`, the complete diff, and instructions to
+   run `genesis stack resolve`, review the result, and plan again. Curator
+   failures retain their candidate, diagnostics, event evidence, and runner
+   session privately.
+   Exact support
    paths required by manifests, generator records, lifecycle validators,
    authoritative framework contracts, or project tests are recorded with
    their owning primary and override conventional auxiliary allocation. It
@@ -680,31 +940,48 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    command set excludes redundant umbrella scripts and any check that requires
    unsupplied services, credentials, database introspection, browser
    installation, or deployment infrastructure. It then
-   deterministically inventories Git-visible implementation, tests,
+   deterministically inventories all meaningful Git-visible implementation, tests,
    generated or ignored paths, Genesis modules, semantic projections,
    ownership manifests, and explicit final-artifact exceptions. It classifies
    complete and partial modules, owned primaries and auxiliaries, supported
-   unowned files, unsupported retained artifacts, missing owned files,
-   ownership conflicts, and orphaned Genesis modules. Optional `paths`
+   unowned primary candidates, unsupported production source, reviewed retained
+   artifacts, missing owned files, ownership conflicts, and orphaned Genesis
+   modules. A primary proposal must use a supported target suffix, but an
+   auxiliary proposal may own any safe regular implementation file. Unsupported
+   source is never silently called final merely because Genesis cannot compile
+   it as a primary. Optional `paths`
    restrict which implementation may be adopted while allowing bounded
    read-only dependency and consumer evidence elsewhere. It requires and parses
    `genesis/stack.md`; that stack and every explicitly referenced Context file
    are inspected conversion inputs.
-2. Without `write` or `resume`, it invokes `Conversion planning instructions`
-   only when scoped supported files require semantic decisions. The isolated
-   planner must account for every selected source file, minimize public module
-   boundaries, keep test-only and single-consumer helpers private, identify
-   required test migrations, and report every proposed write outside the
-   selected scope. A supported file imported by planned production source
-   cannot be left as a final artifact: it must belong to a private owner or a
-   justified shared Program module. The planner receives the parsed Provided,
-   Environment, and Decided stack context plus the exact explicit Context files
-   so it preserves the project's selected technology environment without
+2. With `abort`, it accepts no paths, `write`, or `resume`. It discards the
+   private plan, journal, and candidates only when no conversion action has
+   been installed and no prepared action is wholly or partly present in the
+   project. If accepted actions or mixed installation state exist, it refuses
+   with exact recovery guidance rather than hiding a partially converted
+   project. `resume` is itself an explicit writing operation because it may
+   recognize or install a journaled action; it does not require a redundant
+   `write` option. A caller must not combine resumption with a dry run.
+3. Without `write`, `resume`, or `abort`, it invokes `Conversion planning
+   instructions` whenever selected adoption candidates require semantic
+   decisions. The isolated planner must account exactly once for every selected
+   supported source file, unsupported production source file, and unclassified
+   file; minimize public module boundaries; keep test-only and single-consumer
+   helpers private; identify required test migrations; and report every
+   proposed write outside the selected scope. A production dependency imported
+   by planned managed source cannot be left as a final artifact merely because
+   its suffix is unsupported: it must belong to a private owner or form part of
+   a justified shared Program module with a supported primary. Only an
+   independent retained artifact may be classified as final. The planner
+   receives the parsed Components,
+   Provided, Environment, Seeding, Development, and Commands stack context plus
+   the exact explicit Context files so it preserves the project's selected
+   technology environment without
    placing private library mechanics into Program. It may inspect broad source
    evidence because project conversion is choosing architecture, but physical
    proximity alone never establishes a boundary, ownership, or convention. It
-   treats an optional `### Genesis structure` subsection in the stack's
-   decided context as the selected technology-specific conversion contract for
+   treats a `Genesis structure` subsection in Development as the selected
+   technology-specific conversion contract for
    primary, auxiliary, fixed-path, generator-owned, and retained-artifact
    conventions without treating it as an ownership manifest. Together with
    the rest of the stack and explicitly selected Context files, that subsection
@@ -713,19 +990,24 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    records as evidence, but do not search the host, network, package caches,
    `node_modules`, another repository, or project agent instructions to
    rediscover framework rules. Missing required stack guidance blocks with an
-   exact `STACK_CONTEXT_INCOMPLETE` diagnostic rather than being guessed. On
-   the first such diagnostic, it invokes the central curator with the missing
-   fact, rediscovers the project, and restarts semantic planning once. If the
-   enriched context is still insufficient, the saved plan remains blocked.
-   It may recognize a source root with no production importer as an independently
-   invoked tool or framework boundary only when stack, manifest, command, or
-   framework evidence establishes that role.
+   exact `STACK_CONTEXT_INCOMPLETE` diagnostic rather than being guessed.
+   Genesis then runs the central curator once in preview mode with those
+   diagnostics and stops with `CONVERSION_STACK_UPDATE_REQUIRED`, the proposed
+   stack diff, and instructions to resolve and review the stack explicitly.
+   It does not modify `genesis/stack.md`, restart planning against an unreviewed
+   candidate, or save that candidate as the conversion plan.
+   It may recognize a source root with no production importer as an
+   independently invoked tool or framework boundary only when stack, manifest,
+   command, or framework evidence establishes that role. Every proposed
+   external module and every symbol it exposes records structured evidence
+   naming the evidence kind and exact source path or explicit reviewed
+   decision. An orphaned or unimported source file never defaults to external.
    The proposal is developed in a durable private candidate and persistent
    Codex session so a rejected plan can be repaired on a later invocation.
    It saves the exact reviewable plan below the current worktree's private Git
    metadata. A converged or deterministically partial project invokes no
    planning AI.
-3. With `write`, it requires the compatible saved plan, unchanged branch and
+4. With `write`, it requires the compatible saved plan, unchanged branch and
    base commit, matching inspected inputs, and a clean starting worktree.
    Existing partial modules first receive deterministic repair or ordinary
    synchronization. For newly planned modules it then uses `Conversion Program
@@ -734,8 +1016,16 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    established Program providers, plus every implementation classification.
    Project Uses may name only entries in that table; types remain implicit, and
    private auxiliaries, final artifacts, self-calls, and invented modules are
-   rejected with complete correction data.
-4. After all drafts exist, it validates the complete Program graph as one
+   rejected with complete correction data. Drafts are ordered in dependency
+   layers. At most two independent modules in one layer may be generated
+   concurrently in isolated candidates; installation and journal advancement
+   remain serial in stable action order. If both candidates change
+   `genesis/types.md`, the later candidate is discarded and regenerated
+   serially against the accepted shared definitions. Every action uses the
+   reviewed plan's fixed source graph; installing an earlier independent module
+   does not invalidate a prefetched candidate merely because the live
+   conversion inventory has advanced.
+5. After all drafts exist, it validates the complete Program graph as one
    linker step. A module whose source and target paths are identical and whose
    reviewed plan requests no implementation or test change is adopted
    deterministically: Genesis validates its planned surface, writes ownership
@@ -749,18 +1039,35 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    It may reorganize newly allocated JavaScript private files below the public
    primary's conventional auxiliary directory. A reviewed fixed-path auxiliary
    keeps identical source and target paths and is recorded directly in the same
-   ownership manifest. Unsupported exceptions are recorded without changing
-   their bytes.
+   ownership manifest. The reviewed file list is complete during conversion;
+   the conventional auxiliary directory does not implicitly absorb a nested
+   primary or another unlisted file. When exact ownership narrows an older
+   accepted snapshot, Genesis refreshes that checkpoint only when the Program,
+   primary, and every still-owned auxiliary have identical states; any other
+   drift remains unaccepted. The ownership manifest records whether the
+   reviewed module is an independently entered `external` boundary or a
+   production-consumed `shared` boundary together with the reviewed evidence
+   and exact symbols that classification justifies. A converted command receives its
+   executable permission deterministically. Unsupported exceptions are
+   recorded without changing their bytes.
+   Conformance may realize a reviewed Program dependency through a direct
+   binding, explicit forwarding export, declarative provider-owned path and
+   symbol, exact cross-process command resource, or built document. Every such
+   realization requires matching Program and implementation evidence rather
+   than name similarity.
    The controlling Genesis process performs deterministic proposal, Program,
    ownership, candidate-boundary, and convergence validation; atomic
-   conversion agents do not locate or invoke Genesis, ProgSync, doctor
+   conversion agents do not locate or invoke Genesis, doctor
    commands, or ad-hoc replacement validators inside their candidates.
-5. It records every accepted draft, graph link, deterministic adoption,
+6. It records every accepted draft, graph link, deterministic adoption,
    implementation alignment, and resulting project state in a private
    conversion journal. Each AI action has
    a durable candidate and Codex session. A rejected candidate receives its
    complete diagnostics and remains inspectable; `resume` continues that same
    candidate after the last completed attempt rather than discarding it.
+   Before invoking the resumed session, Genesis mechanically validates the
+   preserved candidate against the current contract and installs it directly
+   when it is already valid.
    Already completed actions are not repeated, and a fully installed action
    whose journal advance was interrupted is recognized from exact file states.
    Incompatible branch, base, inputs, plan, mixed installation state, or
@@ -768,23 +1075,30 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    If an action reports missing stack context, it centrally curates the stack
    but stops the old conversion with `replan-required`; it never changes the
    reviewed architecture halfway through plan application.
-6. After all actions, it runs the module's own Program checker, every Prepare
+7. After all actions, it runs the module's own Program checker, every Prepare
    command, and then every Verify command declared in `genesis/stack.md`,
    passing each declared argv directly to a process without a shell. Preparing
    first makes verification independent of a pre-existing dependency tree or
    generated development prerequisites. It does not inspect package metadata
    or infer a package manager, language, framework, build system, or test
    runner. It then inventories the scope again and succeeds only when no
-   supported unowned file, deterministic action, or ownership conflict
-   remains. A later planning run over that converged state performs no AI call
-   and proposes no change.
+   supported unowned primary candidate, unsupported production source,
+   unclassified file, deterministic action, or ownership conflict remains.
+   Its result reports managed primaries, owned auxiliaries, reviewed retained
+   artifacts, unsupported production source, and unclassified files
+   separately, so partial adoption cannot be presented as complete. A later
+   planning run over a genuinely converged state performs no AI call and
+   proposes no change.
 
 #### Returns
 
-Without `write`, a [Conversion plan]. With `write` or `resume`, a
-[Conversion result]. Blocking semantic proposals return a blocked plan;
-missing context discovered while applying a plan returns `replan-required`
-after updating stack.md;
+Without `write`, `resume`, or `abort`, a [Conversion plan]. With `write` or
+`resume`, a [Conversion result]. With `abort`, a [Conversion result] describing
+the discarded private work. Blocking semantic proposals return a blocked plan;
+missing context found during planning fails with
+`CONVERSION_STACK_UPDATE_REQUIRED` and a preview without changing the project;
+missing context discovered while applying a reviewed plan returns
+`replan-required` after centrally updating stack.md;
 invalid ownership, stale review state, unsafe candidates, verification
 failures, and incomplete convergence fail with stable diagnostic evidence.
 
@@ -798,12 +1112,14 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
 #### What it does
 
 1. It requires and validates `genesis/stack.md` without treating it as a
-   Program module or City provider. It recognizes peer `## Provided`, optional
-   pre-initialization `## Environment`, and `## Decided` sections in that
-   order. Environment remains only in the stack source and bounded AI context.
-   It parses any canonical `### Commands` section and materializes its
-   byte-stable [Stack projection] at `.genesis/stack.json`; that projection
-   contains no Environment content. It then finds every other Markdown file
+   Program module or City provider. It accepts plain supplied context, the
+   legacy Provided/Environment/Decided form, or the composed Components,
+   Provided, Environment, Seeding, Development, Commands, and optional Context
+   form. In a composed stack it validates component provenance, dependency
+   order, conflicts, and component or Project contribution blocks. It parses
+   canonical Commands and materializes its byte-stable [Stack projection] at
+   `.genesis/stack.json`; that projection contains no Environment or Context
+   content. It then finds every other Markdown file
    below `genesis/` in stable path order and parses it without AI. Its
    projection path removes the leading `genesis/`
    from the Program path, prefixes `.genesis/index/`, and appends `.json`.
@@ -811,8 +1127,9 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    `.genesis/index/src/name.js.md.json`, and `genesis/types.md` maps to
    `.genesis/index/types.md.json`; no City projection is created for
    `genesis/stack.md`, and `.genesis/index/genesis/` is never created.
-   It validates the canonical `### Context` entries under Decided and resolves
-   only their exact `project:` paths. Every target must remain inside the
+   It validates canonical Context entries beneath component or Project blocks,
+   or beneath legacy Decided, and resolves only their exact `project:` paths.
+   Every target must remain inside the
    project, be a unique regular UTF-8 file within the count and size limits,
    and avoid operational, Program, Git, and dependency directories. Context
    contents are never copied into `.genesis/stack.json`.
@@ -825,22 +1142,28 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    from `.genesis/ownership/` without adding ownership to the semantic
    projection. It reports missing or malformed manifests, invalid mechanical
    primaries, missing or symbolic owned files, and any implementation path
-   claimed by more than one module.
+   claimed by more than one module. An optional boundary is accepted only when
+   equal to `external` or `shared` and its evidence is structurally valid.
 3. It validates every project Uses link against the exact provided identity and
    resolves every implicit type reference through `genesis/types.md`.
 4. It builds production and test consumer sets separately. A path containing a
    `test` or `tests` segment, or whose target name contains `.test.` or `.spec.`,
    is a Program test and receives `PROGRAM_TEST_MODULE_FORBIDDEN`. Tests never
-   count as production consumers. A callable that is not an external package,
-   command, framework, document, or component boundary receives
+   count as production consumers. A provided symbol that is not an evidenced
+   external package, command, framework, route, document, or component
+   boundary receives
    `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS` when used by fewer than two
-   distinct production Program modules; a callable used by tests but no
-   production module instead receives `TEST_ONLY_PROGRAM_SYMBOL`.
-5. It identifies external boundaries from commands, framework/document kinds,
-   package descriptors, and the nearest package manifest's `exports`, `main`,
-   `module`, and `bin` targets. Package target patterns containing `*` match the
-   corresponding implementation segment, including nested conditional export
-   objects. It attaches consumer and external-boundary data
+   distinct production Program modules; a symbol used by tests but no
+   production module instead receives `TEST_ONLY_PROGRAM_SYMBOL`. This applies
+   to functions, methods, classes, exported values, and shared components;
+   types are exempt.
+5. It identifies external boundaries from mechanically proven commands,
+   package descriptors, framework or route evidence, the nearest package
+   manifest's `exports`, `main`, `module`, and `bin` targets, and an ownership
+   manifest's evidence-backed `external` boundary. It never trusts a bare
+   boundary label without evidence. Package target patterns containing `*` match
+   the corresponding implementation segment, including nested conditional
+   export objects. It attaches consumer and external-boundary data
    to the returned provided symbols so the City can display runtime, type, and
    generation edges without interpreting English. An unresolved project Use
    receives `UNRESOLVED_PROGRAM_USE`; an implicit type absent from

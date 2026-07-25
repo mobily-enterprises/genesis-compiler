@@ -120,7 +120,12 @@ export function manifestExposesTarget(packageContext, projectRoot, targetFile) {
   });
 }
 
-export async function analyzeProgramGraph(projectRoot, modules) {
+export async function analyzeProgramGraph(
+  projectRoot,
+  modules,
+  { externalProgramPaths = [] } = {},
+) {
+  const explicitExternalPrograms = new Set(externalProgramPaths);
   const providers = new Map();
   const typeNames = new Set();
   for (const module of modules) {
@@ -191,10 +196,8 @@ export async function analyzeProgramGraph(projectRoot, modules) {
       }
       packageContext = packageCache.get(directory);
     }
-    const externallyInvoked = provide.kind === 'command'
-      || provide.kind === 'component'
-      || provide.kind === 'document'
-      || provide.kind === 'library'
+    const externallyInvoked = explicitExternalPrograms.has(module.programPath)
+      || provide.kind === 'command'
       || module.programPath.endsWith('/package.descriptor.mjs.md')
       || module.programPath === 'genesis/package.descriptor.mjs.md'
       || manifestExposesTarget(packageContext, projectRoot, targetFile);
@@ -203,7 +206,8 @@ export async function analyzeProgramGraph(projectRoot, modules) {
     provider.externallyInvoked = externallyInvoked;
     if (
       !module.test
-      && (provide.kind === 'function' || provide.kind === 'method')
+      && module.programPath !== 'genesis/types.md'
+      && !provide.owner
       && !externallyInvoked
       && provider.productionConsumers.length < 2
     ) {
@@ -213,8 +217,8 @@ export async function analyzeProgramGraph(projectRoot, modules) {
           ? 'TEST_ONLY_PROGRAM_SYMBOL'
           : 'PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS',
         message: onlyTests
-          ? `Callable ${provide.name} is used only by Program tests.`
-          : `Callable ${provide.name} has fewer than two distinct production Program consumers.`,
+          ? `Provided symbol ${provide.name} is used only by Program tests.`
+          : `Provided symbol ${provide.name} has fewer than two distinct production Program consumers.`,
         line: provide.source.line,
         details: {
           symbol: provide.name,

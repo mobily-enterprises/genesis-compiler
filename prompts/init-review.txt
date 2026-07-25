@@ -19,7 +19,7 @@ Decide whether the candidate genuinely implements the requested stack:
   rather than invented approximations.
 - The result is the smallest coherent application that proves the stack and a
   meaningful external boundary.
-- `### Commands` describes repeatable preparation, development, and bounded
+- `## Commands` component and Project blocks describe repeatable preparation, development, and bounded
   verification without relying on hidden constructor state.
 - Dependencies, caches, build output, and temporary scaffolding are excluded
   from project source.

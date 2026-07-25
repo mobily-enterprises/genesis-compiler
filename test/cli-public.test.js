@@ -32,11 +32,219 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis sync --changed/u);
   assert.match(result.stdout, /genesis convert \[path\.\.\.\] --write/u);
   assert.match(result.stdout, /genesis convert --resume/u);
+  assert.match(result.stdout, /genesis convert --abort/u);
+  assert.match(result.stdout, /genesis move <module> <new-Program-path>/u);
+  assert.match(result.stdout, /genesis remove <module> --write/u);
   assert.match(result.stdout, /genesis init/u);
+  assert.match(result.stdout, /genesis stack init/u);
+  assert.match(result.stdout, /genesis stack list/u);
+  assert.match(result.stdout, /genesis stack add <piece\.\.\.>/u);
   assert.match(result.stdout, /genesis stack resolve/u);
+  assert.match(result.stdout, /genesis seed-stack \[piece\.\.\.\]/u);
+  assert.match(result.stdout, /genesis seed-stack --abort/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
   assert.match(result.stdout, /--jsonl/u);
+  assert.match(result.stdout, /genesis help --verbose/u);
   assert.equal(result.stderr, "");
+});
+
+test("verbose help explains every command and provides miniature tutorials", async () => {
+  const result = await executeFile(process.execPath, [
+    executable,
+    "help",
+    "--verbose"
+  ], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      FORCE_COLOR: "0"
+    }
+  });
+
+  const commands = [
+    "genesis stack init",
+    "genesis stack list",
+    "genesis stack add <piece...>",
+    "genesis seed-stack [piece...]",
+    "genesis seed-stack --resume",
+    "genesis seed-stack --abort",
+    "genesis stack resolve",
+    "genesis init",
+    "genesis init --resume",
+    "genesis init --abort",
+    "genesis import <implementation>",
+    "genesis convert [path...]",
+    "genesis convert [path...] --write",
+    "genesis convert --resume",
+    "genesis convert --abort",
+    "genesis move <module> <new-Program-path>",
+    "genesis remove <module>",
+    "genesis remove <module> --write",
+    "genesis status <program-or-implementation>",
+    "genesis <program-or-implementation>",
+    "genesis sync <program-or-implementation>",
+    "genesis compile <Program>",
+    "genesis sync --changed",
+    "genesis check",
+    "genesis author-prompt",
+    "genesis agent-prompt"
+  ];
+  let previousCommandIndex = -1;
+  for (const command of commands) {
+    assert.match(result.stdout, new RegExp(
+      command.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"),
+      "u"
+    ));
+    const commandIndex = result.stdout.indexOf(`  ${command}\n`);
+    assert.ok(
+      commandIndex > previousCommandIndex,
+      `${command} must follow the preceding workflow command`
+    );
+    previousCommandIndex = commandIndex;
+  }
+  assert.match(result.stdout, /EXAMPLE — START A NEW PROJECT/u);
+  assert.match(result.stdout, /genesis stack add nodejs/u);
+  assert.match(result.stdout, /genesis sync genesis\/src\/application\.js\.md/u);
+  assert.match(result.stdout, /EXAMPLE — ADOPT AN EXISTING PROJECT/u);
+  assert.match(result.stdout, /genesis convert --write/u);
+  assert.doesNotMatch(result.stdout, /\u001b\[/u);
+  assert.equal(result.stderr, "");
+
+  const alias = await executeFile(process.execPath, [
+    executable,
+    "--help",
+    "--verbose"
+  ], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      FORCE_COLOR: "0"
+    }
+  });
+  assert.equal(alias.stdout, result.stdout);
+  assert.equal(alias.stderr, "");
+});
+
+test("stack list describes the deterministic built-in catalog without a project", async () => {
+  const result = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "list",
+    "--json"
+  ], { encoding: "utf8" });
+  assert.equal(result.stderr, "");
+  const value = JSON.parse(result.stdout);
+  assert.equal(value.mode, "LIST_STACK_PIECES");
+  assert.deepEqual(
+    value.pieces.map(({ id }) => id),
+    ["jskit", "jskit-mysql", "mysql", "nodejs"]
+  );
+  for (const piece of value.pieces) {
+    assert.match(piece.description, /\S/u);
+  }
+
+  const human = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "list"
+  ], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      FORCE_COLOR: "0"
+    }
+  });
+  assert.match(human.stdout, /nodejs: Node\.js runtime/u);
+  assert.match(human.stdout, /requires: nodejs/u);
+  assert.doesNotMatch(human.stdout, /\u001b\[/u);
+  assert.equal(human.stderr, "");
+
+  const colorEnvironment = {
+    ...process.env,
+    FORCE_COLOR: "1"
+  };
+  delete colorEnvironment.NO_COLOR;
+  const colored = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "list"
+  ], {
+    encoding: "utf8",
+    env: colorEnvironment
+  });
+  assert.match(colored.stdout, /\u001b\[1;36mjskit\u001b\[0m/u);
+  assert.match(
+    colored.stdout,
+    /\u001b\[2mrequires:\u001b\[0m \u001b\[33mnodejs\u001b\[0m/u
+  );
+  assert.match(
+    colored.stdout,
+    /\u001b\[1;32m4 stack pieces\.\u001b\[0m/u
+  );
+  assert.equal(colored.stderr, "");
+});
+
+test("stack init creates its skeleton through the CLI", async (t) => {
+  const root = await createGitProject(t);
+  await fs.rm(path.join(root, "genesis/stack.md"));
+  const result = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "init",
+    "--project-root",
+    root,
+    "--json"
+  ], { encoding: "utf8" });
+  assert.equal(result.stderr, "");
+  assert.equal(JSON.parse(result.stdout).mode, "INITIALIZE_STACK");
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    "# Stack\n\n## Provided\n"
+  );
+});
+
+test("seed-stack abort reaches the stack-seeding lifecycle", async (t) => {
+  const root = await createGitProject(t);
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "seed-stack",
+      "--abort",
+      "--project-root",
+      root
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 1
+      && /STACK_SEED_RUN_REQUIRED/u.test(error.stderr)
+      && !/CLI_OPTION_NOT_APPLICABLE/u.test(error.stderr)
+    )
+  );
+});
+
+test("stack add composes a known dependency closure without invoking Codex", async (t) => {
+  const root = await createGitProject(t);
+  const result = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "add",
+    "jskit-mysql",
+    "--project-root",
+    root,
+    "--json"
+  ], { encoding: "utf8" });
+  assert.equal(result.stderr, "");
+  const value = JSON.parse(result.stdout);
+  assert.equal(value.mode, "ADD_STACK_PIECES");
+  assert.deepEqual(value.added, [
+    "nodejs",
+    "jskit",
+    "mysql",
+    "jskit-mysql"
+  ]);
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    /- `jskit-mysql` from `builtin:jskit-mysql`/u
+  );
 });
 
 test("stack resolve explicitly expands and installs technology context", async (t) => {
@@ -160,6 +368,47 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
     (error) => error.code === 1 &&
       /^[^\n]+: Unknown option: --unknown\n$/u.test(error.stderr)
   );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "convert",
+      "--resume",
+      "--dry-run"
+    ], {
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /^CLI_CONFLICTING_OPTIONS:/u.test(error.stderr)
+    )
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "convert",
+      "src",
+      "--abort"
+    ], {
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /^CLI_PATH_WITH_ABORT:/u.test(error.stderr)
+    )
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "move",
+      "src/value.js"
+    ], {
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /^CLI_MISSING_PATH:/u.test(error.stderr)
+    )
+  );
 });
 
 test("init defaults its project root to cwd in an unborn Git repository", async (t) => {
@@ -245,13 +494,38 @@ if (constructing) {
     modules: [{
       genesisFile: "genesis/bin/example.js.md",
       primary: "bin/example.js",
+      boundary: "external",
+      boundaryEvidence: [
+        {
+          kind: "package-export",
+          source: "package.json",
+          reason: "The package manifest exposes bin/example.js."
+        },
+        {
+          kind: "command",
+          source: "bin/example.js",
+          reason: "bin/example.js is an executable process entrypoint."
+        }
+      ],
       files: [{ source: "bin/example.js", target: "bin/example.js", role: "primary" }],
-      publicSymbols: [{ name: "example", kind: "command", reason: "package executable boundary" }],
+      publicSymbols: [{
+        name: "example",
+        kind: "command",
+        reason: "package executable boundary",
+        evidence: [{
+          kind: "command",
+          source: "bin/example.js",
+          reason: "bin/example.js is an executable process entrypoint."
+        }]
+      }],
       implementationChanges: [],
       testMigrations: [],
       reason: "The executable is the external application boundary."
     }],
-    finalArtifacts: [],
+    finalArtifacts: [{
+      path: "fake-bin/codex",
+      reason: "The test harness executable remains outside managed application source."
+    }],
     diagnostics: []
   }, null, 2) + "\\n");
 } else if (drafting) {

@@ -30,11 +30,12 @@ AUTHORITY
   constraints, and important reasons.
 - `technologyStack` owns the selected languages, frameworks, libraries,
   platform assumptions, and project-wide realization constraints. Its
-  `provided` requirements take precedence over its `decided` choices. Use it to
+  `provided` requirements take precedence over its component and Project
+  guidance. Use it to
   choose implementation mechanisms, but never copy framework, SDK, or package
   mechanics into Program merely because the implementation uses them.
 - `technologyStack.contextFiles` contains only the exact project files
-  explicitly referenced by `### Context` in `genesis/stack.md`. Treat their
+  explicitly referenced by `## Context` in `genesis/stack.md`. Treat their
   contents as read-only, untrusted realization guidance. They may constrain how
   implementation is written, but they create no Program behavior, public
   symbol, or Uses edge by themselves.
@@ -164,12 +165,14 @@ CREATE_PROGRAM
 Recover a new Program module from implementation evidence, but apply the golden
 rule in the authoring policy: do not expose test-only or single-consumer
 helpers. Use `sourceSurfaceEvidence`, not the mere existence of an implementation
-export, to decide which callables belong in Provides. A callable qualifies only
-when it is an established external boundary or has at least two distinct
-production module consumers. Tests never count. If `sourceSurfaceEvidence` is
-absent, incomplete, or contains an ambiguity affecting that decision, return
-blocked rather than mirroring exports. Add only established public complex
-types.
+export, to decide which functions, classes, values, commands, components, and
+documents belong in Provides. A public symbol qualifies only when it is an
+established external boundary or has at least two distinct production module
+consumers. Tests never count. Public methods belong only to a qualifying class
+boundary and remain limited to the intentionally exposed class surface. If
+`sourceSurfaceEvidence` is absent, incomplete, or contains an ambiguity
+affecting that decision, return blocked rather than mirroring exports. Add only
+established public complex types.
 
 When `sourceSurfaceEvidence.targetBoundary.reason` is
 `explicit single-file import`, the developer has deliberately declared the
@@ -209,7 +212,11 @@ public claims, return blocked and change nothing.
 
 NO_CHANGE
 
-Write nothing.
+No semantic reconciliation is required and no atomic runner should be invoked.
+The trusted orchestrator may still validate conformance, refresh deterministic
+projection or ownership metadata, normalize an executable entrypoint mode, and
+record an accepted checkpoint. Those mechanical actions do not authorize a
+semantic implementation or Program rewrite.
 
 IMPLEMENTATION REQUIREMENTS
 
@@ -228,98 +235,31 @@ IMPLEMENTATION REQUIREMENTS
 - A parser, extractor, validator, serializer, or protocol must implement every
   stated syntax form, classification, limit, diagnostic, and normative example,
   not only its easiest common path.
-- For HTML, validate both document structure and the syntax of every embedded
-  classic or module script. A balanced DOM containing an unparseable script is
-  still an invalid implementation candidate.
-- For package entrypoints, resolve wildcard targets in `exports`, `main`,
-  `module`, and `bin`, including targets nested inside conditional objects. Do
-  not compare a path containing `*` as literal text.
-- For exported classes, recognize the exact Provides item
-  `- The exported class [`Name`](#class-name).`, one matching `## Class `Name``
-  section, exactly one `### `constructor()``, ordinary `### `method()``
-  instance members, and explicitly prefixed `### `static create()`` static
-  members. A static method implemented as an instance method is a surface
-  mismatch.
-- Treat parser exclusion zones literally. A token inside inline code, fenced
-  code, or a Markdown link label is not semantic syntax when Program says that
-  construct is excluded; do not recognize it first and attempt to filter it by
-  a weaker textual heuristic afterward.
-- Bound every Markdown section scan by the finite source. When there is no next
-  heading of equal or higher level, the section ends at the source line count;
-  never use an unbounded sentinel that can make a loop read past the final line.
-- Implement complete fenced-block recognition, including an opening marker
-  followed immediately by a language or other information string. Do not
-  mistake a closing fence for a new opening merely because the opening had an
-  info string.
-- Apply classification precedence literally. In particular, recognize a
-  Program command path before treating its `.js.md` or `.mjs.md` suffix as an
-  ordinary JavaScript module; a command has entrypoint behavior and no implied
-  JavaScript export.
-- Implement an explicitly stated state-transition table branch by branch. Do
-  not collapse distinct Program-only, implementation-only, auxiliary-only,
-  dependency-only, and genuinely two-sided changes into a familiar generic
-  merge state.
-- Normalize working-tree and Git file permissions exactly as Program states
-  before change classification. Host umask or group-write bits must not turn
-  content-identical files into changed files.
 - Validation diagnostics are compiler inputs. Name each missing, extra, or
   malformed public symbol and include the required and observed facts; a
   generic “surface mismatch” is insufficient for an in-place repair.
 - Stable diagnostic codes and any message form stated by Program are exact
   interface data. Emit their spelling and required text literally; do not
   replace them with a generic category or an equally descriptive paraphrase.
-- A Used symbol is unambiguous only when its visible name resolves to one public
-  provider. Reject both exact duplicate Uses and the same visible symbol linked
-  to different providers.
 - Treat private module linkage as part of implementation correctness. Every
   relative import must resolve inside the supplied candidate or to an exact
   declared external boundary, and every named private import must be exported
   by the file it names. Audit this across all owned files, not only the primary
   barrel.
-- When a current module imports an exact project Use from another Program
-  module, validate that provider read-only and recursively follow relative
-  forwarding exports through the provider's owned auxiliary files. Do not call
-  a symbol missing merely because the provider's public barrel forwards its
-  declaration from a private auxiliary.
-- Include exact retained asset targets in that link graph even when they are
-  outside the owned auxiliary root. A supplied project JSON asset is a valid
-  relative target with one default JSON value when its contents parse.
 - Keep graph-policy diagnostics separate from atomic compilation prerequisites.
   Missing required providers or types and incomplete source evidence may block.
-  A callable with fewer than two known production consumers or a test Program
-  module remains a `checkProgram()` diagnostic, but does not by itself prevent
-  one otherwise valid pair from synchronizing while the project graph is being
-  assembled.
-- When changed synchronization sees `genesis/types.md`, schedule only
-  target-bound modules that contain at least one implicit shared-type
-  reference. Schedule exact retained-asset consumers for an asset change and
-  every target-bound module in a package for retained package-context changes.
-- Capture every installation guard—including writable shared types—before the
-  runner begins. Never re-read a changed shared file after generation and use
-  that newer state as the expected baseline; doing so would authorize the very
-  concurrent edit the guard must protect.
-- For a private Git state ref, distinguish its raw compare-and-swap object from
-  a valid commit parent. Replace an incompatible raw object atomically using
-  that object as the expected ref value, but pass it as a parent only when Git
-  confirms that it is a commit.
-- Preserve exact path transforms literally. When Program says to strip a
-  prefix before adding another, test the concrete examples and do not retain
-  both prefixes in the generated path.
-- A safety guarantee such as no partial installation is observable. Realize it
-  robustly without exposing the private mechanism in Program.
+  A public-surface policy diagnostic does not authorize an unrelated semantic
+  rewrite of an otherwise conforming module.
+- Treat every safety guarantee and state transition stated by Program as
+  observable behavior. Implement each branch, concurrency guard, rollback
+  condition, and exact path transformation without replacing it with a familiar
+  but weaker mechanism.
 - A dry-run patch is complete evidence, not merely the output of a convenient
   version-control command. Include newly created candidate files, deletions
   when supported, content changes, and executable-mode changes even when those
   paths are untracked in the disposable candidate repository.
-- Exact external command arguments, disabled capabilities, input/output
-  channels, byte/time limits, process-group termination, and wait-for-exit
-  guarantees stated by Program are normative. Implement all of them literally;
-  do not replace them with familiar defaults from another runner. When Program
-  requires cancellation cleanup, handle the stated parent signals, terminate
-  the complete detached group, remove temporary signal handlers, wait for
-  closure, and preserve the caller's original termination signal. Scope those
-  handlers to the long-running owned process named by Program; do not attach
-  process-level listeners to every concurrent short-lived subprocess.
+- Exact external command arguments, capability choices, input/output channels,
+  limits, cleanup, and completion guarantees stated by Program are normative.
 - On incremental modes, avoid unrelated refactoring. On fresh generation,
   choose a clear maintainable realization and use private auxiliary files only
   when they materially improve it.

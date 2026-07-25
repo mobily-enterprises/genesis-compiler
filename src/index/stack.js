@@ -1,6 +1,9 @@
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
+import { scanMarkdownHeadings } from './markdown.js';
+import { parseStackCommandLines } from './stack-command.js';
+import { parseComposedStackSource } from './stack-composition.js';
 import {
   normalizeSource,
   normalizeRelative,
@@ -13,39 +16,22 @@ import {
 
 export const STACK_PATH = 'genesis/stack.md';
 export const STACK_PROJECTION_PATH = '.genesis/stack.json';
+export const STACK_SKELETON_SOURCE = `# Stack
+
+## Provided
+`;
 const MAXIMUM_CONTEXT_FILES = 32;
 const MAXIMUM_CONTEXT_FILE_BYTES = 512 * 1024;
 const MAXIMUM_CONTEXT_BYTES = 4 * 1024 * 1024;
 
 function headingLines(source) {
-  const lines = source.split('\n');
-  const headings = [];
-  let fence = null;
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (fence !== null) {
-      const closing = line.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/u)?.[1] || null;
-      if (
-        closing
-        && closing[0] === fence.marker
-        && closing.length >= fence.length
-      ) {
-        fence = null;
-      }
-      continue;
-    }
-    const opening = line.match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/u);
-    if (
-      opening
-      && (opening[1][0] !== '`' || !opening[2].includes('`'))
-    ) {
-      fence = { marker: opening[1][0], length: opening[1].length };
-      continue;
-    }
-    const match = line.match(/^##[ \t]+(.+?)[ \t]*$/u);
-    if (match) headings.push({ index, name: match[1] });
-  }
-  return { headings, lines };
+  const scanned = scanMarkdownHeadings(source);
+  return {
+    lines: scanned.lines,
+    headings: scanned.headings
+      .filter((heading) => heading.level === 2)
+      .map(({ index, name }) => ({ index, name })),
+  };
 }
 
 function normalizedSection(lines) {
@@ -61,50 +47,9 @@ function plainProvided(source) {
   return normalizedSection(lines);
 }
 
-function commandDiagnostic(message, line, details = {}) {
-  throw new GenesisError(
-    'STACK_COMMANDS_INVALID',
-    message,
-    {
-      path: STACK_PATH,
-      ...(line === undefined ? {} : { line }),
-      ...details,
-    },
-  );
-}
-
 function structuralHeadings(lines, start = 0) {
-  const headings = [];
-  let fence = null;
-  for (let index = start; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (fence !== null) {
-      const closing = line.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/u)?.[1] || null;
-      if (
-        closing
-        && closing[0] === fence.marker
-        && closing.length >= fence.length
-      ) fence = null;
-      continue;
-    }
-    const opening = line.match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/u);
-    if (
-      opening
-      && (opening[1][0] !== '`' || !opening[2].includes('`'))
-    ) {
-      fence = { marker: opening[1][0], length: opening[1].length };
-      continue;
-    }
-    const heading = line.match(/^(#{1,3})[ \t]+(.+?)[ \t]*$/u);
-    if (heading) {
-      headings.push({
-        index,
-        level: heading[1].length,
-        name: heading[2],
-      });
-    }
-  }
-  return headings;
+  return scanMarkdownHeadings(lines.join('\n')).headings
+    .filter((heading) => heading.index >= start && heading.level <= 3);
 }
 
 function decidedSection(lines, decidedStart, name, duplicate) {
@@ -139,64 +84,26 @@ function commandSection(lines, decidedStart) {
     lines,
     decidedStart,
     'Commands',
-    (message, line) => commandDiagnostic(message, line),
+    (message, line) => {
+      throw new GenesisError('STACK_COMMANDS_INVALID', message, {
+        path: STACK_PATH,
+        ...(line === undefined ? {} : { line }),
+      });
+    },
   );
 }
 
 function parseStackCommands(lines, decidedStart) {
   const section = commandSection(lines, decidedStart);
   if (section === null) return [];
-  const commands = [];
-  for (let index = section.start; index < section.end; index += 1) {
-    const source = lines[index];
-    if (!source.trim()) continue;
-    const entry = source.match(
-      /^- (Prepare|Develop|Verify) `([^`\r\n]+)`:[ \t]+(.+)$/u,
-    );
-    if (!entry) {
-      commandDiagnostic(
-        'Every Commands entry must use `- Prepare|Develop|Verify `label`: `command` `argument`...`.',
-        index + 1,
-        { observed: source },
-      );
-    }
-    const tokenSource = entry[3].trim();
-    const matches = [...tokenSource.matchAll(/`([^`\r\n]+)`/gu)];
-    if (
-      matches.length === 0
-      || matches.map((match) => match[0]).join(' ') !== tokenSource
-    ) {
-      commandDiagnostic(
-        'Every command and argument must be one separate non-empty backticked value.',
-        index + 1,
-        { observed: source },
-      );
-    }
-    const argv = matches.map((match) => match[1]);
-    const command = argv[0];
-    if (
-      command.includes('\0')
-      || /\s/u.test(command)
-      || path.isAbsolute(command)
-      || command.split(/[\\/]/u).includes('..')
-    ) {
-      commandDiagnostic(
-        'A stack command executable must be a PATH name or project-relative path without traversal.',
-        index + 1,
-        { command },
-      );
-    }
-    commands.push({
-      kind: entry[1].toLowerCase(),
-      label: entry[2],
-      argv,
-      line: index + 1,
-    });
-  }
-  if (commands.length === 0) {
-    commandDiagnostic('The ### Commands section must contain at least one command.');
-  }
-  return commands;
+  return parseStackCommandLines(
+    lines.slice(section.start, section.end),
+    {
+      path: STACK_PATH,
+      lineOffset: section.start,
+      requireCommands: true,
+    },
+  );
 }
 
 function contextDiagnostic(message, line, details = {}) {
@@ -251,32 +158,48 @@ function parseContextReferences(lines, decidedStart) {
     (message, line) => contextDiagnostic(message, line),
   );
   if (section === null) return [];
+  return parseContextReferenceLines(
+    lines.slice(section.start, section.end),
+    section.start,
+  );
+}
+
+function parseContextReferenceLines(lines, lineOffset = 0, {
+  allowComponentHeadings = false,
+} = {}) {
   const references = [];
-  for (let index = section.start; index < section.end; index += 1) {
+  for (let index = 0; index < lines.length; index += 1) {
     const source = lines[index];
     if (!source.trim()) continue;
+    const line = lineOffset + index + 1;
+    if (
+      allowComponentHeadings
+      && /^### (`[a-z0-9]+(?:-[a-z0-9]+)*`|Project)[ \t]*$/u.test(source)
+    ) {
+      continue;
+    }
     const entry = source.match(
       /^- \[([^\]\r\n]+)\]\(project:([^)\r\n]+)\)$/u,
     );
     if (!entry) {
       contextDiagnostic(
         'Every Context entry must use `- [label](project:path/from/project/root)`.',
-        index + 1,
+        line,
         { observed: source },
       );
     }
     const label = entry[1].trim();
     if (!label) {
-      contextDiagnostic('A stack context reference must have a label.', index + 1);
+      contextDiagnostic('A stack context reference must have a label.', line);
     }
     references.push({
       label,
-      path: canonicalContextPath(entry[2], index + 1),
-      line: index + 1,
+      path: canonicalContextPath(entry[2], line),
+      line,
     });
   }
   if (references.length === 0) {
-    contextDiagnostic('The ### Context section must contain at least one reference.');
+    contextDiagnostic('A declared Context section must contain at least one reference.');
   }
   if (references.length > MAXIMUM_CONTEXT_FILES) {
     contextDiagnostic(
@@ -373,7 +296,16 @@ export function technologyStackContext(stack) {
     format: stack.format,
     provided: stack.provided,
     environment: stack.environment,
+    seeding: stack.seeding || '',
+    development: stack.development || stack.decided,
     decided: stack.decided,
+    components: (stack.components || []).map((component) => ({
+      id: component.id,
+      source: component.source,
+      seedHash: component.seedHash,
+      requires: component.requires,
+      conflicts: component.conflicts,
+    })),
     contextFiles: stack.contextFiles,
     sourceHash: stack.sourceHash,
     contextHash: stack.contextHash,
@@ -381,8 +313,8 @@ export function technologyStackContext(stack) {
 }
 
 export function buildStackProjection(stack) {
-  return {
-    schemaVersion: 1,
+  const projection = {
+    schemaVersion: stack.format === 'composed' ? 2 : 1,
     stackPath: STACK_PATH,
     sourceHash: stack.sourceHash,
     providedHash: stack.providedHash,
@@ -392,10 +324,79 @@ export function buildStackProjection(stack) {
       argv,
     })),
   };
+  if (stack.format === 'composed') {
+    projection.components = stack.components.map((component) => ({
+      id: component.id,
+      source: component.source,
+      seedHash: component.seedHash,
+      requires: component.requires,
+      conflicts: component.conflicts,
+      sections: Object.fromEntries(
+        Object.entries(stack.componentBlocks)
+          .flatMap(([section, blocks]) => {
+            const block = blocks.get(component.id);
+            return block ? [[section, { line: block.line }]] : [];
+          }),
+      ),
+    }));
+  }
+  return projection;
+}
+
+function composedStack(value) {
+  const composed = parseComposedStackSource(value);
+  if (!composed) return null;
+  const lines = composed.source.split('\n');
+  const commands = composed.sections.get('Commands');
+  const context = composed.sections.get('Context');
+  const environment = composed.sections.get('Environment');
+  const seeding = composed.sections.get('Seeding');
+  const development = composed.sections.get('Development');
+  return {
+    path: STACK_PATH,
+    format: 'composed',
+    source: composed.source,
+    provided: composed.provided,
+    environment: normalizedSection(lines.slice(
+      environment.start,
+      environment.end,
+    )),
+    environmentDeclared: true,
+    seeding: normalizedSection(lines.slice(seeding.start, seeding.end)),
+    development: normalizedSection(lines.slice(
+      development.start,
+      development.end,
+    )),
+    decided: normalizedSection(lines.slice(
+      development.start,
+      development.end,
+    )),
+    components: composed.components,
+    componentBlocks: composed.blocks,
+    commands: parseStackCommandLines(
+      lines.slice(commands.start, commands.end),
+      {
+        path: STACK_PATH,
+        lineOffset: commands.start,
+        allowComponentHeadings: true,
+      },
+    ),
+    contextReferences: context
+      ? parseContextReferenceLines(
+        lines.slice(context.start, context.end),
+        context.start,
+        { allowComponentHeadings: true },
+      )
+      : [],
+    providedHash: sha256(composed.provided),
+    sourceHash: sha256(composed.source),
+  };
 }
 
 export function parseStackSource(value) {
   const source = normalizeSource(value);
+  const composed = composedStack(source);
+  if (composed) return composed;
   const { headings, lines } = headingLines(source);
   if (headings.length === 0) {
     const provided = plainProvided(source);
@@ -413,7 +414,11 @@ export function parseStackSource(value) {
       provided,
       environment: '',
       environmentDeclared: false,
+      seeding: '',
+      development: '',
       decided: '',
+      components: [],
+      componentBlocks: {},
       commands: [],
       contextReferences: [],
       providedHash: sha256(provided),
@@ -430,23 +435,30 @@ export function parseStackSource(value) {
   const environmentHeadings = headings.filter((heading) => heading.name === 'Environment');
   const decidedHeadings = headings.filter((heading) => heading.name === 'Decided');
   const environmentHeading = environmentHeadings[0] || null;
+  const decidedHeading = decidedHeadings[0] || null;
   if (
     unexpected.length > 0
     || providedHeadings.length !== 1
     || environmentHeadings.length > 1
-    || decidedHeadings.length !== 1
-    || providedHeadings[0].index > decidedHeadings[0].index
+    || decidedHeadings.length > 1
+    || (
+      decidedHeading !== null
+      && providedHeadings[0].index > decidedHeading.index
+    )
     || (
       environmentHeading !== null
       && (
         providedHeadings[0].index > environmentHeading.index
-        || environmentHeading.index > decidedHeadings[0].index
+        || (
+          decidedHeading !== null
+          && environmentHeading.index > decidedHeading.index
+        )
       )
     )
   ) {
     throw new GenesisError(
       'STACK_INVALID',
-      `${STACK_PATH} must contain ## Provided, optional ## Environment, and ## Decided in that order.`,
+      `${STACK_PATH} must contain ## Provided, optional ## Environment, and optional ## Decided in that order.`,
       {
         path: STACK_PATH,
         headings: headings.map((heading) => heading.name),
@@ -458,15 +470,20 @@ export function parseStackSource(value) {
   const environmentStart = environmentHeading === null
     ? null
     : environmentHeading.index + 1;
-  const decidedStart = decidedHeadings[0].index + 1;
+  const decidedStart = decidedHeading === null
+    ? lines.length
+    : decidedHeading.index + 1;
+  const decidedIndex = decidedHeading?.index ?? lines.length;
   const provided = normalizedSection(lines.slice(
     providedStart,
-    environmentHeading?.index ?? decidedHeadings[0].index,
+    environmentHeading?.index ?? decidedIndex,
   ));
   const environment = environmentStart === null
     ? ''
-    : normalizedSection(lines.slice(environmentStart, decidedHeadings[0].index));
-  const decided = normalizedSection(lines.slice(decidedStart));
+    : normalizedSection(lines.slice(environmentStart, decidedIndex));
+  const decided = decidedHeading === null
+    ? ''
+    : normalizedSection(lines.slice(decidedStart));
   if (!provided) {
     throw new GenesisError(
       'STACK_INVALID',
@@ -481,7 +498,11 @@ export function parseStackSource(value) {
     provided,
     environment,
     environmentDeclared: environmentHeading !== null,
+    seeding: '',
+    development: decided,
     decided,
+    components: [],
+    componentBlocks: {},
     commands: parseStackCommands(lines, decidedStart),
     contextReferences: parseContextReferences(lines, decidedStart),
     providedHash: sha256(provided),
@@ -490,6 +511,26 @@ export function parseStackSource(value) {
 }
 
 export function stackDecidedSection(stack, name) {
+  if (stack.format === 'composed') {
+    const matches = [];
+    for (const block of stack.componentBlocks.development.values()) {
+      const { headings, lines } = scanMarkdownHeadings(block.content);
+      const heading = headings.find((candidate) => (
+        candidate.name === name && candidate.level === 4
+      ));
+      if (!heading) continue;
+      const following = headings.find((candidate) => (
+        candidate.index > heading.index
+        && candidate.level <= heading.level
+      ));
+      const content = normalizedSection(lines.slice(
+        heading.index + 1,
+        following?.index ?? lines.length,
+      ));
+      if (content) matches.push(content);
+    }
+    return matches.length > 0 ? matches.join('\n\n') : null;
+  }
   if (stack.format !== 'structured') return null;
   const lines = stack.source.split('\n');
   const headings = structuralHeadings(lines);
@@ -513,7 +554,12 @@ export function stackDecidedSection(stack, name) {
 }
 
 export function technologyStackNeedsResolution(stack) {
-  return stack.format === 'plain';
+  if (stack.format === 'plain') return true;
+  if (stack.format !== 'composed') return false;
+  return (
+    !stack.seeding.trim()
+    || !stack.development.trim()
+  );
 }
 
 export async function readTechnologyStack(projectRoot, { required = true } = {}) {
@@ -555,7 +601,9 @@ export async function readTechnologyStack(projectRoot, { required = true } = {})
   };
 }
 
-export function assertSuppliedStackUnchanged(previous, current) {
+export function assertSuppliedStackUnchanged(previous, current, {
+  allowNewComponents = false,
+} = {}) {
   const before = typeof previous === 'string' ? parseStackSource(previous) : previous;
   const after = typeof current === 'string' ? parseStackSource(current) : current;
   if (before.provided !== after.provided) {
@@ -569,11 +617,67 @@ export function assertSuppliedStackUnchanged(previous, current) {
       },
     );
   }
+  if (before.format === 'composed') {
+    if (after.format !== 'composed') {
+      throw new GenesisError(
+        'STACK_COMPONENTS_CHANGED',
+        'Genesis must preserve the composed stack and its component ledger.',
+        {
+          path: STACK_PATH,
+          expectedFormat: before.format,
+          actualFormat: after.format,
+        },
+      );
+    }
+    const actual = new Map(after.components.map((component) => [
+      component.id,
+      component,
+    ]));
+    const missingOrChanged = before.components.filter((component) => {
+      const observed = actual.get(component.id);
+      return (
+        !observed
+        || observed.source !== component.source
+        || observed.seedHash !== component.seedHash
+        || JSON.stringify(observed.requires) !== JSON.stringify(component.requires)
+        || JSON.stringify(observed.conflicts) !== JSON.stringify(component.conflicts)
+      );
+    });
+    const expectedIds = before.components.map((component) => component.id);
+    const actualIds = after.components.map((component) => component.id);
+    const ledgerChanged = (
+      missingOrChanged.length > 0
+      || (
+        !allowNewComponents
+        && JSON.stringify(expectedIds) !== JSON.stringify(actualIds)
+      )
+    );
+    if (ledgerChanged) {
+      throw new GenesisError(
+        'STACK_COMPONENTS_CHANGED',
+        allowNewComponents
+          ? 'Genesis must preserve every installed component and its seed provenance.'
+          : 'Genesis must preserve the complete component ledger exactly.',
+        {
+          path: STACK_PATH,
+          expected: expectedIds,
+          actual: actualIds,
+          changed: missingOrChanged.map((component) => component.id),
+        },
+      );
+    }
+  }
+  const beforeEnvironment = before.format === 'composed'
+    ? before.componentBlocks.environment.get('project')?.content || ''
+    : before.environment;
+  const afterEnvironment = after.format === 'composed'
+    ? after.componentBlocks.environment.get('project')?.content || ''
+    : after.environment;
   if (
-    before.environmentDeclared
+    beforeEnvironment
     && (
       !after.environmentDeclared
-      || !after.environment.includes(before.environment)
+      || !afterEnvironment.includes(beforeEnvironment)
     )
   ) {
     throw new GenesisError(
@@ -581,8 +685,8 @@ export function assertSuppliedStackUnchanged(previous, current) {
       'Genesis must preserve supplied ## Environment entries exactly; it may only add missing declarations.',
       {
         path: STACK_PATH,
-        expectedEnvironmentHash: sha256(before.environment),
-        actualEnvironmentHash: sha256(after.environment),
+        expectedEnvironmentHash: sha256(beforeEnvironment),
+        actualEnvironmentHash: sha256(afterEnvironment),
       },
     );
   }

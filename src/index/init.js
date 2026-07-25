@@ -32,11 +32,13 @@ import {
   gitVisibleFileStates,
 } from './initialization-tree.js';
 import { guardedInstall } from './install.js';
+import { unsupportedProductionPath } from './conversion-inventory.js';
 import { acquirePairLock } from './lock.js';
 import { currentPairSnapshot } from './snapshot.js';
 import {
   readTechnologyStack,
   STACK_PATH,
+  STACK_PROJECTION_PATH,
 } from './stack.js';
 import {
   isSupportedTargetPath,
@@ -102,7 +104,10 @@ async function assertCanInitialize(projectRoot) {
     .map((module) => module.programPath);
   const files = await listRegularFiles(projectRoot);
   const operationalFiles = files
-    .filter((entry) => entry.path.startsWith('.genesis/'))
+    .filter((entry) => (
+      entry.path.startsWith('.genesis/')
+      && entry.path !== STACK_PROJECTION_PATH
+    ))
     .map((entry) => entry.path);
   if (programFiles.length > 0 || operationalFiles.length > 0) {
     throw new GenesisError(
@@ -121,7 +126,10 @@ async function assertCanInitialize(projectRoot) {
     .filter((file) => (
       !file.startsWith('genesis/')
       && !file.startsWith('.genesis/')
-      && isSupportedTargetPath(file)
+      && (
+        isSupportedTargetPath(file)
+        || unsupportedProductionPath(file)
+      )
     ));
   if (implementationFiles.length > 0) {
     throw new GenesisError(

@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { checkProgram, synchronizeFile } from "../src/index.js";
+import { buildOwnershipManifest } from "../src/index/ownership.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
@@ -52,6 +53,66 @@ test("ownership joins with Program while semantic projections remain ownership-f
   const second = await checkProgram({ projectRoot: root });
   assert.equal(second.status, "ok");
   assert.equal(await fs.readFile(projectionPath, "utf8"), before);
+});
+
+test("ownership records whether a callable module is external or shared", async (t) => {
+  const files = (boundary) => ({
+    [PROGRAM_PATH]: GREETING_PROGRAM,
+    [OWNERSHIP_PATH]: ownershipManifest(PROGRAM_PATH, [
+      { path: IMPLEMENTATION_PATH, role: "primary" }
+    ], boundary),
+    [IMPLEMENTATION_PATH]: IMPLEMENTATION
+  });
+  const externalRoot = await createGitProject(t, files("external"));
+  const external = await checkProgram({ projectRoot: externalRoot });
+  assert.equal(external.status, "ok", JSON.stringify(external, null, 2));
+  assert.equal(external.files[0].ownership.boundary, "external");
+  assert.equal(external.files[0].provides[0].externallyInvoked, true);
+  assert.equal(diagnosticCodes(external).includes(
+    "PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS"
+  ), false);
+
+  const sharedRoot = await createGitProject(t, files("shared"));
+  const shared = await checkProgram({ projectRoot: sharedRoot });
+  assert.equal(shared.status, "invalid");
+  assert.equal(shared.files[0].ownership.boundary, "shared");
+  assert.equal(shared.files[0].provides[0].externallyInvoked, false);
+  assert.equal(diagnosticCodes(shared).includes(
+    "PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS"
+  ), true);
+});
+
+test("new ownership manifests require and preserve reviewed boundary evidence", async (t) => {
+  const evidence = [{
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["greet"],
+    reason: "The package exports greet as a public entry point."
+  }];
+  const manifest = buildOwnershipManifest(PROGRAM_PATH, [], {
+    boundary: "external",
+    boundaryEvidence: evidence
+  });
+  assert.deepEqual(manifest, {
+    schemaVersion: 2,
+    genesisFile: PROGRAM_PATH,
+    boundary: "external",
+    boundaryEvidence: evidence,
+    files: [{ path: IMPLEMENTATION_PATH, role: "primary" }]
+  });
+  assert.throws(
+    () => buildOwnershipManifest(PROGRAM_PATH, [], { boundary: "external" }),
+    (error) => error.code === "OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED"
+  );
+
+  const root = await createGitProject(t, {
+    [PROGRAM_PATH]: GREETING_PROGRAM,
+    [OWNERSHIP_PATH]: `${JSON.stringify(manifest, null, 2)}\n`,
+    [IMPLEMENTATION_PATH]: IMPLEMENTATION
+  }, { exports: "./src/greet.js" });
+  const checked = await checkProgram({ projectRoot: root });
+  assert.equal(checked.status, "ok", JSON.stringify(checked, null, 2));
+  assert.deepEqual(checked.files[0].ownership.boundaryEvidence, evidence);
 });
 
 test("ownership reports missing files and malformed schemas", async (t) => {

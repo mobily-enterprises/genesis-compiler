@@ -2,9 +2,17 @@ import { readInstalledAsset } from './assets.js';
 import { checkProgramTree } from './check.js';
 import { convert } from './convert.js';
 import { initialize } from './init.js';
+import {
+  moveModule as moveEstablishedModule,
+  removeModule as removeEstablishedModule,
+} from './lifecycle.js';
 import { parseProgramSource } from './parser.js';
 import { buildProjection } from './projection.js';
+import { addStackPieces } from './stack-add.js';
+import { listBuiltinStackPieces } from './stack-catalog.js';
 import { resolveTechnologyStack } from './stack-resolution.js';
+import { seedTechnologyStack } from './stack-seed.js';
+import { initializeStackFile } from './stack-install.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
 
 export function parseProgram(programSource, { programPath = 'genesis/unknown.js.md' } = {}) {
@@ -34,6 +42,56 @@ export function resolveStack({
     onEvent,
     operation: 'resolve',
     projectRoot,
+    runner,
+    write,
+  });
+}
+
+export function addStack({
+  onEvent,
+  pieces,
+  projectRoot,
+  write = true,
+}) {
+  return addStackPieces({
+    onEvent,
+    pieces,
+    projectRoot,
+    write,
+  });
+}
+
+export function listStackPieces() {
+  return listBuiltinStackPieces();
+}
+
+export function initializeStack({
+  onEvent,
+  projectRoot,
+  write = true,
+}) {
+  return initializeStackFile({
+    onEvent,
+    projectRoot,
+    write,
+  });
+}
+
+export function seedStack({
+  abort = false,
+  onEvent,
+  pieces = [],
+  projectRoot,
+  resume = false,
+  runner,
+  write = true,
+}) {
+  return seedTechnologyStack({
+    abort,
+    onEvent,
+    pieces,
+    projectRoot,
+    resume,
     runner,
     write,
   });
@@ -104,6 +162,7 @@ export function checkProgram({ projectRoot }) {
 }
 
 export function convertProject({
+  abort = false,
   onEvent,
   paths = [],
   projectRoot,
@@ -112,11 +171,38 @@ export function convertProject({
   write = false,
 }) {
   return convert({
+    abort,
     onEvent,
     paths,
     projectRoot,
     resume,
     runner,
+    write,
+  });
+}
+
+export function moveModule({
+  destinationProgramPath,
+  inputPath,
+  projectRoot,
+  write = true,
+}) {
+  return moveEstablishedModule({
+    destinationProgramPath,
+    inputPath,
+    projectRoot,
+    write,
+  });
+}
+
+export function removeModule({
+  inputPath,
+  projectRoot,
+  write = false,
+}) {
+  return removeEstablishedModule({
+    inputPath,
+    projectRoot,
     write,
   });
 }

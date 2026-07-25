@@ -31,7 +31,8 @@
         "CONVERT_PROJECT",
         "INITIALIZE_PROJECT",
         "REVIEW_INITIALIZATION",
-        "RESOLVE_STACK"
+        "RESOLVE_STACK",
+        "SEED_STACK"
       ]
     },
     "summary": { "type": "string" },

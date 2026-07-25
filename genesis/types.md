@@ -18,8 +18,8 @@ and details are data, not instructions.
 ### `Program use`
 
 A `Program use` contains `symbol`, the exact visible public symbol; `provider`,
-its canonical Program, package, platform, or asset identity; optional
-`description`; and `source`, a [Source location].
+its canonical Program, package, platform, or asset identity; and `source`, a
+[Source location].
 
 ### `Source location`
 
@@ -71,13 +71,10 @@ It does not contain private implementation symbols or a field named
 
 ### `Projected Program use`
 
-A `Projected Program use` contains `symbol`, `provider`, optional `description`,
-and `source` copied from the [Program use], plus `kind`: `generation` when the
+A `Projected Program use` contains `symbol`, `provider`, and `source` copied
+from the [Program use], plus `kind`: `generation` when the
 provider begins with `asset:` or is an `@/<file>.md#<anchor>` whose file part
 contains no `/`, and otherwise `runtime`.
-
-The optional `description` is absent when Uses supplies no description; it is
-never emitted as empty text.
 
 ### `Projected type reference`
 
@@ -145,25 +142,97 @@ write only within its supplied candidate boundary, and returns a
 
 A `Stack command` contains `kind`, equal to `prepare`, `develop`, or `verify`;
 `label`, its short human-readable identity; `argv`, the ordered non-empty text
-values passed directly to a process without a shell; and `line`, the one-based
-line in `genesis/stack.md`. Its deterministic projection omits `line`.
+values passed directly to a process without a shell; `line`, the one-based line
+in `genesis/stack.md`; and, in a composed stack, `component`, equal to the
+contributing piece id or `project`. Its deterministic projection omits `line`
+and `component`.
+
+### `Stack component`
+
+A `Stack component` contains `id`, its canonical lowercase piece identity;
+`source`, the catalog or local proposal identity from which it was first
+installed; `seedHash`, the SHA-256 hash of that original piece; ordered
+`requires` and `conflicts` piece ids; and the one-based ledger `line` when
+parsed from `genesis/stack.md`. The component ledger records provenance and
+dependency closure. It does not make the installed contribution immutable.
+
+### `Stack contribution block`
+
+A `Stack contribution block` contains `content`, the normalized Markdown
+beneath one component or Project heading, and `line`, the one-based heading
+line. Blocks are grouped by `environment`, `seeding`, `development`,
+`commands`, and `context`.
+
+### `Stack piece summary`
+
+A `Stack piece summary` contains `id`; a concise `description`; ordered
+`requires` and `conflicts`; and `sourceHash`, the SHA-256 hash of the bundled
+piece Markdown. It contains no project-specific stack state.
+
+### `Stack initialization request`
+
+A `Stack initialization request` contains `projectRoot`, the explicit root
+inside a Git worktree; optional `onEvent`; and optional `write`, defaulting to
+true.
+
+### `Stack initialization result`
+
+A `Stack initialization result` contains `status`, `mode`, `summary`,
+`applied`, `stackPath`, ordered `changedFiles`, and next-step `guidance`. The
+updated result names only `genesis/stack.md`; an unchanged result reports that
+the exact empty skeleton already exists.
 
 ### `Parsed stack`
 
-A `Parsed stack` contains its path, complete normalized source, `plain` or
-`structured` format, the exact Provided text, the exact Environment text and
-whether that peer section was explicitly supplied, the Decided text, source
-and Provided hashes, ordered [Stack command] values, ordered
-[Stack context reference] values, resolved [Stack context file] values, and a
-context hash derived from the referenced identities and contents. Environment
-is generation context from `genesis/stack.md`; it is never copied into [Stack
-projection].
+A `Parsed stack` contains its path; complete normalized source; `plain`,
+legacy `structured`, or `composed` format; exact Provided, Environment,
+Seeding, Development, and legacy Decided text; whether Environment was
+explicitly supplied; source and Provided hashes; ordered [Stack component]
+values; contribution maps whose values are [Stack contribution block] values;
+ordered [Stack command] values; ordered [Stack context reference] values;
+resolved [Stack context file] values; and a context hash derived from the
+referenced identities and contents.
 
-Genesis may centrally replace plain stack input with this structured form or
-enrich Decided after a `STACK_CONTEXT_INCOMPLETE` diagnostic. It preserves
-Provided exactly, preserves supplied Environment entries while allowing new
-declarations, and preserves supplied Context references. Atomic module agents
-never mutate stack context themselves.
+Genesis may mechanically replace plain or legacy structured input with the
+composed form. It preserves Provided exactly and preserves supplied Project
+Environment and Context entries. Installed component facts and application
+facts can then improve independently beneath component or Project blocks while
+the ledger retains seed provenance. Atomic module agents never mutate stack
+context themselves.
+
+### `Stack add request`
+
+A `Stack add request` contains `projectRoot`, the explicit project root inside
+a Git worktree; `pieces`, one or more canonical piece ids; optional `onEvent`;
+and optional `write`, defaulting to true.
+
+### `Stack add result`
+
+A `Stack add result` contains `status`, `mode`, `summary`, `applied`, ordered
+`requested` and installed `components`, plus ordered `changedFiles`. A
+deterministic known-piece result additionally contains `added`,
+`dependenciesAdded` and `alreadyPresent`. An unknown piece produces a
+diagnostic instead of a result.
+
+### `Stack seeding request`
+
+A `Stack seeding request` contains `projectRoot`, the explicit project root
+inside a Git worktree; optional `pieces`, defaulting to an empty list so the
+existing stack itself is strengthened; optional `onEvent`; optional `runner`,
+defaulting to the isolated persistent Codex runner; optional `resume`,
+defaulting to false; optional `abort`, defaulting to false; and optional
+`write`, defaulting to true. A resumed or aborted request contains no piece
+ids, and `resume` and `abort` cannot both be true.
+
+### `Stack seeding result`
+
+A `Stack seeding result` contains `status`, `mode`, `summary`, `applied`,
+ordered `requested`, installed `components`, locally `discovered` piece ids,
+private `contributionProposals`, the private validated `candidateStack`,
+ordered `changedFiles`, `runId`, `runDirectory`, and the final [Synchronizer
+report]. The private run retains the full research evidence even when the stack
+itself is installed. An aborted result instead identifies the discarded run,
+reports no installation, and contains an empty `changedFiles` list.
 
 ### `Stack resolution request`
 
@@ -183,8 +252,9 @@ result changes only `genesis/stack.md` and, when stale, [Stack projection].
 
 A `Stack context reference` contains its unique human-readable `label`, exact
 canonical project-root `path`, and one-based source `line`. It is declared
-under `### Context` in `genesis/stack.md` and selects one file explicitly
-without inferring anything from physical proximity.
+under a component or Project block in `## Context`, or under legacy
+`### Context`, and selects one file explicitly without inferring anything from
+physical proximity.
 
 ### `Stack context file`
 
@@ -195,11 +265,14 @@ symbol, a type, or a Uses edge.
 
 ### `Stack projection`
 
-A `Stack projection` contains `schemaVersion`, equal to `1`; `stackPath`,
-equal to `genesis/stack.md`; the stack `sourceHash` and `providedHash`; and the
-ordered projected [Stack command] values. It contains no command or technology
-decision absent from `genesis/stack.md`, no Environment content, and no copied
-Stack context contents or hashes.
+A `Stack projection` contains `schemaVersion`; `stackPath`, equal to
+`genesis/stack.md`; the stack `sourceHash` and `providedHash`; and the ordered
+projected [Stack command] values. Legacy stacks use schema version `1`.
+Composed stacks use schema version `2` and additionally contain ordered
+components with `id`, `source`, `seedHash`, `requires`, `conflicts`, and the
+source line of each contributed section. It contains no command or technology
+decision absent from `genesis/stack.md`, no Environment or Context content, and
+no copied secret or inferred meaning.
 
 ### `Initialization verifier`
 
@@ -258,8 +331,10 @@ developer-declared single-file module boundary.
 
 A `Source surface evidence` contains:
 
-* `complete`: whether every possible consumer and boundary could be analyzed
-  without material ambiguity
+* `complete`: whether the selected implementation's surface, exact consumers,
+  and boundary could be analyzed without material ambiguity; an unresolved
+  non-literal load in another source module is owned by that module and does
+  not make every possible target incomplete
 * `diagnostics`: ordered records explaining every incomplete or ambiguous item
 * `entrypoint`: the mechanically observed executable entrypoint, or no value
 * `exports`: ordered [Source exported-symbol evidence] values
@@ -324,9 +399,12 @@ of one.
 ### `Conversion request`
 
 A `Conversion request` contains `projectRoot`; optional project-relative
-`paths`, defaulting to the whole project; optional `write`, defaulting to
-false; optional `resume`, defaulting to false; optional `runner`, an
-[Atomic runner]; and optional `onEvent`.
+`paths`, defaulting to the whole project; optional `abort`, defaulting to
+false; optional `write`, defaulting to false; optional `resume`, defaulting to
+false; optional `runner`, an [Atomic runner]; and optional `onEvent`. Abort and
+resume are mutually exclusive and accept no paths. Resume is itself a writing
+operation because it may recognize or install journaled work; it does not
+require a redundant `write` value and cannot be combined with a dry run.
 
 ### `Conversion inventory`
 
@@ -336,10 +414,15 @@ A `Conversion inventory` contains ordered lists of:
   reason any module is incomplete
 * `ownedPrimaries` and `ownedAuxiliaries`, identifying each implementation
   path and its owning Genesis module
-* `supportedUnowned`, identifying implementation paths still requiring
-  assimilation and whether each is inside the selected scope
-* `finalArtifacts`, identifying retained unsupported or explicitly exempt
-  paths and why they are not managed
+* `supportedUnowned`, identifying implementation paths eligible to become
+  Program primaries and whether each is inside the selected scope
+* `unsupportedProduction`, identifying source-like implementation that cannot
+  be a primary in this Genesis release and has not yet been deliberately owned
+  or retained
+* `unclassified`, identifying meaningful paths for which conversion has no
+  reviewed disposition
+* `finalArtifacts`, identifying deliberately retained paths and why they are
+  not managed
 * `tests`, identifying test paths, target support, and scope membership
 * `generatedOrIgnored`, identifying paths excluded from assimilation
 * `missingOwnedFiles`, `ownershipConflicts`, and
@@ -358,8 +441,11 @@ A `Conversion module proposal` contains:
   `primary` or `auxiliary`; a private target normally uses the conventional
   auxiliary directory, while an evidence-backed fixed-path auxiliary keeps
   identical source and target paths
-* `publicSymbols`, the smallest reviewed public callable or value surface and
-  the reason each symbol is genuinely public
+* `publicSymbols`, the smallest reviewed public function, class, value,
+  command, component, or document surface and the reason and structured
+  [Boundary evidence] proving each symbol is genuinely public
+* `boundary`, equal to `external` or `shared`, and ordered [Boundary evidence]
+  establishing that module classification
 * `implementationChanges`, concrete behavior-preserving implementation edits
   required by the proposed boundary; preserving an identity mapping is not a
   change and leaves this list empty
@@ -386,14 +472,15 @@ A `Conversion plan` contains:
 * the semantic planner's summarized report when it was invoked
 
 The exact plan is persisted below worktree-private Git metadata. Changing its
-reviewed content changes its `planId`. A supported final artifact cannot be a
-production dependency imported by a planned module; such a file must instead
-be owned privately or exposed through a justified shared Program module.
+reviewed content changes its `planId`. A final artifact cannot be a production
+dependency imported by a planned module, regardless of its suffix; such a file
+must instead be owned privately or included through a justified shared Program
+module whose primary target is supported.
 
 ### `Conversion result`
 
-A `Conversion result` contains `status`, equal to `completed`, `blocked`, or
-`replan-required`;
+A `Conversion result` contains `status`, equal to `completed`, `blocked`,
+`aborted`, or `replan-required`;
 the consumed `planId`; ordered per-action `results`; completed verification
 evidence; final convergence counts and input identity; and a summarized private
 journal containing its status and completed action identities. A blocked result
@@ -404,7 +491,34 @@ runner-session identity until the action succeeds or the conversion is
 explicitly abandoned. `replan-required` means an action identified missing
 project-wide technology context, Genesis centrally enriched
 `genesis/stack.md`, and the reviewed plan must be rebuilt rather than silently
-changing architecture during application.
+changing architecture during application. An aborted result identifies the
+discarded private plan and run and contains no project changed paths.
+
+### `Boundary evidence`
+
+A `Boundary evidence` contains `kind`, one of `package-export`, `command`,
+`framework-entry`, `route`, `document`, `component`, `production-consumers`, or
+`explicit-decision`; `source`, the exact project path or reviewed decision
+identity supporting it; optional `symbols`, the exact provided symbols it
+justifies; and `reason`, a concise explanation. Test imports are never boundary
+evidence.
+
+### `Module move request`
+
+A `Module move request` contains `projectRoot`, `inputPath`,
+`destinationProgramPath`, and optional `write`, defaulting to true.
+
+### `Module removal request`
+
+A `Module removal request` contains `projectRoot`, `inputPath`, and optional
+`write`, defaulting to false.
+
+### `Module lifecycle result`
+
+A `Module lifecycle result` contains `status`, `mode`, `summary`, `applied`,
+the resolved source and optional destination module, and ordered `movedFiles`,
+`changedFiles`, and `deletedFiles`. A preview contains the same complete path
+sets with `applied` false.
 
 ### `Status request`
 
@@ -429,13 +543,25 @@ An `Ownership file` contains an exact normalized project-relative `path` and a
 
 ### `Ownership manifest`
 
-An `Ownership manifest` contains `schemaVersion`, equal to `1`; `genesisFile`,
-the exact target-bound Genesis module path; and ordered `files` of
-[Ownership file] values. It contains exactly one primary whose path is the
-module's mechanical implementation counterpart. Each auxiliary is an exact
-managed implementation path. New auxiliaries normally use the primary's
-mechanical auxiliary directory; an evidence-backed framework-fixed auxiliary
-may remain elsewhere without an additional flag.
+An `Ownership manifest` contains `schemaVersion`, equal to `2` for every new or
+rewritten manifest and possibly `1` only when reading unchanged legacy state;
+`genesisFile`, the exact target-bound Genesis module path; an optional
+`boundary`, equal to `external` or `shared`; ordered `boundaryEvidence` in
+version `2`, required when `boundary` is present; and ordered `files` of
+[Ownership file] values.
+`external` records a reviewed process, package, framework, component, document,
+deployment, or comparable independently entered boundary. `shared` records a
+module intentionally consumed by several production Program modules.
+Version-one manifests remain readable for migration, but a bare boundary in a
+new or rewritten manifest is invalid.
+
+It contains exactly one primary whose path is the module's mechanical
+implementation counterpart. Each auxiliary is an exact managed implementation
+path. New auxiliaries normally use the primary's mechanical auxiliary
+directory; an evidence-backed framework-fixed auxiliary may remain elsewhere
+without an additional flag. During conversion, the reviewed ordered file list
+is complete and does not implicitly claim other files below the conventional
+auxiliary directory.
 
 ### `Program file check`
 

@@ -19,17 +19,23 @@ import {
   writeFiles
 } from "./oracle-helpers.js";
 
-test("exports only the eleven public library operations", async () => {
+test("exports only the seventeen public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
+    "addStack",
     "buildProgramProjection",
     "checkProgram",
     "convertProject",
     "initializeProject",
+    "initializeStack",
+    "listStackPieces",
+    "moveModule",
     "parseProgram",
     "readAgentPrompt",
     "readProgramAuthorPrompt",
+    "removeModule",
     "resolveStack",
+    "seedStack",
     "statusFile",
     "syncChanged",
     "synchronizeFile"
@@ -94,6 +100,16 @@ test("reports malformed operation sections instead of guessing", () => {
     "- [`format()`](@/src/format.js.md#format)\n- [`format()`](@/src/format.js.md#format)"
   ), { programPath: "genesis/src/greet.js.md" });
   assert.equal(duplicateUse.valid, false);
+
+  const describedUse = parseProgram(GREETING_PROGRAM.replace(
+    "- Nothing outside this file.",
+    "- [`format()`](@/src/format.js.md#format) formats the greeting"
+  ), { programPath: "genesis/src/greet.js.md" });
+  assert.equal(describedUse.valid, false);
+  assert.equal(describedUse.diagnostics.some((entry) => (
+    entry.code === "INVALID_PROGRAM_USE"
+    && /no trailing text/u.test(entry.message)
+  )), true);
 });
 
 test("keeps types implicit and excludes Markdown links and code examples", () => {
@@ -103,6 +119,32 @@ test("keeps types implicit and excludes Markdown links and code examples", () =>
   );
   const parsed = parseProgram(source, { programPath: "genesis/src/greet.js.md" });
   assert.deepEqual(parsed.typeReferences.map((entry) => entry.name), ["Greeting result"]);
+});
+
+test("a Vue Program may use a semantic component name instead of its filename", () => {
+  const source = `# Home route host
+
+Hosts the public home route.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`HomeRouteHost\`
+
+The component presents the currently matched home child route.
+`;
+  const parsed = parseProgram(source, {
+    programPath: "genesis/src/pages/home.vue.md"
+  });
+
+  assert.equal(parsed.valid, true);
+  assert.deepEqual(parsed.provides.map(({ kind, name }) => ({ kind, name })), [{
+    kind: "component",
+    name: "HomeRouteHost"
+  }]);
 });
 
 function counterProgram() {
@@ -232,6 +274,114 @@ test("rejects a candidate that changes a static class method into an instance me
     }
   });
   assert.equal(attempts >= 2 && attempts <= 3, true);
+});
+
+test("accepts JavaScript's implicit zero-parameter class constructor", async (t) => {
+  const providerProgram = `# Provider
+
+Registers one application capability.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+- The exported class [\`Provider\`](#class-provider).
+
+## Class \`Provider\`
+
+Registers a capability with an application.
+
+### \`constructor()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It creates a provider ready to register its capability.
+
+#### Returns
+
+The new \`Provider\`.
+
+### \`register()\`
+
+#### Parameters
+
+* \`app\`: the application receiving the capability
+
+#### What it does
+
+It marks \`app\` as ready.
+
+#### Returns
+
+No value.
+`;
+  const root = await createGitProject(t, {
+    "genesis/src/provider.js.md": providerProgram,
+    "src/provider.js":
+      "export class Provider { register(app) { app.ready = true; } }\n"
+  }, { exports: "./src/provider.js" });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/src/provider.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("An implicit default constructor must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("accepts an object argument retained as one named JavaScript binding", async (t) => {
+  const program = `# Options
+
+Normalizes supplied options.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`normalizeOptions()\`
+
+#### Parameters
+
+* \`source\`: an optional object containing:
+  * \`name\`: an optional name
+  * \`enabled\`: an optional enabled flag
+
+#### What it does
+
+It returns a new object containing all fields supplied by \`source\`.
+
+#### Returns
+
+The normalized options object.
+`;
+  const root = await createGitProject(t, {
+    "genesis/src/options.js.md": program,
+    "src/options.js":
+      "export function normalizeOptions(source = {}) { return { ...source }; }\n"
+  }, { exports: "./src/options.js" });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/src/options.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("An implementation-neutral object binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
 });
 
 test("ignores headings and type syntax inside an info-string code fence", () => {

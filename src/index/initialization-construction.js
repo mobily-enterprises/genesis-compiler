@@ -102,10 +102,19 @@ async function validateConstruction(candidateRoot, initial, originalStack, repor
 
   const currentStack = await readTechnologyStack(candidateRoot);
   assertSuppliedStackUnchanged(originalStack, currentStack);
-  if (currentStack.format !== 'structured' || !currentStack.environmentDeclared) {
+  const completeLegacy = currentStack.format === 'structured';
+  const completeComposition = (
+    currentStack.format === 'composed'
+    && currentStack.seeding.trim()
+    && currentStack.development.trim()
+  );
+  if (
+    !currentStack.environmentDeclared
+    || (!completeLegacy && !completeComposition)
+  ) {
     throw new GenesisError(
       'INIT_CANDIDATE_INVALID',
-      `Native construction must establish ## Provided, ## Environment, and ## Decided in ${STACK_PATH}.`,
+      `Native construction must preserve a complete technology stack in ${STACK_PATH}.`,
       { path: STACK_PATH },
     );
   }
@@ -123,7 +132,7 @@ async function validateConstruction(candidateRoot, initial, originalStack, repor
       {
         path: STACK_PATH,
         missingCommandKinds,
-        guidance: 'Add canonical Develop and Verify entries beneath ### Commands in ## Decided.',
+        guidance: 'Add canonical Develop and Verify entries beneath the owning component or Project block in ## Commands.',
       },
     );
   }

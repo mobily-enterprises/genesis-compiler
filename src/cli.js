@@ -1,12 +1,18 @@
 import process from "node:process";
 
 import {
+  addStack,
   checkProgram,
   convertProject,
   initializeProject,
+  initializeStack,
+  listStackPieces,
+  moveModule,
   readAgentPrompt,
   readProgramAuthorPrompt,
+  removeModule,
   resolveStack,
+  seedStack,
   statusFile,
   syncChanged,
   synchronizeFile,
@@ -22,10 +28,20 @@ const USAGE = `Usage:
   genesis convert [path...]
   genesis convert [path...] --write
   genesis convert --resume
+  genesis convert --abort
+  genesis move <module> <new-Program-path>
+  genesis remove <module>
+  genesis remove <module> --write
   genesis init
   genesis init --resume
   genesis init --abort
+  genesis stack init
+  genesis stack list
+  genesis stack add <piece...>
   genesis stack resolve
+  genesis seed-stack [piece...]
+  genesis seed-stack --resume
+  genesis seed-stack --abort
   genesis check
   genesis author-prompt
   genesis agent-prompt
@@ -34,14 +50,149 @@ Options:
   --project-root <path>  Set the project root (default: current directory)
   --base <revision>      Compare with an explicit Git revision
   --dry-run              Generate changes without installing them
-  --write                Install import or a reviewed conversion plan
+  --write                Install import, removal, or a reviewed conversion plan
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
-  --resume               Resume an interrupted conversion or initialization
-  --abort                Discard an unfinished initialization run
+  --resume               Resume interrupted initialization, stack research, or conversion
+  --abort                Discard untouched unfinished init, conversion, or stack research
   -h, --help             Show this help
+
+Run \`genesis help --verbose\` for command explanations and examples.
 `;
+
+const VERBOSE_COMMAND_HELP = Object.freeze([
+  {
+    usage: "genesis stack init",
+    description:
+      "Creates the minimal genesis/stack.md skeleton without AI and never overwrites an existing stack.",
+  },
+  {
+    usage: "genesis stack list",
+    description:
+      "Lists the bundled technology pieces with descriptions, dependencies, and conflicts. It needs no project and invokes no AI.",
+  },
+  {
+    usage: "genesis stack add <piece...>",
+    description:
+      "Mechanically composes known pieces and their dependency closure into stack.md. Unknown pieces direct you to explicit seed-stack research.",
+  },
+  {
+    usage: "genesis seed-stack [piece...]",
+    description:
+      "Durably researches technologies, improves stack.md, and preserves proposals for useful reusable pieces that are not yet bundled.",
+  },
+  {
+    usage: "genesis seed-stack --resume",
+    description:
+      "Continues the preserved stack-research workspace and Codex session with any previous diagnostics.",
+  },
+  {
+    usage: "genesis seed-stack --abort",
+    description:
+      "Discards an unfinished private stack-research run without changing the project stack.",
+  },
+  {
+    usage: "genesis stack resolve",
+    description:
+      "Expands or repairs project-specific stack context with bounded AI research, then validates and installs the resulting stack.",
+  },
+  {
+    usage: "genesis init",
+    description:
+      "Constructs a native application from genesis/stack.md, independently reviews it, assimilates it into Program modules, verifies it, and checkpoints it.",
+  },
+  {
+    usage: "genesis init --resume",
+    description:
+      "Continues the exact preserved initialization workspace and Codex session instead of starting the application again.",
+  },
+  {
+    usage: "genesis init --abort",
+    description:
+      "Discards an unfinished private initialization run without installing its candidate into the project.",
+  },
+  {
+    usage: "genesis import <implementation>",
+    description:
+      "Explicitly adopts a suitable unowned implementation as a new primary Program module. It previews unless --write is supplied.",
+  },
+  {
+    usage: "genesis convert [path...]",
+    description:
+      "Inventories an existing or partial codebase and saves an AI-planned module, ownership, relocation, and test-migration proposal without applying it.",
+  },
+  {
+    usage: "genesis convert [path...] --write",
+    description:
+      "Applies the unchanged reviewed conversion plan through a recoverable journal, then performs structural and project verification.",
+  },
+  {
+    usage: "genesis convert --resume",
+    description:
+      "Continues an interrupted conversion from its private journal after proving that the working state is safe.",
+  },
+  {
+    usage: "genesis convert --abort",
+    description:
+      "Discards an unfinished private conversion only when no conversion action is present in the project.",
+  },
+  {
+    usage: "genesis move <module> <new-Program-path>",
+    description:
+      "Atomically moves one established module, its conventional auxiliaries, references, ownership, projection, and checkpoint.",
+  },
+  {
+    usage: "genesis remove <module>",
+    description:
+      "Previews exact removal of one unreferenced established module without changing the project.",
+  },
+  {
+    usage: "genesis remove <module> --write",
+    description:
+      "Recomputes the exact removal set, then installs it only when no Program consumer, source import, or package exposure remains.",
+  },
+  {
+    usage: "genesis status <program-or-implementation>",
+    description:
+      "Reports the resolved module, changed sides, dependencies, and required synchronization mode without Codex or writes.",
+  },
+  {
+    usage: "genesis <program-or-implementation>",
+    description:
+      "Shorthand for sync. Resolves an established module and chooses the direction from its accepted state and current changes.",
+  },
+  {
+    usage: "genesis sync <program-or-implementation>",
+    description:
+      "Synchronizes one established module in the required direction. Owned auxiliaries redirect to their owner; unowned files are refused.",
+  },
+  {
+    usage: "genesis compile <Program>",
+    description:
+      "Forces Program-to-implementation direction. It creates a missing implementation or makes the smallest preserving patch.",
+  },
+  {
+    usage: "genesis sync --changed",
+    description:
+      "Maps Git changes and affected dependencies through ownership, then synchronizes the established modules one at a time.",
+  },
+  {
+    usage: "genesis check",
+    description:
+      "Deterministically validates Program structure, references, types, ownership, and graph projections. It invokes no AI or application tests.",
+  },
+  {
+    usage: "genesis author-prompt",
+    description:
+      "Prints the canonical rules another AI should follow when writing Program Markdown modules.",
+  },
+  {
+    usage: "genesis agent-prompt",
+    description:
+      "Prints the complete low-level workflow a project-development AI should follow when changing Program, implementation, and stack context.",
+  },
+]);
 
 const COMMANDS = new Set([
   "agent-prompt",
@@ -51,6 +202,9 @@ const COMMANDS = new Set([
   "convert",
   "import",
   "init",
+  "move",
+  "remove",
+  "seed-stack",
   "stack",
   "status",
   "sync",
@@ -97,7 +251,10 @@ function parseArguments(argv) {
     args.includes("--help") ||
     args.includes("-h")
   ) {
-    return { command: "help" };
+    return {
+      command: "help",
+      verbose: args.includes("--verbose"),
+    };
   }
 
   let command = null;
@@ -176,7 +333,7 @@ function parseArguments(argv) {
     );
   }
 
-  if (command === "init" && options.resume && options.abort) {
+  if (["convert", "init", "seed-stack"].includes(command) && options.resume && options.abort) {
     throw argumentDiagnostic(
       "CLI_CONFLICTING_OPTIONS",
       "Options --resume and --abort cannot be used together",
@@ -185,12 +342,30 @@ function parseArguments(argv) {
     );
   }
 
-  if (command === "init" && options.abort && options.dryRun) {
+  if (["convert", "init", "seed-stack"].includes(command) && options.abort && options.dryRun) {
     throw argumentDiagnostic(
       "CLI_CONFLICTING_OPTIONS",
       "Options --abort and --dry-run cannot be used together",
       "--abort",
       { conflictingArgument: "--dry-run" },
+    );
+  }
+
+  if (command === "convert" && options.resume && options.dryRun) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      "Options --resume and --dry-run cannot be used together for convert",
+      "--resume",
+      { conflictingArgument: "--dry-run" },
+    );
+  }
+
+  if (command === "convert" && options.abort && options.write) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      "Options --abort and --write cannot be used together for convert",
+      "--abort",
+      { conflictingArgument: "--write" },
     );
   }
 
@@ -203,7 +378,7 @@ function parseArguments(argv) {
     );
   }
 
-  const applicable = applicableOptions(command);
+  const applicable = applicableOptions(command, inputPaths[0]);
   for (const option of suppliedOptions) {
     if (!applicable.has(option)) {
       throw argumentDiagnostic(
@@ -241,26 +416,71 @@ function parseArguments(argv) {
       );
     }
   } else if (command === "convert") {
-    if (options.resume && inputPaths.length > 0) {
+    if ((options.resume || options.abort) && inputPaths.length > 0) {
       throw argumentDiagnostic(
-        "CLI_PATH_WITH_RESUME",
-        "Command convert --resume does not accept paths",
+        options.resume ? "CLI_PATH_WITH_RESUME" : "CLI_PATH_WITH_ABORT",
+        `Command convert --${options.resume ? "resume" : "abort"} does not accept paths`,
         inputPaths[0],
       );
     }
-  } else if (command === "stack") {
-    if (inputPaths[0] !== "resolve") {
+  } else if (command === "move") {
+    if (inputPaths.length < 2) {
       throw argumentDiagnostic(
-        "CLI_STACK_ACTION_REQUIRED",
-        "Command stack requires the action resolve",
-        inputPaths[0] ?? "stack",
+        "CLI_MISSING_PATH",
+        "Command move requires one module and one new Program path",
+        inputPaths.length === 0 ? "move" : inputPaths[0],
+      );
+    }
+    if (inputPaths.length > 2) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected extra path: ${inputPaths[2]}`,
+        inputPaths[2],
+      );
+    }
+  } else if (command === "remove") {
+    if (inputPaths.length === 0) {
+      throw argumentDiagnostic(
+        "CLI_MISSING_PATH",
+        "Command remove requires one module path",
+        "remove",
       );
     }
     if (inputPaths.length > 1) {
       throw argumentDiagnostic(
         "CLI_EXTRA_PATH",
-        `Unexpected argument for stack resolve: ${inputPaths[1]}`,
+        `Unexpected extra module path: ${inputPaths[1]}`,
         inputPaths[1],
+      );
+    }
+  } else if (command === "stack") {
+    if (!["add", "init", "list", "resolve"].includes(inputPaths[0])) {
+      throw argumentDiagnostic(
+        "CLI_STACK_ACTION_REQUIRED",
+        "Command stack requires the action init, list, add, or resolve",
+        inputPaths[0] ?? "stack",
+      );
+    }
+    if (["init", "list", "resolve"].includes(inputPaths[0]) && inputPaths.length > 1) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected argument for stack ${inputPaths[0]}: ${inputPaths[1]}`,
+        inputPaths[1],
+      );
+    }
+    if (inputPaths[0] === "add" && inputPaths.length === 1) {
+      throw argumentDiagnostic(
+        "CLI_STACK_PIECE_REQUIRED",
+        "Command stack add requires at least one stack piece",
+        "add",
+      );
+    }
+  } else if (command === "seed-stack") {
+    if ((options.resume || options.abort) && inputPaths.length > 0) {
+      throw argumentDiagnostic(
+        options.resume ? "CLI_PATH_WITH_RESUME" : "CLI_PATH_WITH_ABORT",
+        `Command seed-stack --${options.resume ? "resume" : "abort"} does not accept piece ids`,
+        inputPaths[0],
       );
     }
   } else if (inputPaths.length > 0) {
@@ -280,63 +500,45 @@ function parseArguments(argv) {
   };
 }
 
-function applicableOptions(command) {
-  switch (command) {
-    case "sync":
-      return new Set([
-        "--project-root",
-        "--base",
-        "--dry-run",
-        "--write",
-        "--json",
-        "--jsonl",
-        "--changed",
-      ]);
-    case "compile":
-    case "import":
-      return new Set([
-        "--project-root",
-        "--base",
-        "--dry-run",
-        "--write",
-        "--json",
-        "--jsonl",
-      ]);
-    case "status":
-      return new Set(["--project-root", "--base", "--json", "--jsonl"]);
-    case "check":
-      return new Set(["--project-root", "--json", "--jsonl"]);
-    case "convert":
-      return new Set([
-        "--project-root",
-        "--write",
-        "--dry-run",
-        "--json",
-        "--jsonl",
-        "--resume",
-      ]);
-    case "init":
-      return new Set([
-        "--project-root",
-        "--dry-run",
-        "--json",
-        "--jsonl",
-        "--resume",
-        "--abort",
-      ]);
-    case "stack":
-      return new Set([
-        "--project-root",
-        "--dry-run",
-        "--json",
-        "--jsonl",
-      ]);
-    case "agent-prompt":
-    case "author-prompt":
-      return new Set(["--json"]);
-    default:
-      return new Set();
+const COMMAND_OPTIONS = Object.freeze({
+  "agent-prompt": ["--json"],
+  "author-prompt": ["--json"],
+  check: ["--project-root", "--json", "--jsonl"],
+  compile: ["--project-root", "--base", "--dry-run", "--json", "--jsonl"],
+  convert: [
+    "--project-root",
+    "--write",
+    "--dry-run",
+    "--json",
+    "--jsonl",
+    "--resume",
+    "--abort",
+  ],
+  import: ["--project-root", "--base", "--dry-run", "--write", "--json", "--jsonl"],
+  init: ["--project-root", "--dry-run", "--json", "--jsonl", "--resume", "--abort"],
+  move: ["--project-root", "--dry-run", "--json", "--jsonl"],
+  remove: ["--project-root", "--write", "--json", "--jsonl"],
+  "seed-stack": [
+    "--project-root",
+    "--dry-run",
+    "--json",
+    "--jsonl",
+    "--resume",
+    "--abort",
+  ],
+  status: ["--project-root", "--base", "--json", "--jsonl"],
+  sync: ["--project-root", "--base", "--dry-run", "--json", "--jsonl", "--changed"],
+});
+
+function applicableOptions(command, action = null) {
+  if (command === "stack") {
+    return new Set(
+      action === "list"
+        ? ["--json", "--jsonl"]
+        : ["--project-root", "--dry-run", "--json", "--jsonl"],
+    );
   }
+  return new Set(COMMAND_OPTIONS[command] ?? []);
 }
 
 function toDiagnostic(error) {
@@ -390,6 +592,18 @@ function writeLine(stream, value = "") {
   writeText(stream, text.endsWith("\n") ? text : `${text}\n`);
 }
 
+const TERMINAL_STYLE = Object.freeze({
+  command: "1;33",
+  conflict: "31",
+  dependency: "33",
+  example: "32",
+  heading: "1;36",
+  muted: "2",
+  piece: "1;36",
+  progress: "36",
+  summary: "1;32",
+});
+
 function terminalColorEnabled(stream) {
   if (process.env.NO_COLOR !== undefined) return false;
   if (process.env.FORCE_COLOR === "0") return false;
@@ -400,6 +614,123 @@ function terminalColorEnabled(stream) {
     return true;
   }
   return Boolean(stream.isTTY);
+}
+
+function styleTerminal(text, style, enabled) {
+  return enabled
+    ? `\u001b[${style}m${text}\u001b[0m`
+    : text;
+}
+
+function writeVerboseHelp() {
+  const color = terminalColorEnabled(process.stdout);
+  writeLine(
+    process.stdout,
+    "Genesis keeps readable Program modules and their precious managed implementation synchronized.",
+  );
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    styleTerminal("COMMANDS", TERMINAL_STYLE.heading, color),
+  );
+  writeLine(process.stdout);
+
+  for (const command of VERBOSE_COMMAND_HELP) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`  ${command.usage}`, TERMINAL_STYLE.command, color),
+    );
+    writeLine(process.stdout, `      ${command.description}`);
+    writeLine(process.stdout);
+  }
+
+  writeLine(
+    process.stdout,
+    styleTerminal(
+      "EXAMPLE — START A NEW PROJECT",
+      TERMINAL_STYLE.heading,
+      color,
+    ),
+  );
+  writeLine(process.stdout);
+  writeLine(process.stdout, "  1. Create a Git project and an empty stack:");
+  for (const line of [
+    "mkdir my-app && cd my-app",
+    "git init",
+    "genesis stack init",
+  ]) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`     $ ${line}`, TERMINAL_STYLE.example, color),
+    );
+  }
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    "  2. Describe the requested application under ## Provided in genesis/stack.md.",
+  );
+  writeLine(
+    process.stdout,
+    "     Add known technology context mechanically, then construct the application:",
+  );
+  for (const line of [
+    "genesis stack list",
+    "genesis stack add nodejs",
+    "genesis init",
+  ]) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`     $ ${line}`, TERMINAL_STYLE.example, color),
+    );
+  }
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    "  3. For an intentional feature, edit its genesis/...md module first, then:",
+  );
+  for (const line of [
+    "genesis status genesis/src/application.js.md",
+    "genesis sync genesis/src/application.js.md",
+    "genesis check",
+  ]) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`     $ ${line}`, TERMINAL_STYLE.example, color),
+    );
+  }
+  writeLine(
+    process.stdout,
+    "     Replace the example module path with one created for your application.",
+  );
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    styleTerminal(
+      "EXAMPLE — ADOPT AN EXISTING PROJECT",
+      TERMINAL_STYLE.heading,
+      color,
+    ),
+  );
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    "  Preview the architectural plan, review it, then explicitly apply that same plan:",
+  );
+  for (const line of [
+    "genesis convert",
+    "genesis convert --write",
+    "genesis check",
+  ]) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`  $ ${line}`, TERMINAL_STYLE.example, color),
+    );
+  }
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    "Use --project-root <path> from another directory, --dry-run where supported, and --json or --jsonl for controllers.",
+  );
 }
 
 function formatProgress(event, color = false) {
@@ -422,7 +753,7 @@ function formatProgress(event, color = false) {
     const text = String(label);
     if (event.code === "CODEX_REASONING_SUMMARY") {
       const plain = text.replace(/\*\*/gu, "");
-      return color ? `\u001b[36m${plain}\u001b[0m` : plain;
+      return styleTerminal(plain, TERMINAL_STYLE.progress, color);
     }
     return text;
   }
@@ -592,8 +923,16 @@ function writeProgramCheckResult(result) {
 }
 
 function writeConversionResult(result) {
+  if (result.status === "aborted") {
+    if (result.summary) writeLine(process.stdout, result.summary);
+    writeLine(process.stdout, `Conversion: aborted${result.planId ? ` (${result.planId})` : ""}`);
+    return;
+  }
   const inventory = result.inventory ?? {};
-  writeLine(process.stdout, `Conversion plan: ${result.status}`);
+  writeLine(
+    process.stdout,
+    `${result.inventory ? "Conversion plan" : "Conversion"}: ${result.status}`,
+  );
   if (result.planId) writeLine(process.stdout, `Plan: ${result.planId}`);
   writeNamedItems("Stack context changes", result.stackResolution?.changedFiles);
   if (result.guidance) writeLine(process.stdout, result.guidance);
@@ -617,6 +956,17 @@ function writeConversionResult(result) {
   writeNamedItems("Proposed final artifacts", result.semanticProposal?.finalArtifacts);
   writeNamedItems("Writes outside selected scope", result.outsideScopeWrites);
   writeDiagnosticItems(result.semanticProposal?.diagnostics, "  ");
+}
+
+function writeLifecycleResult(result) {
+  if (result.summary) writeLine(process.stdout, result.summary);
+  writeNamedItems("Moved files", result.movedFiles);
+  writeNamedItems("Changed files", result.changedFiles);
+  writeNamedItems("Deleted files", result.deletedFiles);
+  writeLine(
+    process.stdout,
+    `Module lifecycle: ${result.status}${result.applied ? " (installed)" : " (preview)"}`,
+  );
 }
 
 function writeStatusResult(result) {
@@ -654,6 +1004,86 @@ function writeStackResolutionResult(result) {
   );
 }
 
+function writeStackAddResult(result) {
+  if (result.summary) writeLine(process.stdout, result.summary);
+  writeNamedItems("Added stack pieces", result.added);
+  writeNamedItems("Dependency pieces", result.dependenciesAdded);
+  writeNamedItems("Already present", result.alreadyPresent);
+  writeNamedItems("Discovered pieces", result.discovered);
+  writeNamedItems("Stack files", result.changedFiles);
+  writeLine(
+    process.stdout,
+    `Stack composition: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+  );
+}
+
+function writeStackInitResult(result) {
+  if (result.summary) writeLine(process.stdout, result.summary);
+  if (result.guidance) writeLine(process.stdout, result.guidance);
+  writeLine(
+    process.stdout,
+    `Stack initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+  );
+}
+
+function writeStackListResult(result) {
+  const color = terminalColorEnabled(process.stdout);
+  for (const [index, piece] of result.pieces.entries()) {
+    const id = styleTerminal(piece.id, TERMINAL_STYLE.piece, color);
+    const requires = piece.requires.length > 0
+      ? piece.requires
+          .map((dependency) =>
+            styleTerminal(dependency, TERMINAL_STYLE.dependency, color),
+          )
+          .join(", ")
+      : styleTerminal("nothing", TERMINAL_STYLE.muted, color);
+
+    writeLine(process.stdout, `${id}: ${piece.description}`);
+    writeLine(
+      process.stdout,
+      `  ${styleTerminal("requires:", TERMINAL_STYLE.muted, color)} ${requires}`,
+    );
+    if (piece.conflicts.length > 0) {
+      const conflicts = piece.conflicts
+        .map((conflict) =>
+          styleTerminal(conflict, TERMINAL_STYLE.conflict, color),
+        )
+        .join(", ");
+      writeLine(
+        process.stdout,
+        `  ${styleTerminal("conflicts:", TERMINAL_STYLE.muted, color)} ${conflicts}`,
+      );
+    }
+    if (index < result.pieces.length - 1) {
+      writeLine(process.stdout);
+    }
+  }
+  const summary =
+    `${result.pieces.length} stack piece${result.pieces.length === 1 ? "" : "s"}.`;
+  writeLine(
+    process.stdout,
+    styleTerminal(summary, TERMINAL_STYLE.summary, color),
+  );
+}
+
+function writeStackSeedResult(result) {
+  if (result.summary) writeLine(process.stdout, result.summary);
+  writeNamedItems("Stack components", result.components);
+  writeNamedItems("Discovered pieces", result.discovered);
+  writeNamedItems("Contribution proposals", result.contributionProposals);
+  writeNamedItems("Stack files", result.changedFiles);
+  if (result.candidateStack) {
+    writeLine(process.stdout, `Validated stack: ${result.candidateStack}`);
+  }
+  if (result.runDirectory) {
+    writeLine(process.stdout, `Research record: ${result.runDirectory}`);
+  }
+  writeLine(
+    process.stdout,
+    `Stack seeding: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+  );
+}
+
 function writeHumanResult(command, result) {
   if (typeof result === "string") {
     writeText(process.stdout, result);
@@ -675,11 +1105,26 @@ function writeHumanResult(command, result) {
     case "convert":
       writeConversionResult(result);
       break;
+    case "move":
+    case "remove":
+      writeLifecycleResult(result);
+      break;
     case "init":
       writeInitializationResult(result);
       break;
     case "stack":
-      writeStackResolutionResult(result);
+      if (result.mode === "ADD_STACK_PIECES") {
+        writeStackAddResult(result);
+      } else if (result.mode === "INITIALIZE_STACK") {
+        writeStackInitResult(result);
+      } else if (result.mode === "LIST_STACK_PIECES") {
+        writeStackListResult(result);
+      } else {
+        writeStackResolutionResult(result);
+      }
+      break;
+    case "seed-stack":
+      writeStackSeedResult(result);
       break;
     case "changed":
       writeChangedResult(result);
@@ -766,11 +1211,31 @@ async function executeCommand(parsed) {
       return {
         outputCommand: command,
         result: await convertProject({
+          abort: options.abort,
           onEvent,
           paths: inputPaths,
           projectRoot: options.projectRoot ?? process.cwd(),
           resume: options.resume,
-          write: options.write && !options.dryRun,
+          write: options.resume || (options.write && !options.dryRun),
+        }),
+      };
+    case "move":
+      return {
+        outputCommand: command,
+        result: await moveModule({
+          destinationProgramPath: inputPaths[1],
+          inputPath: inputPaths[0],
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: !options.dryRun,
+        }),
+      };
+    case "remove":
+      return {
+        outputCommand: command,
+        result: await removeModule({
+          inputPath,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: options.write,
         }),
       };
     case "init":
@@ -785,11 +1250,54 @@ async function executeCommand(parsed) {
         }),
       };
     case "stack":
+      if (inputPaths[0] === "init") {
+        return {
+          outputCommand: command,
+          result: await initializeStack({
+            onEvent,
+            projectRoot: options.projectRoot ?? process.cwd(),
+            write: !options.dryRun,
+          }),
+        };
+      }
+      if (inputPaths[0] === "list") {
+        return {
+          outputCommand: command,
+          result: {
+            status: "ok",
+            mode: "LIST_STACK_PIECES",
+            pieces: await listStackPieces(),
+          },
+        };
+      }
+      if (inputPaths[0] === "add") {
+        return {
+          outputCommand: command,
+          result: await addStack({
+            onEvent,
+            pieces: inputPaths.slice(1),
+            projectRoot: options.projectRoot ?? process.cwd(),
+            write: !options.dryRun,
+          }),
+        };
+      }
       return {
         outputCommand: command,
         result: await resolveStack({
           onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
+          write: !options.dryRun,
+        }),
+      };
+    case "seed-stack":
+      return {
+        outputCommand: command,
+        result: await seedStack({
+          abort: options.abort,
+          onEvent,
+          pieces: inputPaths,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          resume: options.resume,
           write: !options.dryRun,
         }),
       };
@@ -868,7 +1376,11 @@ export async function runCli(argv = process.argv.slice(2)) {
     jsonl = args.includes("--jsonl");
     const parsed = parseArguments(args);
     if (parsed.command === "help") {
-      writeText(process.stdout, USAGE);
+      if (parsed.verbose) {
+        writeVerboseHelp();
+      } else {
+        writeText(process.stdout, USAGE);
+      }
       return 0;
     }
 

@@ -13,6 +13,7 @@ import {
   createGitProject,
   git,
   report,
+  writeConversionProposal,
   writeWorkspace
 } from "./oracle-helpers.js";
 
@@ -97,34 +98,30 @@ function conversionRunner() {
   return async ({ mode, prompt, workspaceRoot }) => {
     assert.equal(mode, "CONVERT_PROJECT");
     if (prompt.includes("GENESIS EXISTING-CODEBASE PLANNER")) {
-      await writeWorkspace(
-        workspaceRoot,
-        ".genesis/conversion-proposal.json",
-        `${JSON.stringify({
-          schemaVersion: 1,
-          status: "ready",
-          summary: "Use the executable command as the one public module.",
-          modules: [{
-            genesisFile: "genesis/bin/hello.js.md",
-            primary: "bin/hello.js",
-            files: [{
-              source: "bin/hello.js",
-              target: "bin/hello.js",
-              role: "primary"
-            }],
-            publicSymbols: [{
-              name: "hello",
-              kind: "command",
-              reason: "The package executable is the external boundary."
-            }],
-            implementationChanges: [],
-            testMigrations: [],
-            reason: "The executable is the complete public application boundary."
+      await writeConversionProposal(workspaceRoot, {
+        schemaVersion: 1,
+        status: "ready",
+        summary: "Use the executable command as the one public module.",
+        modules: [{
+          genesisFile: "genesis/bin/hello.js.md",
+          primary: "bin/hello.js",
+          files: [{
+            source: "bin/hello.js",
+            target: "bin/hello.js",
+            role: "primary"
           }],
-          finalArtifacts: [],
-          diagnostics: []
-        }, null, 2)}\n`
-      );
+          publicSymbols: [{
+            name: "hello",
+            kind: "command",
+            reason: "The package executable is the external boundary."
+          }],
+          implementationChanges: [],
+          testMigrations: [],
+          reason: "The executable is the complete public application boundary."
+        }],
+        finalArtifacts: [],
+        diagnostics: []
+      });
       return report(mode, "updated", "Planned one public command module.");
     }
     const context = JSON.parse(await fs.readFile(
@@ -155,6 +152,23 @@ function initOptions(root, values = {}) {
     ...values
   };
 }
+
+test("init refuses an existing unsupported implementation instead of treating it as retained data", async (t) => {
+  const root = await createGitProject(t, {
+    "src/main.c": "int main(void) { return 0; }\n"
+  });
+  await assert.rejects(
+    initializeProject(initOptions(root, {
+      initializerRunner: async () => {
+        throw new Error("Existing source reached initialization.");
+      }
+    })),
+    (error) => (
+      error.code === "INIT_EXISTING_IMPLEMENTATION"
+      && error.details.implementationFiles.includes("src/main.c")
+    )
+  );
+});
 
 test("init constructs natively, assimilates Program, verifies, and checkpoints", async (t) => {
   const root = await createGitProject(t);
@@ -448,6 +462,31 @@ test("init refuses an existing implementation tree before invoking AI", async (t
   );
 });
 
+test("init accepts the deterministic stack projection but no established module metadata", async (t) => {
+  const root = await createGitProject(t, {
+    ".genesis/stack.json": "{}\n"
+  });
+  const result = await initializeProject(initOptions(root, {
+    write: false
+  }));
+  assert.equal(result.status, "updated");
+  assert.equal(result.applied, false);
+  await initializeProject({ projectRoot: root, abort: true });
+
+  const established = await createGitProject(t, {
+    ".genesis/ownership/src/example.js.md.json": "{}\n"
+  });
+  await assert.rejects(
+    initializeProject(initOptions(established)),
+    (error) => (
+      error.code === "INIT_ALREADY_ESTABLISHED"
+      && error.details.operationalFiles.includes(
+        ".genesis/ownership/src/example.js.md.json"
+      )
+    )
+  );
+});
+
 test("failed initialization preserves its workspace and can be explicitly aborted", async (t) => {
   const root = await createGitProject(t);
   let thrown;
@@ -535,17 +574,38 @@ if (constructing) {
       modules: [{
         genesisFile: "genesis/bin/hello.js.md",
         primary: "bin/hello.js",
+        boundary: "external",
+        boundaryEvidence: [
+          {
+            kind: "package-export",
+            source: "package.json",
+            reason: "The package manifest exposes bin/hello.js."
+          },
+          {
+            kind: "command",
+            source: "bin/hello.js",
+            reason: "bin/hello.js is an executable process entrypoint."
+          }
+        ],
         files: [{ source: "bin/hello.js", target: "bin/hello.js", role: "primary" }],
         publicSymbols: [{
           name: "hello",
           kind: "command",
-          reason: "The package executable is the external boundary."
+          reason: "The package executable is the external boundary.",
+          evidence: [{
+            kind: "command",
+            source: "bin/hello.js",
+            reason: "bin/hello.js is an executable process entrypoint."
+          }]
         }],
         implementationChanges: [],
         testMigrations: [],
         reason: "The command is the complete public application boundary."
       }],
-      finalArtifacts: [],
+      finalArtifacts: [{
+        path: "fake-bin/codex",
+        reason: "The test harness executable remains outside managed application source."
+      }],
       diagnostics: []
     }, null, 2) + "\\n"
   );

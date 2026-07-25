@@ -47,22 +47,18 @@ export function buildProjection({ parsedProgram, programPath, programSource }) {
       source: reference.source,
     })),
     provides: parsed.provides.map((provide) => projectedProvide(canonicalPath, provide)),
-    uses: parsed.uses.map((use) => {
-      const value = {
-        symbol: use.symbol,
-        provider: use.provider,
-        kind: use.provider.startsWith('asset:')
-          || (
-            use.provider.startsWith('@/')
-            && !use.provider.slice(2).split('#')[0].includes('/')
-          )
-          ? 'generation'
-          : 'runtime',
-        source: use.source,
-      };
-      if (use.description) value.description = use.description;
-      return value;
-    }),
+    uses: parsed.uses.map((use) => ({
+      symbol: use.symbol,
+      provider: use.provider,
+      kind: use.provider.startsWith('asset:')
+        || (
+          use.provider.startsWith('@/')
+          && !use.provider.slice(2).split('#')[0].includes('/')
+        )
+        ? 'generation'
+        : 'runtime',
+      source: use.source,
+    })),
     diagnostics: parsed.diagnostics,
   };
   return stableObject(projection);

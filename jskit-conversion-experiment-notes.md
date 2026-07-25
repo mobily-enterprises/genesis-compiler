@@ -866,3 +866,192 @@ The next latency change should therefore be narrow:
 That targets the dominant remaining latency without weakening ownership,
 candidate isolation, graph validation, implementation preservation, or final
 project verification.
+
+## Complete fresh JSKIT conversion, 2026-07-25
+
+The next run used the immutable native scaffold:
+
+```text
+/home/merc/Development/current/_old_crap/gentest2-native-baseline.OoLh6V
+```
+
+and created the preserved conversion trial:
+
+```text
+/home/merc/Development/current/_old_crap/gentest2-full-plan-v6.7IqZt3
+```
+
+No Program or ownership files from an earlier trial were copied into it. The
+fresh semantic plan took 198.25 seconds and initially had plan identity:
+
+```text
+sha256:27d6069b4ac61dec59b23cb0cebe8c22162cf530bf804d617d5e25192330092a
+```
+
+The reviewed architecture contained 21 target-bound modules. The completed
+project contains 22 Program sources when `genesis/types.md` is included, or 23
+Markdown files when the non-Program `genesis/stack.md` is also counted.
+Ownership records 19 independently entered `external` modules and two
+production-consumed `shared` modules:
+
+```text
+shared  genesis/config/public.js.md
+shared  genesis/server/lib/databaseEnvironment.js.md
+```
+
+Every other target-bound module records `boundary: "external"`. This explicit
+classification is necessary because a converted framework boundary is not
+always reconstructible from a JavaScript export or package manifest after
+conversion. Existing ownership manifests without a boundary remain valid.
+
+Two deliberately unsupported shared placeholder files remain reviewed final
+artifacts:
+
+```text
+packages/main/src/shared/index.js
+packages/main/src/shared/schemas/index.js
+```
+
+The completed journal contains 44 ordered actions: 21 Program drafts, one
+whole-graph link, 21 deterministic adoptions or implementation alignments, and
+one final-artifact metadata action.
+
+### Conservative two-worker result
+
+Program drafting now uses dependency layers. At most two modules from the same
+layer are generated concurrently in separate candidate workspaces. Candidate
+installation and journal advancement remain serial and stable. If both
+candidates change `genesis/types.md`, the later candidate is discarded and
+regenerated serially after the first type change is accepted.
+
+A separate bounded two-module trial completed its apply phase in 125.60
+seconds, compared with 153.35 seconds for the preceding sequential equivalent:
+a 27.75-second, 18.1-percent improvement. The measured plan-plus-apply total
+was 167.75 seconds.
+
+The complete 21-module application was intentionally interrupted while
+deterministic validator defects were repaired, so its roughly 50 minutes from
+first Program installation to completed journal is not a clean throughput
+benchmark. It measures an active compiler-development experiment, not one
+uninterrupted conversion.
+
+### Deterministic defects exposed and fixed
+
+The generated Program candidates were mostly usable. The full application
+instead exposed assumptions in Genesis that were too narrow for a real
+framework project:
+
+1. A Vue component's public semantic name was incorrectly forced to match its
+   filename stem. A route such as `index.vue` may correctly provide
+   `HomePage`.
+2. The golden-rule checker could forget that a reviewed framework or process
+   module was externally entered after planning. Ownership now optionally
+   persists `boundary: "external"` or `boundary: "shared"`, and project graph
+   analysis consumes it.
+3. Framework composition may bind a public provider through declarative
+   metadata rather than a JavaScript import. Validation now accepts an exact
+   provider-owned implementation path plus the exact exported symbol.
+4. JavaScript may implement a declared zero-parameter constructor implicitly.
+5. One public object argument may remain one named binding; Program does not
+   require implementation destructuring merely because it enumerates the
+   accepted fields.
+6. Two modules may interact through a command's HTTP resource rather than a
+   static import. Validation accepts this only when Program and implementation
+   name the same exact resource.
+7. A server command may consume an HTML Program module through its built
+   document artifact rather than importing raw HTML into Node.
+8. `NO_CHANGE` compared executable permissions with the full `stat` mode
+   instead of its permission bits, causing a correct command to appear stale.
+9. A reviewed public module may explicitly forward a public symbol from
+   another reviewed provider.
+10. Conversion previously rediscovered conventional auxiliaries after
+    applying the reviewed plan. It now installs the plan's exact ownership
+    list, so a nested primary is not absorbed merely because its path lies
+    below another primary's conventional auxiliary root.
+11. Converted command primaries are made executable deterministically.
+12. An interrupted candidate is now mechanically validated before its
+    persistent Codex session is resumed. If a validator correction makes the
+    preserved candidate valid, Genesis installs it without wasting another AI
+    attempt.
+13. Exact ownership repair could leave an older accepted snapshot listing
+    nested primaries as conventional auxiliaries. Conversion now narrows that
+    checkpoint only when Program, primary, and every still-owned auxiliary
+    remain byte-for-byte identical; it never accepts unrelated implementation
+    drift.
+
+These are generic conformance rules. None special-cases JSKIT package names,
+routes, or files.
+
+### What changed in the mature implementation
+
+Conversion preserved almost the entire native implementation byte-for-byte.
+Only three tracked files changed:
+
+```text
+bin/server.js               4 lines changed, executable bit added
+server.js                  16 lines changed
+tests/server/smoke.test.js 130 lines changed
+```
+
+The substantive architectural correction removed `createServer()` and
+`startServer()` as test-facing exports. The executable command is the sole
+public server boundary, and the smoke test now starts that command and verifies
+`GET /api/health` across the real process boundary. This aligns the test suite
+with the reviewed Program surface instead of retaining white-box exports for
+tests.
+
+One private variable was incidentally renamed from `spaDocument` to
+`ApplicationDocument` while an obsolete document-binding diagnostic was being
+repaired. It does not affect behavior or public architecture, but it is
+recorded here because the final implementation was not literally byte-identical
+outside the intended export/test migration.
+
+### Final evidence
+
+The converted application passed, in stack-declared order:
+
+1. dependency preparation;
+2. server tests;
+3. client tests;
+4. lint; and
+5. the production build.
+
+`genesis check` then reported no Program, type, graph, ownership, or projection
+diagnostics. A repeated whole-project `genesis convert` converged in 0.50
+seconds without AI. An ordinary `genesis sync genesis/bin/server.js.md`
+subsequently reached `NO_CHANGE`, corrected the executable bit where needed,
+and recorded its accepted checkpoint.
+
+One final per-module status audit found two parent route checkpoints that still
+listed nested route primaries from the pre-exact-ownership implementation. No
+source had changed. The deterministic narrowing repair updated only private
+accepted state, after which all 21 modules reported `NO_CHANGE`. Regression
+coverage now reproduces that migration and proves that non-ownership drift is
+refused.
+
+The Genesis compiler itself passed 167 tests with no failures after all
+changes, including focused coverage for parallel drafting and recovery,
+semantic Vue names, explicit external/shared boundaries, declarative bindings,
+implicit constructors, object arguments, command resources, built documents,
+public forwarding exports, exact nested ownership, executable commands, and
+preserved-candidate revalidation.
+
+### Research conclusion
+
+The full experiment supports the central model:
+
+- An AI can derive a small, readable Program architecture from a mature
+  framework application and preserve nearly all of its implementation.
+- Atomic generation is useful, but the AI is not a trustworthy disposable
+  compiler. Deterministic validation found real mistakes and incomplete
+  assumptions.
+- The implementation remains precious. Program and implementation need
+  bidirectional synchronization, accepted baselines, durable rejected
+  candidates, and project tests.
+- Safe parallelism is possible when it is limited to isolated independent
+  drafts; linking, installation, shared-type conflict resolution, and
+  verification must remain deterministic.
+
+The finishing result is therefore not “English replaces source.” It is that a
+minimal readable Program and a mature managed implementation can become two
+complementary authoritative views of one working system.

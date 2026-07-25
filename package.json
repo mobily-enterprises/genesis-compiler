@@ -1,9 +1,19 @@
 {
   "name": "genesis-compiler",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "Keeps readable Program modules and their managed implementations synchronized.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mobily-enterprises/genesis-compiler/issues"
+  },
+  "homepage": "https://github.com/mobily-enterprises/genesis-compiler#readme",
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "genesis": "./bin/genesis.js"
   },
@@ -11,6 +21,16 @@
     ".": "./src/index.js",
     "./cli": "./src/cli.js"
   },
+  "files": [
+    ".genesis/ownership",
+    "bin",
+    "genesis",
+    "package.descriptor.mjs",
+    "prompts",
+    "schemas",
+    "src",
+    "stacks/pieces"
+  ],
   "scripts": {
     "test": "node --test test/*.test.js"
   },

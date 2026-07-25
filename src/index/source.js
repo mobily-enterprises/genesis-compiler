@@ -382,6 +382,11 @@ function emptySourceFacts() {
   };
 }
 
+function isUnresolvedSourceLoad(diagnostic) {
+  return diagnostic?.code === 'DYNAMIC_SOURCE_IMPORT'
+    || diagnostic?.code === 'DYNAMIC_SOURCE_REQUIRE';
+}
+
 function mergeScriptAnalysis(target, source, filename, extraPlugins = []) {
   const analysis = analyzeJavaScriptSource(source, filename, extraPlugins);
   target.imports.push(...analysis.imports);
@@ -716,6 +721,10 @@ export async function sourceSurfaceEvidence(
       }
       analysis.imports.push(...scriptAnalysis.imports);
       for (const item of scriptAnalysis.diagnostics) {
+        // A non-literal load is uncertainty about the file that contains it,
+        // not evidence that every other module is a possible target. It is
+        // blocking when that containing module is itself selected.
+        if (isUnresolvedSourceLoad(item)) continue;
         recordDiagnostic(item.code, item.message, item.details);
       }
     }

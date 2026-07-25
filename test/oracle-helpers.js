@@ -135,12 +135,87 @@ function report(
   };
 }
 
-function ownershipManifest(genesisFile, files) {
+function ownershipManifest(genesisFile, files, boundary = null) {
   return `${JSON.stringify({
     schemaVersion: 1,
     genesisFile,
+    ...(boundary === null ? {} : { boundary }),
     files
   }, null, 2)}\n`;
+}
+
+function compatibleEvidence(evidence, symbol) {
+  const name = symbol.replace(/\(\)$/u, "");
+  return evidence.filter((entry) => (
+    !entry.symbols
+    || entry.symbols.includes(symbol)
+    || entry.symbols.includes(name)
+  ));
+}
+
+function completeConversionProposal(proposal, context) {
+  const value = structuredClone(proposal);
+  if (value.status !== "ready") return value;
+  const required = new Map(
+    (context.requiredExternalBoundaries || []).map((entry) => [entry.path, entry])
+  );
+  const edges = context.sourceGraph?.edges || [];
+  for (const module of value.modules) {
+    const external = required.get(module.primary);
+    let evidence;
+    if (external) {
+      module.boundary = "external";
+      evidence = structuredClone(external.evidence);
+    } else {
+      const consumers = edges.filter((edge) => (
+        !edge.test && edge.to === module.primary
+      ));
+      if (consumers.length > 0) {
+        module.boundary = "shared";
+        evidence = consumers.map((edge) => ({
+          kind: "production-consumers",
+          source: edge.from,
+          reason: `${edge.from} directly consumes ${module.primary}.`
+        }));
+      } else {
+        module.boundary = "external";
+        evidence = [{
+          kind: "explicit-decision",
+          source: "genesis/stack.md",
+          reason: `The reviewed stack establishes ${module.primary} as an external module.`
+        }];
+      }
+    }
+    for (const symbol of module.publicSymbols) {
+      let symbolEvidence = compatibleEvidence(evidence, symbol.name);
+      if (symbolEvidence.length === 0) {
+        const decision = {
+          kind: "explicit-decision",
+          source: "genesis/stack.md",
+          reason: `The reviewed conversion establishes ${symbol.name} as public.`
+        };
+        evidence.push(decision);
+        symbolEvidence = [decision];
+      }
+      symbol.evidence = structuredClone(symbolEvidence);
+    }
+    module.boundaryEvidence = evidence;
+  }
+  return value;
+}
+
+async function writeConversionProposal(workspaceRoot, proposal) {
+  const context = JSON.parse(await fs.readFile(
+    path.join(workspaceRoot, ".genesis/context.json"),
+    "utf8"
+  ));
+  const completed = completeConversionProposal(proposal, context);
+  await writeWorkspace(
+    workspaceRoot,
+    ".genesis/conversion-proposal.json",
+    `${JSON.stringify(completed, null, 2)}\n`
+  );
+  return completed;
 }
 
 async function readContext(workspaceRoot) {
@@ -163,11 +238,13 @@ export {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
   STACK_SOURCE,
+  completeConversionProposal,
   createGitProject,
   git,
   ownershipManifest,
   readContext,
   report,
+  writeConversionProposal,
   writeFiles,
   writeWorkspace
 };

@@ -12,9 +12,28 @@ import {
 } from './utils.js';
 
 const OWNERSHIP_ROOT = '.genesis/ownership';
-const MANIFEST_KEYS = ['files', 'genesisFile', 'schemaVersion'];
+const VERSION_ONE_KEYS = ['files', 'genesisFile', 'schemaVersion'];
+const VERSION_ONE_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_ONE_KEYS];
+const VERSION_TWO_KEYS = [
+  'boundaryEvidence',
+  'files',
+  'genesisFile',
+  'schemaVersion',
+];
+const VERSION_TWO_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_TWO_KEYS];
 const FILE_KEYS = ['path', 'role'];
 const ROLES = new Set(['auxiliary', 'primary']);
+const BOUNDARIES = new Set(['external', 'shared']);
+const BOUNDARY_EVIDENCE_KINDS = new Set([
+  'command',
+  'component',
+  'document',
+  'explicit-decision',
+  'framework-entry',
+  'package-export',
+  'production-consumers',
+  'route',
+]);
 
 function plainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -57,6 +76,49 @@ function strictProjectPath(value) {
   return canonical;
 }
 
+function normalizedBoundaryEvidence(value, label = 'Ownership boundary evidence') {
+  if (!Array.isArray(value)) {
+    fail('OWNERSHIP_BOUNDARY_EVIDENCE_INVALID', `${label} must be an ordered list.`, {
+      boundaryEvidence: value,
+    });
+  }
+  return value.map((entry) => {
+    const hasSymbols = exactKeys(entry, ['kind', 'reason', 'source', 'symbols']);
+    if (
+      (!exactKeys(entry, ['kind', 'reason', 'source']) && !hasSymbols)
+      || !BOUNDARY_EVIDENCE_KINDS.has(entry.kind)
+      || typeof entry.source !== 'string'
+      || entry.source.length === 0
+      || entry.source.includes('\n')
+      || typeof entry.reason !== 'string'
+      || entry.reason.trim().length === 0
+      || (
+        hasSymbols
+        && (
+          !Array.isArray(entry.symbols)
+          || entry.symbols.length === 0
+          || entry.symbols.some((symbol) => (
+            typeof symbol !== 'string' || symbol.length === 0
+          ))
+          || new Set(entry.symbols).size !== entry.symbols.length
+        )
+      )
+    ) {
+      fail(
+        'OWNERSHIP_BOUNDARY_EVIDENCE_INVALID',
+        `${label} contains a malformed evidence record.`,
+        { evidence: entry },
+      );
+    }
+    return {
+      kind: entry.kind,
+      source: entry.source,
+      ...(hasSymbols ? { symbols: [...entry.symbols] } : {}),
+      reason: entry.reason,
+    };
+  });
+}
+
 export function ownershipPathFor(programPath) {
   const canonical = normalizeRelative(programPath);
   const target = targetDetails(canonical);
@@ -70,7 +132,11 @@ export function ownershipPathFor(programPath) {
   return `${OWNERSHIP_ROOT}/${canonical.slice('genesis/'.length)}.json`;
 }
 
-export function buildOwnershipManifest(programPath, auxiliaryPaths = []) {
+export function buildOwnershipManifest(
+  programPath,
+  auxiliaryPaths = [],
+  { boundary = null, boundaryEvidence = [] } = {},
+) {
   const canonicalProgram = normalizeRelative(programPath);
   const target = targetDetails(canonicalProgram);
   if (!target.targetFile) {
@@ -88,9 +154,25 @@ export function buildOwnershipManifest(programPath, auxiliaryPaths = []) {
       { path: target.targetFile },
     );
   }
+  if (boundary !== null && !BOUNDARIES.has(boundary)) {
+    fail('OWNERSHIP_BOUNDARY_INVALID', `Ownership boundary is invalid: ${boundary}`, {
+      boundary,
+      genesisFile: canonicalProgram,
+    });
+  }
+  const evidence = normalizedBoundaryEvidence(boundaryEvidence);
+  if (boundary !== null && evidence.length === 0) {
+    fail(
+      'OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED',
+      `Ownership boundary ${boundary} requires reviewed evidence: ${canonicalProgram}`,
+      { boundary, genesisFile: canonicalProgram },
+    );
+  }
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     genesisFile: canonicalProgram,
+    ...(boundary === null ? {} : { boundary }),
+    boundaryEvidence: evidence,
     files: [
       { path: target.targetFile, role: 'primary' },
       ...auxiliaries.map((file) => ({ path: file, role: 'auxiliary' })),
@@ -98,8 +180,8 @@ export function buildOwnershipManifest(programPath, auxiliaryPaths = []) {
   };
 }
 
-export function serializeOwnershipManifest(programPath, auxiliaryPaths = []) {
-  return stableJson(buildOwnershipManifest(programPath, auxiliaryPaths));
+export function serializeOwnershipManifest(programPath, auxiliaryPaths = [], options = {}) {
+  return stableJson(buildOwnershipManifest(programPath, auxiliaryPaths, options));
 }
 
 export function ownershipAuxiliaryPaths(ownership) {
@@ -127,11 +209,33 @@ export function pairOwnsImplementationPath(
 }
 
 function parseManifestValue(value, manifestPath, expectedProgramPath) {
-  if (!exactKeys(value, MANIFEST_KEYS) || value.schemaVersion !== 1) {
+  const versionOneBoundary = exactKeys(value, VERSION_ONE_KEYS_WITH_BOUNDARY);
+  const versionOne = exactKeys(value, VERSION_ONE_KEYS) || versionOneBoundary;
+  const versionTwoBoundary = exactKeys(value, VERSION_TWO_KEYS_WITH_BOUNDARY);
+  const versionTwo = exactKeys(value, VERSION_TWO_KEYS) || versionTwoBoundary;
+  if (
+    (!versionOne && !versionTwo)
+    || (versionOne && value.schemaVersion !== 1)
+    || (versionTwo && value.schemaVersion !== 2)
+    || ((versionOneBoundary || versionTwoBoundary) && !BOUNDARIES.has(value.boundary))
+  ) {
     fail(
       'OWNERSHIP_MANIFEST_MALFORMED',
       `Ownership manifest has an unsupported or malformed schema: ${manifestPath}`,
       { path: manifestPath },
+    );
+  }
+  const boundaryEvidence = versionTwo
+    ? normalizedBoundaryEvidence(
+      value.boundaryEvidence,
+      `Ownership boundary evidence in ${manifestPath}`,
+    )
+    : [];
+  if (versionTwoBoundary && boundaryEvidence.length === 0) {
+    fail(
+      'OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED',
+      `Ownership boundary requires evidence: ${manifestPath}`,
+      { path: manifestPath, boundary: value.boundary },
     );
   }
   if (typeof value.genesisFile !== 'string') {
@@ -201,8 +305,10 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
     );
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: value.schemaVersion,
     genesisFile: canonicalProgram,
+    ...((versionOneBoundary || versionTwoBoundary) ? { boundary: value.boundary } : {}),
+    ...(versionTwo ? { boundaryEvidence } : {}),
     files,
   };
 }
@@ -268,17 +374,22 @@ export async function prepareOwnershipWrite({
   pair,
   changedFiles = [],
   auxiliaryPaths = [],
+  boundary = null,
+  boundaryEvidence = [],
+  discoverConventionalAuxiliaries = true,
 }) {
   const relative = ownershipPathFor(pair.programPath);
   const existing = await readModuleOwnership(projectRoot, pair.programPath);
   let auxiliaries;
-  if (existing) {
+  if (existing && discoverConventionalAuxiliaries) {
     auxiliaries = ownershipAuxiliaryPaths(existing);
     for (const file of changedFiles) {
       if (file.startsWith(pair.auxiliaryRoot)) auxiliaries.push(file);
     }
-  } else {
+  } else if (!existing && discoverConventionalAuxiliaries) {
     auxiliaries = await auxiliaryFiles(sourceRoot, pair.auxiliaryRoot);
+  } else {
+    auxiliaries = [];
   }
   auxiliaries.push(...auxiliaryPaths.map(strictProjectPath));
   auxiliaries = [...new Set(auxiliaries)].sort();
@@ -292,7 +403,25 @@ export async function prepareOwnershipWrite({
       );
     }
   }
-  const content = serializeOwnershipManifest(pair.programPath, auxiliaries);
+  const selectedBoundary = discoverConventionalAuxiliaries
+    ? existing?.value.boundary || boundary
+    : boundary;
+  const selectedEvidence = boundaryEvidence.length > 0
+    ? boundaryEvidence
+    : existing?.value.boundaryEvidence || [];
+  const unchangedLegacyBoundary = existing?.value.schemaVersion === 1
+    && Boolean(existing.value.boundary)
+    && selectedBoundary === existing.value.boundary
+    && selectedEvidence.length === 0
+    && JSON.stringify(auxiliaries) === JSON.stringify(
+      ownershipAuxiliaryPaths(existing),
+    );
+  const content = unchangedLegacyBoundary
+    ? existing.source
+    : serializeOwnershipManifest(pair.programPath, auxiliaries, {
+      boundary: selectedBoundary,
+      boundaryEvidence: selectedEvidence,
+    });
   const expectedState = await pathState(path.join(projectRoot, relative));
   let observed = null;
   try {

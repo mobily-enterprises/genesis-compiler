@@ -130,6 +130,27 @@ export async function runGit(cwd, args, options = {}) {
   });
 }
 
+export async function gitVisibleFiles(context) {
+  const result = await runGit(context.repositoryRoot, [
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    context.subtree ? `:(top,literal)${context.subtree}` : '.',
+  ]);
+  const prefix = context.subtree ? `${context.subtree}/` : '';
+  return result.stdout.toString('utf8')
+    .split('\0')
+    .filter(Boolean)
+    .map((file) => (
+      prefix && file.startsWith(prefix) ? file.slice(prefix.length) : file
+    ))
+    .filter((file) => !prefix || !file.startsWith(`${context.subtree}/`))
+    .sort();
+}
+
 export async function runGitText(cwd, args, options = {}) {
   const result = await runGit(cwd, args, options);
   return result.stdout.toString('utf8').trimEnd();

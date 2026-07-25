@@ -195,6 +195,79 @@ test("a fixed-path owned auxiliary resolves through exact metadata instead of di
   );
 });
 
+test("ownership resolution precedes suffix support for CSS and JSON auxiliaries", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      "genesis/src/greet.js.md",
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: "styles/greeting.css", role: "auxiliary" },
+        { path: "config/greeting.json", role: "auxiliary" }
+      ]
+    ),
+    "src/greet.js": GREETING_SOURCE,
+    "styles/greeting.css": ".greeting { color: blue; }\n",
+    "config/greeting.json": "{\"punctuation\":\"!\"}\n"
+  }, { exports: "./src/greet.js" });
+
+  for (const inputPath of [
+    "styles/greeting.css",
+    "config/greeting.json"
+  ]) {
+    await assert.rejects(
+      synchronizeFile({
+        inputPath,
+        projectRoot: root,
+        runner: neverRunner("An owned non-primary auxiliary reached the runner.")
+      }),
+      (error) => (
+        error.code === "IMPLEMENTATION_OWNED_AS_AUXILIARY"
+        && error.details.inputPath === inputPath
+        && error.details.ownerGenesisFile === "genesis/src/greet.js.md"
+      )
+    );
+  }
+});
+
+test("syncChanged schedules an owner when an unsupported-suffix auxiliary changes", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      "genesis/src/greet.js.md",
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: "styles/greeting.css", role: "auxiliary" }
+      ]
+    ),
+    "src/greet.js": GREETING_SOURCE,
+    "styles/greeting.css": ".greeting { color: blue; }\n"
+  }, { exports: "./src/greet.js" });
+  await writeFiles(root, {
+    "styles/greeting.css": ".greeting { color: green; }\n"
+  });
+  let calls = 0;
+  const result = await syncChanged({
+    projectRoot: root,
+    runner: async ({ mode }) => {
+      calls += 1;
+      assert.equal(mode, "IMPLEMENTATION_TO_PROGRAM");
+      return report(
+        mode,
+        "unchanged",
+        "The CSS change is a private presentation refinement."
+      );
+    }
+  });
+
+  assert.equal(calls, 1);
+  assert.deepEqual(
+    result.results.map((entry) => entry.pair.programPath),
+    ["genesis/src/greet.js.md"]
+  );
+  assert.deepEqual(result.skippedPaths, []);
+});
+
 test("an owned primary resolves through reverse ownership metadata", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,

@@ -100,9 +100,62 @@ function identifierNames(ast) {
   return names;
 }
 
+function programResourcePaths(source) {
+  const paths = new Set();
+  for (const code of source.matchAll(/`([^`\n]+)`/gu)) {
+    for (const resource of code[1].matchAll(
+      /\/[A-Za-z0-9][A-Za-z0-9._~!$&'()*+,;=:@%/-]*/gu,
+    )) {
+      paths.add(resource[0]);
+    }
+  }
+  return paths;
+}
+
+function commandInteractionBinding(parsed, provider, ownedAnalyses) {
+  if (provider?.provide.kind !== 'command') return null;
+  const consumerPaths = programResourcePaths(parsed.source);
+  const providerPaths = programResourcePaths(provider.module.parsed.source);
+  const sharedPaths = [...consumerPaths]
+    .filter((value) => providerPaths.has(value))
+    .sort((left, right) => right.length - left.length || left.localeCompare(right));
+  for (const resource of sharedPaths) {
+    for (const [file, analysis] of ownedAnalyses) {
+      if (stringLiteralValues(analysis.ast).has(resource)) {
+        return { file, resource };
+      }
+    }
+  }
+  return null;
+}
+
+function documentInteractionBinding(
+  parsed,
+  provider,
+  providerTarget,
+  ownedAnalyses,
+) {
+  if (provider?.provide.kind !== 'document') return null;
+  const documentName = path.posix.basename(providerTarget);
+  const described = [...parsed.source.matchAll(/`([^`\n]+)`/gu)]
+    .some((match) => (
+      match[1] === documentName
+      || match[1].endsWith(`/${documentName}`)
+    ));
+  if (!described) return null;
+  for (const [file, analysis] of ownedAnalyses) {
+    const bound = [...stringLiteralValues(analysis.ast)].some((value) => (
+      value === documentName || value.endsWith(`/${documentName}`)
+    ));
+    if (bound) return { file, documentName };
+  }
+  return null;
+}
+
 function literalBindsPath(value, importer, target) {
   if (value === target) return true;
-  if (!value.startsWith('.')) return false;
+  if (value.startsWith('/')) return value.slice(1) === target;
+  if (/^[a-z][a-z0-9+.-]*:/iu.test(value)) return false;
   return path.posix.normalize(
     path.posix.join(path.posix.dirname(importer), value),
   ) === target;
@@ -134,20 +187,101 @@ async function candidateAuxiliaryPaths(candidateRoot, pair, explicitPaths = []) 
   return [...files].sort();
 }
 
-async function providerOwnsPredicate(candidateRoot, provider, providerTarget) {
+function explicitProviderAuxiliaries(provider, providerAuxiliaryPaths) {
+  if (!provider?.module?.programPath) return [];
+  const value = providerAuxiliaryPaths instanceof Map
+    ? providerAuxiliaryPaths.get(provider.module.programPath)
+    : providerAuxiliaryPaths?.[provider.module.programPath];
+  return Array.isArray(value) ? value : [];
+}
+
+async function providerOwnedImplementationPaths(
+  candidateRoot,
+  provider,
+  providerTarget,
+  providerAuxiliaryPaths,
+) {
   const ownership = provider?.module?.programPath
     ? await readModuleOwnership(candidateRoot, provider.module.programPath)
     : null;
-  const auxiliaryPaths = ownershipAuxiliaryPaths(ownership);
+  const auxiliaryPaths = [
+    ...ownershipAuxiliaryPaths(ownership),
+    ...explicitProviderAuxiliaries(provider, providerAuxiliaryPaths),
+  ];
+  return [...new Set([providerTarget, ...auxiliaryPaths])];
+}
+
+async function providerOwnsPredicate(
+  candidateRoot,
+  provider,
+  providerTarget,
+  providerAuxiliaryPaths,
+) {
+  const ownedPaths = await providerOwnedImplementationPaths(
+    candidateRoot,
+    provider,
+    providerTarget,
+    providerAuxiliaryPaths,
+  );
+  const explicitPaths = ownedPaths.filter((file) => file !== providerTarget);
+  const ownership = provider?.module?.programPath
+    ? await readModuleOwnership(candidateRoot, provider.module.programPath)
+    : null;
   return (file) => pairOwnsImplementationPath(
     {
       implementationPath: providerTarget,
       auxiliaryRoot: provider?.module?.target?.auxiliaryRoot,
     },
     file,
-    auxiliaryPaths,
-    { includeConventionalRoot: !ownership },
+    explicitPaths,
+    { includeConventionalRoot: !ownership && explicitPaths.length === 0 },
   );
+}
+
+async function declarativeProgramBinding({
+  candidateRoot,
+  allFiles,
+  analyses,
+  ownedAnalyses,
+  provider,
+  providerAuxiliaryPaths,
+  providerTarget,
+  requestedSymbol,
+}) {
+  const providerPaths = await providerOwnedImplementationPaths(
+    candidateRoot,
+    provider,
+    providerTarget,
+    providerAuxiliaryPaths,
+  );
+  const providerOwns = await providerOwnsPredicate(
+    candidateRoot,
+    provider,
+    providerTarget,
+    providerAuxiliaryPaths,
+  );
+  for (const target of providerPaths) {
+    if (!/\.(?:cjs|js|mjs)$/u.test(target)) continue;
+    if (!await resolveExport(
+      candidateRoot,
+      allFiles,
+      analyses,
+      target,
+      requestedSymbol,
+      new Set(),
+      providerOwns,
+    )) continue;
+    for (const [importer, analysis] of ownedAnalyses) {
+      const literals = stringLiteralValues(analysis.ast);
+      if (
+        literals.has(requestedSymbol)
+        && [...literals].some((value) => literalBindsPath(value, importer, target))
+      ) {
+        return { importer, target };
+      }
+    }
+  }
+  return null;
 }
 
 async function candidateSources(candidateRoot, pair, explicitAuxiliaryPaths = []) {
@@ -329,8 +463,15 @@ function validateGroups(symbol, provide, actual) {
     && actual.length === expected.length
     && expected.every((group, index) => {
       const observed = actual[index];
-      if (group.kind !== observed.kind) return false;
       if (group.optional !== observed.optional) return false;
+      if (
+        group.kind === 'object'
+        && observed.kind === 'positional'
+        && !observed.rest
+      ) {
+        return true;
+      }
+      if (group.kind !== observed.kind) return false;
       if (group.kind === 'positional') return group.name === observed.name && !observed.rest;
       return group.fields.length === observed.fields.length
         && [...group.fields].sort().every(
@@ -353,8 +494,10 @@ async function validateJavaScript(
   parsed,
   programAnalysis,
   explicitAuxiliaryPaths,
+  providerAuxiliaryPaths,
 ) {
   const files = await candidateSources(candidateRoot, pair, explicitAuxiliaryPaths);
+  const selectedFilePaths = new Set(files.keys());
   const analyses = new Map();
   for (const [file, source] of files) {
     if (file.endsWith('.json')) {
@@ -368,19 +511,39 @@ async function validateJavaScript(
       }
     } else analyses.set(file, analyzeJavaScriptSource(source, file));
   }
-  const expected = expectedExports(parsed, pair.programPath);
   const selectedOwns = (file) => pairOwnsImplementationPath(
     pair,
     file,
     explicitAuxiliaryPaths,
   );
+  const declaredProviderPaths = new Set();
+  for (const use of parsed.uses) {
+    if (!use.provider.startsWith('@/')) continue;
+    const provider = programAnalysis?.providers.get(use.provider);
+    const providerTarget = provider?.module.target.targetFile;
+    if (!providerTarget) continue;
+    const owned = await providerOwnedImplementationPaths(
+      candidateRoot,
+      provider,
+      providerTarget,
+      providerAuxiliaryPaths,
+    );
+    for (const file of owned) {
+      declaredProviderPaths.add(file);
+      if (!files.has(file)) files.set(file, null);
+    }
+  }
+  const surfaceOwns = (file) => (
+    selectedOwns(file) || declaredProviderPaths.has(file)
+  );
+  const expected = expectedExports(parsed, pair.programPath);
   const actualNames = [...await effectiveExportNames(
     candidateRoot,
     files,
     analyses,
     pair.implementationPath,
     new Set(),
-    selectedOwns,
+    surfaceOwns,
   )].sort();
   for (const [symbol, provide] of expected) {
     const value = await resolveExport(
@@ -390,7 +553,7 @@ async function validateJavaScript(
       pair.implementationPath,
       symbol,
       new Set(),
-      selectedOwns,
+      surfaceOwns,
     );
     if (!value) {
       fail(
@@ -445,6 +608,12 @@ async function validateJavaScript(
       for (const [memberIdentity, memberProvide] of expectedMembers) {
         const observed = observedMembers.get(memberIdentity);
         if (!observed) {
+          if (
+            memberProvide.memberKind === 'constructor'
+            && expectedParameterGroups(memberProvide).length === 0
+          ) {
+            continue;
+          }
           fail(
             'PAIR_SURFACE_MISMATCH',
             `Program provides ${provide.name}.${memberProvide.name}, but implementation does not define it.`,
@@ -528,7 +697,8 @@ async function validateJavaScript(
       }
     }
   }
-  const ownedAnalyses = [...analyses.entries()];
+  const ownedAnalyses = [...analyses.entries()]
+    .filter(([file]) => selectedFilePaths.has(file));
   for (const [importer, analysis] of ownedAnalyses) {
     for (const imported of analysis.imports) {
       if (!imported.source.startsWith('.')) continue;
@@ -734,7 +904,33 @@ async function validateJavaScript(
           && name.imported === importedProviderSymbol
         ))
       ));
-      if (!matched) {
+      const declarative = matched ? null : await declarativeProgramBinding({
+        candidateRoot,
+        allFiles,
+        analyses,
+        ownedAnalyses,
+        provider,
+        providerAuxiliaryPaths,
+        providerTarget,
+        requestedSymbol,
+      });
+      const commandInteraction = matched || declarative
+        ? null
+        : commandInteractionBinding(parsed, provider, ownedAnalyses);
+      const documentInteraction = matched || declarative || commandInteraction
+        ? null
+        : documentInteractionBinding(
+          parsed,
+          provider,
+          providerTarget,
+          ownedAnalyses,
+        );
+      if (
+        !matched
+        && !declarative
+        && !commandInteraction
+        && !documentInteraction
+      ) {
         const observed = providerImports.find((imported) => (
           imported.names.some((name) => name.local === visible)
         )) || providerImports[0];
@@ -762,10 +958,17 @@ async function validateJavaScript(
         candidateRoot,
         provider,
         providerTarget,
+        providerAuxiliaryPaths,
       );
-      const providerValid = provider?.provide.kind === 'component'
-        ? providerTarget.endsWith('.vue')
-        : await resolveExport(
+      let providerValid;
+      if (provider?.provide.kind === 'component') {
+        providerValid = providerTarget.endsWith('.vue');
+      } else if (provider?.provide.kind === 'command') {
+        providerValid = true;
+      } else if (provider?.provide.kind === 'document') {
+        providerValid = true;
+      } else {
+        providerValid = await resolveExport(
           candidateRoot,
           allFiles,
           analyses,
@@ -774,15 +977,19 @@ async function validateJavaScript(
           new Set(),
           providerOwns,
         );
+      }
       if (!providerValid) {
         fail(
           'INVALID_IMPLEMENTATION',
           `Project provider ${providerTarget} does not export requested symbol ${requestedSymbol}.`,
           {
-            importer: matched.file,
+            importer: matched?.file
+              || declarative?.importer
+              || commandInteraction?.file
+              || documentInteraction?.file,
             requestedSymbol,
-            specifier: matched.source,
-            intendedProvider: providerTarget,
+            ...(matched ? { specifier: matched.source } : {}),
+            intendedProvider: declarative?.target || providerTarget,
           },
         );
       }
@@ -798,6 +1005,7 @@ async function validateEmbeddedLinkage(
   primaryAnalyses,
   retainedLiterals = new Set(),
   explicitAuxiliaryPaths = [],
+  providerAuxiliaryPaths = new Map(),
 ) {
   const allFiles = new Map();
   for (const entry of await listRegularFiles(candidateRoot)) {
@@ -1019,7 +1227,37 @@ async function validateEmbeddedLinkage(
           name.local === visible && name.imported === importedName
         ))
       ));
-      if (!matched) {
+      const declarative = matched ? null : await declarativeProgramBinding({
+        candidateRoot,
+        allFiles,
+        analyses,
+        ownedAnalyses: records.map(({ file, analysis }) => [file, analysis]),
+        provider,
+        providerAuxiliaryPaths,
+        providerTarget,
+        requestedSymbol: requested,
+      });
+      const commandInteraction = matched || declarative
+        ? null
+        : commandInteractionBinding(
+          parsed,
+          provider,
+          records.map(({ file, analysis }) => [file, analysis]),
+        );
+      const documentInteraction = matched || declarative || commandInteraction
+        ? null
+        : documentInteractionBinding(
+          parsed,
+          provider,
+          providerTarget,
+          records.map(({ file, analysis }) => [file, analysis]),
+        );
+      if (
+        !matched
+        && !declarative
+        && !commandInteraction
+        && !documentInteraction
+      ) {
         fail(
           'INVALID_IMPLEMENTATION',
           `Program Uses ${use.symbol} from ${use.provider}, but the implementation does not bind requested symbol ${requested} from ${providerTarget}.`,
@@ -1032,11 +1270,16 @@ async function validateEmbeddedLinkage(
           },
         );
       }
-      if (provider?.provide.kind !== 'component') {
+      if (
+        provider?.provide.kind !== 'component'
+        && provider?.provide.kind !== 'command'
+        && provider?.provide.kind !== 'document'
+      ) {
         const providerOwns = await providerOwnsPredicate(
           candidateRoot,
           provider,
           providerTarget,
+          providerAuxiliaryPaths,
         );
         if (!await resolveExport(
           candidateRoot,
@@ -1051,10 +1294,13 @@ async function validateEmbeddedLinkage(
             'INVALID_IMPLEMENTATION',
             `Project provider ${providerTarget} does not export requested symbol ${requested}.`,
             {
-              importer: matched.file,
+              importer: matched?.file
+                || declarative?.importer
+                || commandInteraction?.file
+                || documentInteraction?.file,
               requestedSymbol: requested,
-              specifier: matched.source,
-              intendedProvider: providerTarget,
+              ...(matched ? { specifier: matched.source } : {}),
+              intendedProvider: declarative?.target || providerTarget,
             },
           );
         }
@@ -1137,7 +1383,10 @@ async function validateTarget(
   pair,
   parsed,
   programAnalysis,
-  explicitAuxiliaryPaths,
+  {
+    ownedAuxiliaryPaths = [],
+    providerAuxiliaryPaths = new Map(),
+  } = {},
 ) {
   let source;
   try {
@@ -1177,7 +1426,8 @@ async function validateTarget(
       pair,
       parsed,
       programAnalysis,
-      explicitAuxiliaryPaths,
+      ownedAuxiliaryPaths,
+      providerAuxiliaryPaths,
     );
   }
   if (pair.targetKind === 'html') {
@@ -1189,7 +1439,8 @@ async function validateTarget(
       programAnalysis,
       linkage.analyses,
       linkage.retainedLiterals,
-      explicitAuxiliaryPaths,
+      ownedAuxiliaryPaths,
+      providerAuxiliaryPaths,
     );
     return;
   }
@@ -1236,7 +1487,8 @@ async function validateTarget(
       programAnalysis,
       [{ file: pair.implementationPath, analysis }],
       retainedLiterals,
-      explicitAuxiliaryPaths,
+      ownedAuxiliaryPaths,
+      providerAuxiliaryPaths,
     );
   } else {
     await validateEmbeddedLinkage(
@@ -1246,7 +1498,8 @@ async function validateTarget(
       programAnalysis,
       [],
       retainedLiterals,
-      explicitAuxiliaryPaths,
+      ownedAuxiliaryPaths,
+      providerAuxiliaryPaths,
     );
   }
   if (descriptor.template) {
@@ -1357,7 +1610,7 @@ export async function validateCandidateModule(
     pair,
     parsed,
     analysis,
-    options.ownedAuxiliaryPaths || [],
+    options,
   );
   return parsed;
 }

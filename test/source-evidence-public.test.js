@@ -7,8 +7,34 @@ import {
   createGitProject,
   ownershipManifest,
   readContext,
-  report
+  report,
+  writeFiles
 } from "./oracle-helpers.js";
+
+const EXTENSION_LOADER_PROGRAM = `# Runtime extension loader
+
+Loads a selected runtime extension.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`loadExtension()\`
+
+#### Parameters
+
+* \`specifier\`: the runtime extension identity as text
+
+#### What it does
+
+It loads the runtime extension identified by \`specifier\`.
+
+#### Returns
+
+The loaded runtime extension.
+`;
 
 test("source assimilation receives package and production-consumer evidence", async (t) => {
   const root = await createGitProject(t, {
@@ -91,6 +117,85 @@ test("source assimilation receives package and production-consumer evidence", as
     productionConsumers: ["src/first.js", "src/second.js"],
     testConsumers: ["test/calculate.test.js"]
   }]);
+});
+
+test("dynamic source loads affect their containing module instead of every possible target", async (t) => {
+  const root = await createGitProject(t, {
+    "src/calculate.js": "export function calculate(value) { return value * 2; }\n",
+    "src/literal-consumer.js":
+      "export async function calculateLater(value) {\n"
+      + "  const { calculate } = await import('./calculate.js');\n"
+      + "  return calculate(value);\n"
+      + "}\n",
+    "genesis/src/opaque-loader.js.md": EXTENSION_LOADER_PROGRAM,
+    ".genesis/ownership/src/opaque-loader.js.md.json": ownershipManifest(
+      "genesis/src/opaque-loader.js.md",
+      [{ path: "src/opaque-loader.js", role: "primary" }]
+    ),
+    "src/opaque-loader.js":
+      "export function loadExtension(specifier) { return import(specifier); }\n",
+    "test/opaque-loader.test.js":
+      "const fixture = process.env.TEST_FIXTURE;\n"
+      + "export function loadFixture() { return import(fixture); }\n"
+  }, {
+    exports: {
+      "./calculate": "./src/calculate.js",
+      "./opaque-loader": "./src/opaque-loader.js"
+    }
+  });
+  await writeFiles(root, {
+    "src/opaque-loader.js":
+      "// Preserve the selected runtime extension identity.\n"
+      + "export function loadExtension(specifier) { return import(specifier); }\n"
+  });
+  let capsule = null;
+
+  const result = await synchronizeFile({
+    inputPath: "src/calculate.js",
+    operation: "import",
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      capsule = await readContext(workspaceRoot);
+      return report(mode, "blocked", "Observed scoped dynamic-load evidence.");
+    }
+  });
+
+  assert.equal(result.status, "blocked");
+  assert.equal(capsule.sourceSurfaceEvidence.complete, true);
+  assert.deepEqual(
+    capsule.sourceSurfaceEvidence.exports.find(
+      (entry) => entry.name === "calculate"
+    ).productionConsumers,
+    ["src/literal-consumer.js"]
+  );
+  assert.deepEqual(
+    capsule.sourceSurfaceEvidence.exports.find(
+      (entry) => entry.name === "calculate"
+    ).testConsumers,
+    []
+  );
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "src/opaque-loader.js",
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("Incomplete selected source reached its runner.");
+      }
+    }),
+    (error) => {
+      assert.equal(error.code, "SOURCE_SURFACE_EVIDENCE_INCOMPLETE");
+      assert.deepEqual(
+        error.details.diagnostics.map((diagnostic) => diagnostic.code),
+        ["DYNAMIC_SOURCE_IMPORT"]
+      );
+      assert.equal(
+        error.details.diagnostics[0].details.file,
+        "src/opaque-loader.js"
+      );
+      return true;
+    }
+  );
 });
 
 test("Program checking recognizes wildcard package export targets", async (t) => {

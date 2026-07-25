@@ -5,6 +5,7 @@ import { runGit, runGitText } from './process.js';
 import {
   normalizeRelative,
   sha256,
+  stableJson,
   toPosix,
 } from './utils.js';
 
@@ -21,7 +22,6 @@ function validFileState(value) {
   ) return false;
   if (
     typeof value.content !== 'string'
-    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.content)
   ) return false;
   const content = Buffer.from(value.content, 'base64');
   return content.toString('base64') === value.content && sha256(content) === value.hash;
@@ -255,20 +255,20 @@ export async function objectType(context, object) {
   }
 }
 
-export async function readCheckpointState(context, object) {
-  if (!object || await objectType(context, object) !== 'commit') return null;
+async function readCheckpointBlob(context, object, file, maximumBytes) {
   let listing;
   try {
     listing = await runGitText(context.repositoryRoot, [
       'ls-tree',
       object,
       '--',
-      'state.json',
+      file,
     ]);
   } catch {
     return null;
   }
-  const match = listing.match(/^100644\s+blob\s+([0-9a-f]+)\tstate\.json$/);
+  const escaped = file.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const match = listing.match(new RegExp(`^100644\\s+blob\\s+([0-9a-f]+)\\t${escaped}$`, 'u'));
   if (!match) return null;
   let size;
   try {
@@ -276,80 +276,196 @@ export async function readCheckpointState(context, object) {
   } catch {
     return null;
   }
-  if (!Number.isSafeInteger(size) || size < 0 || size > 16 * 1024 * 1024) {
+  if (!Number.isSafeInteger(size) || size < 0 || size > maximumBytes) {
     throw new GenesisError(
-      'CHECKPOINT_STATE_TOO_LARGE',
-      'Private accepted state exceeds the 16 MiB safety limit.',
-      { object, size },
+      'CHECKPOINT_MODULE_TOO_LARGE',
+      `Private accepted checkpoint blob exceeds its ${maximumBytes} byte safety limit.`,
+      { object, file, size, maximumBytes },
     );
   }
-  let source;
   try {
-    source = (
+    return (
       await runGit(context.repositoryRoot, ['cat-file', 'blob', match[1]], {
-        maxBytes: 16 * 1024 * 1024 + 1,
+        maxBytes: maximumBytes + 1,
       })
+    ).stdout;
+  } catch {
+    return null;
+  }
+}
+
+async function readCheckpointJson(context, object, file, maximumBytes) {
+  const content = await readCheckpointBlob(
+    context,
+    object,
+    file,
+    maximumBytes,
+  );
+  if (!content) return null;
+  try {
+    return JSON.parse(content.toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function readLegacyCheckpointState(context, object) {
+  if (!object || await objectType(context, object) !== 'commit') return null;
+  const state = await readCheckpointJson(
+    context,
+    object,
+    'state.json',
+    16 * 1024 * 1024,
+  );
+  return validCheckpointState(state) ? state : null;
+}
+
+function checkpointModuleFilename(key) {
+  return `${sha256(key).slice('sha256:'.length)}.json`;
+}
+
+async function checkpointSchemaVersion(context, object) {
+  const schema = await readCheckpointJson(
+    context,
+    object,
+    'schema.json',
+    64 * 1024,
+  );
+  return plainObject(schema) && schema.version === 2 ? 2 : null;
+}
+
+async function readShardedCheckpointModule(context, object, key) {
+  if (await checkpointSchemaVersion(context, object) !== 2) return null;
+  const file = `modules/${checkpointModuleFilename(key)}`;
+  const value = await readCheckpointJson(
+    context,
+    object,
+    file,
+    16 * 1024 * 1024,
+  );
+  if (
+    !plainObject(value)
+    || value.version !== 2
+    || value.key !== key
+    || !validCheckpointModule(value.module)
+  ) return null;
+  return value.module;
+}
+
+export async function readCheckpointState(context, object) {
+  if (!object || await objectType(context, object) !== 'commit') return null;
+  if (await checkpointSchemaVersion(context, object) === 2) {
+    return { version: 2, modules: null };
+  }
+  return readLegacyCheckpointState(context, object);
+}
+
+async function checkpointModule(context, object, key) {
+  if (!object || await objectType(context, object) !== 'commit') {
+    return { state: null, module: null };
+  }
+  if (await checkpointSchemaVersion(context, object) === 2) {
+    return {
+      state: { version: 2, modules: null },
+      module: await readShardedCheckpointModule(context, object, key),
+    };
+  }
+  const state = await readLegacyCheckpointState(context, object);
+  return {
+    state,
+    module: state?.modules?.[key] || null,
+  };
+}
+
+async function shardedModuleEntries(context, object) {
+  if (await checkpointSchemaVersion(context, object) !== 2) return null;
+  let listing;
+  try {
+    listing = (
+      await runGit(context.repositoryRoot, [
+        'ls-tree',
+        '-r',
+        '-z',
+        object,
+        '--',
+        'modules',
+      ])
     ).stdout.toString('utf8');
   } catch {
     return null;
   }
-  let state;
-  try {
-    state = JSON.parse(source);
-  } catch {
-    return null;
+  const entries = new Map();
+  for (const line of listing.split('\0').filter(Boolean)) {
+    const match = line.match(/^100644\s+blob\s+([0-9a-f]+)\tmodules\/([0-9a-f]{64}\.json)$/u);
+    if (!match || entries.has(match[2])) return null;
+    entries.set(match[2], match[1]);
   }
-  return validCheckpointState(state) ? state : null;
+  return entries;
 }
 
-export function checkpointKey(context, programPath) {
-  return `${context.subtree || '.'}:${programPath}`;
+async function hashCheckpointModule(context, key, moduleState) {
+  return runGitText(context.repositoryRoot, ['hash-object', '-w', '--stdin'], {
+    input: stableJson({
+      version: 2,
+      key,
+      module: moduleState,
+    }),
+  });
 }
 
-export async function applicableCheckpoint(context, pair) {
-  const raw = await rawStateRef(context);
-  const state = await readCheckpointState(context, raw);
-  if (!state) return { raw, state: null, module: null, applicable: false };
-  const module = state.modules[checkpointKey(context, pair.programPath)];
-  if (!module) return { raw, state, module: null, applicable: false };
-  if (
-    module.pair.programPath !== pair.programPath
-    || module.pair.implementationPath !== pair.implementationPath
-    || module.pair.auxiliaryRoot !== pair.auxiliaryRoot
-  ) {
-    return { raw, state, module, applicable: false };
-  }
-  const applicable = module.head === context.head
-    || (
-      typeof module.head === 'string'
-      && typeof context.head === 'string'
-      && await isAncestor(context, module.head, context.head)
+async function checkpointModuleEntries(context, object) {
+  const existing = await shardedModuleEntries(context, object);
+  if (existing) return existing;
+  const legacy = await readLegacyCheckpointState(context, object);
+  const entries = new Map();
+  for (const [key, moduleState] of Object.entries(legacy?.modules || {})) {
+    entries.set(
+      checkpointModuleFilename(key),
+      await hashCheckpointModule(context, key, moduleState),
     );
-  return { raw, state, module, applicable };
+  }
+  return entries;
 }
 
-export async function writeCheckpoints(context, modules) {
-  const updates = modules.map(({ programPath, moduleState }) => ({
-    key: checkpointKey(context, programPath),
-    programPath,
-    moduleState,
-  }));
+async function createCheckpointTree(context, entries) {
+  const modulesTree = await runGitText(context.repositoryRoot, ['mktree'], {
+    input: [...entries]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([file, blob]) => `100644 blob ${blob}\t${file}\n`)
+      .join(''),
+  });
+  const schemaBlob = await runGitText(
+    context.repositoryRoot,
+    ['hash-object', '-w', '--stdin'],
+    { input: stableJson({ version: 2 }) },
+  );
+  return runGitText(context.repositoryRoot, ['mktree'], {
+    input: [
+      `040000 tree ${modulesTree}\tmodules\n`,
+      `100644 blob ${schemaBlob}\tschema.json\n`,
+    ].join(''),
+  });
+}
+
+async function updateCheckpointModules(context, updates) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const expected = await rawStateRef(context);
     const type = await objectType(context, expected);
-    const prior = type === 'commit' ? await readCheckpointState(context, expected) : null;
-    const next = prior || { version: 1, modules: {} };
-    next.modules = { ...next.modules };
+    const entries = type === 'commit'
+      ? await checkpointModuleEntries(context, expected)
+      : new Map();
     for (const update of updates) {
-      next.modules[update.key] = update.moduleState;
+      const file = checkpointModuleFilename(update.key);
+      if (update.moduleState === null) {
+        entries.delete(file);
+      } else {
+        entries.set(
+          file,
+          await hashCheckpointModule(context, update.key, update.moduleState),
+        );
+      }
     }
-    const source = `${JSON.stringify(next, null, 2)}\n`;
-    const blob = await runGitText(context.repositoryRoot, ['hash-object', '-w', '--stdin'], {
-      input: source,
-    });
-    const tree = await runGitText(context.repositoryRoot, ['mktree'], {
-      input: `100644 blob ${blob}\tstate.json\n`,
-    });
+    const tree = await createCheckpointTree(context, entries);
     const commitArgs = [
       '-c', 'user.name=Genesis',
       '-c', 'user.email=genesis@localhost',
@@ -388,8 +504,54 @@ export async function writeCheckpoints(context, modules) {
   return null;
 }
 
+export function checkpointKey(context, programPath) {
+  return `${context.subtree || '.'}:${programPath}`;
+}
+
+export async function applicableCheckpoint(context, pair) {
+  const raw = await rawStateRef(context);
+  const key = checkpointKey(context, pair.programPath);
+  const { state, module } = await checkpointModule(context, raw, key);
+  if (!state) return { raw, state: null, module: null, applicable: false };
+  if (!module) return { raw, state, module: null, applicable: false };
+  if (
+    module.pair.programPath !== pair.programPath
+    || module.pair.implementationPath !== pair.implementationPath
+    || module.pair.auxiliaryRoot !== pair.auxiliaryRoot
+  ) {
+    return { raw, state, module, applicable: false };
+  }
+  const applicable = module.head === context.head
+    || (
+      typeof module.head === 'string'
+      && typeof context.head === 'string'
+      && await isAncestor(context, module.head, context.head)
+    );
+  return { raw, state, module, applicable };
+}
+
+export async function writeCheckpoints(context, modules) {
+  const updates = modules.map(({ programPath, moduleState }) => ({
+    key: checkpointKey(context, programPath),
+    programPath,
+    moduleState,
+  }));
+  return updateCheckpointModules(context, updates);
+}
+
 export function writeCheckpoint(context, programPath, moduleState) {
   return writeCheckpoints(context, [{ programPath, moduleState }]);
+}
+
+export function removeCheckpoints(context, programPaths) {
+  return updateCheckpointModules(
+    context,
+    [...new Set(programPaths)].sort().map((programPath) => ({
+      key: checkpointKey(context, programPath),
+      programPath,
+      moduleState: null,
+    })),
+  );
 }
 
 export async function changedGitPaths(context, base = 'HEAD') {

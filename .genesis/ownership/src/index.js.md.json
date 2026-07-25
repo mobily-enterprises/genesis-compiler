@@ -1,4 +1,5 @@
 {
+  "boundaryEvidence": [],
   "files": [
     {
       "path": "src/index.js",
@@ -93,6 +94,14 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/lifecycle.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/markdown.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/ownership.js",
       "role": "auxiliary"
     },
@@ -129,7 +138,39 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/stack-add.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-catalog.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-command.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-composition.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-install.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-piece.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/stack-resolution.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-seed-run.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-seed.js",
       "role": "auxiliary"
     },
     {
@@ -154,5 +195,5 @@
     }
   ],
   "genesisFile": "genesis/src/index.js.md",
-  "schemaVersion": 1
+  "schemaVersion": 2
 }

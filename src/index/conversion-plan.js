@@ -14,7 +14,9 @@ import {
   removeCandidate,
 } from './candidate.js';
 import { readInstalledAsset } from './assets.js';
-import { finalArtifactDependencyConflicts } from './conversion-contract.js';
+import {
+  finalArtifactDependencyConflicts,
+} from './conversion-contract.js';
 import { GenesisError, asDiagnostic, fail } from './errors.js';
 import { invokeRunner } from './runner.js';
 import { technologyStackContext } from './stack.js';
@@ -28,6 +30,16 @@ import {
 
 const PROPOSAL_PATH = '.genesis/conversion-proposal.json';
 const PLAN_VERSION = 1;
+const BOUNDARY_EVIDENCE_KINDS = new Set([
+  'command',
+  'component',
+  'document',
+  'explicit-decision',
+  'framework-entry',
+  'package-export',
+  'production-consumers',
+  'route',
+]);
 
 function plainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -58,21 +70,138 @@ function exactPath(value, label) {
   return canonical;
 }
 
-function validatePublicSymbol(value, module) {
+function validateBoundaryEvidence(value, module, discovery) {
+  const hasSymbols = exactKeys(value, ['kind', 'reason', 'source', 'symbols']);
   if (
-    !exactKeys(value, ['kind', 'name', 'reason'])
+    (!exactKeys(value, ['kind', 'reason', 'source']) && !hasSymbols)
+    || !BOUNDARY_EVIDENCE_KINDS.has(value.kind)
+    || typeof value.source !== 'string'
+    || value.source.length === 0
+    || value.source.includes('\n')
+    || typeof value.reason !== 'string'
+    || value.reason.trim().length === 0
+    || (
+      hasSymbols
+      && (
+        !Array.isArray(value.symbols)
+        || value.symbols.length === 0
+        || value.symbols.some((symbol) => (
+          typeof symbol !== 'string' || symbol.length === 0
+        ))
+        || new Set(value.symbols).size !== value.symbols.length
+      )
+    )
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Module has malformed boundary evidence: ${module.primary}`,
+      { primary: module.primary, evidence: value },
+    );
+  }
+  const testPaths = new Set(discovery.inventory.tests.map((entry) => entry.path));
+  if (testPaths.has(value.source)) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Test source cannot establish a Program boundary: ${value.source}`,
+      { primary: module.primary, evidence: value },
+    );
+  }
+  const mechanical = discovery.source.files
+    .find((file) => file.path === module.primary)
+    ?.boundaryEvidence || [];
+  if ([
+    'command',
+    'document',
+    'framework-entry',
+    'package-export',
+  ].includes(value.kind)) {
+    const matched = mechanical.some((entry) => (
+      entry.kind === value.kind
+      && entry.source === value.source
+      && (
+        !value.symbols
+        || !entry.symbols
+        || value.symbols.every((symbol) => entry.symbols.includes(symbol))
+      )
+    ));
+    if (!matched) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Boundary evidence is not supported by deterministic project evidence: ${module.primary}`,
+        { primary: module.primary, evidence: value, mechanical },
+      );
+    }
+  }
+  if (value.kind === 'production-consumers') {
+    const edges = discovery.source.edges.filter((edge) => (
+      !edge.test
+      && edge.from === value.source
+      && edge.to === module.primary
+    ));
+    if (
+      edges.length === 0
+      || (
+        value.symbols
+        && !value.symbols.every((symbol) => edges.some((edge) => (
+          edge.names.includes(symbol.replace(/\(\)$/u, ''))
+          || edge.names.includes('*')
+        )))
+      )
+    ) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Production-consumer evidence does not match the source graph: ${module.primary}`,
+        { primary: module.primary, evidence: value, edges },
+      );
+    }
+  }
+  if (['component', 'explicit-decision', 'route'].includes(value.kind)) {
+    const known = new Set([
+      'genesis/stack.md',
+      ...(discovery.inspectedPaths || []),
+      ...discovery.source.files.map((file) => file.path),
+    ]);
+    if (!known.has(value.source) && !/^decision:[a-z0-9][a-z0-9._/-]*$/u.test(value.source)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Reviewed boundary evidence has no inspected source: ${value.source}`,
+        { primary: module.primary, evidence: value },
+      );
+    }
+  }
+  return {
+    kind: value.kind,
+    source: value.source,
+    ...(hasSymbols ? { symbols: [...value.symbols] } : {}),
+    reason: value.reason,
+  };
+}
+
+function validatePublicSymbol(value, module, discovery) {
+  if (
+    !exactKeys(value, ['evidence', 'kind', 'name', 'reason'])
     || typeof value.name !== 'string'
     || value.name.length === 0
     || !['class', 'command', 'component', 'document', 'function', 'value'].includes(value.kind)
     || typeof value.reason !== 'string'
     || value.reason.length === 0
+    || !Array.isArray(value.evidence)
+    || value.evidence.length === 0
   ) {
     fail('CONVERSION_PROPOSAL_INVALID', `Module has an invalid public symbol: ${module.primary}`, {
       module: module.primary,
       symbol: value,
     });
   }
-  return { name: value.name, kind: value.kind, reason: value.reason };
+  const evidence = value.evidence.map((entry) => (
+    validateBoundaryEvidence(entry, module, discovery)
+  ));
+  return {
+    name: value.name,
+    kind: value.kind,
+    reason: value.reason,
+    evidence,
+  };
 }
 
 function validateTestMigration(value, testPaths, module) {
@@ -96,8 +225,10 @@ function validateTestMigration(value, testPaths, module) {
   return { path: file, reason: value.reason };
 }
 
-function validateModule(value, sourcePaths, testPaths) {
+function validateModule(value, sourcePaths, testPaths, discovery) {
   if (!exactKeys(value, [
+    'boundary',
+    'boundaryEvidence',
     'files',
     'genesisFile',
     'implementationChanges',
@@ -122,6 +253,8 @@ function validateModule(value, sourcePaths, testPaths) {
   if (
     !Array.isArray(value.files)
     || !Array.isArray(value.publicSymbols)
+    || !Array.isArray(value.boundaryEvidence)
+    || !['external', 'shared'].includes(value.boundary)
     || !Array.isArray(value.implementationChanges)
     || !Array.isArray(value.testMigrations)
     || typeof value.reason !== 'string'
@@ -131,6 +264,36 @@ function validateModule(value, sourcePaths, testPaths) {
     fail('CONVERSION_PROPOSAL_INVALID', `Conversion module is incomplete: ${primary}`, {
       primary,
     });
+  }
+  const boundaryEvidence = value.boundaryEvidence.map((entry) => (
+    validateBoundaryEvidence(entry, { primary }, discovery)
+  ));
+  if (boundaryEvidence.length === 0) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Module boundary has no reviewed evidence: ${primary}`,
+      { primary, boundary: value.boundary },
+    );
+  }
+  if (
+    value.boundary === 'external'
+    && !boundaryEvidence.some((entry) => entry.kind !== 'production-consumers')
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `External module has no external-entry evidence: ${primary}`,
+      { primary, boundaryEvidence },
+    );
+  }
+  if (
+    value.boundary === 'shared'
+    && !boundaryEvidence.some((entry) => entry.kind === 'production-consumers')
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Shared module has no production-consumer evidence: ${primary}`,
+      { primary, boundaryEvidence },
+    );
   }
   const auxiliaryRoot = targetDetails(genesisFile).auxiliaryRoot;
   const files = value.files.map((entry) => {
@@ -183,9 +346,33 @@ function validateModule(value, sourcePaths, testPaths) {
       primary,
     });
   }
-  const publicSymbols = value.publicSymbols.map((entry) => validatePublicSymbol(entry, { primary }));
+  const publicSymbols = value.publicSymbols.map((entry) => (
+    validatePublicSymbol(entry, { primary }, discovery)
+  ));
   if (publicSymbols.length === 0) {
     fail('CONVERSION_PROPOSAL_INVALID', `Module has no public surface: ${primary}`, { primary });
+  }
+  const targetKind = primary.endsWith('.html')
+    ? 'document'
+    : primary.endsWith('.vue')
+      ? 'component'
+      : null;
+  if (
+    targetKind
+    && (
+      publicSymbols.length !== 1
+      || publicSymbols[0].kind !== targetKind
+    )
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `${targetKind === 'document' ? 'HTML' : 'Vue'} module must provide exactly one ${targetKind}: ${primary}`,
+      {
+        primary,
+        expectedKind: targetKind,
+        publicSymbols,
+      },
+    );
   }
   const publicNames = publicSymbols.map((symbol) => symbol.name.replace(/\(\)$/u, ''));
   if (new Set(publicNames).size !== publicNames.length) {
@@ -194,10 +381,33 @@ function validateModule(value, sourcePaths, testPaths) {
       publicSymbols,
     });
   }
+  const moduleEvidence = new Set(boundaryEvidence.map((entry) => JSON.stringify(entry)));
+  for (const symbol of publicSymbols) {
+    if (symbol.evidence.some((entry) => !moduleEvidence.has(JSON.stringify(entry)))) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Public-symbol evidence is not part of its module boundary evidence: ${primary}`,
+        { primary, symbol: symbol.name },
+      );
+    }
+    if (symbol.evidence.some((entry) => (
+      entry.symbols
+      && !entry.symbols.includes(symbol.name)
+      && !entry.symbols.includes(symbol.name.replace(/\(\)$/u, ''))
+    ))) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Public-symbol evidence does not identify that symbol: ${primary}`,
+        { primary, symbol: symbol.name },
+      );
+    }
+  }
   return {
     genesisFile,
     primary,
     files,
+    boundary: value.boundary,
+    boundaryEvidence,
     publicSymbols,
     implementationChanges: [...value.implementationChanges],
     testMigrations: value.testMigrations.map((entry) => (
@@ -207,27 +417,12 @@ function validateModule(value, sourcePaths, testPaths) {
   };
 }
 
-function independentBoundaryRoots(discovery, modules) {
-  const roots = new Set(
-    discovery.source.files
-      .filter((file) => file.boundary)
-      .map((file) => file.path),
+function externalProgramModules(discovery, modules) {
+  return new Set(
+    modules
+      .filter((module) => module.boundary === 'external')
+      .map((module) => module.genesisFile),
   );
-  const importedByProduction = new Set(
-    discovery.source.edges
-      .filter((edge) => !edge.test)
-      .map((edge) => edge.to),
-  );
-  for (const module of modules) {
-    if (!importedByProduction.has(module.primary)) roots.add(module.primary);
-  }
-  for (const classification of [
-    ...discovery.inventory.completeModules,
-    ...discovery.inventory.partialModules,
-  ]) {
-    if (classification.primary) roots.add(classification.primary);
-  }
-  return roots;
 }
 
 function requiresProgramBoundary(file) {
@@ -238,55 +433,96 @@ function requiresProgramBoundary(file) {
     );
 }
 
-function reachableWithinBoundary(root, roots, edgesByFrom) {
-  const reachable = new Set([root]);
-  const pending = [root];
-  while (pending.length > 0) {
-    const current = pending.pop();
-    for (const edge of edgesByFrom.get(current) || []) {
-      if (edge.test || (roots.has(edge.to) && edge.to !== root)) continue;
-      if (reachable.has(edge.to)) continue;
-      reachable.add(edge.to);
-      pending.push(edge.to);
+function validateIdentityMappedSurfaces(modules, discovery) {
+  const evidenceByPath = new Map(
+    discovery.source.files.map((file) => [file.path, file]),
+  );
+  for (const module of modules) {
+    if (
+      module.implementationChanges.length > 0
+      || !/\.(?:js|mjs)$/u.test(module.primary)
+      || module.files.some((file) => file.source !== file.target)
+    ) continue;
+    const evidence = evidenceByPath.get(module.primary);
+    if (!evidence) continue;
+    const observed = new Map(
+      evidence.exports
+        .filter((symbol) => symbol.name !== '*')
+        .map((symbol) => [symbol.name, symbol.kind]),
+    );
+    const planned = new Map(
+      module.publicSymbols
+        .filter((symbol) => ['class', 'function', 'value'].includes(symbol.kind))
+        .map((symbol) => [symbol.name.replace(/\(\)$/u, ''), symbol.kind]),
+    );
+    const missing = [...planned.keys()].filter((name) => !observed.has(name)).sort();
+    const extra = [...observed.keys()].filter((name) => !planned.has(name)).sort();
+    const wrongKinds = [...planned]
+      .filter(([name, kind]) => observed.has(name) && observed.get(name) !== kind)
+      .map(([name, kind]) => ({
+        name,
+        planned: kind,
+        observed: observed.get(name),
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+    if (missing.length > 0 || extra.length > 0 || wrongKinds.length > 0) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Identity-mapped module public surface differs from its implementation: ${module.primary}`,
+        {
+          primary: module.primary,
+          missing,
+          extra,
+          wrongKinds,
+          observed: [...observed].map(([name, kind]) => ({ name, kind })),
+          planned: [...planned].map(([name, kind]) => ({ name, kind })),
+          guidance: 'Use the exact existing export surface, assign a side-effect-only file as private implementation, or describe the concrete reviewed implementation change.',
+        },
+      );
     }
   }
-  return reachable;
+}
+
+function sourceOwners(modules, discovery) {
+  const owners = new Map();
+  for (const module of modules) {
+    for (const file of module.files) {
+      owners.set(file.source, module.genesisFile);
+    }
+  }
+  for (const file of [
+    ...discovery.inventory.ownedPrimaries,
+    ...discovery.inventory.ownedAuxiliaries,
+  ]) {
+    if (!owners.has(file.path)) owners.set(file.path, file.genesisFile);
+  }
+  return owners;
 }
 
 function validateIndependentSharedModules(modules, discovery) {
-  const roots = independentBoundaryRoots(discovery, modules);
-  const edgesByFrom = new Map();
-  for (const edge of discovery.source.edges) {
-    if (!edgesByFrom.has(edge.from)) edgesByFrom.set(edge.from, []);
-    edgesByFrom.get(edge.from).push(edge);
-  }
-  const reachableByRoot = new Map(
-    [...roots].sort().map((root) => [
-      root,
-      reachableWithinBoundary(root, roots, edgesByFrom),
-    ]),
-  );
+  const external = externalProgramModules(discovery, modules);
+  const owners = sourceOwners(modules, discovery);
   const violations = [];
   for (const module of modules) {
-    if (roots.has(module.primary)) continue;
+    if (external.has(module.genesisFile)) continue;
     for (const symbol of module.publicSymbols) {
       const name = symbol.name.replace(/\(\)$/u, '');
-      const consumers = [];
-      for (const [root, reachable] of reachableByRoot) {
-        const used = discovery.source.edges.some((edge) => (
+      const consumers = [...new Set(
+        discovery.source.edges
+          .filter((edge) => (
           !edge.test
           && edge.to === module.primary
-          && reachable.has(edge.from)
           && (edge.names.includes(name) || edge.names.includes('*'))
-        ));
-        if (used) consumers.push(root);
-      }
+          ))
+          .map((edge) => owners.get(edge.from))
+          .filter((owner) => owner && owner !== module.genesisFile),
+      )].sort();
       if (consumers.length < 2) {
         violations.push({
           genesisFile: module.genesisFile,
           primary: module.primary,
           symbol: symbol.name,
-          independentBoundaryConsumers: consumers,
+          directProgramConsumers: consumers,
         });
       }
     }
@@ -294,11 +530,11 @@ function validateIndependentSharedModules(modules, discovery) {
   if (violations.length > 0) {
     fail(
       'CONVERSION_PROPOSAL_INVALID',
-      'Proposed shared modules are not used by two independent boundary modules.',
+      'Proposed shared modules are not used directly by two Program modules.',
       {
-        independentBoundaryRoots: [...roots].sort(),
+        externalProgramModules: [...external].sort(),
         violations,
-        guidance: 'Merge each unjustified module and its private implementation into its sole boundary owner.',
+        guidance: 'Merge each unjustified module into its sole direct Program consumer. Transitive use through that consumer does not make a private helper shared.',
       },
     );
   }
@@ -354,14 +590,21 @@ export function validateConversionProposal(value, discovery) {
       },
     );
   }
-  const sourcePaths = new Set(discovery.inventory.supportedUnowned.map((entry) => entry.path));
+  const adoptionEntries = [
+    ...discovery.inventory.supportedUnowned,
+    ...(discovery.inventory.unsupportedProduction || []),
+    ...(discovery.inventory.unclassified || []),
+  ];
+  const sourcePaths = new Set(adoptionEntries.map((entry) => entry.path));
   const scopedSourcePaths = new Set(
-    discovery.inventory.supportedUnowned
+    adoptionEntries
       .filter((entry) => entry.inScope)
       .map((entry) => entry.path),
   );
   const testPaths = new Set(discovery.inventory.tests.map((entry) => entry.path));
-  const modules = value.modules.map((entry) => validateModule(entry, sourcePaths, testPaths));
+  const modules = value.modules.map((entry) => (
+    validateModule(entry, sourcePaths, testPaths, discovery)
+  ));
   const finalArtifacts = value.finalArtifacts.map((entry) => {
     if (
       !exactKeys(entry, ['path', 'reason'])
@@ -374,7 +617,7 @@ export function validateConversionProposal(value, discovery) {
     }
     const file = exactPath(entry.path, 'Final-artifact path');
     if (!sourcePaths.has(file)) {
-      fail('CONVERSION_PROPOSAL_INVALID', `Final artifact was not a supported unowned source: ${file}`, {
+      fail('CONVERSION_PROPOSAL_INVALID', `Final artifact was not an unowned conversion candidate: ${file}`, {
         path: file,
       });
     }
@@ -448,7 +691,7 @@ export function validateConversionProposal(value, discovery) {
   }
   const omitted = [...scopedSourcePaths].filter((file) => !accounted.has(file)).sort();
   if (value.status === 'ready' && omitted.length > 0) {
-    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal omitted selected supported source files.', {
+    fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal omitted selected source or unclassified files.', {
       omitted,
     });
   }
@@ -481,6 +724,27 @@ export function validateConversionProposal(value, discovery) {
           proposedPrimaries: modules.map((candidate) => candidate.primary).sort(),
         });
       }
+      if (module.boundary !== 'external') {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          `Mechanically observed external boundary was classified as ${module.boundary}: ${file}`,
+          { path: file, boundary: module.boundary },
+        );
+      }
+      const requiredEvidence = boundary?.boundaryEvidence || [];
+      const missingEvidence = requiredEvidence.filter((required) => (
+        !module.boundaryEvidence.some((entry) => (
+          entry.kind === required.kind
+          && entry.source === required.source
+        ))
+      ));
+      if (missingEvidence.length > 0) {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          `External boundary omits deterministic boundary evidence: ${file}`,
+          { path: file, missingEvidence },
+        );
+      }
       const proposed = new Set(module.publicSymbols.map((entry) => entry.name));
       const missing = symbols.filter((symbol) => !proposed.has(symbol));
       if (missing.length > 0) {
@@ -504,6 +768,7 @@ export function validateConversionProposal(value, discovery) {
         );
       }
     }
+    validateIdentityMappedSurfaces(modules, discovery);
     validateIndependentSharedModules(modules, discovery);
   }
   return {
@@ -617,6 +882,7 @@ export async function requestConversionProposal({
         path: file.path,
         kind: file.boundaryKind,
         reason: file.boundaryReason,
+        evidence: file.boundaryEvidence,
         requiredExports: file.exports
           .map((entry) => entry.name)
           .filter((name) => name !== '*'),

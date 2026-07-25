@@ -4,8 +4,9 @@ This target is one complete Vue single-file component using `<script setup>` or
 no script. Template, setup script, styles, and recognized custom blocks are one
 managed implementation.
 
-- The component itself is the only top-level provided Program symbol, named by
-  the exact `.vue` filename without its extension.
+- The component itself is the only top-level provided Program symbol. Use the
+  exact reviewed semantic name from Program; a route named `index.vue` may
+  provide `HomePage`, and filename shape never overrides that public identity.
 - Props, defaults, requiredness, emitted events and payloads, slots, and
   explicitly exposed operations form its public interface.
 - User-visible state, interactions, template conditions and repetition,

@@ -5,7 +5,7 @@ Exposes the Genesis command-line interface as the package's executable.
 ## Uses
 
 - [`runCli()`](@/src/cli.js.md#runcli)
-- [`process`](package:npm/node:process#default) supplies the process exit status.
+- [`process`](package:npm/node:process#default)
 
 ## Provides
 

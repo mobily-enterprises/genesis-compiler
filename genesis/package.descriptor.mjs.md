@@ -1,7 +1,7 @@
-# Vibe64 Genesis package descriptor
+# Genesis compiler package descriptor
 
-Declares the temporary Vibe64 package boundary without participating in runtime
-synchronization.
+Declares the standalone Genesis compiler package boundary without participating
+in runtime synchronization.
 
 ## Uses
 

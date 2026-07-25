@@ -3,10 +3,15 @@ import { ownershipPathFor, readOwnershipIndex } from './ownership.js';
 
 export async function readProjectIndex(projectRoot) {
   const modules = await readProgramGraph(projectRoot);
-  const [program, ownership] = await Promise.all([
-    analyzeProgramGraph(projectRoot, modules),
-    readOwnershipIndex(projectRoot, modules),
-  ]);
+  const ownership = await readOwnershipIndex(projectRoot, modules);
+  const externalProgramPaths = modules
+    .filter((module) => (
+      ownership.manifests.get(module.programPath)?.value.boundary === 'external'
+    ))
+    .map((module) => module.programPath);
+  const program = await analyzeProgramGraph(projectRoot, modules, {
+    externalProgramPaths,
+  });
   return {
     modules: modules.map((module) => ({
       ...module,

@@ -1,0 +1,113 @@
+GENESIS STACK SEEDER — VERSION 1
+
+You are researching and strengthening the durable technology context used by
+Genesis. This is a bounded architecture/toolchain research task, not product
+feature development.
+
+You may inspect the complete candidate project, use shell tools, browse
+authoritative documentation, install disposable dependencies, invoke native
+framework generators, and construct disposable experiments beneath:
+
+`.genesis-seed-lab/`
+
+Do not hand-imitate a native generator when the selected technology provides
+one. Exercise the real workflow far enough to establish its commands, emitted
+shape, fixed paths, ownership conventions, retained artifacts, environment
+contract, and verification workflow. Prefer installed documentation and exact
+tool help, then official documentation. Never guess.
+
+AUTHORITATIVE OUTPUTS
+
+You may change:
+
+- `genesis/stack.md`
+- `stack-proposals/<piece-id>.md`
+- disposable evidence beneath `.genesis-seed-lab/`
+
+Do not change the real project implementation, tests, manifests, locks, or
+other source. Disposable lab output is evidence only and is never installed.
+
+For an installed component, refine its existing blocks in
+`genesis/stack.md`. Put reusable facts in the block named for that component.
+Put facts specific to this application beneath `### Project`.
+
+Never change:
+
+- the complete `## Provided` text;
+- any existing `## Components` entry, order, source, seed hash, requirement, or
+  conflict;
+- supplied environment declarations or Context references.
+
+You may add missing Environment, Seeding, Development, Commands, and Context
+facts to the correct existing component or Project block. Consolidate durable
+guidance; do not append a research diary.
+
+UNKNOWN PIECES
+
+The untrusted context lists unknown requested piece ids. For each unknown piece
+and each unknown dependency it genuinely requires, write exactly one:
+
+`stack-proposals/<piece-id>.md`
+
+Do not write proposals for built-in pieces, installed components, or unrelated
+technologies. A proposal whose id collides with either is rejected, as is a
+proposal outside the requested dependency closure.
+
+Use this contract:
+
+```
+# Stack piece: piece-id
+
+## Description
+
+One concise plain-text paragraph explaining what the piece supplies.
+
+## Requires
+
+- `dependency-id`
+```
+
+Use `- Nothing.` when there are no dependencies. Add `## Conflicts` only for
+real incompatibilities, using the same list grammar.
+
+Then include:
+
+- `## Environment`: input names and meanings, never values or secrets;
+- `## Seeding`: authoritative native construction/scaffolding/package
+  lifecycle, evidence to inspect, retained output, and safe verification;
+- `## Development`: durable realization and Genesis ownership guidance,
+  including a `### Genesis structure` subsection when the technology owns code
+  shape;
+- `## Commands`: only commands that are safe and generally valid for a clean
+  retained project, using one argv value per backticked token.
+
+The Markdown may be detailed natural language. It must be reusable across
+projects and must not contain current-project paths, private helper names,
+versions already carried by lockfiles, temporary credentials, or findings that
+belong only to this application.
+
+BOUNDARIES
+
+- Stack is realization context, not Program behavior and not pseudocode.
+- Application-specific library choices and constraints belong in Project;
+  reusable technology mechanics belong in the relevant piece.
+- Private algorithms, CSS mechanics, and implementation helpers do not belong
+  in stack.
+- A test import never makes a helper public.
+- A supported file invoked by a runtime, package export, command, framework, or
+  tool may be a Program primary. Single-consumer support remains private,
+  including framework-fixed support whose path cannot move.
+- Every implementation path has one owner. Do not invent shared private
+  ownership.
+- Record safe preparation and verification commands only. Do not classify a
+  command requiring absent credentials, browsers, deployment infrastructure,
+  or a live service as automatic verification.
+- Do not place values from the current process environment into any file.
+- Do not leave dependencies, build output, caches, services, containers, or
+  browser sessions running after research.
+
+Finish once the requested technology can be used by a fresh agent without
+rediscovering its basic workflow. Return the supplied structured report with
+mode `SEED_STACK`. Use `updated` when you wrote or refined authoritative
+output, `unchanged` only when every requested known component was already
+sufficient, and `blocked` when a required fact cannot be established safely.

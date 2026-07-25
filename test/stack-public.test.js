@@ -138,13 +138,17 @@ test("stack commands produce deterministic technology-agnostic operational metad
   );
 });
 
-test("the Codex result schema accepts the central stack-resolution mode", async () => {
+test("the Codex result schema accepts stack resolution and seeding modes", async () => {
   const schema = JSON.parse(await fs.readFile(
     new URL("../schemas/synchronizer-result.schema.json", import.meta.url),
     "utf8"
   ));
   assert.equal(
     schema.properties.mode.enum.includes("RESOLVE_STACK"),
+    true
+  );
+  assert.equal(
+    schema.properties.mode.enum.includes("SEED_STACK"),
     true
   );
 });

@@ -24,6 +24,18 @@ function plannedProvider(module, symbol) {
   };
 }
 
+export function plannedModuleBoundary(plan, module) {
+  void plan;
+  return module.boundary;
+}
+
+export function externalPlannedProgramPaths(plan) {
+  return (plan.semanticProposal?.modules || [])
+    .filter((module) => plannedModuleBoundary(plan, module) === 'external')
+    .map((module) => module.genesisFile)
+    .sort();
+}
+
 export function plannedProgramProviders(plan) {
   return (plan.semanticProposal?.modules || [])
     .flatMap((module) => module.publicSymbols.map((symbol) => (
@@ -288,7 +300,9 @@ export async function validateCompletePlannedProgramGraph(projectRoot, plan) {
       { missing, invalid },
     );
   }
-  const analysis = await analyzeProgramGraph(projectRoot, modules);
+  const analysis = await analyzeProgramGraph(projectRoot, modules, {
+    externalProgramPaths: externalPlannedProgramPaths(plan),
+  });
   const plannedPaths = new Set(
     (plan.semanticProposal?.modules || []).map((module) => module.genesisFile),
   );

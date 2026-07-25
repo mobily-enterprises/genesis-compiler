@@ -78,12 +78,13 @@ test("creates a primary target and private auxiliary as one owned module", async
     path.join(root, ".genesis/ownership/src/greet.js.md.json"),
     "utf8"
   )), {
+    boundaryEvidence: [],
     files: [
       { path: "src/greet.js", role: "primary" },
       { path: "src/greet/format.js", role: "auxiliary" }
     ],
     genesisFile: "genesis/src/greet.js.md",
-    schemaVersion: 1
+    schemaVersion: 2
   });
   assert.equal((await import(`${pathToFileURL(path.join(root, "src/greet.js")).href}?v=1`)).greet("Ada"), "Hello, Ada!");
   assert.notEqual((await git(root, ["show-ref", "refs/worktree/genesis/state"])).trim(), "");
@@ -636,6 +637,247 @@ The text returned by \`greet()\`.
   assert.equal(result.status, "unchanged");
   const module = await import(`${pathToFileURL(path.join(root, "src/welcome.js")).href}?v=${Date.now()}`);
   assert.equal(module.welcome("Ada"), "Hello, Ada!");
+});
+
+test("NO_CHANGE permits a reviewed public re-export from another Program module", async (t) => {
+  const forwardedProgram = GREETING_PROGRAM
+    .replace("# Greeting", "# Forwarded greeting")
+    .replace(
+      "- Nothing outside this file.",
+      "- [`greet()`](@/src/greet.js.md#greet)"
+    );
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/src/index.js.md": forwardedProgram,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      "genesis/src/greet.js.md",
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: "src/greet/format.js", role: "auxiliary" }
+      ],
+      "external"
+    ),
+    ".genesis/ownership/src/index.js.md.json": ownershipManifest(
+      "genesis/src/index.js.md",
+      [{ path: "src/index.js", role: "primary" }],
+      "external"
+    ),
+    "src/greet.js": 'export { greet } from "./greet/format.js";\n',
+    "src/greet/format.js":
+      'export function greet(name) { return `Hello, ${name}!`; }\n',
+    "src/index.js": 'export { greet } from "./greet.js";\n'
+  }, {
+    exports: {
+      ".": "./src/index.js",
+      "./greet": "./src/greet.js"
+    }
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/src/index.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A valid public forwarding export must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("NO_CHANGE accepts an exact declarative binding to an owned provider auxiliary", async (t) => {
+  const descriptorProgram = `# Greeting descriptor
+
+Describes the greeting provider loaded by the runtime.
+
+## Uses
+
+- [\`greet()\`](@/src/greet.js.md#greet)
+
+## Provides
+
+### \`default\`
+
+A descriptor that loads \`greet()\` from the greeting module.
+`;
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "genesis/package.descriptor.mjs.md": descriptorProgram,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      "genesis/src/greet.js.md",
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: "src/greet/format.js", role: "auxiliary" }
+      ],
+      "external"
+    ),
+    ".genesis/ownership/package.descriptor.mjs.md.json": ownershipManifest(
+      "genesis/package.descriptor.mjs.md",
+      [{ path: "package.descriptor.mjs", role: "primary" }],
+      "external"
+    ),
+    "src/greet.js": 'export { greet } from "./greet/format.js";\n',
+    "src/greet/format.js":
+      'export function greet(name) { return `Hello, ${name}!`; }\n',
+    "package.descriptor.mjs":
+      'export default { entrypoint: "src/greet/format.js", export: "greet" };\n'
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/package.descriptor.mjs.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A valid declarative binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("NO_CHANGE recognizes an HTTP interaction with an owned server command", async (t) => {
+  const serverProgram = `# Server
+
+Runs the public HTTP service.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`server\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It serves \`GET /api/health\` with the current service status.
+
+#### Returns
+
+No direct value.
+`;
+  const pageProgram = `# Home page
+
+Shows the service status.
+
+## Uses
+
+- [\`server\`](@/bin/server.js.md#server)
+
+## Provides
+
+### \`HomePage\`
+
+When presented, the component sends \`GET\` to the \`server\` endpoint
+\`/api/health\` and displays the returned status.
+`;
+  const root = await createGitProject(t, {
+    "genesis/bin/server.js.md": serverProgram,
+    "genesis/src/HomePage.vue.md": pageProgram,
+    ".genesis/ownership/bin/server.js.md.json": ownershipManifest(
+      "genesis/bin/server.js.md",
+      [{ path: "bin/server.js", role: "primary" }],
+      "external"
+    ),
+    ".genesis/ownership/src/HomePage.vue.md.json": ownershipManifest(
+      "genesis/src/HomePage.vue.md",
+      [{ path: "src/HomePage.vue", role: "primary" }],
+      "external"
+    ),
+    "bin/server.js": "#!/usr/bin/env node\n",
+    "src/HomePage.vue":
+      '<script setup>fetch("/api/health");</script>\\n<template><main>Home</main></template>\\n'
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/src/HomePage.vue.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A declared HTTP interaction must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("NO_CHANGE recognizes a built document consumed by a command auxiliary", async (t) => {
+  const documentProgram = `# Application document
+
+Defines the public browser document.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`ApplicationDocument\`
+
+The HTML document hosts the browser application.
+`;
+  const serverProgram = `# Server
+
+Runs the public HTTP service.
+
+## Uses
+
+- [\`ApplicationDocument\`](@/index.html.md#applicationdocument)
+
+## Provides
+
+### \`server\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It reads the built \`ApplicationDocument\` from \`dist/index.html\` and serves it
+for browser page requests.
+
+#### Returns
+
+No direct value.
+`;
+  const root = await createGitProject(t, {
+    "genesis/index.html.md": documentProgram,
+    "genesis/bin/server.js.md": serverProgram,
+    ".genesis/ownership/index.html.md.json": ownershipManifest(
+      "genesis/index.html.md",
+      [{ path: "index.html", role: "primary" }],
+      "external"
+    ),
+    ".genesis/ownership/bin/server.js.md.json": ownershipManifest(
+      "genesis/bin/server.js.md",
+      [
+        { path: "bin/server.js", role: "primary" },
+        { path: "server.js", role: "auxiliary" }
+      ],
+      "external"
+    ),
+    "index.html": "<!doctype html><html><body><main id=\"app\"></main></body></html>\n",
+    "bin/server.js":
+      '#!/usr/bin/env node\nimport { startServer } from "../server.js";\nawait startServer();\n',
+    "server.js":
+      'const documentName = "index.html";\nexport async function startServer() { return documentName; }\n'
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/bin/server.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A built document binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
 });
 
 test("rejects candidate writes outside exact paths and the owned root", async (t) => {

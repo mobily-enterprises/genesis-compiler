@@ -49,6 +49,8 @@ const REPAIRABLE_RESOLUTION_CODES = new Set([
   'CODEX_RESULT_INVALID',
   'CODEX_RESULT_MISSING',
   'STACK_COMMANDS_INVALID',
+  'STACK_COMPONENTS_CHANGED',
+  'STACK_COMPOSITION_INVALID',
   'STACK_CONTEXT_CHANGED',
   'STACK_CONTEXT_INVALID',
   'STACK_CONTEXT_MISSING',
@@ -209,18 +211,38 @@ function writeResolutionState(directory, state) {
   );
 }
 
-function validateResolvedStack(original, candidate, operation) {
+function validateResolvedStack(original, candidate, operation, {
+  allowNewComponents = false,
+} = {}) {
   const resolved = assertSuppliedStackUnchanged(original, candidate);
-  if (
-    resolved.format !== 'structured'
-    || !resolved.environmentDeclared
-    || !resolved.decided
-  ) {
+  const legacyComplete = (
+    resolved.format === 'structured'
+    && resolved.environmentDeclared
+    && resolved.decided
+  );
+  const composedComplete = (
+    resolved.format === 'composed'
+    && resolved.environmentDeclared
+    && resolved.seeding
+    && resolved.development
+  );
+  if (!legacyComplete && !composedComplete) {
     throw new GenesisError(
       'STACK_RESOLUTION_INVALID',
-      `${STACK_PATH} was not resolved into Provided, Environment, and Decided.`,
+      `${STACK_PATH} was not resolved into the complete composed stack contract.`,
       { path: STACK_PATH },
     );
+  }
+  if (original.format === 'composed' && !allowNewComponents) {
+    const expected = original.components.map((component) => component.id);
+    const actual = resolved.components.map((component) => component.id);
+    if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+      throw new GenesisError(
+        'STACK_COMPONENTS_CHANGED',
+        'Ordinary stack curation may refine installed component and Project blocks but may not add, remove, or reorder Components.',
+        { path: STACK_PATH, expected, actual },
+      );
+    }
   }
   if (
     ['convert', 'resolve'].includes(operation)

@@ -46,6 +46,66 @@ primary-only ownership manifest, and one deterministic projection; left the
 JavaScript byte-identical; passed `genesis check` and runtime assertions; and
 immediately reported `NO_CHANGE` through reverse ownership lookup.
 
+## Stack pieces and formal `seed-stack`
+
+Status: implemented; real application re-seeding remains the immediate
+acceptance test.
+
+Genesis deliberately keeps one fluid authoritative `genesis/stack.md`. Catalog
+pieces are deterministic seeds, not a second immutable file that would erase
+knowledge learned by an application. The composed file has Components,
+Provided, Environment, Seeding, Development, Commands, and optional Context
+sections. Reusable facts live in their component block; application facts live
+in Project. The ledger records origin, initial seed hash, requirements, and
+conflicts.
+
+Implemented:
+
+- strict stack-piece Markdown parsing;
+- deterministic recursive dependency ordering, cycle/conflict checks, legacy
+  migration, composition, and atomic projection installation;
+- built-in `nodejs`, `mysql`, `jskit`, and `jskit-mysql` pieces;
+- `genesis stack add <piece...>` for zero-AI known composition;
+- component/Project-aware stack self-healing without ledger mutation;
+- durable `genesis seed-stack [piece...]` research with native generators,
+  authoritative documentation, a disposable lab, persistent diagnostics and
+  session state, and `--resume`;
+- unknown-piece discovery through validated local piece proposals;
+- durable private contribution proposals that can be reviewed for addition to
+  the built-in Genesis catalog.
+
+The successful JSKIT/Vue/MySQL research result remains preserved verbatim at
+`stacks/incubating/jskit-vue-mysql/stack.md` as evidence for the extracted
+pieces.
+
+### Immediate acceptance work
+
+Re-test seeding a fresh application using the LEGO-like pieces. Begin with a
+small Provided statement, mechanically add `jskit-mysql`, run `seed-stack` so
+the component guidance can be checked against the actual generator, then run
+`init`. Compare the result with the prior successful native experiment. Keep
+the generated project, research record, verification evidence, and any stack
+refinements needed.
+
+### Conservative upgrades — later
+
+Do not overwrite fluid component blocks merely because the built-in catalog
+seed hash changes. A future explicit upgrade operation must three-way reconcile
+the originally installed seed, the current catalog piece, and the project's
+current component block; preserve Project content; show removals and conflicts;
+validate the complete stack; and make no change when provenance or intent is
+ambiguous.
+
+### Compact-surviving research note
+
+The deterministic LEGO assembly is relatively straightforward. The existing
+durable stack resolver already supplies much of the difficult self-healing
+foundation. Unknown-technology research is the larger feature, but the
+experiment we just completed is effectively its manual prototype.
+
+We will continue soon after re-testing seeding of an app using the LEGO-like
+stack pieces.
+
 ## Very soon: whole-codebase Genesis reconstruction
 
 Status: high-priority deferred mode. It is not part of the single-file work

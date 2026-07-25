@@ -501,7 +501,6 @@ export async function assembleContext({
     },
   };
   capsule.dependencyHash = sha256(stableJson({
-    compilerAssets: capsule.compilerAssets,
     resolvedReferences: capsule.resolvedReferences,
     retainedPackageContext: capsule.retainedPackageContext,
     technologyStack: capsule.technologyStack,

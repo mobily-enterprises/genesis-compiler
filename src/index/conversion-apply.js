@@ -18,6 +18,7 @@ import {
   conversionProgramContract,
   existingProviderIdentities,
   existingProgramProviders,
+  plannedModuleBoundary,
   plannedProgramProviders,
   validateCompletePlannedProgramGraph,
   validateDraftProgramUses,
@@ -27,6 +28,7 @@ import { FINAL_ARTIFACT_CONFIG } from './conversion-inventory.js';
 import { privateConversionDirectory } from './conversion-plan.js';
 import { GenesisError, asDiagnostic } from './errors.js';
 import {
+  applicableCheckpoint,
   gitContextsEqual,
   writeCheckpoint,
 } from './git.js';
@@ -37,7 +39,11 @@ import {
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { parseProgramSource } from './parser.js';
-import { currentPairSnapshot } from './snapshot.js';
+import {
+  checkpointSnapshot,
+  currentPairSnapshot,
+  pairSnapshotsEqual,
+} from './snapshot.js';
 import { technologyStackContext } from './stack.js';
 import { synchronize } from './sync.js';
 import {
@@ -85,7 +91,7 @@ function moduleDependencies(module, modules, sourceGraph) {
   return dependencies;
 }
 
-function orderedSemanticModules(plan) {
+function layeredSemanticModules(plan) {
   const modules = [...(plan.semanticProposal?.modules || [])];
   const byPath = new Map(modules.map((module) => [module.genesisFile, module]));
   const dependencies = new Map(modules.map((module) => [
@@ -94,13 +100,20 @@ function orderedSemanticModules(plan) {
   ]));
   const result = [];
   const remaining = new Set(byPath.keys());
+  let layer = 0;
   while (remaining.size > 0) {
     const ready = [...remaining]
       .filter((file) => [...dependencies.get(file)].every((dependency) => !remaining.has(dependency)))
       .sort();
-    const selected = ready[0] || [...remaining].sort()[0];
-    remaining.delete(selected);
-    result.push(byPath.get(selected));
+    const selected = ready.length > 0 ? ready : [[...remaining].sort()[0]];
+    for (const genesisFile of selected) {
+      remaining.delete(genesisFile);
+      result.push({
+        layer,
+        module: byPath.get(genesisFile),
+      });
+    }
+    layer += 1;
   }
   return result;
 }
@@ -127,10 +140,12 @@ export function conversionActions(plan) {
       genesisFile,
       items,
     }));
-  const modules = orderedSemanticModules(plan);
-  const programDrafts = modules.map((module) => ({
+  const layeredModules = layeredSemanticModules(plan);
+  const modules = layeredModules.map(({ module }) => module);
+  const programDrafts = layeredModules.map(({ layer, module }) => ({
     id: `program:${module.genesisFile}`,
     kind: 'draft-program',
+    draftLayer: layer,
     genesisFile: module.genesisFile,
     module,
   }));
@@ -260,7 +275,7 @@ function conversionCapsule(
       publicSymbols: candidate.publicSymbols,
     })),
     retainedFinalArtifacts: plan.semanticProposal?.finalArtifacts || [],
-    sourceGraph: discovery.source,
+    sourceGraph: plan.sourceGraph,
     target: {
       allowedPaths: [...new Set(allowedPaths)].sort(),
       allowedPathPrefixes: drafting ? [] : [auxiliaryRoot],
@@ -279,6 +294,15 @@ function moduleAuxiliaryTargets(module) {
     .filter((file) => file.role === 'auxiliary')
     .map((file) => file.target)
     .sort();
+}
+
+function plannedProviderAuxiliaryPaths(plan) {
+  return new Map(
+    (plan.semanticProposal?.modules || []).map((module) => [
+      module.genesisFile,
+      moduleAuxiliaryTargets(module),
+    ]),
+  );
 }
 
 async function modulePromptInputPaths(discovery, plan, module) {
@@ -373,6 +397,25 @@ async function moduleCheckpoint(context, pair, snapshot) {
   });
 }
 
+async function refreshCheckpointAfterOwnershipNarrowing(context, pair, current) {
+  const accepted = await applicableCheckpoint(context, pair);
+  const previous = checkpointSnapshot(accepted.module);
+  if (!accepted.applicable || !previous || pairSnapshotsEqual(previous, current)) {
+    return null;
+  }
+  const narrowedPrevious = {
+    ...previous,
+    auxiliaries: Object.fromEntries(
+      Object.keys(current.auxiliaries || {}).map((file) => [
+        file,
+        previous.auxiliaries?.[file] || { exists: false },
+      ]),
+    ),
+  };
+  if (!pairSnapshotsEqual(narrowedPrevious, current)) return null;
+  return moduleCheckpoint(context, pair, current);
+}
+
 function actionCandidateDirectory(context, planId, action) {
   const planIdentity = sha256(planId)
     .slice('sha256:'.length, 'sha256:'.length + 24);
@@ -435,6 +478,62 @@ async function generateModuleCandidate({
     });
   };
   await recordCandidate(priorAttempt);
+  if (activeCandidate || candidate.reused) {
+    const report = {
+      status: 'updated',
+      mode: 'CONVERT_PROJECT',
+      summary: 'Reused the preserved conversion candidate after mechanical validation.',
+      programChanges: [],
+      implementationChanges: [],
+      preservedImplementationDetails: [],
+      sharedDefinitionProposals: [],
+      diagnostics: [],
+      verificationPerformed: ['Mechanically revalidated the preserved candidate.'],
+      verificationStillRequired: [],
+      runner: sessionId ? { sessionId } : undefined,
+    };
+    try {
+      const writes = await inspectCandidateWrites(
+        candidate,
+        capsule.target.allowedPaths,
+        capsule.target.allowedPathPrefixes,
+        { allowDeletions: capsule.target.allowedDeletions },
+      );
+      report.status = writes.changed.length > 0 || writes.deleted.length > 0
+        ? 'updated'
+        : 'unchanged';
+      const validated = await validate({ candidate, report, writes });
+      await emit(onEvent, {
+        type: 'genesis.conversion',
+        code: 'CONVERSION_PRESERVED_CANDIDATE_VALID',
+        message: `Reused mechanically valid preserved candidate ${module.genesisFile}.`,
+        details: {
+          action: action.id,
+          candidateDirectory: candidate.persistentDirectory,
+        },
+      });
+      return {
+        blocked: false,
+        candidate,
+        report,
+        writes,
+        ...validated,
+      };
+    } catch (error) {
+      if (!repairableConversionCodes.has(error?.code)) {
+        attachCandidateLocation(error, candidate);
+        throw error;
+      }
+      const value = asDiagnostic(error);
+      if (
+        stableJson(retryDiagnostics.at(-1) || null)
+        !== stableJson(value)
+      ) {
+        retryDiagnostics.push(value);
+      }
+      await recordCandidate(priorAttempt);
+    }
+  }
   for (let localAttempt = 1; localAttempt <= 3; localAttempt += 1) {
     const attempt = priorAttempt + localAttempt;
     const repair = retryDiagnostics.length === 0
@@ -559,7 +658,7 @@ async function validateProgramDraft(candidateRoot, pair, module, plan) {
   return parsed;
 }
 
-export async function draftSemanticProgram({
+export async function prepareSemanticProgramDraft({
   projectRoot,
   context,
   plan,
@@ -567,8 +666,6 @@ export async function draftSemanticProgram({
   action,
   runner,
   onEvent,
-  observeGitContext,
-  onInstallPrepared,
   onCandidateState,
   activeCandidate,
   technologyStack,
@@ -641,6 +738,7 @@ export async function draftSemanticProgram({
       report: generated.report,
       changedPaths: [],
       candidateDirectory: generated.candidate.persistentDirectory,
+      candidate: generated.candidate,
     };
   }
   const {
@@ -648,6 +746,57 @@ export async function draftSemanticProgram({
     report,
     writes,
   } = generated;
+  return {
+    status: 'prepared',
+    candidate,
+    capsule,
+    context,
+    expectedSnapshot,
+    module,
+    pair,
+    plan,
+    projectRoot,
+    report,
+    sharedTypesExpected,
+    writes,
+  };
+}
+
+export function preparedDraftChangesSharedTypes(prepared) {
+  return prepared.status === 'prepared'
+    && prepared.writes.changed.includes('genesis/types.md');
+}
+
+export async function discardPreparedSemanticProgramDraft(prepared) {
+  if (prepared?.candidate) await removeCandidate(prepared.candidate);
+}
+
+export async function installPreparedSemanticProgramDraft({
+  prepared,
+  observeGitContext,
+  onInstallPrepared,
+}) {
+  if (prepared.status === 'blocked') {
+    return {
+      status: 'blocked',
+      report: prepared.report,
+      changedPaths: [],
+      candidateDirectory: prepared.candidateDirectory,
+    };
+  }
+  const {
+    candidate,
+    capsule,
+    context,
+    expectedSnapshot,
+    module,
+    pair,
+    plan,
+    projectRoot,
+    report,
+    sharedTypesExpected,
+    writes,
+  } = prepared;
   try {
     const diff = await candidateDiff(candidate);
     const changedFiles = writes.changed;
@@ -690,6 +839,15 @@ export async function draftSemanticProgram({
   }
 }
 
+export async function draftSemanticProgram(options) {
+  const prepared = await prepareSemanticProgramDraft(options);
+  return installPreparedSemanticProgramDraft({
+    prepared,
+    observeGitContext: options.observeGitContext,
+    onInstallPrepared: options.onInstallPrepared,
+  });
+}
+
 export async function validateSemanticProgramGraph({ projectRoot, plan }) {
   const graph = await validateCompletePlannedProgramGraph(projectRoot, plan);
   return {
@@ -702,6 +860,8 @@ export async function validateSemanticProgramGraph({ projectRoot, plan }) {
 
 async function finalizeSemanticModule({
   candidate,
+  boundary,
+  boundaryEvidence,
   context,
   expectedSnapshot,
   module,
@@ -709,11 +869,23 @@ async function finalizeSemanticModule({
   onInstallPrepared,
   ownershipExpected,
   pair,
+  plan,
   projectRoot,
   projectionExpected,
   target,
   writes,
 }) {
+  if (module.publicSymbols.some((symbol) => symbol.kind === 'command')) {
+    const commandPath = path.join(candidate.workspaceRoot, pair.implementationPath);
+    const commandState = await pathState(commandPath);
+    if (commandState.mode !== 0o100755) {
+      await chmod(commandPath, 0o755);
+      if (!writes.changed.includes(pair.implementationPath)) {
+        writes.changed.push(pair.implementationPath);
+        writes.changed.sort();
+      }
+    }
+  }
   const projection = await prepareModuleProjection(
     projectRoot,
     candidate.workspaceRoot,
@@ -726,6 +898,9 @@ async function finalizeSemanticModule({
     pair,
     changedFiles: writes.changed,
     auxiliaryPaths: moduleAuxiliaryTargets(module),
+    boundary,
+    boundaryEvidence,
+    discoverConventionalAuxiliaries: false,
   });
   ownership.expectedState = ownershipExpected;
   if (projection.changed) await writeGenerated(candidate.workspaceRoot, projection);
@@ -762,6 +937,7 @@ async function finalizeSemanticModule({
       await assertGitContextUnchanged(context, await observeGitContext());
       const installedParsed = await validateCandidateModule(projectRoot, pair, {
         ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+        providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
       });
       validatePlannedSurface(installedParsed, module);
       await readModuleOwnership(projectRoot, pair.programPath);
@@ -779,6 +955,66 @@ async function finalizeSemanticModule({
       ...(ownership.changed ? [ownership.relative] : []),
     ].sort(),
     checkpoint: finalized.checkpoint,
+  };
+}
+
+export async function reconcileSemanticOwnership({
+  projectRoot,
+  context,
+  plan,
+  observeGitContext,
+}) {
+  const changedPaths = [];
+  const checkpointedModules = [];
+  const modules = [...(plan.semanticProposal?.modules || [])]
+    .sort((left, right) => left.genesisFile.localeCompare(right.genesisFile));
+  for (const module of modules) {
+    const pair = pairFromInput(projectRoot, module.genesisFile);
+    const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
+    const ownership = await prepareOwnershipWrite({
+      projectRoot,
+      sourceRoot: projectRoot,
+      pair,
+      auxiliaryPaths: moduleAuxiliaryTargets(module),
+      boundary: plannedModuleBoundary(plan, module),
+      boundaryEvidence: module.boundaryEvidence,
+      discoverConventionalAuxiliaries: false,
+    });
+    if (ownership.changed) {
+      await guardedInstall({
+        projectRoot,
+        candidateRoot: projectRoot,
+        pair,
+        changedFiles: [],
+        expectedSnapshot,
+        expectedSharedType: null,
+        expectedFiles: [],
+        generatedWrites: [ownership],
+        preflight: async () => {
+          await assertGitContextUnchanged(context, await observeGitContext());
+        },
+        finalize: async () => {
+          await assertGitContextUnchanged(context, await observeGitContext());
+          await readModuleOwnership(projectRoot, module.genesisFile);
+        },
+      });
+      changedPaths.push(ownership.relative);
+    }
+    const installed = await currentPairSnapshot(projectRoot, pair);
+    await assertGitContextUnchanged(context, await observeGitContext());
+    const checkpoint = await refreshCheckpointAfterOwnershipNarrowing(
+      context,
+      pair,
+      installed,
+    );
+    if (checkpoint) checkpointedModules.push(module.genesisFile);
+  }
+  return {
+    status: changedPaths.length > 0 || checkpointedModules.length > 0
+      ? 'updated'
+      : 'unchanged',
+    changedPaths,
+    checkpointedModules,
   };
 }
 
@@ -838,6 +1074,7 @@ export async function alignSemanticImplementation({
       await ensureReviewedMappings(candidate.workspaceRoot, module);
       const parsed = await validateCandidateModule(candidate.workspaceRoot, pair, {
         ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+        providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
       });
       validatePlannedSurface(parsed, module);
       return { parsed };
@@ -859,6 +1096,8 @@ export async function alignSemanticImplementation({
   try {
     const finalized = await finalizeSemanticModule({
       candidate,
+      boundary: plannedModuleBoundary(plan, module),
+      boundaryEvidence: module.boundaryEvidence,
       context,
       expectedSnapshot,
       module,
@@ -866,6 +1105,7 @@ export async function alignSemanticImplementation({
       onInstallPrepared,
       ownershipExpected,
       pair,
+      plan,
       projectRoot,
       projectionExpected,
       target: capsule.target,
@@ -940,10 +1180,13 @@ export async function adoptSemanticImplementation({
     await ensureReviewedMappings(candidate.workspaceRoot, module);
     const parsed = await validateCandidateModule(candidate.workspaceRoot, pair, {
       ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+      providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
     });
     validatePlannedSurface(parsed, module);
     const finalized = await finalizeSemanticModule({
       candidate,
+      boundary: plannedModuleBoundary(plan, module),
+      boundaryEvidence: module.boundaryEvidence,
       context,
       expectedSnapshot,
       module,
@@ -951,6 +1194,7 @@ export async function adoptSemanticImplementation({
       onInstallPrepared,
       ownershipExpected,
       pair,
+      plan,
       projectRoot,
       projectionExpected,
       target: capsule.target,

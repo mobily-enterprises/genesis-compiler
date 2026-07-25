@@ -66,17 +66,17 @@ function parseUses(lines, headings, usesHeading, diagnostics) {
   const exactProviders = new Map();
   const visibleProviders = new Map();
   for (const entry of meaningful) {
-    const match = entry.text.match(/^- \[`([^`\n]+)`\]\(([^()\s]+)\)(?:[ \t]+(.*))?$/);
+    const match = entry.text.match(/^- \[`([^`\n]+)`\]\(([^()\s]+)\)$/);
     if (!match) {
       pushDiagnostic(diagnostics, diagnostic(
         'INVALID_PROGRAM_USE',
-        'Uses entries must be unique Markdown links with a backticked visible symbol.',
+        'Uses entries must be complete unique Markdown links with a backticked visible symbol and no trailing text.',
         entry.line,
         { observed: entry.text },
       ));
       continue;
     }
-    const [, symbol, provider, remainder = ''] = match;
+    const [, symbol, provider] = match;
     let validProvider = true;
     if (provider.startsWith('@/')) {
       const providerMatch = provider.match(/^@\/([^#]+\.md)#([^#/\s]+)$/);
@@ -140,7 +140,6 @@ function parseUses(lines, headings, usesHeading, diagnostics) {
       provider,
       source: { line: entry.line },
     };
-    if (remainder.trim()) use.description = remainder.trim();
     uses.push(use);
   }
   return uses;
@@ -641,17 +640,15 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       }
     }
     if (programPath.endsWith('.vue.md')) {
-      const expectedComponent = programPath.split('/').at(-1).replace(/\.vue\.md$/, '');
       if (
         provides.length !== 1
         || provides[0].kind !== 'component'
-        || provides[0].name !== expectedComponent
       ) {
         pushDiagnostic(diagnostics, diagnostic(
           'INVALID_COMPONENT_PROVIDE',
-          `A Vue Program must provide exactly the component ${expectedComponent}.`,
+          'A Vue Program must provide exactly one component.',
           providesHeadings[0]?.line || 1,
-          { required: expectedComponent, observed: provides.map((provide) => provide.name) },
+          { observed: provides.map((provide) => provide.name) },
         ));
       }
     }

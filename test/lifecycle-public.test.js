@@ -1,0 +1,475 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  checkProgram,
+  moveModule,
+  removeModule
+} from "../src/index.js";
+import {
+  applicableCheckpoint,
+  gitContext,
+  writeCheckpoint
+} from "../src/index/git.js";
+import { currentPairSnapshot } from "../src/index/snapshot.js";
+import { pairFromInput } from "../src/index/utils.js";
+import {
+  createGitProject,
+  writeWorkspace
+} from "./oracle-helpers.js";
+
+const FORMAT_PROGRAM = `# Text formatting
+
+Formats text for public reports.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`format()\`
+
+#### Parameters
+
+* \`value\`: text to format
+
+#### What it does
+
+It places square brackets around \`value\`.
+
+#### Returns
+
+The formatted text.
+`;
+
+const REPORT_PROGRAM = `# Report creation
+
+Creates one public report.
+
+## Uses
+
+- [\`format()\`](@/src/format.js.md#format)
+
+## Provides
+
+### \`report()\`
+
+#### Parameters
+
+* \`value\`: report text
+
+#### What it does
+
+It calls \`format()\` with \`value\` and returns the result.
+
+#### Returns
+
+The formatted report text.
+`;
+
+const SOLO_PROGRAM = `# Standalone operation
+
+Provides one explicitly selected operation.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`solo()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It returns the text \`solo\`.
+
+#### Returns
+
+The text \`solo\`.
+`;
+
+function ownership({
+  boundaryEvidence,
+  files,
+  genesisFile,
+  boundary = "external"
+}) {
+  return `${JSON.stringify({
+    schemaVersion: 2,
+    genesisFile,
+    boundary,
+    boundaryEvidence,
+    files
+  }, null, 2)}\n`;
+}
+
+function packageEvidence(primary, symbols) {
+  return [{
+    kind: "package-export",
+    source: "package.json",
+    symbols,
+    reason: `${primary} is exposed by its package manifest.`
+  }];
+}
+
+async function writeAcceptedCheckpoint(root, inputPath) {
+  const context = await gitContext(root);
+  const pair = pairFromInput(root, inputPath);
+  const snapshot = await currentPairSnapshot(root, pair);
+  await writeCheckpoint(context, pair.programPath, {
+    head: context.head,
+    branch: context.branch,
+    pair,
+    snapshot,
+    contextHash: null,
+    dependencyHash: null,
+    runner: { model: "gpt-5.6-sol", reasoningEffort: "xhigh" },
+    recordedAt: new Date().toISOString()
+  });
+  return { context, pair };
+}
+
+test("move relocates one module and its exact references as one atomic lifecycle operation", async (t) => {
+  const formatEvidence = [{
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    reason: "The reviewed stack establishes the formatting boundary."
+  }];
+  const reportEvidence = packageEvidence("src/report.js", ["report"]);
+  const root = await createGitProject(t, {
+    "genesis/src/format.js.md": FORMAT_PROGRAM,
+    "genesis/src/report.js.md": REPORT_PROGRAM,
+    "src/format.js": [
+      "export { format } from './format/format-value.js';",
+      ""
+    ].join("\n"),
+    "src/format/format-value.js": [
+      "export function format(value) { return `[${value}]`; }",
+      ""
+    ].join("\n"),
+    "src/report.js": [
+      "import { format } from './format.js';",
+      "export function report(value) { return format(value); }",
+      ""
+    ].join("\n"),
+    ".genesis/ownership/src/format.js.md.json": ownership({
+      boundaryEvidence: formatEvidence,
+      genesisFile: "genesis/src/format.js.md",
+      files: [
+        { path: "src/format.js", role: "primary" },
+        { path: "src/format/format-value.js", role: "auxiliary" }
+      ]
+    }),
+    ".genesis/ownership/src/report.js.md.json": ownership({
+      boundaryEvidence: reportEvidence,
+      genesisFile: "genesis/src/report.js.md",
+      files: [{ path: "src/report.js", role: "primary" }]
+    })
+  }, {
+    exports: {
+      "./format": "./src/format.js",
+      "./report": "./src/report.js"
+    }
+  });
+
+  await assert.rejects(
+    removeModule({
+      inputPath: "src/format.js",
+      projectRoot: root
+    }),
+    (error) => (
+      error.code === "MODULE_STILL_CONSUMED"
+      && error.details.consumers[0].programPath === "genesis/src/report.js.md"
+    )
+  );
+
+  const preview = await moveModule({
+    destinationProgramPath: "genesis/lib/text.js.md",
+    inputPath: "src/format.js",
+    projectRoot: root,
+    write: false
+  });
+  assert.equal(preview.applied, false);
+  assert.equal(preview.status, "preview");
+  assert.deepEqual(preview.movedFiles, [
+    { from: "genesis/src/format.js.md", to: "genesis/lib/text.js.md" },
+    { from: "src/format.js", to: "lib/text.js" },
+    { from: "src/format/format-value.js", to: "lib/text/format-value.js" }
+  ]);
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/src/format.js.md"), "utf8"),
+    FORMAT_PROGRAM
+  );
+
+  const moved = await moveModule({
+    destinationProgramPath: "genesis/lib/text.js.md",
+    inputPath: "genesis/src/format.js.md",
+    projectRoot: root
+  });
+  assert.equal(moved.applied, true);
+  assert.equal(moved.mode, "MOVE_MODULE");
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/src/report.js.md"), "utf8"),
+    /@\/lib\/text\.js\.md#format/u
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/report.js"), "utf8"),
+    [
+      "import { format } from '../lib/text.js';",
+      "export function report(value) { return format(value); }",
+      ""
+    ].join("\n")
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "lib/text.js"), "utf8"),
+    "export { format } from './text/format-value.js';\n"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "lib/text/format-value.js"), "utf8"),
+    "export function format(value) { return `[${value}]`; }\n"
+  );
+  const manifest = JSON.parse(await fs.readFile(
+    path.join(root, "package.json"),
+    "utf8"
+  ));
+  assert.equal(manifest.exports["./format"], "./lib/text.js");
+  const movedOwnership = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/lib/text.js.md.json"),
+    "utf8"
+  ));
+  assert.equal(movedOwnership.schemaVersion, 2);
+  assert.deepEqual(movedOwnership.files, [
+    { path: "lib/text.js", role: "primary" },
+    { path: "lib/text/format-value.js", role: "auxiliary" }
+  ]);
+  for (const removed of [
+    "genesis/src/format.js.md",
+    "src/format.js",
+    "src/format/format-value.js",
+    ".genesis/ownership/src/format.js.md.json"
+  ]) {
+    await assert.rejects(
+      fs.access(path.join(root, removed)),
+      (error) => error.code === "ENOENT"
+    );
+  }
+  const checked = await checkProgram({ projectRoot: root });
+  assert.deepEqual(checked.diagnostics, []);
+  const checkpoint = await applicableCheckpoint(
+    await gitContext(root),
+    pairFromInput(root, "genesis/lib/text.js.md")
+  );
+  assert.equal(checkpoint.applicable, true);
+});
+
+test("move refuses an exact package target repeated outside public entry fields", async (t) => {
+  const decision = [{
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    reason: "The reviewed stack establishes the standalone operation."
+  }];
+  const root = await createGitProject(t, {
+    "genesis/src/solo.js.md": SOLO_PROGRAM,
+    "src/solo.js": "export function solo() { return 'solo'; }\n",
+    ".genesis/ownership/src/solo.js.md.json": ownership({
+      boundaryEvidence: decision,
+      genesisFile: "genesis/src/solo.js.md",
+      files: [{ path: "src/solo.js", role: "primary" }]
+    })
+  }, {
+    exports: "./src/solo.js",
+    docsEntry: "./src/solo.js"
+  });
+
+  await assert.rejects(
+    moveModule({
+      destinationProgramPath: "genesis/lib/solo.js.md",
+      inputPath: "src/solo.js",
+      projectRoot: root
+    }),
+    (error) => (
+      error.code === "MODULE_MOVE_BOUNDARY_AMBIGUOUS"
+      && error.details.totalOccurrences === 2
+      && error.details.boundaryOccurrences === 1
+    )
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/solo.js"), "utf8"),
+    "export function solo() { return 'solo'; }\n"
+  );
+});
+
+test("remove previews by default and deletes only exact owned state when written", async (t) => {
+  const decision = [{
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    reason: "The reviewed stack establishes the standalone operation."
+  }];
+  const root = await createGitProject(t, {
+    "genesis/src/solo.js.md": SOLO_PROGRAM,
+    "src/solo.js": "export function solo() { return 'solo'; }\n",
+    "src/solo/private.js": "export const privateValue = 1;\n",
+    "src/solo/unowned.js": "export const unowned = true;\n",
+    ".genesis/ownership/src/solo.js.md.json": ownership({
+      boundaryEvidence: decision,
+      genesisFile: "genesis/src/solo.js.md",
+      files: [
+        { path: "src/solo.js", role: "primary" },
+        { path: "src/solo/private.js", role: "auxiliary" }
+      ]
+    })
+  });
+  await checkProgram({ projectRoot: root });
+  const accepted = await writeAcceptedCheckpoint(root, "src/solo.js");
+
+  const preview = await removeModule({
+    inputPath: "src/solo.js",
+    projectRoot: root
+  });
+  assert.equal(preview.status, "preview");
+  assert.equal(preview.applied, false);
+  assert.deepEqual(preview.deletedFiles, [
+    ".genesis/index/src/solo.js.md.json",
+    ".genesis/ownership/src/solo.js.md.json",
+    "genesis/src/solo.js.md",
+    "src/solo.js",
+    "src/solo/private.js"
+  ]);
+  assert.equal(
+    await fs.readFile(path.join(root, "src/solo.js"), "utf8"),
+    "export function solo() { return 'solo'; }\n"
+  );
+
+  const removed = await removeModule({
+    inputPath: "genesis/src/solo.js.md",
+    projectRoot: root,
+    write: true
+  });
+  assert.equal(removed.status, "updated");
+  assert.equal(removed.applied, true);
+  for (const deleted of preview.deletedFiles) {
+    await assert.rejects(
+      fs.access(path.join(root, deleted)),
+      (error) => error.code === "ENOENT"
+    );
+  }
+  assert.equal(
+    await fs.readFile(path.join(root, "src/solo/unowned.js"), "utf8"),
+    "export const unowned = true;\n"
+  );
+  const checkpoint = await applicableCheckpoint(accepted.context, accepted.pair);
+  assert.equal(checkpoint.module, null);
+  assert.equal(checkpoint.applicable, false);
+});
+
+test("remove refuses a primary that remains exposed by retained package metadata", async (t) => {
+  const evidence = [{
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    reason: "The reviewed stack establishes the standalone operation."
+  }];
+  const root = await createGitProject(t, {
+    "genesis/src/solo.js.md": SOLO_PROGRAM,
+    "src/solo.js": "export function solo() { return 'solo'; }\n",
+    ".genesis/ownership/src/solo.js.md.json": ownership({
+      boundaryEvidence: evidence,
+      genesisFile: "genesis/src/solo.js.md",
+      files: [{ path: "src/solo.js", role: "primary" }]
+    })
+  }, {
+    exports: "./src/solo.js"
+  });
+
+  await assert.rejects(
+    removeModule({
+      inputPath: "src/solo.js",
+      projectRoot: root,
+      write: true
+    }),
+    (error) => (
+      error.code === "MODULE_STILL_EXPOSED"
+      && error.details.manifestPath === "package.json"
+    )
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/solo.js"), "utf8"),
+    "export function solo() { return 'solo'; }\n"
+  );
+
+  const manifest = JSON.parse(await fs.readFile(
+    path.join(root, "package.json"),
+    "utf8"
+  ));
+  delete manifest.exports;
+  await writeWorkspace(
+    root,
+    "package.json",
+    `${JSON.stringify(manifest, null, 2)}\n`
+  );
+  const removed = await removeModule({
+    inputPath: "src/solo.js",
+    projectRoot: root,
+    write: true
+  });
+  assert.equal(removed.applied, true);
+});
+
+test("remove refuses exact implementation and test references to owned files", async (t) => {
+  const decision = [{
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    reason: "The reviewed stack establishes the standalone operation."
+  }];
+  const root = await createGitProject(t, {
+    "genesis/src/solo.js.md": SOLO_PROGRAM,
+    "src/solo.js": "export { solo } from './solo/private.js';\n",
+    "src/solo/private.js": "export function solo() { return 'solo'; }\n",
+    "tests/solo.test.js": [
+      "import { solo } from '../src/solo.js';",
+      "if (solo() !== 'solo') throw new Error('unexpected result');",
+      ""
+    ].join("\n"),
+    ".genesis/ownership/src/solo.js.md.json": ownership({
+      boundaryEvidence: decision,
+      genesisFile: "genesis/src/solo.js.md",
+      files: [
+        { path: "src/solo.js", role: "primary" },
+        { path: "src/solo/private.js", role: "auxiliary" }
+      ]
+    })
+  });
+
+  await assert.rejects(
+    removeModule({
+      inputPath: "src/solo.js",
+      projectRoot: root,
+      write: true
+    }),
+    (error) => (
+      error.code === "MODULE_STILL_REFERENCED"
+      && error.details.consumers.length === 1
+      && error.details.consumers[0].importer === "tests/solo.test.js"
+      && error.details.consumers[0].specifier === "../src/solo.js"
+      && error.details.consumers[0].target === "src/solo.js"
+    )
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/solo.js"), "utf8"),
+    "export { solo } from './solo/private.js';\n"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "tests/solo.test.js"), "utf8"),
+    [
+      "import { solo } from '../src/solo.js';",
+      "if (solo() !== 'solo') throw new Error('unexpected result');",
+      ""
+    ].join("\n")
+  );
+});

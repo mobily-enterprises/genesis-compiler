@@ -329,11 +329,11 @@ async function assertClosedSingleFileImport(projectRoot, pair, project) {
   );
 }
 
-async function resolveSynchronizationInput(projectRoot, inputPath, operation) {
+export async function resolveSynchronizationInput(projectRoot, inputPath, operation) {
   const selectedPath = relativeInside(projectRoot, inputPath);
-  const mechanicalPair = pairFromInput(projectRoot, inputPath);
   await ensureNoSymlink(projectRoot, selectedPath);
-  const selectedProgram = selectedPath === mechanicalPair.programPath;
+  const selectedProgram = selectedPath.startsWith('genesis/')
+    && selectedPath.endsWith('.md');
   if (operation === 'import' && selectedProgram) {
     throw new GenesisError(
       'OPERATION_DIRECTION_MISMATCH',
@@ -350,6 +350,7 @@ async function resolveSynchronizationInput(projectRoot, inputPath, operation) {
   }
   const project = await readProjectIndex(projectRoot);
   if (selectedProgram) {
+    const mechanicalPair = pairFromInput(projectRoot, selectedPath);
     const claims = ownershipClaims(project, mechanicalPair.implementationPath);
     if (
       claims.length > 1
@@ -415,6 +416,7 @@ async function resolveSynchronizationInput(projectRoot, inputPath, operation) {
     };
   }
 
+  const mechanicalPair = pairFromInput(projectRoot, selectedPath);
   const existingModule = matchingTargetModule(project, selectedPath);
   if (existingModule) {
     return {
@@ -757,7 +759,7 @@ function noChangeExpectedSnapshot(snapshot, commandWrite) {
     ...snapshot,
     implementation: {
       ...snapshot.implementation,
-      mode: commandWrite.mode,
+      mode: 0o100000 | (commandWrite.mode & 0o777),
     },
   };
 }
@@ -1430,6 +1432,19 @@ export async function status(request) {
 function directPairsForPath(file, project) {
   const { modules } = project;
   const pairs = [];
+  const claims = ownershipClaims(project, file);
+  if (claims.length > 1) ownershipConflict(file, claims);
+  if (claims.length === 1) {
+    const owner = modules.find((module) => module.programPath === claims[0].genesisFile);
+    if (!owner?.target.targetFile) ownershipConflict(file, claims);
+    pairs.push({
+      inputPath: owner.programPath,
+      programPath: owner.programPath,
+      implementationPath: owner.target.targetFile,
+      dependencyChanged: false,
+    });
+    return { pairs, unowned: null };
+  }
   if (file.startsWith('genesis/') && file.endsWith('.md')) {
     const target = targetDetails(file);
     if (target.targetFile) pairs.push({
@@ -1443,29 +1458,16 @@ function directPairsForPath(file, project) {
     && !file.startsWith('.genesis/')
     && !isProgramTest(file)
   ) {
-    const claims = ownershipClaims(project, file);
-    if (claims.length > 1) ownershipConflict(file, claims);
-    if (claims.length === 1) {
-      const owner = modules.find((module) => module.programPath === claims[0].genesisFile);
-      if (!owner?.target.targetFile) ownershipConflict(file, claims);
+    const module = matchingTargetModule(project, file);
+    if (module) {
       pairs.push({
-        inputPath: owner.programPath,
-        programPath: owner.programPath,
-        implementationPath: owner.target.targetFile,
+        inputPath: module.programPath,
+        programPath: module.programPath,
+        implementationPath: module.target.targetFile,
         dependencyChanged: false,
       });
     } else {
-      const module = matchingTargetModule(project, file);
-      if (module) {
-        pairs.push({
-          inputPath: module.programPath,
-          programPath: module.programPath,
-          implementationPath: module.target.targetFile,
-          dependencyChanged: false,
-        });
-      } else {
-        return { pairs, unowned: file };
-      }
+      return { pairs, unowned: file };
     }
   }
   return { pairs, unowned: null };
