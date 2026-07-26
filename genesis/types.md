@@ -13,7 +13,96 @@ Shared complex values crossing Genesis's public module boundaries.
 A `Program diagnostic` contains `code`, its stable machine-readable identifier;
 `message`, its readable explanation; `line`, the one-based Program line when
 known; and optional `details` containing structured evidence. Diagnostic codes
-and details are data, not instructions.
+and details are data, not instructions. Consumers must ignore unfamiliar codes
+so Genesis can add more precise diagnostics, but an established code must keep
+its meaning.
+
+The following existing codes are part of the public compatibility surface:
+
+* Program structure and graph: `INVALID_PROGRAM`, `INVALID_PROGRAM_USE`,
+  `INVALID_RETURNS_COUNT`, `UNEXPECTED_OPERATION_SECTION`,
+  `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS`,
+  `PROGRAM_TEST_MODULE_FORBIDDEN`, `TEST_ONLY_PROGRAM_SYMBOL`,
+  `UNRESOLVED_PROGRAM_TYPE`, and `INVALID_IMPLEMENTATION`
+* Stack: `STACK_REQUIRED`, `STACK_INVALID`, `STACK_COMMANDS_INVALID`,
+  `STACK_CONTEXT_INVALID`, `STACK_CONTEXT_MISSING`, `STACK_ALREADY_EXISTS`,
+  `STACK_PIECE_INVALID`, `STACK_COMPOSITION_INVALID`, `STACK_PIECE_UNKNOWN`,
+  `STACK_SEED_INVALID`, `STACK_SEED_RUN_REQUIRED`,
+  `STACK_PROVIDED_CHANGED`, `STACK_ENVIRONMENT_CHANGED`, and
+  `STACK_CONTEXT_CHANGED`
+* Initialization: `INIT_ALREADY_ESTABLISHED`, when Program or operational state
+  already establishes Genesis; `INIT_EXISTING_IMPLEMENTATION`, when an
+  installed target adapter recognizes an existing implementation tree; and
+  `INIT_NO_SUPPORTED_IMPLEMENTATION`, when native construction contains no
+  target an installed adapter can yet assimilate
+* Synchronization and ownership: `GIT_REPOSITORY_REQUIRED`,
+  `SYMLINKED_PROJECT_PATH`, `PAIR_BUSY`, `CONCURRENT_PROJECT_CHANGE`,
+  `ATOMIC_WRITE_BOUNDARY_VIOLATION`, `CODEX_EXEC_FAILED`,
+  `IMPLEMENTATION_OWNED_AS_AUXILIARY`, `UNOWNED_IMPLEMENTATION`,
+  `SINGLE_FILE_CONVERSION_REQUIRED`, `OWNERSHIP_CONFLICT`,
+  `OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED`, `OWNERSHIP_FILE_MISSING`,
+  `OWNERSHIP_MANIFEST_MALFORMED`, `OWNERSHIP_MANIFEST_MISSING`,
+  `OWNERSHIP_PATH_INVALID`, `OWNERSHIP_PATH_SYMBOLIC`,
+  `OWNERSHIP_PRIMARY_INVALID`, `SOURCE_SURFACE_EVIDENCE_INCOMPLETE`, and
+  `UNSUPPORTED_INPUT_PATH`; source evidence may identify a non-literal load
+  through `DYNAMIC_SOURCE_IMPORT` or `DYNAMIC_SOURCE_REQUIRE`
+* Conversion and lifecycle: `CONVERSION_RUN_REQUIRED`,
+  `CONVERSION_PROPOSAL_INVALID`, `CONVERSION_STACK_UPDATE_REQUIRED`,
+  `CONVERSION_PLAN_STALE`, `CONVERSION_PROGRAM_USE_INVALID`,
+  `MODULE_MOVE_BOUNDARY_AMBIGUOUS`, `MODULE_STILL_CONSUMED`,
+  `MODULE_STILL_EXPOSED`, and `MODULE_STILL_REFERENCED`
+
+### `Genesis progress record`
+
+A `Genesis progress record` contains a namespaced `type`, stable uppercase
+snake-case `code`, readable `message`, and structured `details`. Records are
+ordered and describe progress; they do not grant the receiver control over the
+candidate. Consumers must ignore unfamiliar codes while preserving the order
+of records they do understand.
+
+The established progress codes are:
+
+* Codex lifecycle: `CODEX_STARTED`, `CODEX_THREAD_STARTED`,
+  `CODEX_TURN_STARTED`, `CODEX_REASONING_SUMMARY`, `CODEX_FILE_CHANGE`,
+  `CODEX_COMMAND_COMPLETED`, `CODEX_TURN_COMPLETED`, `CODEX_COMPLETED`, and
+  `CODEX_FAILED`
+* Synchronization discovery: `PROJECT_RESOLVED`, `PROGRAM_MODULE_SELECTED`,
+  `IMPLEMENTATION_OWNER_RESOLVED`, `INCOMPLETE_MODULE_RESOLVED`,
+  `EXPLICIT_MODULE_IMPORT`, `PAIR_RESOLVED`, `TARGET_SELECTED`,
+  `BASELINE_SELECTED`, `ACCEPTED_CHANGES_COMPARED`, `GIT_CHANGES_COMPARED`,
+  `OWNED_AUXILIARIES_DISCOVERED`, `CONTEXT_ASSEMBLED`,
+  `DEPENDENCY_CHANGED`, and `MODE_SELECTED`
+* Initialization: `INIT_STARTED`, `INIT_RESUMED`, `INIT_ABORTED`,
+  `INIT_CONSTRUCTION_STARTED`, `INIT_CONSTRUCTION_REPAIR`,
+  `INIT_CONSTRUCTION_ACCEPTED`, `INIT_ASSIMILATION_STARTED`,
+  `INIT_ASSIMILATION_REPLANNING`, `INIT_ASSIMILATION_COMPLETED`,
+  `INIT_PREPARATION_COMMAND`, `INIT_VERIFICATION_COMMAND`, and
+  `INIT_COMPLETED`
+* Conversion: `CONVERSION_DISCOVERED`, `CONVERSION_PLANNING_STARTED`,
+  `CONVERSION_PLAN_REPAIR`, `CONVERSION_PLAN_SAVED`,
+  `CONVERSION_ACTION_STARTED`, `CONVERSION_ACTION_COMPLETED`,
+  `CONVERSION_ACTION_RECOVERED`, `CONVERSION_ACTION_RESTARTED`,
+  `CONVERSION_CANDIDATE_RESUMED`, `CONVERSION_PRESERVED_CANDIDATE_VALID`,
+  `CONVERSION_MODULE_REPAIR`, `CONVERSION_PARALLEL_DRAFT_STARTED`,
+  `CONVERSION_PARALLEL_DRAFT_TYPE_COLLISION`,
+  `CONVERSION_PARALLEL_DRAFT_SERIALIZED`,
+  `CONVERSION_OWNERSHIP_RECONCILED`, `CONVERSION_REPLAN_REQUIRED`,
+  `CONVERSION_PREPARATION_COMMAND`, and `CONVERSION_VERIFICATION_COMMAND`
+* Stack: `STACK_INITIALIZED`, `STACK_ADD_STARTED`, `STACK_ADD_COMPLETED`,
+  `STACK_SEED_STARTED`, `STACK_SEED_REPAIR`, `STACK_SEED_COMPLETED`,
+  `STACK_SEED_ABORTED`, `STACK_RESOLUTION_STARTED`,
+  `STACK_RESOLUTION_REPAIR`, and `STACK_RESOLUTION_COMPLETED`
+
+### `Genesis operation mode`
+
+A `Genesis operation mode` is one of `INITIALIZE_STACK`,
+`LIST_STACK_PIECES`, `ADD_STACK_PIECES`, `SEED_STACK`, `RESOLVE_STACK`,
+`INITIALIZE_PROJECT`, `REVIEW_INITIALIZATION`, `CREATE_PROGRAM`,
+`CREATE_IMPLEMENTATION`, `PROGRAM_TO_IMPLEMENTATION`,
+`IMPLEMENTATION_TO_PROGRAM`, `RECONCILE_BOTH`, `NO_CHANGE`,
+`CONVERT_PROJECT`, `ABORT_CONVERSION`, `MOVE_MODULE`, or `REMOVE_MODULE`.
+The value identifies the public operation or synchronization direction; it
+does not prescribe the private helper architecture used to perform it.
 
 ### `Program use`
 
@@ -127,10 +216,11 @@ from exactly that source.
 
 An `Atomic runner request` contains `workspaceRoot`, the disposable candidate
 root; `prompt`, the complete trusted synchronizer prompt and delimited
-untrusted capsule; `mode`; exact `allowedPaths`; owned
-`allowedPathPrefixes`; optional `onEvent` for progress records; optional
-private `artifactDirectory`; optional `persistent`, selecting a resumable
-runner session; and optional `sessionId`, selecting the exact prior session.
+untrusted capsule; `mode`, a [Genesis operation mode]; exact `allowedPaths`; owned
+`allowedPathPrefixes`; optional `onEvent` for [Genesis progress record] values;
+optional private `artifactDirectory`; optional `persistent`, selecting a
+resumable runner session; and optional `sessionId`, selecting the exact prior
+session.
 
 ### `Atomic runner`
 
@@ -172,8 +262,8 @@ piece Markdown. It contains no project-specific stack state.
 ### `Stack initialization request`
 
 A `Stack initialization request` contains `projectRoot`, the explicit root
-inside a Git worktree; optional `onEvent`; and optional `write`, defaulting to
-true.
+inside a Git worktree; optional `onEvent` receiving [Genesis progress record]
+values; and optional `write`, defaulting to true.
 
 ### `Stack initialization result`
 
@@ -203,8 +293,9 @@ context themselves.
 ### `Stack add request`
 
 A `Stack add request` contains `projectRoot`, the explicit project root inside
-a Git worktree; `pieces`, one or more canonical piece ids; optional `onEvent`;
-and optional `write`, defaulting to true.
+a Git worktree; `pieces`, one or more canonical piece ids; optional `onEvent`
+receiving [Genesis progress record] values; and optional `write`, defaulting to
+true.
 
 ### `Stack add result`
 
@@ -218,11 +309,12 @@ diagnostic instead of a result.
 
 A `Stack seeding request` contains `projectRoot`, the explicit project root
 inside a Git worktree; optional `pieces`, defaulting to an empty list so the
-existing stack itself is strengthened; optional `onEvent`; optional `runner`,
-defaulting to the isolated persistent Codex runner; optional `resume`,
-defaulting to false; optional `abort`, defaulting to false; and optional
-`write`, defaulting to true. A resumed or aborted request contains no piece
-ids, and `resume` and `abort` cannot both be true.
+existing stack itself is strengthened; optional `onEvent` receiving [Genesis
+progress record] values; optional `runner`, defaulting to the isolated
+persistent Codex runner; optional `resume`, defaulting to false; optional
+`abort`, defaulting to false; and optional `write`, defaulting to true. A
+resumed or aborted request contains no piece ids, and `resume` and `abort`
+cannot both be true.
 
 ### `Stack seeding result`
 
@@ -237,8 +329,9 @@ reports no installation, and contains an empty `changedFiles` list.
 ### `Stack resolution request`
 
 A `Stack resolution request` contains `projectRoot`, the explicit project root
-inside a Git worktree; optional `onEvent`; optional `runner`, defaulting to the
-isolated Codex runner; and optional `write`, defaulting to true.
+inside a Git worktree; optional `onEvent` receiving [Genesis progress record]
+values; optional `runner`, defaulting to the isolated Codex runner; and
+optional `write`, defaulting to true.
 
 ### `Stack resolution result`
 
@@ -294,10 +387,10 @@ construction and defaulting to `runner`; optional `reviewerRunner`, an
 independent [Atomic runner] used only for read-only construction conformance
 review and defaulting to `runner`; optional `runner`, the common [Atomic runner]
 used for whole-project assimilation and as the fallback for either specialized
-runner; optional `verifier`, an [Initialization verifier]; optional `onEvent`;
-optional `resume`, defaulting to false; and optional `write`, defaulting to
-true. When all runners are omitted, every AI phase uses the isolated Codex
-runner.
+runner; optional `verifier`, an [Initialization verifier]; optional `onEvent`
+receiving [Genesis progress record] values; optional `resume`, defaulting to
+false; and optional `write`, defaulting to true. When all runners are omitted,
+every AI phase uses the isolated Codex runner.
 
 ### `Initialization result`
 
@@ -350,7 +443,8 @@ inside that root; optional `operation`, one of `sync`, `import`, or `compile`
 defaulting to `sync`; optional `base`, an explicit Git revision that bypasses
 accepted private state; optional `dependencyChanged` defaulting to false;
 optional `runner`, an [Atomic runner] replacing the pinned default; optional
-`onEvent`; and optional `write` defaulting to true.
+`onEvent` receiving [Genesis progress record] values; and optional `write`
+defaulting to true.
 
 ### `Module pair`
 
@@ -387,7 +481,8 @@ dry-run result changes no real project file.
 ### `Changed synchronization request`
 
 A `Changed synchronization request` contains `projectRoot`; optional `base`;
-optional `runner`; optional `onEvent`; and optional `write` defaulting to true.
+optional `runner`; optional `onEvent` receiving [Genesis progress record]
+values; and optional `write` defaulting to true.
 
 ### `Changed synchronization result`
 
@@ -401,10 +496,11 @@ of one.
 A `Conversion request` contains `projectRoot`; optional project-relative
 `paths`, defaulting to the whole project; optional `abort`, defaulting to
 false; optional `write`, defaulting to false; optional `resume`, defaulting to
-false; optional `runner`, an [Atomic runner]; and optional `onEvent`. Abort and
-resume are mutually exclusive and accept no paths. Resume is itself a writing
-operation because it may recognize or install journaled work; it does not
-require a redundant `write` value and cannot be combined with a dry run.
+false; optional `runner`, an [Atomic runner]; and optional `onEvent` receiving
+[Genesis progress record] values. Abort and resume are mutually exclusive and
+accept no paths. Resume is itself a writing operation because it may recognize
+or install journaled work; it does not require a redundant `write` value and
+cannot be combined with a dry run.
 
 ### `Conversion inventory`
 

@@ -153,21 +153,26 @@ function initOptions(root, values = {}) {
   };
 }
 
-test("init refuses an existing unsupported implementation instead of treating it as retained data", async (t) => {
+test("init does not reject a supplied file merely because its language has no target adapter", async (t) => {
   const root = await createGitProject(t, {
     "src/main.c": "int main(void) { return 0; }\n"
   });
-  await assert.rejects(
-    initializeProject(initOptions(root, {
-      initializerRunner: async () => {
-        throw new Error("Existing source reached initialization.");
-      }
-    })),
-    (error) => (
-      error.code === "INIT_EXISTING_IMPLEMENTATION"
-      && error.details.implementationFiles.includes("src/main.c")
-    )
+  let constructionCalls = 0;
+  const result = await initializeProject(initOptions(root, {
+    initializerRunner: async ({ mode }) => {
+      constructionCalls += 1;
+      return report(mode, "blocked",
+        "Deliberately stopped after proving that construction was reached.");
+    }
+  }));
+
+  assert.equal(constructionCalls, 1);
+  assert.equal(result.status, "blocked");
+  assert.equal(
+    await fs.readFile(path.join(root, "src/main.c"), "utf8"),
+    "int main(void) { return 0; }\n"
   );
+  await initializeProject({ projectRoot: root, abort: true });
 });
 
 test("init constructs natively, assimilates Program, verifies, and checkpoints", async (t) => {

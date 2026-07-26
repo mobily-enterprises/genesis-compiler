@@ -32,7 +32,6 @@ import {
   gitVisibleFileStates,
 } from './initialization-tree.js';
 import { guardedInstall } from './install.js';
-import { unsupportedProductionPath } from './conversion-inventory.js';
 import { acquirePairLock } from './lock.js';
 import { currentPairSnapshot } from './snapshot.js';
 import {
@@ -126,10 +125,7 @@ async function assertCanInitialize(projectRoot) {
     .filter((file) => (
       !file.startsWith('genesis/')
       && !file.startsWith('.genesis/')
-      && (
-        isSupportedTargetPath(file)
-        || unsupportedProductionPath(file)
-      )
+      && isSupportedTargetPath(file)
     ));
   if (implementationFiles.length > 0) {
     throw new GenesisError(

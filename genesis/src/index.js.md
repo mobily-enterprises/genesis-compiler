@@ -348,19 +348,28 @@ A [Stack resolution result].
 
 #### What it does
 
-1. It requires `genesis/stack.md` and, apart from that stack and optional
-   `genesis/types.md`, refuses initialization when the project already contains
-   a Program module, Genesis operational metadata, or a supported JavaScript,
-   Vue, or HTML implementation. It directs an established project to
-   synchronization, explicit single-file import, or project conversion rather
-   than reinterpreting existing source. With `abort` true it instead removes
-   the active private run and returns without invoking AI or changing the
-   project.
+1. It requires `genesis/stack.md` and, apart from that stack, optional
+   `genesis/types.md`, and the deterministic `.genesis/stack.json` projection,
+   refuses initialization when the project already contains a Program module,
+   other Genesis operational metadata, or an implementation target already
+   recognized by an installed target adapter. It does not reject a supplied
+   file merely because its suffix resembles source in a language for which this
+   release has no target adapter; construction preserves that input and
+   assimilation gives it a deliberate disposition. This is a current adapter
+   capability boundary, not a declaration that any language is invalid
+   Genesis source. It directs an established project to synchronization,
+   explicit single-file import, or project conversion rather than
+   reinterpreting recognized existing source. With `abort` true it instead
+   removes the active private run and returns without invoking AI or changing
+   the project.
 2. It creates a durable private run tied to the current repository, subtree,
    branch, and Git base, then copies every non-operational supplied file into
-   that run without changing the real project. With `resume` true it requires
-   the same branch and base, reloads the preserved candidate and accepted
-   phase, and continues without repeating completed work.
+   that run without changing the real project. A newly initialized Git
+   repository with no `HEAD` commit is valid; initialization and its accepted
+   checkpoints do not require the user to manufacture a first project commit.
+   With `resume` true it requires the same branch and base, reloads the
+   preserved candidate and accepted phase, and continues without repeating
+   completed work.
 3. It invokes `initializerRunner` persistently with `Initialization
    instructions`, the complete supplied stack, and every explicitly referenced
    Context file. The constructor uses the real generator, scaffolder, package
@@ -502,8 +511,11 @@ was installed.
    rediscovers the pair before acquiring the module lock.
 2. It serializes the pair for the duration of discovery, candidate generation,
    installation, verification, and checkpointing. A concurrent live owner
-   fails with `PAIR_BUSY`; claims abandoned by a crashed process are recovered
-   after a bounded stale interval instead of permanently blocking the pair. It
+   fails with `PAIR_BUSY`; ownership identifies the particular process
+   instance rather than trusting a reusable numeric process id, so a recycled
+   id cannot keep an unrelated lock alive. Claims abandoned by a crashed
+   process are recovered after a bounded stale interval instead of permanently
+   blocking the pair. It
    compares the current Program, primary target, and every exact auxiliary in
    established ownership with the last applicable private checkpoint. Only a
    manifestless partial module falls back to every regular file below the
@@ -684,7 +696,11 @@ was installed.
    Every Git operation ignores inherited `GIT_*` routing variables. Candidate
    baseline commits additionally use an invocation-local identity with signing
    and hooks disabled, so host Git configuration cannot redirect or prevent an
-   otherwise valid synchronization.
+   otherwise valid synchronization. Git metadata created inside a candidate,
+   including configuration, attributes, clean or smudge filters, diff drivers,
+   and hooks, is untrusted candidate content: it cannot control Genesis's
+   baseline, inspection, diff, validation, or installation Git operations and
+   cannot cause those operations to execute candidate-supplied commands.
 7. Only candidate failures with code `INVALID_IMPLEMENTATION`,
    `INVALID_PROGRAM`, `IMPLEMENTATION_MODE_MISMATCH`,
    `PAIR_SURFACE_MISMATCH`, or `UNSUPPORTED_VUE_SCRIPT` are repairable. Their
@@ -736,11 +752,14 @@ was installed.
    confirms that it is a commit.
 10. `NO_CHANGE` invokes no AI, but still validates conformance, refreshes a
    stale projection or missing ownership manifest, and ensures a Program
-   command is executable. A dry run produces the complete candidate diff and
-   report, including every created file and content or executable-mode change,
-   but changes neither project files nor accepted state. Every path, mode,
-   baseline, change source, and decision is recorded as ordered discovery
-   evidence.
+   command is executable. Immediately before recording accepted state it
+   revalidates the lock, Program, primary, auxiliaries, dependencies, stack
+   context, ownership, and relevant Git identity against discovery; a
+   concurrent change fails without checkpointing the stale snapshot. A dry run
+   produces the complete candidate diff and report, including every created
+   file and content or executable-mode change, but changes neither project
+   files nor accepted state. Every path, mode, baseline, change source, and
+   decision is recorded as ordered discovery evidence.
 
 These guarantees exist so large batches can be synchronized file-atomically
 without losing either public meaning or mature private implementation work.

@@ -859,15 +859,18 @@ choose a named stack preset. Before running it, a user or project agent writes:
 genesis/stack.md
 ```
 
-Initialization is only for a new application. It accepts the supplied stack,
-an optional `genesis/types.md`, and the reproducible `.genesis/stack.json`
+Initialization is for a new application. It accepts the supplied stack, an
+optional `genesis/types.md`, and the reproducible `.genesis/stack.json`
 projection created by stack composition. It refuses a project that already
-contains Program modules, any other Genesis operational metadata, supported
-`.js`, `.mjs`, `.vue`, or `.html` implementation, or recognizable production
-source in unsupported languages such as C, TypeScript, Python, Ruby, PHP, Go,
-Rust, shell, or SQL. Unsupported source is existing implementation, not
-retained data. Use `sync` for an established module, `import` for one explicitly
-chosen closed source module, or `convert` for an existing implementation tree.
+contains Program modules, any other Genesis operational metadata, or an
+implementation target recognized by an installed target adapter. It does not
+reject a supplied file merely because its suffix resembles source in a
+language for which the current release has no adapter. Such a file remains
+supplied input until native construction and assimilation give it a deliberate
+disposition. This is an adapter capability boundary, not a declaration that
+any language is invalid Genesis source. Use `sync` for an established module,
+`import` for one explicitly chosen closed source module, or `convert` for an
+existing recognized implementation tree.
 
 Genesis then works in a durable private candidate:
 
@@ -886,8 +889,10 @@ Genesis then works in a durable private candidate:
    supplied Context references. It must not create Program modules or
    `.genesis/` operational metadata.
 4. Genesis mechanically rejects deleted supplied inputs, invalid Git state,
-   missing stack commands, premature Program, unsupported source-only results,
-   and source trees polluted by dependency or build output.
+   missing stack commands, premature Program, results containing no target that
+   an installed adapter can currently assimilate, and source trees polluted by
+   dependency or build output. A missing adapter is a current capability
+   diagnostic; it does not make the implementation language invalid.
 5. It runs every declared Prepare command followed by every Verify command in
    a disposable copy. Commands are executed as argv without a shell, so the
    stack—not Genesis source code—defines how any technology is prepared and
