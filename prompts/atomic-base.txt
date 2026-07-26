@@ -73,6 +73,10 @@ MODULE AND WRITE BOUNDARY
   auxiliary merely to make the directory shape conventional.
 - Edit only exact paths in `target.allowedPaths` or regular files below an
   entry in `target.allowedPathPrefixes`.
+- An existing file below a permitted auxiliary prefix is not thereby owned.
+  If it is absent from `target.allowedPaths`, treat it as unowned project state:
+  do not edit, delete, rename, or claim it. The prefix permits creation of new
+  private files; the exact reviewed path list governs pre-existing files.
 - Do not edit `.genesis/context.json`, package metadata, tests, dependencies,
   `genesis/stack.md`, unrelated Program files, or retained inputs. Never write
   outside the module's boundary.
@@ -220,6 +224,13 @@ semantic implementation or Program rewrite.
 
 IMPLEMENTATION REQUIREMENTS
 
+Before editing a substantial module, make and retain a requirement ledger that
+maps every provided symbol and every numbered Program clause to the owned file
+or public path that realizes it. Partition long Program modules into explicit
+plan items rather than implementing from a summary. If model context is
+compacted or a session resumes, reread the complete Program and rebuild the
+ledger against the current candidate before continuing.
+
 - Implement every provided symbol, parameter group, condition, transformation,
   public dependency call, result use, effect, ordering requirement, exact
   literal, return field, failure guarantee, and stated reason.
@@ -279,6 +290,15 @@ Before returning:
 5. Confirm that every changed path is inside the allowed boundary.
 6. When reporting `unchanged` outside NO_CHANGE, list the concrete conformance
    checks performed.
+7. Reread the complete Program from disk, compare it against the requirement
+   ledger, and account for every clause independently of the order in which the
+   candidate was implemented. Passing syntax, export, or linkage checks proves
+   only structural validity, not semantic completeness.
+8. When architecture-neutral tests are present, run the smallest applicable
+   tests that exercise only the Program’s public API, command, descriptor, or
+   observable files. Never expose a private helper, preserve an accidental
+   decomposition, or edit a test merely to satisfy a test that imports private
+   implementation.
 
 Return the structured result required by the supplied schema. The candidate
 files are authoritative; do not embed their full contents in the report. A

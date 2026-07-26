@@ -589,12 +589,13 @@ was installed.
    pair from synchronizing while a project graph is still being assembled.
 5. For a mode requiring translation, it gives the capsule to the supplied
    [Atomic runner]. Without one, it calls `spawn()` without a shell in the
-   disposable candidate workspace, feeds the prompt through standard input,
-   and invokes `codex` with these arguments in order:
+   context-bound candidate workspace below private Git metadata, feeds the
+   prompt through standard input, and invokes `codex` with these arguments in
+   order for the first turn:
 
    * `exec --model gpt-5.6-sol --config model_reasoning_effort="xhigh"`
    * `--config model_reasoning_summary="detailed" --config hide_agent_reasoning=false`
-   * `--ephemeral --ignore-user-config --ignore-rules` for an ordinary fresh translation; durable initialization, conversion, and stack curation omit `--ephemeral` so diagnostic-informed retries can resume the same session
+   * `--ignore-user-config --ignore-rules`
    * `--dangerously-bypass-approvals-and-sandbox`
    * one `--disable` pair for each of `apps`, `multi_agent`, `goals`, `hooks`,
      `memories`, and `remote_plugin`
@@ -604,31 +605,53 @@ was installed.
    * `--output-last-message` followed by a temporary report path
    * `--cd` followed by the candidate workspace, then `-`
 
+   It does not use `--ephemeral`. It records the Codex thread identity as soon
+   as the thread-start event arrives. A later turn for the same preserved
+   candidate uses `exec resume` with the same model, reasoning, safety, schema,
+   and output arguments, followed by that exact thread identity and `-`.
    It never supplies `--sandbox` or `--skip-git-repo-check`. Danger bypass is a
    deliberate prototype runner choice because the supported workspace sandbox
-   is not reliable in every host environment. An ordinary translation keeps
-   its structured result inside the disposable workspace and removes it after
-   reading it. Durable initialization calls instead retain the result and raw
-   JSON event stream in their private Git-metadata run.
-   On platforms with
-   process groups it starts Codex as the group leader. It accepts at most 16 MiB
-   across standard output and error and allows at most sixty minutes. Exceeding
-   either limit immediately sends `SIGKILL` to the complete group and does not
-   return failure until the group has closed, so no descendant survives. It
-   also handles `SIGINT` or `SIGTERM` received while Codex is active by killing
-   the complete Codex group, waiting for it to close, and then reporting
-   `PROCESS_CANCELLED` with the received signal, so cancellation leaves no
-   detached descendant. These temporary parent-signal handlers exist only for
-   the Codex execution; concurrent Git and target-check subprocesses do not add
-   their own process signal handlers. It reports a timeout as `CODEX_TIMEOUT`;
-   a nonzero exit or output overflow as
-   `CODEX_EXEC_FAILED`; and a missing or malformed final report as
-   `CODEX_RESULT_MISSING` or `CODEX_RESULT_INVALID`. It validates the final
+   is not reliable in every host environment. The workspace, isolated Git
+   metadata, structured reports, raw JSON event streams, session identity, and
+   accumulated diagnostics remain below the selected worktree's private Git
+   directory while the run is unfinished.
+   On platforms with process groups it starts Codex as the group leader. It
+   imposes no wall-clock time limit on a Codex turn. It accepts at most 16 MiB
+   across standard output and error; exceeding that output bound immediately
+   sends `SIGKILL` to the complete group and does not return failure until the
+   group has closed, so no descendant survives. It also handles `SIGINT` or
+   `SIGTERM` received while Codex is active by killing the complete Codex
+   group, waiting for it to close, and then reporting `PROCESS_CANCELLED` with
+   the received signal, so cancellation leaves no detached descendant. These
+   temporary parent-signal handlers exist only for the Codex execution;
+   concurrent Git and target-check subprocesses do not add their own process
+   signal handlers. A nonzero exit or output overflow is reported as
+   `CODEX_EXEC_FAILED`; when Codex's structured events specifically report that
+   its model context window is exhausted, the narrower diagnostic is
+   `CODEX_CONTEXT_EXHAUSTED`. A missing or malformed final report is reported
+   as `CODEX_RESULT_MISSING` or `CODEX_RESULT_INVALID`. It validates the final
    report with `Synchronizer result schema`. When `onEvent` is present, it
    parses Codex JSON lines and forwards at most 256 bounded turn, reasoning
    summary, candidate-file, and command-completion records in order. It ignores
    malformed runner noise and never forwards the unvalidated final response as
    progress.
+   A context-exhausted session is unusable but its candidate is not. Genesis
+   records the complete diagnostic, clears only that Codex thread identity,
+   emits `SYNCHRONIZATION_SESSION_ROLLED_OVER`, and immediately starts a fresh
+   pinned Sol/xhigh thread in the same workspace with the accumulated
+   diagnostics and current candidate. Session rollover does not consume a
+   candidate-validation repair attempt and has no fixed rollover count; it
+   continues until Codex returns a report, another kind of failure occurs, or
+   the caller interrupts the operation.
+   Interruption, runner failure, missing output, malformed output, or exhausted
+   candidate validation installs nothing and preserves the complete private
+   run. Running the same synchronization command again against the identical
+   Program, implementation, dependencies, stack, compiler assets, Git context,
+   operation, and mode automatically reloads that candidate and resumes its
+   Codex session. It emits `SYNCHRONIZATION_CANDIDATE_RESUMED` before the
+   resumed turn. A changed context cannot reuse the old candidate and starts a
+   new isolated run. Successful completion, a valid blocked result, or a
+   completed dry run removes the private run.
    If an atomic report is blocked with
    `STACK_CONTEXT_INCOMPLETE: <exact missing fact and affected paths>`, it does
    not ask that file-level agent to research or edit project-wide context. It
@@ -701,21 +724,37 @@ was installed.
    and hooks, is untrusted candidate content: it cannot control Genesis's
    baseline, inspection, diff, validation, or installation Git operations and
    cannot cause those operations to execute candidate-supplied commands.
+   In `CREATE_IMPLEMENTATION`, an older ownership manifest may describe an
+   implementation realization that is no longer present. Every owned auxiliary
+   that still exists remains precious and must survive, but an absent legacy
+   auxiliary path does not require a fresh implementation to reproduce that
+   private filename. Genesis validates the candidate's actual conventional
+   auxiliary tree, every still-present owned auxiliary, and every legacy
+   fixed-path auxiliary the candidate actually creates. In every evolutionary
+   mode, the established auxiliary inventory remains exact and mandatory.
 7. Only candidate failures with code `INVALID_IMPLEMENTATION`,
    `INVALID_PROGRAM`, `IMPLEMENTATION_MODE_MISMATCH`,
    `PAIR_SURFACE_MISMATCH`, or `UNSUPPORTED_VUE_SCRIPT` are repairable. Their
    complete structured diagnostic is appended and the rejected candidate
-   remains in the same disposable workspace for repair, for up to three total
-   attempts. The retry explicitly says `Repair that candidate in place` and
+   remains in the same private workspace for repair, for up to three validation
+   attempts in one invocation. The retry explicitly says
+   `Repair that candidate in place` and
    `Re-audit the complete Program`, warns that the first mismatch is not proof
    of full coverage, retains every earlier diagnostic, and includes the exact
    failure code and messages such as `Program provides greet()` so the runner
-   can correct the candidate without reconstructing it. Every other failure
-   passes to the caller immediately.
+   can correct the candidate without reconstructing it. An exhausted or
+   interrupted invocation preserves those diagnostics, its workspace, and its
+   session so the next identical command can continue. Every other failure
+   passes to the caller immediately while preserving the same resumable
+   evidence.
 8. It deterministically prepares the module's committed ownership manifest,
    recording its mechanical primary and the exact private auxiliary files
    retained or created by the candidate while preserving any reviewed
-   `external` or `shared` boundary already recorded. A first explicit
+   `external` or `shared` boundary already recorded. During clean
+   `CREATE_IMPLEMENTATION`, it replaces absent legacy auxiliary entries with
+   the candidate's actual private inventory; it never drops an owned auxiliary
+   that still existed when generation began. Evolutionary modes retain the
+   established inventory exactly. A first explicit
    single-file import records only the selected primary; it does not infer
    ownership from neighboring paths. New private files use the conventional
    auxiliary root; existing evidence-backed framework-fixed private files may

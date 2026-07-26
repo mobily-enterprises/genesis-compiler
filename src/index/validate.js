@@ -161,10 +161,17 @@ function literalBindsPath(value, importer, target) {
   ) === target;
 }
 
-async function candidateAuxiliaryPaths(candidateRoot, pair, explicitPaths = []) {
+async function candidateAuxiliaryPaths(
+  candidateRoot,
+  pair,
+  explicitPaths = [],
+  { includeOwnershipAuxiliaries = true } = {},
+) {
   const files = new Set(explicitPaths);
-  const ownership = await readModuleOwnership(candidateRoot, pair.programPath);
-  for (const file of ownershipAuxiliaryPaths(ownership)) files.add(file);
+  if (includeOwnershipAuxiliaries) {
+    const ownership = await readModuleOwnership(candidateRoot, pair.programPath);
+    for (const file of ownershipAuxiliaryPaths(ownership)) files.add(file);
+  }
   await ensureNoSymlink(candidateRoot, pair.auxiliaryRoot, 'INVALID_IMPLEMENTATION');
   for (const entry of await listRegularFiles(candidateRoot, pair.auxiliaryRoot)) {
     if (entry.symlink || entry.special) {
@@ -284,7 +291,12 @@ async function declarativeProgramBinding({
   return null;
 }
 
-async function candidateSources(candidateRoot, pair, explicitAuxiliaryPaths = []) {
+async function candidateSources(
+  candidateRoot,
+  pair,
+  explicitAuxiliaryPaths = [],
+  includeOwnershipAuxiliaries = true,
+) {
   const files = new Map();
   await ensureNoSymlink(candidateRoot, pair.implementationPath, 'INVALID_IMPLEMENTATION');
   const primary = (
@@ -299,6 +311,7 @@ async function candidateSources(candidateRoot, pair, explicitAuxiliaryPaths = []
     candidateRoot,
     pair,
     explicitAuxiliaryPaths,
+    { includeOwnershipAuxiliaries },
   )) {
     if (/\.(?:cjs|js|mjs|json)$/.test(file)) {
       files.set(
@@ -495,8 +508,14 @@ async function validateJavaScript(
   programAnalysis,
   explicitAuxiliaryPaths,
   providerAuxiliaryPaths,
+  includeOwnershipAuxiliaries,
 ) {
-  const files = await candidateSources(candidateRoot, pair, explicitAuxiliaryPaths);
+  const files = await candidateSources(
+    candidateRoot,
+    pair,
+    explicitAuxiliaryPaths,
+    includeOwnershipAuxiliaries,
+  );
   const selectedFilePaths = new Set(files.keys());
   const analyses = new Map();
   for (const [file, source] of files) {
@@ -1006,6 +1025,7 @@ async function validateEmbeddedLinkage(
   retainedLiterals = new Set(),
   explicitAuxiliaryPaths = [],
   providerAuxiliaryPaths = new Map(),
+  includeOwnershipAuxiliaries = true,
 ) {
   const allFiles = new Map();
   for (const entry of await listRegularFiles(candidateRoot)) {
@@ -1022,6 +1042,7 @@ async function validateEmbeddedLinkage(
     candidateRoot,
     pair,
     explicitAuxiliaryPaths,
+    { includeOwnershipAuxiliaries },
   )) {
     if (!/\.(?:cjs|js|mjs)$/.test(file)) continue;
     const source = (
@@ -1384,6 +1405,7 @@ async function validateTarget(
   parsed,
   programAnalysis,
   {
+    includeOwnershipAuxiliaries = true,
     ownedAuxiliaryPaths = [],
     providerAuxiliaryPaths = new Map(),
   } = {},
@@ -1428,6 +1450,7 @@ async function validateTarget(
       programAnalysis,
       ownedAuxiliaryPaths,
       providerAuxiliaryPaths,
+      includeOwnershipAuxiliaries,
     );
   }
   if (pair.targetKind === 'html') {
@@ -1441,6 +1464,7 @@ async function validateTarget(
       linkage.retainedLiterals,
       ownedAuxiliaryPaths,
       providerAuxiliaryPaths,
+      includeOwnershipAuxiliaries,
     );
     return;
   }
@@ -1489,6 +1513,7 @@ async function validateTarget(
       retainedLiterals,
       ownedAuxiliaryPaths,
       providerAuxiliaryPaths,
+      includeOwnershipAuxiliaries,
     );
   } else {
     await validateEmbeddedLinkage(
@@ -1500,6 +1525,7 @@ async function validateTarget(
       retainedLiterals,
       ownedAuxiliaryPaths,
       providerAuxiliaryPaths,
+      includeOwnershipAuxiliaries,
     );
   }
   if (descriptor.template) {

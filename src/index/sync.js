@@ -1,6 +1,9 @@
 import {
   chmod,
   mkdir,
+  readFile,
+  rename,
+  rm,
   writeFile,
 } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
@@ -64,9 +67,13 @@ import {
   provideIsModuleExport,
   readRegularFileInside,
   relativeInside,
+  sha256,
+  stableJson,
   targetDetails,
   toPosix,
 } from './utils.js';
+
+const SYNCHRONIZATION_RUN_STATE_VERSION = 1;
 
 const repairableCodes = new Set([
   'INVALID_IMPLEMENTATION',
@@ -75,6 +82,78 @@ const repairableCodes = new Set([
   'PAIR_SURFACE_MISMATCH',
   'UNSUPPORTED_VUE_SCRIPT',
 ]);
+
+function synchronizationRunDirectory(discovery) {
+  const identity = sha256([
+    discovery.context.subtree || '.',
+    discovery.pair.programPath,
+  ].join('\0')).slice('sha256:'.length);
+  return path.join(
+    discovery.context.gitDirectory,
+    'genesis',
+    'synchronization',
+    identity,
+  );
+}
+
+function validSynchronizationRunState(value, expected) {
+  return (
+    value
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && value.schemaVersion === SYNCHRONIZATION_RUN_STATE_VERSION
+    && value.contextHash === expected.contextHash
+    && value.mode === expected.mode
+    && value.operation === expected.operation
+    && (value.sessionId === null || typeof value.sessionId === 'string')
+    && Array.isArray(value.diagnostics)
+  );
+}
+
+async function readSynchronizationRunState(directory, expected) {
+  let source;
+  try {
+    source = await readFile(path.join(directory, 'synchronization.json'), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    throw error;
+  }
+  try {
+    const value = JSON.parse(source);
+    return validSynchronizationRunState(value, expected) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeSynchronizationRunState(directory, state) {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const destination = path.join(directory, 'synchronization.json');
+  const temporary = path.join(directory, 'synchronization.json.tmp');
+  await writeFile(temporary, stableJson(state), { mode: 0o600 });
+  await rename(temporary, destination);
+}
+
+async function prepareSynchronizationRun(discovery, capsule, operation) {
+  const directory = synchronizationRunDirectory(discovery);
+  const expected = {
+    contextHash: capsule.contextHash,
+    mode: discovery.mode,
+    operation,
+  };
+  const existing = await readSynchronizationRunState(directory, expected);
+  if (existing) return { directory, state: existing };
+  await rm(directory, { recursive: true, force: true });
+  return {
+    directory,
+    state: {
+      schemaVersion: SYNCHRONIZATION_RUN_STATE_VERSION,
+      ...expected,
+      sessionId: null,
+      diagnostics: [],
+    },
+  };
+}
 
 function discoveryRecord(code, message, details) {
   return {
@@ -627,6 +706,51 @@ function allowedBoundary(mode, pair, operation = 'sync', snapshot = null) {
   return { allowedPaths: [], allowedPrefixes: [] };
 }
 
+function candidateAuxiliaryPolicy(discovery, writes) {
+  const owned = Object.entries(discovery.current.auxiliaries || {});
+  if (discovery.mode !== 'CREATE_IMPLEMENTATION') {
+    return {
+      includeOwnershipAuxiliaries: true,
+      paths: owned.map(([file]) => file).sort(),
+      preserveExistingAuxiliaries: true,
+    };
+  }
+  const knownPaths = new Set(owned.map(([file]) => file));
+  const paths = [
+    ...owned
+      .filter(([, state]) => state.exists)
+      .map(([file]) => file),
+    ...writes.changed.filter((file) => knownPaths.has(file)),
+  ];
+  return {
+    includeOwnershipAuxiliaries: false,
+    paths: [...new Set(paths)].sort(),
+    preserveExistingAuxiliaries: false,
+  };
+}
+
+async function assertExactAuxiliaryWrites(discovery, writes) {
+  const reviewedAuxiliaries = new Set(
+    Object.keys(discovery.current.auxiliaries || {}),
+  );
+  const forbidden = [];
+  for (const file of writes.changed) {
+    if (
+      !file.startsWith(discovery.pair.auxiliaryRoot)
+      || reviewedAuxiliaries.has(file)
+    ) continue;
+    const existing = await pathState(path.join(discovery.projectRoot, file));
+    if (existing.exists) forbidden.push(file);
+  }
+  if (forbidden.length > 0) {
+    throw new GenesisError(
+      'ATOMIC_WRITE_BOUNDARY_VIOLATION',
+      'Candidate changed existing implementation outside the module’s exact reviewed ownership.',
+      { forbidden },
+    );
+  }
+}
+
 function validateModeWrites(mode, pair, changedFiles, report, ownedAuxiliaryPaths = []) {
   if (report.status === 'unchanged' && changedFiles.length === 0) return;
   const programChanged = changedFiles.includes(pair.programPath)
@@ -865,6 +989,7 @@ export async function synchronize(request) {
   const lock = await acquirePairLock(initial.context, initial.pair.programPath);
   let candidate = null;
   let cancellationSignal = null;
+  let preserveCandidate = false;
   try {
     const discovery = await discover(normalized);
     await lock.assertOwned();
@@ -1074,34 +1199,124 @@ export async function synchronize(request) {
       Boolean(normalized.dependencyChanged) || retainedDependencyChanged,
     ));
     await emitPendingDiscovery();
+    const synchronizationRun = await prepareSynchronizationRun(
+      discovery,
+      capsule,
+      normalized.operation,
+    );
     candidate = await createCandidate(
       discovery.projectRoot,
       capsule,
       candidateInputs,
+      { persistentDirectory: synchronizationRun.directory },
     );
+    let sessionId = synchronizationRun.state.sessionId;
     let report;
     let writes;
     let candidateParsed;
-    const retryDiagnostics = [];
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const rejectedCandidate = retryDiagnostics.length > 0
-        ? await currentCandidateWrites(candidate.workspaceRoot, boundary)
-        : [];
-      const prompt = synchronizationPrompt(
-        capsule,
-        compilerAssets,
-        discovery.pair.targetKind,
-        retryDiagnostics,
-        rejectedCandidate,
-      );
-      report = await invokeRunner(normalized.runner, {
-        workspaceRoot: candidate.workspaceRoot,
-        prompt,
-        mode: discovery.mode,
-        allowedPaths: boundary.allowedPaths,
-        allowedPathPrefixes: boundary.allowedPrefixes,
-        onEvent: normalized.onEvent,
+    let acceptedAuxiliaryPolicy;
+    const retryDiagnostics = [...synchronizationRun.state.diagnostics];
+    const synchronizationState = () => ({
+      schemaVersion: SYNCHRONIZATION_RUN_STATE_VERSION,
+      contextHash: capsule.contextHash,
+      mode: discovery.mode,
+      operation: normalized.operation,
+      sessionId,
+      diagnostics: retryDiagnostics.slice(-10),
+    });
+    await writeSynchronizationRunState(
+      synchronizationRun.directory,
+      synchronizationState(),
+    );
+    if (candidate.reused) {
+      await emit(normalized.onEvent, {
+        type: 'genesis.synchronization',
+        code: 'SYNCHRONIZATION_CANDIDATE_RESUMED',
+        message: `Resuming the preserved candidate for ${discovery.pair.programPath}.`,
+        details: {
+          candidateDirectory: candidate.persistentDirectory,
+          programPath: discovery.pair.programPath,
+          sessionId,
+        },
       });
+    }
+    const runnerEvent = async (record) => {
+      if (
+        record?.code === 'CODEX_THREAD_STARTED'
+        && typeof record.details?.threadId === 'string'
+        && record.details.threadId !== sessionId
+      ) {
+        sessionId = record.details.threadId;
+        await writeSynchronizationRunState(
+          synchronizationRun.directory,
+          synchronizationState(),
+        );
+      }
+      await emit(normalized.onEvent, record);
+    };
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      while (true) {
+        const rejectedCandidate = retryDiagnostics.length > 0
+          ? await currentCandidateWrites(candidate.workspaceRoot, boundary)
+          : [];
+        const prompt = synchronizationPrompt(
+          capsule,
+          compilerAssets,
+          discovery.pair.targetKind,
+          retryDiagnostics,
+          rejectedCandidate,
+        );
+        try {
+          report = await invokeRunner(normalized.runner, {
+            artifactDirectory: path.join(synchronizationRun.directory, 'artifacts'),
+            workspaceRoot: candidate.workspaceRoot,
+            prompt,
+            mode: discovery.mode,
+            allowedPaths: boundary.allowedPaths,
+            allowedPathPrefixes: boundary.allowedPrefixes,
+            persistent: true,
+            sessionId,
+            onEvent: runnerEvent,
+          });
+          sessionId = report.runner?.sessionId || sessionId;
+          await writeSynchronizationRunState(
+            synchronizationRun.directory,
+            synchronizationState(),
+          );
+          break;
+        } catch (error) {
+          sessionId = error?.details?.sessionId || sessionId;
+          const diagnostic = asDiagnostic(error);
+          if (
+            stableJson(retryDiagnostics.at(-1) || null)
+            !== stableJson(diagnostic)
+          ) retryDiagnostics.push(diagnostic);
+          if (error?.code === 'CODEX_CONTEXT_EXHAUSTED' && sessionId) {
+            const exhaustedSessionId = sessionId;
+            sessionId = null;
+            await writeSynchronizationRunState(
+              synchronizationRun.directory,
+              synchronizationState(),
+            );
+            await emit(normalized.onEvent, {
+              type: 'genesis.synchronization',
+              code: 'SYNCHRONIZATION_SESSION_ROLLED_OVER',
+              message: `Starting a fresh Codex session for ${discovery.pair.programPath} without discarding its candidate.`,
+              details: {
+                candidateDirectory: candidate.persistentDirectory,
+                exhaustedSessionId,
+                programPath: discovery.pair.programPath,
+              },
+            });
+            continue;
+          }
+          await writeSynchronizationRunState(
+            synchronizationRun.directory,
+            synchronizationState(),
+          );
+          throw error;
+        }
+      }
       await lock.assertOwned();
       try {
         writes = await inspectCandidateWrites(
@@ -1109,6 +1324,7 @@ export async function synchronize(request) {
           boundary.allowedPaths,
           boundary.allowedPrefixes,
         );
+        await assertExactAuxiliaryWrites(discovery, writes);
         if (report.status === 'blocked') {
           if (writes.changed.length) {
             throw new GenesisError(
@@ -1149,11 +1365,14 @@ export async function synchronize(request) {
             discovery.pair,
           );
         }
+        acceptedAuxiliaryPolicy = candidateAuxiliaryPolicy(discovery, writes);
         candidateParsed = await validateCandidateModule(
           candidate.workspaceRoot,
           discovery.pair,
           {
-            ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
+            includeOwnershipAuxiliaries:
+              acceptedAuxiliaryPolicy.includeOwnershipAuxiliaries,
+            ownedAuxiliaryPaths: acceptedAuxiliaryPolicy.paths,
           },
         );
         validateModeWrites(
@@ -1179,12 +1398,20 @@ export async function synchronize(request) {
         }
         break;
       } catch (error) {
+        const diagnostic = asDiagnostic(error);
+        if (
+          stableJson(retryDiagnostics.at(-1) || null)
+          !== stableJson(diagnostic)
+        ) retryDiagnostics.push(diagnostic);
+        await writeSynchronizationRunState(
+          synchronizationRun.directory,
+          synchronizationState(),
+        );
         if (!repairableCodes.has(error?.code) || attempt === 3) throw error;
-        retryDiagnostics.push(asDiagnostic(error));
         await emit(normalized.onEvent, {
           type: 'repair',
           attempt: attempt + 1,
-          diagnostic: asDiagnostic(error),
+          diagnostic,
         });
       }
     }
@@ -1238,6 +1465,9 @@ export async function synchronize(request) {
       sourceRoot: candidate.workspaceRoot,
       pair: discovery.pair,
       changedFiles: writes.changed,
+      auxiliaryPaths: acceptedAuxiliaryPolicy.paths,
+      preserveExistingAuxiliaries:
+        acceptedAuxiliaryPolicy.preserveExistingAuxiliaries,
     });
     if (ownership.changed) {
       await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
@@ -1313,9 +1543,17 @@ export async function synchronize(request) {
           boundary.allowedPrefixes,
           [projection.relative],
         );
-        await validateCandidateModule(discovery.projectRoot, discovery.pair, {
-          ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
-        });
+        await validateCandidateModule(
+          discovery.projectRoot,
+          discovery.pair,
+          discovery.mode === 'CREATE_IMPLEMENTATION'
+            ? {}
+            : {
+              ownedAuxiliaryPaths: Object.keys(
+                discovery.current.auxiliaries || {},
+              ),
+            },
+        );
         await readModuleOwnership(discovery.projectRoot, discovery.pair.programPath);
         const installed = await currentPairSnapshot(
           discovery.projectRoot,
@@ -1358,6 +1596,14 @@ export async function synchronize(request) {
     });
     return result;
   } catch (error) {
+    if (candidate?.persistentDirectory) {
+      preserveCandidate = true;
+      error.details = {
+        ...(error?.details || {}),
+        candidateDirectory: candidate.persistentDirectory,
+        guidance: 'Run the same synchronization command again to resume this preserved candidate.',
+      };
+    }
     if (
       error?.code === 'PROCESS_CANCELLED'
       && (error?.details?.signal === 'SIGINT' || error?.details?.signal === 'SIGTERM')
@@ -1367,7 +1613,9 @@ export async function synchronize(request) {
     throw error;
   } finally {
     try {
-      if (candidate) await removeCandidate(candidate).catch(() => {});
+      if (candidate && !preserveCandidate) {
+        await removeCandidate(candidate).catch(() => {});
+      }
       await lock.release();
     } finally {
       if (cancellationSignal) process.kill(process.pid, cancellationSignal);

@@ -377,16 +377,21 @@ export async function prepareOwnershipWrite({
   boundary = null,
   boundaryEvidence = [],
   discoverConventionalAuxiliaries = true,
+  preserveExistingAuxiliaries = true,
 }) {
   const relative = ownershipPathFor(pair.programPath);
   const existing = await readModuleOwnership(projectRoot, pair.programPath);
   let auxiliaries;
-  if (existing && discoverConventionalAuxiliaries) {
+  if (
+    existing
+    && discoverConventionalAuxiliaries
+    && preserveExistingAuxiliaries
+  ) {
     auxiliaries = ownershipAuxiliaryPaths(existing);
     for (const file of changedFiles) {
       if (file.startsWith(pair.auxiliaryRoot)) auxiliaries.push(file);
     }
-  } else if (!existing && discoverConventionalAuxiliaries) {
+  } else if (discoverConventionalAuxiliaries) {
     auxiliaries = await auxiliaryFiles(sourceRoot, pair.auxiliaryRoot);
   } else {
     auxiliaries = [];

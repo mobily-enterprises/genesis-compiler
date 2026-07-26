@@ -43,6 +43,14 @@ function runHarness(source, { env = process.env } = {}) {
   });
 }
 
+async function synchronizationRunDirectories(root) {
+  const runRoot = path.join(root, ".git/genesis/synchronization");
+  const entries = await fs.readdir(runRoot, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(runRoot, entry.name));
+}
+
 test("creates a primary target and private auxiliary as one owned module", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
@@ -95,6 +103,65 @@ test("creates a primary target and private auxiliary as one owned module", async
   });
   assert.equal(status.reconciled, true);
   assert.equal(status.mode, "NO_CHANGE");
+});
+
+test("clean generation replaces only absent legacy auxiliary ownership", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      programPath,
+      [
+        { path: "src/greet.js", role: "primary" },
+        { path: "legacy/missing.js", role: "auxiliary" },
+        { path: "legacy/retained.js", role: "auxiliary" }
+      ]
+    ),
+    "legacy/retained.js": "const retainedRealization = true;\nvoid retainedRealization;\n"
+  }, { exports: "./src/greet.js" });
+
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet/render.js",
+        "export function renderGreeting(name) { return `Hello, ${name}!`; }\n"
+      );
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        'export { renderGreeting as greet } from "./greet/render.js";\n'
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(result.mode, "CREATE_IMPLEMENTATION");
+  assert.equal(
+    await fs.readFile(path.join(root, "legacy/retained.js"), "utf8"),
+    "const retainedRealization = true;\nvoid retainedRealization;\n"
+  );
+  await assert.rejects(
+    fs.access(path.join(root, "legacy/missing.js")),
+    /ENOENT/u
+  );
+  const ownership = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/src/greet.js.md.json"),
+    "utf8"
+  ));
+  assert.deepEqual(ownership.files, [
+    { path: "src/greet.js", role: "primary" },
+    { path: "legacy/retained.js", role: "auxiliary" },
+    { path: "src/greet/render.js", role: "auxiliary" }
+  ]);
+  assert.equal(
+    (await import(`${pathToFileURL(path.join(root, "src/greet.js")).href}?clean=1`))
+      .greet("Ada"),
+    "Hello, Ada!"
+  );
 });
 
 test("rejects a concurrent synchronization while the pair lock is live", async (t) => {
@@ -902,6 +969,65 @@ test("rejects candidate writes outside exact paths and the owned root", async (t
   await assert.rejects(fs.stat(path.join(root, "src/greet.js")), /ENOENT/u);
 });
 
+test("an established module cannot absorb an existing unowned auxiliary sibling", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const unownedPath = "src/greet/unowned.js";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]:
+      "export function greet(name) { return `Hello, ${name}!`; }\n",
+    [unownedPath]: "export const unrelated = true;\n",
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      programPath,
+      [{ path: implementationPath, role: "primary" }]
+    )
+  }, { exports: "./src/greet.js" });
+  await fs.writeFile(
+    path.join(root, programPath),
+    GREETING_PROGRAM.replace(
+      "It places `Hello, ` before `name` and `!` after it.",
+      "It places `Welcome, ` before `name` and `!` after it."
+    ),
+    "utf8"
+  );
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: programPath,
+      projectRoot: root,
+      runner: async ({ mode, workspaceRoot }) => {
+        await writeWorkspace(
+          workspaceRoot,
+          implementationPath,
+          "export function greet(name) { return `Welcome, ${name}!`; }\n"
+        );
+        await writeWorkspace(
+          workspaceRoot,
+          unownedPath,
+          "export const unrelated = false;\n"
+        );
+        return report(mode);
+      }
+    }),
+    (error) => (
+      error.code === "ATOMIC_WRITE_BOUNDARY_VIOLATION"
+      && error.details.forbidden.includes(unownedPath)
+    )
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, unownedPath), "utf8"),
+    "export const unrelated = true;\n"
+  );
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(
+      path.join(root, ".genesis/ownership/src/greet.js.md.json"),
+      "utf8"
+    )).files,
+    [{ path: implementationPath, role: "primary" }]
+  );
+});
+
 test("a dry run changes neither files nor private accepted state", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
@@ -938,6 +1064,10 @@ const child = spawn(process.execPath, [
 
 child.once("message", () => {
   fs.writeFileSync(process.env.GENESIS_ORACLE_CHILD_PID_PATH, String(child.pid));
+  process.stdout.write(JSON.stringify({
+    type: "thread.started",
+    thread_id: "019f-overflow-oracle"
+  }) + "\\n");
   process.stdout.write(Buffer.alloc(17 * 1024 * 1024, 120));
 });
 setInterval(() => {}, 1000);
@@ -975,6 +1105,15 @@ try {
       () => process.kill(childPid, 0),
       (error) => error.code === "ESRCH"
     );
+    const runs = await synchronizationRunDirectories(root);
+    assert.equal(runs.length, 1);
+    await fs.access(path.join(runs[0], "candidate.json"));
+    const synchronization = JSON.parse(await fs.readFile(
+      path.join(runs[0], "synchronization.json"),
+      "utf8"
+    ));
+    assert.equal(synchronization.mode, "CREATE_IMPLEMENTATION");
+    assert.equal(synchronization.sessionId, "019f-overflow-oracle");
   } finally {
     if (childPid) {
       try {
@@ -1004,6 +1143,10 @@ const child = spawn(process.execPath, [
 
 child.once("message", () => {
   fs.writeFileSync(process.env.GENESIS_ORACLE_CHILD_PID_PATH, String(child.pid));
+  process.stdout.write(JSON.stringify({
+    type: "thread.started",
+    thread_id: "019f-cancelled-oracle"
+  }) + "\\n");
 });
 setInterval(() => {}, 1000);
 `;
@@ -1060,6 +1203,15 @@ await synchronizeFile({
       () => process.kill(childPid, 0),
       (error) => error.code === "ESRCH"
     );
+    const runs = await synchronizationRunDirectories(root);
+    assert.equal(runs.length, 1);
+    await fs.access(path.join(runs[0], "candidate.json"));
+    const synchronization = JSON.parse(await fs.readFile(
+      path.join(runs[0], "synchronization.json"),
+      "utf8"
+    ));
+    assert.equal(synchronization.mode, "CREATE_IMPLEMENTATION");
+    assert.equal(synchronization.sessionId, "019f-cancelled-oracle");
   } finally {
     if (completionTimer) {
       clearTimeout(completionTimer);
@@ -1163,7 +1315,7 @@ process.stdout.write(JSON.stringify({
   assert.equal(valuesFor("--config").includes('model_reasoning_summary="detailed"'), true);
   assert.equal(valuesFor("--config").includes("hide_agent_reasoning=false"), true);
   assert.equal(valuesFor("--config").includes('web_search="live"'), true);
-  assert.equal(args.includes("--ephemeral"), true);
+  assert.equal(args.includes("--ephemeral"), false);
   assert.equal(args.includes("--ignore-user-config"), true);
   assert.equal(args.includes("--ignore-rules"), true);
   assert.equal(args.includes("--dangerously-bypass-approvals-and-sandbox"), true);
@@ -1171,12 +1323,14 @@ process.stdout.write(JSON.stringify({
   assert.equal(args.includes("--output-last-message"), true);
   assert.equal(args.includes("--cd"), true);
   assert.deepEqual(valuesFor("--sandbox"), []);
-  const reportPath = path.relative(
-    valuesFor("--cd")[0],
-    valuesFor("--output-last-message")[0]
+  const reportPath = valuesFor("--output-last-message")[0];
+  assert.equal(path.isAbsolute(reportPath), true);
+  assert.equal(
+    reportPath.includes(
+      `${path.sep}.git${path.sep}genesis${path.sep}synchronization${path.sep}`
+    ),
+    true
   );
-  assert.equal(reportPath.startsWith(".."), false);
-  assert.notEqual(reportPath, "");
   await assert.rejects(fs.access(valuesFor("--output-last-message")[0]));
   assert.deepEqual(valuesFor("--disable").sort(), [
     "apps",
@@ -1188,6 +1342,347 @@ process.stdout.write(JSON.stringify({
   ]);
   assert.equal(valuesFor("--disable").includes("shell_tool"), false);
   assert.equal(valuesFor("--disable").includes("web_search"), false);
+});
+
+test("a failed Codex turn preserves and resumes its exact private candidate", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM
+  });
+  const invocationPath = path.join(root, "runner-invocations.json");
+  const fakeCodex = `#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const invocationPath = process.env.GENESIS_ORACLE_INVOCATION_PATH;
+const prior = fs.existsSync(invocationPath)
+  ? JSON.parse(fs.readFileSync(invocationPath, "utf8"))
+  : [];
+const args = process.argv.slice(2);
+prior.push({ args, workspaceRoot: process.cwd() });
+fs.writeFileSync(invocationPath, JSON.stringify(prior));
+
+const implementationPath = path.join(process.cwd(), "src/greet.js");
+fs.mkdirSync(path.dirname(implementationPath), { recursive: true });
+if (prior.length === 1) {
+  fs.writeFileSync(
+    implementationPath,
+    "export function unfinished(name) { return name; }\\n"
+  );
+  process.stdout.write(JSON.stringify({
+    type: "thread.started",
+    thread_id: "019f-resumable-oracle"
+  }) + "\\n");
+  process.exitCode = 23;
+} else {
+  if (prior.length !== 2) throw new Error("Unexpected third Codex invocation.");
+  if (args[0] !== "exec" || args[1] !== "resume") {
+    throw new Error("The second invocation did not resume.");
+  }
+  if (!args.includes("019f-resumable-oracle")) {
+    throw new Error("The preserved Codex thread was not selected.");
+  }
+  const partial = fs.readFileSync(implementationPath, "utf8");
+  if (!partial.includes("unfinished")) {
+    throw new Error("The preserved candidate workspace was not reused.");
+  }
+  fs.writeFileSync(
+    implementationPath,
+    "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n"
+  );
+  process.stdout.write(JSON.stringify({
+    type: "thread.started",
+    thread_id: "019f-resumable-oracle"
+  }) + "\\n");
+  const outputIndex = args.indexOf("--output-last-message");
+  fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
+    status: "updated",
+    mode: "CREATE_IMPLEMENTATION",
+    summary: "Finished the preserved greeting candidate.",
+    programChanges: [],
+    implementationChanges: ["Created src/greet.js."],
+    preservedImplementationDetails: [],
+    sharedDefinitionProposals: [],
+    diagnostics: [],
+    verificationPerformed: [],
+    verificationStillRequired: []
+  }));
+}
+`;
+  await writeFiles(root, { "fake-bin/codex": fakeCodex });
+  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
+
+  const packageEntry = new URL("../src/index.js", import.meta.url).href;
+  const completion = await runHarness(`
+import fs from "node:fs/promises";
+import { statusFile, synchronizeFile } from ${JSON.stringify(packageEntry)};
+
+const events = [];
+let failure;
+try {
+  await synchronizeFile({
+    inputPath: "genesis/src/greet.js.md",
+    operation: "compile",
+    projectRoot: ${JSON.stringify(root)},
+    onEvent: async (event) => events.push(event)
+  });
+} catch (error) {
+  failure = {
+    code: error.code,
+    candidateDirectory: error.details?.candidateDirectory,
+    guidance: error.details?.guidance,
+    sessionId: error.details?.sessionId
+  };
+}
+let candidatePreserved = false;
+try {
+  await fs.access(failure.candidateDirectory);
+  candidatePreserved = true;
+} catch {}
+
+const result = await synchronizeFile({
+  inputPath: "genesis/src/greet.js.md",
+  operation: "compile",
+  projectRoot: ${JSON.stringify(root)},
+  onEvent: async (event) => events.push(event)
+});
+let candidateRemoved = false;
+try {
+  await fs.access(failure.candidateDirectory);
+} catch {
+  candidateRemoved = true;
+}
+const status = await statusFile({
+  inputPath: "src/greet.js",
+  projectRoot: ${JSON.stringify(root)}
+});
+process.stdout.write(JSON.stringify({
+  candidatePreserved,
+  candidateRemoved,
+  events: events.map((event) => event.code).filter(Boolean),
+  failure,
+  mode: result.mode,
+  reconciled: status.reconciled,
+  status: result.status
+}));
+`, {
+    env: {
+      ...process.env,
+      PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
+      GENESIS_ORACLE_INVOCATION_PATH: invocationPath
+    }
+  });
+
+  assert.equal(completion.code, 0, completion.stderr);
+  const observed = JSON.parse(completion.stdout);
+  assert.equal(observed.failure.code, "CODEX_EXEC_FAILED");
+  assert.equal(observed.failure.sessionId, "019f-resumable-oracle");
+  assert.match(observed.failure.guidance, /same synchronization command/u);
+  assert.equal(observed.candidatePreserved, true);
+  assert.equal(observed.candidateRemoved, true);
+  assert.equal(
+    observed.events.includes("SYNCHRONIZATION_CANDIDATE_RESUMED"),
+    true
+  );
+  assert.equal(observed.mode, "CREATE_IMPLEMENTATION");
+  assert.equal(observed.status, "updated");
+  assert.equal(observed.reconciled, true);
+
+  const invocations = JSON.parse(await fs.readFile(invocationPath, "utf8"));
+  assert.equal(invocations.length, 2);
+  assert.equal(invocations[0].args.includes("--ephemeral"), false);
+  assert.equal(invocations[1].args.includes("--ephemeral"), false);
+  assert.equal(invocations[1].args[0], "exec");
+  assert.equal(invocations[1].args[1], "resume");
+  assert.equal(invocations[1].args.includes("019f-resumable-oracle"), true);
+  assert.equal(invocations[1].workspaceRoot, invocations[0].workspaceRoot);
+});
+
+test("an exhausted Codex context rolls into a fresh session without losing the candidate", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM
+  });
+  const invocationPath = path.join(root, "runner-rollovers.json");
+  const fakeCodex = `#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const invocationPath = process.env.GENESIS_ORACLE_INVOCATION_PATH;
+const prior = fs.existsSync(invocationPath)
+  ? JSON.parse(fs.readFileSync(invocationPath, "utf8"))
+  : [];
+const args = process.argv.slice(2);
+prior.push({ args, workspaceRoot: process.cwd() });
+fs.writeFileSync(invocationPath, JSON.stringify(prior));
+
+const implementationPath = path.join(process.cwd(), "src/greet.js");
+fs.mkdirSync(path.dirname(implementationPath), { recursive: true });
+if (prior.length === 1) {
+  fs.writeFileSync(
+    implementationPath,
+    "export function unfinished(name) { return name; }\\n"
+  );
+  process.stdout.write(JSON.stringify({
+    type: "thread.started",
+    thread_id: "019f-exhausted-oracle"
+  }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "turn.started" }) + "\\n");
+  process.stdout.write(JSON.stringify({
+    type: "error",
+    message: "Codex ran out of room in the model's context window. Start a new thread."
+  }) + "\\n");
+  process.stdout.write(JSON.stringify({
+    type: "turn.failed",
+    error: {
+      message: "Codex ran out of room in the model's context window. Start a new thread."
+    }
+  }) + "\\n");
+  process.exitCode = 1;
+} else {
+  if (prior.length !== 2) throw new Error("Unexpected additional Codex invocation.");
+  if (args[0] !== "exec" || args[1] === "resume") {
+    throw new Error("Context rollover did not start a fresh Codex thread.");
+  }
+  if (!fs.readFileSync(implementationPath, "utf8").includes("unfinished")) {
+    throw new Error("Context rollover discarded the candidate workspace.");
+  }
+  fs.writeFileSync(
+    implementationPath,
+    "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n"
+  );
+  process.stdout.write(JSON.stringify({
+    type: "thread.started",
+    thread_id: "019f-fresh-oracle"
+  }) + "\\n");
+  const outputIndex = args.indexOf("--output-last-message");
+  fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
+    status: "updated",
+    mode: "CREATE_IMPLEMENTATION",
+    summary: "Completed the preserved candidate in a fresh context.",
+    programChanges: [],
+    implementationChanges: ["Created src/greet.js."],
+    preservedImplementationDetails: [],
+    sharedDefinitionProposals: [],
+    diagnostics: [],
+    verificationPerformed: [],
+    verificationStillRequired: []
+  }));
+}
+`;
+  await writeFiles(root, { "fake-bin/codex": fakeCodex });
+  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
+
+  const packageEntry = new URL("../src/index.js", import.meta.url).href;
+  const completion = await runHarness(`
+import { statusFile, synchronizeFile } from ${JSON.stringify(packageEntry)};
+const events = [];
+const result = await synchronizeFile({
+  inputPath: "genesis/src/greet.js.md",
+  operation: "compile",
+  projectRoot: ${JSON.stringify(root)},
+  onEvent: async (event) => events.push(event)
+});
+const status = await statusFile({
+  inputPath: "src/greet.js",
+  projectRoot: ${JSON.stringify(root)}
+});
+process.stdout.write(JSON.stringify({
+  events: events.map((event) => event.code).filter(Boolean),
+  reconciled: status.reconciled,
+  result: result.status
+}));
+`, {
+    env: {
+      ...process.env,
+      PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
+      GENESIS_ORACLE_INVOCATION_PATH: invocationPath
+    }
+  });
+
+  assert.equal(completion.code, 0, completion.stderr);
+  const observed = JSON.parse(completion.stdout);
+  assert.equal(observed.result, "updated");
+  assert.equal(observed.reconciled, true);
+  assert.equal(
+    observed.events.includes("SYNCHRONIZATION_SESSION_ROLLED_OVER"),
+    true
+  );
+  const invocations = JSON.parse(await fs.readFile(invocationPath, "utf8"));
+  assert.equal(invocations.length, 2);
+  assert.equal(invocations[0].workspaceRoot, invocations[1].workspaceRoot);
+  assert.equal(invocations[0].args[0], "exec");
+  assert.equal(invocations[1].args[0], "exec");
+  assert.notEqual(invocations[1].args[1], "resume");
+  assert.equal(invocations[1].args.includes("019f-exhausted-oracle"), false);
+  assert.deepEqual(await synchronizationRunDirectories(root), []);
+});
+
+test("changed synchronization context discards a preserved candidate", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM
+  });
+  let preservedDirectory;
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: programPath,
+      operation: "compile",
+      projectRoot: root,
+      runner: async ({ workspaceRoot }) => {
+        await writeWorkspace(
+          workspaceRoot,
+          "src/greet.js",
+          "export function unfinished(name) { return name; }\n"
+        );
+        const error = new Error("The simulated Codex turn stopped.");
+        error.code = "CODEX_EXEC_FAILED";
+        error.details = { sessionId: "019f-stale-oracle" };
+        throw error;
+      }
+    }),
+    (error) => {
+      preservedDirectory = error.details.candidateDirectory;
+      return error.code === "CODEX_EXEC_FAILED";
+    }
+  );
+  await fs.access(path.join(preservedDirectory, "workspace/src/greet.js"));
+
+  await writeFiles(root, {
+    [programPath]: GREETING_PROGRAM.replace(
+      "It places `Hello, ` before `name` and `!` after it.",
+      "It places `Welcome, ` before `name` and `!` after it."
+    )
+  });
+  const events = [];
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    onEvent: async (event) => events.push(event),
+    runner: async ({ mode, sessionId, workspaceRoot }) => {
+      assert.equal(sessionId, null);
+      await assert.rejects(
+        fs.access(path.join(workspaceRoot, "src/greet.js")),
+        /ENOENT/u
+      );
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function greet(name) { return `Welcome, ${name}!`; }\n"
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(result.status, "updated");
+  assert.equal(
+    events.some((event) => event.code === "SYNCHRONIZATION_CANDIDATE_RESUMED"),
+    false
+  );
+  await assert.rejects(fs.access(preservedDirectory), /ENOENT/u);
+  assert.match(
+    await fs.readFile(path.join(root, "src/greet.js"), "utf8"),
+    /Welcome/u
+  );
 });
 
 test("candidate Git ignores hostile ambient routing, signing, identity, and hooks", async (t) => {

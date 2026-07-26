@@ -991,6 +991,27 @@ conformance checks prevent an invalid candidate from being installed, but they
 cannot make an unsandboxed model process safe against arbitrary host access.
 Use the prototype runner only in a trusted local environment.
 
+Synchronization candidates are durable, not ephemeral. Genesis keeps an
+unfinished candidate workspace, its isolated Git metadata, raw Codex events,
+structured reports, accumulated validation diagnostics, and Codex thread
+identity below the project's private Git directory. A Codex turn has no
+Genesis-imposed wall-clock time limit. If it is interrupted, the runner fails,
+or all in-process validation repairs are exhausted, Genesis installs nothing
+and reports the preserved candidate directory. Repeating the same `sync` or
+`compile` command against unchanged inputs automatically resumes that workspace
+and Codex thread; no separate `--resume` flag is used for module
+synchronization. A changed Program, implementation, dependency, stack, Git
+context, operation, or selected mode invalidates the old run and starts a fresh
+candidate. Successful completion, a valid blocked result, and a completed dry
+run remove the private candidate.
+
+If one Codex thread fills its model context window, Genesis does not discard
+the candidate or ask that exhausted thread to continue. It records the
+diagnostic, clears only the unusable thread identity, and starts a fresh pinned
+Sol/xhigh thread in the same candidate workspace. The new thread receives the
+current candidate and accumulated diagnostics. There is no fixed session-
+rollover count; interruption remains under the caller's control.
+
 If that agent reports
 `STACK_CONTEXT_INCOMPLETE: <exact missing fact and affected paths>`, Genesis
 does not let the file-level agent research or rewrite project-wide technology
@@ -1793,6 +1814,7 @@ the pinned Codex process.
 | `.genesis/stack.json` | Deterministic projection of stack source hashes and Prepare, Develop, and Verify argv. Schema 2 also contains component provenance, dependencies, conflicts, and component block locations; it duplicates no Environment or Context content. | Normally no; it is reproducible cache. |
 | `.genesis/final-artifacts.json` | Exact reviewed files/directories intentionally retained outside Genesis conversion. | Yes, when used. |
 | `refs/worktree/genesis/state` | Per-worktree accepted snapshots, dependency/context hashes, and module checkpoints. | No; it is a private Git ref and is not ordinary branch or push history. |
+| `<git-dir>/genesis/synchronization/` | Unfinished atomic module candidates, isolated candidate Git metadata, raw Codex events, reports, validation diagnostics, and resumable Codex thread identities. Successful, blocked, or completed dry-run candidates are removed. | No; private operational state. |
 | `<git-dir>/genesis/init/` | Durable initialization candidates, raw Codex events, structured reports, diagnostics, and the active-run pointer. Completed runs retain evidence but remove their candidate workspace. | No; private operational and audit state. |
 | `<git-dir>/genesis/convert/` | Reviewed conversion plan, phased recovery journal, rejected per-action candidates, accumulated diagnostics, and resumable Codex session identities. | No; private operational and diagnostic state. |
 | `<git-dir>/genesis/stack-resolution/` | Durable stack-curation candidates, raw Codex evidence, accumulated diagnostics, and resumable sessions retained on failure or preview. | No; private operational and diagnostic state. |

@@ -94,6 +94,27 @@ function progressText(value) {
     .join('\n'));
 }
 
+function contextExhaustionMessage(event) {
+  if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+  const message = event.type === 'error'
+    ? event.message
+    : event.type === 'turn.failed'
+      ? event.error?.message
+      : null;
+  if (typeof message !== 'string') return null;
+  const normalized = message.toLowerCase();
+  if (
+    !normalized.includes('context window')
+    || !(
+      normalized.includes('ran out of room')
+      || normalized.includes('exhaust')
+      || normalized.includes('maximum')
+      || normalized.includes('too long')
+    )
+  ) return null;
+  return boundedProgressText(message);
+}
+
 function codexProgressEvent(event, mode) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
   if (event.type === 'thread.started' && typeof event.thread_id === 'string') {
@@ -279,8 +300,8 @@ export async function isolatedCodexRunner({
       });
       let bytes = 0;
       let overflow = false;
-      let timedOut = false;
       let parentSignal = null;
+      let exhaustedContext = null;
       let stderr = '';
       let stdoutLine = '';
       let progressQueue = Promise.resolve();
@@ -313,6 +334,7 @@ export async function isolatedCodexRunner({
             parsed?.type === 'thread.started'
             && typeof parsed.thread_id === 'string'
           ) observedThreadId = parsed.thread_id;
+          exhaustedContext ||= contextExhaustionMessage(parsed);
           queueProgress(codexProgressEvent(parsed, mode));
         } catch {
           // Codex owns stdout. Non-JSON diagnostic noise is intentionally not
@@ -343,12 +365,7 @@ export async function isolatedCodexRunner({
       const onSigterm = () => signalHandler('SIGTERM');
       process.once('SIGINT', onSigint);
       process.once('SIGTERM', onSigterm);
-      const timer = setTimeout(() => {
-        timedOut = true;
-        killGroup(child);
-      }, 60 * 60 * 1000);
       const cleanup = () => {
-        clearTimeout(timer);
         process.removeListener('SIGINT', onSigint);
         process.removeListener('SIGTERM', onSigterm);
       };
@@ -379,8 +396,17 @@ export async function isolatedCodexRunner({
             ));
             return;
           }
-          if (timedOut) {
-            reject(new GenesisError('CODEX_TIMEOUT', 'Codex exceeded the sixty-minute limit.'));
+          if (exhaustedContext && !overflow && !inputError && status !== 0) {
+            reject(new GenesisError(
+              'CODEX_CONTEXT_EXHAUSTED',
+              'Codex exhausted its model context window.',
+              {
+                status,
+                signal,
+                runnerMessage: exhaustedContext,
+                stderr: stderr.slice(0, 16_384),
+              },
+            ));
           } else if (overflow || inputError || status !== 0) {
             reject(new GenesisError('CODEX_EXEC_FAILED', 'Codex execution failed.', {
               status,
