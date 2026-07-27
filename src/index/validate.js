@@ -5,23 +5,27 @@ import { parse as parseVueTemplate } from '@vue/compiler-dom';
 
 import { GenesisError, fail } from './errors.js';
 import {
-  analyzeProgramGraph,
   reachableProgramModules,
-  readProgramGraph,
 } from './graph.js';
 import {
+  matchingRouteBoundaryEvidence,
+  matchingTransportBoundaryEvidence,
   ownershipAuxiliaryPaths,
   pairOwnsImplementationPath,
   readModuleOwnership,
 } from './ownership.js';
+import { assertEnvironmentDependency } from './execution-environments.js';
 import { parseProgramSource } from './parser.js';
 import { runProcess } from './process.js';
+import { readTechnologyStack } from './stack.js';
 import {
   analyzeJavaScriptSource,
   functionNode,
   parameterGroups,
   parseJavaScript,
 } from './source.js';
+import { analyzePythonSource } from './python.js';
+import { readProjectIndex } from './project-index.js';
 import {
   ensureNoSymlink,
   listRegularFiles,
@@ -29,6 +33,10 @@ import {
   readRegularFileInside,
   targetDetails,
 } from './utils.js';
+import {
+  targetAdapterById,
+  targetAdapterOperation,
+} from './target-adapters.js';
 
 function expectedExports(parsed, programPath) {
   if (
@@ -40,7 +48,11 @@ function expectedExports(parsed, programPath) {
   for (const provide of parsed.provides) {
     if (provide.owner || provide.kind === 'method') continue;
     if (provide.kind === 'function') expected.set(provide.name.replace(/\(\)$/, ''), provide);
-    else if (provide.kind === 'class' || provide.kind === 'value') expected.set(provide.name, provide);
+    else if (
+      provide.kind === 'class'
+      || provide.kind === 'library'
+      || provide.kind === 'value'
+    ) expected.set(provide.name, provide);
   }
   return expected;
 }
@@ -137,11 +149,18 @@ function documentInteractionBinding(
 ) {
   if (provider?.provide.kind !== 'document') return null;
   const documentName = path.posix.basename(providerTarget);
+  const documentSymbol = provider.provide.name.replace(/\(\)$/, '');
   const described = [...parsed.source.matchAll(/`([^`\n]+)`/gu)]
-    .some((match) => (
-      match[1] === documentName
-      || match[1].endsWith(`/${documentName}`)
-    ));
+    .some((match) => {
+      if (match[1] === documentSymbol) return true;
+      return match[1]
+        .split(/[\s"'`()<>[\]{}]+/u)
+        .map((value) => value.replace(/[.,;:!?]+$/u, ''))
+        .some((value) => (
+          value === documentName
+          || value.endsWith(`/${documentName}`)
+        ));
+    });
   if (!described) return null;
   for (const [file, analysis] of ownedAnalyses) {
     const bound = [...stringLiteralValues(analysis.ast)].some((value) => (
@@ -150,6 +169,199 @@ function documentInteractionBinding(
     if (bound) return { file, documentName };
   }
   return null;
+}
+
+async function realizationContainsResource(candidateRoot, ownership, resource) {
+  for (const entry of ownership?.value?.files || []) {
+    let source;
+    try {
+      source = (
+        await readRegularFileInside(
+          candidateRoot,
+          entry.path,
+          'INVALID_IMPLEMENTATION',
+        )
+      ).toString('utf8');
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    if (source.includes(resource)) return entry.path;
+  }
+  return null;
+}
+
+async function transportInteractionBinding({
+  candidateRoot,
+  pair,
+  provider,
+  use,
+}) {
+  if (!provider?.module?.programPath) return null;
+  const consumerOwnership = await readModuleOwnership(
+    candidateRoot,
+    pair.programPath,
+  );
+  const providerOwnership = await readModuleOwnership(
+    candidateRoot,
+    provider.module.programPath,
+  );
+  if (!consumerOwnership || !providerOwnership) return null;
+  const consumerEnvironment = consumerOwnership.value.environment || 'project';
+  const providerEnvironment = providerOwnership.value.environment || 'project';
+  const dependency = assertEnvironmentDependency(
+    await readTechnologyStack(candidateRoot),
+    consumerEnvironment,
+    providerEnvironment,
+  );
+  if (dependency.mode !== 'transport') return null;
+  const matches = matchingTransportBoundaryEvidence({
+    consumer: consumerOwnership,
+    consumerSymbol: use.symbol,
+    provider: providerOwnership,
+    providerSymbol: provider.provide.name,
+  });
+  if (matches.length !== 1) {
+    fail(
+      'TRANSPORT_BINDING_MISSING',
+      `Cross-environment Use ${use.symbol} has no unique reviewed transport binding.`,
+      {
+        consumer: pair.programPath,
+        consumerEnvironment,
+        provider: provider.module.programPath,
+        providerEnvironment,
+        symbol: use.symbol,
+        providerSymbol: provider.provide.name,
+        matches: matches.map((match) => match.resource),
+      },
+    );
+  }
+  const resource = matches[0].resource;
+  const consumerFile = await realizationContainsResource(
+    candidateRoot,
+    consumerOwnership,
+    resource,
+  );
+  const providerFile = await realizationContainsResource(
+    candidateRoot,
+    providerOwnership,
+    resource,
+  );
+  if (!consumerFile || !providerFile) {
+    fail(
+      'TRANSPORT_BINDING_MISSING',
+      `Reviewed transport resource ${resource} is absent from its bound realizations.`,
+      {
+        consumer: pair.programPath,
+        consumerFile,
+        provider: provider.module.programPath,
+        providerFile,
+        resource,
+        symbol: use.symbol,
+      },
+    );
+  }
+  return {
+    consumerFile,
+    providerFile,
+    resource,
+  };
+}
+
+async function routeInteractionBinding({
+  candidateRoot,
+  pair,
+  parsed,
+  provider,
+  use,
+}) {
+  if (
+    provider?.provide.kind !== 'component'
+    || !provider?.module?.programPath
+  ) return null;
+  const consumerOwnership = await readModuleOwnership(
+    candidateRoot,
+    pair.programPath,
+  );
+  const providerOwnership = await readModuleOwnership(
+    candidateRoot,
+    provider.module.programPath,
+  );
+  if (!consumerOwnership || !providerOwnership) return null;
+  const consumerEnvironment = consumerOwnership.value.environment || 'project';
+  const providerEnvironment = providerOwnership.value.environment || 'project';
+  const dependency = assertEnvironmentDependency(
+    await readTechnologyStack(candidateRoot),
+    consumerEnvironment,
+    providerEnvironment,
+  );
+  if (dependency.mode !== 'in-process') return null;
+  const evidence = matchingRouteBoundaryEvidence({
+    provider: providerOwnership,
+    providerSymbol: provider.provide.name,
+  });
+  if (evidence.length === 0) return null;
+  const consumerResources = programResourcePaths(parsed.source);
+  const providerResources = programResourcePaths(provider.module.parsed.source);
+  const matches = evidence.filter((entry) => (
+    entry.resource
+    && consumerResources.has(entry.resource)
+    && providerResources.has(entry.resource)
+  ));
+  if (matches.length !== 1) {
+    fail(
+      'ROUTE_BINDING_MISSING',
+      `Route Use ${use.symbol} has no unique reviewed route binding stated by both Program modules.`,
+      {
+        consumer: pair.programPath,
+        provider: provider.module.programPath,
+        symbol: use.symbol,
+        providerSymbol: provider.provide.name,
+        reviewedResources: evidence
+          .map((entry) => entry.resource)
+          .filter(Boolean),
+        consumerResources: [...consumerResources].sort(),
+        providerResources: [...providerResources].sort(),
+      },
+    );
+  }
+  const resource = matches[0].resource;
+  let consumerFile = await realizationContainsResource(
+    candidateRoot,
+    consumerOwnership,
+    resource,
+  );
+  if (!consumerFile) {
+    const consumerRouteEvidence = parsed.provides.flatMap((provide) => (
+      matchingRouteBoundaryEvidence({
+        provider: consumerOwnership,
+        providerSymbol: provide.name,
+      }).filter((entry) => entry.resource === resource)
+    ));
+    if (consumerRouteEvidence.length === 1) {
+      consumerFile = consumerOwnership.value.files.find(
+        (entry) => entry.role === 'primary',
+      )?.path || null;
+    }
+  }
+  if (!consumerFile) {
+    fail(
+      'ROUTE_BINDING_MISSING',
+      `Reviewed route resource ${resource} is absent from the consumer realization.`,
+      {
+        consumer: pair.programPath,
+        consumerFile,
+        provider: provider.module.programPath,
+        resource,
+        symbol: use.symbol,
+      },
+    );
+  }
+  return {
+    consumerFile,
+    providerFile: provider.module.target.targetFile,
+    resource,
+  };
 }
 
 function literalBindsPath(value, importer, target) {
@@ -313,7 +525,7 @@ async function candidateSources(
     explicitAuxiliaryPaths,
     { includeOwnershipAuxiliaries },
   )) {
-    if (/\.(?:cjs|js|mjs|json)$/.test(file)) {
+    if (/\.(?:cjs|js|mjs|json|py)$/.test(file)) {
       files.set(
         file,
         (
@@ -923,20 +1135,48 @@ async function validateJavaScript(
           && name.imported === importedProviderSymbol
         ))
       ));
-      const declarative = matched ? null : await declarativeProgramBinding({
+      const transportInteraction = matched ? null : await transportInteractionBinding({
         candidateRoot,
-        allFiles,
-        analyses,
-        ownedAnalyses,
+        pair,
         provider,
-        providerAuxiliaryPaths,
-        providerTarget,
-        requestedSymbol,
+        use,
       });
-      const commandInteraction = matched || declarative
+      const routeInteraction = matched || transportInteraction
+        ? null
+        : await routeInteractionBinding({
+          candidateRoot,
+          pair,
+          parsed,
+          provider,
+          use,
+        });
+      const declarative = matched || transportInteraction || routeInteraction
+        ? null
+        : await declarativeProgramBinding({
+          candidateRoot,
+          allFiles,
+          analyses,
+          ownedAnalyses,
+          provider,
+          providerAuxiliaryPaths,
+          providerTarget,
+          requestedSymbol,
+        });
+      const commandInteraction = (
+        matched
+        || transportInteraction
+        || routeInteraction
+        || declarative
+      )
         ? null
         : commandInteractionBinding(parsed, provider, ownedAnalyses);
-      const documentInteraction = matched || declarative || commandInteraction
+      const documentInteraction = (
+        matched
+        || transportInteraction
+        || routeInteraction
+        || declarative
+        || commandInteraction
+      )
         ? null
         : documentInteractionBinding(
           parsed,
@@ -946,6 +1186,8 @@ async function validateJavaScript(
         );
       if (
         !matched
+        && !transportInteraction
+        && !routeInteraction
         && !declarative
         && !commandInteraction
         && !documentInteraction
@@ -980,7 +1222,9 @@ async function validateJavaScript(
         providerAuxiliaryPaths,
       );
       let providerValid;
-      if (provider?.provide.kind === 'component') {
+      if (transportInteraction) {
+        providerValid = true;
+      } else if (provider?.provide.kind === 'component') {
         providerValid = providerTarget.endsWith('.vue');
       } else if (provider?.provide.kind === 'command') {
         providerValid = true;
@@ -1003,6 +1247,8 @@ async function validateJavaScript(
           `Project provider ${providerTarget} does not export requested symbol ${requestedSymbol}.`,
           {
             importer: matched?.file
+              || transportInteraction?.consumerFile
+              || routeInteraction?.consumerFile
               || declarative?.importer
               || commandInteraction?.file
               || documentInteraction?.file,
@@ -1248,24 +1494,52 @@ async function validateEmbeddedLinkage(
           name.local === visible && name.imported === importedName
         ))
       ));
-      const declarative = matched ? null : await declarativeProgramBinding({
+      const transportInteraction = matched ? null : await transportInteractionBinding({
         candidateRoot,
-        allFiles,
-        analyses,
-        ownedAnalyses: records.map(({ file, analysis }) => [file, analysis]),
+        pair,
         provider,
-        providerAuxiliaryPaths,
-        providerTarget,
-        requestedSymbol: requested,
+        use,
       });
-      const commandInteraction = matched || declarative
+      const routeInteraction = matched || transportInteraction
+        ? null
+        : await routeInteractionBinding({
+          candidateRoot,
+          pair,
+          parsed,
+          provider,
+          use,
+        });
+      const declarative = matched || transportInteraction || routeInteraction
+        ? null
+        : await declarativeProgramBinding({
+          candidateRoot,
+          allFiles,
+          analyses,
+          ownedAnalyses: records.map(({ file, analysis }) => [file, analysis]),
+          provider,
+          providerAuxiliaryPaths,
+          providerTarget,
+          requestedSymbol: requested,
+        });
+      const commandInteraction = (
+        matched
+        || transportInteraction
+        || routeInteraction
+        || declarative
+      )
         ? null
         : commandInteractionBinding(
           parsed,
           provider,
           records.map(({ file, analysis }) => [file, analysis]),
         );
-      const documentInteraction = matched || declarative || commandInteraction
+      const documentInteraction = (
+        matched
+        || transportInteraction
+        || routeInteraction
+        || declarative
+        || commandInteraction
+      )
         ? null
         : documentInteractionBinding(
           parsed,
@@ -1275,6 +1549,8 @@ async function validateEmbeddedLinkage(
         );
       if (
         !matched
+        && !transportInteraction
+        && !routeInteraction
         && !declarative
         && !commandInteraction
         && !documentInteraction
@@ -1292,7 +1568,9 @@ async function validateEmbeddedLinkage(
         );
       }
       if (
-        provider?.provide.kind !== 'component'
+        !transportInteraction
+        && !routeInteraction
+        && provider?.provide.kind !== 'component'
         && provider?.provide.kind !== 'command'
         && provider?.provide.kind !== 'document'
       ) {
@@ -1317,6 +1595,7 @@ async function validateEmbeddedLinkage(
             {
               importer: matched?.file
                 || declarative?.importer
+                || routeInteraction?.consumerFile
                 || commandInteraction?.file
                 || documentInteraction?.file,
               requestedSymbol: requested,
@@ -1399,75 +1678,311 @@ function validateHtml(source, file) {
   return { analyses, retainedLiterals };
 }
 
-async function validateTarget(
+async function validateJavaScriptAdapter({
   candidateRoot,
+  includeOwnershipAuxiliaries,
+  ownedAuxiliaryPaths,
   pair,
   parsed,
   programAnalysis,
-  {
-    includeOwnershipAuxiliaries = true,
-    ownedAuxiliaryPaths = [],
-    providerAuxiliaryPaths = new Map(),
-  } = {},
-) {
-  let source;
-  try {
-    source = (
-      await readRegularFileInside(
-        candidateRoot,
-        pair.implementationPath,
-        'INVALID_IMPLEMENTATION',
-      )
-    ).toString('utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT') {
-      const first = parsed.provides.find((provide) => !provide.owner);
+  providerAuxiliaryPaths,
+  source,
+}) {
+  if (
+    parsed.provides.some((provide) => provide.kind === 'command')
+    && !source.startsWith('#!')
+  ) {
+    fail('PAIR_SURFACE_MISMATCH', `Program provides a command, but ${pair.implementationPath} has no shebang.`, {
+      file: pair.implementationPath,
+      expected: { shebang: true },
+      actual: { shebang: false },
+    });
+  }
+  return validateJavaScript(
+    candidateRoot,
+    pair,
+    parsed,
+    programAnalysis,
+    ownedAuxiliaryPaths,
+    providerAuxiliaryPaths,
+    includeOwnershipAuxiliaries,
+  );
+}
+
+function pythonExportMap(analysis) {
+  return new Map(analysis.exports.map((item) => [item.name, item]));
+}
+
+function validatePythonClass(parsed, provide, observed) {
+  const expectedMembers = new Map(
+    parsed.provides
+      .filter((member) => member.owner === provide.name && member.kind === 'method')
+      .map((member) => [
+        `${
+          member.memberKind === 'constructor'
+            ? 'constructor'
+            : member.memberKind
+        }:${member.memberKind === 'constructor'
+          ? 'constructor'
+          : member.name.replace(/\(\)$/, '')}`,
+        member,
+      ]),
+  );
+  const observedMembers = new Map(
+    (observed.members || []).map((member) => [
+      `${member.memberKind}:${member.name}`,
+      member,
+    ]),
+  );
+  for (const [identity, member] of expectedMembers) {
+    const actual = observedMembers.get(identity);
+    if (
+      !actual
+      && member.memberKind === 'constructor'
+      && expectedParameterGroups(member).length === 0
+    ) continue;
+    if (!actual) {
       fail(
         'PAIR_SURFACE_MISMATCH',
-        first
-          ? `Program provides ${first.name}, but implementation does not export it`
-          : `Implementation target is missing: ${pair.implementationPath}`,
-        { file: pair.implementationPath, expected: { exists: true }, actual: { exists: false } },
+        `Program provides ${provide.name}.${member.name}, but Python implementation does not define it.`,
+        {
+          owner: provide.name,
+          symbol: member.name,
+          expected: { memberKind: member.memberKind },
+          actual: { present: false },
+        },
       );
     }
-    throw error;
+    validateGroups(
+      `${provide.name}.${member.name}`,
+      member,
+      actual.parameterGroups,
+    );
   }
-  if (pair.targetKind === 'javascript') {
-    if (
-      parsed.provides.some((provide) => provide.kind === 'command')
-      && !source.startsWith('#!')
-    ) {
-      fail('PAIR_SURFACE_MISMATCH', `Program provides a command, but ${pair.implementationPath} has no shebang.`, {
+  for (const [identity, member] of observedMembers) {
+    if (!expectedMembers.has(identity)) {
+      fail(
+        'PAIR_SURFACE_MISMATCH',
+        `Python implementation class ${provide.name} exposes ${member.name}, but Program does not provide it.`,
+        {
+          owner: provide.name,
+          symbol: member.name,
+          expected: { present: false },
+          actual: { present: true, memberKind: member.memberKind },
+        },
+      );
+    }
+  }
+}
+
+function pythonRelativeTargets(importer, specifier) {
+  const match = specifier.match(/^(\.+)(.*)$/u);
+  if (!match) return [];
+  let directory = path.posix.dirname(importer);
+  for (let level = 1; level < match[1].length; level += 1) {
+    directory = path.posix.dirname(directory);
+  }
+  const modulePath = match[2].split('.').filter(Boolean).join('/');
+  const base = modulePath
+    ? path.posix.join(directory, modulePath)
+    : directory;
+  return [
+    `${base}.py`,
+    `${base}/__init__.py`,
+  ];
+}
+
+async function validatePythonAdapter({
+  candidateRoot,
+  includeOwnershipAuxiliaries,
+  ownedAuxiliaryPaths,
+  pair,
+  parsed,
+  source,
+}) {
+  const command = parsed.provides.some((provide) => provide.kind === 'command');
+  if (command && !source.startsWith('#!')) {
+    fail(
+      'PAIR_SURFACE_MISMATCH',
+      `Program provides a command, but ${pair.implementationPath} has no shebang.`,
+      {
         file: pair.implementationPath,
         expected: { shebang: true },
         actual: { shebang: false },
-      });
+      },
+    );
+  }
+  const files = await candidateSources(
+    candidateRoot,
+    pair,
+    ownedAuxiliaryPaths,
+    includeOwnershipAuxiliaries,
+  );
+  const analyses = new Map();
+  for (const [file, fileSource] of files) {
+    if (!file.endsWith('.py')) continue;
+    analyses.set(
+      file,
+      await analyzePythonSource(
+        fileSource,
+        file,
+        { cwd: candidateRoot },
+      ),
+    );
+  }
+  const primary = analyses.get(pair.implementationPath);
+  if (!primary) {
+    fail(
+      'INVALID_IMPLEMENTATION',
+      `Python realization primary is not a Python source file: ${pair.implementationPath}`,
+      { file: pair.implementationPath },
+    );
+  }
+  const expected = expectedExports(parsed, pair.programPath);
+  const actual = pythonExportMap(primary);
+  if (!command) {
+    for (const [symbol, provide] of expected) {
+      const exported = actual.get(symbol);
+      if (!exported) {
+        fail(
+          'PAIR_SURFACE_MISMATCH',
+          `Program provides ${provide.name}, but implementation does not export it`,
+          {
+            symbol,
+            expected: { exported: true, kind: provide.kind },
+            actual: { exported: false },
+          },
+        );
+      }
+      if (provide.kind === 'function') {
+        if (exported.kind !== 'function') {
+          fail(
+            'PAIR_SURFACE_MISMATCH',
+            `Program provides callable ${provide.name}, but Python export ${symbol} is not callable.`,
+            {
+              symbol,
+              expected: { callable: true },
+              actual: { callable: false, kind: exported.kind },
+            },
+          );
+        }
+        validateGroups(symbol, provide, exported.parameterGroups);
+      }
+      if (provide.kind === 'class') {
+        if (exported.kind !== 'class') {
+          fail(
+            'PAIR_SURFACE_MISMATCH',
+            `Program provides class ${provide.name}, but Python export ${symbol} is not a class.`,
+            {
+              symbol,
+              expected: { kind: 'class' },
+              actual: { kind: exported.kind },
+            },
+          );
+        }
+        validatePythonClass(parsed, provide, exported);
+      }
     }
-    return validateJavaScript(
-      candidateRoot,
-      pair,
-      parsed,
-      programAnalysis,
-      ownedAuxiliaryPaths,
-      providerAuxiliaryPaths,
-      includeOwnershipAuxiliaries,
-    );
+    for (const name of actual.keys()) {
+      if (!expected.has(name) && !expected.has('*')) {
+        fail(
+          'PAIR_SURFACE_MISMATCH',
+          `Implementation exports ${name}, but Program does not provide it.`,
+          {
+            symbol: name,
+            expected: { exported: false },
+            actual: { exported: true },
+          },
+        );
+      }
+    }
   }
-  if (pair.targetKind === 'html') {
-    const linkage = validateHtml(source, pair.implementationPath);
-    await validateEmbeddedLinkage(
-      candidateRoot,
-      pair,
-      parsed,
-      programAnalysis,
-      linkage.analyses,
-      linkage.retainedLiterals,
-      ownedAuxiliaryPaths,
-      providerAuxiliaryPaths,
-      includeOwnershipAuxiliaries,
-    );
-    return;
+  const owned = (file) => pairOwnsImplementationPath(
+    pair,
+    file,
+    ownedAuxiliaryPaths,
+  );
+  for (const [importer, analysis] of analyses) {
+    for (const imported of analysis.imports) {
+      if (!imported.source.startsWith('.')) continue;
+      const target = pythonRelativeTargets(importer, imported.source)
+        .find((candidate) => files.has(candidate));
+      if (!target) {
+        fail(
+          'INVALID_IMPLEMENTATION',
+          `Relative Python import ${imported.source} from ${importer} is unresolved.`,
+          {
+            importer,
+            specifier: imported.source,
+            intendedProvider: pythonRelativeTargets(importer, imported.source)[0],
+          },
+        );
+      }
+      if (!owned(target)) {
+        fail(
+          'INVALID_IMPLEMENTATION',
+          `Relative Python import ${imported.source} from ${importer} leaves the owned module without a matching Program Use.`,
+          {
+            importer,
+            specifier: imported.source,
+            intendedProvider: target,
+          },
+        );
+      }
+      const targetExports = pythonExportMap(analyses.get(target));
+      for (const binding of imported.names || []) {
+        if (binding.imported === '*') continue;
+        if (!targetExports.has(binding.imported)) {
+          fail(
+            'INVALID_IMPLEMENTATION',
+            `Relative Python import from ${importer} requests ${binding.imported}, which ${target} does not export.`,
+            {
+              importer,
+              requestedSymbol: binding.imported,
+              specifier: imported.source,
+              intendedProvider: target,
+            },
+          );
+        }
+      }
+    }
   }
+}
+
+async function validateHtmlAdapter({
+  candidateRoot,
+  includeOwnershipAuxiliaries,
+  ownedAuxiliaryPaths,
+  pair,
+  parsed,
+  programAnalysis,
+  providerAuxiliaryPaths,
+  source,
+}) {
+  const linkage = validateHtml(source, pair.implementationPath);
+  await validateEmbeddedLinkage(
+    candidateRoot,
+    pair,
+    parsed,
+    programAnalysis,
+    linkage.analyses,
+    linkage.retainedLiterals,
+    ownedAuxiliaryPaths,
+    providerAuxiliaryPaths,
+    includeOwnershipAuxiliaries,
+  );
+}
+
+async function validateVueAdapter({
+  candidateRoot,
+  includeOwnershipAuxiliaries,
+  ownedAuxiliaryPaths,
+  pair,
+  parsed,
+  programAnalysis,
+  providerAuxiliaryPaths,
+  source,
+}) {
   const result = parseVueSfc(source, { filename: pair.implementationPath });
   if (result.errors.length) {
     fail('INVALID_IMPLEMENTATION', `Vue component is malformed: ${pair.implementationPath}`, {
@@ -1544,6 +2059,71 @@ async function validateTarget(
   }
 }
 
+const adapterValidators = new Map([
+  ['javascript', validateJavaScriptAdapter],
+  ['python', validatePythonAdapter],
+  ['html', validateHtmlAdapter],
+  ['vue', validateVueAdapter],
+]);
+
+async function validateTarget(
+  candidateRoot,
+  pair,
+  parsed,
+  programAnalysis,
+  {
+    includeOwnershipAuxiliaries = true,
+    ownedAuxiliaryPaths = [],
+    providerAuxiliaryPaths = new Map(),
+  } = {},
+) {
+  let source;
+  try {
+    source = (
+      await readRegularFileInside(
+        candidateRoot,
+        pair.implementationPath,
+        'INVALID_IMPLEMENTATION',
+      )
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      const first = parsed.provides.find((provide) => !provide.owner);
+      fail(
+        'PAIR_SURFACE_MISMATCH',
+        first
+          ? `Program provides ${first.name}, but implementation does not export it`
+          : `Implementation target is missing: ${pair.implementationPath}`,
+        { file: pair.implementationPath, expected: { exists: true }, actual: { exists: false } },
+      );
+    }
+    throw error;
+  }
+  const adapter = targetAdapterById(
+    pair.target?.adapter || pair.targetKind,
+    { required: true, targetPath: pair.implementationPath },
+  );
+  const validation = targetAdapterOperation(adapter, 'syntaxValidation');
+  const validator = adapterValidators.get(validation);
+  if (!validator) {
+    throw new GenesisError(
+      'TARGET_ADAPTER_CAPABILITY_UNAVAILABLE',
+      `Installed target adapter ${adapter.id} has no validation implementation.`,
+      { adapter: adapter.id, operation: 'syntaxValidation', validation },
+    );
+  }
+  await validator({
+    candidateRoot,
+    pair,
+    parsed,
+    programAnalysis,
+    source,
+    includeOwnershipAuxiliaries,
+    ownedAuxiliaryPaths,
+    providerAuxiliaryPaths,
+  });
+}
+
 export async function validateProgramModule(
   candidateRoot,
   pair,
@@ -1570,8 +2150,9 @@ export async function validateProgramModule(
       diagnostics: parsed.diagnostics,
     });
   }
-  const modules = await readProgramGraph(candidateRoot);
-  const analysis = await analyzeProgramGraph(candidateRoot, modules);
+  const project = await readProjectIndex(candidateRoot);
+  const { modules } = project;
+  const analysis = project.program;
   const reachableModules = reachableProgramModules(parsed, modules, analysis);
   const graphDiagnostics = [
     pair.programPath,

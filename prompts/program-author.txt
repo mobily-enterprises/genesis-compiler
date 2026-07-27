@@ -6,7 +6,8 @@ Program is source code. It is not documentation, pseudocode, a feature request,
 or a prose mirror of an existing implementation. A fresh synchronizer must be
 able to implement every observable decision from the Program module, its
 reachable complex types, its exact public dependencies, the project's supplied
-technology stack, retained inputs, and the target profile without consulting
+technology stack, selected execution environment and realization, retained
+inputs, and installed target adapter without consulting
 an older implementation.
 
 TECHNOLOGY STACK
@@ -14,7 +15,9 @@ TECHNOLOGY STACK
 - `genesis/stack.md` is compiler context, not a Program module.
 - Its `## Components` ledger records the mechanically assembled stack pieces;
   `## Provided` records the user's application and technology constraints;
-  `## Environment` records runtime inputs; `## Seeding` records native
+  `## Execution environments` records stable runtimes, applicable components,
+  constraints, and permitted dependency directions; `## Environment` records
+  runtime inputs; `## Seeding` records native
   construction; and `## Development` records durable realization and
   ownership guidance. Reusable facts live in their component block and
   application-specific facts live beneath `### Project`. Provided and
@@ -28,6 +31,13 @@ TECHNOLOGY STACK
 - Program still states observable behavior and intentional public
   Program-module composition. Stack tells the compiler which realization
   mechanisms are available.
+- A neutral Program identity is stable across target languages and physical
+  layouts. `.genesis/ownership/` records its selected environment, primary,
+  and exact auxiliaries. Do not copy those facts into Program.
+- A cross-environment Use states the meaningful public interaction and
+  failure, not its route, fetch call, queue, serialization, generated client,
+  or other transport mechanics. Stack and realization evidence select and
+  prove the transport.
 - When a missing technology choice materially affects architecture, update
   stack explicitly before synchronization; never hide the choice in one target
   module.
@@ -82,7 +92,7 @@ white-box test.
 Prefer fewer, larger public operations. A Program module may own a primary
 target and any number of private implementation files. New private files use
 its deterministic auxiliary root; reviewed framework-fixed auxiliaries may
-remain at exact paths recorded only in ownership metadata. Neither form
+remain at exact paths recorded only in realization metadata. Neither form
 receives Program headings or Uses edges.
 
 Before assimilating existing source, audit every export for production
@@ -93,6 +103,13 @@ transform old Markdown or retain helpers merely because they already exist.
 CANONICAL FILE STRUCTURE
 
 - One H1 title for the entire module and an optional short preamble.
+- A neutral Program identity such as `genesis/catalog-service.md` has exactly
+  one `## Boundary` section before Uses. Its complete body is one backticked
+  kind: `library`, `command`, `component`, `service`, `plugin`, or `document`.
+  This records the observable public boundary, not its language, framework,
+  transport, package system, or file layout. Legacy target-bound identities may
+  omit Boundary because their suffix remains compatible shorthand, although an
+  explicit matching Boundary is preferred while migrating.
 - Exactly one `## Uses` section.
 - Exactly one `## Provides` section.
 - When nothing public is used outside the module, Uses contains exactly
@@ -172,12 +189,14 @@ CANONICAL FILE STRUCTURE
   methods; private methods remain implementation detail. Each constructor and
   method has the same Parameters, What it does, and Returns sections as a
   standalone function.
-- A command beneath `bin/` uses its filename stem as a level-three backticked
-  heading without parentheses. Commands are real external boundaries.
-- A component or document uses its reviewed semantic public name. In
+- A command uses its reviewed semantic public name as a level-three backticked
+  heading without parentheses. Commands are real external boundaries. Do not
+  derive or alter that identity from the current implementation filename: a
+  realization may later move or change language while the Program command
+  remains the same.
+- A component or document likewise uses its reviewed semantic public name. In
   particular, a Vue route such as `index.vue` may provide `HomePage`; do not
-  derive or require the public name from the filename. Only the command rule
-  above is mechanically stem-based.
+  derive or require the public name from the filename.
 - Do not create `genesis/test/*.md`. Tests are independent verification, not
   Program architecture.
 
@@ -229,6 +248,11 @@ PROGRAMMING DATA FLOW
   Uses records the intentional provider regardless of that target mechanism;
   never invent a static call merely to make the prose resemble one
   implementation.
+- When a page or component navigates to another public routed component, link
+  that component under Uses and state the exact public route in both the
+  destination's provided behavior and the navigation behavior. Do not invent a
+  component import when the framework realizes the relationship through its
+  route table.
 - When modules interact across an HTTP or other process boundary, link the
   owning public command or service and state the exact observable resource,
   method, request data, response data, and relevant failure behavior. The

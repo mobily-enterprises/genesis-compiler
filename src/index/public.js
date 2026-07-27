@@ -8,9 +8,12 @@ import {
 } from './lifecycle.js';
 import { parseProgramSource } from './parser.js';
 import { buildProjection } from './projection.js';
+import { rebind } from './rebind.js';
 import { addStackPieces } from './stack-add.js';
 import { listBuiltinStackPieces } from './stack-catalog.js';
+import { materializeStackIntent } from './stack-intent.js';
 import { resolveTechnologyStack } from './stack-resolution.js';
+import { resolveRealizationInput } from './resolver.js';
 import { seedTechnologyStack } from './stack-seed.js';
 import { initializeStackFile } from './stack-install.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
@@ -19,8 +22,39 @@ export function parseProgram(programSource, { programPath = 'genesis/unknown.js.
   return parseProgramSource(programSource, { programPath });
 }
 
-export function buildProgramProjection({ parsedProgram, programPath, programSource }) {
-  return buildProjection({ parsedProgram, programPath, programSource });
+export function buildProgramProjection({
+  parsedProgram,
+  programPath,
+  programSource,
+  realization,
+}) {
+  return buildProjection({
+    parsedProgram,
+    programPath,
+    programSource,
+    realization,
+  });
+}
+
+export async function inspectRealization({ inputPath, projectRoot }) {
+  const resolved = await resolveRealizationInput({
+    inputPath,
+    projectRoot,
+  });
+  return {
+    status: 'resolved',
+    selectedPath: resolved.selectedPath,
+    role: resolved.role,
+    programFile: resolved.pair.programPath,
+    environment: resolved.environment,
+    primary: resolved.pair.implementationPath,
+    auxiliaries: resolved.pair.auxiliaryPaths,
+    targetAdapter: resolved.pair.target.adapter,
+    realizationPath: resolved.pair.realizationPath,
+    realizationSchemaVersion: resolved.pair.realizationSchemaVersion,
+    implicit: resolved.implicit,
+    manifest: resolved.manifest?.value || null,
+  };
 }
 
 export function readProgramAuthorPrompt() {
@@ -31,12 +65,33 @@ export function readAgentPrompt() {
   return readInstalledAsset('agent');
 }
 
-export function resolveStack({
+export async function resolveStack({
   onEvent,
   projectRoot,
   runner,
   write = true,
 }) {
+  const intent = await materializeStackIntent({
+    onEvent,
+    projectRoot,
+    runner,
+    write,
+  });
+  if (intent.selected) {
+    return {
+      status: intent.status,
+      mode: 'RESOLVE_STACK',
+      summary: intent.selection.recipe
+        ? `Selected ${intent.selection.recipe} and mechanically composed its registered stack pieces.`
+        : 'Selected and mechanically composed the required stack pieces.',
+      applied: intent.applied,
+      changedFiles: intent.changedFiles,
+      selection: intent.selection,
+      composition: intent.composition,
+      diff: '',
+      report: intent.selection.report,
+    };
+  }
   return resolveTechnologyStack({
     force: true,
     onEvent,
@@ -123,6 +178,7 @@ export function initializeProject({
 
 export function synchronizeFile({
   base,
+  compilationHints = [],
   dependencyChanged = false,
   inputPath,
   onEvent,
@@ -133,6 +189,7 @@ export function synchronizeFile({
 }) {
   return synchronize({
     base,
+    compilationHints,
     dependencyChanged,
     inputPath,
     onEvent,
@@ -163,6 +220,7 @@ export function checkProgram({ projectRoot }) {
 
 export function convertProject({
   abort = false,
+  compilationHints = [],
   onEvent,
   paths = [],
   projectRoot,
@@ -172,6 +230,7 @@ export function convertProject({
 }) {
   return convert({
     abort,
+    compilationHints,
     onEvent,
     paths,
     projectRoot,
@@ -191,6 +250,30 @@ export function moveModule({
     destinationProgramPath,
     inputPath,
     projectRoot,
+    write,
+  });
+}
+
+export function rebindModule({
+  abort = false,
+  environment,
+  inputPath,
+  onEvent,
+  projectRoot,
+  resume = false,
+  runner,
+  targetPath,
+  write = false,
+}) {
+  return rebind({
+    abort,
+    environment,
+    inputPath,
+    onEvent,
+    projectRoot,
+    resume,
+    runner,
+    targetPath,
     write,
   });
 }

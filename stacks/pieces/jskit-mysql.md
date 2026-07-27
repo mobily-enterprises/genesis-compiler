@@ -9,6 +9,21 @@ JSKIT MySQL runtime setup, environment contracts, CRUD generation, and persisten
 - `jskit`
 - `mysql`
 
+## Execution environments
+
+### `server`
+
+- Kind: `server`.
+- Components: `mysql`, `jskit-mysql`.
+- Uses the JSKIT MySQL runtime from server-owned persistence packages.
+
+### `command-line`
+
+- Kind: `command-line`.
+- Components: `mysql`, `jskit-mysql`.
+- Runs migration and schema lifecycle commands against an explicitly supplied
+  MySQL service.
+
 ## Environment
 
 - `DB_CLIENT` selects the database dialect and is `mysql2` for the MySQL
@@ -49,6 +64,9 @@ JSKIT MySQL runtime setup, environment contracts, CRUD generation, and persisten
   artifacts. Persistence behavior belongs in the owning resource package's
   Program, while Knex, driver, query-builder, and pooling mechanics remain
   implementation.
-- Use the JSKIT CRUD generator family for persisted resources unless the
-  application explicitly requires a non-CRUD capability. Extend generated
+- Use the JSKIT CRUD generator family for persisted resources when its required
+  authentication, account, tenancy, and route policies agree with the
+  application requirements. When they do not, use documented JSKIT package and
+  database-runtime interfaces without imitating generator-managed output, and
+  record the incompatibility in Project guidance. Extend compatible generated
   resource families through their native field and migration workflows.

@@ -7,6 +7,7 @@ import {
 import {
   normalizeStackPieceId,
   STACK_PIECE_SECTIONS,
+  stackPieceSectionKey,
 } from './stack-piece.js';
 import { normalizeSource } from './utils.js';
 
@@ -29,8 +30,15 @@ const CONTRIBUTION_SECTION_NAMES = Object.freeze([
   'Context',
 ]);
 const CONTRIBUTION_KEYS = Object.freeze(
-  CONTRIBUTION_SECTION_NAMES.map((name) => name.toLowerCase()),
+  CONTRIBUTION_SECTION_NAMES.map((name) => (
+    name === 'Execution environments' ? 'executionEnvironments' : name.toLowerCase()
+  )),
 );
+function contributionName(key) {
+  return key === 'executionEnvironments'
+    ? 'Execution environments'
+    : `${key[0].toUpperCase()}${key.slice(1)}`;
+}
 function compositionDiagnostic(message, details = {}) {
   throw new GenesisError('STACK_COMPOSITION_INVALID', message, {
     path: 'genesis/stack.md',
@@ -306,7 +314,7 @@ export function parseComposedStackSource(value) {
   }
 
   const blocks = Object.fromEntries(CONTRIBUTION_KEYS.map((key) => {
-    const name = `${key[0].toUpperCase()}${key.slice(1)}`;
+    const name = contributionName(key);
     const section = sections.get(name);
     return [
       key,
@@ -388,7 +396,7 @@ export function renderComposedStack({
   for (const name of STACK_PIECE_SECTIONS) {
     sections.push(renderContributionSection(
       name,
-      blocks[name.toLowerCase()] || new Map(),
+      blocks[stackPieceSectionKey(name)] || new Map(),
       ordered,
     ));
   }
@@ -496,7 +504,7 @@ export function addPiecesToComposition(stack, pieces) {
     composition.components.push(component);
     existing.set(component.id, component);
     added.push(piece.id);
-    for (const key of STACK_PIECE_SECTIONS.map((name) => name.toLowerCase())) {
+    for (const key of STACK_PIECE_SECTIONS.map(stackPieceSectionKey)) {
       const content = piece.contributions[key];
       if (!content) continue;
       composition.blocks[key].set(piece.id, {

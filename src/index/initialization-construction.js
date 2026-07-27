@@ -28,9 +28,9 @@ import {
   technologyStackContext,
 } from './stack.js';
 import {
-  isSupportedTargetPath,
-  SUPPORTED_TARGET_EXTENSIONS,
-} from './utils.js';
+  installedTargetAdapters,
+  targetAdapterForPath,
+} from './target-adapters.js';
 import { executeStackCommands } from './verification.js';
 
 const MAX_CONSTRUCTION_ATTEMPTS = 3;
@@ -51,7 +51,11 @@ ${JSON.stringify(diagnostics, null, 2)}
       environmentDeclared: originalStack.environmentDeclared,
       providedHash: originalStack.providedHash,
     },
-    managedTargetSuffixesAfterConstruction: SUPPORTED_TARGET_EXTENSIONS,
+    installedTargetAdapters: installedTargetAdapters().map((adapter) => ({
+      id: adapter.id,
+      extensions: adapter.extensions,
+      capabilities: adapter.capabilities,
+    })),
   };
   return `${initializer}${repair}
 
@@ -138,19 +142,9 @@ async function validateConstruction(candidateRoot, initial, originalStack, repor
   }
 
   const implementationFiles = (await gitVisiblePaths(candidateRoot)).filter((file) => (
-    isSupportedTargetPath(file)
+    targetAdapterForPath(file)
     && !file.startsWith('genesis/')
   )).sort();
-  if (implementationFiles.length === 0) {
-    throw new GenesisError(
-      'INIT_NO_SUPPORTED_IMPLEMENTATION',
-      'Construction produced no implementation file supported by this Genesis release.',
-      {
-        supportedExtensions: SUPPORTED_TARGET_EXTENSIONS,
-        guidance: 'The construction workflow may use any generator, but at least one managed target must use a currently supported implementation suffix.',
-      },
-    );
-  }
 
   return {
     currentStack,

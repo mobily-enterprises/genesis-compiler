@@ -4,6 +4,8 @@ import {
   provideIdentity,
   readProgramGraph,
 } from './graph.js';
+import { assertEnvironmentDependency } from './execution-environments.js';
+import { matchingTransportBoundaryEvidence } from './ownership.js';
 import { targetDetails } from './utils.js';
 
 function publicName(symbol) {
@@ -139,19 +141,98 @@ export function finalArtifactDependencyConflicts({
     ));
 }
 
-export function assertConversionPlanContract(plan) {
-  const conflicts = finalArtifactDependencyConflicts({
+export function plannedSourceEnvironmentConflicts({
+  modules = [],
+  sourceGraph = {},
+  technologyStack = null,
+}) {
+  if (!technologyStack) return [];
+  const ownerBySource = new Map();
+  for (const module of modules) {
+    for (const file of module.files) {
+      ownerBySource.set(file.source, module);
+    }
+  }
+  return (sourceGraph.edges || [])
+    .filter((edge) => !edge.test)
+    .flatMap((edge) => {
+      const consumer = ownerBySource.get(edge.from);
+      const provider = ownerBySource.get(edge.to);
+      if (
+        !consumer
+        || !provider
+        || consumer.genesisFile === provider.genesisFile
+      ) {
+        return [];
+      }
+      let dependency;
+      try {
+        dependency = assertEnvironmentDependency(
+          technologyStack,
+          consumer.environment || 'project',
+          provider.environment || 'project',
+        );
+      } catch (error) {
+        return [{
+          code: error.code || 'IMPOSSIBLE_ENVIRONMENT_DEPENDENCY',
+          message: `${edge.from} directly imports ${edge.to}, but their planned execution environments cannot depend in-process.`,
+          details: {
+            ...(error.details || {}),
+            importer: edge.from,
+            importedPath: edge.to,
+            importedNames: [...(edge.names || [])].sort(),
+            consumerProgram: consumer.genesisFile,
+            consumerEnvironment: consumer.environment || 'project',
+            providerProgram: provider.genesisFile,
+            providerEnvironment: provider.environment || 'project',
+            requiredCorrection: 'Choose the environment in which the complete owning module actually executes, regroup private files under that environment, or return a blocked plan. Do not hide the source dependency from Program.',
+          },
+        }];
+      }
+      if (dependency.mode !== 'transport') return [];
+      return [{
+        code: 'PLANNED_SOURCE_IMPORT_CROSSES_TRANSPORT',
+        message: `${edge.from} directly imports ${edge.to}, but the planned environments may interact only through transport.`,
+        details: {
+          importer: edge.from,
+          importedPath: edge.to,
+          importedNames: [...(edge.names || [])].sort(),
+          consumerProgram: consumer.genesisFile,
+          consumerEnvironment: consumer.environment || 'project',
+          providerProgram: provider.genesisFile,
+          providerEnvironment: provider.environment || 'project',
+          requiredCorrection: 'Preserve a real transport client/server boundary, or assign the files to their actual common execution environment when the direct import proves they run together.',
+        },
+      }];
+    })
+    .sort((left, right) => (
+      left.details.importer.localeCompare(right.details.importer)
+      || left.details.importedPath.localeCompare(right.details.importedPath)
+    ));
+}
+
+export function assertConversionPlanContract(plan, technologyStack = null) {
+  const finalArtifactConflicts = finalArtifactDependencyConflicts({
     finalArtifacts: plan.semanticProposal?.finalArtifacts,
     modules: plan.semanticProposal?.modules,
     sourceGraph: plan.sourceGraph,
   });
-  if (conflicts.length > 0) {
+  const environmentConflicts = plannedSourceEnvironmentConflicts({
+    modules: plan.semanticProposal?.modules,
+    sourceGraph: plan.sourceGraph,
+    technologyStack,
+  });
+  const diagnostics = [
+    ...finalArtifactConflicts,
+    ...environmentConflicts,
+  ];
+  if (diagnostics.length > 0) {
     throw new GenesisError(
       'CONVERSION_PLAN_CONFLICT',
-      'The reviewed conversion plan leaves production dependencies outside module ownership.',
+      'The reviewed conversion plan conflicts with production dependencies.',
       {
         planId: plan.planId,
-        diagnostics: conflicts,
+        diagnostics,
         guidance: 'Create a new conversion proposal. No Program or implementation action from this plan is safe to continue.',
       },
     );
@@ -201,17 +282,79 @@ export function validateDraftProgramUses({
   module,
   parsed,
   plan,
+  technologyStack = null,
 }) {
   const contract = conversionProgramContract(plan);
   const planned = new Map(
     contract.allowedProgramProviders.map((provider) => [provider.identity, provider]),
+  );
+  const plannedModules = new Map(
+    (plan.semanticProposal?.modules || [])
+      .map((candidate) => [candidate.genesisFile, candidate]),
   );
   const existing = new Set(existingProviderIdentities);
   const diagnostics = [];
   for (const use of parsed.uses) {
     if (!use.provider.startsWith('@/')) continue;
     const provider = planned.get(use.provider);
-    if (provider && provider.genesisFile !== module.genesisFile) continue;
+    if (provider && provider.genesisFile !== module.genesisFile) {
+      const providerModule = plannedModules.get(provider.genesisFile);
+      if (!technologyStack || !providerModule) continue;
+      try {
+        const dependency = assertEnvironmentDependency(
+          technologyStack,
+          module.environment || 'project',
+          providerModule.environment || 'project',
+        );
+        if (dependency.mode !== 'transport') continue;
+        const matches = matchingTransportBoundaryEvidence({
+          consumer: module,
+          consumerSymbol: use.symbol,
+          provider: providerModule,
+          providerSymbol: provider.symbol,
+        });
+        if (matches.length === 1) continue;
+        const servers = (providerModule.boundaryEvidence || []).filter((entry) => (
+          entry.kind === 'transport-server'
+          && entry.symbols?.includes(provider.symbol)
+        ));
+        const serverResources = new Set(servers.map((entry) => entry.source));
+        const clients = (module.boundaryEvidence || []).filter((entry) => (
+          entry.kind === 'transport-client'
+          && serverResources.has(entry.source)
+        ));
+        diagnostics.push({
+          code: 'TRANSPORT_BINDING_MISSING',
+          message: `Cross-environment Use ${use.symbol} does not match one reviewed transport-client symbol.`,
+          line: use.source.line,
+          details: {
+            symbol: use.symbol,
+            provider: use.provider,
+            providerSymbol: provider.symbol,
+            consumerEnvironment: module.environment || 'project',
+            providerEnvironment: providerModule.environment || 'project',
+            permittedLocalSymbols: [...new Set(
+              clients.flatMap((entry) => entry.symbols || []),
+            )].sort(),
+            permittedResources: [...new Set(clients.map((entry) => entry.source))].sort(),
+            matches: matches.map((match) => match.resource),
+            requiredCorrection: 'Use one exact permitted local symbol as the Uses link text while preserving the reviewed provider anchor.',
+          },
+        });
+      } catch (error) {
+        diagnostics.push({
+          code: error.code || 'IMPOSSIBLE_ENVIRONMENT_DEPENDENCY',
+          message: error.message,
+          line: use.source.line,
+          details: {
+            ...(error.details || {}),
+            symbol: use.symbol,
+            provider: use.provider,
+          },
+        });
+      }
+      continue;
+    }
     if (!provider && existing.has(use.provider)) continue;
     const classification = classificationForProvider(
       use.provider,
@@ -262,7 +405,11 @@ export async function existingProviderIdentities(projectRoot, excludedProgramPat
   ).map((provider) => provider.identity);
 }
 
-export async function validateCompletePlannedProgramGraph(projectRoot, plan) {
+export async function validateCompletePlannedProgramGraph(
+  projectRoot,
+  plan,
+  technologyStack = null,
+) {
   const modules = await readProgramGraph(projectRoot);
   const byPath = new Map(modules.map((module) => [module.programPath, module]));
   const missing = [];
@@ -300,12 +447,25 @@ export async function validateCompletePlannedProgramGraph(projectRoot, plan) {
       { missing, invalid },
     );
   }
-  const analysis = await analyzeProgramGraph(projectRoot, modules, {
-    externalProgramPaths: externalPlannedProgramPaths(plan),
-  });
   const plannedPaths = new Set(
     (plan.semanticProposal?.modules || []).map((module) => module.genesisFile),
   );
+  const existingIdentities = await existingProviderIdentities(
+    projectRoot,
+    [...plannedPaths],
+  );
+  for (const planned of plan.semanticProposal?.modules || []) {
+    validateDraftProgramUses({
+      existingProviderIdentities: existingIdentities,
+      module: planned,
+      parsed: byPath.get(planned.genesisFile).parsed,
+      plan,
+      technologyStack,
+    });
+  }
+  const analysis = await analyzeProgramGraph(projectRoot, modules, {
+    externalProgramPaths: externalPlannedProgramPaths(plan),
+  });
   const diagnostics = [...plannedPaths]
     .flatMap((programPath) => analysis.diagnosticsByPath.get(programPath) || []);
   if (diagnostics.length > 0) {

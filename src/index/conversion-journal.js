@@ -129,7 +129,14 @@ function validJournal(value) {
         )
       )
     ))
-    && typeof value.expectedInputHash === 'string';
+    && typeof value.expectedInputHash === 'string'
+    && (
+      value.expectedInputStates === undefined
+      || (
+        Array.isArray(value.expectedInputStates)
+        && value.expectedInputStates.every(validInputState)
+      )
+    );
 }
 
 export function newConversionJournal(plan) {
@@ -139,6 +146,7 @@ export function newConversionJournal(plan) {
     status: 'running',
     phase: 'program-drafting',
     expectedInputHash: plan.inputHash,
+    expectedInputStates: [...(plan.inputStates || [])],
     completed: [],
     active: null,
   };
@@ -285,6 +293,45 @@ export async function beginJournalAction(context, journal, action, discovery) {
   return next;
 }
 
+export async function reopenCompletedJournalAction(
+  context,
+  journal,
+  action,
+  discovery,
+) {
+  if (
+    journal.active !== null
+    || !journal.completed.some((entry) => entry.id === action.id)
+  ) {
+    fail(
+      'CONVERSION_JOURNAL_INVALID',
+      'Only one completed conversion action can be reopened for a diagnosed Program repair.',
+      {
+        action: action.id,
+        active: journal.active,
+      },
+    );
+  }
+  const next = {
+    ...journal,
+    status: 'running',
+    phase: phaseForAction(action),
+    expectedInputHash: discovery.inputHash,
+    expectedInputStates: [...discovery.inputStates],
+    completed: journal.completed.filter((entry) => entry.id !== action.id),
+    active: {
+      id: action.id,
+      kind: action.kind,
+      inputHash: discovery.inputHash,
+      inputStates: discovery.inputStates,
+      preparedWrites: null,
+      candidate: null,
+    },
+  };
+  await writeConversionJournal(context, next);
+  return next;
+}
+
 export async function updateJournalCandidate(context, journal, action, candidate) {
   if (journal.active?.id !== action.id) {
     fail(
@@ -354,11 +401,12 @@ export async function completeJournalAction(
   journal,
   action,
   changedPaths,
-  expectedInputHash,
+  discovery,
 ) {
   const next = {
     ...journal,
-    expectedInputHash,
+    expectedInputHash: discovery.inputHash,
+    expectedInputStates: [...discovery.inputStates],
     completed: [
       ...journal.completed,
       {
@@ -373,12 +421,27 @@ export async function completeJournalAction(
   return next;
 }
 
-export async function completeConversionJournal(context, journal, expectedInputHash) {
+export async function refreshConversionJournalInput(
+  context,
+  journal,
+  discovery,
+) {
+  const next = {
+    ...journal,
+    expectedInputHash: discovery.inputHash,
+    expectedInputStates: [...discovery.inputStates],
+  };
+  await writeConversionJournal(context, next);
+  return next;
+}
+
+export async function completeConversionJournal(context, journal, discovery) {
   const next = {
     ...journal,
     status: 'completed',
     phase: 'completed',
-    expectedInputHash,
+    expectedInputHash: discovery.inputHash,
+    expectedInputStates: [...discovery.inputStates],
     active: null,
   };
   await writeConversionJournal(context, next);

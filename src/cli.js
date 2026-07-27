@@ -6,10 +6,12 @@ import {
   convertProject,
   initializeProject,
   initializeStack,
+  inspectRealization,
   listStackPieces,
   moveModule,
   readAgentPrompt,
   readProgramAuthorPrompt,
+  rebindModule,
   removeModule,
   resolveStack,
   seedStack,
@@ -21,6 +23,7 @@ import {
 const USAGE = `Usage:
   genesis <program-or-implementation>
   genesis status <program-or-implementation>
+  genesis realization <program-or-implementation>
   genesis import <implementation>
   genesis compile <Program>
   genesis sync <program-or-implementation>
@@ -30,6 +33,10 @@ const USAGE = `Usage:
   genesis convert --resume
   genesis convert --abort
   genesis move <module> <new-Program-path>
+  genesis rebind <module> --target <implementation> [--environment <id>]
+  genesis rebind <module> --target <implementation> [--environment <id>] --write
+  genesis rebind --resume
+  genesis rebind --abort
   genesis remove <module>
   genesis remove <module> --write
   genesis init
@@ -49,13 +56,16 @@ const USAGE = `Usage:
 Options:
   --project-root <path>  Set the project root (default: current directory)
   --base <revision>      Compare with an explicit Git revision
+  --hint <text>          Add ordered realization evidence for one module or conversion plan
+  --target <path>        Select the exact primary implementation for rebind
+  --environment <id>     Select a declared execution environment for rebind
   --dry-run              Generate changes without installing them
-  --write                Install import, removal, or a reviewed conversion plan
+  --write                Install import, ready rebind, removal, or reviewed conversion
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
-  --resume               Resume interrupted initialization, stack research, or conversion
-  --abort                Discard untouched unfinished init, conversion, or stack research
+  --resume               Resume interrupted init, stack research, conversion, or rebind
+  --abort                Discard safe unfinished init, stack, conversion, or rebind work
   -h, --help             Show this help
 
 Run \`genesis help --verbose\` for command explanations and examples.
@@ -95,12 +105,12 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis stack resolve",
     description:
-      "Expands or repairs project-specific stack context with bounded AI research, then validates and installs the resulting stack.",
+      "Turns a bare request into registered stack pieces (for example, Make a web app uses the JSKIT + MySQL default), or curates an established stack.",
   },
   {
     usage: "genesis init",
     description:
-      "Constructs a native application from genesis/stack.md, independently reviews it, assimilates it into Program modules, verifies it, and checkpoints it.",
+      "Automatically resolves bare stack intent, constructs a native application, independently reviews it, assimilates it into Program modules, verifies it, and checkpoints it.",
   },
   {
     usage: "genesis init --resume",
@@ -120,7 +130,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis convert [path...]",
     description:
-      "Inventories an existing or partial codebase and saves an AI-planned module, ownership, relocation, and test-migration proposal without applying it.",
+      "Inventories an existing or partial codebase and saves an AI-planned module, ownership, relocation, and test-migration proposal without applying it. Repeat --hint <text> to identify recent native generator work or other bounded realization evidence.",
   },
   {
     usage: "genesis convert [path...] --write",
@@ -143,6 +153,28 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
       "Atomically moves one established module, its conventional auxiliaries, references, ownership, projection, and checkpoint.",
   },
   {
+    usage:
+      "genesis rebind <module> --target <implementation> [--environment <id>]",
+    description:
+      "Builds and verifies a durable architectural proposal for a different explicit realization while preserving the current implementation.",
+  },
+  {
+    usage:
+      "genesis rebind <module> --target <implementation> [--environment <id>] --write",
+    description:
+      "Installs only the unchanged ready proposal matching the supplied request; it never generates and installs unseen work in one step.",
+  },
+  {
+    usage: "genesis rebind --resume",
+    description:
+      "Continues the exact preserved rebind candidate and diagnostics without restarting architectural generation.",
+  },
+  {
+    usage: "genesis rebind --abort",
+    description:
+      "Discards the active private rebind run without changing the project.",
+  },
+  {
     usage: "genesis remove <module>",
     description:
       "Previews exact removal of one unreferenced established module without changing the project.",
@@ -151,6 +183,11 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
     usage: "genesis remove <module> --write",
     description:
       "Recomputes the exact removal set, then installs it only when no Program consumer, source import, or package exposure remains.",
+  },
+  {
+    usage: "genesis realization <program-or-implementation>",
+    description:
+      "Resolves a Program, primary, or auxiliary to its environment, exact owned files, and installed target adapter without AI or writes.",
   },
   {
     usage: "genesis status <program-or-implementation>",
@@ -165,7 +202,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis sync <program-or-implementation>",
     description:
-      "Synchronizes one established module in the required direction. Owned auxiliaries redirect to their owner; unowned files are refused.",
+      "Synchronizes one established module in the required direction. Repeat --hint <text> to supply known realization evidence for that change; owned auxiliaries identify their owner and unowned files are refused.",
   },
   {
     usage: "genesis compile <Program>",
@@ -203,6 +240,8 @@ const COMMANDS = new Set([
   "import",
   "init",
   "move",
+  "realization",
+  "rebind",
   "remove",
   "seed-stack",
   "stack",
@@ -213,6 +252,9 @@ const COMMANDS = new Set([
 const OPTION_NAMES = new Map([
   ["--project-root", "projectRoot"],
   ["--base", "base"],
+  ["--hint", "compilationHints"],
+  ["--target", "targetPath"],
+  ["--environment", "environment"],
   ["--dry-run", "dryRun"],
   ["--write", "write"],
   ["--json", "json"],
@@ -222,7 +264,13 @@ const OPTION_NAMES = new Map([
   ["--abort", "abort"],
 ]);
 
-const OPTIONS_WITH_VALUES = new Set(["--project-root", "--base"]);
+const OPTIONS_WITH_VALUES = new Set([
+  "--project-root",
+  "--base",
+  "--hint",
+  "--target",
+  "--environment",
+]);
 
 class CliDiagnostic extends Error {
   constructor(code, message, details = undefined) {
@@ -263,11 +311,14 @@ function parseArguments(argv) {
     abort: false,
     base: undefined,
     changed: false,
+    compilationHints: [],
     dryRun: false,
+    environment: undefined,
     json: false,
     jsonl: false,
     projectRoot: undefined,
     resume: false,
+    targetPath: undefined,
     write: false,
   };
   const suppliedOptions = new Set();
@@ -295,7 +346,11 @@ function parseArguments(argv) {
             argument,
           );
         }
-        options[optionName] = value;
+        if (optionName === "compilationHints") {
+          options.compilationHints.push(value);
+        } else {
+          options[optionName] = value;
+        }
         index += 1;
       } else {
         options[optionName] = true;
@@ -333,7 +388,11 @@ function parseArguments(argv) {
     );
   }
 
-  if (["convert", "init", "seed-stack"].includes(command) && options.resume && options.abort) {
+  if (
+    ["convert", "init", "rebind", "seed-stack"].includes(command)
+    && options.resume
+    && options.abort
+  ) {
     throw argumentDiagnostic(
       "CLI_CONFLICTING_OPTIONS",
       "Options --resume and --abort cannot be used together",
@@ -342,7 +401,11 @@ function parseArguments(argv) {
     );
   }
 
-  if (["convert", "init", "seed-stack"].includes(command) && options.abort && options.dryRun) {
+  if (
+    ["convert", "init", "rebind", "seed-stack"].includes(command)
+    && options.abort
+    && options.dryRun
+  ) {
     throw argumentDiagnostic(
       "CLI_CONFLICTING_OPTIONS",
       "Options --abort and --dry-run cannot be used together",
@@ -369,6 +432,19 @@ function parseArguments(argv) {
     );
   }
 
+  if (
+    command === "rebind"
+    && (options.resume || options.abort)
+    && options.write
+  ) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      `Options --${options.resume ? "resume" : "abort"} and --write cannot be used together for rebind`,
+      options.resume ? "--resume" : "--abort",
+      { conflictingArgument: "--write" },
+    );
+  }
+
   if (inputPaths.length > 0 && options.changed) {
     throw argumentDiagnostic(
       "CLI_PATH_WITH_CHANGED",
@@ -391,6 +467,14 @@ function parseArguments(argv) {
   }
 
   if (command === "sync" && options.changed) {
+    if (options.compilationHints.length > 0) {
+      throw argumentDiagnostic(
+        "CLI_OPTION_NOT_APPLICABLE",
+        "Option --hint is not applicable to sync --changed",
+        "--hint",
+        { command: "sync --changed" },
+      );
+    }
     if (inputPaths.length > 0) {
       throw argumentDiagnostic(
         "CLI_PATH_WITH_CHANGED",
@@ -399,7 +483,7 @@ function parseArguments(argv) {
         { conflictingArgument: "--changed" },
       );
     }
-  } else if (["compile", "import", "status", "sync"].includes(command)) {
+  } else if (["compile", "import", "realization", "status", "sync"].includes(command)) {
     if (inputPaths.length === 0) {
       throw argumentDiagnostic(
         "CLI_MISSING_PATH",
@@ -437,6 +521,49 @@ function parseArguments(argv) {
         `Unexpected extra path: ${inputPaths[2]}`,
         inputPaths[2],
       );
+    }
+  } else if (command === "rebind") {
+    if (options.resume || options.abort) {
+      if (inputPaths.length > 0) {
+        throw argumentDiagnostic(
+          options.resume ? "CLI_PATH_WITH_RESUME" : "CLI_PATH_WITH_ABORT",
+          `Command rebind --${options.resume ? "resume" : "abort"} does not accept a module path`,
+          inputPaths[0],
+        );
+      }
+      if (options.targetPath !== undefined || options.environment !== undefined) {
+        const argument = options.targetPath !== undefined
+          ? "--target"
+          : "--environment";
+        throw argumentDiagnostic(
+          "CLI_OPTION_NOT_APPLICABLE",
+          `Option ${argument} is not applicable to rebind --${options.resume ? "resume" : "abort"}`,
+          argument,
+          { command: "rebind" },
+        );
+      }
+    } else {
+      if (inputPaths.length === 0) {
+        throw argumentDiagnostic(
+          "CLI_MISSING_PATH",
+          "Command rebind requires one established module path",
+          "rebind",
+        );
+      }
+      if (inputPaths.length > 1) {
+        throw argumentDiagnostic(
+          "CLI_EXTRA_PATH",
+          `Unexpected extra module path: ${inputPaths[1]}`,
+          inputPaths[1],
+        );
+      }
+      if (options.targetPath === undefined) {
+        throw argumentDiagnostic(
+          "CLI_MISSING_OPTION",
+          "Command rebind requires --target <implementation>",
+          "--target",
+        );
+      }
     }
   } else if (command === "remove") {
     if (inputPaths.length === 0) {
@@ -504,9 +631,10 @@ const COMMAND_OPTIONS = Object.freeze({
   "agent-prompt": ["--json"],
   "author-prompt": ["--json"],
   check: ["--project-root", "--json", "--jsonl"],
-  compile: ["--project-root", "--base", "--dry-run", "--json", "--jsonl"],
+  compile: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl"],
   convert: [
     "--project-root",
+    "--hint",
     "--write",
     "--dry-run",
     "--json",
@@ -514,10 +642,21 @@ const COMMAND_OPTIONS = Object.freeze({
     "--resume",
     "--abort",
   ],
-  import: ["--project-root", "--base", "--dry-run", "--write", "--json", "--jsonl"],
+  import: ["--project-root", "--base", "--hint", "--dry-run", "--write", "--json", "--jsonl"],
   init: ["--project-root", "--dry-run", "--json", "--jsonl", "--resume", "--abort"],
   move: ["--project-root", "--dry-run", "--json", "--jsonl"],
+  rebind: [
+    "--project-root",
+    "--target",
+    "--environment",
+    "--write",
+    "--json",
+    "--jsonl",
+    "--resume",
+    "--abort",
+  ],
   remove: ["--project-root", "--write", "--json", "--jsonl"],
+  realization: ["--project-root", "--json", "--jsonl"],
   "seed-stack": [
     "--project-root",
     "--dry-run",
@@ -527,7 +666,7 @@ const COMMAND_OPTIONS = Object.freeze({
     "--abort",
   ],
   status: ["--project-root", "--base", "--json", "--jsonl"],
-  sync: ["--project-root", "--base", "--dry-run", "--json", "--jsonl", "--changed"],
+  sync: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl", "--changed"],
 });
 
 function applicableOptions(command, action = null) {
@@ -671,11 +810,9 @@ function writeVerboseHelp() {
   );
   writeLine(
     process.stdout,
-    "     Add known technology context mechanically, then construct the application:",
+    "     For example, write Make a web app. Genesis selects the registered default and composes it mechanically:",
   );
   for (const line of [
-    "genesis stack list",
-    "genesis stack add nodejs",
     "genesis init",
   ]) {
     writeLine(
@@ -683,14 +820,18 @@ function writeVerboseHelp() {
       styleTerminal(`     $ ${line}`, TERMINAL_STYLE.example, color),
     );
   }
+  writeLine(
+    process.stdout,
+    "     Use genesis stack list and genesis stack add <piece...> when you want to choose pieces explicitly.",
+  );
   writeLine(process.stdout);
   writeLine(
     process.stdout,
     "  3. For an intentional feature, edit its genesis/...md module first, then:",
   );
   for (const line of [
-    "genesis status genesis/src/application.js.md",
-    "genesis sync genesis/src/application.js.md",
+    "genesis status genesis/application.md",
+    "genesis sync genesis/application.md",
     "genesis check",
   ]) {
     writeLine(
@@ -729,7 +870,7 @@ function writeVerboseHelp() {
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "Use --project-root <path> from another directory, --dry-run where supported, and --json or --jsonl for controllers.",
+    "Use --project-root <path> from another directory, repeat --hint <text> for known realization evidence during one-module work or conversion planning, use --dry-run where supported, and use --json or --jsonl for controllers.",
   );
 }
 
@@ -969,11 +1110,56 @@ function writeLifecycleResult(result) {
   );
 }
 
+function writeRebindResult(result) {
+  if (result.summary) writeLine(process.stdout, result.summary);
+  if (result.runId) writeLine(process.stdout, `Run: ${result.runId}`);
+  if (result.proposal?.proposalId) {
+    writeLine(process.stdout, `Proposal: ${result.proposal.proposalId}`);
+  }
+  if (result.proposal?.current) {
+    writeLine(
+      process.stdout,
+      `  current: ${result.proposal.current.primary} (${result.proposal.current.environment})`,
+    );
+  }
+  if (result.proposal?.requested) {
+    writeLine(
+      process.stdout,
+      `  requested: ${result.proposal.requested.primary} (${result.proposal.requested.environment})`,
+    );
+  }
+  writeNamedItems("Compatibility facades", result.proposal?.compatibilityFacades);
+  writeNamedItems("Affected Program consumers", result.proposal?.programConsumers);
+  writeNamedItems(
+    "Affected implementation consumers",
+    result.proposal?.implementationConsumers,
+  );
+  writeNamedItems("Relevant native manifests", result.proposal?.nativeManifests);
+  writeNamedItems("Changed files", result.proposal?.changedFiles);
+  writeDiagnosticItems(result.diagnostics, "  ");
+  writeLine(
+    process.stdout,
+    `Rebind: ${result.status}${result.applied ? " (installed)" : " (proposal only)"}`,
+  );
+}
+
 function writeStatusResult(result) {
   const pair = formatPair(result.pair);
   const prefix = pair === null ? "Pair" : pair;
   const mode = typeof result.mode === "string" ? ` (${result.mode})` : "";
   writeLine(process.stdout, `${prefix}: ${result.status}${mode}`);
+}
+
+function writeRealizationResult(result) {
+  writeLine(process.stdout, `${result.programFile}: ${result.environment.id}`);
+  writeLine(process.stdout, `  primary: ${result.primary}`);
+  for (const auxiliary of result.auxiliaries) {
+    writeLine(process.stdout, `  auxiliary: ${auxiliary}`);
+  }
+  writeLine(
+    process.stdout,
+    `  target adapter: ${result.targetAdapter}${result.implicit ? " (compatibility shorthand)" : ""}`,
+  );
 }
 
 function writeInitializationResult(result) {
@@ -996,6 +1182,12 @@ function writeStackResolutionResult(result) {
     writeLine(process.stdout, result.diff);
   }
   if (result.report?.summary) writeLine(process.stdout, result.report.summary);
+  if (result.selection?.recipe) {
+    writeLine(process.stdout, `Selected stack recipe: ${result.selection.recipe}`);
+  }
+  writeNamedItems("Selected stack pieces", result.selection?.pieces);
+  writeNamedItems("Composed stack components", result.composition?.components);
+  writeNamedItems("Unknown technologies", result.selection?.unknown);
   writeNamedItems("Stack context changes", result.changedFiles);
   writeDiagnosticItems(result.report?.diagnostics, "  ");
   writeLine(
@@ -1102,12 +1294,18 @@ function writeHumanResult(command, result) {
     case "status":
       writeStatusResult(result);
       break;
+    case "realization":
+      writeRealizationResult(result);
+      break;
     case "convert":
       writeConversionResult(result);
       break;
     case "move":
     case "remove":
       writeLifecycleResult(result);
+      break;
+    case "rebind":
+      writeRebindResult(result);
       break;
     case "init":
       writeInitializationResult(result);
@@ -1212,6 +1410,7 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await convertProject({
           abort: options.abort,
+          compilationHints: options.compilationHints,
           onEvent,
           paths: inputPaths,
           projectRoot: options.projectRoot ?? process.cwd(),
@@ -1227,6 +1426,20 @@ async function executeCommand(parsed) {
           inputPath: inputPaths[0],
           projectRoot: options.projectRoot ?? process.cwd(),
           write: !options.dryRun,
+        }),
+      };
+    case "rebind":
+      return {
+        outputCommand: command,
+        result: await rebindModule({
+          abort: options.abort,
+          environment: options.environment,
+          inputPath,
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          resume: options.resume,
+          targetPath: options.targetPath,
+          write: options.write,
         }),
       };
     case "remove":
@@ -1310,6 +1523,14 @@ async function executeCommand(parsed) {
           projectRoot: options.projectRoot ?? process.cwd(),
         }),
       };
+    case "realization":
+      return {
+        outputCommand: command,
+        result: await inspectRealization({
+          inputPath,
+          projectRoot: options.projectRoot ?? process.cwd(),
+        }),
+      };
     case "sync":
       if (options.changed) {
         return {
@@ -1326,6 +1547,7 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await synchronizeFile({
           base: options.base,
+          compilationHints: options.compilationHints,
           inputPath,
           onEvent,
           operation: "sync",
@@ -1338,6 +1560,7 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await synchronizeFile({
           base: options.base,
+          compilationHints: options.compilationHints,
           inputPath,
           onEvent,
           operation: "import",
@@ -1350,6 +1573,7 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await synchronizeFile({
           base: options.base,
+          compilationHints: options.compilationHints,
           inputPath,
           onEvent,
           operation: "compile",

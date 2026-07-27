@@ -16,20 +16,32 @@ import {
 import { readInstalledAsset } from './assets.js';
 import {
   finalArtifactDependencyConflicts,
+  plannedSourceEnvironmentConflicts,
 } from './conversion-contract.js';
 import { GenesisError, asDiagnostic, fail } from './errors.js';
 import { invokeRunner } from './runner.js';
 import { technologyStackContext } from './stack.js';
 import {
+  conventionalAuxiliaryRoot,
+  targetDescriptor,
+} from './target-adapters.js';
+import {
   normalizeRelative,
   readRegularFileInside,
   sha256,
   stableJson,
-  targetDetails,
 } from './utils.js';
 
 const PROPOSAL_PATH = '.genesis/conversion-proposal.json';
 const PLAN_VERSION = 1;
+const PUBLIC_BOUNDARY_KINDS = new Set([
+  'command',
+  'component',
+  'document',
+  'library',
+  'plugin',
+  'service',
+]);
 const BOUNDARY_EVIDENCE_KINDS = new Set([
   'command',
   'component',
@@ -39,6 +51,8 @@ const BOUNDARY_EVIDENCE_KINDS = new Set([
   'package-export',
   'production-consumers',
   'route',
+  'transport-client',
+  'transport-server',
 ]);
 
 function plainObject(value) {
@@ -72,16 +86,40 @@ function exactPath(value, label) {
 
 function validateBoundaryEvidence(value, module, discovery) {
   const hasSymbols = exactKeys(value, ['kind', 'reason', 'source', 'symbols']);
+  const hasResource = exactKeys(value, ['kind', 'reason', 'resource', 'source']);
+  const hasResourceAndSymbols = exactKeys(
+    value,
+    ['kind', 'reason', 'resource', 'source', 'symbols'],
+  );
   if (
-    (!exactKeys(value, ['kind', 'reason', 'source']) && !hasSymbols)
+    (
+      !exactKeys(value, ['kind', 'reason', 'source'])
+      && !hasSymbols
+      && !hasResource
+      && !hasResourceAndSymbols
+    )
     || !BOUNDARY_EVIDENCE_KINDS.has(value.kind)
     || typeof value.source !== 'string'
     || value.source.length === 0
     || value.source.includes('\n')
+    || (
+      (hasResource || hasResourceAndSymbols)
+      && (
+        value.kind !== 'route'
+        || typeof value.resource !== 'string'
+        || value.resource.length === 0
+        || value.resource.includes('\n')
+      )
+    )
+    || (value.kind === 'route' && hasResource && !hasResourceAndSymbols)
+    || (
+      (value.kind === 'transport-client' || value.kind === 'transport-server')
+      && !hasSymbols
+    )
     || typeof value.reason !== 'string'
     || value.reason.trim().length === 0
     || (
-      hasSymbols
+      (hasSymbols || hasResourceAndSymbols)
       && (
         !Array.isArray(value.symbols)
         || value.symbols.length === 0
@@ -172,7 +210,12 @@ function validateBoundaryEvidence(value, module, discovery) {
   return {
     kind: value.kind,
     source: value.source,
-    ...(hasSymbols ? { symbols: [...value.symbols] } : {}),
+    ...((hasResource || hasResourceAndSymbols)
+      ? { resource: value.resource }
+      : {}),
+    ...((hasSymbols || hasResourceAndSymbols)
+      ? { symbols: [...value.symbols] }
+      : {}),
     reason: value.reason,
   };
 }
@@ -225,14 +268,30 @@ function validateTestMigration(value, testPaths, module) {
   return { path: file, reason: value.reason };
 }
 
-function validateModule(value, sourcePaths, testPaths, discovery) {
+function inferredLegacyPublicBoundary(module) {
+  if (module.primary.endsWith('.vue')) return 'component';
+  if (module.primary.endsWith('.html')) return 'document';
+  if (module.publicSymbols?.some((symbol) => symbol.kind === 'command')) return 'command';
+  return 'library';
+}
+
+function validateModule(
+  value,
+  sourcePaths,
+  testPaths,
+  discovery,
+  technologyStack,
+  allowTargetBound,
+) {
   if (!exactKeys(value, [
     'boundary',
     'boundaryEvidence',
+    'environment',
     'files',
     'genesisFile',
     'implementationChanges',
     'primary',
+    'publicBoundary',
     'publicSymbols',
     'reason',
     'testMigrations',
@@ -243,18 +302,42 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
   }
   const primary = exactPath(value.primary, 'Module primary');
   const genesisFile = exactPath(value.genesisFile, 'Genesis module path');
-  if (genesisFile !== `genesis/${primary}.md` || targetDetails(genesisFile).targetFile !== primary) {
+  if (
+    !genesisFile.startsWith('genesis/')
+    || !genesisFile.endsWith('.md')
+    || genesisFile === 'genesis/stack.md'
+    || genesisFile === 'genesis/types.md'
+    || (
+      !allowTargetBound
+      && targetDescriptor(genesisFile.slice('genesis/'.length, -'.md'.length))
+    )
+  ) {
     fail(
       'CONVERSION_PROPOSAL_INVALID',
-      `Genesis module does not map mechanically to its primary: ${genesisFile}`,
+      `Conversion must choose a neutral Program identity: ${genesisFile}`,
       { genesisFile, primary },
     );
   }
+  const adapter = targetDescriptor(primary);
+  if (!adapter) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Conversion module primary has no installed target adapter: ${primary}`,
+      { genesisFile, primary },
+    );
+  }
+  const environmentIds = new Set(
+    (technologyStack?.executionEnvironments || [{ id: 'project' }])
+      .map((environment) => environment.id),
+  );
   if (
     !Array.isArray(value.files)
     || !Array.isArray(value.publicSymbols)
     || !Array.isArray(value.boundaryEvidence)
     || !['external', 'shared'].includes(value.boundary)
+    || typeof value.environment !== 'string'
+    || !environmentIds.has(value.environment)
+    || !PUBLIC_BOUNDARY_KINDS.has(value.publicBoundary)
     || !Array.isArray(value.implementationChanges)
     || !Array.isArray(value.testMigrations)
     || typeof value.reason !== 'string'
@@ -263,6 +346,9 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
   ) {
     fail('CONVERSION_PROPOSAL_INVALID', `Conversion module is incomplete: ${primary}`, {
       primary,
+      environment: value.environment,
+      publicBoundary: value.publicBoundary,
+      declaredEnvironments: [...environmentIds].sort(),
     });
   }
   const boundaryEvidence = value.boundaryEvidence.map((entry) => (
@@ -277,7 +363,18 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
   }
   if (
     value.boundary === 'external'
-    && !boundaryEvidence.some((entry) => entry.kind !== 'production-consumers')
+    && !boundaryEvidence.some((entry) => (
+      [
+        'command',
+        'component',
+        'document',
+        'explicit-decision',
+        'framework-entry',
+        'package-export',
+        'route',
+        'transport-server',
+      ].includes(entry.kind)
+    ))
   ) {
     fail(
       'CONVERSION_PROPOSAL_INVALID',
@@ -295,7 +392,7 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
       { primary, boundaryEvidence },
     );
   }
-  const auxiliaryRoot = targetDetails(genesisFile).auxiliaryRoot;
+  const auxiliaryRoot = conventionalAuxiliaryRoot(primary);
   const files = value.files.map((entry) => {
     if (
       !exactKeys(entry, ['role', 'source', 'target'])
@@ -352,11 +449,13 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
   if (publicSymbols.length === 0) {
     fail('CONVERSION_PROPOSAL_INVALID', `Module has no public surface: ${primary}`, { primary });
   }
-  const targetKind = primary.endsWith('.html')
+  const targetKind = adapter.kind === 'html'
     ? 'document'
-    : primary.endsWith('.vue')
+    : adapter.kind === 'vue'
       ? 'component'
-      : null;
+      : value.publicBoundary === 'command'
+        ? 'command'
+        : null;
   if (
     targetKind
     && (
@@ -366,7 +465,7 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
   ) {
     fail(
       'CONVERSION_PROPOSAL_INVALID',
-      `${targetKind === 'document' ? 'HTML' : 'Vue'} module must provide exactly one ${targetKind}: ${primary}`,
+      `Module must provide exactly one ${targetKind}: ${primary}`,
       {
         primary,
         expectedKind: targetKind,
@@ -405,6 +504,9 @@ function validateModule(value, sourcePaths, testPaths, discovery) {
   return {
     genesisFile,
     primary,
+    environment: value.environment,
+    publicBoundary: value.publicBoundary,
+    targetAdapter: adapter.adapter,
     files,
     boundary: value.boundary,
     boundaryEvidence,
@@ -540,7 +642,23 @@ function validateIndependentSharedModules(modules, discovery) {
   }
 }
 
-export function validateConversionProposal(value, discovery) {
+export function validateConversionProposal(
+  value,
+  discovery,
+  { technologyStack = null } = {},
+) {
+  const legacy = value?.schemaVersion === 1;
+  if (legacy && plainObject(value) && Array.isArray(value.modules)) {
+    value = {
+      ...value,
+      schemaVersion: 2,
+      modules: value.modules.map((module) => ({
+        ...module,
+        environment: 'project',
+        publicBoundary: inferredLegacyPublicBoundary(module),
+      })),
+    };
+  }
   const expectedTopLevelKeys = [
     'diagnostics',
     'finalArtifacts',
@@ -551,7 +669,7 @@ export function validateConversionProposal(value, discovery) {
   ];
   if (
     !exactKeys(value, expectedTopLevelKeys)
-    || value.schemaVersion !== 1
+    || value.schemaVersion !== 2
     || !['blocked', 'ready'].includes(value.status)
     || typeof value.summary !== 'string'
     || !Array.isArray(value.modules)
@@ -566,7 +684,7 @@ export function validateConversionProposal(value, discovery) {
         expectedKeys: expectedTopLevelKeys,
         actualKeys: plainObject(value) ? Object.keys(value).sort() : null,
         expected: {
-          schemaVersion: 1,
+          schemaVersion: 2,
           status: ['blocked', 'ready'],
           summary: 'string',
           modules: 'array',
@@ -603,7 +721,14 @@ export function validateConversionProposal(value, discovery) {
   );
   const testPaths = new Set(discovery.inventory.tests.map((entry) => entry.path));
   const modules = value.modules.map((entry) => (
-    validateModule(entry, sourcePaths, testPaths, discovery)
+    validateModule(
+      entry,
+      sourcePaths,
+      testPaths,
+      discovery,
+      technologyStack,
+      legacy,
+    )
   ));
   const finalArtifacts = value.finalArtifacts.map((entry) => {
     if (
@@ -686,6 +811,21 @@ export function validateConversionProposal(value, discovery) {
       {
         diagnostics: dependencyConflicts,
         guidance: 'Assign each dependency to its private owner or a justified shared Program module.',
+      },
+    );
+  }
+  const environmentConflicts = plannedSourceEnvironmentConflicts({
+    modules,
+    sourceGraph: discovery.source,
+    technologyStack,
+  });
+  if (environmentConflicts.length > 0) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'Proposed module environments conflict with direct production imports.',
+      {
+        diagnostics: environmentConflicts,
+        guidance: 'Every module environment applies to its primary and all auxiliaries. Regroup the files or choose the environment in which that complete module actually executes.',
       },
     );
   }
@@ -772,7 +912,7 @@ export function validateConversionProposal(value, discovery) {
     validateIndependentSharedModules(modules, discovery);
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     status: value.status,
     summary: value.summary,
     modules,
@@ -810,9 +950,11 @@ async function readProposal(workspaceRoot) {
   }
 }
 
-function plannerCandidateDirectory(context, discovery) {
-  const identity = discovery.inputHash
-    .slice('sha256:'.length, 'sha256:'.length + 24);
+function plannerCandidateDirectory(context, discovery, compilationHints) {
+  const identity = sha256(stableJson({
+    compilationHints,
+    inputHash: discovery.inputHash,
+  })).slice('sha256:'.length, 'sha256:'.length + 24);
   return path.join(privateConversionDirectory(context), 'planner', identity);
 }
 
@@ -831,6 +973,10 @@ async function readPlannerState(directory) {
         && typeof entry.code === 'string'
         && typeof entry.message === 'string'
       ))
+      || (
+        value.contractHash !== undefined
+        && typeof value.contractHash !== 'string'
+      )
       || (value.sessionId !== null && typeof value.sessionId !== 'string')
     ) {
       fail(
@@ -856,6 +1002,7 @@ function writePlannerState(directory, state) {
 }
 
 export async function requestConversionProposal({
+  compilationHints = [],
   context,
   projectRoot,
   discovery,
@@ -863,10 +1010,19 @@ export async function requestConversionProposal({
   runner,
   onEvent,
 }) {
-  const plannerPrompt = await readInstalledAsset('conversionPlanner');
+  const [plannerPrompt, resultSchema] = await Promise.all([
+    readInstalledAsset('conversionPlanner'),
+    readInstalledAsset('schema'),
+  ]);
+  const contractHash = sha256(stableJson({
+    contextVersion: 1,
+    plannerPrompt,
+    resultSchema,
+  }));
   const plannerContext = {
     contextVersion: 1,
     task: 'convert-existing-codebase',
+    compilationHints,
     technologyStack: technologyStackContext(technologyStack),
     selectedScopes: discovery.scopes,
     inventory: discovery.inventory,
@@ -894,10 +1050,22 @@ export async function requestConversionProposal({
     plannerContext,
     discovery.inspectedPaths,
     {
-      persistentDirectory: plannerCandidateDirectory(context, discovery),
+      persistentDirectory: plannerCandidateDirectory(
+        context,
+        discovery,
+        compilationHints,
+      ),
     },
   );
-  const plannerState = await readPlannerState(candidate.persistentDirectory);
+  const preservedPlannerState = await readPlannerState(candidate.persistentDirectory);
+  const plannerState = preservedPlannerState.contractHash === contractHash
+    ? preservedPlannerState
+    : {
+      attempt: 0,
+      contractHash,
+      diagnostics: [],
+      sessionId: null,
+    };
   const diagnostics = [...plannerState.diagnostics];
   let sessionId = plannerState.sessionId;
   for (let localAttempt = 1; localAttempt <= 3; localAttempt += 1) {
@@ -921,6 +1089,7 @@ export async function requestConversionProposal({
       sessionId = report.runner?.sessionId || sessionId;
       await writePlannerState(candidate.persistentDirectory, {
         attempt,
+        contractHash,
         diagnostics,
         sessionId,
       });
@@ -929,6 +1098,7 @@ export async function requestConversionProposal({
       diagnostics.push(asDiagnostic(error));
       await writePlannerState(candidate.persistentDirectory, {
         attempt,
+        contractHash,
         diagnostics,
         sessionId,
       });
@@ -945,6 +1115,7 @@ export async function requestConversionProposal({
             const proposal = validateConversionProposal(
               await readProposal(candidate.workspaceRoot),
               discovery,
+              { technologyStack },
             );
             if (proposal.status !== 'blocked') {
               fail(
@@ -958,7 +1129,7 @@ export async function requestConversionProposal({
           await removeCandidate(candidate);
           return {
             proposal: {
-              schemaVersion: 1,
+              schemaVersion: 2,
               status: 'blocked',
               summary: report.summary,
               modules: [],
@@ -978,6 +1149,7 @@ export async function requestConversionProposal({
         const proposal = validateConversionProposal(
           await readProposal(candidate.workspaceRoot),
           discovery,
+          { technologyStack },
         );
         if (proposal.status !== 'ready') {
           fail('CONVERSION_PROPOSAL_INVALID', 'Updated planner report contains a blocked proposal.');
@@ -993,6 +1165,7 @@ export async function requestConversionProposal({
       diagnostics.push(asDiagnostic(error));
       await writePlannerState(candidate.persistentDirectory, {
         attempt,
+        contractHash,
         diagnostics,
         sessionId,
       });
@@ -1027,6 +1200,7 @@ export async function requestConversionProposal({
 }
 
 export function buildConversionPlan({
+  compilationHints = [],
   context,
   discovery,
   proposal,
@@ -1070,6 +1244,7 @@ export function buildConversionPlan({
       subtree: context.subtree,
     },
     inputHash: discovery.inputHash,
+    compilationHints,
     inputStates: discovery.inputStates,
     scopes: discovery.scopes,
     inventory: discovery.inventory,

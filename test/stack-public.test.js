@@ -125,7 +125,7 @@ test("stack commands produce deterministic technology-agnostic operational metad
   assert.deepEqual(
     projection,
     {
-      schemaVersion: 1,
+      schemaVersion: 3,
       stackPath: "genesis/stack.md",
       sourceHash: checked.stack.sourceHash,
       providedHash: checked.stack.providedHash,
@@ -133,7 +133,19 @@ test("stack commands produce deterministic technology-agnostic operational metad
         kind,
         label,
         argv
-      }))
+      })),
+      executionEnvironments: [
+        {
+          id: "project",
+          kind: "project",
+          owner: "project",
+          components: [],
+          dependencies: [],
+          constraints: [],
+          source: null,
+          implicit: true
+        }
+      ]
     }
   );
 });
@@ -149,6 +161,10 @@ test("the Codex result schema accepts stack resolution and seeding modes", async
   );
   assert.equal(
     schema.properties.mode.enum.includes("SEED_STACK"),
+    true
+  );
+  assert.equal(
+    schema.properties.mode.enum.includes("SELECT_STACK"),
     true
   );
 });
@@ -176,7 +192,7 @@ test("explicit stack resolution expands an already structured stack", async (t) 
     runner: async ({ mode, prompt, workspaceRoot }) => {
       calls += 1;
       assert.match(prompt, /"supportedTargetExtensions": \[/u);
-      for (const extension of [".js", ".mjs", ".vue", ".html"]) {
+      for (const extension of [".js", ".mjs", ".py", ".vue", ".html"]) {
         assert.equal(prompt.includes(`"${extension}"`), true);
       }
       await writeWorkspace(
@@ -698,10 +714,17 @@ test("a stack change schedules every established target module as a dependency c
   let calls = 0;
   const result = await syncChanged({
     projectRoot: root,
-    runner: async ({ mode, prompt }) => {
+    runner: async ({ mode, prompt, workspaceRoot }) => {
       calls += 1;
       assert.equal(mode, "PROGRAM_TO_IMPLEMENTATION");
-      assert.match(prompt, /Format greetings without external packages/u);
+      assert.doesNotMatch(prompt, /Format greetings without external packages/u);
+      const capsule = JSON.parse(
+        await fs.readFile(path.join(workspaceRoot, ".genesis/context.json"), "utf8")
+      );
+      assert.match(
+        capsule.technologyStack.decided,
+        /Format greetings without external packages/u
+      );
       return report(
         mode,
         "unchanged",
@@ -756,11 +779,22 @@ test("a referenced Context change schedules modules without inferring nearby fil
   let calls = 0;
   const result = await syncChanged({
     projectRoot: root,
-    runner: async ({ mode, prompt }) => {
+    runner: async ({ mode, prompt, workspaceRoot }) => {
       calls += 1;
       assert.equal(mode, "PROGRAM_TO_IMPLEMENTATION");
-      assert.match(prompt, /Use compact greetings and preserve punctuation/u);
+      assert.doesNotMatch(prompt, /Use compact greetings and preserve punctuation/u);
       assert.doesNotMatch(prompt, /completely unrelated neighboring convention/u);
+      const capsule = JSON.parse(
+        await fs.readFile(path.join(workspaceRoot, ".genesis/context.json"), "utf8")
+      );
+      assert.match(
+        capsule.technologyStack.contextFiles[0].source,
+        /Use compact greetings and preserve punctuation/u
+      );
+      assert.doesNotMatch(
+        JSON.stringify(capsule),
+        /completely unrelated neighboring convention/u
+      );
       return report(
         mode,
         "unchanged",

@@ -6,8 +6,10 @@ SOURCE OWNERSHIP
 
 - `genesis/stack.md` records the application and technology context.
   `## Components` records mechanically installed stack pieces. `## Provided`
-  is the user's current constraint set. `## Environment` is the runtime-input
-  contract. `## Seeding` records native project construction and
+  is the user's current constraint set. `## Execution environments` records
+  stable runtimes, applicable components, constraints, and permitted
+  dependency directions. `## Environment` is the runtime-input contract.
+  `## Seeding` records native project construction and
   `## Development` records durable realization and ownership rules. Reusable
   facts live beneath their component id; app-specific facts live beneath
   `### Project`. Git is the history.
@@ -25,9 +27,16 @@ SOURCE OWNERSHIP
 - Managed implementation owns algorithms, private helpers and files,
   optimizations, framework mechanics, styling, and accumulated realization
   refinements.
-- `.genesis/` contains generated indexes, ownership metadata, and private
-  operational state. Never hand-edit it.
-- Ownership manifests list every exact managed implementation path. The
+- Native manifests and generator records remain direct structured source. Edit
+  their ecosystem-specific fields when packaging or tooling requires it; do
+  not manufacture Program counterparts or a universal Genesis package
+  manifest.
+- `.genesis/index/` contains generated projections. `.genesis/ownership/`
+  contains authoritative realization metadata created by reviewed Genesis
+  operations. Other `.genesis/` state is private operational state. Do not
+  hand-edit any of it.
+- Realization manifests list the selected execution environment and every exact
+  managed implementation path. The
   primary-without-extension directory is the default location for new private
   files, not a compulsory relocation target: framework-fixed private
   auxiliaries may remain at exact reviewed paths outside it.
@@ -35,7 +44,8 @@ SOURCE OWNERSHIP
 WORKFLOW
 
 1. Inspect the relevant Program, stack, managed implementation, public tests,
-   and `genesis status` before deciding which source owns a requested change.
+   `genesis realization`, and `genesis status` before deciding which source
+   owns a requested change.
 2. For a feature or intentional behavior change, edit Program first. Update
    shared types and `genesis/stack.md` only when the public data model or
    technology context genuinely changes.
@@ -63,14 +73,35 @@ WORKFLOW
    - Never promote private helpers, algorithms, framework workarounds, private
      CSS mechanics, or temporary structures into Program merely because they
      appeared in the repair.
+   - Protocol conformance, status selection, headers, serialization,
+     framework integration, resource cleanup, spacing, color, exact
+     dimensions, minimum tap-target size, focus styling, responsive layout,
+     and framework-selected accessibility markup remain realization details
+     unless they change meaning already stated at a Program boundary. A
+     generic framework, lint, build, browser, or conformance-test failure does
+     not itself prove that Program is incomplete. Inspectability alone does not
+     make these details Program.
 5. Never expose private helpers merely to make implementation or tests easier.
    Tests use the real public boundary.
 6. Never express a module rename or deletion by removing one side of a pair.
    Use `genesis move <module> <new-Program-path>` for a rename. Preview a
    deletion with `genesis remove <module>`, remove its Program consumers and
    package exposure deliberately, and only then install it with `--write`.
+   If an intentional architecture change selects another environment, primary
+   target, language, or framework, use a reviewed
+   `genesis rebind <module> --target <path> [--environment <id>]`; ordinary
+   synchronization must not make that choice.
 7. Run `genesis sync <Program-or-primary>` for each affected established module,
    or `genesis sync --changed` when several tracked inputs changed.
+   When a native generator or controlling tool already supplied concise facts
+   about one selected change, pass each fact as an ordered `--hint <text>`.
+   Hints cannot override Program, stack, realization metadata, or validation
+   and are not accepted for a multi-module `--changed` batch. When the generator
+   created an unowned multi-file feature, do not ask `sync` to guess ownership:
+   run scoped `genesis convert <path...> --hint <text>`, review its architecture
+   proposal, then apply that same plan with `genesis convert --write`. The
+   reviewed plan retains the hints; do not repeat or replace them during write
+   or resume.
 8. Without making another change, run synchronization again and require it to
    converge with no further Program or implementation patch.
 9. If an atomic synchronization operation reports `STACK_CONTEXT_INCOMPLETE`,
@@ -91,15 +122,20 @@ WORKFLOW
 10. Run `genesis check`, the Prepare and Verify commands declared by the stack,
    and any required runtime or browser verification. Do not guess project
    commands from package manifests or from the implementation.
-11. Do not claim completion while Program, stack, implementation, ownership, or
+11. Do not claim completion while Program, stack, implementation, realization metadata, or
    verification disagree.
 
 NEW PROJECTS
 
 For a new project, obtain or write `genesis/stack.md` first. It may be as small
-as a user statement such as “A web app”. Use `genesis stack add <piece...>` for
-known technology pieces or `genesis seed-stack <piece...>` when the stack needs
-research and strengthening. Then run `genesis init`. Initialization uses the real native
+as a user statement such as “Make a web app”. `genesis init` first matches
+registered technology aliases and recipes and composes their dependency
+closure mechanically. The current otherwise-unconstrained web default is
+JSKIT plus MySQL. Ambiguous prose may use a bounded selector that returns ids
+only; a genuinely unknown named technology enters durable research before the
+resulting validated piece is composed. Use `genesis stack add <piece...>` when
+you want to choose known pieces explicitly, or `genesis seed-stack <piece...>`
+to request explicit research. Initialization then uses the real native
 generator or construction workflow selected by the stack, verifies and
 independently reviews the working implementation, assimilates it into the
 smallest public Program architecture, and installs it only when the whole

@@ -1,23 +1,35 @@
 # Language-independent Genesis: future work
 
-Status: deferred roadmap. None of this is required merely to release or validate
-the current target-bound version of Genesis.
+Status: implemented and independently exercised on branch `genesis-next`.
 
-The current form remains intentionally concrete:
+The work was deliberately performed before the initial public release. The
+target-bound form remains compatible:
 
 ```text
 genesis/src/orders.js.md -> src/orders.js
 genesis/src/App.vue.md   -> src/App.vue
 ```
 
-Before undertaking this roadmap, Genesis must first prove that it can:
+The stable form is now neutral and realization-bound:
 
-1. Regenerate Genesis itself in its current Node.js architecture and satisfy its
-   public contracts.
-2. Initialize a real JSKIT application through JSKIT's native generators.
-3. Synchronize successive Program and implementation changes in that application
-   without losing framework structure or accumulated implementation work.
-4. Converge: synchronizing an already reconciled module makes no further changes.
+```text
+genesis/orders.md
+    -> .genesis/ownership/orders.md.json
+    -> environment server
+    -> src/orders.js
+    -> installed javascript target adapter
+```
+
+The prerequisite and completion proofs are preserved at:
+
+1. `/home/merc/Development/current/genesis-neutral-selfhost-2026-07-26.3mguGc`
+   at final proof commit `2587484`.
+2. `/home/merc/Development/current/genesis-neutral-jskit-proof2-retry-2026-07-27`
+   at final proof commit `0608fc8`.
+3. `/home/merc/Development/current/genesis-neutral-python-rebind-2026-07-26.beJGsJ`
+   at final proof commit `77b0569`.
+4. `docs/language-independent-implementation-report.md`, which records the
+   exact final verification and research findings.
 
 The goal of this roadmap is not to pretend that languages and platforms are
 interchangeable. It is to separate implementation choices from real platform
@@ -714,565 +726,591 @@ are true:
 
 # Practical implementation checklist
 
-This checklist turns the roadmap above into executable work. Do not begin it
-until the four release gates in `TODO.md` are complete and the concrete
-target-bound version has been released.
+This checklist records the executed work and its completion gates. `[x]` means
+implemented, verified, or—where a line is explicitly conditional—resolved by
+the stated decision. Deliberately inapplicable alternatives are written as
+plain bullets rather than falsely marked complete.
 
 Throughout this work:
 
-- [ ] Treat equivalent public behavior as parity. Do not require identical
+- [x] Treat equivalent public behavior as parity. Do not require identical
       implementation files, private helpers, algorithms, formatting, or
       decomposition.
-- [ ] Make intentional Genesis behavior changes in Genesis Program first.
-- [ ] Update the relevant Genesis Program module whenever implementation work
+- [x] Make intentional Genesis behavior changes in Genesis Program first.
+- [x] Update the relevant Genesis Program module whenever implementation work
       reveals missing public meaning.
-- [ ] Keep private architecture out of Program.
-- [ ] Run every destructive generation or migration experiment in a disposable
+- [x] Keep private architecture out of Program.
+- [x] Run every destructive generation or migration experiment in a disposable
       repository, never against the only copy of a working project.
-- [ ] Preserve a defect and repair ledger for every self-hosting, JSKIT, and
+- [x] Preserve a defect and repair ledger for every self-hosting, JSKIT, and
       second-target experiment.
 
 ## Phase 0 — freeze the proven version-zero contract
 
-- [ ] Tag or otherwise identify the released target-bound baseline.
-- [ ] Preserve the successful Genesis self-host fixture and generation report.
-- [ ] Preserve the successful JSKIT initialization and successive-sync fixture.
-- [ ] Record the exact public Genesis library exports.
-- [ ] Record the CLI commands, public diagnostics, progress records, and exit
+- [x] Tag or otherwise identify the released target-bound baseline.
+- [x] Preserve the successful Genesis self-host fixture and generation report.
+- [x] Preserve the successful JSKIT initialization and successive-sync fixture.
+- [x] Record the exact public Genesis library exports.
+- [x] Record the CLI commands, public diagnostics, progress records, and exit
       behavior.
-- [ ] Record the Vibe64 descriptor boundary.
-- [ ] Separate the test suite into:
-  - [ ] Public behavioral and contract tests.
-  - [ ] Program structural tests.
-  - [ ] Target-adapter conformance tests.
-  - [ ] Tests coupled to the current private JavaScript decomposition.
-- [ ] Ensure private-helper tests cannot reject a behaviorally valid alternative
+- [x] Record the Vibe64 descriptor boundary.
+- [x] Separate the test suite into:
+  - [x] Public behavioral and contract tests.
+  - [x] Program structural tests.
+  - [x] Target-adapter conformance tests.
+  - [x] Tests coupled to the current private JavaScript decomposition.
+- [x] Ensure private-helper tests cannot reject a behaviorally valid alternative
       realization merely because its internal file layout differs.
-- [ ] Add one command or documented procedure that runs only the public
+- [x] Add one command or documented procedure that runs only the public
       realization-independent conformance suite.
-- [ ] Confirm the baseline still passes `genesis check`, the public suite, the
+- [x] Confirm the baseline still passes `genesis check`, the public suite, the
       complete current suite, and a second no-change synchronization.
 
 Exit gate:
 
-- [ ] A future implementation can be judged without comparing its private
+- [x] A future implementation can be judged without comparing its private
       source tree to the version-zero JavaScript tree.
 
 ## Phase 1 — inventory target-bound assumptions
 
-- [ ] Search the implementation, Program, prompts, schemas, README, tests, and
+- [x] Search the implementation, Program, prompts, schemas, README, tests, and
       stack pieces for assumptions that a Program path maps by removing `.md`.
-- [ ] Inventory every function that:
-  - [ ] Converts a Program path into an implementation path.
-  - [ ] Converts an implementation path into a Program path.
-  - [ ] Infers an auxiliary root.
-  - [ ] Determines a target kind from an extension.
-  - [ ] Reads or writes ownership manifests.
-  - [ ] Performs reverse ownership lookup.
-  - [ ] Schedules changed modules.
-- [ ] Inventory diagnostics whose wording says “supported language”,
+- [x] Inventory every function that:
+  - [x] Converts a Program path into an implementation path.
+  - [x] Converts an implementation path into a Program path.
+  - [x] Infers an auxiliary root.
+  - [x] Determines a target kind from an extension.
+  - [x] Reads or writes ownership manifests.
+  - [x] Performs reverse ownership lookup.
+  - [x] Schedules changed modules.
+- [x] Inventory diagnostics whose wording says “supported language”,
       “unsupported language”, or otherwise conflates an installed adapter with
       a valid source language.
-- [ ] Inventory places that assume the whole project has one runtime, package
+- [x] Inventory places that assume the whole project has one runtime, package
       manager, verification command, or deployment form.
-- [ ] Inventory package and Vibe64 consumers that constrain Genesis to retain a
+- [x] Inventory package and Vibe64 consumers that constrain Genesis to retain a
       JavaScript-compatible boundary.
-- [ ] Write a short implementation map naming the exact modules that will be
+- [x] Write a short implementation map naming the exact modules that will be
       changed in Phases 2–6.
 
 Exit gate:
 
-- [ ] Every current path-, extension-, environment-, and package-specific
+- [x] Every current path-, extension-, environment-, and package-specific
       assumption is accounted for before changing resolution.
 
 ## Phase 2 — specify realization metadata
 
-- [ ] Decide whether realization records replace
+- [x] Decide whether realization records replace
       `.genesis/ownership/**/*.json` in place or move to a new
       `.genesis/realizations/` tree.
-- [ ] Prefer an in-place versioned evolution unless a new tree materially
+- [x] Prefer an in-place versioned evolution unless a new tree materially
       simplifies the model; do not maintain two authoritative inventories.
-- [ ] Write the canonical schema before implementation.
-- [ ] Require, at minimum:
-  - [ ] `schemaVersion`.
-  - [ ] Stable Program path.
-  - [ ] Execution-environment identity.
-  - [ ] Exactly one primary implementation file.
-  - [ ] Zero or more exact auxiliary implementation files.
-  - [ ] A role for every owned file.
-- [ ] Continue rejecting absolute paths, traversal, globs, symlink escapes, and
+- [x] Write the canonical schema before implementation.
+- [x] Require, at minimum:
+  - [x] `schemaVersion`.
+  - [x] Stable Program path.
+  - [x] Execution-environment identity.
+  - [x] Exactly one primary implementation file.
+  - [x] Zero or more exact auxiliary implementation files.
+  - [x] A role for every owned file.
+- [x] Continue rejecting absolute paths, traversal, globs, symlink escapes, and
       duplicate ownership.
-- [ ] Permit reviewed framework-fixed auxiliaries outside the primary's sibling
+- [x] Permit reviewed framework-fixed auxiliaries outside the primary's sibling
       directory.
-- [ ] Do not copy behavior, hashes, private helper names, or Program
+- [x] Do not copy behavior, hashes, private helper names, or Program
       descriptions into realization metadata.
-- [ ] Decide which non-primary categories genuinely require operational roles:
-  - [ ] Precious auxiliary source.
-  - [ ] Retained structured source.
-  - [ ] Retained asset.
-  - [ ] Deterministic build output.
-- [ ] Add only roles that affect synchronization, installation, verification,
+- [x] Decide which non-primary categories genuinely require operational roles:
+  - [x] Precious auxiliary source.
+  - [x] Retained structured source.
+  - [x] Retained asset.
+  - [x] Deterministic build output.
+- [x] Add only roles that affect synchronization, installation, verification,
       or cleanup.
-- [ ] Define schema migration from every currently committed ownership version.
-- [ ] Define how a target-bound Program file receives an implicit or
+- [x] Define schema migration from every currently committed ownership version.
+- [x] Define how a target-bound Program file receives an implicit or
       materialized realization.
-- [ ] Define how a neutral Program file fails when its realization is absent.
-- [ ] Define checkpoint invalidation or migration when a realization changes.
-- [ ] Add stable diagnostics for malformed, missing, orphaned, and conflicting
+- [x] Define how a neutral Program file fails when its realization is absent.
+- [x] Define checkpoint invalidation or migration when a realization changes.
+- [x] Add stable diagnostics for malformed, missing, orphaned, and conflicting
       realizations.
 
 Tests:
 
-- [ ] Schema accepts one primary plus conventional auxiliaries.
-- [ ] Schema accepts exact framework-fixed auxiliaries.
-- [ ] Schema rejects duplicate claims across modules.
-- [ ] Schema rejects missing environments.
-- [ ] Schema rejects unsafe paths and symlink escapes.
-- [ ] Existing ownership manifests migrate deterministically.
-- [ ] Re-running migration produces byte-identical metadata.
+- [x] Schema accepts one primary plus conventional auxiliaries.
+- [x] Schema accepts exact framework-fixed auxiliaries.
+- [x] Schema rejects duplicate claims across modules.
+- [x] Schema rejects missing environments.
+- [x] Schema rejects unsafe paths and symlink escapes.
+- [x] Existing ownership manifests migrate deterministically.
+- [x] Re-running migration produces byte-identical metadata.
 
 Exit gate:
 
-- [ ] One authoritative record can describe the current version-zero ownership
+- [x] One authoritative record can describe the current version-zero ownership
       model and a future neutral Program binding.
 
 ## Phase 3 — build one realization resolver
 
-- [ ] Implement one internal resolver used by every command.
-- [ ] Resolve a neutral Program input through its realization record.
-- [ ] Resolve a target-bound Program input through its explicit shorthand
+- [x] Implement one internal resolver used by every command.
+- [x] Resolve a neutral Program input through its realization record.
+- [x] Resolve a target-bound Program input through its explicit shorthand
       binding during compatibility.
-- [ ] Resolve a primary implementation through reverse ownership.
-- [ ] Resolve an auxiliary implementation to its owning Program module.
-- [ ] Refuse an unowned implementation during ordinary `sync`.
-- [ ] Preserve explicit `import` as the act that establishes a new module.
-- [ ] Keep deletion and renaming explicit.
-- [ ] Return the resolved:
-  - [ ] Program path.
-  - [ ] Environment.
-  - [ ] Primary implementation.
-  - [ ] Auxiliaries.
-  - [ ] Target-adapter identity.
-  - [ ] Relevant realization path.
-- [ ] Generate a deterministic aggregate reverse index for the City and file
+- [x] Resolve a primary implementation through reverse ownership.
+- [x] Resolve an auxiliary implementation to its owning Program module.
+- [x] Refuse an unowned implementation during ordinary `sync`.
+- [x] Preserve explicit `import` as the act that establishes a new module.
+- [x] Keep deletion and renaming explicit.
+- [x] Return the resolved:
+  - [x] Program path.
+  - [x] Environment.
+  - [x] Primary implementation.
+  - [x] Auxiliaries.
+  - [x] Target-adapter identity.
+  - [x] Relevant realization path.
+- [x] Generate a deterministic aggregate reverse index for the City and file
       manager.
-- [ ] Treat that aggregate index as disposable generated state.
-- [ ] Regenerate only affected reverse-index entries when one realization
+- [x] Treat that aggregate index as disposable generated state.
+- [x] Regenerate only affected reverse-index entries when one realization
       changes.
-- [ ] Route these operations through the same resolver:
-  - [ ] `status`.
-  - [ ] `compile`.
-  - [ ] `sync`.
-  - [ ] `sync --changed`.
-  - [ ] `import`.
-  - [ ] `move`.
-  - [ ] `remove`.
-  - [ ] `convert`.
-  - [ ] `check`.
-  - [ ] City and file-manager lookup.
+- [x] Route these operations through the same resolver:
+  - [x] `status`.
+  - [x] `compile`.
+  - [x] `sync`.
+  - [x] `sync --changed`.
+  - [x] `import`.
+  - [x] `move`.
+  - [x] `remove`.
+  - [x] `convert`.
+  - [x] `check`.
+  - [x] City and file-manager lookup.
 
 Tests:
 
-- [ ] Program-to-primary lookup is deterministic.
-- [ ] Primary-to-Program lookup is deterministic.
-- [ ] Every auxiliary redirects to exactly one owner.
-- [ ] A reverse ownership conflict blocks before AI invocation.
-- [ ] A neutral Program without a realization has a precise diagnostic.
-- [ ] A changed realization invalidates stale accepted context.
-- [ ] Ordinary sync cannot alter its selected realization.
+- [x] Program-to-primary lookup is deterministic.
+- [x] Primary-to-Program lookup is deterministic.
+- [x] Every auxiliary redirects to exactly one owner.
+- [x] A reverse ownership conflict blocks before AI invocation.
+- [x] A neutral Program without a realization has a precise diagnostic.
+- [x] A changed realization invalidates stale accepted context.
+- [x] Ordinary sync cannot alter its selected realization.
 
 Exit gate:
 
-- [ ] No public operation independently derives a counterpart by filename when
+- [x] No public operation independently derives a counterpart by filename when
       a reviewed realization exists.
 
 ## Phase 4 — make target adapters explicit
 
-- [ ] Define the installed-target-adapter interface.
-- [ ] Include:
-  - [ ] Target recognition.
-  - [ ] Prompt selection.
-  - [ ] Program-to-implementation generation.
-  - [ ] Implementation-to-Program assimilation.
-  - [ ] Bidirectional reconciliation.
-  - [ ] Syntax validation.
-  - [ ] Public-surface extraction.
-  - [ ] Program/implementation linkage validation.
-  - [ ] Candidate diagnostics.
-- [ ] Move JavaScript and MJS handling behind the interface.
-- [ ] Move Vue handling behind the interface.
-- [ ] Move HTML handling behind the interface.
-- [ ] Keep common preservation, atomicity, and repair rules outside
+- [x] Define the installed-target-adapter interface.
+- [x] Include:
+  - [x] Target recognition.
+  - [x] Prompt selection.
+  - [x] Program-to-implementation generation.
+  - [x] Implementation-to-Program assimilation.
+  - [x] Bidirectional reconciliation.
+  - [x] Syntax validation.
+  - [x] Public-surface extraction.
+  - [x] Program/implementation linkage validation.
+  - [x] Candidate diagnostics.
+- [x] Move JavaScript and MJS handling behind the interface.
+- [x] Move Vue handling behind the interface.
+- [x] Move HTML handling behind the interface.
+- [x] Keep common preservation, atomicity, and repair rules outside
       target-specific prompts.
-- [ ] Keep target-specific syntax and framework guidance inside the adapter or
+- [x] Keep target-specific syntax and framework guidance inside the adapter or
       applicable stack context.
-- [ ] Rename user-facing “supported language” wording to “installed target
+- [x] Rename user-facing “supported language” wording to “installed target
       adapter” where appropriate.
-- [ ] When an unbound unknown source file is encountered, preserve it as
+- [x] When an unbound unknown source file is encountered, preserve it as
       retained/final source instead of rejecting its language.
-- [ ] When a realization explicitly requires an unavailable adapter, report
+- [x] When a realization explicitly requires an unavailable adapter, report
       `TARGET_ADAPTER_UNAVAILABLE`.
-- [ ] Do not add `managedExtensions`, user profiles, or a project-wide language
+- [x] Do not add `managedExtensions`, user profiles, or a project-wide language
       setting.
-- [ ] Design registration so more adapters can be installed later, but do not
+- [x] Design registration so more adapters can be installed later, but do not
       build a public plugin ecosystem yet.
 
 Tests:
 
-- [ ] Every existing target passes the same adapter-contract suite.
-- [ ] Missing-adapter diagnostics name the exact bound target.
-- [ ] Unknown unbound source survives initialization and conversion.
-- [ ] Adapter selection is stable across repeated synchronization.
-- [ ] Adapter validation rejects a structurally invalid public surface with a
+- [x] Every existing target passes the same adapter-contract suite.
+- [x] Missing-adapter diagnostics name the exact bound target.
+- [x] Unknown unbound source survives initialization and conversion.
+- [x] Adapter selection is stable across repeated synchronization.
+- [x] Adapter validation rejects a structurally invalid public surface with a
       complete repair diagnostic.
 
 Exit gate:
 
-- [ ] Core synchronization no longer contains JavaScript-, Vue-, or
+- [x] Core synchronization no longer contains JavaScript-, Vue-, or
       HTML-specific branching outside the adapter boundary.
 
 ## Phase 5 — add execution environments to stack
 
-- [ ] Define the `stack.md` structural form for named environments.
-- [ ] Support at least browser, server, command line, worker, and build-tool
+- [x] Define the `stack.md` structural form for named environments.
+- [x] Support at least browser, server, command line, worker, and build-tool
       environments without requiring all of them.
-- [ ] Give every environment a stable project-local identity.
-- [ ] Record only real constraints:
-  - [ ] Runtime or host APIs.
-  - [ ] Required ABI or loader.
-  - [ ] Available toolchain.
-  - [ ] Applicable stack components.
-  - [ ] Deployment/output restrictions.
-  - [ ] Verification commands.
-- [ ] Define permitted dependency directions between environments.
-- [ ] Add environments to the deterministic `.genesis/stack.json` projection.
-- [ ] Validate every realization's environment reference.
-- [ ] Preserve one fluid authoritative `stack.md`; do not create a second
+- [x] Give every environment a stable project-local identity.
+- [x] Record only real constraints:
+  - [x] Runtime or host APIs.
+  - [x] Required ABI or loader.
+  - [x] Available toolchain.
+  - [x] Applicable stack components.
+  - [x] Deployment/output restrictions.
+  - [x] Verification commands.
+- [x] Define permitted dependency directions between environments.
+- [x] Add environments to the deterministic `.genesis/stack.json` projection.
+- [x] Validate every realization's environment reference.
+- [x] Preserve one fluid authoritative `stack.md`; do not create a second
       hand-maintained architecture file.
-- [ ] Extend stack pieces so a component may contribute guidance to one or more
+- [x] Extend stack pieces so a component may contribute guidance to one or more
       environments.
-- [ ] Keep existing stack-component provenance and self-healing behavior.
-- [ ] Make a minimal “web application” resolve conservatively:
-  - [ ] Browser environment by default.
-  - [ ] No server unless behavior requires it.
-  - [ ] No database, authentication, tenancy, or external service unless
-        requested.
-  - [ ] Every chosen realization decision recorded under `## Decided`.
-- [ ] Block when a missing choice changes product meaning rather than merely
+- [x] Keep existing stack-component provenance and self-healing behavior.
+- [x] Make minimal natural-language stack intent executable without requiring
+      the user to know stack-piece ids:
+  - [x] Preserve the user's exact request under `## Provided`.
+  - [x] Resolve explicit registered technology names and aliases
+        deterministically before invoking AI.
+  - [x] Maintain registered recipes separately from stack pieces. A recipe
+        selects one or more pieces; the ordinary dependency resolver still
+        computes and orders their complete closure.
+  - [x] For this release, the registered default for a request such as
+        `Make a web app` is the `jskit-mysql` recipe: JSKIT plus MySQL, whose
+        dependencies mechanically include `jskit`, `mysql`, and `nodejs`.
+  - [x] When deterministic evidence is insufficient, let a bounded AI
+        selector return only registered recipe ids, registered piece ids, and
+        canonically named unknown technologies. It may not write or compose
+        stack guidance.
+  - [x] Compose every known selection mechanically and validate provenance,
+        dependency order, conflicts, execution environments, commands, and
+        byte-preservation of Provided.
+  - [x] Route only genuinely unknown named technologies into the existing
+        durable `seed-stack` research workflow. It must inspect authoritative
+        manuals, produce validated local piece proposals, and then use the
+        same deterministic composer.
+  - [x] Make both `genesis stack resolve` and a new `genesis init` perform this
+        selection before construction. Once Components exist, ordinary
+        resolution and initialization must not repeatedly reinterpret
+        Provided or silently replace the chosen architecture.
+  - [x] Every selected architecture and subsequent project-specific choice is
+        materialized in the authoritative fluid `genesis/stack.md`.
+- [x] Block when a missing choice changes product meaning rather than merely
       realization.
 
 Tests:
 
-- [ ] A browser-only project needs no server environment.
-- [ ] A full-stack project contains independent browser and server environments.
-- [ ] An impossible direct browser-to-server in-process dependency is rejected.
-- [ ] Identical stack input produces stable broad architecture decisions.
-- [ ] Stack curation preserves user-provided requirements and environment values.
+- [x] A browser-only project needs no server environment.
+- [x] A full-stack project contains independent browser and server environments.
+- [x] An impossible direct browser-to-server in-process dependency is rejected.
+- [x] Identical stack input produces stable broad architecture decisions.
+- [x] `Make a web app` deterministically installs the current registered web
+      recipe without invoking an AI selector.
+- [x] Known explicit technologies are mechanically selected and an unknown
+      named technology enters durable research without allowing AI-authored
+      replacement for known pieces.
+- [x] Stack curation preserves user-provided requirements and environment values.
 
 Exit gate:
 
-- [ ] A project can contain several constrained runtimes without being assigned
+- [x] A project can contain several constrained runtimes without being assigned
       one global language.
 
 ## Phase 6 — make synchronization environment-aware
 
-- [ ] Include the selected environment in discovery, status, events, and
+- [x] Include the selected environment in discovery, status, events, and
       machine-readable output.
-- [ ] Assemble only the applicable stack and environment context for an atomic
+- [x] Assemble only the applicable stack and environment context for an atomic
       compilation.
-- [ ] Include:
-  - [ ] Current and accepted Program.
-  - [ ] Current and accepted primary implementation.
-  - [ ] Current and accepted auxiliaries.
-  - [ ] Relevant types.
-  - [ ] Public dependency contracts.
-  - [ ] Applicable stack and environment context.
-  - [ ] Relevant native manifests.
-  - [ ] Explicit compilation hints.
-  - [ ] Complete prior candidate diagnostics.
-- [ ] Keep repair attempts for one module in the same durable candidate session.
-- [ ] Ensure fresh sessions for other modules receive a complete bounded
+- [x] Include:
+  - [x] Current and accepted Program.
+  - [x] Current and accepted primary implementation.
+  - [x] Current and accepted auxiliaries.
+  - [x] Relevant types.
+  - [x] Public dependency contracts.
+  - [x] Applicable stack and environment context.
+  - [x] Relevant native manifests.
+  - [x] Explicit compilation hints.
+  - [x] Complete prior candidate diagnostics.
+- [x] Keep repair attempts for one module in the same durable candidate session.
+- [x] Ensure fresh sessions for other modules receive a complete bounded
       context rather than relying on conversational memory.
-- [ ] Include realization and environment hashes in concurrency revalidation.
-- [ ] Ensure `NO_CHANGE` revalidates realization and environment state before
+- [x] Include realization and environment hashes in concurrency revalidation.
+- [x] Ensure `NO_CHANGE` revalidates realization and environment state before
       checkpointing.
-- [ ] Make `sync --changed` schedule affected modules across environment
+- [x] Make `sync --changed` schedule affected modules across environment
       boundaries.
-- [ ] Keep ordinary sync incapable of changing environment, primary path,
+- [x] Keep ordinary sync incapable of changing environment, primary path,
       language, transport, or package system.
 
 Tests:
 
-- [ ] Stack changes schedule only the applicable affected modules when that can
+- [x] Stack changes schedule only the applicable affected modules when that can
       be proven safely.
-- [ ] Realization changes block an in-flight candidate.
-- [ ] Environment changes require architecture work instead of ordinary sync.
-- [ ] Repeated unchanged synchronization converges without AI.
+- [x] Realization changes block an in-flight candidate.
+- [x] Environment changes require architecture work instead of ordinary sync.
+- [x] Repeated unchanged synchronization converges without AI.
 
 Exit gate:
 
-- [ ] Established modules evolve predictably while architecture remains fixed.
+- [x] Established modules evolve predictably while architecture remains fixed.
 
 ## Phase 7 — update initialization and conversion
 
-- [ ] Split initialization conceptually into:
-  - [ ] Requirements and stack resolution.
-  - [ ] Architecture decision.
-  - [ ] Native construction/scaffolding.
-  - [ ] Program architecture selection.
-  - [ ] Realization creation.
-  - [ ] Missing implementation compilation.
-  - [ ] Stack-declared verification.
-  - [ ] Atomic installation and checkpointing.
-- [ ] Record architecture decisions before Program generation begins.
-- [ ] Continue using native framework generators when available.
-- [ ] Continue supporting stacks with no generator.
-- [ ] Inspect the native result without assuming Node, npm, or one source
+- [x] Split initialization conceptually into:
+  - [x] Requirements and stack resolution.
+  - [x] Architecture decision.
+  - [x] Native construction/scaffolding.
+  - [x] Program architecture selection.
+  - [x] Realization creation.
+  - [x] Missing implementation compilation.
+  - [x] Stack-declared verification.
+  - [x] Atomic installation and checkpointing.
+- [x] Record architecture decisions before Program generation begins.
+- [x] Continue using native framework generators when available.
+- [x] Continue supporting stacks with no generator.
+- [x] Inspect the native result without assuming Node, npm, or one source
       language.
-- [ ] Partition generated projects into environments.
-- [ ] Create the minimum public Program modules.
-- [ ] Create reviewed realizations for primary and auxiliary files.
-- [ ] Preserve exact framework-fixed paths.
-- [ ] Classify native manifests, data, assets, secrets, runtime state, and build
+- [x] Partition generated projects into environments.
+- [x] Create the minimum public Program modules.
+- [x] Create reviewed realizations for primary and auxiliary files.
+- [x] Preserve exact framework-fixed paths.
+- [x] Classify native manifests, data, assets, secrets, runtime state, and build
       output correctly.
-- [ ] Verify only through commands declared or discovered in stack context.
-- [ ] Keep initialization durable and resumable after model or verification
+- [x] Verify only through commands declared or discovered in stack context.
+- [x] Keep initialization durable and resumable after model or verification
       failure.
-- [ ] Update preservation-first conversion to propose environments and
+- [x] Update preservation-first conversion to propose environments and
       realizations.
-- [ ] Permit conversion to inspect a whole mixed-language project.
-- [ ] Never convert every supported-looking file into a public module.
-- [ ] Preserve existing implementation throughout conversion.
+- [x] Permit conversion to inspect a whole mixed-language project.
+- [x] Never convert every supported-looking file into a public module.
+- [x] Preserve existing implementation throughout conversion.
 
 Tests:
 
-- [ ] Initialization works for a stack with native scaffolding.
-- [ ] Initialization works for a stack with no generator.
-- [ ] Conversion handles a mixed browser/server tree.
-- [ ] Framework-fixed auxiliaries remain in place.
-- [ ] Missing target adapters produce a reviewable blocked plan, not data loss.
-- [ ] Interrupted architecture work resumes without repeating accepted work.
+- [x] Initialization works for a stack with native scaffolding.
+- [x] Initialization works for a stack with no generator.
+- [x] Conversion handles a mixed browser/server tree.
+- [x] Framework-fixed auxiliaries remain in place.
+- [x] Missing target adapters produce a reviewable blocked plan, not data loss.
+- [x] Interrupted architecture work resumes without repeating accepted work.
 
 Exit gate:
 
-- [ ] New and existing projects receive stable explicit realizations without
+- [x] New and existing projects receive stable explicit realizations without
       filename-based architectural guessing.
 
 ## Phase 8 — migrate Genesis itself to neutral Program identities
 
-- [ ] Choose stable neutral names for the current Program modules, for example:
-  - [ ] Public Genesis library.
-  - [ ] Command-line interface.
-  - [ ] Executable command.
-  - [ ] Vibe64 integration descriptor.
-- [ ] Do not merge genuinely different public boundaries merely to reduce file
+- [x] Choose stable neutral names for the current Program modules, for example:
+  - [x] Public Genesis library.
+  - [x] Command-line interface.
+  - [x] Executable command.
+  - [x] Vibe64 integration descriptor.
+- [x] Do not merge genuinely different public boundaries merely to reduce file
       count.
-- [ ] Create realizations binding those neutral modules to the existing
+- [x] Create realizations binding those neutral modules to the existing
       JavaScript, MJS, and asset files.
-- [ ] Assign execution environments:
-  - [ ] Node library.
-  - [ ] Command line.
-  - [ ] Vibe64/Node loader.
-  - [ ] Build or distribution assets where necessary.
-- [ ] Update all `@/` Program links mechanically.
-- [ ] Update projections and reverse indexes.
-- [ ] Migrate or explicitly invalidate accepted checkpoints.
-- [ ] Keep `package.json` and other native manifests as retained structured
+- [x] Assign execution environments:
+  - [x] Node library.
+  - [x] Command line.
+  - [x] Vibe64/Node loader.
+  - [x] Build or distribution assets where necessary.
+- [x] Update all `@/` Program links mechanically.
+- [x] Update projections and reverse indexes.
+- [x] Migrate or explicitly invalidate accepted checkpoints.
+- [x] Keep `package.json` and other native manifests as retained structured
       source.
-- [ ] Record the Node-compatible library and Vibe64 loader constraints in
+- [x] Record the Node-compatible library and Vibe64 loader constraints in
       `stack.md`.
-- [ ] Confirm no neutral Program prose mentions private JavaScript
+- [x] Confirm no neutral Program prose mentions private JavaScript
       decomposition.
 
 Self-host proof:
 
-- [ ] Create a disposable Git repository containing Program, stack,
+- [x] Create a disposable Git repository containing Program, stack,
       realizations, native manifests, retained data/assets, prompts, schemas,
       and public tests.
-- [ ] Remove every managed implementation file from that fixture and its Git
+- [x] Remove every managed implementation file from that fixture and its Git
       baseline.
-- [ ] Compile all Genesis modules from scratch.
-- [ ] Prepare dependencies using stack-declared commands.
-- [ ] Run `genesis check`.
-- [ ] Run the public realization-independent suite.
-- [ ] Confirm all public library operations.
-- [ ] Confirm all CLI commands and machine-readable behavior.
-- [ ] Confirm the Vibe64 descriptor contract.
-- [ ] Make one Program-first behavior change and synchronize it.
-- [ ] Make one implementation-only defect repair and synchronize it.
-- [ ] Confirm Program changes only if that repair reveals missing meaning.
-- [ ] Run synchronization again and require no changes.
-- [ ] Preserve the generated implementation and a complete generation report.
+- [x] Compile all Genesis modules from scratch.
+- [x] Prepare dependencies using stack-declared commands.
+- [x] Run `genesis check`.
+- [x] Run the public realization-independent suite.
+- [x] Confirm all public library operations.
+- [x] Confirm all CLI commands and machine-readable behavior.
+- [x] Confirm the Vibe64 descriptor contract.
+- [x] Make one Program-first behavior change and synchronize it.
+- [x] Make one implementation-only defect repair and synchronize it.
+- [x] Confirm Program changes only if that repair reveals missing meaning.
+- [x] Run synchronization again and require no changes.
+- [x] Preserve the generated implementation and a complete generation report.
 
 Exit gate:
 
-- [ ] Genesis reproduces itself from neutral Program without requiring its old
+- [x] Genesis reproduces itself from neutral Program without requiring its old
       private JavaScript implementation.
 
 ## Phase 9 — prove a neutral JSKIT application
 
-- [ ] Start from a minimal user request and composed JSKIT stack pieces.
-- [ ] Run native JSKIT scaffolding.
-- [ ] Partition the result into browser, server, command, and build environments
+- [x] Start from a minimal user request and composed JSKIT stack pieces.
+- [x] Run native JSKIT scaffolding.
+- [x] Partition the result into browser, server, command, and build environments
       as applicable.
-- [ ] Generate neutral Program modules and explicit realizations.
-- [ ] Verify exact framework-fixed ownership.
-- [ ] Run the stack-declared JSKIT verification.
-- [ ] Add a Program-first application feature.
-- [ ] Run changed-module synchronization and verify.
-- [ ] Use a JSKIT generator to add a CRUD or comparable native feature.
-- [ ] Pass an explicit compilation hint describing what was generated.
-- [ ] Assimilate the resulting files without manufacturing public modules for
+- [x] Generate neutral Program modules and explicit realizations.
+- [x] Verify exact framework-fixed ownership.
+- [x] Run the stack-declared JSKIT verification.
+- [x] Add a Program-first application feature.
+- [x] Run changed-module synchronization and verify.
+- [x] Use a JSKIT generator to add a CRUD or comparable native feature.
+- [x] Pass an explicit compilation hint describing what was generated.
+- [x] Assimilate the resulting files without manufacturing public modules for
       private helpers.
-- [ ] Apply an implementation-first bug fix.
-- [ ] Synchronize and verify that implementation-only details remain out of
+- [x] Apply an implementation-first bug fix.
+- [x] Synchronize and verify that implementation-only details remain out of
       Program.
-- [ ] Perform at least three successive accepted change cycles.
-- [ ] Require no-change convergence after every cycle.
-- [ ] Confirm individual compilation sessions do not rediscover basic JSKIT
+- [x] Perform at least three successive accepted change cycles.
+- [x] Require no-change convergence after every cycle.
+- [x] Confirm individual compilation sessions do not rediscover basic JSKIT
       architecture already recorded in stack.
 
 Exit gate:
 
-- [ ] A real framework-generated, multi-environment application remains stable
+- [x] A real framework-generated, multi-environment application remains stable
       through continued development.
 
 ## Phase 10 — implement proposal-only rebinding
 
-- [ ] Specify rebind semantics before adding a writing command.
-- [ ] Begin with one module, not an environment or whole project.
-- [ ] The proposal must name:
-  - [ ] Current Program.
-  - [ ] Current environment and realization.
-  - [ ] Requested new environment or target.
-  - [ ] Affected public consumers.
-  - [ ] Affected native manifests.
-  - [ ] Required compatibility facades.
-  - [ ] Verification contracts.
-  - [ ] Files proposed for creation, retention, and eventual removal.
-- [ ] Generate the proposed realization in isolation.
-- [ ] Preserve the existing implementation untouched during planning and
+- [x] Specify rebind semantics before adding a writing command.
+- [x] Begin with one module, not an environment or whole project.
+- [x] The proposal must name:
+  - [x] Current Program.
+  - [x] Current environment and realization.
+  - [x] Requested new environment or target.
+  - [x] Affected public consumers.
+  - [x] Affected native manifests.
+  - [x] Required compatibility facades.
+  - [x] Verification contracts.
+  - [x] Files proposed for creation, retention, and eventual removal.
+- [x] Generate the proposed realization in isolation.
+- [x] Preserve the existing implementation untouched during planning and
       validation.
-- [ ] Validate syntax, public surface, behavior, and external consumer
+- [x] Validate syntax, public surface, behavior, and external consumer
       compatibility.
-- [ ] Show an exact reviewed plan.
-- [ ] Add writing only after proposal validation is trustworthy.
-- [ ] On write:
-  - [ ] Revalidate branch, base, Program, stack, realization, implementation,
+- [x] Show an exact reviewed plan.
+- [x] Add writing only after proposal validation is trustworthy.
+- [x] On write:
+  - [x] Revalidate branch, base, Program, stack, realization, implementation,
         dependencies, and native manifests.
-  - [ ] Install atomically.
-  - [ ] Keep a durable recovery journal.
-  - [ ] Retain recovery material until verification succeeds.
-  - [ ] Record the new accepted realization.
-- [ ] Add explicit abort and resume behavior.
-- [ ] Never invoke rebind from ordinary `sync`.
+  - [x] Install atomically.
+  - [x] Keep a durable recovery journal.
+  - [x] Retain recovery material until verification succeeds.
+  - [x] Record the new accepted realization.
+- [x] Add explicit abort and resume behavior.
+- [x] Never invoke rebind from ordinary `sync`.
 
 Exit gate:
 
-- [ ] A failed rebind leaves the established implementation and binding intact.
+- [x] A failed rebind leaves the established implementation and binding intact.
 
 ## Phase 11 — perform one bounded second-target experiment
 
-- [ ] Choose only one:
-  - [ ] Rebind the Genesis CLI implementation to a native executable while
-        retaining the public Node library.
-  - [ ] Rebind one server module to Python while retaining its browser client.
-  - [ ] Rebind one computation module to Rust or C plus WASM integration.
-- [ ] Select or implement only the target adapter required by that experiment.
-- [ ] Define its syntax, public-surface, and contract validators.
-- [ ] Update the relevant native manifests and build commands through the
+- [x] Choose only one:
+  - [x] Rebind one server module to Python while retaining its browser client.
+  - Not selected: rebind the Genesis CLI implementation to a native executable.
+  - Not selected: rebind one computation module to Rust or C plus WASM.
+- [x] Select or implement only the target adapter required by that experiment.
+- [x] Define its syntax, public-surface, and contract validators.
+- [x] Update the relevant native manifests and build commands through the
       architecture proposal.
-- [ ] Preserve any language-specific facade required by existing consumers.
-- [ ] Run the same public contract suite before and after rebinding.
-- [ ] Exercise a Program-first change after rebinding.
-- [ ] Exercise an implementation-first repair after rebinding.
-- [ ] Require convergence.
-- [ ] Record every abstraction that was genuinely needed and every abstraction
+- [x] Preserve any language-specific facade required by existing consumers.
+- [x] Run the same public contract suite before and after rebinding.
+- [x] Exercise a Program-first change after rebinding.
+- [x] Exercise an implementation-first repair after rebinding.
+- [x] Require convergence.
+- [x] Record every abstraction that was genuinely needed and every abstraction
       that proved unnecessary.
 
 Exit gate:
 
-- [ ] One Program module has changed target technology without changing its
+- [x] One Program module has changed target technology without changing its
       identity or breaking its public contract.
 
 ## Phase 12 — add cross-environment contracts only from evidence
 
-- [ ] Use the JSKIT or second-target experiment to identify a real
+- [x] Use the JSKIT or second-target experiment to identify a real
       cross-environment interaction.
-- [ ] Keep Program wording semantic rather than transport-specific.
-- [ ] Record transport selection in stack.
-- [ ] Generate client adapter, server endpoint, validation, and serialization
+- [x] Keep Program wording semantic rather than transport-specific.
+- [x] Record transport selection in stack.
+- [x] Generate client adapter, server endpoint, validation, and serialization
       as realization mechanics.
-- [ ] Represent the semantic dependency in Program projections.
-- [ ] Schedule both sides when the contract changes.
-- [ ] Realize shared semantic types appropriately in each environment.
-- [ ] Add JSON Schema or another transport artifact only when required.
-- [ ] Verify unavailable-service and invalid-message behavior.
-- [ ] Do not build a universal RPC system in advance.
+- [x] Represent the semantic dependency in Program projections.
+- [x] Schedule both sides when the contract changes.
+- [x] Realize shared semantic types appropriately in each environment.
+- [x] Add JSON Schema or another transport artifact only when required.
+- [x] Verify unavailable-service and invalid-message behavior.
+- [x] Do not build a universal RPC system in advance.
 
 Exit gate:
 
-- [ ] At least one cross-environment interaction is generated and evolved
+- [x] At least one cross-environment interaction is generated and evolved
       without leaking `fetch()`, routes, sockets, or serialization mechanics
       into Program.
 
 ## Phase 13 — model distribution units only when operationally necessary
 
-- [ ] Identify a concrete operation that cannot be expressed using stack,
-      realizations, and native manifests alone.
-- [ ] If none exists, defer distribution-unit metadata.
-- [ ] If required, specify only:
-  - [ ] Stable project-local identity.
-  - [ ] Delivered public boundaries.
-  - [ ] Participating environments and modules.
-  - [ ] Relevant native manifests.
-  - [ ] Build, verification, and packaging commands.
-- [ ] Support several distribution units in one project.
-- [ ] Support several boundaries in one distribution.
-- [ ] Keep npm, Cargo, Composer, wheel, linker, container, and publishing details
+- [x] Assess the self-host, JSKIT, and Python-rebind proofs for an operation
+      that cannot be expressed using stack, realizations, and native manifests.
+- [x] No such operation exists; defer distribution-unit metadata.
+- [x] Keep npm, Cargo, Composer, wheel, linker, container, and publishing details
       native.
-- [ ] Do not invent a universal package manifest.
+- [x] Do not invent a universal package manifest.
 
-Exit gate:
+Deferred, and therefore deliberately not implemented:
 
-- [ ] Distribution metadata solves a demonstrated build or delivery problem
-      without duplicating native manifests.
+- a second distribution metadata schema;
+- project-local distribution identities and membership;
+- multi-distribution or multi-boundary distribution machinery; and
+- duplicated build, verification, packaging, or native-manifest facts.
+
+Exit decision:
+
+- The phase is complete by its prescribed deferral branch. A future concrete
+  delivery problem must first prove the need for this metadata.
 
 ## Phase 14 — compatibility, documentation, and release
 
-- [ ] Provide a deterministic previewable migration for target-bound Program.
-- [ ] Preserve legacy `.js.md`, `.mjs.md`, `.vue.md`, and `.html.md` operation
+- [x] Provide a deterministic previewable migration for target-bound Program.
+- [x] Preserve legacy `.js.md`, `.mjs.md`, `.vue.md`, and `.html.md` operation
       for the documented compatibility period.
-- [ ] Document the difference between:
-  - [ ] Program identity.
-  - [ ] Execution environment.
-  - [ ] Public boundary.
-  - [ ] Realization binding.
-  - [ ] Target adapter.
-  - [ ] Distribution unit.
-- [ ] Document why ordinary sync never changes architecture.
-- [ ] Document how missing adapters differ from invalid Program.
-- [ ] Document native manifest ownership.
-- [ ] Update `author-prompt` and `agent-prompt`.
-- [ ] Update CLI verbose help and machine-readable contracts.
-- [ ] Add examples for:
-  - [ ] Target-bound compatibility.
-  - [ ] Neutral single-language module.
-  - [ ] Mixed browser/server project.
-  - [ ] Explicit rebind.
-  - [ ] WASM/native integration if implemented.
-- [ ] Run schema migration tests.
-- [ ] Run the target-bound compatibility suite.
-- [ ] Run neutral Genesis self-hosting.
-- [ ] Run the neutral JSKIT successive-development fixture.
-- [ ] Run the bounded second-target fixture.
-- [ ] Run clean-install/package tests.
-- [ ] Confirm every operation converges.
-- [ ] Preserve final generated fixtures and reports.
+- [x] Document the difference between:
+  - [x] Program identity.
+  - [x] Execution environment.
+  - [x] Public boundary.
+  - [x] Realization binding.
+  - [x] Target adapter.
+  - [x] Distribution unit.
+- [x] Document why ordinary sync never changes architecture.
+- [x] Document how missing adapters differ from invalid Program.
+- [x] Document native manifest ownership.
+- [x] Update `author-prompt` and `agent-prompt`.
+- [x] Update CLI verbose help and machine-readable contracts.
+- [x] Add examples for:
+  - [x] Target-bound compatibility.
+  - [x] Neutral single-language module.
+  - [x] Mixed browser/server project.
+  - [x] Explicit rebind.
+  - Not applicable: no WASM/native target adapter was implemented.
+- [x] Run schema migration tests.
+- [x] Run the target-bound compatibility suite.
+- [x] Run neutral Genesis self-hosting.
+- [x] Run the neutral JSKIT successive-development fixture.
+- [x] Run the bounded second-target fixture.
+- [x] Run clean-install/package tests.
+- [x] Confirm every operation converges.
+- [x] Preserve final generated fixtures and reports.
 
 Final release gate:
 
-- [ ] Genesis may be called language-independent only when Program identity
+- [x] Genesis may be called language-independent only when Program identity
       survives a real target change, ordinary synchronization remains stable,
       native constraints remain correct, and public behavior—not private source
       identity—is the acceptance oracle.

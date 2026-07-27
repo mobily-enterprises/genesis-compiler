@@ -6,8 +6,11 @@ import test from "node:test";
 
 import {
   convertProject,
+  inspectRealization,
+  parseProgram,
   resolveStack,
-  statusFile
+  statusFile,
+  synchronizeFile
 } from "../src/index.js";
 import {
   COMMAND_PROGRAM,
@@ -24,16 +27,25 @@ import {
   reconcileSemanticOwnership
 } from "../src/index/conversion-apply.js";
 import {
+  plannedSourceEnvironmentConflicts,
+  validateDraftProgramUses
+} from "../src/index/conversion-contract.js";
+import {
   createCandidate,
   inspectCandidateWrites,
   removeCandidate
 } from "../src/index/candidate.js";
 import {
+  requestConversionProposal,
   validateConversionProposal
 } from "../src/index/conversion-plan.js";
 import { gitContext, writeCheckpoint } from "../src/index/git.js";
 import { currentPairSnapshot } from "../src/index/snapshot.js";
-import { readTechnologyStack } from "../src/index/stack.js";
+import { resolveRealizationInput } from "../src/index/resolver.js";
+import {
+  parseStackSource,
+  readTechnologyStack
+} from "../src/index/stack.js";
 import { pairFromInput, pathState } from "../src/index/utils.js";
 
 function readyProposal() {
@@ -174,11 +186,20 @@ The transformed number.
 `;
 }
 
+function neutralApiProgram() {
+  return apiProgram().replace(
+    "\n## Uses",
+    "\n## Boundary\n\n`library`\n\n## Uses"
+  );
+}
+
 function convertingRunner(calls) {
   return async ({ mode, prompt, workspaceRoot }) => {
     if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
       calls.push("plan");
       assert.match(prompt, /"technologyStack"/u);
+      assert.match(prompt, /transport-client/u);
+      assert.match(prompt, /transport-server/u);
       assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
       assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
       assert.match(prompt, /complete technology-specific conversion contract/u);
@@ -477,6 +498,181 @@ async function fileState(root, relative) {
   }
 }
 
+test("schema-version-two conversion creates a neutral Program and explicit realization", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const proposal = {
+    schemaVersion: 2,
+    status: "ready",
+    summary: "Adopt the public API under a neutral Program identity.",
+    modules: [{
+      genesisFile: "genesis/public-api.md",
+      primary: "src/api.js",
+      environment: "project",
+      publicBoundary: "library",
+      files: [
+        { source: "src/api.js", target: "src/api.js", role: "primary" },
+        { source: "src/helper.js", target: "src/helper.js", role: "auxiliary" }
+      ],
+      publicSymbols: [{
+        name: "run",
+        kind: "function",
+        reason: "exposed by the package boundary"
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The package exposes one public library capability."
+    }],
+    finalArtifacts: [{
+      path: "native/engine.c",
+      reason: "The unsupported native engine remains a reviewed final source artifact."
+    }],
+    diagnostics: []
+  };
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    assert.equal(context.module.genesisFile, "genesis/public-api.md");
+    assert.equal(context.module.environment, "project");
+    assert.equal(context.module.publicBoundary, "library");
+    await writeWorkspace(
+      workspaceRoot,
+      "genesis/public-api.md",
+      neutralApiProgram()
+    );
+    return report(mode, "updated", "Drafted the neutral public API.");
+  };
+
+  await convertProject({ projectRoot: root, runner });
+  const converted = await convertProject({
+    projectRoot: root,
+    runner,
+    write: true
+  });
+  assert.equal(converted.status, "completed");
+  const realization = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/public-api.md.json"),
+    "utf8"
+  ));
+  assert.equal(realization.schemaVersion, 3);
+  assert.equal(realization.programFile, "genesis/public-api.md");
+  assert.equal(realization.environment, "project");
+  assert.deepEqual(realization.files, [
+    { path: "src/api.js", role: "primary" },
+    { path: "src/helper.js", role: "auxiliary" }
+  ]);
+  assert.equal(
+    (await inspectRealization({
+      projectRoot: root,
+      inputPath: "src/helper.js"
+    })).programFile,
+    "genesis/public-api.md"
+  );
+});
+
+test("a neutral command keeps its reviewed identity instead of inheriting the target filename", async (t) => {
+  const root = await createGitProject(t, {
+    "bin/server.js": "#!/usr/bin/env node\nprocess.exitCode = 0;\n"
+  }, {
+    scripts: {
+      start: "node ./bin/server.js"
+    }
+  });
+  const proposal = {
+    schemaVersion: 2,
+    status: "ready",
+    summary: "Adopt the server launcher under its semantic command identity.",
+    modules: [{
+      genesisFile: "genesis/server-command.md",
+      primary: "bin/server.js",
+      environment: "project",
+      publicBoundary: "command",
+      files: [{
+        source: "bin/server.js",
+        target: "bin/server.js",
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name: "WarehouseServer",
+        kind: "command",
+        reason: "starts the warehouse application process"
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The process launcher is an independently invoked command."
+    }],
+    finalArtifacts: [],
+    diagnostics: []
+  };
+  const program = `# Warehouse server command
+
+## Boundary
+
+\`command\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`WarehouseServer\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It starts the warehouse application process.
+
+#### Returns
+
+No direct value; the process status reports whether startup succeeded.
+`;
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    assert.equal(context.module.publicSymbols[0].name, "WarehouseServer");
+    await writeWorkspace(workspaceRoot, "genesis/server-command.md", program);
+    return report(mode, "updated", "Drafted the semantic server command.");
+  };
+
+  await convertProject({ projectRoot: root, runner });
+  const converted = await convertProject({
+    projectRoot: root,
+    runner,
+    write: true
+  });
+
+  assert.equal(converted.status, "completed");
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/server-command.md"), "utf8"),
+    program
+  );
+  const realization = await inspectRealization({
+    projectRoot: root,
+    inputPath: "genesis/server-command.md"
+  });
+  assert.equal(realization.primary, "bin/server.js");
+  assert.equal(realization.targetAdapter, "javascript");
+});
+
 test("dry conversion classifies a real tree and saves a deterministic reviewed plan", async (t) => {
   const root = await sourceOnlyProject(t);
   const beforeStatus = await git(root, ["status", "--porcelain=v1", "--untracked-files=all"]);
@@ -546,6 +742,56 @@ test("dry conversion classifies a real tree and saves a deterministic reviewed p
   });
   assert.equal(second.planId, first.planId);
   assert.equal(calls.length, 2);
+});
+
+test("conversion freezes ordered native-work hints into its reviewed plan and module capsules", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const hints = [
+    "  JSKIT generated the stock CRUD with its native package command.  ",
+    "Preserve the generator-owned package layout."
+  ];
+  const normalizedHints = hints.map((hint) => hint.trim());
+  const calls = [];
+  const baseRunner = convertingRunner(calls);
+  const runner = async (request) => {
+    if (request.prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      assert.match(request.prompt, /"compilationHints": \[/u);
+      for (const hint of normalizedHints) assert.match(request.prompt, new RegExp(hint.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
+    } else {
+      const context = JSON.parse(await fs.readFile(
+        path.join(request.workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      assert.deepEqual(context.compilationHints, normalizedHints);
+    }
+    return baseRunner(request);
+  };
+
+  const plan = await convertProject({
+    compilationHints: hints,
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  assert.deepEqual(plan.compilationHints, normalizedHints);
+
+  await assert.rejects(
+    convertProject({
+      compilationHints: ["A replacement hint."],
+      projectRoot: root,
+      runner,
+      write: true
+    }),
+    (error) => error?.code === "CONVERSION_HINTS_PLAN_ONLY"
+  );
+
+  const converted = await convertProject({
+    projectRoot: root,
+    runner,
+    write: true
+  });
+  assert.equal(converted.status, "completed");
+  assert.deepEqual(calls, ["plan", "program", "implementation"]);
 });
 
 test("conversion abort discards an untouched reviewed plan and its private candidates", async (t) => {
@@ -768,7 +1014,18 @@ Use JavaScript modules running on Node.js.
       return report(mode, "updated", "Resolved the Node.js stack.");
     }
     calls.push("plan");
-    assert.match(prompt, /single-consumer helper as exact private implementation/u);
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    assert.deepEqual(
+      context.technologyStack.components.map(({ id }) => id),
+      ["nodejs"]
+    );
+    assert.match(
+      context.technologyStack.development,
+      /A JavaScript export used only by one production module or by\s+tests remains private implementation/u
+    );
     await writeConversionProposal(workspaceRoot, readyProposal());
     return report(mode, "updated", "Planned the API module.", {
       implementationChanges: []
@@ -792,17 +1049,28 @@ Use JavaScript modules running on Node.js.
     originalStack
   );
 
-  await resolveStack({ projectRoot: root, runner });
+  const composed = await resolveStack({ projectRoot: root, runner });
+  assert.equal(composed.selection.method, "registered-alias");
+  assert.deepEqual(calls, ["stack"]);
+  assert.deepEqual(
+    parseStackSource(
+      await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
+    ).components.map(({ id }) => id),
+    ["nodejs"]
+  );
+
   const result = await convertProject({
     paths: ["src"],
     projectRoot: root,
     runner
   });
   assert.equal(result.status, "planned");
-  assert.deepEqual(calls, ["stack", "stack", "plan"]);
-  assert.match(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    /### Genesis structure/u
+  assert.deepEqual(calls, ["stack", "plan"]);
+  assert.deepEqual(
+    parseStackSource(
+      await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
+    ).components.map(({ id }) => id),
+    ["nodejs"]
   );
 });
 
@@ -838,6 +1106,39 @@ test("conversion boundaries require explicit non-test evidence", async (t) => {
   proposal.modules[0].publicSymbols[0].evidence = structuredClone(mechanical);
   assert.doesNotThrow(() => validateConversionProposal(proposal, discovery));
 
+  const transport = {
+    kind: "transport-client",
+    source: "/api/run",
+    symbols: ["run"],
+    reason: "The realization invokes run through the inspected transport resource."
+  };
+  const withTransport = structuredClone(proposal);
+  withTransport.modules[0].boundaryEvidence.push(transport);
+  withTransport.modules[0].publicSymbols[0].evidence.push(transport);
+  assert.doesNotThrow(() => validateConversionProposal(withTransport, discovery));
+
+  const malformedTransport = structuredClone(withTransport);
+  malformedTransport.modules[0].boundaryEvidence.at(-1).symbols = [];
+  malformedTransport.modules[0].publicSymbols[0].evidence.at(-1).symbols = [];
+  assert.throws(
+    () => validateConversionProposal(malformedTransport, discovery),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /malformed boundary evidence/u.test(error.message)
+    )
+  );
+
+  const clientOnly = structuredClone(proposal);
+  clientOnly.modules[0].boundaryEvidence = [transport];
+  clientOnly.modules[0].publicSymbols[0].evidence = [transport];
+  assert.throws(
+    () => validateConversionProposal(clientOnly, discovery),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no external-entry evidence/u.test(error.message)
+    )
+  );
+
   const missingEvidence = structuredClone(proposal);
   missingEvidence.modules[0].boundaryEvidence = [];
   missingEvidence.modules[0].publicSymbols[0].evidence = [];
@@ -864,6 +1165,215 @@ test("conversion boundaries require explicit non-test evidence", async (t) => {
       && /Test source cannot establish a Program boundary/u.test(error.message)
     )
   );
+});
+
+test("Program drafting enforces the reviewed local transport symbol before adoption", () => {
+  const resource = "/api/health";
+  const provider = {
+    genesisFile: "genesis/application-server.md",
+    primary: "server.js",
+    environment: "server",
+    publicBoundary: "service",
+    boundary: "external",
+    boundaryEvidence: [{
+      kind: "transport-server",
+      source: resource,
+      symbols: ["createServer"],
+      reason: "The server realization provides health through this resource."
+    }],
+    files: [{ source: "server.js", target: "server.js", role: "primary" }],
+    publicSymbols: [{
+      name: "createServer",
+      kind: "function",
+      reason: "provides application health"
+    }],
+    implementationChanges: [],
+    testMigrations: [],
+    reason: "The server is an application boundary."
+  };
+  const consumer = {
+    genesisFile: "genesis/home-page.md",
+    primary: "src/pages/home.vue",
+    environment: "browser",
+    publicBoundary: "component",
+    boundary: "external",
+    boundaryEvidence: [{
+      kind: "transport-client",
+      source: resource,
+      symbols: ["serverHealth"],
+      reason: "The browser realization receives health through this resource."
+    }],
+    files: [{
+      source: "src/pages/home.vue",
+      target: "src/pages/home.vue",
+      role: "primary"
+    }],
+    publicSymbols: [{
+      name: "HomePage",
+      kind: "component",
+      reason: "renders server health"
+    }],
+    implementationChanges: [],
+    testMigrations: [],
+    reason: "The page is a browser boundary."
+  };
+  const plan = {
+    semanticProposal: {
+      modules: [provider, consumer],
+      finalArtifacts: []
+    }
+  };
+  const stack = parseStackSource(`# Stack
+
+## Provided
+
+- Build a browser application backed by a server.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+- May use: \`server\` via \`transport\`.
+- Runs through browser platform APIs.
+
+### \`server\`
+
+- Kind: \`server\`.
+- Runs in a server process.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Browser-to-server interaction uses a transport boundary.
+`);
+  const source = (localSymbol) => `# Home page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`${localSymbol}\`](@/application-server.md#createserver)
+
+## Provides
+
+### \`HomePage\`
+
+The home page displays server health.
+`;
+  const invalid = parseProgram(source("createServer"), {
+    programPath: consumer.genesisFile
+  });
+  assert.throws(
+    () => validateDraftProgramUses({
+      module: consumer,
+      parsed: invalid,
+      plan,
+      technologyStack: stack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROGRAM_USE_INVALID"
+      && error.details.diagnostics[0].code === "TRANSPORT_BINDING_MISSING"
+      && error.details.diagnostics[0].details.permittedLocalSymbols[0] === "serverHealth"
+    )
+  );
+  const valid = parseProgram(source("serverHealth"), {
+    programPath: consumer.genesisFile
+  });
+  assert.doesNotThrow(() => validateDraftProgramUses({
+    module: consumer,
+    parsed: valid,
+    plan,
+    technologyStack: stack
+  }));
+});
+
+test("conversion rejects a module environment contradicted by its auxiliaries' imports", () => {
+  const stack = parseStackSource(`# Stack
+
+## Provided
+
+- Build a server package through command-line lifecycle tooling.
+
+## Execution environments
+
+### \`command-line\`
+
+- Kind: \`command-line\`.
+- Runs project lifecycle tools.
+
+### \`server\`
+
+- Kind: \`server\`.
+- Runs application services.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Lifecycle metadata may describe server providers.
+`);
+  const descriptor = {
+    genesisFile: "genesis/inventory-package.md",
+    primary: "packages/inventory/package.descriptor.mjs",
+    environment: "command-line",
+    files: [
+      {
+        source: "packages/inventory/package.descriptor.mjs",
+        target: "packages/inventory/package.descriptor.mjs",
+        role: "primary"
+      },
+      {
+        source: "packages/inventory/src/server/InventoryProvider.js",
+        target: "packages/inventory/src/server/InventoryProvider.js",
+        role: "auxiliary"
+      }
+    ]
+  };
+  const actions = {
+    genesisFile: "genesis/inventory-actions.md",
+    primary: "packages/inventory/src/server/actions.js",
+    environment: "server",
+    files: [{
+      source: "packages/inventory/src/server/actions.js",
+      target: "packages/inventory/src/server/actions.js",
+      role: "primary"
+    }]
+  };
+  const sourceGraph = {
+    edges: [{
+      from: "packages/inventory/src/server/InventoryProvider.js",
+      to: "packages/inventory/src/server/actions.js",
+      names: ["featureActions"],
+      test: false
+    }]
+  };
+  const diagnostics = plannedSourceEnvironmentConflicts({
+    modules: [descriptor, actions],
+    sourceGraph,
+    technologyStack: stack
+  });
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].code, "IMPOSSIBLE_ENVIRONMENT_DEPENDENCY");
+  assert.equal(
+    diagnostics[0].details.consumerProgram,
+    "genesis/inventory-package.md"
+  );
+  assert.equal(diagnostics[0].details.importedNames[0], "featureActions");
+
+  descriptor.environment = "server";
+  assert.deepEqual(plannedSourceEnvironmentConflicts({
+    modules: [descriptor, actions],
+    sourceGraph,
+    technologyStack: stack
+  }), []);
 });
 
 test("a rejected semantic plan is retried with its complete diagnostic", async (t) => {
@@ -895,6 +1405,72 @@ test("a rejected semantic plan is retried with its complete diagnostic", async (
   assert.equal(result.status, "planned");
   assert.equal(calls, 2);
   assert.equal(events.some((event) => event.code === "CONVERSION_PLAN_REPAIR"), true);
+});
+
+test("a changed planner contract starts a fresh durable planning session", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    paths: ["src"],
+    projectRoot: root,
+    gitContext: context,
+    stackContextPaths: technologyStack.contextPaths
+  });
+  let rejected;
+  try {
+    await requestConversionProposal({
+      context,
+      projectRoot: root,
+      discovery,
+      technologyStack,
+      runner: async () => {
+        const error = new Error("Simulated interrupted planner turn.");
+        error.details = { sessionId: "stale-planner-session" };
+        throw error;
+      }
+    });
+  } catch (error) {
+    rejected = error;
+  }
+  const candidateDirectory = rejected?.details?.candidateDirectory;
+  assert.equal(typeof candidateDirectory, "string");
+  const plannerStatePath = path.join(candidateDirectory, "planner.json");
+  const staleState = JSON.parse(await fs.readFile(plannerStatePath, "utf8"));
+  staleState.attempt = 7;
+  staleState.contractHash = "sha256:obsolete-planner-contract";
+  staleState.diagnostics = [{
+    code: "STALE_PLANNER_DIAGNOSTIC",
+    message: "This diagnostic belongs to the obsolete contract."
+  }];
+  staleState.sessionId = "stale-planner-session";
+  await fs.writeFile(plannerStatePath, `${JSON.stringify(staleState, null, 2)}\n`);
+
+  let calls = 0;
+  const result = await requestConversionProposal({
+    context,
+    projectRoot: root,
+    discovery,
+    technologyStack,
+    runner: async ({
+      mode,
+      prompt,
+      sessionId,
+      workspaceRoot
+    }) => {
+      calls += 1;
+      assert.equal(sessionId, null);
+      assert.doesNotMatch(prompt, /STALE_PLANNER_DIAGNOSTIC/u);
+      await writeConversionProposal(workspaceRoot, readyProposal());
+      return report(mode, "updated", "Created a plan under the current contract.", {
+        implementationChanges: []
+      });
+    }
+  });
+
+  assert.equal(calls, 1);
+  assert.equal(result.proposal.status, "ready");
+  await assert.rejects(fs.stat(candidateDirectory), /ENOENT/u);
 });
 
 test("planning rejects a final artifact imported by a managed module", async (t) => {
@@ -1554,7 +2130,10 @@ test("conversion keeps nested primary modules out of their parent's auxiliary in
   assert.deepEqual(nested.files, [{ path: "src/api/index.js", role: "primary" }]);
 
   const context = await gitContext(root);
-  const outerPair = pairFromInput(root, "genesis/src/api.js.md");
+  const outerPair = (await resolveRealizationInput({
+    inputPath: "genesis/src/api.js.md",
+    projectRoot: root
+  })).pair;
   const staleSnapshot = await currentPairSnapshot(root, outerPair);
   staleSnapshot.auxiliaries["src/api/index.js"] = await pathState(
     path.join(root, "src/api/index.js")
@@ -1597,7 +2176,7 @@ test("conversion keeps nested primary modules out of their parent's auxiliary in
 
 test("conversion makes an adopted Program command executable", async (t) => {
   const root = await createGitProject(t, {
-    "bin/tool.js": "#!/usr/bin/env node\n"
+    "bin/tool.js": "console.log(\"tool\");\n"
   }, {
     bin: { tool: "./bin/tool.js" }
   });
@@ -1648,6 +2227,10 @@ test("conversion makes an adopted Program command executable", async (t) => {
   });
 
   assert.equal(converted.status, "completed");
+  assert.equal(
+    await fs.readFile(path.join(root, "bin/tool.js"), "utf8"),
+    "#!/usr/bin/env node\nconsole.log(\"tool\");\n"
+  );
   assert.notEqual((await fs.stat(path.join(root, "bin/tool.js"))).mode & 0o111, 0);
 });
 
@@ -2060,6 +2643,11 @@ test("independent Program drafts use two isolated workers and install in stable 
   const completions = [];
   let active = 0;
   let maximumActive = 0;
+  let workerArrivals = 0;
+  let releaseWorkers;
+  const workersReady = new Promise((resolve) => {
+    releaseWorkers = resolve;
+  });
   const runner = async ({ mode, prompt, workspaceRoot }) => {
     if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
       await writeConversionProposal(workspaceRoot, proposal);
@@ -2075,6 +2663,18 @@ test("independent Program drafts use two isolated workers and install in stable 
     const name = path.basename(context.module.primary, ".js");
     active += 1;
     maximumActive = Math.max(maximumActive, active);
+    workerArrivals += 1;
+    if (workerArrivals === 2) releaseWorkers();
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("The independent Program draft workers did not overlap.")),
+        10_000
+      );
+      workersReady.then(() => {
+        clearTimeout(timer);
+        resolve();
+      }, reject);
+    });
     await new Promise((resolve) => setTimeout(resolve, name === "alpha" ? 60 : 10));
     await writeWorkspace(
       workspaceRoot,
@@ -2450,6 +3050,96 @@ test("an interrupted conversion resumes without repeating an accepted module", a
   ]);
 });
 
+test("verification-failure resume accepts only a separately synchronized implementation repair", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await fs.writeFile(
+    path.join(root, "genesis/stack.md"),
+    (await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")).replace(
+      "- Verify `tests`: `node` `test/api.test.js`",
+      "- Verify `tests`: `node` `verify-conversion.cjs`"
+    )
+  );
+  await fs.writeFile(
+    path.join(root, "src/helper.js"),
+    [
+      "const unusedMarker = true;",
+      "export function helper(value) {",
+      "  void unusedMarker;",
+      "  return value * 2;",
+      "}",
+      ""
+    ].join("\n")
+  );
+  await fs.writeFile(
+    path.join(root, "verify-conversion.cjs"),
+    [
+      "const fs = require('node:fs');",
+      "const source = fs.readFileSync('src/api/helper.js', 'utf8');",
+      "if (source.includes('unusedMarker')) process.exitCode = 1;",
+      ""
+    ].join("\n")
+  );
+  await git(root, ["add", "."]);
+  await git(root, ["commit", "-m", "Add conversion verification fixture"]);
+
+  const conversionRunner = convertingRunner([]);
+  const runner = async (request) => {
+    if (request.mode === "IMPLEMENTATION_TO_PROGRAM") {
+      return report(
+        request.mode,
+        "unchanged",
+        "The private cleanup does not change Program meaning."
+      );
+    }
+    return conversionRunner(request);
+  };
+  await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner
+  });
+  await assert.rejects(
+    convertProject({
+      paths: ["src"],
+      projectRoot: root,
+      runner,
+      write: true
+    }),
+    (error) => error.code === "CONVERSION_VERIFICATION_FAILED"
+  );
+
+  const helperPath = path.join(root, "src/api/helper.js");
+  await fs.writeFile(
+    helperPath,
+    (await fs.readFile(helperPath, "utf8"))
+      .replace("const unusedMarker = true;\n", "")
+      .replace("  void unusedMarker;\n", "")
+  );
+  const synchronized = await synchronizeFile({
+    projectRoot: root,
+    inputPath: "genesis/src/api.js.md",
+    runner
+  });
+  assert.equal(synchronized.mode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.equal(synchronized.changedFiles.includes("genesis/src/api.js.md"), false);
+
+  const events = [];
+  const resumed = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner,
+    onEvent: (event) => events.push(event)
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(
+    events.some((event) => (
+      event.code === "CONVERSION_RECONCILED_INPUT_ACCEPTED"
+      && event.details.changedInputs.includes("src/api/helper.js")
+    )),
+    true
+  );
+});
+
 test("resume upgrades an untouched one-pass conversion journal", async (t) => {
   const root = await sourceOnlyProject(t);
   const runner = convertingRunner([]);
@@ -2704,7 +3394,7 @@ test("a partial Genesis pair receives deterministic metadata without AI", async 
     JSON.parse(await fs.readFile(
       path.join(root, ".genesis/ownership/src/greet.js.md.json"),
       "utf8"
-    )).genesisFile,
+    )).programFile,
     "genesis/src/greet.js.md"
   );
   assert.equal(
@@ -2838,6 +3528,50 @@ test("supported exceptions become explicit final artifacts without changing thei
     )),
     {
       paths: ["native/retained.c", "src/legacy.js"],
+      schemaVersion: 1
+    }
+  );
+});
+
+test("conversion can retain an unknown-source project without inventing a module pair", async (t) => {
+  const nativeSource = "int retained_native(void) { return 42; }\n";
+  const root = await createGitProject(t, {
+    "native/retained.c": nativeSource
+  });
+  const proposal = {
+    schemaVersion: 2,
+    status: "ready",
+    summary: "Retain native source until an explicit adapter and Program boundary are chosen.",
+    modules: [],
+    finalArtifacts: [{
+      path: "native/retained.c",
+      reason: "The unbound source is retained; conversion does not reinterpret its language."
+    }],
+    diagnostics: []
+  };
+  const calls = [];
+  const runner = planner(proposal, calls);
+
+  const planned = await convertProject({ projectRoot: root, runner });
+  assert.equal(planned.status, "planned");
+  const converted = await convertProject({
+    projectRoot: root,
+    runner,
+    write: true
+  });
+
+  assert.equal(converted.status, "completed");
+  assert.equal(
+    await fs.readFile(path.join(root, "native/retained.c"), "utf8"),
+    nativeSource
+  );
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(
+      path.join(root, ".genesis/final-artifacts.json"),
+      "utf8"
+    )),
+    {
+      paths: ["native/retained.c"],
       schemaVersion: 1
     }
   );

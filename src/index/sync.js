@@ -31,9 +31,7 @@ import {
   writeCheckpoint,
 } from './git.js';
 import {
-  analyzeProgramGraph,
   nearestPackageContext,
-  readProgramGraph,
   transitiveConsumers,
 } from './graph.js';
 import { guardedInstall } from './install.js';
@@ -41,12 +39,22 @@ import { acquirePairLock } from './lock.js';
 import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
+import {
+  buildRealizationIndex,
+  pairFromRealization,
+  REALIZATION_INDEX_PATH,
+} from './realization.js';
+import { resolveRealizationInput } from './resolver.js';
 import { sourceFactsForFile } from './source.js';
 import {
   resolveTechnologyStack,
   stackContextIncomplete,
 } from './stack-resolution.js';
-import { readTechnologyStack, STACK_PATH } from './stack.js';
+import {
+  readTechnologyStack,
+  STACK_PATH,
+  technologyStackContext,
+} from './stack.js';
 import {
   checkpointSnapshot,
   currentPairSnapshot,
@@ -56,12 +64,11 @@ import {
   snapshotChanges,
 } from './snapshot.js';
 import { validateCandidateModule, validateSharedTypeEdits } from './validate.js';
+import { targetAdapterForPath } from './target-adapters.js';
 import {
-  ensureNoSymlink,
-  isSupportedTargetPath,
   isProgramTest,
   listRegularFiles,
-  pairFromInput,
+  normalizeCompilationHints,
   pathState,
   provideImplementationName,
   provideIsModuleExport,
@@ -69,7 +76,6 @@ import {
   relativeInside,
   sha256,
   stableJson,
-  targetDetails,
   toPosix,
 } from './utils.js';
 
@@ -179,6 +185,9 @@ function contextDiscoveryRecord(capsule) {
       stackHash: capsule.technologyStack.sourceHash,
       stackContextHash: capsule.technologyStack.contextHash,
       stackContextFileCount: capsule.technologyStack.contextFiles.length,
+      environment: capsule.target.environment,
+      targetAdapter: capsule.target.targetAdapter,
+      realizationPath: capsule.target.realizationPath,
     },
   );
 }
@@ -265,7 +274,7 @@ function modulesWhoseAuxiliaryRootContains(project, implementationPath) {
 }
 
 function supportedLocalImplementation(file) {
-  return /\.(?:cjs|html|js|mjs|vue)$/u.test(file);
+  return /\.(?:cjs|html|js|mjs|py|vue)$/u.test(file);
 }
 
 function packageNameFromSpecifier(specifier) {
@@ -410,7 +419,6 @@ async function assertClosedSingleFileImport(projectRoot, pair, project) {
 
 export async function resolveSynchronizationInput(projectRoot, inputPath, operation) {
   const selectedPath = relativeInside(projectRoot, inputPath);
-  await ensureNoSymlink(projectRoot, selectedPath);
   const selectedProgram = selectedPath.startsWith('genesis/')
     && selectedPath.endsWith('.md');
   if (operation === 'import' && selectedProgram) {
@@ -427,130 +435,57 @@ export async function resolveSynchronizationInput(projectRoot, inputPath, operat
       { operation, inputPath: selectedPath, requiredSide: 'program' },
     );
   }
-  const project = await readProjectIndex(projectRoot);
-  if (selectedProgram) {
-    const mechanicalPair = pairFromInput(projectRoot, selectedPath);
-    const claims = ownershipClaims(project, mechanicalPair.implementationPath);
-    if (
-      claims.length > 1
-      || (
-        claims.length === 1
-        && (
-          claims[0].genesisFile !== mechanicalPair.programPath
-          || claims[0].role !== 'primary'
-        )
-      )
-    ) {
-      ownershipConflict(
-        mechanicalPair.implementationPath,
-        claims,
-        mechanicalPair.programPath,
-      );
-    }
-    return {
-      pair: mechanicalPair,
-      selectedPath,
-      resolution: discoveryRecord(
-        'PROGRAM_MODULE_SELECTED',
-        `Selected Genesis module ${mechanicalPair.programPath}.`,
-        {
-          stage: 'ownership',
-          inputPath: selectedPath,
-          programPath: mechanicalPair.programPath,
-        },
-      ),
-    };
-  }
-
-  const claims = ownershipClaims(project, selectedPath);
-  if (claims.length > 1) ownershipConflict(selectedPath, claims);
-  if (claims.length === 1) {
-    const [claim] = claims;
-    if (claim.role === 'auxiliary') {
-      throw new GenesisError(
-        'IMPLEMENTATION_OWNED_AS_AUXILIARY',
-        `Implementation is private auxiliary state owned by ${claim.genesisFile}: ${selectedPath}`,
-        {
-          inputPath: selectedPath,
-          ownerGenesisFile: claim.genesisFile,
-          ownershipManifest: claim.manifestPath,
-          role: claim.role,
-          guidance: `Run genesis sync ${claim.genesisFile}.`,
-        },
-      );
-    }
-    return {
-      pair: pairFromInput(projectRoot, claim.genesisFile),
-      selectedPath,
-      resolution: discoveryRecord(
-        'IMPLEMENTATION_OWNER_RESOLVED',
-        `Resolved implementation primary ${selectedPath} to ${claim.genesisFile}.`,
-        {
-          stage: 'ownership',
-          inputPath: selectedPath,
-          programPath: claim.genesisFile,
-          ownershipManifest: claim.manifestPath,
-        },
-      ),
-    };
-  }
-
-  const mechanicalPair = pairFromInput(projectRoot, selectedPath);
-  const existingModule = matchingTargetModule(project, selectedPath);
-  if (existingModule) {
-    return {
-      pair: pairFromInput(projectRoot, existingModule.programPath),
-      selectedPath,
-      resolution: discoveryRecord(
-        'INCOMPLETE_MODULE_RESOLVED',
-        `Resolved ${selectedPath} through its existing Genesis counterpart despite missing ownership.`,
-        {
-          stage: 'ownership',
-          inputPath: selectedPath,
-          programPath: existingModule.programPath,
-          missingOwnership: true,
-        },
-      ),
-    };
-  }
-
-  const containingModules = modulesWhoseAuxiliaryRootContains(project, selectedPath);
-  if (containingModules.length > 0) {
+  const resolved = await resolveRealizationInput({
+    allowImport: operation === 'import',
+    inputPath: selectedPath,
+    projectRoot,
+  });
+  const { pair, project, role } = resolved;
+  if (role === 'auxiliary') {
     throw new GenesisError(
-      'SINGLE_FILE_CONVERSION_REQUIRED',
-      `Unowned implementation lies within an existing module's private auxiliary root: ${selectedPath}`,
+      'IMPLEMENTATION_OWNED_AS_AUXILIARY',
+      `Implementation is private auxiliary state owned by ${pair.programPath}: ${selectedPath}`,
       {
         inputPath: selectedPath,
-        possibleOwners: containingModules.map((module) => module.programPath).sort(),
-        guidance: 'Synchronize the owning module or use genesis convert to review ownership.',
+        ownerGenesisFile: pair.programPath,
+        ownershipManifest: pair.realizationPath,
+        role,
+        guidance: `Run genesis sync ${pair.programPath}.`,
       },
     );
   }
-
-  if (operation !== 'import') {
-    throw new GenesisError(
-      'UNOWNED_IMPLEMENTATION',
-      `Implementation has no established Genesis module: ${selectedPath}`,
-      {
-        inputPath: selectedPath,
-        mechanicalProgramPath: mechanicalPair.programPath,
-        guidance: `Run genesis import ${selectedPath} to declare a new module, or use genesis convert.`,
-      },
-    );
+  if (role === 'unowned') {
+    await assertClosedSingleFileImport(projectRoot, pair, project);
   }
-
-  await assertClosedSingleFileImport(projectRoot, mechanicalPair, project);
+  const code = role === 'program'
+    ? 'PROGRAM_MODULE_SELECTED'
+    : role === 'unowned'
+      ? 'EXPLICIT_MODULE_IMPORT'
+      : resolved.implicit
+        ? 'INCOMPLETE_MODULE_RESOLVED'
+        : 'IMPLEMENTATION_OWNER_RESOLVED';
+  const message = role === 'program'
+    ? `Selected Genesis module ${pair.programPath}.`
+    : role === 'unowned'
+      ? `Explicitly importing ${selectedPath} as a new Genesis module.`
+      : resolved.implicit
+        ? `Resolved ${selectedPath} through its existing Genesis counterpart despite missing realization metadata.`
+        : `Resolved implementation primary ${selectedPath} to ${pair.programPath}.`;
   return {
-    pair: mechanicalPair,
+    pair,
     selectedPath,
-    explicitModuleImport: true,
+    explicitModuleImport: role === 'unowned',
     resolution: discoveryRecord(
-      'EXPLICIT_MODULE_IMPORT',
-      `Explicitly importing ${selectedPath} as a new Genesis module.`,
+      code,
+      message,
       {
         stage: 'ownership',
         inputPath: selectedPath,
-        programPath: mechanicalPair.programPath,
+        programPath: pair.programPath,
+        environment: pair.environment,
+        realizationPath: pair.realizationPath,
+        targetAdapter: pair.target.adapter,
+        ...(resolved.implicit ? { missingOwnership: true } : {}),
       },
     ),
   };
@@ -617,7 +552,7 @@ async function discover(request) {
     ),
     discoveryRecord(
       'TARGET_SELECTED',
-      `Selected the ${pair.target.kind} translator for ${pair.target.extension}.`,
+      `Selected the ${pair.target.adapter || pair.target.kind} target adapter for ${pair.target.extension}.`,
       { stage: 'target', target: pair.target },
     ),
     discoveryRecord('BASELINE_SELECTED', `Selected the ${baselineKind} baseline.`, {
@@ -823,7 +758,41 @@ async function materializeGeneratedWrite(root, generated) {
   await chmod(absolute, generated.mode ?? 0o644);
 }
 
-async function currentCandidateWrites(candidateRoot, boundary) {
+async function prepareRealizationIndexWrite({
+  expectedState,
+  ownership,
+  programPath,
+  projectRoot,
+}) {
+  const project = await readProjectIndex(projectRoot);
+  const realization = JSON.parse(ownership.content);
+  let replaced = false;
+  const modules = project.modules.map((module) => {
+    if (module.programPath !== programPath) return module;
+    replaced = true;
+    return { ...module, ownership: realization };
+  });
+  if (!replaced) modules.push({ programPath, ownership: realization });
+  const content = stableJson(buildRealizationIndex(modules));
+  let observed = null;
+  try {
+    observed = (
+      await readRegularFileInside(projectRoot, REALIZATION_INDEX_PATH)
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
+  }
+  return {
+    relative: REALIZATION_INDEX_PATH,
+    content,
+    mode: 0o644,
+    changed: observed !== content,
+    expectedState: expectedState
+      || await pathState(path.join(projectRoot, REALIZATION_INDEX_PATH)),
+  };
+}
+
+async function currentCandidateInventory(candidateRoot, boundary) {
   const paths = new Set(boundary.allowedPaths);
   for (const prefix of boundary.allowedPrefixes) {
     for (const entry of await listRegularFiles(candidateRoot, prefix)) {
@@ -831,8 +800,6 @@ async function currentCandidateWrites(candidateRoot, boundary) {
     }
   }
   const values = [];
-  let totalBytes = 0;
-  const maximumBytes = 16 * 1024 * 1024;
   for (const file of [...paths].sort()) {
     let source;
     try {
@@ -840,21 +807,18 @@ async function currentCandidateWrites(candidateRoot, boundary) {
         candidateRoot,
         file,
         'INVALID_IMPLEMENTATION',
-        maximumBytes,
       );
     } catch (error) {
       if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
       throw error;
     }
-    totalBytes += source.length;
-    if (totalBytes > maximumBytes) {
-      throw new GenesisError(
-        'SYNCHRONIZATION_CONTEXT_TOO_LARGE',
-        'The rejected candidate exceeds the bounded embedded-source limit.',
-        { maximumBytes, observedBytes: totalBytes },
-      );
-    }
-    values.push({ path: file, source: source.toString('utf8') });
+    const state = await pathState(path.join(candidateRoot, file));
+    values.push({
+      path: file,
+      bytes: source.length,
+      mode: state.mode === null ? null : state.mode & 0o777,
+      sourceHash: sha256(source),
+    });
   }
   return values;
 }
@@ -864,11 +828,12 @@ async function moduleCheckpoint(
   snapshot,
   capsuleHash = null,
   dependencyHash = null,
+  pair = discovery.pair,
 ) {
   return writeCheckpoint(discovery.context, discovery.pair.programPath, {
     head: discovery.context.head,
     branch: discovery.context.branch,
-    pair: discovery.pair,
+    pair,
     snapshot,
     contextHash: capsuleHash,
     dependencyHash,
@@ -967,6 +932,7 @@ async function validateAndCheckpointNoChange({
 export async function synchronize(request) {
   const normalized = {
     ...request,
+    compilationHints: normalizeCompilationHints(request.compilationHints),
     operation: request.operation || 'sync',
     dependencyChanged: request.dependencyChanged || false,
     write: request.write !== false,
@@ -993,6 +959,10 @@ export async function synchronize(request) {
   try {
     const discovery = await discover(normalized);
     await lock.assertOwned();
+    const realizationIndexExpected = await pathState(path.join(
+      discovery.projectRoot,
+      REALIZATION_INDEX_PATH,
+    ));
     let emittedDiscovery = 0;
     const emitPendingDiscovery = async () => {
       while (emittedDiscovery < discovery.discovery.length) {
@@ -1060,11 +1030,32 @@ export async function synchronize(request) {
         discovery.projectRoot,
         discovery.projectRoot,
         discovery.pair.programPath,
+        {
+          realization: {
+            environment: discovery.pair.environment,
+            files: [
+              {
+                path: discovery.pair.implementationPath,
+                role: 'primary',
+              },
+              ...Object.keys(discovery.current.auxiliaries || {}).map((file) => ({
+                path: file,
+                role: 'auxiliary',
+              })),
+            ],
+          },
+        },
       );
       const ownership = await prepareOwnershipWrite({
         projectRoot: discovery.projectRoot,
         sourceRoot: discovery.projectRoot,
         pair: discovery.pair,
+      });
+      const realizationIndex = await prepareRealizationIndexWrite({
+        expectedState: realizationIndexExpected,
+        ownership,
+        programPath: discovery.pair.programPath,
+        projectRoot: discovery.projectRoot,
       });
       const commandChanged = normalized.operation !== 'import'
         && parsed.provides.some((provide) => provide.kind === 'command')
@@ -1086,7 +1077,12 @@ export async function synchronize(request) {
         commandWrite,
       );
       let diff = '';
-      if (projection.changed || ownership.changed || commandWrite) {
+      if (
+        projection.changed
+        || ownership.changed
+        || realizationIndex.changed
+        || commandWrite
+      ) {
         candidate = await createCandidate(
           discovery.projectRoot,
           noChangeContext,
@@ -1101,13 +1097,27 @@ export async function synchronize(request) {
         if (ownership.changed) {
           await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
         }
+        if (realizationIndex.changed) {
+          await materializeGeneratedWrite(
+            candidate.workspaceRoot,
+            realizationIndex,
+          );
+        }
         if (commandWrite) {
           await materializeGeneratedWrite(candidate.workspaceRoot, commandWrite);
         }
         diff = await candidateDiff(candidate);
       }
       let finalized = null;
-      if (normalized.write && (projection?.changed || ownership.changed || commandWrite)) {
+      if (
+        normalized.write
+        && (
+          projection?.changed
+          || ownership.changed
+          || realizationIndex.changed
+          || commandWrite
+        )
+      ) {
         finalized = await guardedInstall({
           projectRoot: discovery.projectRoot,
           candidateRoot: discovery.projectRoot,
@@ -1115,7 +1125,12 @@ export async function synchronize(request) {
           changedFiles: [],
           expectedSnapshot: discovery.current,
           expectedSharedType: null,
-          generatedWrites: [projection, ownership, commandWrite].filter(Boolean),
+          generatedWrites: [
+            projection,
+            ownership,
+            realizationIndex,
+            commandWrite,
+          ].filter(Boolean),
           onPrepared: normalized.onInstallPrepared,
           preflight: async () => {
             await lock.assertOwned();
@@ -1144,6 +1159,9 @@ export async function synchronize(request) {
       if (commandChanged) result.changedFiles.push(discovery.pair.implementationPath);
       if (projection?.changed) result.changedFiles.push(projection.relative);
       if (ownership.changed) result.changedFiles.push(ownership.relative);
+      if (realizationIndex.changed) {
+        result.changedFiles.push(realizationIndex.relative);
+      }
       result.applied = normalized.write && result.changedFiles.length > 0;
       await lock.assertOwned();
       if (normalized.write) {
@@ -1190,6 +1208,7 @@ export async function synchronize(request) {
       current: discovery.current,
       allowedPaths: boundary.allowedPaths,
       allowedPrefixes: boundary.allowedPrefixes,
+      compilationHints: normalized.compilationHints,
       explicitModuleImport: discovery.explicitModuleImport,
     });
     discovery.discovery.push(contextDiscoveryRecord(capsule));
@@ -1257,7 +1276,7 @@ export async function synchronize(request) {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       while (true) {
         const rejectedCandidate = retryDiagnostics.length > 0
-          ? await currentCandidateWrites(candidate.workspaceRoot, boundary)
+          ? await currentCandidateInventory(candidate.workspaceRoot, boundary)
           : [];
         const prompt = synchronizationPrompt(
           capsule,
@@ -1452,6 +1471,21 @@ export async function synchronize(request) {
       discovery.projectRoot,
       candidate.workspaceRoot,
       discovery.pair.programPath,
+      {
+        realization: {
+          environment: discovery.pair.environment,
+          files: [
+            {
+              path: discovery.pair.implementationPath,
+              role: 'primary',
+            },
+            ...acceptedAuxiliaryPolicy.paths.map((file) => ({
+              path: file,
+              role: 'auxiliary',
+            })),
+          ],
+        },
+      },
     );
     projection.expectedState = projectionExpected;
     if (projection.changed) {
@@ -1472,6 +1506,18 @@ export async function synchronize(request) {
     if (ownership.changed) {
       await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
     }
+    const realizationIndex = await prepareRealizationIndexWrite({
+      expectedState: realizationIndexExpected,
+      ownership,
+      programPath: discovery.pair.programPath,
+      projectRoot: discovery.projectRoot,
+    });
+    if (realizationIndex.changed) {
+      await materializeGeneratedWrite(
+        candidate.workspaceRoot,
+        realizationIndex,
+      );
+    }
     const diff = await candidateDiff(candidate);
     const result = resultBase(discovery, report);
     result.diff = diff;
@@ -1488,6 +1534,13 @@ export async function synchronize(request) {
       result.changedFiles.push(ownership.relative);
       result.changedFiles.sort();
     }
+    if (
+      realizationIndex.changed
+      && !result.changedFiles.includes(realizationIndex.relative)
+    ) {
+      result.changedFiles.push(realizationIndex.relative);
+      result.changedFiles.sort();
+    }
     if (!normalized.write) {
       await lock.assertOwned();
       return result;
@@ -1500,7 +1553,12 @@ export async function synchronize(request) {
       changedFiles: writes.changed,
       expectedSnapshot: discovery.current,
       expectedSharedType: sharedTypeExpected,
-      generatedWrites: [projection, ownership, commandWrite].filter(Boolean),
+      generatedWrites: [
+        projection,
+        ownership,
+        realizationIndex,
+        commandWrite,
+      ].filter(Boolean),
       onPrepared: normalized.onInstallPrepared,
       preflight: async () => {
         await lock.assertOwned();
@@ -1520,6 +1578,7 @@ export async function synchronize(request) {
           current: discovery.current,
           allowedPaths: boundary.allowedPaths,
           allowedPrefixes: boundary.allowedPrefixes,
+          compilationHints: normalized.compilationHints,
           explicitModuleImport: discovery.explicitModuleImport,
         });
         if (observedContext.contextHash !== capsule.contextHash) {
@@ -1554,20 +1613,30 @@ export async function synchronize(request) {
               ),
             },
         );
-        await readModuleOwnership(discovery.projectRoot, discovery.pair.programPath);
+        const installedOwnership = await readModuleOwnership(
+          discovery.projectRoot,
+          discovery.pair.programPath,
+        );
+        const installedPair = installedOwnership
+          ? pairFromRealization(
+            discovery.projectRoot,
+            discovery.pair.programPath,
+            installedOwnership.value,
+          )
+          : discovery.pair;
         const installed = await currentPairSnapshot(
           discovery.projectRoot,
-          discovery.pair,
+          installedPair,
         );
         const postBoundary = allowedBoundary(
           'NO_CHANGE',
-          discovery.pair,
+          installedPair,
           normalized.operation,
           installed,
         );
         const { capsule: postContext } = await assembleContext({
           projectRoot: discovery.projectRoot,
-          pair: discovery.pair,
+          pair: installedPair,
           mode: 'NO_CHANGE',
           baseline: installed,
           current: installed,
@@ -1579,6 +1648,7 @@ export async function synchronize(request) {
           installed,
           postContext.contextHash,
           postContext.dependencyHash,
+          installedPair,
         );
         return { checkpoint, installed };
       },
@@ -1586,6 +1656,7 @@ export async function synchronize(request) {
     result.applied = writes.changed.length > 0
       || projection.changed
       || ownership.changed
+      || realizationIndex.changed
       || Boolean(commandWrite);
     result.checkpoint = finalized.checkpoint;
     result.checkpointed = true;
@@ -1677,48 +1748,83 @@ export async function status(request) {
   return result;
 }
 
-function directPairsForPath(file, project) {
+async function directPairsForPath(file, projectRoot, project, technologyStack) {
   const { modules } = project;
   const pairs = [];
+  const schedule = async (inputPath) => {
+    const resolved = await resolveRealizationInput({
+      inputPath,
+      project,
+      projectRoot,
+      stack: technologyStack,
+    });
+    pairs.push({
+      inputPath: resolved.pair.programPath,
+      ...resolved.pair,
+      dependencyChanged: false,
+    });
+  };
   const claims = ownershipClaims(project, file);
   if (claims.length > 1) ownershipConflict(file, claims);
   if (claims.length === 1) {
-    const owner = modules.find((module) => module.programPath === claims[0].genesisFile);
-    if (!owner?.target.targetFile) ownershipConflict(file, claims);
-    pairs.push({
-      inputPath: owner.programPath,
-      programPath: owner.programPath,
-      implementationPath: owner.target.targetFile,
-      dependencyChanged: false,
-    });
+    await schedule(file);
     return { pairs, unowned: null };
   }
   if (file.startsWith('genesis/') && file.endsWith('.md')) {
-    const target = targetDetails(file);
-    if (target.targetFile) pairs.push({
-      inputPath: file,
-      programPath: file,
-      implementationPath: target.targetFile,
-      dependencyChanged: false,
-    });
+    const module = modules.find((candidate) => candidate.programPath === file);
+    if (module && file !== 'genesis/types.md') await schedule(file);
   } else if (
-    isSupportedTargetPath(file)
+    targetAdapterForPath(file)
     && !file.startsWith('.genesis/')
     && !isProgramTest(file)
   ) {
     const module = matchingTargetModule(project, file);
     if (module) {
-      pairs.push({
-        inputPath: module.programPath,
-        programPath: module.programPath,
-        implementationPath: module.target.targetFile,
-        dependencyChanged: false,
-      });
+      await schedule(file);
     } else {
       return { pairs, unowned: file };
     }
   }
   return { pairs, unowned: null };
+}
+
+async function scheduledPairForProgram({
+  dependencyChanged = false,
+  programPath,
+  project,
+  projectRoot,
+  technologyStack,
+}) {
+  const resolved = await resolveRealizationInput({
+    inputPath: programPath,
+    project,
+    projectRoot,
+    stack: technologyStack,
+  });
+  return {
+    inputPath: resolved.pair.programPath,
+    ...resolved.pair,
+    dependencyChanged,
+  };
+}
+
+function nextScheduledPair(queued, processed, project) {
+  const pending = [...queued.values()]
+    .filter((candidate) => !processed.has(candidate.programPath))
+    .sort((left, right) => left.programPath.localeCompare(right.programPath));
+  const pendingPaths = new Set(pending.map((candidate) => candidate.programPath));
+  return pending.find((candidate) => {
+    const module = project.modules.find((entry) => (
+      entry.programPath === candidate.programPath
+    ));
+    if (!module) return true;
+    return !module.parsed.uses.some((use) => {
+      const providerPath = project.program.providers.get(
+        use.provider,
+      )?.module.programPath;
+      return providerPath && pendingPaths.has(providerPath);
+    });
+  }) || pending[0] || null;
 }
 
 export async function synchronizeChanged(request) {
@@ -1750,7 +1856,12 @@ export async function synchronizeChanged(request) {
   const changedPrograms = new Set();
   const unownedImplementations = [];
   for (const file of changedPaths) {
-    const direct = directPairsForPath(file, project);
+    const direct = await directPairsForPath(
+      file,
+      projectRoot,
+      project,
+      technologyStack,
+    );
     if (direct.unowned && !stackContextPaths.has(file)) {
       unownedImplementations.push(direct.unowned);
     }
@@ -1775,46 +1886,68 @@ export async function synchronizeChanged(request) {
     for (const module of modules.filter((candidate) => (
       candidate.target.targetFile && candidate.parsed.typeReferences.length > 0
     ))) {
-      enqueue({
-        inputPath: module.programPath,
+      enqueue(await scheduledPairForProgram({
         programPath: module.programPath,
-        implementationPath: module.target.targetFile,
+        project,
+        projectRoot,
+        technologyStack,
         dependencyChanged: true,
-      });
+      }));
     }
     coveredPaths.add('genesis/types.md');
   }
-  const sharedStackContextChanged = changedPaths.includes(STACK_PATH)
-    || changedPaths.some((file) => stackContextPaths.has(file));
-  if (sharedStackContextChanged) {
+  const stackChanged = changedPaths.includes(STACK_PATH);
+  const changedStackContextPaths = changedPaths.filter((file) => (
+    stackContextPaths.has(file)
+  ));
+  if (stackChanged || changedStackContextPaths.length > 0) {
     for (const module of modules.filter((candidate) => candidate.target.targetFile)) {
-      enqueue({
-        inputPath: module.programPath,
+      const applicableContextPaths = new Set(
+        technologyStackContext(
+          technologyStack,
+          module.environment,
+        ).contextFiles.map((file) => file.path),
+      );
+      if (
+        !stackChanged
+        && !changedStackContextPaths.some((file) => applicableContextPaths.has(file))
+      ) {
+        continue;
+      }
+      enqueue(await scheduledPairForProgram({
         programPath: module.programPath,
-        implementationPath: module.target.targetFile,
+        project,
+        projectRoot,
+        technologyStack,
         dependencyChanged: true,
-      });
+      }));
     }
-    if (changedPaths.includes(STACK_PATH)) coveredPaths.add(STACK_PATH);
-    for (const contextPath of stackContextPaths) {
-      if (changedPaths.includes(contextPath)) coveredPaths.add(contextPath);
-    }
+    if (stackChanged) coveredPaths.add(STACK_PATH);
+    for (const contextPath of changedStackContextPaths) coveredPaths.add(contextPath);
   }
   const changedPackageManifests = new Set(
     changedPaths.filter((file) => file === 'package.json' || file.endsWith('/package.json')),
   );
   for (const module of modules) {
+    if (!module.target.targetFile) continue;
+    const pair = await scheduledPairForProgram({
+      programPath: module.programPath,
+      project,
+      projectRoot,
+      technologyStack,
+    });
     const assetChanged = module.parsed.uses.some((use) => (
       use.provider.startsWith('asset:')
       && changedPaths.includes(use.provider.slice('asset:'.length))
     ));
-    const packageContext = module.target.targetFile
-      ? await nearestPackageContext(projectRoot, module.target.targetFile)
-      : null;
+    const packageContext = await nearestPackageContext(
+      projectRoot,
+      pair.implementationPath,
+    );
     const packageManifest = packageContext
       ? toPosix(path.relative(projectRoot, packageContext.manifestPath))
       : null;
-    const targetDirectory = path.posix.dirname(module.target.targetFile || '');
+    const targetDirectory = path.posix.dirname(pair.implementationPath);
     const currentPackageDirectory = packageManifest
       ? path.posix.dirname(packageManifest)
       : null;
@@ -1830,11 +1963,9 @@ export async function synchronizeChanged(request) {
         || changedDirectory.startsWith(`${currentPackageDirectory}/`);
     });
     const packageChanged = matchedPackageChanges.length > 0;
-    if ((assetChanged || packageChanged) && module.target.targetFile) {
+    if (assetChanged || packageChanged) {
       enqueue({
-        inputPath: module.programPath,
-        programPath: module.programPath,
-        implementationPath: module.target.targetFile,
+        ...pair,
         dependencyChanged: true,
       });
       for (const use of module.parsed.uses) {
@@ -1848,29 +1979,32 @@ export async function synchronizeChanged(request) {
     const module = modules.find((candidate) => candidate.programPath === programPath);
     if (!module?.target.targetFile) continue;
     if (changedPrograms.has(programPath)) continue;
-    enqueue({
-      inputPath: programPath,
+    enqueue(await scheduledPairForProgram({
       programPath,
-      implementationPath: module.target.targetFile,
+      project,
+      projectRoot,
+      technologyStack,
       dependencyChanged: true,
-    });
+    }));
   }
   for (const module of modules) {
     const queuedPair = queued.get(module.programPath);
     if (!queuedPair) continue;
     const dependsOnChangedProvider = module.parsed.uses.some((use) => {
-      if (!use.provider.startsWith('@/')) return false;
-      const providerPath = `genesis/${use.provider.slice(2).split('#')[0]}`;
-      return providerPath !== module.programPath && affected.has(providerPath);
+      const providerPath = analysis.providers.get(use.provider)?.module.programPath;
+      return (
+        providerPath
+        && providerPath !== module.programPath
+        && affected.has(providerPath)
+      );
     });
     if (dependsOnChangedProvider) queuedPair.dependencyChanged = true;
   }
   const results = [];
   const processed = new Set();
+  let schedulingProject = project;
   while (true) {
-    const pair = [...queued.values()]
-      .filter((candidate) => !processed.has(candidate.programPath))
-      .sort((left, right) => left.programPath.localeCompare(right.programPath))[0];
+    const pair = nextScheduledPair(queued, processed, schedulingProject);
     if (!pair) break;
     processed.add(pair.programPath);
     const result = await synchronize({
@@ -1886,12 +2020,12 @@ export async function synchronizeChanged(request) {
     results.push(result);
     if (result.status === 'blocked') break;
     if (!result.changedFiles.includes(pair.programPath)) continue;
-    const refreshedModules = request.write === false
-      ? modules
-      : await readProgramGraph(projectRoot);
-    const refreshedAnalysis = request.write === false
-      ? analysis
-      : await analyzeProgramGraph(projectRoot, refreshedModules);
+    const refreshedProject = request.write === false
+      ? project
+      : await readProjectIndex(projectRoot);
+    schedulingProject = refreshedProject;
+    const refreshedModules = refreshedProject.modules;
+    const refreshedAnalysis = refreshedProject.program;
     const newConsumers = transitiveConsumers(
       new Set([pair.programPath]),
       refreshedModules,
@@ -1901,12 +2035,13 @@ export async function synchronizeChanged(request) {
       if (consumerPath === pair.programPath || processed.has(consumerPath)) continue;
       const consumer = refreshedModules.find((module) => module.programPath === consumerPath);
       if (!consumer?.target.targetFile) continue;
-      enqueue({
-        inputPath: consumerPath,
+      enqueue(await scheduledPairForProgram({
         programPath: consumerPath,
-        implementationPath: consumer.target.targetFile,
+        project: refreshedProject,
+        projectRoot,
+        technologyStack,
         dependencyChanged: true,
-      });
+      }));
     }
   }
   const skippedPaths = changedPaths.filter((file) => !coveredPaths.has(file));

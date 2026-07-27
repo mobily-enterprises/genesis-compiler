@@ -21,9 +21,18 @@ const VERSION_TWO_KEYS = [
   'schemaVersion',
 ];
 const VERSION_TWO_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_TWO_KEYS];
+const VERSION_THREE_KEYS = [
+  'boundaryEvidence',
+  'environment',
+  'files',
+  'programFile',
+  'schemaVersion',
+];
+const VERSION_THREE_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_THREE_KEYS];
 const FILE_KEYS = ['path', 'role'];
 const ROLES = new Set(['auxiliary', 'primary']);
 const BOUNDARIES = new Set(['external', 'shared']);
+const ENVIRONMENT_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const BOUNDARY_EVIDENCE_KINDS = new Set([
   'command',
   'component',
@@ -33,6 +42,8 @@ const BOUNDARY_EVIDENCE_KINDS = new Set([
   'package-export',
   'production-consumers',
   'route',
+  'transport-client',
+  'transport-server',
 ]);
 
 function plainObject(value) {
@@ -84,16 +95,41 @@ function normalizedBoundaryEvidence(value, label = 'Ownership boundary evidence'
   }
   return value.map((entry) => {
     const hasSymbols = exactKeys(entry, ['kind', 'reason', 'source', 'symbols']);
+    const hasResource = exactKeys(entry, ['kind', 'reason', 'resource', 'source']);
+    const hasResourceAndSymbols = exactKeys(
+      entry,
+      ['kind', 'reason', 'resource', 'source', 'symbols'],
+    );
     if (
-      (!exactKeys(entry, ['kind', 'reason', 'source']) && !hasSymbols)
+      (
+        !exactKeys(entry, ['kind', 'reason', 'source'])
+        && !hasSymbols
+        && !hasResource
+        && !hasResourceAndSymbols
+      )
       || !BOUNDARY_EVIDENCE_KINDS.has(entry.kind)
       || typeof entry.source !== 'string'
       || entry.source.length === 0
       || entry.source.includes('\n')
+      || (
+        (hasResource || hasResourceAndSymbols)
+        && (
+          entry.kind !== 'route'
+          || typeof entry.resource !== 'string'
+          || entry.resource.length === 0
+          || entry.resource.includes('\n')
+        )
+      )
+      || (entry.kind === 'route' && hasResource && !hasResourceAndSymbols)
       || typeof entry.reason !== 'string'
       || entry.reason.trim().length === 0
       || (
-        hasSymbols
+        (entry.kind === 'transport-client' || entry.kind === 'transport-server')
+        && !hasSymbols
+        && !hasResourceAndSymbols
+      )
+      || (
+        (hasSymbols || hasResourceAndSymbols)
         && (
           !Array.isArray(entry.symbols)
           || entry.symbols.length === 0
@@ -113,45 +149,133 @@ function normalizedBoundaryEvidence(value, label = 'Ownership boundary evidence'
     return {
       kind: entry.kind,
       source: entry.source,
-      ...(hasSymbols ? { symbols: [...entry.symbols] } : {}),
+      ...((hasResource || hasResourceAndSymbols)
+        ? { resource: entry.resource }
+        : {}),
+      ...((hasSymbols || hasResourceAndSymbols)
+        ? { symbols: [...entry.symbols] }
+        : {}),
       reason: entry.reason,
     };
   });
 }
 
+export function matchingRouteBoundaryEvidence({
+  provider,
+  providerSymbol,
+}) {
+  const providerValue = provider?.value || provider;
+  return (providerValue?.boundaryEvidence || []).filter((entry) => (
+    entry.kind === 'route'
+    && entry.symbols?.includes(providerSymbol)
+  ));
+}
+
+export function matchingTransportBoundaryEvidence({
+  consumer,
+  consumerSymbol,
+  provider,
+  providerSymbol,
+}) {
+  const matchesSymbol = (entry, symbol) => {
+    const normalized = symbol.replace(/\(\)$/u, '');
+    return entry.symbols?.some(
+      (candidate) => candidate.replace(/\(\)$/u, '') === normalized,
+    );
+  };
+  const consumerValue = consumer?.value || consumer;
+  const providerValue = provider?.value || provider;
+  const clients = (consumerValue?.boundaryEvidence || []).filter((entry) => (
+    entry.kind === 'transport-client'
+    && matchesSymbol(entry, consumerSymbol)
+  ));
+  const servers = (providerValue?.boundaryEvidence || []).filter((entry) => (
+    entry.kind === 'transport-server'
+    && matchesSymbol(entry, providerSymbol)
+  ));
+  const matches = [];
+  for (const client of clients) {
+    for (const server of servers) {
+      if (client.source !== server.source) continue;
+      matches.push({
+        client,
+        provider: server,
+        resource: client.source,
+      });
+    }
+  }
+  return matches;
+}
+
 export function ownershipPathFor(programPath) {
   const canonical = normalizeRelative(programPath);
-  const target = targetDetails(canonical);
-  if (!canonical.startsWith('genesis/') || !target.targetFile) {
+  if (
+    !canonical.startsWith('genesis/')
+    || !canonical.endsWith('.md')
+    || canonical === 'genesis/stack.md'
+    || canonical === 'genesis/types.md'
+  ) {
     fail(
       'OWNERSHIP_PROGRAM_INVALID',
-      `Ownership requires a target-bound Genesis module: ${programPath}`,
+      `Ownership requires a realizable Genesis module: ${programPath}`,
       { genesisFile: programPath },
     );
   }
   return `${OWNERSHIP_ROOT}/${canonical.slice('genesis/'.length)}.json`;
 }
 
+function normalizedEnvironment(value, label = 'Realization environment') {
+  if (typeof value !== 'string' || !ENVIRONMENT_ID.test(value)) {
+    fail(
+      'REALIZATION_ENVIRONMENT_INVALID',
+      `${label} must be a stable lowercase project-local identifier.`,
+      { environment: value },
+    );
+  }
+  return value;
+}
+
 export function buildOwnershipManifest(
   programPath,
   auxiliaryPaths = [],
-  { boundary = null, boundaryEvidence = [] } = {},
+  {
+    boundary = null,
+    boundaryEvidence = [],
+    environment = 'project',
+    primaryPath = null,
+  } = {},
 ) {
   const canonicalProgram = normalizeRelative(programPath);
   const target = targetDetails(canonicalProgram);
-  if (!target.targetFile) {
+  if (
+    !canonicalProgram.startsWith('genesis/')
+    || !canonicalProgram.endsWith('.md')
+    || canonicalProgram === 'genesis/stack.md'
+    || canonicalProgram === 'genesis/types.md'
+  ) {
     fail(
       'OWNERSHIP_PROGRAM_INVALID',
-      `Ownership requires a target-bound Genesis module: ${programPath}`,
+      `Ownership requires a realizable Genesis module: ${programPath}`,
       { genesisFile: programPath },
     );
   }
+  const primary = primaryPath === null
+    ? target.targetFile
+    : strictProjectPath(primaryPath);
+  if (!primary) {
+    fail(
+      'REALIZATION_PRIMARY_REQUIRED',
+      `Neutral Program requires an explicit primary realization: ${canonicalProgram}`,
+      { programFile: canonicalProgram },
+    );
+  }
+  const selectedEnvironment = normalizedEnvironment(environment);
   const auxiliaries = [...new Set(auxiliaryPaths.map(strictProjectPath))].sort();
-  if (auxiliaries.includes(target.targetFile)) {
+  if (auxiliaries.includes(primary)) {
     fail(
       'OWNERSHIP_PATH_DUPLICATE',
-      `The primary implementation cannot also be an auxiliary: ${target.targetFile}`,
-      { path: target.targetFile },
+      `The primary implementation cannot also be an auxiliary: ${primary}`,
+      { path: primary },
     );
   }
   if (boundary !== null && !BOUNDARIES.has(boundary)) {
@@ -169,12 +293,13 @@ export function buildOwnershipManifest(
     );
   }
   return {
-    schemaVersion: 2,
-    genesisFile: canonicalProgram,
+    schemaVersion: 3,
+    programFile: canonicalProgram,
+    environment: selectedEnvironment,
     ...(boundary === null ? {} : { boundary }),
     boundaryEvidence: evidence,
     files: [
-      { path: target.targetFile, role: 'primary' },
+      { path: primary, role: 'primary' },
       ...auxiliaries.map((file) => ({ path: file, role: 'auxiliary' })),
     ],
   };
@@ -213,11 +338,17 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
   const versionOne = exactKeys(value, VERSION_ONE_KEYS) || versionOneBoundary;
   const versionTwoBoundary = exactKeys(value, VERSION_TWO_KEYS_WITH_BOUNDARY);
   const versionTwo = exactKeys(value, VERSION_TWO_KEYS) || versionTwoBoundary;
+  const versionThreeBoundary = exactKeys(value, VERSION_THREE_KEYS_WITH_BOUNDARY);
+  const versionThree = exactKeys(value, VERSION_THREE_KEYS) || versionThreeBoundary;
   if (
-    (!versionOne && !versionTwo)
+    (!versionOne && !versionTwo && !versionThree)
     || (versionOne && value.schemaVersion !== 1)
     || (versionTwo && value.schemaVersion !== 2)
-    || ((versionOneBoundary || versionTwoBoundary) && !BOUNDARIES.has(value.boundary))
+    || (versionThree && value.schemaVersion !== 3)
+    || (
+      (versionOneBoundary || versionTwoBoundary || versionThreeBoundary)
+      && !BOUNDARIES.has(value.boundary)
+    )
   ) {
     fail(
       'OWNERSHIP_MANIFEST_MALFORMED',
@@ -225,29 +356,30 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       { path: manifestPath },
     );
   }
-  const boundaryEvidence = versionTwo
+  const boundaryEvidence = versionTwo || versionThree
     ? normalizedBoundaryEvidence(
       value.boundaryEvidence,
       `Ownership boundary evidence in ${manifestPath}`,
     )
     : [];
-  if (versionTwoBoundary && boundaryEvidence.length === 0) {
+  if ((versionTwoBoundary || versionThreeBoundary) && boundaryEvidence.length === 0) {
     fail(
       'OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED',
       `Ownership boundary requires evidence: ${manifestPath}`,
       { path: manifestPath, boundary: value.boundary },
     );
   }
-  if (typeof value.genesisFile !== 'string') {
+  const declaredProgram = versionThree ? value.programFile : value.genesisFile;
+  if (typeof declaredProgram !== 'string') {
     fail(
       'OWNERSHIP_MANIFEST_MALFORMED',
       `Ownership manifest has no valid Genesis module path: ${manifestPath}`,
       { path: manifestPath },
     );
   }
-  const canonicalProgram = normalizeRelative(value.genesisFile);
+  const canonicalProgram = normalizeRelative(declaredProgram);
   if (
-    canonicalProgram !== value.genesisFile
+    canonicalProgram !== declaredProgram
     || canonicalProgram !== expectedProgramPath
   ) {
     fail(
@@ -256,12 +388,16 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       {
         path: manifestPath,
         expectedGenesisFile: expectedProgramPath,
-        actualGenesisFile: value.genesisFile,
+        actualGenesisFile: declaredProgram,
       },
     );
   }
   const target = targetDetails(canonicalProgram);
-  if (!target.targetFile || !Array.isArray(value.files) || value.files.length === 0) {
+  if (
+    (!versionThree && !target.targetFile)
+    || !Array.isArray(value.files)
+    || value.files.length === 0
+  ) {
     fail(
       'OWNERSHIP_MANIFEST_MALFORMED',
       `Ownership manifest has no target-bound file inventory: ${manifestPath}`,
@@ -293,10 +429,15 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
     return { path: file, role: entry.role };
   });
   const primaries = files.filter((entry) => entry.role === 'primary');
-  if (primaries.length !== 1 || primaries[0].path !== target.targetFile) {
+  if (
+    primaries.length !== 1
+    || (!versionThree && primaries[0].path !== target.targetFile)
+  ) {
     fail(
       'OWNERSHIP_PRIMARY_INVALID',
-      `Ownership primary must be the mechanical counterpart ${target.targetFile}.`,
+      versionThree
+        ? 'A realization must contain exactly one primary implementation.'
+        : `Ownership primary must be the mechanical counterpart ${target.targetFile}.`,
       {
         path: manifestPath,
         expectedPrimary: target.targetFile,
@@ -304,13 +445,63 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       },
     );
   }
+  const environment = versionThree
+    ? normalizedEnvironment(
+      value.environment,
+      `Realization environment in ${manifestPath}`,
+    )
+    : 'project';
   return {
     schemaVersion: value.schemaVersion,
-    genesisFile: canonicalProgram,
-    ...((versionOneBoundary || versionTwoBoundary) ? { boundary: value.boundary } : {}),
-    ...(versionTwo ? { boundaryEvidence } : {}),
+    ...(versionThree
+      ? { programFile: canonicalProgram, environment }
+      : { genesisFile: canonicalProgram }),
+    ...((versionOneBoundary || versionTwoBoundary || versionThreeBoundary)
+      ? { boundary: value.boundary }
+      : {}),
+    ...((versionTwo || versionThree) ? { boundaryEvidence } : {}),
     files,
   };
+}
+
+export function migrateOwnershipManifest(
+  value,
+  {
+    environment = 'project',
+    expectedProgramPath = value?.programFile || value?.genesisFile,
+    manifestPath = '<ownership-manifest>',
+  } = {},
+) {
+  const parsed = parseManifestValue(value, manifestPath, expectedProgramPath);
+  if (parsed.schemaVersion === 3) {
+    return buildOwnershipManifest(
+      parsed.programFile,
+      ownershipAuxiliaryPaths(parsed),
+      {
+        boundary: parsed.boundary || null,
+        boundaryEvidence: parsed.boundaryEvidence || [],
+        environment: parsed.environment,
+        primaryPath: parsed.files.find((entry) => entry.role === 'primary').path,
+      },
+    );
+  }
+  if (parsed.boundary && (parsed.boundaryEvidence || []).length === 0) {
+    fail(
+      'REALIZATION_MIGRATION_REVIEW_REQUIRED',
+      `Legacy ownership boundary requires reviewed evidence before migration: ${manifestPath}`,
+      { path: manifestPath, boundary: parsed.boundary },
+    );
+  }
+  return buildOwnershipManifest(
+    parsed.genesisFile,
+    ownershipAuxiliaryPaths(parsed),
+    {
+      boundary: parsed.boundary || null,
+      boundaryEvidence: parsed.boundaryEvidence || [],
+      environment,
+      primaryPath: parsed.files.find((entry) => entry.role === 'primary').path,
+    },
+  );
 }
 
 async function parseManifestFile(projectRoot, manifestPath, expectedProgramPath) {
@@ -426,6 +617,8 @@ export async function prepareOwnershipWrite({
     : serializeOwnershipManifest(pair.programPath, auxiliaries, {
       boundary: selectedBoundary,
       boundaryEvidence: selectedEvidence,
+      environment: pair.environment || existing?.value.environment || 'project',
+      primaryPath: pair.implementationPath,
     });
   const expectedState = await pathState(path.join(projectRoot, relative));
   let observed = null;
@@ -452,10 +645,16 @@ function recordDiagnostic(collection, programPath, value) {
   collection.byProgram.get(programPath).push(value);
 }
 
-export async function readOwnershipIndex(projectRoot, modules) {
+export async function readOwnershipIndex(
+  projectRoot,
+  modules,
+  { ignoredPaths = new Set() } = {},
+) {
   const root = path.resolve(projectRoot);
-  const targetModules = modules.filter((module) => module.target.targetFile);
-  const expectedByManifest = new Map(targetModules.map((module) => [
+  const realizableModules = modules.filter((module) => (
+    module.programPath !== 'genesis/types.md'
+  ));
+  const expectedByManifest = new Map(realizableModules.map((module) => [
     ownershipPathFor(module.programPath),
     module,
   ]));
@@ -471,6 +670,7 @@ export async function readOwnershipIndex(projectRoot, modules) {
   }
 
   for (const entry of discovered) {
+    if (ignoredPaths.has(entry.path)) continue;
     const module = expectedByManifest.get(entry.path);
     if (entry.symlink || entry.special) {
       recordDiagnostic(
@@ -519,7 +719,7 @@ export async function readOwnershipIndex(projectRoot, modules) {
     }
   }
 
-  for (const module of targetModules) {
+  for (const module of realizableModules) {
     if (manifests.has(module.programPath)) continue;
     const manifestPath = ownershipPathFor(module.programPath);
     if (discovered.some((entry) => entry.path === manifestPath)) continue;
@@ -527,8 +727,10 @@ export async function readOwnershipIndex(projectRoot, modules) {
       diagnostics,
       module.programPath,
       diagnostic(
-        'OWNERSHIP_MANIFEST_MISSING',
-        `Genesis module has no ownership manifest: ${module.programPath}`,
+        module.target.targetFile ? 'OWNERSHIP_MANIFEST_MISSING' : 'REALIZATION_MISSING',
+        module.target.targetFile
+          ? `Genesis module has no ownership manifest: ${module.programPath}`
+          : `Neutral Program module has no realization binding: ${module.programPath}`,
         undefined,
         { genesisFile: module.programPath, path: manifestPath },
       ),
@@ -541,6 +743,8 @@ export async function readOwnershipIndex(projectRoot, modules) {
       if (!claims.has(file.path)) claims.set(file.path, []);
       claims.get(file.path).push({
         genesisFile: programPath,
+        programFile: programPath,
+        environment: parsed.value.environment || 'project',
         manifestPath: parsed.manifestPath,
         role: file.role,
       });

@@ -7,6 +7,11 @@ import { fail } from './errors.js';
 import { readProgramGraph } from './graph.js';
 import { readOwnershipIndex } from './ownership.js';
 import { runGit } from './process.js';
+import { analyzePythonSource } from './python.js';
+import {
+  targetAdapterForPath,
+  targetAdapterOperation,
+} from './target-adapters.js';
 import {
   readRegularFileInside,
   flattenManifestTargets,
@@ -462,10 +467,33 @@ function embeddedSourceFacts(source, relativePath) {
 export async function sourceFactsForFile(projectRoot, relativePath) {
   try {
     const source = (await readRegularFileInside(projectRoot, relativePath)).toString('utf8');
-    if (/\.(?:html|vue)$/u.test(relativePath)) {
+    const adapter = targetAdapterForPath(relativePath);
+    if (!adapter) return emptySourceFacts();
+    const extraction = targetAdapterOperation(adapter, 'publicSurfaceExtraction');
+    if (extraction === 'html' || extraction === 'vue') {
       return embeddedSourceFacts(source, relativePath);
     }
-    if (!/\.(?:cjs|js|mjs)$/u.test(relativePath)) return emptySourceFacts();
+    if (extraction === 'python') {
+      const analysis = await analyzePythonSource(
+        source,
+        relativePath,
+        { cwd: projectRoot },
+      );
+      return {
+        ambientNames: [],
+        diagnostics: analysis.diagnostics,
+        entrypoint: analysis.entrypoint,
+        exports: analysis.exports,
+        imports: analysis.imports,
+      };
+    }
+    if (extraction !== 'javascript') {
+      fail(
+        'TARGET_ADAPTER_CAPABILITY_UNAVAILABLE',
+        `Installed target adapter ${adapter.id} has no source-fact extractor.`,
+        { adapter: adapter.id, operation: 'publicSurfaceExtraction', extraction },
+      );
+    }
     const analyses = new Map([[relativePath, analyzeJavaScriptSource(source, relativePath)]]);
     const loadAnalysis = async (file) => {
       if (analyses.has(file)) return analyses.get(file);
@@ -681,7 +709,7 @@ export async function sourceSurfaceEvidence(
     );
   }
   const files = visibleFiles
-    .filter((file) => /\.(?:cjs|html|js|mjs|vue)$/.test(file))
+    .filter((file) => /\.(?:cjs|html|js|mjs|py|vue)$/.test(file))
     .filter((file) => file !== implementationPath && !file.startsWith('.genesis/'));
   const implementationAbsolute = path.resolve(projectRoot, implementationPath);
   const implementationExtension = path.posix.extname(implementationPath);
@@ -691,52 +719,23 @@ export async function sourceSurfaceEvidence(
   )}/`;
   for (const file of files) {
     if (file.startsWith(currentAuxiliaryRoot)) continue;
-    let source;
+    let analysis;
     try {
-      source = (await readRegularFileInside(projectRoot, file)).toString('utf8');
+      analysis = await sourceFactsForFile(projectRoot, file);
     } catch (error) {
       recordDiagnostic(
-        'SOURCE_CONSUMER_READ_FAILED',
-        `Potential source consumer could not be read: ${file}`,
+        'SOURCE_CONSUMER_PARSE_FAILED',
+        `Potential source consumer could not be analyzed: ${file}`,
         { file, cause: error?.code || error?.message || String(error) },
       );
       continue;
     }
-    const scripts = file.endsWith('.vue') || file.endsWith('.html')
-      ? [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)]
-        .map((match) => match[1])
-      : [source];
-    const analysis = { imports: [] };
-    for (const [scriptIndex, script] of scripts.entries()) {
-      let scriptAnalysis;
-      try {
-        scriptAnalysis = analyzeJavaScriptSource(script, `${file}#script-${scriptIndex + 1}`);
-      } catch (error) {
-        recordDiagnostic(
-          'SOURCE_CONSUMER_PARSE_FAILED',
-          `Potential source consumer could not be parsed: ${file}`,
-          { file, script: scriptIndex + 1, cause: error?.message || String(error) },
-        );
-        continue;
-      }
-      analysis.imports.push(...scriptAnalysis.imports);
-      for (const item of scriptAnalysis.diagnostics) {
-        // A non-literal load is uncertainty about the file that contains it,
-        // not evidence that every other module is a possible target. It is
-        // blocking when that containing module is itself selected.
-        if (isUnresolvedSourceLoad(item)) continue;
-        recordDiagnostic(item.code, item.message, item.details);
-      }
-    }
-    if (file.endsWith('.html')) {
-      for (const match of source.matchAll(/<script\b([^>]*)\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
-        const specifier = match[2] || match[3] || match[4];
-        analysis.imports.push({
-          source: specifier,
-          names: [{ local: '*', imported: '*' }],
-          dynamic: true,
-        });
-      }
+    for (const item of analysis.diagnostics || []) {
+      // A non-literal load is uncertainty about the file that contains it,
+      // not evidence that every other module is a possible target. It is
+      // blocking when that containing module is itself selected.
+      if (isUnresolvedSourceLoad(item)) continue;
+      recordDiagnostic(item.code, item.message, item.details);
     }
     const consumerModule = moduleForImplementation(file);
     if (consumerModule && consumerModule.programPath === owningModule?.programPath) continue;
@@ -747,16 +746,33 @@ export async function sourceSurfaceEvidence(
       || file.includes('.spec.');
     for (const imported of analysis.imports) {
       if (!imported.source.startsWith('.')) continue;
-      const resolved = path.resolve(projectRoot, path.dirname(file), imported.source);
-      const possibleTargets = [
-        resolved,
-        `${resolved}.js`,
-        `${resolved}.mjs`,
-        `${resolved}.cjs`,
-        path.join(resolved, 'index.js'),
-        path.join(resolved, 'index.mjs'),
-        path.join(resolved, 'index.cjs'),
-      ];
+      let possibleTargets;
+      if (file.endsWith('.py')) {
+        const match = imported.source.match(/^(\.+)(.*)$/u);
+        let directory = path.posix.dirname(file);
+        for (let level = 1; level < match[1].length; level += 1) {
+          directory = path.posix.dirname(directory);
+        }
+        const modulePath = match[2].split('.').filter(Boolean).join('/');
+        const base = modulePath
+          ? path.posix.join(directory, modulePath)
+          : directory;
+        possibleTargets = [
+          path.resolve(projectRoot, `${base}.py`),
+          path.resolve(projectRoot, base, '__init__.py'),
+        ];
+      } else {
+        const resolved = path.resolve(projectRoot, path.dirname(file), imported.source);
+        possibleTargets = [
+          resolved,
+          `${resolved}.js`,
+          `${resolved}.mjs`,
+          `${resolved}.cjs`,
+          path.join(resolved, 'index.js'),
+          path.join(resolved, 'index.mjs'),
+          path.join(resolved, 'index.cjs'),
+        ];
+      }
       if (!possibleTargets.includes(implementationAbsolute)) continue;
       for (const name of imported.names) {
         const selected = name.imported === '*'

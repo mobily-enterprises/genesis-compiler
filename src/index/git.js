@@ -514,11 +514,23 @@ export async function applicableCheckpoint(context, pair) {
   const { state, module } = await checkpointModule(context, raw, key);
   if (!state) return { raw, state: null, module: null, applicable: false };
   if (!module) return { raw, state, module: null, applicable: false };
-  if (
-    module.pair.programPath !== pair.programPath
-    || module.pair.implementationPath !== pair.implementationPath
-    || module.pair.auxiliaryRoot !== pair.auxiliaryRoot
-  ) {
+  const recordedArchitecture = {
+    programPath: module.pair.programPath,
+    implementationPath: module.pair.implementationPath,
+    auxiliaryRoot: module.pair.auxiliaryRoot,
+    environment: module.pair.environment,
+    auxiliaryPaths: [...(module.pair.auxiliaryPaths || [])].sort(),
+    targetAdapter: module.pair.target?.adapter || null,
+  };
+  const currentArchitecture = {
+    programPath: pair.programPath,
+    implementationPath: pair.implementationPath,
+    auxiliaryRoot: pair.auxiliaryRoot,
+    environment: pair.environment,
+    auxiliaryPaths: [...(pair.auxiliaryPaths || [])].sort(),
+    targetAdapter: pair.target?.adapter || null,
+  };
+  if (JSON.stringify(recordedArchitecture) !== JSON.stringify(currentArchitecture)) {
     return { raw, state, module, applicable: false };
   }
   const applicable = module.head === context.head

@@ -2,9 +2,13 @@
 
 Exposes the Genesis command-line interface as the package's executable.
 
+## Boundary
+
+`command`
+
 ## Uses
 
-- [`runCli()`](@/src/cli.js.md#runcli)
+- [`runCli()`](@/cli.md#runcli)
 - [`process`](package:npm/node:process#default)
 
 ## Provides

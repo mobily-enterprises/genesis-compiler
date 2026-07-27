@@ -26,13 +26,15 @@ function expectedTargetState(
   expectedFiles,
 ) {
   if (expectedFiles.has(relative)) return expectedFiles.get(relative);
-  if (relative === pair.programPath) return expectedSnapshot.program;
-  if (relative === pair.implementationPath) return expectedSnapshot.implementation;
+  if (pair && relative === pair.programPath) return expectedSnapshot.program;
+  if (pair && relative === pair.implementationPath) {
+    return expectedSnapshot.implementation;
+  }
   if (relative === 'genesis/types.md') return expectedSharedType;
-  if (Object.hasOwn(expectedSnapshot.auxiliaries || {}, relative)) {
+  if (Object.hasOwn(expectedSnapshot?.auxiliaries || {}, relative)) {
     return expectedSnapshot.auxiliaries[relative];
   }
-  if (relative.startsWith(pair.auxiliaryRoot)) {
+  if (pair?.auxiliaryRoot && relative.startsWith(pair.auxiliaryRoot)) {
     return expectedSnapshot.auxiliaries?.[relative] || { exists: false };
   }
   return null;
@@ -54,13 +56,18 @@ export async function guardedInstall({
 }) {
   const expectedFileStates = new Map(expectedFiles.map((entry) => [entry.path, entry.state]));
   if (preflight) await preflight();
-  const observed = await currentPairSnapshot(projectRoot, pair);
-  if (!pairSnapshotsEqual(expectedSnapshot, observed)) {
-    throw new GenesisError(
-      'CONCURRENT_PROJECT_CHANGE',
-      'The selected Program/implementation pair changed while its candidate was generated.',
-      { pair },
-    );
+  if (pair || expectedSnapshot) {
+    if (!pair || !expectedSnapshot) {
+      throw new TypeError('guardedInstall requires pair and expectedSnapshot together.');
+    }
+    const observed = await currentPairSnapshot(projectRoot, pair);
+    if (!pairSnapshotsEqual(expectedSnapshot, observed)) {
+      throw new GenesisError(
+        'CONCURRENT_PROJECT_CHANGE',
+        'The selected Program/implementation pair changed while its candidate was generated.',
+        { pair },
+      );
+    }
   }
   if (expectedSharedType) {
     const observedType = await pathState(path.join(projectRoot, 'genesis/types.md'));

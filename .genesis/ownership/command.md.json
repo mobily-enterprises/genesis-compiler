@@ -1,0 +1,19 @@
+{
+  "boundary": "external",
+  "boundaryEvidence": [
+    {
+      "kind": "command",
+      "reason": "The package bin map exposes the genesis process command.",
+      "source": "package.json"
+    }
+  ],
+  "environment": "command-line",
+  "files": [
+    {
+      "path": "bin/genesis.js",
+      "role": "primary"
+    }
+  ],
+  "programFile": "genesis/command.md",
+  "schemaVersion": 3
+}

@@ -11,14 +11,14 @@ import {
 import path from 'node:path';
 
 import { fail } from './errors.js';
+import {
+  conventionalAuxiliaryRoot,
+  INSTALLED_TARGET_EXTENSIONS,
+  targetDescriptor,
+} from './target-adapters.js';
 
 export const textDecoder = new TextDecoder('utf-8', { fatal: true });
-export const SUPPORTED_TARGET_EXTENSIONS = Object.freeze([
-  '.js',
-  '.mjs',
-  '.vue',
-  '.html',
-]);
+export const SUPPORTED_TARGET_EXTENSIONS = INSTALLED_TARGET_EXTENSIONS;
 
 export function isSupportedTargetPath(file) {
   return SUPPORTED_TARGET_EXTENSIONS.some((extension) => file.endsWith(extension));
@@ -26,6 +26,25 @@ export function isSupportedTargetPath(file) {
 
 export function normalizeSource(source) {
   return String(source).replace(/\r\n?/g, '\n');
+}
+
+export function normalizeCompilationHints(value = []) {
+  if (
+    !Array.isArray(value)
+    || value.length > 32
+    || value.some((hint) => (
+      typeof hint !== 'string'
+      || hint.trim().length === 0
+      || Buffer.byteLength(hint, 'utf8') > 16 * 1024
+    ))
+  ) {
+    fail(
+      'COMPILATION_HINTS_INVALID',
+      'Compilation hints must be an ordered list of at most 32 non-empty strings, each no larger than 16 KiB.',
+      { compilationHints: value },
+    );
+  }
+  return value.map((hint) => hint.trim());
 }
 
 export function sha256(source) {
@@ -115,16 +134,12 @@ export function targetDetails(programPath) {
     return { targetFile: null, targetKind: 'library', auxiliaryRoot: null };
   }
   const candidate = withoutRoot.slice(0, -3);
-  let targetKind = null;
-  if (candidate.endsWith('.js') || candidate.endsWith('.mjs')) targetKind = 'javascript';
-  else if (candidate.endsWith('.vue')) targetKind = 'vue';
-  else if (candidate.endsWith('.html')) targetKind = 'html';
-  if (!targetKind) return { targetFile: null, targetKind: 'library', auxiliaryRoot: null };
-  const extension = path.posix.extname(candidate);
+  const target = targetDescriptor(candidate);
+  if (!target) return { targetFile: null, targetKind: 'library', auxiliaryRoot: null };
   return {
     targetFile: candidate,
-    targetKind,
-    auxiliaryRoot: `${candidate.slice(0, -extension.length)}/`,
+    targetKind: target.kind,
+    auxiliaryRoot: conventionalAuxiliaryRoot(candidate),
   };
 }
 
@@ -149,23 +164,15 @@ export function pairFromInput(projectRoot, inputPath) {
       inputPath: relative,
     });
   }
-  const extension = path.posix.extname(implementationPath);
-  const targetKind = extension === '.vue'
-    ? 'vue'
-    : extension === '.html'
-      ? 'html'
-      : 'javascript';
+  const target = targetDescriptor(implementationPath, { required: true });
+  const targetKind = target.kind;
   return {
     projectRoot: path.resolve(projectRoot),
     programPath,
     implementationPath,
-    auxiliaryRoot: `${implementationPath.slice(0, -extension.length)}/`,
+    auxiliaryRoot: conventionalAuxiliaryRoot(implementationPath),
     targetKind,
-    target: {
-      extension,
-      kind: targetKind,
-      prompt: targetKind,
-    },
+    target,
   };
 }
 

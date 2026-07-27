@@ -89,7 +89,7 @@ export async function initializeStackFile({
           applied: false,
           stackPath: STACK_PATH,
           changedFiles: [],
-          guidance: `Describe the application under ## Provided, then run \`genesis stack add <piece...>\`.`,
+          guidance: 'Describe the application under ## Provided, then run `genesis init`; use `genesis stack add <piece...>` only to choose registered pieces explicitly.',
         };
       }
       throw new GenesisError(
@@ -108,7 +108,7 @@ export async function initializeStackFile({
       applied: write,
       stackPath: STACK_PATH,
       changedFiles: [STACK_PATH],
-      guidance: `Describe the application under ## Provided, then run \`genesis stack add <piece...>\`.`,
+      guidance: 'Describe the application under ## Provided, then run `genesis init`; use `genesis stack add <piece...>` only to choose registered pieces explicitly.',
     };
     if (!write) return result;
 

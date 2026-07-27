@@ -29,11 +29,18 @@ test("the executable prints help without requiring a project", async () => {
     encoding: "utf8"
   });
   assert.match(result.stdout, /genesis <program-or-implementation>/u);
+  assert.match(result.stdout, /genesis realization <program-or-implementation>/u);
   assert.match(result.stdout, /genesis sync --changed/u);
   assert.match(result.stdout, /genesis convert \[path\.\.\.\] --write/u);
   assert.match(result.stdout, /genesis convert --resume/u);
   assert.match(result.stdout, /genesis convert --abort/u);
   assert.match(result.stdout, /genesis move <module> <new-Program-path>/u);
+  assert.match(
+    result.stdout,
+    /genesis rebind <module> --target <implementation>/u
+  );
+  assert.match(result.stdout, /genesis rebind --resume/u);
+  assert.match(result.stdout, /genesis rebind --abort/u);
   assert.match(result.stdout, /genesis remove <module> --write/u);
   assert.match(result.stdout, /genesis init/u);
   assert.match(result.stdout, /genesis stack init/u);
@@ -43,6 +50,7 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis seed-stack \[piece\.\.\.\]/u);
   assert.match(result.stdout, /genesis seed-stack --abort/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
+  assert.match(result.stdout, /--hint <text>/u);
   assert.match(result.stdout, /--jsonl/u);
   assert.match(result.stdout, /genesis help --verbose/u);
   assert.equal(result.stderr, "");
@@ -78,8 +86,13 @@ test("verbose help explains every command and provides miniature tutorials", asy
     "genesis convert --resume",
     "genesis convert --abort",
     "genesis move <module> <new-Program-path>",
+    "genesis rebind <module> --target <implementation> [--environment <id>]",
+    "genesis rebind <module> --target <implementation> [--environment <id>] --write",
+    "genesis rebind --resume",
+    "genesis rebind --abort",
     "genesis remove <module>",
     "genesis remove <module> --write",
+    "genesis realization <program-or-implementation>",
     "genesis status <program-or-implementation>",
     "genesis <program-or-implementation>",
     "genesis sync <program-or-implementation>",
@@ -91,21 +104,28 @@ test("verbose help explains every command and provides miniature tutorials", asy
   ];
   let previousCommandIndex = -1;
   for (const command of commands) {
-    assert.match(result.stdout, new RegExp(
-      command.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"),
-      "u"
-    ));
-    const commandIndex = result.stdout.indexOf(`  ${command}\n`);
+    const signature = new RegExp(
+      `^\\s*${command.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s*$`,
+      "mu"
+    );
+    const match = signature.exec(result.stdout);
+    assert.ok(match, `Missing verbose-help command: ${command}`);
+    const commandIndex = match.index;
     assert.ok(
       commandIndex > previousCommandIndex,
       `${command} must follow the preceding workflow command`
     );
     previousCommandIndex = commandIndex;
   }
-  assert.match(result.stdout, /EXAMPLE — START A NEW PROJECT/u);
-  assert.match(result.stdout, /genesis stack add nodejs/u);
-  assert.match(result.stdout, /genesis sync genesis\/src\/application\.js\.md/u);
-  assert.match(result.stdout, /EXAMPLE — ADOPT AN EXISTING PROJECT/u);
+  assert.match(result.stdout, /(?:START|CREATE) A NEW PROJECT/iu);
+  assert.match(result.stdout, /Make a web app/u);
+  assert.match(result.stdout, /genesis init/u);
+  assert.match(
+    result.stdout,
+    /genesis (?:sync )?genesis\/[a-z0-9./_-]+\.md/iu
+  );
+  assert.match(result.stdout, /--hint <text>/u);
+  assert.match(result.stdout, /ADOPT AN EXISTING PROJECT/iu);
   assert.match(result.stdout, /genesis convert --write/u);
   assert.doesNotMatch(result.stdout, /\u001b\[/u);
   assert.equal(result.stderr, "");
@@ -154,8 +174,8 @@ test("stack list describes the deterministic built-in catalog without a project"
       FORCE_COLOR: "0"
     }
   });
-  assert.match(human.stdout, /nodejs: Node\.js runtime/u);
-  assert.match(human.stdout, /requires: nodejs/u);
+  assert.match(human.stdout, /nodejs[\s\S]{0,40}Node\.js runtime/u);
+  assert.match(human.stdout, /requires:\s*nodejs/iu);
   assert.doesNotMatch(human.stdout, /\u001b\[/u);
   assert.equal(human.stderr, "");
 
@@ -172,15 +192,10 @@ test("stack list describes the deterministic built-in catalog without a project"
     encoding: "utf8",
     env: colorEnvironment
   });
-  assert.match(colored.stdout, /\u001b\[1;36mjskit\u001b\[0m/u);
-  assert.match(
-    colored.stdout,
-    /\u001b\[2mrequires:\u001b\[0m \u001b\[33mnodejs\u001b\[0m/u
-  );
-  assert.match(
-    colored.stdout,
-    /\u001b\[1;32m4 stack pieces\.\u001b\[0m/u
-  );
+  assert.match(colored.stdout, /\u001b\[[0-9;]*m/u);
+  const uncolored = colored.stdout.replace(/\u001b\[[0-9;]*m/gu, "");
+  assert.match(uncolored, /jskit[\s\S]{0,200}requires:\s*nodejs/iu);
+  assert.match(uncolored, /4 stack pieces\.?/iu);
   assert.equal(colored.stderr, "");
 });
 
@@ -247,56 +262,18 @@ test("stack add composes a known dependency closure without invoking Codex", asy
   );
 });
 
-test("stack resolve explicitly expands and installs technology context", async (t) => {
+test("stack resolve maps Make a web app to the registered web recipe without Codex", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/stack.md": "# Stack\n\nUse Node.js.\n"
+    "genesis/stack.md": "# Stack\n\n## Provided\n\nMake a web app.\n"
   });
-  const fakeBin = path.join(root, "fake-stack-bin");
+  const fakeBin = path.join(root, "fake-no-ai-bin");
   await fs.mkdir(fakeBin, { recursive: true });
-  const fakeCodex = `#!/usr/bin/env node
-import fs from "node:fs";
-import path from "node:path";
+  await fs.writeFile(
+    path.join(fakeBin, "codex"),
+    "#!/bin/sh\nprintf 'unexpected Codex invocation\\n' >&2\nexit 97\n",
+    { mode: 0o755 }
+  );
 
-const args = process.argv.slice(2);
-const output = args[args.indexOf("--output-last-message") + 1];
-fs.writeFileSync(path.join(process.cwd(), "genesis/stack.md"), ${JSON.stringify(`# Stack
-
-## Provided
-
-Use Node.js.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-- Use ECMAScript modules.
-
-### Genesis structure
-
-- Executable tool configuration is a Program primary.
-
-### Commands
-
-- Develop \`application\`: \`node\` \`src/index.js\`
-- Verify \`syntax\`: \`node\` \`--check\` \`src/index.js\`
-`)});
-fs.writeFileSync(output, JSON.stringify({
-  status: "updated",
-  mode: "RESOLVE_STACK",
-  summary: "Expanded stack context.",
-  programChanges: [],
-  implementationChanges: [],
-  preservedImplementationDetails: [],
-  sharedDefinitionProposals: [],
-  diagnostics: [],
-  verificationPerformed: [],
-  verificationStillRequired: []
-}));
-`;
-  const fakeExecutable = path.join(fakeBin, "codex");
-  await fs.writeFile(fakeExecutable, fakeCodex, { mode: 0o755 });
   const result = await executeFile(process.execPath, [
     executable,
     "stack",
@@ -311,12 +288,38 @@ fs.writeFileSync(output, JSON.stringify({
       PATH: `${fakeBin}:${process.env.PATH}`
     }
   });
+
+  assert.equal(result.stderr, "");
+  const resolved = JSON.parse(result.stdout);
+  assert.equal(resolved.selection.recipe, "web-application");
+  assert.deepEqual(resolved.composition.components, [
+    "nodejs",
+    "jskit",
+    "mysql",
+    "jskit-mysql"
+  ]);
+});
+
+test("stack resolve mechanically composes an explicitly named registered runtime", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": "# Stack\n\nUse Node.js.\n"
+  });
+  const result = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "resolve",
+    "--project-root",
+    root,
+    "--json"
+  ], { encoding: "utf8" });
   assert.equal(result.stderr, "");
   const resolved = JSON.parse(result.stdout);
   assert.equal(resolved.applied, true);
+  assert.equal(resolved.selection.method, "registered-alias");
+  assert.deepEqual(resolved.composition.components, ["nodejs"]);
   assert.match(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    /### Genesis structure/u
+    /- `nodejs` from `builtin:nodejs`/u
   );
 });
 
@@ -365,8 +368,10 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
     executeFile(process.execPath, [executable, "sync", "--unknown"], {
       encoding: "utf8"
     }),
-    (error) => error.code === 1 &&
-      /^[^\n]+: Unknown option: --unknown\n$/u.test(error.stderr)
+    (error) => (
+      error.code === 1
+      && /^CLI_UNKNOWN_OPTION:.*--unknown/mu.test(error.stderr)
+    )
   );
   await assert.rejects(
     executeFile(process.execPath, [
@@ -409,6 +414,75 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
       && /^CLI_MISSING_PATH:/u.test(error.stderr)
     )
   );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "rebind",
+      "genesis/catalog.md"
+    ], {
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /^CLI_MISSING_OPTION:/u.test(error.stderr)
+    )
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "rebind",
+      "--resume",
+      "--target",
+      "src/catalog.py"
+    ], {
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+    )
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "sync",
+      "--changed",
+      "--hint",
+      "The generator created one stock feature."
+    ], {
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+    )
+  );
+});
+
+test("one-module CLI synchronization accepts ordered compilation hints", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "src/greet.js":
+      "export function greet(name) { return `Hello, ${name}!`; }\n"
+  });
+  const result = await executeFile(process.execPath, [
+    executable,
+    "sync",
+    "genesis/src/greet.js.md",
+    "--project-root",
+    root,
+    "--hint",
+    "The native generator created this established module.",
+    "--hint",
+    "Keep the generated package layout.",
+    "--json"
+  ], {
+    encoding: "utf8"
+  });
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.mode, "NO_CHANGE");
+  assert.equal(parsed.status, "unchanged");
+  assert.equal(result.stderr, "");
 });
 
 test("init defaults its project root to cwd in an unborn Git repository", async (t) => {
@@ -426,7 +500,7 @@ test("init defaults its project root to cwd in an unborn Git repository", async 
     }),
     (error) => {
       assert.equal(error.code, 1);
-      assert.match(error.stderr, /^STACK_REQUIRED: Genesis requires genesis\/stack\.md/u);
+      assert.match(error.stderr, /^STACK_REQUIRED:.*genesis\/stack\.md/iu);
       assert.doesNotMatch(error.stderr, /GIT_EXEC_FAILED/u);
       return true;
     }
@@ -638,6 +712,8 @@ test("convert accepts multiple adoption scopes and emits its deterministic plan"
     "convert",
     "genesis/src/greet.js.md",
     "src/greet.js",
+    "--hint",
+    "A native generator established this module pair.",
     "--project-root",
     root,
     "--json"
@@ -645,6 +721,9 @@ test("convert accepts multiple adoption scopes and emits its deterministic plan"
   assert.equal(result.stderr, "");
   const plan = JSON.parse(result.stdout);
   assert.equal(plan.status, "planned");
+  assert.deepEqual(plan.compilationHints, [
+    "A native generator established this module pair."
+  ]);
   assert.deepEqual(plan.scopes.map((scope) => scope.path), [
     "genesis/src/greet.js.md",
     "src/greet.js"

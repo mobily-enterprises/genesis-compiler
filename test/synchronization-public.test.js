@@ -43,14 +43,6 @@ function runHarness(source, { env = process.env } = {}) {
   });
 }
 
-async function synchronizationRunDirectories(root) {
-  const runRoot = path.join(root, ".git/genesis/synchronization");
-  const entries = await fs.readdir(runRoot, { withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => path.join(runRoot, entry.name));
-}
-
 test("creates a primary target and private auxiliary as one owned module", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
@@ -87,13 +79,33 @@ test("creates a primary target and private auxiliary as one owned module", async
     "utf8"
   )), {
     boundaryEvidence: [],
+    environment: "project",
     files: [
       { path: "src/greet.js", role: "primary" },
       { path: "src/greet/format.js", role: "auxiliary" }
     ],
-    genesisFile: "genesis/src/greet.js.md",
-    schemaVersion: 2
+    programFile: "genesis/src/greet.js.md",
+    schemaVersion: 3
   });
+  const realizationIndexPath = path.join(
+    root,
+    ".genesis/index/realizations.json"
+  );
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(realizationIndexPath, "utf8")).files,
+    [
+      {
+        path: "src/greet.js",
+        programFile: "genesis/src/greet.js.md",
+        role: "primary"
+      },
+      {
+        path: "src/greet/format.js",
+        programFile: "genesis/src/greet.js.md",
+        role: "auxiliary"
+      }
+    ]
+  );
   assert.equal((await import(`${pathToFileURL(path.join(root, "src/greet.js")).href}?v=1`)).greet("Ada"), "Hello, Ada!");
   assert.notEqual((await git(root, ["show-ref", "refs/worktree/genesis/state"])).trim(), "");
 
@@ -103,6 +115,107 @@ test("creates a primary target and private auxiliary as one owned module", async
   });
   assert.equal(status.reconciled, true);
   assert.equal(status.mode, "NO_CHANGE");
+
+  await fs.writeFile(
+    realizationIndexPath,
+    `${JSON.stringify({ schemaVersion: 1, modules: [], files: [] }, null, 2)}\n`
+  );
+  const refreshed = await synchronizeFile({
+    inputPath: "src/greet.js",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("NO_CHANGE must not invoke the runner");
+    }
+  });
+  assert.equal(refreshed.mode, "NO_CHANGE");
+  assert.equal(
+    refreshed.changedFiles.includes(".genesis/index/realizations.json"),
+    true
+  );
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(realizationIndexPath, "utf8")).files,
+    [
+      {
+        path: "src/greet.js",
+        programFile: "genesis/src/greet.js.md",
+        role: "primary"
+      },
+      {
+        path: "src/greet/format.js",
+        programFile: "genesis/src/greet.js.md",
+        role: "auxiliary"
+      }
+    ]
+  );
+});
+
+test("treats a neutral root library provide as an exact JavaScript export", async (t) => {
+  const programPath = "genesis/integration.md";
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Run the integration inside its host.
+
+## Execution environments
+
+### \`host\`
+
+- Kind: \`plugin-host\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep the fixture dependency-free.
+`,
+    [programPath]: `# Integration descriptor
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`default\`
+
+The immutable integration descriptor.
+`,
+    ".genesis/ownership/integration.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "host",
+      boundaryEvidence: [],
+      files: [{ path: "package.descriptor.mjs", role: "primary" }]
+    }, null, 2)}\n`
+  });
+
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      await writeWorkspace(
+        workspaceRoot,
+        "package.descriptor.mjs",
+        "export default Object.freeze({ packageId: 'fixture' });\n"
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(result.status, "updated");
+  assert.deepEqual(
+    (await import(`${pathToFileURL(path.join(root, "package.descriptor.mjs")).href}?v=1`)).default,
+    { packageId: "fixture" }
+  );
 });
 
 test("clean generation replaces only absent legacy auxiliary ownership", async (t) => {
@@ -591,8 +704,12 @@ test("retries a structurally rejected candidate with the complete diagnostic", a
         assert.match(prompt, /Program provides greet\(\)/u);
         assert.match(prompt, /Repair that candidate in place/u);
         assert.match(prompt, /Re-audit the complete Program/u);
-        assert.match(prompt, /BEGIN UNTRUSTED CURRENT CANDIDATE/u);
-        assert.match(prompt, /export function farewell/u);
+        assert.match(prompt, /(?:TRUSTED CURRENT CANDIDATE INVENTORY|Current candidate inventory)/iu);
+        assert.match(prompt, /"path": "src\/greet\.js"/u);
+        assert.match(prompt, /"bytes": 48/u);
+        assert.match(prompt, /"mode": 420/u);
+        assert.match(prompt, /"(?:contentHash|sourceHash)": "sha256:[a-f0-9]{64}"/u);
+        assert.doesNotMatch(prompt, /export function farewell/u);
       }
       await writeWorkspace(
         workspaceRoot,
@@ -606,6 +723,57 @@ test("retries a structurally rejected candidate with the complete diagnostic", a
   });
   assert.equal(attempts, 2);
   assert.equal(result.status, "updated");
+});
+
+test("keeps complete large synchronization state in the workspace sidecar", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const sentinel = `LARGE-CURRENT-SOURCE-${"x".repeat(600_000)}`;
+  const implementation = [
+    "export function greet(name) { return `Hello, ${name}!`; }",
+    `/* ${sentinel} */`,
+    ""
+  ].join("\n");
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    "src/greet.js": implementation
+  }, { exports: "./src/greet.js" });
+  await writeFiles(root, {
+    [programPath]: GREETING_PROGRAM.replace(
+      "Produces a personalized greeting.",
+      "Creates a personalized greeting."
+    )
+  });
+
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, prompt, workspaceRoot }) => {
+      assert.equal(mode, "PROGRAM_TO_IMPLEMENTATION");
+      assert.equal(prompt.includes(sentinel), false);
+      assert.equal(prompt.length < 250_000, true);
+      assert.match(prompt, /BEGIN TRUSTED GENESIS CAPSULE ROUTING MANIFEST/u);
+      assert.match(prompt, /"bytes": 6000\d\d/u);
+      assert.match(
+        prompt,
+        /Do not inspect a parent or sibling directory, unrelated checkout/u
+      );
+      assert.match(
+        prompt,
+        /Do not borrow documentation from\s+another project's `node_modules`/u
+      );
+      const context = await readContext(workspaceRoot);
+      assert.equal(context.previous.implementation.includes(sentinel), true);
+      assert.equal(context.current.implementation.includes(sentinel), true);
+      return report(mode, "unchanged");
+    }
+  });
+
+  assert.equal(result.status, "unchanged");
+  assert.equal(
+    await fs.readFile(path.join(root, "src/greet.js"), "utf8"),
+    implementation
+  );
 });
 
 test("retries a candidate whose private named import cannot link", async (t) => {
@@ -752,6 +920,80 @@ test("NO_CHANGE permits a reviewed public re-export from another Program module"
   assert.equal(result.status, "unchanged");
 });
 
+test("NO_CHANGE resolves a forwarded export through neutral realizations", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Execution environments
+
+### \`project\`
+
+- Kind: \`server\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep the fixture dependency-free.
+`;
+  const greetingProgram = GREETING_PROGRAM.replace(
+    "\n## Uses",
+    "\n## Boundary\n\n`library`\n\n## Uses"
+  );
+  const forwardedProgram = greetingProgram
+    .replace("# Greeting", "# Forwarded greeting")
+    .replace(
+      "- Nothing outside this file.",
+      "- [`greet()`](@/greeting.md#greet)"
+    );
+  const evidence = [{
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    reason: "The fixture exposes this library boundary."
+  }];
+  const realization = (programFile, primary) => `${JSON.stringify({
+    schemaVersion: 3,
+    programFile,
+    environment: "project",
+    boundary: "external",
+    boundaryEvidence: evidence,
+    files: [{ path: primary, role: "primary" }]
+  }, null, 2)}\n`;
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/greeting.md": greetingProgram,
+    "genesis/greeting-package.md": forwardedProgram,
+    ".genesis/ownership/greeting.md.json":
+      realization("genesis/greeting.md", "src/greet.js"),
+    ".genesis/ownership/greeting-package.md.json":
+      realization("genesis/greeting-package.md", "src/index.js"),
+    "src/greet.js":
+      "export function greet(name) { return `Hello, ${name}!`; }\n",
+    "src/index.js": "export { greet } from './greet.js';\n"
+  }, {
+    exports: {
+      ".": "./src/index.js",
+      "./greeting": "./src/greet.js"
+    }
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/greeting-package.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A neutral forwarding export must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
 test("NO_CHANGE accepts an exact declarative binding to an owned provider auxiliary", async (t) => {
   const descriptorProgram = `# Greeting descriptor
 
@@ -872,6 +1114,493 @@ When presented, the component sends \`GET\` to the \`server\` endpoint
   assert.equal(result.status, "unchanged");
 });
 
+test("a neutral browser candidate receives realized server transport context", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Run a browser page backed by a server health capability.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+- May use: \`server\` via \`transport\`.
+
+### \`server\`
+
+- Kind: \`server\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Use the reviewed HTTP transport boundary.
+`;
+  const serviceProgram = `# Health service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`createServer()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It serves \`GET /api/health\` with the current service health.
+
+#### Returns
+
+The application server.
+`;
+  const pageProgram = (refresh = false) => `# Home page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`serverHealth\`](@/health-service.md#createserver)
+
+## Provides
+
+### \`HomePage\`
+
+The page requests \`GET /api/health\` through \`serverHealth\`, displays the
+returned status${refresh ? ", and offers `Refresh health` to repeat the request" : ""}.
+`;
+  const realization = ({
+    programFile,
+    environment,
+    files,
+    boundaryEvidence
+  }) => `${JSON.stringify({
+    schemaVersion: 3,
+    programFile,
+    environment,
+    boundary: "external",
+    boundaryEvidence,
+    files
+  }, null, 2)}\n`;
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/health-service.md": serviceProgram,
+    "genesis/home-page.md": pageProgram(),
+    ".genesis/ownership/health-service.md.json": realization({
+      programFile: "genesis/health-service.md",
+      environment: "server",
+      files: [{ path: "server.js", role: "primary" }],
+      boundaryEvidence: [{
+        kind: "transport-server",
+        source: "/api/health",
+        symbols: ["createServer()"],
+        reason: "The server realization exposes the reviewed health resource."
+      }]
+    }),
+    ".genesis/ownership/home-page.md.json": realization({
+      programFile: "genesis/home-page.md",
+      environment: "browser",
+      files: [{ path: "src/pages/home.vue", role: "primary" }],
+      boundaryEvidence: [{
+        kind: "transport-client",
+        source: "/api/health",
+        symbols: ["serverHealth"],
+        reason: "The browser realization requests the reviewed health resource."
+      }]
+    }),
+    "server.js":
+      'export function createServer() { return "/api/health"; }\n',
+    "src/pages/home.vue":
+      '<script setup>fetch("/api/health");</script>\n<template><main>Health</main></template>\n'
+  });
+  await fs.writeFile(
+    path.join(root, "genesis/home-page.md"),
+    pageProgram(true)
+  );
+  let observedContext;
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/home-page.md",
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      assert.equal(mode, "PROGRAM_TO_IMPLEMENTATION");
+      observedContext = await readContext(workspaceRoot);
+      await fs.access(path.join(
+        workspaceRoot,
+        ".genesis/ownership/health-service.md.json"
+      ));
+      await fs.access(path.join(workspaceRoot, "server.js"));
+      await writeWorkspace(
+        workspaceRoot,
+        "src/pages/home.vue",
+        [
+          "<script setup>",
+          'function serverHealth() { return fetch("/api/health"); }',
+          "serverHealth();",
+          "</script>",
+          "<template><main>Health <button>Refresh health</button></main></template>",
+          ""
+        ].join("\n")
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(result.status, "updated");
+  assert.equal(
+    observedContext.resolvedReferences.find(
+      (reference) => reference.symbol === "serverHealth"
+    ).targetFile,
+    "server.js"
+  );
+});
+
+test("NO_CHANGE recognizes same-environment navigation through reviewed route evidence", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Run a browser application.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Use file-based browser routing.
+`;
+  const settingsProgram = `# General settings
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`GeneralSettingsPage\`
+
+An externally routed settings page at \`/home/settings/general\`.
+`;
+  const homeProgram = `# Home overview
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`GeneralSettingsPage\`](@/general-settings.md#generalsettingspage)
+
+## Provides
+
+### \`HomeOverviewPage\`
+
+The page provides a Settings control that navigates to the
+\`GeneralSettingsPage\` at \`/home/settings/general\`.
+`;
+  const routeEvidence = [{
+    kind: "route",
+    source: "vite.config.mjs",
+    resource: "/home/settings/general",
+    symbols: ["GeneralSettingsPage"],
+    reason: "The inspected file-router convention exposes the settings page at this route."
+  }];
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/general-settings.md": settingsProgram,
+    "genesis/home-overview.md": homeProgram,
+    ".genesis/ownership/general-settings.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/general-settings.md",
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: routeEvidence,
+      files: [{
+        path: "src/pages/home/settings/general/index.vue",
+        role: "primary"
+      }]
+    }, null, 2)}\n`,
+    ".genesis/ownership/home-overview.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/home-overview.md",
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "route",
+        source: "vite.config.mjs",
+        resource: "/home",
+        symbols: ["HomeOverviewPage"],
+        reason: "The inspected file-router convention exposes the overview at this route."
+      }],
+      files: [{
+        path: "src/pages/home/index.vue",
+        role: "primary"
+      }]
+    }, null, 2)}\n`,
+    "src/pages/home/settings/general/index.vue":
+      "<template><main>General settings</main></template>\n",
+    "src/pages/home/index.vue":
+      "<template><RouterLink to=\"/home/settings/general\">Settings</RouterLink></template>\n",
+    "vite.config.mjs": "export default {};\n"
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/home-overview.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A valid reviewed route binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("NO_CHANGE recognizes nested file routes through matching host evidence", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Run a browser application.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Use file-based browser routing.
+`;
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/home-page.md": `# Home page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`HomePage\`
+
+The page is served at the public route \`/home\`.
+`,
+    "genesis/home-route-host.md": `# Home route host
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`HomePage\`](@/home-page.md#homepage)
+
+## Provides
+
+### \`HomeRouteHost\`
+
+The host is served at \`/home\` and displays \`HomePage\` through its nested
+route outlet.
+`,
+    ".genesis/ownership/home-page.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/home-page.md",
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "route",
+        source: "src/typed-router.d.ts",
+        resource: "/home",
+        symbols: ["HomePage"],
+        reason: "The generated route table exposes the nested home page."
+      }],
+      files: [{
+        path: "src/pages/home/index.vue",
+        role: "primary"
+      }]
+    }, null, 2)}\n`,
+    ".genesis/ownership/home-route-host.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/home-route-host.md",
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "route",
+        source: "src/typed-router.d.ts",
+        resource: "/home",
+        symbols: ["HomeRouteHost"],
+        reason: "The generated route table exposes the home route host."
+      }],
+      files: [{
+        path: "src/pages/home.vue",
+        role: "primary"
+      }]
+    }, null, 2)}\n`,
+    "src/pages/home/index.vue": "<template><main>Home</main></template>\n",
+    "src/pages/home.vue": "<template><RouterView /></template>\n",
+    "src/typed-router.d.ts": "declare const routes: '/home';\n"
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/home-route-host.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A reviewed nested route must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("route linkage refuses evidence whose resource is absent from provider Program", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Run a browser application.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Use file-based browser routing.
+`;
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/general-settings.md": `# General settings
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`GeneralSettingsPage\`
+
+An externally routed settings page.
+`,
+    "genesis/home-overview.md": `# Home overview
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`GeneralSettingsPage\`](@/general-settings.md#generalsettingspage)
+
+## Provides
+
+### \`HomeOverviewPage\`
+
+The Settings control navigates to \`GeneralSettingsPage\` at
+\`/home/settings/general\`.
+`,
+    ".genesis/ownership/general-settings.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/general-settings.md",
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "route",
+        source: "vite.config.mjs",
+        resource: "/home/settings/general",
+        symbols: ["GeneralSettingsPage"],
+        reason: "The inspected file-router convention exposes the settings page at this route."
+      }],
+      files: [{
+        path: "src/pages/home/settings/general/index.vue",
+        role: "primary"
+      }]
+    }, null, 2)}\n`,
+    ".genesis/ownership/home-overview.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/home-overview.md",
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "route",
+        source: "vite.config.mjs",
+        resource: "/home",
+        symbols: ["HomeOverviewPage"],
+        reason: "The inspected file-router convention exposes the overview at this route."
+      }],
+      files: [{
+        path: "src/pages/home/index.vue",
+        role: "primary"
+      }]
+    }, null, 2)}\n`,
+    "src/pages/home/settings/general/index.vue":
+      "<template><main>General settings</main></template>\n",
+    "src/pages/home/index.vue":
+      "<template><RouterLink to=\"/home/settings/general\">Settings</RouterLink></template>\n",
+    "vite.config.mjs": "export default {};\n"
+  });
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "genesis/home-overview.md",
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("A malformed route contract must not invoke a runner.");
+      }
+    }),
+    (error) => (
+      error.code === "ROUTE_BINDING_MISSING"
+      && error.details.reviewedResources.includes("/home/settings/general")
+      && error.details.providerResources.length === 0
+    )
+  );
+});
+
 test("NO_CHANGE recognizes a built document consumed by a command auxiliary", async (t) => {
   const documentProgram = `# Application document
 
@@ -905,8 +1634,8 @@ No parameters.
 
 #### What it does
 
-It reads the built \`ApplicationDocument\` from \`dist/index.html\` and serves it
-for browser page requests.
+It reads the built \`ApplicationDocument\` from the \`dist\` build root and
+serves it for browser page requests.
 
 #### Returns
 
@@ -1105,15 +1834,6 @@ try {
       () => process.kill(childPid, 0),
       (error) => error.code === "ESRCH"
     );
-    const runs = await synchronizationRunDirectories(root);
-    assert.equal(runs.length, 1);
-    await fs.access(path.join(runs[0], "candidate.json"));
-    const synchronization = JSON.parse(await fs.readFile(
-      path.join(runs[0], "synchronization.json"),
-      "utf8"
-    ));
-    assert.equal(synchronization.mode, "CREATE_IMPLEMENTATION");
-    assert.equal(synchronization.sessionId, "019f-overflow-oracle");
   } finally {
     if (childPid) {
       try {
@@ -1203,15 +1923,6 @@ await synchronizeFile({
       () => process.kill(childPid, 0),
       (error) => error.code === "ESRCH"
     );
-    const runs = await synchronizationRunDirectories(root);
-    assert.equal(runs.length, 1);
-    await fs.access(path.join(runs[0], "candidate.json"));
-    const synchronization = JSON.parse(await fs.readFile(
-      path.join(runs[0], "synchronization.json"),
-      "utf8"
-    ));
-    assert.equal(synchronization.mode, "CREATE_IMPLEMENTATION");
-    assert.equal(synchronization.sessionId, "019f-cancelled-oracle");
   } finally {
     if (completionTimer) {
       clearTimeout(completionTimer);
@@ -1613,7 +2324,6 @@ process.stdout.write(JSON.stringify({
   assert.equal(invocations[1].args[0], "exec");
   assert.notEqual(invocations[1].args[1], "resume");
   assert.equal(invocations[1].args.includes("019f-exhausted-oracle"), false);
-  assert.deepEqual(await synchronizationRunDirectories(root), []);
 });
 
 test("changed synchronization context discards a preserved candidate", async (t) => {
@@ -1791,6 +2501,46 @@ test("syncChanged finds a Program edit and updates its implementation", async (t
   assert.equal(result.status, "updated");
   assert.equal(result.results.length, 1);
   assert.match(await fs.readFile(path.join(root, "src/greet.js"), "utf8"), /Welcome/u);
+});
+
+test("explicit compilation hints reach the bounded capsule without becoming Program", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM
+  }, { exports: "./src/greet.js" });
+  const hint = "The caller just generated the public greeting entry through its native scaffolder.";
+
+  await synchronizeFile({
+    compilationHints: [hint],
+    inputPath: "genesis/src/greet.js.md",
+    projectRoot: root,
+    runner: async ({ mode, prompt, workspaceRoot }) => {
+      assert.equal(prompt.includes(hint), false);
+      assert.match(prompt, /"compilationHintCount": 1/u);
+      const capsule = JSON.parse(
+        await fs.readFile(path.join(workspaceRoot, ".genesis/context.json"), "utf8")
+      );
+      assert.deepEqual(capsule.compilationHints, [hint]);
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function greet(name) { return `Hello, ${name}!`; }\n"
+      );
+      return report(mode);
+    }
+  });
+
+  assert.doesNotMatch(
+    await fs.readFile(path.join(root, "genesis/src/greet.js.md"), "utf8"),
+    /native scaffolder/u
+  );
+  await assert.rejects(
+    synchronizeFile({
+      compilationHints: [""],
+      inputPath: "genesis/src/greet.js.md",
+      projectRoot: root
+    }),
+    (error) => error.code === "COMPILATION_HINTS_INVALID"
+  );
 });
 
 test("requires Git and rejects a module path through a symlink", async (t) => {

@@ -21,37 +21,72 @@ The following existing codes are part of the public compatibility surface:
 
 * Program structure and graph: `INVALID_PROGRAM`, `INVALID_PROGRAM_USE`,
   `INVALID_RETURNS_COUNT`, `UNEXPECTED_OPERATION_SECTION`,
+  `PROGRAM_BOUNDARY_REQUIRED`,
   `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS`,
   `PROGRAM_TEST_MODULE_FORBIDDEN`, `TEST_ONLY_PROGRAM_SYMBOL`,
   `UNRESOLVED_PROGRAM_TYPE`, and `INVALID_IMPLEMENTATION`
 * Stack: `STACK_REQUIRED`, `STACK_INVALID`, `STACK_COMMANDS_INVALID`,
   `STACK_CONTEXT_INVALID`, `STACK_CONTEXT_MISSING`, `STACK_ALREADY_EXISTS`,
   `STACK_PIECE_INVALID`, `STACK_COMPOSITION_INVALID`, `STACK_PIECE_UNKNOWN`,
+  `STACK_RECIPE_INVALID`,
+  `STACK_SELECTION_INVALID`, `STACK_SELECTION_BLOCKED`,
   `STACK_SEED_INVALID`, `STACK_SEED_RUN_REQUIRED`,
   `STACK_PROVIDED_CHANGED`, `STACK_ENVIRONMENT_CHANGED`, and
-  `STACK_CONTEXT_CHANGED`
+  `STACK_CONTEXT_CHANGED`; execution-environment structure and dependency
+  directions use `STACK_EXECUTION_ENVIRONMENTS_INVALID` and
+  `IMPOSSIBLE_ENVIRONMENT_DEPENDENCY`
 * Initialization: `INIT_ALREADY_ESTABLISHED`, when Program or operational state
   already establishes Genesis; `INIT_EXISTING_IMPLEMENTATION`, when an
-  installed target adapter recognizes an existing implementation tree; and
-  `INIT_NO_SUPPORTED_IMPLEMENTATION`, when native construction contains no
-  target an installed adapter can yet assimilate
+  installed target adapter recognizes an existing implementation tree;
+  `INIT_ASSIMILATION_EMPTY`, when native construction contains no public module
+  that the reviewed architecture can bind through an installed target adapter;
+  and `INIT_PROGRAM_CHECK_FAILED`, when the assimilated or installed Program,
+  environment graph, or realization graph is invalid; a declared native
+  preparation or verification command that fails uses
+  `INIT_VERIFICATION_FAILED`
 * Synchronization and ownership: `GIT_REPOSITORY_REQUIRED`,
   `SYMLINKED_PROJECT_PATH`, `PAIR_BUSY`, `CONCURRENT_PROJECT_CHANGE`,
   `ATOMIC_WRITE_BOUNDARY_VIOLATION`, `CODEX_EXEC_FAILED`,
-  `CODEX_CONTEXT_EXHAUSTED`,
+  `CODEX_CONTEXT_EXHAUSTED`, `COMPILATION_HINTS_INVALID`,
   `IMPLEMENTATION_OWNED_AS_AUXILIARY`, `UNOWNED_IMPLEMENTATION`,
   `SINGLE_FILE_CONVERSION_REQUIRED`, `OWNERSHIP_CONFLICT`,
+  `OWNERSHIP_BOUNDARY_EVIDENCE_INVALID`,
   `OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED`, `OWNERSHIP_FILE_MISSING`,
   `OWNERSHIP_MANIFEST_MALFORMED`, `OWNERSHIP_MANIFEST_MISSING`,
   `OWNERSHIP_PATH_INVALID`, `OWNERSHIP_PATH_SYMBOLIC`,
   `OWNERSHIP_PRIMARY_INVALID`, `SOURCE_SURFACE_EVIDENCE_INCOMPLETE`, and
   `UNSUPPORTED_INPUT_PATH`; source evidence may identify a non-literal load
   through `DYNAMIC_SOURCE_IMPORT` or `DYNAMIC_SOURCE_REQUIRE`
+* Realization and adapters: `REALIZATION_MISSING`,
+  `REALIZATION_ENVIRONMENT_MISSING`, `REALIZATION_ENVIRONMENT_INVALID`,
+  `REALIZATION_PRIMARY_REQUIRED`, `REALIZATION_CHANGED`,
+  `REALIZATION_MIGRATION_REQUIRED`,
+  `REALIZATION_MIGRATION_REVIEW_REQUIRED`,
+  `TARGET_ADAPTER_UNAVAILABLE`,
+  `TARGET_ADAPTER_CAPABILITY_UNAVAILABLE`, and
+  `TRANSPORT_BINDING_MISSING`; a same-environment public route dependency that
+  has neither an exact resource in its consumer realization nor matching
+  reviewed route evidence for its consumer boundary uses
+  `ROUTE_BINDING_MISSING`
 * Conversion and lifecycle: `CONVERSION_RUN_REQUIRED`,
   `CONVERSION_PROPOSAL_INVALID`, `CONVERSION_STACK_UPDATE_REQUIRED`,
   `CONVERSION_PLAN_STALE`, `CONVERSION_PROGRAM_USE_INVALID`,
+  `CONVERSION_HINTS_PLAN_ONLY`,
   `MODULE_MOVE_BOUNDARY_AMBIGUOUS`, `MODULE_STILL_CONSUMED`,
   `MODULE_STILL_EXPOSED`, and `MODULE_STILL_REFERENCED`
+* Rebinding: `REBIND_RUN_REQUIRED`, `REBIND_RESUME_REQUIRED`,
+  `REBIND_RUN_STALE`, `REBIND_REQUEST_MISMATCH`, `REBIND_TARGET_CONFLICT`,
+  `REBIND_PROPOSAL_NOT_READY`, `REBIND_CANDIDATE_INVALID`, and
+  `REBIND_VERIFICATION_FAILED`
+* Command-line arguments: `CLI_CONFLICTING_OPTIONS`, `CLI_EXTRA_PATH`,
+  `CLI_MISSING_OPTION`, `CLI_MISSING_OPTION_VALUE`, `CLI_MISSING_PATH`,
+  `CLI_OPTION_NOT_APPLICABLE`, `CLI_PATH_WITH_ABORT`,
+  `CLI_PATH_WITH_CHANGED`, `CLI_PATH_WITH_RESUME`,
+  `CLI_STACK_ACTION_REQUIRED`, `CLI_STACK_PIECE_REQUIRED`,
+  `CLI_UNKNOWN_COMMAND`, and `CLI_UNKNOWN_OPTION`. These codes identify the
+  corresponding invalid argument relationship; their diagnostic details name
+  the offending `argument` and, when applicable, the `conflictingArgument`,
+  first path, or selected command.
 
 ### `Genesis progress record`
 
@@ -91,7 +126,13 @@ The established progress codes are:
   `CONVERSION_PARALLEL_DRAFT_SERIALIZED`,
   `CONVERSION_OWNERSHIP_RECONCILED`, `CONVERSION_REPLAN_REQUIRED`,
   `CONVERSION_PREPARATION_COMMAND`, and `CONVERSION_VERIFICATION_COMMAND`
+* Rebinding: `REBIND_STARTED`, `REBIND_RESUMED`,
+  `REBIND_CANDIDATE_STARTED`, `REBIND_CANDIDATE_READY`,
+  `REBIND_PREPARATION_COMMAND`, `REBIND_VERIFICATION_COMMAND`,
+  `REBIND_READY`, `REBIND_INSTALLED`, and `REBIND_ABORTED`
 * Stack: `STACK_INITIALIZED`, `STACK_ADD_STARTED`, `STACK_ADD_COMPLETED`,
+  `STACK_SELECTION_STARTED`, `STACK_INTENT_SELECTED`,
+  `STACK_INTENT_COMPOSED`,
   `STACK_SEED_STARTED`, `STACK_SEED_REPAIR`, `STACK_SEED_COMPLETED`,
   `STACK_SEED_ABORTED`, `STACK_RESOLUTION_STARTED`,
   `STACK_RESOLUTION_REPAIR`, and `STACK_RESOLUTION_COMPLETED`
@@ -99,11 +140,13 @@ The established progress codes are:
 ### `Genesis operation mode`
 
 A `Genesis operation mode` is one of `INITIALIZE_STACK`,
-`LIST_STACK_PIECES`, `ADD_STACK_PIECES`, `SEED_STACK`, `RESOLVE_STACK`,
+`LIST_STACK_PIECES`, `ADD_STACK_PIECES`, `SELECT_STACK`, `SEED_STACK`,
+`RESOLVE_STACK`,
 `INITIALIZE_PROJECT`, `REVIEW_INITIALIZATION`, `CREATE_PROGRAM`,
 `CREATE_IMPLEMENTATION`, `PROGRAM_TO_IMPLEMENTATION`,
 `IMPLEMENTATION_TO_PROGRAM`, `RECONCILE_BOTH`, `NO_CHANGE`,
-`CONVERT_PROJECT`, `ABORT_CONVERSION`, `MOVE_MODULE`, or `REMOVE_MODULE`.
+`CONVERT_PROJECT`, `ABORT_CONVERSION`, `MOVE_MODULE`, `REBIND_MODULE`, or
+`REMOVE_MODULE`.
 The value identifies the public operation or synchronization direction; it
 does not prescribe the private helper architecture used to perform it.
 
@@ -177,21 +220,26 @@ A `Projected type reference` contains `name`; `provider`, always
 
 A `Parsed Program` contains `source`, the normalized complete source;
 `programPath`, its canonical project-relative path; `title`; `preamble`;
+`boundaryKind`, the explicit or compatibility-inferred public boundary;
 ordered `uses`, `provides`, and `typeReferences`; ordered `diagnostics`; and
 `valid`, which is true exactly when diagnostics is empty.
 
 ### `Program projection`
 
-A `Program projection` is the deterministic schema-version-2 City record for
+A `Program projection` is the deterministic schema-version-3 City record for
 one Program file. It contains exactly:
 
-* `schemaVersion`: the number `2`
+* `schemaVersion`: the number `3`
 * `programFile`: the canonical project-relative Program path
-* `targetFile`: the path obtained by removing `genesis/` and the final `.md`, or
-  `null` for a shared type or Program-library file
-* `targetKind`: the inferred target kind, `types`, or `library`
-* `auxiliaryRoot`: the target path without its final extension and with a final
-  `/`, or `null` when there is no target
+* `boundaryKind`: the Program's technology-independent public boundary
+* `environment`: the realization's execution-environment identity, or `null`
+  when no realization was supplied
+* `targetFile`: the explicit realization primary, compatible target-bound
+  shorthand, or `null`
+* `targetAdapter`: the installed adapter recognizing `targetFile`, or `null`
+* `targetKind`: the adapter kind, `types`, or `library`
+* `auxiliaryRoot`: the conventional allocation root derived from `targetFile`,
+  or `null`
 * `sourceHash`: `sha256:` followed by the SHA-256 hash of exact normalized
   Program source
 * `title` and `preamble`
@@ -213,7 +261,9 @@ identities without changing the supplied Program text.
 
 A `Projection request` contains `programPath`; either `programSource` or an
 already parsed `parsedProgram`; and may contain both when the parsed value came
-from exactly that source.
+from exactly that source. It may contain the module's [Ownership manifest] so
+the projection records its explicit environment, primary, and installed target
+adapter without reading project state.
 
 ### `Atomic runner request`
 
@@ -253,14 +303,51 @@ dependency closure. It does not make the installed contribution immutable.
 
 A `Stack contribution block` contains `content`, the normalized Markdown
 beneath one component or Project heading, and `line`, the one-based heading
-line. Blocks are grouped by `environment`, `seeding`, `development`,
-`commands`, and `context`.
+line. Blocks are grouped by `executionEnvironments`, `environment`, `seeding`,
+`development`, `commands`, and `context`.
+
+### `Execution environment dependency`
+
+An `Execution environment dependency` contains `environment`, the exact
+project-local identity of another declared execution environment, and `mode`,
+equal to `in-process`, `transport`, or `build`. It permits that direction only;
+it does not choose a protocol or add a Program Uses edge.
+
+### `Execution environment`
+
+An `Execution environment` contains a stable project-local lowercase `id`;
+`kind`, such as `browser`, `server`, `command-line`, `worker`, `plugin-host`,
+`library-host`, `runtime`, `build-tool`, or `embedded`; `owner`, equal to its
+sole contributing stack-piece id or `project` when Project or several
+components contribute to the same identity; ordered applicable `components`
+formed from the deterministic union of those contributions;
+ordered [Execution environment dependency] values; free-form ordered
+technology `constraints`; and its source location. A compatibility-only
+implicit environment additionally has `implicit` true. Runtime input names and
+values remain in the separate Environment section.
 
 ### `Stack piece summary`
 
 A `Stack piece summary` contains `id`; a concise `description`; ordered
 `requires` and `conflicts`; and `sourceHash`, the SHA-256 hash of the bundled
 piece Markdown. It contains no project-specific stack state.
+
+### `Stack recipe`
+
+A `Stack recipe` contains a stable lowercase `id`, a concise `description`,
+and one or more registered stack-piece ids. A recipe is only a named selection
+default; it contributes no Markdown itself. The ordinary deterministic
+dependency resolver expands and orders its pieces.
+
+### `Stack intent selection`
+
+A `Stack intent selection` contains `method`, equal to
+`registered-default`, `registered-alias`, or `ai-selection`; optional
+registered `recipe`; ordered registered `pieces`; ordered canonically named
+`unknown` technologies; the complete mechanically requested piece ids; and a
+concise `reason`. An AI-produced private selection record has schema version
+one and may contain only `recipe`, `pieces`, `unknown`, and `reason`. It has no
+authority to compose or edit stack guidance.
 
 ### `Stack initialization request`
 
@@ -280,11 +367,11 @@ the exact empty skeleton already exists.
 A `Parsed stack` contains its path; complete normalized source; `plain`,
 legacy `structured`, or `composed` format; exact Provided, Environment,
 Seeding, Development, and legacy Decided text; whether Environment was
-explicitly supplied; source and Provided hashes; ordered [Stack component]
-values; contribution maps whose values are [Stack contribution block] values;
-ordered [Stack command] values; ordered [Stack context reference] values;
-resolved [Stack context file] values; and a context hash derived from the
-referenced identities and contents.
+explicitly supplied; source and Provided hashes; ordered [Execution
+environment] and [Stack component] values; contribution maps whose values are
+[Stack contribution block] values; ordered [Stack command] values; ordered
+[Stack context reference] values; resolved [Stack context file] values; and a
+context hash derived from the referenced identities and contents.
 
 Genesis may mechanically replace plain or legacy structured input with the
 composed form. It preserves Provided exactly and preserves supplied Project
@@ -338,11 +425,13 @@ optional `write`, defaulting to true.
 
 ### `Stack resolution result`
 
-A `Stack resolution result` contains `status`, `applied`, the resolved [Parsed
-stack], ordered `changedFiles`, and the candidate `diff`. It contains the
-[Synchronizer report] when a curator was invoked and identifies the preserved
-private candidate when the result was not installed. A successful installed
-result changes only `genesis/stack.md` and, when stale, [Stack projection].
+A `Stack resolution result` contains `status`, `mode`, `applied`, ordered
+`changedFiles`, and candidate `diff`. An intent-first result contains [Stack
+intent selection] and its mechanical [Stack add result] or [Stack seeding
+result]. A curation result instead contains the resolved [Parsed stack] and
+[Synchronizer report], and identifies the preserved private candidate when it
+was not installed. A successful installed result changes only
+`genesis/stack.md` and, when stale, [Stack projection].
 
 ### `Stack context reference`
 
@@ -361,14 +450,16 @@ symbol, a type, or a Uses edge.
 
 ### `Stack projection`
 
-A `Stack projection` contains `schemaVersion`; `stackPath`, equal to
-`genesis/stack.md`; the stack `sourceHash` and `providedHash`; and the ordered
-projected [Stack command] values. Legacy stacks use schema version `1`.
-Composed stacks use schema version `2` and additionally contain ordered
-components with `id`, `source`, `seedHash`, `requires`, `conflicts`, and the
-source line of each contributed section. It contains no command or technology
-decision absent from `genesis/stack.md`, no Environment or Context content, and
-no copied secret or inferred meaning.
+A `Stack projection` contains `schemaVersion`, equal to `3`; `stackPath`, equal
+to `genesis/stack.md`; the stack `sourceHash` and `providedHash`; ordered
+projected [Stack command] values; and ordered [Execution environment] values
+with their structural identities, kinds, applicable components, permitted
+dependencies, constraints, and source locations. A composed stack additionally
+contains ordered components with `id`, `source`, `seedHash`, `requires`,
+`conflicts`, and the source line of each contributed section. It contains no
+command or technology decision absent from `genesis/stack.md`, no runtime
+Environment values or Context contents, and no copied secret or inferred
+meaning.
 
 ### `Initialization verifier`
 
@@ -407,6 +498,9 @@ ordered native `verification` records; and ordered
 and identifies its directory, candidate workspace, resume command, and abort
 command; a thrown initialization failure carries the same recovery details.
 An aborted result identifies the discarded run and contains no changed file.
+`implementationFiles` is derived from explicit realization inventories after
+assimilation. Native source not claimed by a reviewed realization appears in
+`retainedFiles`, whether or not its suffix resembles a programming language.
 
 ### `Source exported-symbol evidence`
 
@@ -444,7 +538,9 @@ A `Synchronization request` contains `projectRoot`, the explicit Git worktree
 subtree that owns `genesis/`; `inputPath`, one Program or implementation path
 inside that root; optional `operation`, one of `sync`, `import`, or `compile`
 defaulting to `sync`; optional `base`, an explicit Git revision that bypasses
-accepted private state; optional `dependencyChanged` defaulting to false;
+accepted private state; optional ordered `compilationHints`, containing concise
+non-empty realization evidence known by the caller and defaulting to an empty
+list; optional `dependencyChanged` defaulting to false;
 optional `runner`, an [Atomic runner] replacing the pinned default; optional
 `onEvent` receiving [Genesis progress record] values; and optional `write`
 defaulting to true.
@@ -498,12 +594,16 @@ of one.
 
 A `Conversion request` contains `projectRoot`; optional project-relative
 `paths`, defaulting to the whole project; optional `abort`, defaulting to
-false; optional `write`, defaulting to false; optional `resume`, defaulting to
-false; optional `runner`, an [Atomic runner]; and optional `onEvent` receiving
-[Genesis progress record] values. Abort and resume are mutually exclusive and
-accept no paths. Resume is itself a writing operation because it may recognize
-or install journaled work; it does not require a redundant `write` value and
-cannot be combined with a dry run.
+false; optional ordered `compilationHints`, following the bounded
+[Synchronization request] hint contract and defaulting to an empty list;
+optional `write`, defaulting to false; optional `resume`, defaulting to false;
+optional `runner`, an [Atomic runner]; and optional `onEvent` receiving
+[Genesis progress record] values. Hints are accepted only when a reviewed plan
+is created, identify realization evidence such as a recent native generator
+action, and never become Program authority. Abort and resume are mutually
+exclusive and accept no paths or replacement hints. Resume is itself a writing
+operation because it may recognize or install journaled work; it does not
+require a redundant `write` value and cannot be combined with a dry run.
 
 ### `Conversion inventory`
 
@@ -534,8 +634,14 @@ input without treating them as implementation modules.
 
 A `Conversion module proposal` contains:
 
-* `genesisFile`, the proposed readable module
-* `primary`, its exact mechanical implementation counterpart
+* `genesisFile`, the proposed neutral readable module identity; new proposals
+  never encode a target suffix in this path
+* `environment`, the exact declared [Execution environment] identity in which
+  the realization operates
+* `publicBoundary`, one of `library`, `command`, `component`, `service`,
+  `plugin`, or `document`
+* `primary`, its exact explicit implementation primary, whose installed target
+  adapter is inferred independently of the Program filename
 * `files`, assigning every assimilated source to one exact target and the role
   `primary` or `auxiliary`; a private target normally uses the conventional
   auxiliary directory, while an evidence-backed fixed-path auxiliary keeps
@@ -551,6 +657,13 @@ A `Conversion module proposal` contains:
 * `testMigrations`, tests that must stop depending on private implementation
 * `reason`, explaining why this is the appropriate public module boundary
 
+### `Conversion scope`
+
+A `Conversion scope` contains `path`, the normalized project-relative file or
+directory selected for adoption, and `directory`, true exactly when that path
+was a directory when the plan was created. Scope order is deterministic by
+`path`.
+
 ### `Conversion plan`
 
 A `Conversion plan` contains:
@@ -560,7 +673,7 @@ A `Conversion plan` contains:
 * `base`, containing the exact Git branch, commit, and project subtree
 * `inputHash` and ordered `inputStates` covering every inspected conversion
   input
-* normalized adoption `scopes`
+* normalized adoption `scopes`, as ordered [Conversion scope] values
 * the [Conversion inventory]
 * the deterministic source dependency and boundary graph
 * ordered `deterministicActions` for incomplete existing modules
@@ -570,11 +683,27 @@ A `Conversion plan` contains:
 * every proposed `outsideScopeWrite`
 * the semantic planner's summarized report when it was invoked
 
+`blocked` means deterministic discovery or a semantic proposal contains a
+blocking diagnostic. `converged` means there is no blocking diagnostic, no
+deterministic repair action, and no semantic planning requirement. Every other
+valid plan is `planned`, including a fully understood partial module that needs
+only deterministic ownership or projection repair; such a plan invokes no AI
+but is not yet converged.
+
 The exact plan is persisted below worktree-private Git metadata. Changing its
 reviewed content changes its `planId`. A final artifact cannot be a production
 dependency imported by a planned module, regardless of its suffix; such a file
 must instead be owned privately or included through a justified shared Program
-module whose primary target is supported.
+module whose primary has an installed target adapter. New semantic proposals
+use schema version two and neutral Program identities. A preserved
+schema-version-one proposal is readable migration input only: Genesis supplies
+the compatibility `project` environment and infers its public boundary before
+validation, and never emits a new version-one proposal. When a proposed
+consumer and provider inhabit environments joined through `transport`, their
+module proposals carry matching `transport-client` and `transport-server`
+[Boundary evidence] with one exact resource identity and the corresponding
+used and provided symbols. The resource remains realization metadata rather
+than Program text.
 
 ### `Conversion result`
 
@@ -596,16 +725,57 @@ discarded private plan and run and contains no project changed paths.
 ### `Boundary evidence`
 
 A `Boundary evidence` contains `kind`, one of `package-export`, `command`,
-`framework-entry`, `route`, `document`, `component`, `production-consumers`, or
-`explicit-decision`; `source`, the exact project path or reviewed decision
-identity supporting it; optional `symbols`, the exact provided symbols it
-justifies; and `reason`, a concise explanation. Test imports are never boundary
-evidence.
+`framework-entry`, `route`, `document`, `component`, `production-consumers`,
+`transport-client`, `transport-server`, or `explicit-decision`; `source`, the
+exact project path, transport resource, or reviewed decision identity
+supporting it; optional `resource`, used only by `route` evidence to name the
+exact public route realized by that evidence; optional `symbols`, the exact
+provided symbols it justifies or, for `transport-client`, the exact local used
+symbols it binds; and `reason`, a concise explanation. Route evidence that
+binds one Program module's route navigation to another Program module contains
+both `resource` and the provided symbol. A transport-client and
+transport-server pair uses the same `source` identity and names the
+corresponding consumer and provider symbols. Test imports are never boundary
+evidence. A callable's optional trailing `()` is Markdown presentation rather
+than part of its evidence identity, so `createServer` and `createServer()`
+identify the same provided callable while otherwise distinct names remain
+distinct.
 
 ### `Module move request`
 
 A `Module move request` contains `projectRoot`, `inputPath`,
-`destinationProgramPath`, and optional `write`, defaulting to true.
+`destinationProgramPath`, which may be a neutral or target-bound Program
+identity, and optional `write`, defaulting to true.
+
+### `Module rebind request`
+
+A `Module rebind request` contains `projectRoot`; optional `inputPath`;
+optional exact `targetPath`; optional declared `environment`; optional
+`runner`; optional `onEvent` receiving [Genesis progress record] values;
+optional `write`, `resume`, and `abort`, each defaulting to false. A new
+proposal or matching writing request requires `inputPath` and `targetPath`.
+Resume and abort accept neither architecture value. Resume, abort, and write
+are mutually exclusive.
+
+### `Module rebind proposal`
+
+A `Module rebind proposal` contains a content-derived `proposalId`; the stable
+`programFile`; `publicBoundary`; `current` and `requested` realization
+summaries containing environment, primary, auxiliaries, and target adapter;
+ordered `programConsumers`, `implementationConsumers`, `nativeManifests`,
+`compatibilityFacades`, and `verificationContracts`; ordered `createdFiles`,
+`changedFiles`, `retainedFiles`, and `eventualRemovalCandidates`; the complete
+candidate `diff`; and ordered stack-command `verification` evidence. It is
+validated private evidence, not a second authoritative realization.
+
+### `Module rebind result`
+
+A `Module rebind result` contains `status`, equal to `planned`, `updated`,
+`blocked`, or `aborted`; `mode`, equal to `REBIND_MODULE`; readable `summary`;
+`applied`; private `runId`, `runDirectory`, and candidate `workspaceRoot` when
+retained; and an optional [Module rebind proposal]. A blocked or failed result
+also identifies exact resume and abort commands. A completed writing result
+retains its proposal evidence privately but clears the active-run pointer.
 
 ### `Module removal request`
 
@@ -630,6 +800,21 @@ A `Status result` contains `status`, equal to `synchronized` or `pending`;
 Git and accepted-state changes; and ordered `discovery`. It contains no
 candidate or filesystem mutation.
 
+### `Realization inspection request`
+
+A `Realization inspection request` contains `projectRoot` and `inputPath`,
+which may identify a Program module, owned primary, or owned auxiliary.
+
+### `Realization inspection result`
+
+A `Realization inspection result` contains `status`, equal to `resolved`;
+`selectedPath`; `role`, equal to `program`, `primary`, or `auxiliary`;
+`programFile`; the complete selected [Execution environment]; `primary`;
+ordered `auxiliaries`; `targetAdapter`; `realizationPath`;
+`realizationSchemaVersion`; `implicit`; and the validated authoritative
+[Ownership manifest] when materialized. It is read-only generated information,
+not a second realization authority.
+
 ### `Program check request`
 
 A `Program check request` contains `projectRoot`, the explicit root whose
@@ -642,31 +827,56 @@ An `Ownership file` contains an exact normalized project-relative `path` and a
 
 ### `Ownership manifest`
 
-An `Ownership manifest` contains `schemaVersion`, equal to `2` for every new or
-rewritten manifest and possibly `1` only when reading unchanged legacy state;
-`genesisFile`, the exact target-bound Genesis module path; an optional
+An `Ownership manifest` is the authoritative realization binding stored in the
+existing `.genesis/ownership/` tree. It contains `schemaVersion`, equal to `3`
+for every new or rewritten manifest and possibly `1` or `2` only when reading
+legacy state; `programFile`, the stable Program module path; `environment`, a
+stable lowercase project-local execution-environment identity; an optional
 `boundary`, equal to `external` or `shared`; ordered `boundaryEvidence` in
-version `2`, required when `boundary` is present; and ordered `files` of
+versions `2` and `3`, required when `boundary` is present; and ordered `files` of
 [Ownership file] values.
 `external` records a reviewed process, package, framework, component, document,
 deployment, or comparable independently entered boundary. `shared` records a
 module intentionally consumed by several production Program modules.
-Version-one manifests remain readable for migration, but a bare boundary in a
-new or rewritten manifest is invalid.
+Version-one and version-two manifests remain readable for deterministic
+migration. Their target-bound `genesisFile` and mechanical primary normalize to
+the version-three Program path, explicit primary, and default `project`
+environment. A legacy bare boundary requires reviewed evidence before it can be
+rewritten.
 
-It contains exactly one primary whose path is the module's mechanical
-implementation counterpart. Each auxiliary is an exact managed implementation
-path. New auxiliaries normally use the primary's mechanical auxiliary
-directory; an evidence-backed framework-fixed auxiliary may remain elsewhere
-without an additional flag. During conversion, the reviewed ordered file list
-is complete and does not implicitly claim other files below the conventional
-auxiliary directory.
+It contains exactly one explicit primary; a neutral Program path never implies
+that primary. Each auxiliary is an exact precious managed implementation path.
+New auxiliaries normally use the primary's conventional auxiliary directory;
+an evidence-backed framework-fixed auxiliary may remain elsewhere without an
+additional flag. Retained native manifests, structured data, assets, secrets,
+runtime state, and deterministic build output are not made precious auxiliaries
+merely because they are near a module. During conversion, the reviewed ordered
+file list is complete and does not implicitly claim other files below the
+conventional auxiliary directory.
+
+### `Realization index`
+
+A `Realization index` is the derived, non-authoritative JSON object written to
+`.genesis/index/realizations.json`. It contains `schemaVersion`, equal to `1`;
+ordered `modules`; and ordered `files`.
+
+Each module record contains exactly `programFile`, `environment`, `primary`,
+ordered `auxiliaries`, `targetAdapter`, `realizationPath`, and `implicit`.
+`targetAdapter` may be null only when no installed adapter recognizes retained
+binding state; `implicit` is true only for target-bound compatibility
+shorthand. Module records are ordered by `programFile`.
+
+Each file record contains exactly `path`, `programFile`, and `role`, where
+`role` is `primary` or `auxiliary`. File records are ordered by `path`, then
+`programFile`, then `role`. The index contains no behavior, hashes, inferred
+ownership, or architecture absent from [Ownership manifest] values. It may be
+discarded and regenerated byte-identically.
 
 ### `Program file check`
 
 A `Program file check` contains `programPath`; ordered structural and graph
 `diagnostics`; `projectionPath`; `projectionCurrent`; `projectionUpdated`;
-`ownershipPath`, null only for a non-targeted library; `ownership`, a matching
+`ownershipPath`, null only for shared semantic types; `ownership`, a matching
 [Ownership manifest] or null; public Uses; and implicit type references. Each
 projected provide additionally contains `productionConsumers`, the sorted
 distinct production Program paths; `testConsumers`, the sorted distinct
@@ -683,7 +893,9 @@ containing the stack path, format, Provided hash, source hash, projected
 [Stack command] values, the context hash, resolved Context-file labels, paths,
 and source hashes, and stack-projection status or null when the stack could not
 be read; ordered `files` of [Program file check];
-project-wide stack and ownership `diagnostics`; and ordered
+project-wide stack and ownership `diagnostics`; `realizationIndex`, containing
+the path, current-state flag, and update flag for the deterministic aggregate
+Program-to-file and file-to-Program lookup; and ordered
 `removedProjectionPaths` for orphaned generated projections removed during the
 check.
 

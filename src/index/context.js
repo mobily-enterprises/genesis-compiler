@@ -37,6 +37,13 @@ import {
   STACK_PATH,
   technologyStackContext,
 } from './stack.js';
+import {
+  implicitRealization,
+  pairFromRealization,
+  realizedModuleTarget,
+  realizationIdentity,
+} from './realization.js';
+import { targetAdapterById } from './target-adapters.js';
 
 function stateText(state) {
   const content = decodeStateContent(state);
@@ -213,6 +220,7 @@ async function addModuleInputs(projectRoot, module, paths, ownership) {
   paths.add(module.target.targetFile);
   const manifest = ownership.manifests.get(module.programPath);
   if (manifest) {
+    paths.add(ownershipPathFor(module.programPath));
     for (const file of ownershipAuxiliaryPaths(manifest)) paths.add(file);
     return;
   }
@@ -238,11 +246,13 @@ export async function resolveRelativeInput(projectRoot, importer, specifier) {
     `${base}.mjs`,
     `${base}.cjs`,
     `${base}.json`,
+    `${base}.py`,
     `${base}.vue`,
     `${base}.html`,
     `${base}/index.js`,
     `${base}/index.mjs`,
     `${base}/index.cjs`,
+    `${base}/__init__.py`,
   ];
   for (const candidate of attempts) {
     await ensureNoSymlink(projectRoot, candidate);
@@ -372,14 +382,65 @@ export async function assembleContext({
   current,
   allowedPaths,
   allowedPrefixes,
+  compilationHints = [],
   explicitModuleImport = false,
 }) {
   const programSource = stateText(current.program);
   const parsed = programSource
     ? parseProgramSource(programSource, { programPath: pair.programPath })
     : null;
-  const modules = await readProgramGraph(projectRoot);
-  const ownership = await readOwnershipIndex(projectRoot, modules);
+  const programModules = await readProgramGraph(projectRoot);
+  const ownership = await readOwnershipIndex(projectRoot, programModules);
+  const modules = programModules.map((module) => {
+    const realization = ownership.manifests.get(module.programPath)?.value || null;
+    return {
+      ...module,
+      environment: realization?.environment || 'project',
+      ownership: realization,
+      target: realizedModuleTarget(module, realization),
+    };
+  });
+  const selectedManifest = ownership.manifests.get(pair.programPath)?.value
+    || implicitRealization(pair.programPath);
+  if (!selectedManifest) {
+    throw new GenesisError(
+      'REALIZATION_MISSING',
+      `Neutral Program module has no realization binding: ${pair.programPath}`,
+      { programFile: pair.programPath, realizationPath: pair.realizationPath },
+    );
+  }
+  const observedPair = pairFromRealization(
+    projectRoot,
+    pair.programPath,
+    selectedManifest,
+  );
+  const selectedRealization = realizationIdentity(
+    pair.programPath,
+    selectedManifest,
+  );
+  const expectedArchitecture = {
+    environment: pair.environment,
+    implementationPath: pair.implementationPath,
+    auxiliaryPaths: [...(pair.auxiliaryPaths || [])].sort(),
+    targetAdapter: pair.target?.adapter || null,
+  };
+  const observedArchitecture = {
+    environment: observedPair.environment,
+    implementationPath: observedPair.implementationPath,
+    auxiliaryPaths: [...(observedPair.auxiliaryPaths || [])].sort(),
+    targetAdapter: observedPair.target?.adapter || null,
+  };
+  if (stableJson(expectedArchitecture) !== stableJson(observedArchitecture)) {
+    throw new GenesisError(
+      'REALIZATION_CHANGED',
+      'The selected realization changed while synchronization was in progress.',
+      {
+        programFile: pair.programPath,
+        expected: expectedArchitecture,
+        observed: observedArchitecture,
+      },
+    );
+  }
   let reachableModules = [];
   if (parsed && !parsed.valid) {
     throw new GenesisError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
@@ -423,6 +484,10 @@ export async function assembleContext({
   const packageContext = await nearestPackageContext(projectRoot, pair.implementationPath);
   const compilerAssets = await readCompilerAssets();
   const technologyStack = await readTechnologyStack(projectRoot);
+  const applicableTechnologyStack = technologyStackContext(
+    technologyStack,
+    pair.environment || 'project',
+  );
   const needsSourceSurfaceEvidence = [
     'CREATE_PROGRAM',
     'IMPLEMENTATION_TO_PROGRAM',
@@ -466,7 +531,11 @@ export async function assembleContext({
       programPath: pair.programPath,
       implementationPath: pair.implementationPath,
       auxiliaryRoot: pair.auxiliaryRoot,
+      environment: pair.environment || 'project',
+      targetAdapter: pair.target?.adapter || pair.targetKind,
       targetKind: pair.targetKind,
+      realizationPath: pair.realizationPath,
+      realization: selectedRealization,
       allowedPaths,
     },
     previous: {
@@ -484,8 +553,9 @@ export async function assembleContext({
     sourceSurfaceEvidence: surfaceEvidence,
     resolvedReferences: references,
     resolutionDiagnostics: [],
+    compilationHints,
     retainedPackageContext: await retainedManifest(packageContext, projectRoot),
-    technologyStack: technologyStackContext(technologyStack),
+    technologyStack: applicableTechnologyStack,
     runnerProfile: { model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' },
     sharedTypes: {
       exists: Boolean(modules.find((module) => module.programPath === 'genesis/types.md')),
@@ -495,6 +565,7 @@ export async function assembleContext({
     compilerAssets: {
       atomic: compilerAssets.atomic,
       javascript: compilerAssets.javascript,
+      python: compilerAssets.python,
       html: compilerAssets.html,
       vue: compilerAssets.vue,
       schema: compilerAssets.schema,
@@ -504,6 +575,9 @@ export async function assembleContext({
     resolvedReferences: capsule.resolvedReferences,
     retainedPackageContext: capsule.retainedPackageContext,
     technologyStack: capsule.technologyStack,
+    environment: pair.environment || 'project',
+    realization: selectedRealization,
+    targetAdapter: pair.target?.adapter || pair.targetKind,
     targetKind: pair.targetKind,
   }));
   capsule.contextHash = sha256(stableJson(capsule));
@@ -518,8 +592,79 @@ export async function assembleContext({
       ownership,
       references,
       sourceFacts,
-      technologyStack,
+      technologyStack: applicableTechnologyStack,
     }),
+  };
+}
+
+function promptSourceInventory(source, mode) {
+  if (source === null) return { exists: false };
+  const inventory = {
+    exists: true,
+    bytes: Buffer.byteLength(source),
+    sourceHash: sha256(source),
+  };
+  if (mode !== undefined && mode !== null) inventory.mode = mode & 0o777;
+  return inventory;
+}
+
+function promptSnapshotInventory(snapshot) {
+  return {
+    program: promptSourceInventory(snapshot.program),
+    implementation: promptSourceInventory(snapshot.implementation),
+    auxiliaryImplementations: snapshot.auxiliaryImplementations.map((entry) => ({
+      path: entry.path,
+      ...promptSourceInventory(entry.source, entry.mode),
+    })),
+  };
+}
+
+function synchronizationPromptManifest(capsule) {
+  return {
+    capsuleVersion: capsule.capsuleVersion,
+    mode: capsule.mode,
+    target: capsule.target,
+    contextFile: {
+      path: '.genesis/context.json',
+      capsuleHash: capsule.contextHash,
+      instruction: 'Read the complete capsule and relevant workspace files before editing.',
+    },
+    previous: promptSnapshotInventory(capsule.previous),
+    current: promptSnapshotInventory(capsule.current),
+    publicSurface: {
+      boundaryKind: capsule.parsedProgram?.boundaryKind || null,
+      provides: (capsule.parsedProgram?.provides || []).map((provide) => ({
+        name: provide.name,
+        kind: provide.kind,
+        owner: provide.owner || null,
+        memberKind: provide.memberKind || null,
+      })),
+      uses: (capsule.parsedProgram?.uses || []).map((use) => ({
+        symbol: use.symbol,
+        provider: use.provider,
+      })),
+      typeReferences: (capsule.parsedProgram?.typeReferences || []).map((reference) => (
+        typeof reference === 'string' ? reference : reference.name
+      )),
+    },
+    evidence: {
+      compilationHintCount: capsule.compilationHints.length,
+      resolvedReferenceCount: capsule.resolvedReferences.length,
+      sourceSurfaceEvidencePresent: Boolean(capsule.sourceSurfaceEvidence),
+    },
+    retainedPackageContext: capsule.retainedPackageContext,
+    technologyStack: {
+      path: capsule.technologyStack.path,
+      sourceHash: capsule.technologyStack.sourceHash,
+      contextHash: capsule.technologyStack.contextHash,
+      applicableHash: capsule.technologyStack.applicableHash,
+      executionEnvironment: capsule.technologyStack.executionEnvironment,
+      components: capsule.technologyStack.components.map((component) => component.id),
+    },
+    runnerProfile: capsule.runnerProfile,
+    sharedTypes: capsule.sharedTypes,
+    dependencyHash: capsule.dependencyHash,
+    contextHash: capsule.contextHash,
   };
 }
 
@@ -528,15 +673,12 @@ export function synchronizationPrompt(
   compilerAssets,
   targetKind,
   retryDiagnostics = [],
-  candidateFiles = [],
+  candidateInventory = [],
 ) {
-  const target = targetKind === 'vue'
-    ? compilerAssets.vue
-    : targetKind === 'html'
-      ? compilerAssets.html
-      : compilerAssets.javascript;
+  const adapter = targetAdapterById(targetKind, { required: true });
+  const target = compilerAssets[adapter.promptAsset];
   const retry = retryDiagnostics.length
-    ? `\n\nTRUSTED RETRY DIAGNOSTICS\n\nRepair that candidate in place. The current rejected writable files are embedded below; edit them instead of appending duplicate definitions. Re-audit the complete Program. The first mismatch is not proof of full coverage.\n${retryDiagnostics.map((item) => JSON.stringify(item)).join('\n')}`
+    ? `\n\nTRUSTED RETRY DIAGNOSTICS\n\nRepair that candidate in place. The complete rejected writable files remain in the current durable workspace. Inspect and edit those paths instead of appending duplicate definitions. The inventory below identifies their exact current state without duplicating their contents into this prompt. Re-audit the complete Program. The first mismatch is not proof of full coverage.\n${retryDiagnostics.map((item) => JSON.stringify(item)).join('\n')}`
     : '';
   const run = [
     'RUN PARAMETERS',
@@ -548,8 +690,9 @@ export function synchronizationPrompt(
     'Allowed private auxiliary roots:',
     ...capsule.target.allowedPathPrefixes.map((file) => `- ${file}`),
   ].join('\n');
-  const rejected = candidateFiles.length > 0
-    ? `\n\nBEGIN UNTRUSTED CURRENT CANDIDATE\n${JSON.stringify(candidateFiles, null, 2)}\nEND UNTRUSTED CURRENT CANDIDATE`
+  const rejected = candidateInventory.length > 0
+    ? `\n\nBEGIN TRUSTED CURRENT CANDIDATE INVENTORY\n${JSON.stringify(candidateInventory, null, 2)}\nEND TRUSTED CURRENT CANDIDATE INVENTORY\n\nThe files named by that inventory contain untrusted candidate implementation. Read the files themselves before repairing them.`
     : '';
-  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN UNTRUSTED GENESIS CAPSULE\n${JSON.stringify(capsule, null, 2)}\nEND UNTRUSTED GENESIS CAPSULE${rejected}\n`;
+  const manifest = synchronizationPromptManifest(capsule);
+  return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN TRUSTED GENESIS CAPSULE ROUTING MANIFEST\n${JSON.stringify(manifest, null, 2)}\nEND TRUSTED GENESIS CAPSULE ROUTING MANIFEST${rejected}\n`;
 }

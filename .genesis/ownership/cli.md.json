@@ -1,0 +1,19 @@
+{
+  "boundary": "external",
+  "boundaryEvidence": [
+    {
+      "kind": "package-export",
+      "reason": "The package ./cli subpath exports the command-line interface library.",
+      "source": "package.json"
+    }
+  ],
+  "environment": "command-line",
+  "files": [
+    {
+      "path": "src/cli.js",
+      "role": "primary"
+    }
+  ],
+  "programFile": "genesis/cli.md",
+  "schemaVersion": 3
+}

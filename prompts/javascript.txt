@@ -44,10 +44,11 @@ Never add those imports to Program Uses during reverse synchronization.
   its link targets the exact provider symbol supplied in the capsule.
 - Describe standalone exported functions, intentionally public exported class
   methods, exported structured values, and executable entrypoint behavior.
-- A shebang executable under `bin/` provides one command named by its exact
-  filename stem, using a level-three backticked heading without parentheses.
-  Describe its arguments, outside calls, effects, failure behavior, and exit
-  result without claiming that the command is a JavaScript export.
+- A shebang executable provides the one semantic command identity named by
+  Program, using a level-three backticked heading without parentheses. The
+  current filename is realization metadata and does not rename the Program
+  command. Describe its arguments, outside calls, effects, failure behavior,
+  and exit result without claiming that the command is a JavaScript export.
 - Genesis enforces executable permission bits for a provided command
   deterministically. Preserve or create its shebang, but do not block solely
   because your file-editing tools cannot change permission bits.

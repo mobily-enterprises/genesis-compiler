@@ -406,24 +406,111 @@ function typeReferenceNamesInRange(lines, fenced, start, end) {
     .map((reference) => reference.name);
 }
 
-function classification(programPath, symbol) {
-  if (programPath === 'genesis/types.md') return 'type';
+const PUBLIC_BOUNDARY_KINDS = new Set([
+  'command',
+  'component',
+  'document',
+  'library',
+  'plugin',
+  'service',
+]);
+
+function inferredBoundaryKind(programPath) {
+  if (programPath === 'genesis/types.md') return 'types';
   if (programPath.endsWith('.vue.md')) return 'component';
   if (programPath.endsWith('.html.md')) return 'document';
   if (
     programPath.startsWith('genesis/bin/')
-    && (programPath.endsWith('.js.md') || programPath.endsWith('.mjs.md'))
-    && symbol === programPath.split('/').at(-1).replace(/\.(?:m?js)\.md$/, '')
+    && /\.(?:m?js|py)\.md$/u.test(programPath)
   ) return 'command';
+  if (/\.(?:m?js|py|vue|html)\.md$/u.test(programPath)) return 'library';
+  return null;
+}
+
+function parseBoundary(lines, headings, programPath, diagnostics) {
+  const matching = headings.filter((heading) => (
+    heading.level === 2 && heading.text === 'Boundary'
+  ));
+  if (matching.length > 1) {
+    pushDiagnostic(diagnostics, diagnostic(
+      'INVALID_BOUNDARY_COUNT',
+      `Program permits at most one Boundary section; observed ${matching.length}.`,
+      matching[1].line,
+      { requiredMaximum: 1, observed: matching.length },
+    ));
+  }
+  let explicit = null;
+  if (matching.length === 1) {
+    const source = sectionText(
+      lines,
+      matching[0],
+      sectionEnd(headings, matching[0], lines.length, 2),
+    );
+    const parsed = source.match(/^`([a-z][a-z-]*)`$/u);
+    if (!parsed || !PUBLIC_BOUNDARY_KINDS.has(parsed[1])) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'INVALID_BOUNDARY_KIND',
+        'Boundary must contain exactly one supported technology-independent kind.',
+        matching[0].line,
+        {
+          observed: source,
+          supported: [...PUBLIC_BOUNDARY_KINDS].sort(),
+        },
+      ));
+    } else {
+      explicit = parsed[1];
+    }
+  }
+  const inferred = inferredBoundaryKind(programPath);
+  if (
+    explicit
+    && inferred
+    && ['command', 'component', 'document'].includes(inferred)
+    && explicit !== inferred
+  ) {
+    pushDiagnostic(diagnostics, diagnostic(
+      'PROGRAM_BOUNDARY_TARGET_CONFLICT',
+      `Boundary ${explicit} conflicts with target-bound shorthand ${inferred}.`,
+      matching[0].line,
+      { boundary: explicit, targetBoundary: inferred },
+    ));
+  }
+  if (!explicit && !inferred) {
+    pushDiagnostic(diagnostics, diagnostic(
+      'PROGRAM_BOUNDARY_REQUIRED',
+      'A neutral Program module requires an explicit Boundary section.',
+      headings.find((heading) => heading.level === 1)?.line || 1,
+      { programPath },
+    ));
+  }
+  return {
+    boundaryHeading: matching[0] || null,
+    boundaryKind: explicit || inferred || 'library',
+  };
+}
+
+function classification(programPath, symbol, boundaryKind) {
+  if (programPath === 'genesis/types.md') return 'type';
+  if (boundaryKind === 'component') return 'component';
+  if (boundaryKind === 'document') return 'document';
+  if (boundaryKind === 'command') return 'command';
   if (symbol.endsWith('()')) return 'function';
   if (
-    !/\.(?:m?js|vue|html)\.md$/.test(programPath)
+    !/\.(?:m?js|py|vue|html)\.md$/.test(programPath)
     && programPath.split('/').length === 2
   ) return 'library';
   return 'value';
 }
 
-function parseProvides(lines, headings, fenced, providesHeading, programPath, diagnostics) {
+function parseProvides(
+  lines,
+  headings,
+  fenced,
+  providesHeading,
+  programPath,
+  boundaryKind,
+  diagnostics,
+) {
   if (!providesHeading) return [];
   const providesEnd = sectionEnd(headings, providesHeading, lines.length, 2);
   const provides = [];
@@ -557,7 +644,7 @@ function parseProvides(lines, headings, fenced, providesHeading, programPath, di
       continue;
     }
     const name = match[1];
-    const kind = classification(programPath, name);
+    const kind = classification(programPath, name, boundaryKind);
     const end = sectionEnd(headings, heading, providesEnd, 3);
     const provide = {
       name,
@@ -616,6 +703,12 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
     const preambleEnd = firstLevelTwo?.index ?? lines.length;
     const preambleStart = h1.length ? h1[0].index + 1 : 0;
     const preamble = lines.slice(preambleStart, preambleEnd).join('\n').trim();
+    const { boundaryHeading, boundaryKind } = parseBoundary(
+      lines,
+      headings,
+      programPath,
+      diagnostics,
+    );
     const uses = parseUses(lines, headings, usesHeadings[0], diagnostics);
     const provides = parseProvides(
       lines,
@@ -623,23 +716,24 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       fenced,
       providesHeadings[0],
       programPath,
+      boundaryKind,
       diagnostics,
     );
-    if (programPath.startsWith('genesis/bin/') && /\.(?:m?js)\.md$/.test(programPath)) {
+    if (boundaryKind === 'command') {
       const commands = provides.filter((provide) => provide.kind === 'command');
       if (commands.length !== 1 || provides.length !== 1) {
         pushDiagnostic(diagnostics, diagnostic(
           'INVALID_COMMAND_PROVIDE',
-          'A Program command file must provide exactly its filename stem as one command.',
+          'A Program command boundary must provide exactly one command.',
           providesHeadings[0]?.line || 1,
           {
-            required: programPath.split('/').at(-1).replace(/\.(?:m?js)\.md$/, ''),
+            required: 'one command',
             observed: provides.map((provide) => provide.name),
           },
         ));
       }
     }
-    if (programPath.endsWith('.vue.md')) {
+    if (boundaryKind === 'component') {
       if (
         provides.length !== 1
         || provides[0].kind !== 'component'
@@ -652,7 +746,32 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
         ));
       }
     }
+    if (boundaryKind === 'document') {
+      if (
+        provides.length !== 1
+        || provides[0].kind !== 'document'
+      ) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'INVALID_DOCUMENT_PROVIDE',
+          'A Program document boundary must provide exactly one document.',
+          providesHeadings[0]?.line || 1,
+          { observed: provides.map((provide) => provide.name) },
+        ));
+      }
+    }
     const typeReferences = typeReferencesInRange(lines, fenced, 0, lines.length);
+    if (
+      boundaryHeading
+      && usesHeadings.length === 1
+      && boundaryHeading.index > usesHeadings[0].index
+    ) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'INVALID_PROGRAM_SECTION_ORDER',
+        'Boundary must appear before Uses.',
+        boundaryHeading.line,
+        { required: ['Boundary', 'Uses', 'Provides'], observed: ['Uses', 'Boundary'] },
+      ));
+    }
     if (
       usesHeadings.length === 1
       && providesHeadings.length === 1
@@ -674,6 +793,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       programPath,
       title,
       preamble,
+      boundaryKind,
       uses,
       provides,
       typeReferences,
@@ -691,6 +811,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       programPath,
       title: '',
       preamble: '',
+      boundaryKind: null,
       uses: [],
       provides: [],
       typeReferences: [],

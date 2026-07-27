@@ -5,6 +5,10 @@ import { scanMarkdownHeadings } from './markdown.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { parseComposedStackSource } from './stack-composition.js';
 import {
+  executionEnvironment,
+  parseExecutionEnvironments,
+} from './execution-environments.js';
+import {
   normalizeSource,
   normalizeRelative,
   pathState,
@@ -168,6 +172,7 @@ function parseContextReferenceLines(lines, lineOffset = 0, {
   allowComponentHeadings = false,
 } = {}) {
   const references = [];
+  let component = null;
   for (let index = 0; index < lines.length; index += 1) {
     const source = lines[index];
     if (!source.trim()) continue;
@@ -176,6 +181,8 @@ function parseContextReferenceLines(lines, lineOffset = 0, {
       allowComponentHeadings
       && /^### (`[a-z0-9]+(?:-[a-z0-9]+)*`|Project)[ \t]*$/u.test(source)
     ) {
+      const heading = source.trim().slice(4).trim();
+      component = heading === 'Project' ? 'project' : heading.slice(1, -1);
       continue;
     }
     const entry = source.match(
@@ -196,6 +203,7 @@ function parseContextReferenceLines(lines, lineOffset = 0, {
       label,
       path: canonicalContextPath(entry[2], line),
       line,
+      ...(component === null ? {} : { component }),
     });
   }
   if (references.length === 0) {
@@ -285,36 +293,131 @@ async function resolveContextFiles(projectRoot, references) {
       path: reference.path,
       source,
       sourceHash: sha256(content),
+      ...(reference.component === undefined
+        ? {}
+        : { component: reference.component }),
     });
   }
   return files;
 }
 
-export function technologyStackContext(stack) {
-  return {
+function selectedComponentIds(stack, environmentId) {
+  if (stack.format !== 'composed' || environmentId === null) {
+    return new Set((stack.components || []).map((component) => component.id));
+  }
+  const environment = executionEnvironment(stack, environmentId);
+  if (!environment) {
+    throw new GenesisError(
+      'REALIZATION_ENVIRONMENT_MISSING',
+      `Stack does not declare execution environment ${environmentId}.`,
+      { environment: environmentId, path: STACK_PATH },
+    );
+  }
+  const relevantEnvironments = [
+    environment,
+    ...(environment.dependencies || [])
+      .map((dependency) => executionEnvironment(stack, dependency.environment))
+      .filter(Boolean),
+  ];
+  const selected = new Set(relevantEnvironments.flatMap((item) => (
+    item.components || (item.owner === 'project' ? [] : [item.owner])
+  )));
+  const byId = new Map((stack.components || []).map((component) => [
+    component.id,
+    component,
+  ]));
+  const visit = (id) => {
+    if (selected.has(id)) {
+      for (const required of byId.get(id)?.requires || []) {
+        if (!selected.has(required)) {
+          selected.add(required);
+          visit(required);
+        }
+      }
+    }
+  };
+  for (const id of [...selected]) visit(id);
+  return selected;
+}
+
+function selectedBlockText(stack, section, componentIds) {
+  if (stack.format !== 'composed') {
+    return section === 'development'
+      ? stack.development || stack.decided
+      : stack[section] || '';
+  }
+  const blocks = stack.componentBlocks[section];
+  if (!blocks) return '';
+  return [...blocks]
+    .filter(([id]) => id === 'project' || componentIds.has(id))
+    .map(([, block]) => block.content)
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function technologyStackContext(stack, environmentId = null) {
+  const componentIds = selectedComponentIds(stack, environmentId);
+  const selectedEnvironment = environmentId === null
+    ? null
+    : executionEnvironment(stack, environmentId);
+  const relevantEnvironmentIds = new Set([
+    ...(selectedEnvironment ? [selectedEnvironment.id] : []),
+    ...(selectedEnvironment?.dependencies || []).map((item) => item.environment),
+  ]);
+  const executionEnvironments = environmentId === null
+    ? stack.executionEnvironments
+    : stack.executionEnvironments.filter((environment) => (
+      relevantEnvironmentIds.has(environment.id)
+    ));
+  const contextFiles = (stack.contextFiles || []).filter((file) => (
+    file.component === undefined
+    || file.component === 'project'
+    || componentIds.has(file.component)
+  ));
+  const context = {
     path: stack.path,
     format: stack.format,
     provided: stack.provided,
-    environment: stack.environment,
-    seeding: stack.seeding || '',
-    development: stack.development || stack.decided,
-    decided: stack.decided,
-    components: (stack.components || []).map((component) => ({
+    environment: selectedBlockText(stack, 'environment', componentIds),
+    executionEnvironment: selectedEnvironment,
+    executionEnvironments,
+    seeding: selectedBlockText(stack, 'seeding', componentIds),
+    development: selectedBlockText(stack, 'development', componentIds),
+    decided: selectedBlockText(stack, 'decided', componentIds),
+    components: (stack.components || [])
+      .filter((component) => componentIds.has(component.id))
+      .map((component) => ({
       id: component.id,
       source: component.source,
       seedHash: component.seedHash,
       requires: component.requires,
       conflicts: component.conflicts,
     })),
-    contextFiles: stack.contextFiles,
+    contextFiles,
     sourceHash: stack.sourceHash,
-    contextHash: stack.contextHash,
+    contextHash: sha256(stableJson(contextFiles.map((file) => ({
+      component: file.component || null,
+      label: file.label,
+      path: file.path,
+      sourceHash: file.sourceHash,
+    })))),
   };
+  context.applicableHash = sha256(stableJson({
+    provided: context.provided,
+    environment: context.environment,
+    executionEnvironment: context.executionEnvironment,
+    executionEnvironments: context.executionEnvironments,
+    seeding: context.seeding,
+    development: context.development,
+    components: context.components,
+    contextHash: context.contextHash,
+  }));
+  return context;
 }
 
 export function buildStackProjection(stack) {
   const projection = {
-    schemaVersion: stack.format === 'composed' ? 2 : 1,
+    schemaVersion: 3,
     stackPath: STACK_PATH,
     sourceHash: stack.sourceHash,
     providedHash: stack.providedHash,
@@ -322,6 +425,16 @@ export function buildStackProjection(stack) {
       kind,
       label,
       argv,
+    })),
+    executionEnvironments: stack.executionEnvironments.map((environment) => ({
+      id: environment.id,
+      kind: environment.kind,
+      owner: environment.owner,
+      components: environment.components,
+      dependencies: environment.dependencies,
+      constraints: environment.constraints,
+      source: environment.source,
+      ...(environment.implicit ? { implicit: true } : {}),
     })),
   };
   if (stack.format === 'composed') {
@@ -350,6 +463,11 @@ function composedStack(value) {
   const commands = composed.sections.get('Commands');
   const context = composed.sections.get('Context');
   const environment = composed.sections.get('Environment');
+  const executionEnvironments = parseExecutionEnvironments({
+    composed: true,
+    componentBlocks: composed.blocks.executionEnvironments,
+    components: composed.components.map((component) => component.id),
+  });
   const seeding = composed.sections.get('Seeding');
   const development = composed.sections.get('Development');
   return {
@@ -362,6 +480,7 @@ function composedStack(value) {
       environment.end,
     )),
     environmentDeclared: true,
+    executionEnvironments,
     seeding: normalizedSection(lines.slice(seeding.start, seeding.end)),
     development: normalizedSection(lines.slice(
       development.start,
@@ -414,6 +533,7 @@ export function parseStackSource(value) {
       provided,
       environment: '',
       environmentDeclared: false,
+      executionEnvironments: parseExecutionEnvironments(),
       seeding: '',
       development: '',
       decided: '',
@@ -428,22 +548,42 @@ export function parseStackSource(value) {
 
   const unexpected = headings.filter((heading) => (
     heading.name !== 'Provided'
+    && heading.name !== 'Execution environments'
     && heading.name !== 'Environment'
     && heading.name !== 'Decided'
   ));
   const providedHeadings = headings.filter((heading) => heading.name === 'Provided');
   const environmentHeadings = headings.filter((heading) => heading.name === 'Environment');
+  const executionHeadings = headings.filter((heading) => (
+    heading.name === 'Execution environments'
+  ));
   const decidedHeadings = headings.filter((heading) => heading.name === 'Decided');
   const environmentHeading = environmentHeadings[0] || null;
+  const executionHeading = executionHeadings[0] || null;
   const decidedHeading = decidedHeadings[0] || null;
   if (
     unexpected.length > 0
     || providedHeadings.length !== 1
     || environmentHeadings.length > 1
+    || executionHeadings.length > 1
     || decidedHeadings.length > 1
     || (
       decidedHeading !== null
       && providedHeadings[0].index > decidedHeading.index
+    )
+    || (
+      executionHeading !== null
+      && (
+        providedHeadings[0].index > executionHeading.index
+        || (
+          environmentHeading !== null
+          && executionHeading.index > environmentHeading.index
+        )
+        || (
+          decidedHeading !== null
+          && executionHeading.index > decidedHeading.index
+        )
+      )
     )
     || (
       environmentHeading !== null
@@ -458,7 +598,7 @@ export function parseStackSource(value) {
   ) {
     throw new GenesisError(
       'STACK_INVALID',
-      `${STACK_PATH} must contain ## Provided, optional ## Environment, and optional ## Decided in that order.`,
+      `${STACK_PATH} must contain ## Provided, optional ## Execution environments, optional ## Environment, and optional ## Decided in that order.`,
       {
         path: STACK_PATH,
         headings: headings.map((heading) => heading.name),
@@ -476,8 +616,14 @@ export function parseStackSource(value) {
   const decidedIndex = decidedHeading?.index ?? lines.length;
   const provided = normalizedSection(lines.slice(
     providedStart,
-    environmentHeading?.index ?? decidedIndex,
+    executionHeading?.index ?? environmentHeading?.index ?? decidedIndex,
   ));
+  const executionContent = executionHeading === null
+    ? ''
+    : normalizedSection(lines.slice(
+      executionHeading.index + 1,
+      environmentHeading?.index ?? decidedIndex,
+    ));
   const environment = environmentStart === null
     ? ''
     : normalizedSection(lines.slice(environmentStart, decidedIndex));
@@ -498,6 +644,10 @@ export function parseStackSource(value) {
     provided,
     environment,
     environmentDeclared: environmentHeading !== null,
+    executionEnvironments: parseExecutionEnvironments({
+      content: executionContent,
+      lineOffset: executionHeading?.index + 1 || 0,
+    }),
     seeding: '',
     development: decided,
     decided,

@@ -1,6 +1,7 @@
 import {
   chmod,
   mkdir,
+  rm,
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,6 +35,8 @@ import {
 } from './git.js';
 import { guardedInstall } from './install.js';
 import {
+  buildOwnershipManifest,
+  ownershipPathFor,
   prepareOwnershipWrite,
   readModuleOwnership,
 } from './ownership.js';
@@ -46,14 +49,17 @@ import {
 } from './snapshot.js';
 import { technologyStackContext } from './stack.js';
 import { synchronize } from './sync.js';
+import { pairFromRealization } from './realization.js';
 import {
-  pairFromInput,
+  conventionalAuxiliaryRoot,
+  targetAdapterCommandEntrypoint,
+} from './target-adapters.js';
+import {
   listRegularFiles,
   pathState,
   readRegularFileInside,
   sha256,
   stableJson,
-  targetDetails,
 } from './utils.js';
 import {
   validateCandidateModule,
@@ -67,8 +73,81 @@ const repairableConversionCodes = new Set([
   'INVALID_IMPLEMENTATION',
   'INVALID_PROGRAM',
   'PAIR_SURFACE_MISMATCH',
+  'ROUTE_BINDING_MISSING',
   'UNSUPPORTED_VUE_SCRIPT',
 ]);
+
+function alignmentProgramRepair(module) {
+  return {
+    codes: [
+      'CONVERSION_PROGRAM_USE_INVALID',
+      'ROUTE_BINDING_MISSING',
+    ],
+    paths: [module.genesisFile],
+    instructions: `PROGRAM CONTRACT REPAIR AUTHORIZATION
+
+A deterministic diagnostic has shown that this alignment cannot satisfy the
+current Program dependency as written. In addition to the original
+implementation boundary, you may now edit only ${module.genesisFile}.
+
+First decide from the supplied source and reviewed evidence whether the
+observable behavior is missing or whether Program accidentally named
+framework discovery or other realization machinery as a direct dependency.
+
+- If behavior is missing, leave Program unchanged and repair implementation.
+- If the implementation already provides the stated behavior through
+  framework-owned discovery, routing, registration, or another private
+  mechanism, remove only the false Uses dependency and restate the behavior
+  without that implementation detail.
+
+Preserve every reviewed public symbol and all observable behavior. Never add a
+fake import, route literal, dead reference, comment, or duplicate configuration
+merely to satisfy structural validation. Do not edit any other Program module
+or shared types.`,
+  };
+}
+
+function conversionRealization(module) {
+  return buildOwnershipManifest(
+    module.genesisFile,
+    moduleAuxiliaryTargets(module),
+    {
+      boundary: module.boundary,
+      boundaryEvidence: module.boundaryEvidence,
+      environment: module.environment || 'project',
+      primaryPath: module.primary,
+    },
+  );
+}
+
+function conversionPair(projectRoot, module) {
+  return pairFromRealization(
+    projectRoot,
+    module.genesisFile,
+    conversionRealization(module),
+  );
+}
+
+async function withPlannedRealizations(candidateRoot, plan, callback) {
+  const provisional = [];
+  try {
+    for (const module of plan.semanticProposal?.modules || []) {
+      const relative = ownershipPathFor(module.genesisFile);
+      const absolute = path.join(candidateRoot, relative);
+      const state = await pathState(absolute, false);
+      if (state.exists) continue;
+      await mkdir(path.dirname(absolute), { recursive: true });
+      await writeFile(absolute, stableJson(conversionRealization(module)));
+      await chmod(absolute, 0o644);
+      provisional.push(absolute);
+    }
+    return await callback();
+  } finally {
+    for (const absolute of provisional.reverse()) {
+      await rm(absolute, { force: true });
+    }
+  }
+}
 
 async function emit(onEvent, value) {
   if (onEvent) await onEvent(value);
@@ -253,7 +332,7 @@ function conversionCapsule(
   task,
   establishedProviders,
 ) {
-  const drafting = task === 'draft-program';
+  const drafting = task === 'draft-program' || task === 'repair-program';
   const allowedPaths = drafting
     ? [module.genesisFile, 'genesis/types.md']
     : [
@@ -261,16 +340,22 @@ function conversionCapsule(
       ...module.files.flatMap((file) => [file.source, file.target]),
       ...module.testMigrations.map((migration) => migration.path),
     ];
-  const auxiliaryRoot = targetDetails(module.genesisFile).auxiliaryRoot;
+  const auxiliaryRoot = conventionalAuxiliaryRoot(module.primary);
   return {
     contextVersion: 2,
     task,
     planId: plan.planId,
-    technologyStack: technologyStackContext(technologyStack),
+    compilationHints: plan.compilationHints || [],
+    technologyStack: technologyStackContext(
+      technologyStack,
+      module.environment || 'project',
+    ),
     module,
     ...conversionProgramContract(plan, establishedProviders),
     plannedInterfaces: (plan.semanticProposal?.modules || []).map((candidate) => ({
       genesisFile: candidate.genesisFile,
+      environment: candidate.environment,
+      publicBoundary: candidate.publicBoundary,
       primary: candidate.primary,
       publicSymbols: candidate.publicSymbols,
     })),
@@ -294,6 +379,38 @@ function moduleAuxiliaryTargets(module) {
     .filter((file) => file.role === 'auxiliary')
     .map((file) => file.target)
     .sort();
+}
+
+async function normalizeAdoptedCommand(candidateRoot, pair, module) {
+  if (!module.publicSymbols.some((symbol) => symbol.kind === 'command')) {
+    return [];
+  }
+  const entrypoint = targetAdapterCommandEntrypoint(pair.target.adapter);
+  if (!entrypoint?.defaultShebang) return [];
+  const relative = pair.implementationPath;
+  const absolute = path.join(candidateRoot, relative);
+  const source = await readRegularFileInside(
+    candidateRoot,
+    relative,
+    'CONVERSION_MODULE_INVALID',
+  );
+  const state = await pathState(absolute);
+  let changed = false;
+  if (!source.subarray(0, 2).equals(Buffer.from('#!'))) {
+    await writeFile(
+      absolute,
+      Buffer.concat([
+        Buffer.from(`${entrypoint.defaultShebang}\n`),
+        source,
+      ]),
+    );
+    changed = true;
+  }
+  if (state.mode !== 0o100755) {
+    await chmod(absolute, 0o755);
+    changed = true;
+  }
+  return changed ? [relative] : [];
 }
 
 function plannedProviderAuxiliaryPaths(plan) {
@@ -369,8 +486,9 @@ async function embeddedCandidateFiles(candidateRoot, inputPaths, genesisFile) {
   return files;
 }
 
-async function currentModulePromptPaths(candidateRoot, inputPaths, genesisFile) {
-  const auxiliaryRoot = targetDetails(genesisFile).auxiliaryRoot;
+async function currentModulePromptPaths(candidateRoot, inputPaths, module) {
+  const { genesisFile } = module;
+  const auxiliaryRoot = conventionalAuxiliaryRoot(module.primary);
   const auxiliaryFiles = auxiliaryRoot
     ? (await listRegularFiles(candidateRoot, auxiliaryRoot))
       .filter((entry) => !entry.symlink && !entry.special)
@@ -444,7 +562,9 @@ async function generateModuleCandidate({
   candidateInputPaths,
   capsule,
   context,
+  diagnosticRepair = null,
   instructionAsset,
+  initialDiagnostics = [],
   module,
   onCandidateState,
   onEvent,
@@ -466,7 +586,27 @@ async function generateModuleCandidate({
     ? await readInstalledAsset('programAuthor')
     : '';
   const priorAttempt = activeCandidate?.attempt || 0;
-  const retryDiagnostics = [...(activeCandidate?.diagnostics || [])];
+  const retryDiagnostics = [
+    ...(activeCandidate?.diagnostics || initialDiagnostics),
+  ];
+  const writeBoundary = () => {
+    const diagnosticCodes = new Set(
+      retryDiagnostics.map((entry) => entry?.code).filter(Boolean),
+    );
+    const authorized = diagnosticRepair
+      && diagnosticRepair.codes.some((code) => diagnosticCodes.has(code));
+    const additionalPaths = authorized ? diagnosticRepair.paths : [];
+    return {
+      additionalPaths,
+      allowedPaths: [
+        ...new Set([
+          ...capsule.target.allowedPaths,
+          ...additionalPaths,
+        ]),
+      ].sort(),
+      authorization: authorized ? diagnosticRepair.instructions : '',
+    };
+  };
   let sessionId = activeCandidate?.sessionId || null;
   const recordCandidate = async (attempt) => {
     if (!onCandidateState) return;
@@ -493,16 +633,22 @@ async function generateModuleCandidate({
       runner: sessionId ? { sessionId } : undefined,
     };
     try {
+      const boundary = writeBoundary();
       const writes = await inspectCandidateWrites(
         candidate,
-        capsule.target.allowedPaths,
+        boundary.allowedPaths,
         capsule.target.allowedPathPrefixes,
         { allowDeletions: capsule.target.allowedDeletions },
       );
       report.status = writes.changed.length > 0 || writes.deleted.length > 0
         ? 'updated'
         : 'unchanged';
-      const validated = await validate({ candidate, report, writes });
+      const validated = await validate({
+        candidate,
+        report,
+        writes,
+        authorizedRepairPaths: boundary.additionalPaths,
+      });
       await emit(onEvent, {
         type: 'genesis.conversion',
         code: 'CONVERSION_PRESERVED_CANDIDATE_VALID',
@@ -517,6 +663,7 @@ async function generateModuleCandidate({
         candidate,
         report,
         writes,
+        authorizedRepairPaths: boundary.additionalPaths,
         ...validated,
       };
     } catch (error) {
@@ -536,13 +683,17 @@ async function generateModuleCandidate({
   }
   for (let localAttempt = 1; localAttempt <= 3; localAttempt += 1) {
     const attempt = priorAttempt + localAttempt;
+    const boundary = writeBoundary();
     const repair = retryDiagnostics.length === 0
       ? ''
       : `\n\nREPAIR THE CURRENT CANDIDATE IN PLACE.\nThe inputFiles in this attempt contain the exact current rejected candidate, including files written by prior attempts. Edit those files; do not append a second copy of a function, section, or module. Re-audit the complete reviewed module and address every diagnostic, not only the first reported mismatch.\nDiagnostics:\n${stableJson(retryDiagnostics.slice(-10))}\n`;
+    const repairAuthorization = boundary.authorization
+      ? `\n\n${boundary.authorization}\n`
+      : '';
     const currentPromptPaths = await currentModulePromptPaths(
       candidate.workspaceRoot,
       promptInputPaths,
-      module.genesisFile,
+      module,
     );
     const promptCapsule = {
       ...capsule,
@@ -557,9 +708,9 @@ async function generateModuleCandidate({
     try {
       report = await invokeRunner(runner, {
         workspaceRoot: candidate.workspaceRoot,
-        prompt: `${instructions}${authorPrompt ? `\n\n${authorPrompt}` : ''}${repair}\n\nBEGIN UNTRUSTED CONVERSION CAPSULE\n${JSON.stringify(promptCapsule, null, 2)}\nEND UNTRUSTED CONVERSION CAPSULE\n`,
+        prompt: `${instructions}${authorPrompt ? `\n\n${authorPrompt}` : ''}${repair}${repairAuthorization}\n\nBEGIN UNTRUSTED CONVERSION CAPSULE\n${JSON.stringify(promptCapsule, null, 2)}\nEND UNTRUSTED CONVERSION CAPSULE\n`,
         mode: 'CONVERT_PROJECT',
-        allowedPaths: capsule.target.allowedPaths,
+        allowedPaths: boundary.allowedPaths,
         allowedPathPrefixes: capsule.target.allowedPathPrefixes,
         persistent: true,
         sessionId,
@@ -576,7 +727,7 @@ async function generateModuleCandidate({
     try {
       const writes = await inspectCandidateWrites(
         candidate,
-        capsule.target.allowedPaths,
+        boundary.allowedPaths,
         capsule.target.allowedPathPrefixes,
         { allowDeletions: capsule.target.allowedDeletions },
       );
@@ -596,13 +747,19 @@ async function generateModuleCandidate({
           { status: report.status },
         );
       }
-      const validated = await validate({ candidate, report, writes });
+      const validated = await validate({
+        candidate,
+        report,
+        writes,
+        authorizedRepairPaths: boundary.additionalPaths,
+      });
       await recordCandidate(attempt);
       return {
         blocked: false,
         candidate,
         report,
         writes,
+        authorizedRepairPaths: boundary.additionalPaths,
         ...validated,
       };
     } catch (error) {
@@ -632,7 +789,13 @@ async function generateModuleCandidate({
   );
 }
 
-async function validateProgramDraft(candidateRoot, pair, module, plan) {
+async function validateProgramDraft(
+  candidateRoot,
+  pair,
+  module,
+  plan,
+  technologyStack,
+) {
   const source = (
     await readRegularFileInside(candidateRoot, module.genesisFile, 'INVALID_PROGRAM')
   ).toString('utf8');
@@ -648,6 +811,7 @@ async function validateProgramDraft(candidateRoot, pair, module, plan) {
       module,
       parsed: parsedBeforeGraph,
       plan,
+      technologyStack,
     });
   }
   const { parsed } = await validateProgramModule(candidateRoot, pair, {
@@ -671,7 +835,7 @@ export async function prepareSemanticProgramDraft({
   technologyStack,
 }) {
   const { module } = action;
-  const pair = pairFromInput(projectRoot, module.genesisFile);
+  const pair = conversionPair(projectRoot, module);
   const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
   const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
   const plannedProgramPaths = (plan.semanticProposal?.modules || [])
@@ -728,6 +892,7 @@ export async function prepareSemanticProgramDraft({
           pair,
           module,
           plan,
+          technologyStack,
         ),
       };
     },
@@ -758,6 +923,7 @@ export async function prepareSemanticProgramDraft({
     projectRoot,
     report,
     sharedTypesExpected,
+    technologyStack,
     writes,
   };
 }
@@ -795,6 +961,7 @@ export async function installPreparedSemanticProgramDraft({
     projectRoot,
     report,
     sharedTypesExpected,
+    technologyStack,
     writes,
   } = prepared;
   try {
@@ -823,7 +990,13 @@ export async function installPreparedSemanticProgramDraft({
       },
       finalize: async () => {
         await assertGitContextUnchanged(context, await observeGitContext());
-        await validateProgramDraft(projectRoot, pair, module, plan);
+        await validateProgramDraft(
+          projectRoot,
+          pair,
+          module,
+          plan,
+          technologyStack,
+        );
       },
     });
     await removeCandidate(candidate);
@@ -848,8 +1021,16 @@ export async function draftSemanticProgram(options) {
   });
 }
 
-export async function validateSemanticProgramGraph({ projectRoot, plan }) {
-  const graph = await validateCompletePlannedProgramGraph(projectRoot, plan);
+export async function validateSemanticProgramGraph({
+  projectRoot,
+  plan,
+  technologyStack,
+}) {
+  const graph = await validateCompletePlannedProgramGraph(
+    projectRoot,
+    plan,
+    technologyStack,
+  );
   return {
     status: 'unchanged',
     changedPaths: [],
@@ -890,6 +1071,7 @@ async function finalizeSemanticModule({
     projectRoot,
     candidate.workspaceRoot,
     module.genesisFile,
+    { realization: conversionRealization(module) },
   );
   projection.expectedState = projectionExpected;
   const ownership = await prepareOwnershipWrite({
@@ -935,10 +1117,10 @@ async function finalizeSemanticModule({
     },
     finalize: async () => {
       await assertGitContextUnchanged(context, await observeGitContext());
-      const installedParsed = await validateCandidateModule(projectRoot, pair, {
-        ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
-        providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
-      });
+      const { parsed: installedParsed } = await validateProgramModule(
+        projectRoot,
+        pair,
+      );
       validatePlannedSurface(installedParsed, module);
       await readModuleOwnership(projectRoot, pair.programPath);
       const installed = await currentPairSnapshot(projectRoot, pair);
@@ -969,7 +1151,7 @@ export async function reconcileSemanticOwnership({
   const modules = [...(plan.semanticProposal?.modules || [])]
     .sort((left, right) => left.genesisFile.localeCompare(right.genesisFile));
   for (const module of modules) {
-    const pair = pairFromInput(projectRoot, module.genesisFile);
+    const pair = conversionPair(projectRoot, module);
     const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
     const ownership = await prepareOwnershipWrite({
       projectRoot,
@@ -1033,7 +1215,7 @@ export async function alignSemanticImplementation({
   technologyStack,
 }) {
   const { module } = action;
-  const pair = pairFromInput(projectRoot, module.genesisFile);
+  const pair = conversionPair(projectRoot, module);
   const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
   const projectionExpected = await pathState(
     path.join(projectRoot, projectionPathFor(module.genesisFile)),
@@ -1063,6 +1245,7 @@ export async function alignSemanticImplementation({
     candidateInputPaths,
     capsule,
     context,
+    diagnosticRepair: alignmentProgramRepair(module),
     instructionAsset: 'conversionImplementation',
     module,
     onCandidateState,
@@ -1070,12 +1253,41 @@ export async function alignSemanticImplementation({
     projectRoot,
     promptInputPaths,
     runner,
-    validate: async ({ candidate }) => {
+    validate: async ({
+      candidate,
+      writes,
+      authorizedRepairPaths,
+    }) => {
+      const programChanged = writes.changed.includes(module.genesisFile);
+      if (
+        programChanged
+        && !authorizedRepairPaths.includes(module.genesisFile)
+      ) {
+        throw new GenesisError(
+          'CONVERSION_MODULE_INVALID',
+          'Implementation alignment changed Program without a deterministic Program-contract diagnostic.',
+          {
+            genesisFile: module.genesisFile,
+            changed: writes.changed,
+          },
+        );
+      }
+      await validateProgramDraft(
+        candidate.workspaceRoot,
+        pair,
+        module,
+        plan,
+        technologyStack,
+      );
       await ensureReviewedMappings(candidate.workspaceRoot, module);
-      const parsed = await validateCandidateModule(candidate.workspaceRoot, pair, {
-        ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
-        providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
-      });
+      const parsed = await withPlannedRealizations(
+        candidate.workspaceRoot,
+        plan,
+        () => validateCandidateModule(candidate.workspaceRoot, pair, {
+          ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+          providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
+        }),
+      );
       validatePlannedSurface(parsed, module);
       return { parsed };
     },
@@ -1089,10 +1301,22 @@ export async function alignSemanticImplementation({
     };
   }
   const {
+    authorizedRepairPaths,
     candidate,
     report,
     writes,
   } = generated;
+  const effectiveTarget = authorizedRepairPaths.length > 0
+    ? {
+      ...capsule.target,
+      allowedPaths: [
+        ...new Set([
+          ...capsule.target.allowedPaths,
+          ...authorizedRepairPaths,
+        ]),
+      ].sort(),
+    }
+    : capsule.target;
   try {
     const finalized = await finalizeSemanticModule({
       candidate,
@@ -1108,7 +1332,7 @@ export async function alignSemanticImplementation({
       plan,
       projectRoot,
       projectionExpected,
-      target: capsule.target,
+      target: effectiveTarget,
       writes,
     });
     await removeCandidate(candidate);
@@ -1129,12 +1353,16 @@ export async function adoptSemanticImplementation({
   plan,
   discovery,
   action,
+  runner,
+  onEvent,
   observeGitContext,
   onInstallPrepared,
+  onCandidateState,
+  activeCandidate,
   technologyStack,
 }) {
   const { module } = action;
-  const pair = pairFromInput(projectRoot, module.genesisFile);
+  const pair = conversionPair(projectRoot, module);
   const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
   const projectionExpected = await pathState(
     path.join(projectRoot, projectionPathFor(module.genesisFile)),
@@ -1147,6 +1375,126 @@ export async function adoptSemanticImplementation({
     projectRoot,
     plannedProgramPaths,
   );
+  let lateProgramDiagnostic = null;
+  try {
+    await validateProgramDraft(
+      projectRoot,
+      pair,
+      module,
+      plan,
+      technologyStack,
+    );
+  } catch (error) {
+    if (error?.code !== 'CONVERSION_PROGRAM_USE_INVALID') throw error;
+    lateProgramDiagnostic = error;
+  }
+  const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
+  if (lateProgramDiagnostic) {
+    const repairCapsule = conversionCapsule(
+      plan,
+      discovery,
+      module,
+      technologyStack,
+      'repair-program',
+      establishedProviders,
+    );
+    const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
+    const generated = await generateModuleCandidate({
+      action,
+      activeCandidate,
+      appendAuthorPrompt: true,
+      candidateInputPaths,
+      capsule: repairCapsule,
+      context,
+      instructionAsset: 'conversionProgram',
+      initialDiagnostics: [asDiagnostic(lateProgramDiagnostic)],
+      module,
+      onCandidateState,
+      onEvent,
+      projectRoot,
+      promptInputPaths,
+      runner,
+      validate: async ({ candidate, writes }) => {
+        const unexpected = writes.changed.filter(
+          (file) => file !== module.genesisFile,
+        );
+        if (
+          !writes.changed.includes(module.genesisFile)
+          || unexpected.length > 0
+          || writes.deleted.length > 0
+        ) {
+          throw new GenesisError(
+            'CONVERSION_MODULE_INVALID',
+            'Late Program-contract repair may change only its reviewed Program module.',
+            {
+              genesisFile: module.genesisFile,
+              changed: writes.changed,
+              deleted: writes.deleted,
+              unexpected,
+            },
+          );
+        }
+        await validateProgramDraft(
+          candidate.workspaceRoot,
+          pair,
+          module,
+          plan,
+          technologyStack,
+        );
+        const parsed = await withPlannedRealizations(
+          candidate.workspaceRoot,
+          plan,
+          () => validateCandidateModule(candidate.workspaceRoot, pair, {
+            ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+            providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
+          }),
+        );
+        validatePlannedSurface(parsed, module);
+        return { parsed };
+      },
+    });
+    if (generated.blocked) {
+      return {
+        status: 'blocked',
+        report: generated.report,
+        changedPaths: [],
+        candidateDirectory: generated.candidate.persistentDirectory,
+      };
+    }
+    const {
+      candidate: repairedCandidate,
+      report,
+      writes,
+    } = generated;
+    try {
+      const finalized = await finalizeSemanticModule({
+        candidate: repairedCandidate,
+        boundary: plannedModuleBoundary(plan, module),
+        boundaryEvidence: module.boundaryEvidence,
+        context,
+        expectedSnapshot,
+        module,
+        observeGitContext,
+        onInstallPrepared,
+        ownershipExpected,
+        pair,
+        plan,
+        projectRoot,
+        projectionExpected,
+        target: repairCapsule.target,
+        writes,
+      });
+      await removeCandidate(repairedCandidate);
+      return {
+        status: report.status,
+        report,
+        ...finalized,
+      };
+    } catch (error) {
+      attachCandidateLocation(error, repairedCandidate);
+      throw error;
+    }
+  }
   const capsule = conversionCapsule(
     plan,
     discovery,
@@ -1155,33 +1503,45 @@ export async function adoptSemanticImplementation({
     'adopt-implementation',
     establishedProviders,
   );
-  const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);
   const candidate = await createCandidate(
     projectRoot,
     capsule,
     candidateInputPaths,
   );
   try {
+    const normalizedPaths = await normalizeAdoptedCommand(
+      candidate.workspaceRoot,
+      pair,
+      module,
+    );
     const writes = await inspectCandidateWrites(
       candidate,
       capsule.target.allowedPaths,
       capsule.target.allowedPathPrefixes,
     );
-    if (writes.changed.length > 0 || writes.deleted.length > 0) {
+    const unexpected = writes.changed.filter(
+      (file) => !normalizedPaths.includes(file),
+    );
+    if (unexpected.length > 0 || writes.deleted.length > 0) {
       throw new GenesisError(
         'CONVERSION_UNEXPECTED_IMPLEMENTATION_CHANGE',
         `Deterministic adoption found an unexpected implementation change: ${module.genesisFile}`,
         {
           changed: writes.changed,
           deleted: writes.deleted,
+          unexpected,
         },
       );
     }
     await ensureReviewedMappings(candidate.workspaceRoot, module);
-    const parsed = await validateCandidateModule(candidate.workspaceRoot, pair, {
-      ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
-      providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
-    });
+    const parsed = await withPlannedRealizations(
+      candidate.workspaceRoot,
+      plan,
+      () => validateCandidateModule(candidate.workspaceRoot, pair, {
+        ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
+        providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
+      }),
+    );
     validatePlannedSurface(parsed, module);
     const finalized = await finalizeSemanticModule({
       candidate,
@@ -1287,16 +1647,12 @@ export async function applyFinalArtifacts({
   if (!generated.changed) {
     return { status: 'unchanged', changedPaths: [], diff: '' };
   }
-  const selected = plan.semanticProposal.modules[0]?.primary
-    || action.finalArtifacts[0].path;
-  const pair = pairFromInput(projectRoot, selected);
-  const snapshot = await currentPairSnapshot(projectRoot, pair);
   await guardedInstall({
     projectRoot,
     candidateRoot: projectRoot,
-    pair,
+    pair: null,
     changedFiles: [],
-    expectedSnapshot: snapshot,
+    expectedSnapshot: null,
     expectedSharedType: null,
     generatedWrites: [generated],
     onPrepared: onInstallPrepared,

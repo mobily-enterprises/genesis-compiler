@@ -8,6 +8,7 @@ export const assetUrls = {
   agent: new URL('prompts/agent.txt', packageRoot),
   initializer: new URL('prompts/init.txt', packageRoot),
   initializationReviewer: new URL('prompts/init-review.txt', packageRoot),
+  stackSelector: new URL('prompts/stack-selector.txt', packageRoot),
   stackResolver: new URL('prompts/stack-resolver.txt', packageRoot),
   stackSeeder: new URL('prompts/stack-seeder.txt', packageRoot),
   conversionPlanner: new URL('prompts/conversion-planner.txt', packageRoot),
@@ -15,6 +16,7 @@ export const assetUrls = {
   conversionImplementation: new URL('prompts/conversion-implementation.txt', packageRoot),
   atomic: new URL('prompts/atomic-base.txt', packageRoot),
   javascript: new URL('prompts/javascript.txt', packageRoot),
+  python: new URL('prompts/python.txt', packageRoot),
   html: new URL('prompts/html.txt', packageRoot),
   vue: new URL('prompts/vue.txt', packageRoot),
   schema: new URL('schemas/synchronizer-result.schema.json', packageRoot),
@@ -29,12 +31,13 @@ export async function readInstalledAsset(name) {
 }
 
 export async function readCompilerAssets() {
-  const [atomic, javascript, html, vue, schema] = await Promise.all([
+  const [atomic, javascript, python, html, vue, schema] = await Promise.all([
     readInstalledAsset('atomic'),
     readInstalledAsset('javascript'),
+    readInstalledAsset('python'),
     readInstalledAsset('html'),
     readInstalledAsset('vue'),
     readInstalledAsset('schema'),
   ]);
-  return { atomic, javascript, html, vue, schema };
+  return { atomic, javascript, python, html, vue, schema };
 }

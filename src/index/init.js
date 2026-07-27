@@ -19,6 +19,8 @@ import { constructNativeProject } from './initialization-construction.js';
 import { GenesisError, asDiagnostic } from './errors.js';
 import { gitContext, writeCheckpoints } from './git.js';
 import { readProgramGraph } from './graph.js';
+import { readProjectIndex } from './project-index.js';
+import { pairFromRealization } from './realization.js';
 import {
   abortInitializationRun,
   completeInitializationRun,
@@ -39,10 +41,11 @@ import {
   STACK_PATH,
   STACK_PROJECTION_PATH,
 } from './stack.js';
+import { materializeStackIntent } from './stack-intent.js';
 import {
   isSupportedTargetPath,
   listRegularFiles,
-  pairFromInput,
+  pathState,
 } from './utils.js';
 
 const SYNTHETIC_PROGRAM = 'genesis/.genesis-init.js.md';
@@ -73,8 +76,16 @@ function syntheticPair(projectRoot) {
 async function writeInitializationCheckpoints(projectRoot, context, modules) {
   const updates = [];
   for (const module of modules) {
-    if (!module.target.targetFile) continue;
-    const pair = pairFromInput(projectRoot, module.programPath);
+    if (
+      module.programPath === 'genesis/types.md'
+      || !module.ownership
+      || !module.target.targetFile
+    ) continue;
+    const pair = pairFromRealization(
+      projectRoot,
+      module.programPath,
+      module.ownership,
+    );
     updates.push({
       programPath: pair.programPath,
       moduleState: {
@@ -149,6 +160,32 @@ function implementationFilesFor(modules) {
   return [...files].sort();
 }
 
+function generatedInitializationPath(file) {
+  return (
+    file === STACK_PROJECTION_PATH
+    || file.startsWith('.genesis/index/')
+  );
+}
+
+function staleProjectionPaths(checked) {
+  return [
+    ...(
+      checked.stack && !checked.stack.projectionCurrent
+        ? [checked.stack.projectionPath]
+        : []
+    ),
+    ...(
+      checked.realizationIndex && !checked.realizationIndex.current
+        ? [checked.realizationIndex.path]
+        : []
+    ),
+    ...checked.files
+      .filter((file) => !file.projectionCurrent)
+      .map((file) => file.projectionPath),
+    ...(checked.orphanedProjectionPaths || []),
+  ].sort();
+}
+
 async function buildReadyResult({
   run,
   initial,
@@ -165,7 +202,7 @@ async function buildReadyResult({
     );
   }
 
-  const modules = await readProgramGraph(run.workspaceRoot);
+  const { modules } = await readProjectIndex(run.workspaceRoot);
   const programFiles = modules.map((module) => module.programPath).sort();
   const implementationFiles = implementationFilesFor(modules);
   const programSet = new Set(programFiles);
@@ -214,14 +251,18 @@ async function installReadyCandidate({
   const expectedSnapshot = await currentPairSnapshot(root, pair);
   const candidate = await gitVisibleFileStates(run.workspaceRoot);
   const changes = compareFileStates(initial, candidate);
-  const expectedFiles = changes.changed.map((file) => ({
+  const expectedFiles = await Promise.all(changes.changed.map(async (file) => ({
     path: file,
-    state: initial.get(file) || {
-      exists: false,
-      hash: null,
-      mode: null,
-    },
-  }));
+    state: initial.get(file) || (
+      generatedInitializationPath(file)
+        ? await pathState(path.join(root, file), false)
+        : {
+          exists: false,
+          hash: null,
+          mode: null,
+        }
+    ),
+  })));
 
   await guardedInstall({
     projectRoot: root,
@@ -245,12 +286,17 @@ async function installReadyCandidate({
         new Set(transientPaths),
       );
       await readTechnologyStack(root);
-      const checked = await checkProgramTree({ projectRoot: root });
-      if (checked.status !== 'ok') {
+      const checked = await checkProgramTree({
+        projectRoot: root,
+        writeProjections: false,
+      });
+      const stale = staleProjectionPaths(checked);
+      if (checked.status !== 'ok' || stale.length > 0) {
         throw new GenesisError(
           'INIT_PROGRAM_CHECK_FAILED',
           'The installed initialization candidate failed the complete Program check.',
           {
+            staleProjectionPaths: stale,
             diagnostics: [
               ...(checked.diagnostics || []),
               ...checked.files.flatMap((file) => file.diagnostics),
@@ -261,7 +307,7 @@ async function installReadyCandidate({
       await writeInitializationCheckpoints(
         root,
         context,
-        await readProgramGraph(root),
+        (await readProjectIndex(root)).modules,
       );
     },
   });
@@ -347,6 +393,27 @@ export async function initialize({
   abort = false,
 }) {
   const root = path.resolve(projectRoot);
+  if (!abort && !resume) {
+    const intent = await materializeStackIntent({
+      onEvent,
+      projectRoot: root,
+      runner,
+      write,
+    });
+    if (intent.selected && !write) {
+      return {
+        status: 'updated',
+        mode: INITIALIZATION_MODE,
+        summary: 'Initialization first requires the selected stack to be installed.',
+        applied: false,
+        phase: 'stack-selection',
+        changedFiles: intent.changedFiles,
+        selection: intent.selection,
+        stackComposition: intent.composition,
+        guidance: 'Review the mechanical stack composition, then run `genesis init` to install it and construct the application.',
+      };
+    }
+  }
   const context = await gitContext(root);
   const lock = await acquirePairLock(context, INITIALIZATION_LOCK);
   let run = null;

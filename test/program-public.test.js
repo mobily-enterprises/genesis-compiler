@@ -19,7 +19,7 @@ import {
   writeFiles
 } from "./oracle-helpers.js";
 
-test("exports only the seventeen public library operations", async () => {
+test("exports only the nineteen public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
     "addStack",
@@ -28,11 +28,13 @@ test("exports only the seventeen public library operations", async () => {
     "convertProject",
     "initializeProject",
     "initializeStack",
+    "inspectRealization",
     "listStackPieces",
     "moveModule",
     "parseProgram",
     "readAgentPrompt",
     "readProgramAuthorPrompt",
+    "rebindModule",
     "removeModule",
     "resolveStack",
     "seedStack",
@@ -40,6 +42,38 @@ test("exports only the seventeen public library operations", async () => {
     "syncChanged",
     "synchronizeFile"
   ]);
+});
+
+test("Program declares the stable language-independent diagnostic surface", async () => {
+  const types = await fs.readFile(
+    fileURLToPath(new URL("../genesis/types.md", import.meta.url)),
+    "utf8"
+  );
+  for (const code of [
+    "PROGRAM_BOUNDARY_REQUIRED",
+    "STACK_EXECUTION_ENVIRONMENTS_INVALID",
+    "IMPOSSIBLE_ENVIRONMENT_DEPENDENCY",
+    "REALIZATION_MISSING",
+    "REALIZATION_ENVIRONMENT_MISSING",
+    "REALIZATION_ENVIRONMENT_INVALID",
+    "REALIZATION_PRIMARY_REQUIRED",
+    "REALIZATION_CHANGED",
+    "REALIZATION_MIGRATION_REQUIRED",
+    "REALIZATION_MIGRATION_REVIEW_REQUIRED",
+    "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID",
+    "TARGET_ADAPTER_UNAVAILABLE",
+    "TARGET_ADAPTER_CAPABILITY_UNAVAILABLE",
+    "TRANSPORT_BINDING_MISSING",
+    "CONVERSION_HINTS_PLAN_ONLY",
+    "CLI_CONFLICTING_OPTIONS",
+    "CLI_MISSING_OPTION",
+    "CLI_MISSING_PATH",
+    "CLI_OPTION_NOT_APPLICABLE",
+    "CLI_PATH_WITH_ABORT",
+    "CLI_UNKNOWN_OPTION"
+  ]) {
+    assert.equal(types.includes(`\`${code}\``), true, code);
+  }
 });
 
 test("parses the three-part public function format", () => {
@@ -55,6 +89,35 @@ test("parses the three-part public function format", () => {
   }]);
   assert.match(parsed.provides[0].behavior, /Hello/u);
   assert.match(parsed.provides[0].returns, /greeting/u);
+});
+
+test("neutral Program declares its technology-independent public boundary", () => {
+  const source = GREETING_PROGRAM.replace(
+    "\n## Uses",
+    "\n## Boundary\n\n`service`\n\n## Uses"
+  );
+  const parsed = parseProgram(source, {
+    programPath: "genesis/greeting-service.md"
+  });
+  assert.equal(parsed.valid, true, JSON.stringify(parsed.diagnostics));
+  assert.equal(parsed.boundaryKind, "service");
+  assert.equal(parsed.provides[0].kind, "function");
+
+  const missing = parseProgram(GREETING_PROGRAM, {
+    programPath: "genesis/greeting-service.md"
+  });
+  assert.equal(missing.valid, false);
+  assert.equal(missing.diagnostics.some((entry) => (
+    entry.code === "PROGRAM_BOUNDARY_REQUIRED"
+  )), true);
+
+  const command = parseProgram(source
+    .replace("`service`", "`command`")
+    .replace("### `greet()`", "### `greet`"), {
+    programPath: "genesis/greeting-command.md"
+  });
+  assert.equal(command.valid, true, JSON.stringify(command.diagnostics));
+  assert.equal(command.provides[0].kind, "command");
 });
 
 test("parses positional and object arguments without flattening them", () => {
@@ -401,7 +464,7 @@ test("ignores headings and type syntax inside an info-string code fence", () => 
   assert.equal(carriageReturns.source, GREETING_PROGRAM);
 });
 
-test("builds a deterministic schema-version-2 City projection", () => {
+test("builds a deterministic schema-version-3 City projection", () => {
   const first = buildProgramProjection({
     programPath: "genesis/src/greet.js.md",
     programSource: GREETING_PROGRAM
@@ -411,7 +474,9 @@ test("builds a deterministic schema-version-2 City projection", () => {
     programSource: GREETING_PROGRAM
   });
   assert.deepEqual(first, second);
-  assert.equal(first.schemaVersion, 2);
+  assert.equal(first.schemaVersion, 3);
+  assert.equal(first.boundaryKind, "library");
+  assert.equal(first.targetAdapter, "javascript");
   assert.equal(first.targetFile, "src/greet.js");
   assert.equal(first.auxiliaryRoot, "src/greet/");
   assert.equal(first.provides[0].id, "@/src/greet.js.md#greet");
@@ -488,6 +553,9 @@ test("the packaged author prompt states the golden rule and canonical format", a
   assert.match(prompt, /#### Returns/u);
   assert.match(prompt, /Never name a private helper/u);
   assert.match(prompt, /The list marker and link must be the entire line/u);
+  assert.match(prompt, /command uses its reviewed semantic public name/u);
+  assert.match(prompt, /Do not\s+derive or alter that identity from the current implementation filename/u);
+  assert.doesNotMatch(prompt, /command beneath `bin\/` uses its filename stem/u);
   assert.match(
     prompt,
     /- \[`App`\]\(@\/src\/App\.vue\.md#app\), the root application component\./u
@@ -543,8 +611,38 @@ test("check writes projections and separates external and one-consumer symbols",
       path.join(root, ".genesis/index/src/public.js.md.json"),
       "utf8"
     )).schemaVersion,
-    2
+    3
   );
+  const realizationIndex = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/index/realizations.json"),
+    "utf8"
+  ));
+  assert.equal(realizationIndex.schemaVersion, 1);
+  assert.deepEqual(Object.keys(realizationIndex).sort(), [
+    "files",
+    "modules",
+    "schemaVersion"
+  ]);
+  const publicRealization = realizationIndex.modules.find((entry) => (
+    entry.programFile === "genesis/src/public.js.md"
+  ));
+  assert.deepEqual(Object.keys(publicRealization).sort(), [
+    "auxiliaries",
+    "environment",
+    "implicit",
+    "primary",
+    "programFile",
+    "realizationPath",
+    "targetAdapter"
+  ]);
+  assert.equal(publicRealization.primary, "src/public.js");
+  assert.equal(publicRealization.targetAdapter, "javascript");
+  assert.equal(realizationIndex.files.some((entry) => (
+    entry.path === "src/public.js"
+    && entry.programFile === "genesis/src/public.js.md"
+    && entry.role === "primary"
+  )), true);
+  assert.equal(result.realizationIndex.path, ".genesis/index/realizations.json");
 
   await writeFiles(root, {
     "genesis/src/public.js.md": GREETING_PROGRAM.replace(

@@ -4,12 +4,15 @@ import {
   emitInitializationEvent,
 } from './initialization-constants.js';
 import { GenesisError } from './errors.js';
-import { readProgramGraph } from './graph.js';
+import { readProjectIndex } from './project-index.js';
 import {
   initializationArtifactDirectory,
   updateInitializationRun,
 } from './initialization-run.js';
 import { invokeRunner } from './runner.js';
+import { resolveTechnologyStack } from './stack-resolution.js';
+
+const MAXIMUM_STACK_ENRICHMENTS = 3;
 
 function conversionCanResume(assimilation) {
   return assimilation?.result?.journal?.status === 'running';
@@ -55,14 +58,58 @@ async function defaultAssimilator({
 }) {
   let plan = null;
   const planConversion = async () => {
-    plan = await convert({
-      projectRoot: workspaceRoot,
-      paths: [],
-      write: false,
-      resume: false,
-      runner,
-      onEvent,
-    });
+    const observedStackHashes = new Set();
+    for (
+      let enrichment = 0;
+      enrichment <= MAXIMUM_STACK_ENRICHMENTS;
+      enrichment += 1
+    ) {
+      try {
+        plan = await convert({
+          projectRoot: workspaceRoot,
+          paths: [],
+          write: false,
+          resume: false,
+          runner,
+          onEvent,
+        });
+        break;
+      } catch (error) {
+        if (
+          error?.code !== 'CONVERSION_STACK_UPDATE_REQUIRED'
+          || enrichment === MAXIMUM_STACK_ENRICHMENTS
+        ) {
+          throw error;
+        }
+        const reasons = Array.isArray(error.details?.reasons)
+          ? error.details.reasons
+          : [];
+        const resolution = await resolveTechnologyStack({
+          projectRoot: workspaceRoot,
+          operation: 'convert',
+          runner,
+          onEvent,
+          reasons,
+          force: true,
+          write: true,
+        });
+        const sourceHash = resolution.stack?.sourceHash;
+        if (
+          !resolution.changedFiles.includes('genesis/stack.md')
+          || typeof sourceHash !== 'string'
+          || observedStackHashes.has(sourceHash)
+        ) {
+          throw error;
+        }
+        observedStackHashes.add(sourceHash);
+      }
+    }
+    if (!plan) {
+      throw new GenesisError(
+        'CONVERSION_STACK_UPDATE_REQUIRED',
+        'Initialization could not obtain a conversion plan after bounded stack enrichment.',
+      );
+    }
     if (plan.status === 'blocked') {
       return {
         status: 'blocked',
@@ -136,14 +183,41 @@ async function validateAssimilatedProgram(workspaceRoot) {
       },
     );
   }
-  const modules = await readProgramGraph(workspaceRoot);
-  if (!modules.some((module) => module.target.targetFile)) {
+  const project = await readProjectIndex(workspaceRoot);
+  const modules = project.modules.filter((module) => (
+    module.programPath !== 'genesis/types.md'
+  ));
+  if (modules.length === 0) {
     throw new GenesisError(
       'INIT_ASSIMILATION_EMPTY',
-      'Whole-project assimilation produced no target-bound Genesis module.',
+      'Whole-project assimilation produced no realized Genesis module.',
+      {
+        guidance: 'The reviewed architecture must bind at least one public module through an installed target adapter; unbound source remains retained.',
+      },
     );
   }
-  return modules;
+  const incomplete = modules.filter((module) => (
+    !module.ownership
+    || module.ownership.schemaVersion !== 3
+    || !module.target.targetFile
+    || !module.target.targetAdapter
+  ));
+  if (incomplete.length > 0) {
+    throw new GenesisError(
+      'INIT_PROGRAM_CHECK_FAILED',
+      'Whole-project assimilation did not create complete explicit realization bindings.',
+      {
+        modules: incomplete.map((module) => ({
+          programFile: module.programPath,
+          environment: module.environment,
+          primary: module.target.targetFile,
+          targetAdapter: module.target.targetAdapter,
+          realizationSchemaVersion: module.ownership?.schemaVersion || null,
+        })),
+      },
+    );
+  }
+  return project.modules;
 }
 
 export async function assimilateNativeProject({

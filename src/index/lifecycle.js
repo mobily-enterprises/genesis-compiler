@@ -15,17 +15,23 @@ import {
 } from './graph.js';
 import { guardedInstall } from './install.js';
 import {
+  buildOwnershipManifest,
   ownershipAuxiliaryPaths,
   ownershipPathFor,
-  serializeOwnershipManifest,
 } from './ownership.js';
 import { parseProgramSource } from './parser.js';
 import { readProjectIndex } from './project-index.js';
 import { buildProjection } from './projection.js';
+import {
+  buildRealizationIndex,
+  REALIZATION_INDEX_PATH,
+  realizedModuleTarget,
+} from './realization.js';
 import { gitVisibleFiles } from './process.js';
 import { currentPairSnapshot } from './snapshot.js';
 import { sourceFactsForFile } from './source.js';
 import { resolveSynchronizationInput } from './sync.js';
+import { targetAdapterOperation } from './target-adapters.js';
 import {
   normalizeRelative,
   pathState,
@@ -47,7 +53,7 @@ const IMPORT_SOURCE_EXTENSIONS = Object.freeze([
   '.mjs',
   '.vue',
 ]);
-const PARSEABLE_IMPLEMENTATION = /\.(?:cjs|html|js|mjs|vue)$/u;
+const PARSEABLE_IMPLEMENTATION = /\.(?:cjs|html|js|mjs|py|vue)$/u;
 
 function absentState() {
   return { exists: false, hash: null, mode: null };
@@ -59,15 +65,16 @@ function canonicalDestination(projectRoot, destinationProgramPath) {
   if (
     !destination.startsWith('genesis/')
     || !destination.endsWith('.md')
-    || !target.targetFile
+    || destination === 'genesis/stack.md'
+    || destination === 'genesis/types.md'
   ) {
     fail(
       'MODULE_MOVE_DESTINATION_INVALID',
-      `Module destination must be a supported genesis/...md path: ${destination}`,
+      `Module destination must be a realizable genesis/...md identity: ${destination}`,
       { destinationProgramPath: destination },
     );
   }
-  return { destination, target };
+  return { destination, target, targetBound: Boolean(target.targetFile) };
 }
 
 function changedProviderSource(source, oldProgramPath, newProgramPath) {
@@ -83,8 +90,17 @@ function changedProviderSource(source, oldProgramPath, newProgramPath) {
     .join('\n');
 }
 
-function expectedProgramIdentity(programPath, source) {
+function explicitBoundarySource(source, boundaryKind) {
+  if (/^## Boundary$/mu.test(source)) return source;
+  return source.replace(
+    /\n## Uses\n/u,
+    `\n## Boundary\n\n\`${boundaryKind}\`\n\n## Uses\n`,
+  );
+}
+
+function expectedProgramIdentity(programPath, source, realization = null) {
   const parsed = parseProgramSource(source, { programPath });
+  const shorthand = targetDetails(programPath);
   return {
     programPath,
     source,
@@ -93,8 +109,12 @@ function expectedProgramIdentity(programPath, source) {
       parsedProgram: parsed,
       programPath,
       programSource: source,
+      realization,
     }),
-    target: targetDetails(programPath),
+    target: realizedModuleTarget(
+      { programPath, target: shorthand },
+      realization,
+    ),
     test: false,
   };
 }
@@ -104,6 +124,7 @@ async function validateCandidateProgramGraph({
   project,
   oldProgramPath,
   newProgramPath,
+  newRealization,
   sources,
 }) {
   const modules = project.modules
@@ -111,10 +132,12 @@ async function validateCandidateProgramGraph({
     .map((module) => expectedProgramIdentity(
       module.programPath,
       sources.get(module.programPath) ?? module.source,
+      module.ownership,
     ));
   modules.push(expectedProgramIdentity(
     newProgramPath,
     sources.get(newProgramPath),
+    newRealization,
   ));
   modules.sort((left, right) => left.programPath.localeCompare(right.programPath));
   const externalProgramPaths = modules
@@ -711,13 +734,17 @@ export async function moveModule({
   const context = await gitContext(root);
   const established = await establishedModule(root, inputPath);
   const { pair, project, module, ownership } = established;
-  const { destination, target } = canonicalDestination(root, destinationProgramPath);
+  const {
+    destination,
+    target,
+    targetBound,
+  } = canonicalDestination(root, destinationProgramPath);
   if (destination === pair.programPath) {
     fail('MODULE_MOVE_DESTINATION_INVALID', 'Module source and destination are identical.', {
       destinationProgramPath: destination,
     });
   }
-  if (target.targetKind !== pair.target.kind) {
+  if (targetBound && target.targetKind !== pair.target.kind) {
     fail(
       'MODULE_MOVE_TARGET_KIND_CHANGED',
       'A module move must preserve the implementation target kind.',
@@ -727,33 +754,55 @@ export async function moveModule({
       },
     );
   }
-  const newPair = {
-    ...pair,
-    programPath: destination,
-    implementationPath: target.targetFile,
-    auxiliaryRoot: target.auxiliaryRoot,
-    targetKind: target.targetKind,
-    target: {
-      extension: path.posix.extname(target.targetFile),
-      kind: target.targetKind,
-      prompt: target.targetKind,
-    },
-  };
-  const movedPaths = new Map([
-    [pair.implementationPath, newPair.implementationPath],
-  ]);
+  const newPair = targetBound
+    ? {
+      ...pair,
+      programPath: destination,
+      implementationPath: target.targetFile,
+      auxiliaryRoot: target.auxiliaryRoot,
+      realizationPath: ownershipPathFor(destination),
+      realizationSchemaVersion: 3,
+      targetKind: target.targetKind,
+      target: {
+        ...pair.target,
+        extension: path.posix.extname(target.targetFile),
+        kind: target.targetKind,
+      },
+    }
+    : {
+      ...pair,
+      programPath: destination,
+      realizationPath: ownershipPathFor(destination),
+      realizationSchemaVersion: 3,
+    };
+  if (
+    targetBound
+    && pair.implementationPath !== newPair.implementationPath
+  ) {
+    targetAdapterOperation(pair.target.kind, 'pathReferenceRewrite');
+  }
+  const movedPaths = new Map();
+  if (pair.implementationPath !== newPair.implementationPath) {
+    movedPaths.set(pair.implementationPath, newPair.implementationPath);
+  }
   const auxiliaryPaths = ownershipAuxiliaryPaths(ownership);
   const newAuxiliaries = auxiliaryPaths.map((file) => {
-    if (!file.startsWith(pair.auxiliaryRoot)) return file;
+    if (
+      !targetBound
+      || !file.startsWith(pair.auxiliaryRoot)
+    ) return file;
     const destinationFile = `${newPair.auxiliaryRoot}${file.slice(pair.auxiliaryRoot.length)}`;
-    movedPaths.set(file, destinationFile);
+    if (file !== destinationFile) movedPaths.set(file, destinationFile);
     return destinationFile;
   }).sort();
+  newPair.auxiliaryPaths = newAuxiliaries;
   await assertAbsentDestinations(root, project, pair.programPath, [
     destination,
-    newPair.implementationPath,
     ownershipPathFor(destination),
     projectionPathFor(destination),
+    ...(pair.implementationPath === newPair.implementationPath
+      ? []
+      : [newPair.implementationPath]),
     ...[...movedPaths.entries()]
       .filter(([from, to]) => from !== to && from !== pair.implementationPath)
       .map(([, to]) => to),
@@ -764,43 +813,57 @@ export async function moveModule({
     const selectedPath = candidate.programPath === pair.programPath
       ? destination
       : candidate.programPath;
+    const movedSource = changedProviderSource(
+      candidate.source,
+      pair.programPath,
+      destination,
+    );
     programSources.set(
       selectedPath,
-      changedProviderSource(
-        candidate.source,
-        pair.programPath,
-        destination,
-      ),
+      candidate.programPath === pair.programPath && !targetBound
+        ? explicitBoundarySource(movedSource, module.parsed.boundaryKind)
+        : movedSource,
     );
   }
+  const boundaryEvidence = (ownership.value.boundaryEvidence || []).map((entry) => ({
+    ...entry,
+    source: movedPaths.get(entry.source) || entry.source,
+  }));
+  const newRealization = buildOwnershipManifest(destination, newAuxiliaries, {
+    boundary: ownership.value.boundary || null,
+    boundaryEvidence,
+    environment: pair.environment,
+    primaryPath: newPair.implementationPath,
+  });
   const candidateModules = await validateCandidateProgramGraph({
     projectRoot: root,
     project,
     oldProgramPath: pair.programPath,
     newProgramPath: destination,
+    newRealization,
     sources: programSources,
   });
-  const implementation = await implementationRewrites({
-    context,
-    project,
-    movedPaths,
-  });
-  const boundaryEvidence = (ownership.value.boundaryEvidence || []).map((entry) => ({
-    ...entry,
-    source: movedPaths.get(entry.source) || entry.source,
-  }));
+  const implementation = movedPaths.size > 0
+    ? await implementationRewrites({
+      context,
+      project,
+      movedPaths,
+    })
+    : new Map();
   const exposingManifests = await packageManifestsExposingTarget({
     context,
     projectRoot: root,
     target: pair.implementationPath,
   });
-  const manifestRewrites = await packageBoundaryRewrites({
-    boundaryEvidence: ownership.value.boundaryEvidence || [],
-    exposingManifests,
-    newTarget: newPair.implementationPath,
-    oldTarget: pair.implementationPath,
-    projectRoot: root,
-  });
+  const manifestRewrites = pair.implementationPath === newPair.implementationPath
+    ? new Map()
+    : await packageBoundaryRewrites({
+      boundaryEvidence: ownership.value.boundaryEvidence || [],
+      exposingManifests,
+      newTarget: newPair.implementationPath,
+      oldTarget: pair.implementationPath,
+      projectRoot: root,
+    });
   for (const [relative, value] of manifestRewrites) {
     implementation.set(relative, value);
   }
@@ -848,10 +911,16 @@ export async function moveModule({
   }
   await addWrite(
     ownershipPathFor(destination),
-    serializeOwnershipManifest(destination, newAuxiliaries, {
-      boundary: ownership.value.boundary || null,
-      boundaryEvidence,
-    }),
+    stableJson(newRealization),
+  );
+  await addWrite(
+    REALIZATION_INDEX_PATH,
+    stableJson(buildRealizationIndex(candidateModules.map((candidate) => ({
+      ...candidate,
+      ownership: candidate.programPath === destination
+        ? newRealization
+        : project.ownership.manifests.get(candidate.programPath)?.value || null,
+    })))),
   );
 
   const oldMetadata = [

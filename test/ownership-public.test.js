@@ -4,7 +4,12 @@ import path from "node:path";
 import test from "node:test";
 
 import { checkProgram, synchronizeFile } from "../src/index.js";
-import { buildOwnershipManifest } from "../src/index/ownership.js";
+import {
+  buildOwnershipManifest,
+  matchingTransportBoundaryEvidence,
+  migrateOwnershipManifest,
+  ownershipPathFor
+} from "../src/index/ownership.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
@@ -15,6 +20,10 @@ const PROGRAM_PATH = "genesis/src/greet.js.md";
 const OWNERSHIP_PATH = ".genesis/ownership/src/greet.js.md.json";
 const IMPLEMENTATION_PATH = "src/greet.js";
 const IMPLEMENTATION = "export function greet(name) { return `Hello, ${name}!`; }\n";
+const NEUTRAL_GREETING_PROGRAM = GREETING_PROGRAM.replace(
+  "\n## Uses",
+  "\n## Boundary\n\n`library`\n\n## Uses"
+);
 
 async function validProject(t, overrides = {}) {
   return createGitProject(t, {
@@ -94,8 +103,9 @@ test("new ownership manifests require and preserve reviewed boundary evidence", 
     boundaryEvidence: evidence
   });
   assert.deepEqual(manifest, {
-    schemaVersion: 2,
-    genesisFile: PROGRAM_PATH,
+    schemaVersion: 3,
+    programFile: PROGRAM_PATH,
+    environment: "project",
     boundary: "external",
     boundaryEvidence: evidence,
     files: [{ path: IMPLEMENTATION_PATH, role: "primary" }]
@@ -113,6 +123,179 @@ test("new ownership manifests require and preserve reviewed boundary evidence", 
   const checked = await checkProgram({ projectRoot: root });
   assert.equal(checked.status, "ok", JSON.stringify(checked, null, 2));
   assert.deepEqual(checked.files[0].ownership.boundaryEvidence, evidence);
+});
+
+test("route evidence preserves its exact public resource", () => {
+  const programPath = "genesis/settings.md";
+  const evidence = [{
+    kind: "route",
+    source: "vite.config.mjs",
+    resource: "/home/settings/general",
+    symbols: ["GeneralSettingsPage"],
+    reason: "The inspected file-router convention exposes this component at the exact route."
+  }];
+  const manifest = buildOwnershipManifest(programPath, [], {
+    boundary: "external",
+    boundaryEvidence: evidence,
+    environment: "browser",
+    primaryPath: "src/pages/home/settings/general/index.vue"
+  });
+  assert.deepEqual(manifest.boundaryEvidence, evidence);
+  assert.throws(
+    () => buildOwnershipManifest(programPath, [], {
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "component",
+        source: "src/pages/home/settings/general/index.vue",
+        resource: "/home/settings/general",
+        symbols: ["GeneralSettingsPage"],
+        reason: "A non-route record must not claim a route resource."
+      }],
+      environment: "browser",
+      primaryPath: "src/pages/home/settings/general/index.vue"
+    }),
+    (error) => error.code === "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID"
+  );
+});
+
+test("transport evidence treats callable Markdown punctuation as presentation", () => {
+  const matches = matchingTransportBoundaryEvidence({
+    consumer: {
+      boundaryEvidence: [{
+        kind: "transport-client",
+        source: "/api/health",
+        symbols: ["serverHealth"],
+        reason: "The browser reads server health through this route."
+      }]
+    },
+    consumerSymbol: "serverHealth",
+    provider: {
+      boundaryEvidence: [{
+        kind: "transport-server",
+        source: "/api/health",
+        symbols: ["createServer"],
+        reason: "The server exposes health through this route."
+      }]
+    },
+    providerSymbol: "createServer()"
+  });
+
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].resource, "/api/health");
+});
+
+test("neutral Program has an explicit environment and primary realization", async (t) => {
+  const programPath = "genesis/greeting.md";
+  const manifestPath = ".genesis/ownership/greeting.md.json";
+  const manifest = buildOwnershipManifest(programPath, [
+    "config/greeting.js"
+  ], {
+    boundary: "external",
+    boundaryEvidence: [{
+      kind: "explicit-decision",
+      source: "genesis/stack.md",
+      reason: "The project exposes greeting as a public service."
+    }],
+    environment: "server",
+    primaryPath: "server/greeting.js"
+  });
+  assert.deepEqual(manifest, {
+    schemaVersion: 3,
+    programFile: programPath,
+    environment: "server",
+    boundary: "external",
+    boundaryEvidence: [{
+      kind: "explicit-decision",
+      source: "genesis/stack.md",
+      reason: "The project exposes greeting as a public service."
+    }],
+    files: [
+      { path: "server/greeting.js", role: "primary" },
+      { path: "config/greeting.js", role: "auxiliary" }
+    ]
+  });
+  assert.equal(ownershipPathFor(programPath), manifestPath);
+
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Execution environments
+
+### \`server\`
+
+- Kind: \`server\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep the fixture dependency-free.
+`,
+    [programPath]: NEUTRAL_GREETING_PROGRAM,
+    [manifestPath]: `${JSON.stringify(manifest, null, 2)}\n`,
+    "server/greeting.js": IMPLEMENTATION,
+    "config/greeting.js": "export const greetingPrefix = \"Hello\";\n"
+  });
+  const checked = await checkProgram({ projectRoot: root });
+  assert.equal(checked.status, "ok", JSON.stringify(checked, null, 2));
+  assert.deepEqual(checked.files[0].ownership, manifest);
+});
+
+test("neutral Program requires a realization and explicit primary", async (t) => {
+  const missingRoot = await createGitProject(t, {
+    "genesis/greeting.md": NEUTRAL_GREETING_PROGRAM
+  });
+  const missing = await checkProgram({ projectRoot: missingRoot });
+  assert.equal(diagnosticCodes(missing).includes("REALIZATION_MISSING"), true);
+
+  assert.throws(
+    () => buildOwnershipManifest("genesis/greeting.md", [], {
+      environment: "server"
+    }),
+    (error) => error.code === "REALIZATION_PRIMARY_REQUIRED"
+  );
+  assert.throws(
+    () => buildOwnershipManifest("genesis/greeting.md", [], {
+      environment: "Server Runtime",
+      primaryPath: "server/greeting.js"
+    }),
+    (error) => error.code === "REALIZATION_ENVIRONMENT_INVALID"
+  );
+});
+
+test("legacy ownership migration is deterministic and idempotent", () => {
+  const legacy = {
+    schemaVersion: 1,
+    genesisFile: PROGRAM_PATH,
+    files: [
+      { path: IMPLEMENTATION_PATH, role: "primary" },
+      { path: "src/greet/format.js", role: "auxiliary" }
+    ]
+  };
+  const first = migrateOwnershipManifest(legacy, {
+    environment: "command-line",
+    expectedProgramPath: PROGRAM_PATH
+  });
+  const second = migrateOwnershipManifest(first, {
+    expectedProgramPath: PROGRAM_PATH
+  });
+  assert.deepEqual(second, first);
+  assert.deepEqual(first, {
+    schemaVersion: 3,
+    programFile: PROGRAM_PATH,
+    environment: "command-line",
+    boundaryEvidence: [],
+    files: [
+      { path: IMPLEMENTATION_PATH, role: "primary" },
+      { path: "src/greet/format.js", role: "auxiliary" }
+    ]
+  });
 });
 
 test("ownership reports missing files and malformed schemas", async (t) => {

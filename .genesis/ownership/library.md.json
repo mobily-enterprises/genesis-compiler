@@ -1,5 +1,13 @@
 {
-  "boundaryEvidence": [],
+  "boundary": "external",
+  "boundaryEvidence": [
+    {
+      "kind": "package-export",
+      "reason": "The package root exports the public Genesis library.",
+      "source": "package.json"
+    }
+  ],
+  "environment": "node-library",
   "files": [
     {
       "path": "src/index.js",
@@ -50,6 +58,10 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/execution-environments.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/git.js",
       "role": "auxiliary"
     },
@@ -90,11 +102,11 @@
       "role": "auxiliary"
     },
     {
-      "path": "src/index/lock.js",
+      "path": "src/index/lifecycle.js",
       "role": "auxiliary"
     },
     {
-      "path": "src/index/lifecycle.js",
+      "path": "src/index/lock.js",
       "role": "auxiliary"
     },
     {
@@ -123,6 +135,26 @@
     },
     {
       "path": "src/index/public.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/python.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/realization.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/rebind-run.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/rebind.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/resolver.js",
       "role": "auxiliary"
     },
     {
@@ -182,18 +214,22 @@
       "role": "auxiliary"
     },
     {
-      "path": "src/index/utils.js",
+      "path": "src/index/target-adapters.js",
       "role": "auxiliary"
     },
     {
-      "path": "src/index/verification.js",
+      "path": "src/index/utils.js",
       "role": "auxiliary"
     },
     {
       "path": "src/index/validate.js",
       "role": "auxiliary"
+    },
+    {
+      "path": "src/index/verification.js",
+      "role": "auxiliary"
     }
   ],
-  "genesisFile": "genesis/src/index.js.md",
-  "schemaVersion": 2
+  "programFile": "genesis/library.md",
+  "schemaVersion": 3
 }

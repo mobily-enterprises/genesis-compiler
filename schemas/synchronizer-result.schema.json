@@ -31,6 +31,7 @@
         "CONVERT_PROJECT",
         "INITIALIZE_PROJECT",
         "REVIEW_INITIALIZATION",
+        "SELECT_STACK",
         "RESOLVE_STACK",
         "SEED_STACK"
       ]

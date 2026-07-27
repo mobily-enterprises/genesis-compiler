@@ -26,6 +26,8 @@ import {
   newConversionJournal,
   prepareJournalAction,
   readConversionJournal,
+  refreshConversionJournalInput,
+  reopenCompletedJournalAction,
   resetJournalAction,
   updateJournalCandidate,
   writeConversionJournal,
@@ -41,12 +43,14 @@ import {
 import { discoverConversion } from './conversion-inventory.js';
 import { GenesisError } from './errors.js';
 import { changedGitPaths, gitContext } from './git.js';
+import { status as synchronizationStatus } from './sync.js';
 import {
   resolveTechnologyStack,
   stackContextIncomplete,
 } from './stack-resolution.js';
 import { readTechnologyStack, STACK_PATH, STACK_PROJECTION_PATH } from './stack.js';
 import {
+  normalizeCompilationHints,
   pathState,
   statesEqual,
 } from './utils.js';
@@ -54,6 +58,23 @@ import { executeStackCommands } from './verification.js';
 
 async function emit(onEvent, value) {
   if (onEvent) await onEvent(value);
+}
+
+const STACK_REPAIRABLE_PROGRAM_DIAGNOSTICS = new Set([
+  'IMPOSSIBLE_ENVIRONMENT_DEPENDENCY',
+  'REALIZATION_ENVIRONMENT_MISSING',
+]);
+
+function programCheckDiagnostics(checked) {
+  return [
+    ...(checked.diagnostics || []),
+    ...checked.files.flatMap((file) => (
+      file.diagnostics.map((diagnostic) => ({
+        ...diagnostic,
+        programPath: file.programPath,
+      }))
+    )),
+  ];
 }
 
 function discoveryEvent(discovery) {
@@ -305,7 +326,7 @@ async function recoverActiveAction({
       journal,
       action,
       changedPaths,
-      discovery.inputHash,
+      discovery,
     );
     await emit(onEvent, {
       type: 'genesis.conversion',
@@ -338,6 +359,146 @@ async function recoverActiveAction({
   return reset;
 }
 
+function changedInputPaths(expectedInputs, currentInputs) {
+  const expected = new Map((expectedInputs || []).map((entry) => [
+    entry.path,
+    entry.state,
+  ]));
+  const current = new Map((currentInputs || []).map((entry) => [
+    entry.path,
+    entry.state,
+  ]));
+  return [...new Set([...expected.keys(), ...current.keys()])]
+    .filter((file) => {
+      if (!expected.has(file) || !current.has(file)) return true;
+      return !statesEqual(expected.get(file), current.get(file));
+    })
+    .sort();
+}
+
+function reconciledResumePaths(plan, journal, discovery) {
+  const allowed = new Set([
+    'genesis/types.md',
+    '.genesis/index/realizations.json',
+    ...journal.completed.flatMap((entry) => entry.changedPaths),
+  ]);
+  for (const module of plan.semanticProposal?.modules || []) {
+    allowed.add(module.genesisFile);
+    allowed.add(module.primary);
+    for (const file of module.files) {
+      allowed.add(file.source);
+      allowed.add(file.target);
+    }
+  }
+  for (const module of discovery.inventory.completeModules || []) {
+    for (const file of [
+      module.genesisFile,
+      module.primary,
+      module.ownershipPath,
+      module.projectionPath,
+    ]) {
+      if (file) allowed.add(file);
+    }
+  }
+  for (const file of [
+    ...(discovery.inventory.ownedPrimaries || []),
+    ...(discovery.inventory.ownedAuxiliaries || []),
+  ]) {
+    allowed.add(file.path);
+  }
+  return allowed;
+}
+
+async function acceptReconciledResumeInput({
+  context,
+  discovery,
+  journal,
+  onEvent,
+  plan,
+  projectRoot,
+}) {
+  if (
+    journal.active !== null
+    || journal.expectedInputHash === discovery.inputHash
+  ) {
+    return journal;
+  }
+  const completed = new Set(journal.completed.map((entry) => entry.id));
+  const requiredImplementationActions = (plan.semanticProposal?.modules || [])
+    .map((module) => `implementation:${module.genesisFile}`);
+  if (!requiredImplementationActions.every((id) => completed.has(id))) {
+    return journal;
+  }
+  const changedInputs = journal.expectedInputStates
+    ? changedInputPaths(journal.expectedInputStates, discovery.inputStates)
+    : await changedGitPaths(context, context.head);
+  const allowed = reconciledResumePaths(plan, journal, discovery);
+  const unexpectedInputs = changedInputs.filter((file) => !allowed.has(file));
+  if (unexpectedInputs.length > 0) {
+    return journal;
+  }
+  const remaining = [
+    ...discovery.inventory.supportedUnowned,
+    ...discovery.inventory.unsupportedProduction,
+    ...discovery.inventory.unclassified,
+  ].filter((file) => file.inScope);
+  if (
+    discovery.blocked
+    || discovery.deterministicActions.length > 0
+    || remaining.length > 0
+  ) {
+    return journal;
+  }
+  const moduleStatuses = await Promise.all(
+    (discovery.inventory.completeModules || []).map(async (module) => {
+      try {
+        const result = await synchronizationStatus({
+          inputPath: module.genesisFile,
+          projectRoot,
+        });
+        return {
+          genesisFile: module.genesisFile,
+          mode: result.mode,
+          reconciled: result.reconciled,
+        };
+      } catch (error) {
+        return {
+          genesisFile: module.genesisFile,
+          mode: null,
+          reconciled: false,
+          error: {
+            code: error.code || 'STATUS_FAILED',
+            message: error.message,
+          },
+        };
+      }
+    }),
+  );
+  const pendingModules = moduleStatuses.filter((entry) => !entry.reconciled);
+  if (pendingModules.length > 0) return journal;
+  const checked = await checkProgramTree({
+    projectRoot,
+    writeProjections: false,
+  });
+  if (checked.status !== 'ok') return journal;
+  const refreshed = await refreshConversionJournalInput(
+    context,
+    journal,
+    discovery,
+  );
+  await emit(onEvent, {
+    type: 'genesis.conversion',
+    code: 'CONVERSION_RECONCILED_INPUT_ACCEPTED',
+    message: 'Accepted separately synchronized module repairs before resuming conversion verification.',
+    details: {
+      planId: plan.planId,
+      changedInputs,
+      reconciledModules: moduleStatuses.map((entry) => entry.genesisFile),
+    },
+  });
+  return refreshed;
+}
+
 async function executeReviewedPlan({
   root,
   context,
@@ -366,7 +527,7 @@ async function executeReviewedPlan({
       },
     );
   }
-  assertConversionPlanContract(plan);
+  assertConversionPlanContract(plan, technologyStack);
   if (!resume) {
     assertCompatiblePlan(plan, context, discovery);
     const dirty = allowDirtyStart
@@ -420,8 +581,19 @@ async function executeReviewedPlan({
       plan,
       projectRoot: root,
     });
+    journal = await acceptReconciledResumeInput({
+      context,
+      discovery,
+      journal,
+      onEvent,
+      plan,
+      projectRoot: root,
+    });
   }
   if (journal.expectedInputHash !== discovery.inputHash) {
+    const changedInputs = journal.expectedInputStates
+      ? changedInputPaths(journal.expectedInputStates, discovery.inputStates)
+      : await changedGitPaths(context, context.head);
     throw new GenesisError(
       'CONVERSION_RESUME_INPUT_CHANGED',
       'Project inputs differ from the last accepted conversion step.',
@@ -430,6 +602,8 @@ async function executeReviewedPlan({
         expectedInputHash: journal.expectedInputHash,
         actualInputHash: discovery.inputHash,
         active: journal.active,
+        changedInputs,
+        guidance: 'Synchronize intentional module repairs before resuming. Genesis accepts them only after every completed module is reconciled, the Program check passes, and no unowned or unrelated input changed.',
       },
     );
   }
@@ -594,6 +768,7 @@ async function executeReviewedPlan({
       result = await validateSemanticProgramGraph({
         projectRoot: root,
         plan,
+        technologyStack,
       });
     } else if (action.kind === 'align-module') {
       result = await alignSemanticImplementation({
@@ -617,8 +792,12 @@ async function executeReviewedPlan({
         plan,
         discovery: currentDiscovery,
         action,
+        runner,
+        onEvent,
         observeGitContext: () => gitContext(root),
         onInstallPrepared,
+        onCandidateState,
+        activeCandidate: journal.active?.candidate,
         technologyStack,
       });
     } else if (action.kind === 'record-final-artifacts') {
@@ -692,7 +871,7 @@ async function executeReviewedPlan({
       journal,
       action,
       result.changedPaths,
-      currentDiscovery.inputHash,
+      currentDiscovery,
     );
     completed.add(action.id);
     await emit(onEvent, {
@@ -728,20 +907,198 @@ async function executeReviewedPlan({
         checkpointedModules: reconciledOwnership.checkpointedModules,
       },
     });
+    currentDiscovery = await discoverConversion({
+      projectRoot: root,
+      scopeDefinitions: plan.scopes,
+      gitContext: context,
+      stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
+    });
+    journal = await refreshConversionJournalInput(
+      context,
+      journal,
+      currentDiscovery,
+    );
   }
-  const checked = await checkProgramTree({ projectRoot: root });
+  let checked = await checkProgramTree({ projectRoot: root });
+  if (checked.status !== 'ok') {
+    const reasons = programCheckDiagnostics(checked).filter((diagnostic) => (
+      STACK_REPAIRABLE_PROGRAM_DIAGNOSTICS.has(diagnostic.code)
+    ));
+    const reviewedStackState = (plan.inputStates || []).find(
+      (entry) => entry.path === STACK_PATH,
+    )?.state || null;
+    const currentStackState = await pathState(path.join(root, STACK_PATH));
+    let stackCurated = reviewedStackState !== null
+      && !statesEqual(reviewedStackState, currentStackState);
+    if (reasons.length > 0 && !stackCurated) {
+      const stackResolution = await resolveTechnologyStack({
+        projectRoot: root,
+        operation: 'convert',
+        runner,
+        onEvent,
+        reasons,
+        force: true,
+        write: true,
+      });
+      if (stackResolution.changedFiles.includes(STACK_PATH)) {
+        stackCurated = true;
+        technologyStack = stackResolution.stack;
+        currentDiscovery = await discoverConversion({
+          projectRoot: root,
+          scopeDefinitions: plan.scopes,
+          gitContext: context,
+          stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
+        });
+        journal = await refreshConversionJournalInput(
+          context,
+          journal,
+          currentDiscovery,
+        );
+        await emit(onEvent, {
+          type: 'genesis.conversion',
+          code: 'CONVERSION_STACK_REPAIRED',
+          message: 'The stack was enriched from an execution-environment diagnostic; Genesis is rechecking the complete Program.',
+          details: {
+            changedFiles: stackResolution.changedFiles,
+            diagnostics: reasons,
+          },
+        });
+        checked = await checkProgramTree({ projectRoot: root });
+      }
+    }
+    if (checked.status !== 'ok' && stackCurated) {
+      const repairDiagnostics = programCheckDiagnostics(checked).filter(
+        (diagnostic) => (
+          STACK_REPAIRABLE_PROGRAM_DIAGNOSTICS.has(diagnostic.code)
+          && typeof diagnostic.programPath === 'string'
+        ),
+      );
+      const modules = new Map(
+        (plan.semanticProposal?.modules || []).map((module) => [
+          module.genesisFile,
+          module,
+        ]),
+      );
+      const actions = new Map(
+        conversionActions(plan).map((action) => [action.id, action]),
+      );
+      for (const programPath of [...new Set(
+        repairDiagnostics.map((diagnostic) => diagnostic.programPath),
+      )].sort()) {
+        const module = modules.get(programPath);
+        const action = actions.get(`implementation:${programPath}`);
+        if (!module || action?.kind !== 'adopt-module') continue;
+        const diagnostics = repairDiagnostics.filter(
+          (diagnostic) => diagnostic.programPath === programPath,
+        );
+        journal = await reopenCompletedJournalAction(
+          context,
+          journal,
+          action,
+          currentDiscovery,
+        );
+        await emit(onEvent, {
+          type: 'genesis.conversion',
+          code: 'CONVERSION_PROGRAM_REPAIR_STARTED',
+          message: `Reopened the adopted module whose Program contradicts the curated stack: ${programPath}.`,
+          details: {
+            action: action.id,
+            diagnostics,
+          },
+        });
+        const onInstallPrepared = async ({ writes }) => {
+          journal = await prepareJournalAction(
+            context,
+            journal,
+            action,
+            writes,
+          );
+        };
+        const onCandidateState = async (candidate) => {
+          journal = await updateJournalCandidate(
+            context,
+            journal,
+            action,
+            candidate,
+          );
+        };
+        const repaired = await adoptSemanticImplementation({
+          projectRoot: root,
+          context,
+          plan,
+          discovery: currentDiscovery,
+          action,
+          runner,
+          onEvent,
+          observeGitContext: () => gitContext(root),
+          onInstallPrepared,
+          onCandidateState,
+          activeCandidate: journal.active?.candidate,
+          technologyStack,
+        });
+        if (repaired.status === 'blocked') {
+          throw new GenesisError(
+            'CONVERSION_PROGRAM_REPAIR_BLOCKED',
+            `Program repair was blocked after stack curation: ${programPath}.`,
+            {
+              programPath,
+              diagnostics,
+              candidateDirectory: repaired.candidateDirectory,
+            },
+          );
+        }
+        currentDiscovery = await discoverConversion({
+          projectRoot: root,
+          scopeDefinitions: plan.scopes,
+          gitContext: context,
+          stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
+        });
+        journal = await completeJournalAction(
+          context,
+          journal,
+          action,
+          repaired.changedPaths,
+          currentDiscovery,
+        );
+        results.push({
+          id: action.id,
+          kind: 'repair-program',
+          ...repaired,
+        });
+        await emit(onEvent, {
+          type: 'genesis.conversion',
+          code: 'CONVERSION_PROGRAM_REPAIRED',
+          message: `Reconciled the adopted Program with the curated stack: ${programPath}.`,
+          details: {
+            action: action.id,
+            changedPaths: repaired.changedPaths,
+          },
+        });
+        checked = await checkProgramTree({ projectRoot: root });
+        if (checked.status === 'ok') break;
+      }
+    }
+  }
   if (checked.status !== 'ok') {
     throw new GenesisError(
       'CONVERSION_PROGRAM_CHECK_FAILED',
       'Converted Genesis project has structural, graph, or ownership diagnostics.',
       {
-        diagnostics: [
-          ...(checked.diagnostics || []),
-          ...checked.files.flatMap((file) => file.diagnostics),
-        ],
+        diagnostics: programCheckDiagnostics(checked),
       },
     );
   }
+  currentDiscovery = await discoverConversion({
+    projectRoot: root,
+    scopeDefinitions: plan.scopes,
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
+  });
+  journal = await refreshConversionJournalInput(
+    context,
+    journal,
+    currentDiscovery,
+  );
   const verification = await verifyProject(root, technologyStack, onEvent);
   const finalDiscovery = await discoverConversion({
     projectRoot: root,
@@ -769,7 +1126,7 @@ async function executeReviewedPlan({
       },
     );
   }
-  journal = await completeConversionJournal(context, journal, finalDiscovery.inputHash);
+  journal = await completeConversionJournal(context, journal, finalDiscovery);
   return {
     status: 'completed',
     planId: plan.planId,
@@ -790,6 +1147,7 @@ async function executeReviewedPlan({
 export async function convert({
   projectRoot,
   paths = [],
+  compilationHints = [],
   write = false,
   resume = false,
   abort = false,
@@ -797,17 +1155,33 @@ export async function convert({
   runner,
   onEvent,
 }) {
+  const normalizedHints = normalizeCompilationHints(compilationHints);
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
   if (abort) {
-    if (resume || write || paths.length > 0) {
+    if (resume || write || paths.length > 0 || normalizedHints.length > 0) {
       throw new GenesisError(
         'CONVERSION_ABORT_CONFLICT',
-        'Conversion abort accepts no scopes, resume, or write operation.',
-        { paths, resume, write },
+        'Conversion abort accepts no scopes, hints, resume, or write operation.',
+        {
+          compilationHints: normalizedHints,
+          paths,
+          resume,
+          write,
+        },
       );
     }
     return abortConversion(context, root);
+  }
+  if ((write || resume) && normalizedHints.length > 0) {
+    throw new GenesisError(
+      'CONVERSION_HINTS_PLAN_ONLY',
+      'Conversion hints are accepted while creating the reviewed plan, not while writing or resuming it.',
+      {
+        compilationHints: normalizedHints,
+        guidance: 'Plan again with the hints, review that saved plan, then apply or resume it without repeating --hint.',
+      },
+    );
   }
   let technologyStack = await readTechnologyStack(root);
   if (!write && !resume) {
@@ -879,6 +1253,7 @@ export async function convert({
       details: { inputHash: discovery.inputHash },
     });
     ({ proposal, report: plannerReport } = await requestConversionProposal({
+      compilationHints: normalizedHints,
       context,
       projectRoot: root,
       discovery,
@@ -903,7 +1278,7 @@ export async function convert({
         operation: 'convert',
         runner,
         onEvent,
-        reasons,
+        reasons: [...normalizedHints, ...reasons],
         force: true,
         write: false,
       });
@@ -921,6 +1296,7 @@ export async function convert({
     }
   }
   const plan = buildConversionPlan({
+    compilationHints: normalizedHints,
     context,
     discovery,
     proposal,

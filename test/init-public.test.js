@@ -10,6 +10,9 @@ import {
   statusFile
 } from "../src/index.js";
 import {
+  parseStackSource
+} from "../src/index/stack.js";
+import {
   createGitProject,
   git,
   report,
@@ -20,6 +23,10 @@ import {
 const HELLO_PROGRAM = `# Hello command
 
 Writes one greeting so the minimum application proves its command boundary.
+
+## Boundary
+
+\`command\`
 
 ## Uses
 
@@ -99,11 +106,13 @@ function conversionRunner() {
     assert.equal(mode, "CONVERT_PROJECT");
     if (prompt.includes("GENESIS EXISTING-CODEBASE PLANNER")) {
       await writeConversionProposal(workspaceRoot, {
-        schemaVersion: 1,
+        schemaVersion: 2,
         status: "ready",
         summary: "Use the executable command as the one public module.",
         modules: [{
-          genesisFile: "genesis/bin/hello.js.md",
+          genesisFile: "genesis/hello-command.md",
+          environment: "project",
+          publicBoundary: "command",
           primary: "bin/hello.js",
           files: [{
             source: "bin/hello.js",
@@ -132,7 +141,7 @@ function conversionRunner() {
       assert.match(prompt, /GENESIS EXISTING-CODEBASE PROGRAM DRAFTER/u);
       await writeWorkspace(
         workspaceRoot,
-        "genesis/bin/hello.js.md",
+        "genesis/hello-command.md",
         HELLO_PROGRAM
       );
       return report(mode, "updated", "Drafted the public command module.");
@@ -175,6 +184,92 @@ test("init does not reject a supplied file merely because its language has no ta
   await initializeProject({ projectRoot: root, abort: true });
 });
 
+test("init mechanically resolves a minimal web request before native construction", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+Make a web app.
+`
+  });
+  let constructionCalls = 0;
+  const result = await initializeProject({
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("The registered web recipe must not require an AI selector.");
+    },
+    initializerRunner: async ({ mode, workspaceRoot }) => {
+      constructionCalls += 1;
+      assert.equal(mode, "INITIALIZE_PROJECT");
+      const stack = parseStackSource(await fs.readFile(
+        path.join(workspaceRoot, "genesis/stack.md"),
+        "utf8"
+      ));
+      assert.equal(stack.provided, "Make a web app.");
+      assert.deepEqual(
+        stack.components.map(({ id }) => id),
+        ["nodejs", "jskit", "mysql", "jskit-mysql"]
+      );
+      return report(
+        mode,
+        "blocked",
+        "Stopped after proving automatic stack resolution."
+      );
+    }
+  });
+
+  assert.equal(constructionCalls, 1);
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(
+    parseStackSource(await fs.readFile(
+      path.join(root, "genesis/stack.md"),
+      "utf8"
+    )).components.map(({ id }) => id),
+    ["nodejs", "jskit", "mysql", "jskit-mysql"]
+  );
+  await initializeProject({ projectRoot: root, abort: true });
+});
+
+test("init dry-run previews minimal web stack selection without construction or writes", async (t) => {
+  const source = `# Stack
+
+## Provided
+
+Make a web app.
+`;
+  const root = await createGitProject(t, {
+    "genesis/stack.md": source
+  });
+  let constructionCalls = 0;
+  const result = await initializeProject({
+    projectRoot: root,
+    write: false,
+    runner: async () => {
+      throw new Error("The registered web recipe must not require an AI selector.");
+    },
+    initializerRunner: async () => {
+      constructionCalls += 1;
+      throw new Error("Dry-run must stop after previewing required stack composition.");
+    }
+  });
+
+  assert.equal(constructionCalls, 0);
+  assert.equal(result.applied, false);
+  assert.equal(result.phase, "stack-selection");
+  assert.equal(result.selection.recipe, "web-application");
+  assert.deepEqual(result.stackComposition.components, [
+    "nodejs",
+    "jskit",
+    "mysql",
+    "jskit-mysql"
+  ]);
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    source
+  );
+});
+
 test("init constructs natively, assimilates Program, verifies, and checkpoints", async (t) => {
   const root = await createGitProject(t);
   const events = [];
@@ -185,7 +280,7 @@ test("init constructs natively, assimilates Program, verifies, and checkpoints",
   assert.equal(result.status, "updated");
   assert.equal(result.mode, "INITIALIZE_PROJECT");
   assert.equal(result.applied, true);
-  assert.deepEqual(result.programFiles, ["genesis/bin/hello.js.md"]);
+  assert.deepEqual(result.programFiles, ["genesis/hello-command.md"]);
   assert.equal(result.implementationFiles.includes("bin/hello.js"), true);
   assert.deepEqual(
     result.verification.map((entry) => entry.argv),
@@ -198,7 +293,7 @@ test("init constructs natively, assimilates Program, verifies, and checkpoints",
   assert.equal((await fs.stat(path.join(root, "bin/hello.js"))).mode & 0o111, 0o111);
   assert.equal(
     (await statusFile({
-      inputPath: "genesis/bin/hello.js.md",
+      inputPath: "genesis/hello-command.md",
       projectRoot: root
     })).reconciled,
     true
@@ -206,6 +301,88 @@ test("init constructs natively, assimilates Program, verifies, and checkpoints",
   assert.equal(events.some((entry) => entry.code === "INIT_CONSTRUCTION_ACCEPTED"), true);
   assert.equal(events.some((entry) => entry.code === "INIT_ASSIMILATION_COMPLETED"), true);
   assert.equal(events.some((entry) => entry.code === "INIT_COMPLETED"), true);
+});
+
+test("init enriches missing conversion context inside its private candidate and replans", async (t) => {
+  const root = await createGitProject(t);
+  const baseConversionRunner = conversionRunner();
+  const resolvedStack = `${INITIALIZED_STACK.trimEnd()}
+
+### Genesis structure
+
+- Treat the package executable as the public command primary.
+`;
+  let constructions = 0;
+  let plannerCalls = 0;
+  let resolverCalls = 0;
+  const baseConstructor = constructor();
+  const runner = async (request) => {
+    if (request.mode === "RESOLVE_STACK") {
+      resolverCalls += 1;
+      await writeWorkspace(
+        request.workspaceRoot,
+        "genesis/stack.md",
+        resolvedStack
+      );
+      return report(
+        request.mode,
+        "updated",
+        "Recorded the missing executable ownership convention."
+      );
+    }
+    if (
+      request.mode === "CONVERT_PROJECT"
+      && request.prompt.includes("GENESIS EXISTING-CODEBASE PLANNER")
+    ) {
+      plannerCalls += 1;
+      const result = await baseConversionRunner(request);
+      if (plannerCalls === 1) {
+        const proposalPath = path.join(
+          request.workspaceRoot,
+          ".genesis/conversion-proposal.json"
+        );
+        const proposal = JSON.parse(await fs.readFile(proposalPath, "utf8"));
+        proposal.diagnostics = [
+          "STACK_CONTEXT_INCOMPLETE: define the executable ownership convention."
+        ];
+        await fs.writeFile(
+          proposalPath,
+          `${JSON.stringify(proposal, null, 2)}\n`
+        );
+        return report(
+          request.mode,
+          "updated",
+          "STACK_CONTEXT_INCOMPLETE: define the executable ownership convention."
+        );
+      }
+      return result;
+    }
+    return baseConversionRunner(request);
+  };
+
+  const initialized = await initializeProject(initOptions(root, {
+    initializerRunner: async (request) => {
+      constructions += 1;
+      return baseConstructor(request);
+    },
+    runner
+  }));
+
+  assert.equal(initialized.applied, true);
+  assert.equal(constructions, 1);
+  assert.equal(plannerCalls, 2);
+  assert.equal(resolverCalls >= 2, true);
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
+    /Treat the package executable as the public command primary/u
+  );
+  assert.equal(
+    (await statusFile({
+      inputPath: "genesis/hello-command.md",
+      projectRoot: root
+    })).reconciled,
+    true
+  );
 });
 
 test("a custom initialization verifier receives a disposable source copy", async (t) => {
@@ -235,7 +412,7 @@ test("init and its accepted checkpoint work before the first project commit", as
   assert.equal(result.applied, true);
   assert.equal(
     (await statusFile({
-      inputPath: "genesis/bin/hello.js.md",
+      inputPath: "genesis/hello-command.md",
       projectRoot: root
     })).reconciled,
     true
@@ -257,7 +434,7 @@ test("init dry-run preserves a ready candidate and resume installs it without re
   const preview = await initializeProject(options);
 
   assert.equal(preview.applied, false);
-  assert.match(preview.diff, /genesis\/bin\/hello\.js\.md/u);
+  assert.match(preview.diff, /genesis\/hello-command\.md/u);
   await assert.rejects(fs.stat(path.join(root, "bin/hello.js")), /ENOENT/u);
   assert.equal(constructions, 1);
 
@@ -275,33 +452,54 @@ test("init accepts a plain user stack and canonicalizes it without changing its 
   const root = await createGitProject(t, {
     "genesis/stack.md": "A dependency-free command-line application.\n"
   });
-  const initialized = `# Stack
+  const baseConstructor = constructor();
+  const baseConversionRunner = conversionRunner();
+  const result = await initializeProject(initOptions(root, {
+    runner: async (request) => {
+      if (request.mode === "SELECT_STACK") {
+        await writeWorkspace(
+          request.workspaceRoot,
+          "stack-selection.json",
+          `${JSON.stringify({
+            schemaVersion: 1,
+            recipe: null,
+            pieces: ["nodejs"],
+            unknown: [],
+            reason: "A dependency-free command-line application can use the registered Node.js runtime."
+          }, null, 2)}\n`
+        );
+        return report(request.mode, "updated", "Selected Node.js.");
+      }
+      return baseConversionRunner(request);
+    },
+    initializerRunner: async (request) => {
+      const composed = await fs.readFile(
+        path.join(request.workspaceRoot, "genesis/stack.md"),
+        "utf8"
+      );
+      const native = await baseConstructor(request);
+      await writeWorkspace(
+        request.workspaceRoot,
+        "genesis/stack.md",
+        composed.replace(
+          "## Commands\n",
+          `## Commands
 
-## Provided
-
-A dependency-free command-line application.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-- Use Node.js ECMAScript modules.
-
-### Commands
+### Project
 
 - Develop \`application\`: \`node\` \`./bin/hello.js\`
 - Verify \`command\`: \`node\` \`./bin/hello.js\`
-`;
-  const result = await initializeProject(initOptions(root, {
-    initializerRunner: constructor(initialized)
+`
+        )
+      );
+      return native;
+    }
   }));
 
   assert.equal(result.applied, true);
   assert.match(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    /## Provided[\s\S]*A dependency-free command-line application\.[\s\S]*## Environment[\s\S]*## Decided/u
+    /## Components[\s\S]*`nodejs`[\s\S]*## Provided[\s\S]*A dependency-free command-line application\.[\s\S]*## Environment[\s\S]*## Development/u
   );
 });
 
@@ -471,12 +669,15 @@ test("init accepts the deterministic stack projection but no established module 
   const root = await createGitProject(t, {
     ".genesis/stack.json": "{}\n"
   });
-  const result = await initializeProject(initOptions(root, {
-    write: false
-  }));
+  const result = await initializeProject(initOptions(root));
   assert.equal(result.status, "updated");
-  assert.equal(result.applied, false);
-  await initializeProject({ projectRoot: root, abort: true });
+  assert.equal(result.applied, true);
+  assert.equal(
+    JSON.parse(
+      await fs.readFile(path.join(root, ".genesis/stack.json"), "utf8")
+    ).stackPath,
+    "genesis/stack.md"
+  );
 
   const established = await createGitProject(t, {
     ".genesis/ownership/src/example.js.md.json": "{}\n"
@@ -489,6 +690,33 @@ test("init accepts the deterministic stack projection but no established module 
         ".genesis/ownership/src/example.js.md.json"
       )
     )
+  );
+});
+
+test("init resume replaces stale generated indexes without treating them as project authority", async (t) => {
+  const root = await createGitProject(t);
+  const options = initOptions(root, { write: false });
+  const preview = await initializeProject(options);
+  assert.equal(preview.applied, false);
+  await writeWorkspace(
+    root,
+    ".genesis/index/realizations.json",
+    `${JSON.stringify({ schemaVersion: 1, modules: [], files: [] }, null, 2)}\n`
+  );
+
+  const installed = await initializeProject({
+    ...options,
+    resume: true,
+    write: true
+  });
+
+  assert.equal(installed.applied, true);
+  const index = JSON.parse(
+    await fs.readFile(path.join(root, ".genesis/index/realizations.json"), "utf8")
+  );
+  assert.deepEqual(
+    index.modules.map((module) => module.programFile),
+    ["genesis/hello-command.md"]
   );
 });
 
@@ -509,7 +737,7 @@ test("failed initialization preserves its workspace and can be explicitly aborte
   } catch (error) {
     thrown = error;
   }
-  assert.equal(thrown.code, "INIT_NO_SUPPORTED_IMPLEMENTATION");
+  assert.equal(thrown.code, "INIT_VERIFICATION_FAILED");
   assert.equal(typeof thrown.details?.workspaceRoot, "string");
   assert.equal(
     await fs.readFile(path.join(thrown.details.workspaceRoot, "genesis/stack.md"), "utf8"),
@@ -525,7 +753,7 @@ test("failed initialization preserves its workspace and can be explicitly aborte
   await assert.rejects(fs.stat(thrown.details.runDirectory), /ENOENT/u);
 });
 
-test("the default runner enables shell and live documentation and preserves evidence", async (t) => {
+test("the default runner enables shell and live documentation and resumes its session", async (t) => {
   const root = await createGitProject(t);
   const logRoot = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-codex-log-"));
   t.after(() => fs.rm(logRoot, { recursive: true, force: true }));
@@ -673,11 +901,6 @@ fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
   assert.equal(calls[1].includes("--cd"), false);
   assert.equal(calls[1].includes("--color"), false);
 
-  const privateInit = path.join(root, ".git", "genesis", "init");
-  const artifacts = (await fs.readdir(privateInit, { recursive: true }))
-    .map(String);
-  assert.equal(artifacts.some((entry) => entry.endsWith(".jsonl")), true);
-  assert.equal(artifacts.some((entry) => entry.endsWith("result.json")), true);
 });
 
 test("the agent prompt exposes the low-level Genesis workflow", async () => {
@@ -693,4 +916,43 @@ test("the agent prompt exposes the low-level Genesis workflow", async () => {
   assert.match(prompt, /run synchronization again and require it to[\s\S]*converge/u);
   assert.match(prompt, /never infer a convention from physical proximity/u);
   assert.match(prompt, /genesis init/u);
+});
+
+test("initialization keeps compiler paths and disposable fixtures out of application authority", async () => {
+  const constructorPrompt = await fs.readFile(
+    new URL("../prompts/init.txt", import.meta.url),
+    "utf8"
+  );
+  const reviewerPrompt = await fs.readFile(
+    new URL("../prompts/init-review.txt", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(constructorPrompt, /candidate's absolute directory is Genesis compiler machinery/u);
+  assert.match(constructorPrompt, /copy the Git-visible candidate into a disposable\s+directory/u);
+  assert.match(constructorPrompt, /Never add a filesystem allowlist/u);
+  assert.match(constructorPrompt, /visibly synthetic credential used only to start an[\s\S]*ephemeral local or CI service/u);
+  assert.match(
+    constructorPrompt,
+    /Never search or read a parent directory[\s\S]*sibling or[\s\S]*unrelated checkout[\s\S]*prior Genesis candidate or proof/u
+  );
+  assert.match(
+    constructorPrompt,
+    /package manager may use its ordinary download cache[\s\S]*Do not inspect a host package cache/u
+  );
+  assert.match(reviewerPrompt, /no filesystem allowance, path exception/u);
+  assert.match(reviewerPrompt, /compiler-owned candidate directory/u);
+  assert.match(reviewerPrompt, /clearly synthetic value generated solely for an ephemeral local or CI[\s\S]*acceptable test fixture/u);
+  const stackResolverPrompt = await fs.readFile(
+    new URL("../prompts/stack-resolver.txt", import.meta.url),
+    "utf8"
+  );
+  assert.match(
+    stackResolverPrompt,
+    /Never search or read a parent[\s\S]*sibling or unrelated checkout[\s\S]*host package cache/u
+  );
+  assert.match(
+    stackResolverPrompt,
+    /authoritative documentation for the exact[\s\S]*version recorded by this project's lock/u
+  );
 });

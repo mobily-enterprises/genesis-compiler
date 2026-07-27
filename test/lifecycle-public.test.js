@@ -14,6 +14,7 @@ import {
   writeCheckpoint
 } from "../src/index/git.js";
 import { currentPairSnapshot } from "../src/index/snapshot.js";
+import { resolveRealizationInput } from "../src/index/resolver.js";
 import { pairFromInput } from "../src/index/utils.js";
 import {
   createGitProject,
@@ -136,6 +137,73 @@ async function writeAcceptedCheckpoint(root, inputPath) {
   return { context, pair };
 }
 
+test("move deterministically neutralizes Program identity without moving implementation", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/format.js.md": FORMAT_PROGRAM,
+    "src/format.js": "export function format(value) { return `[${value}]`; }\n",
+    ".genesis/ownership/src/format.js.md.json": ownership({
+      boundaryEvidence: packageEvidence("src/format.js", ["format"]),
+      genesisFile: "genesis/src/format.js.md",
+      files: [{ path: "src/format.js", role: "primary" }]
+    })
+  }, {
+    exports: "./src/format.js"
+  });
+
+  const preview = await moveModule({
+    destinationProgramPath: "genesis/text-formatting.md",
+    inputPath: "src/format.js",
+    projectRoot: root,
+    write: false
+  });
+  assert.deepEqual(preview.movedFiles, [{
+    from: "genesis/src/format.js.md",
+    to: "genesis/text-formatting.md"
+  }]);
+  assert.equal(preview.deletedFiles.includes("src/format.js"), false);
+
+  const moved = await moveModule({
+    destinationProgramPath: "genesis/text-formatting.md",
+    inputPath: "genesis/src/format.js.md",
+    projectRoot: root
+  });
+  assert.equal(moved.applied, true);
+  assert.equal(
+    await fs.readFile(path.join(root, "src/format.js"), "utf8"),
+    "export function format(value) { return `[${value}]`; }\n"
+  );
+  assert.match(
+    await fs.readFile(path.join(root, "genesis/text-formatting.md"), "utf8"),
+    /## Boundary\n\n`library`\n\n## Uses/u
+  );
+  const realization = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/text-formatting.md.json"),
+    "utf8"
+  ));
+  assert.equal(realization.schemaVersion, 3);
+  assert.equal(realization.programFile, "genesis/text-formatting.md");
+  assert.equal(realization.environment, "project");
+  assert.deepEqual(realization.files, [{
+    path: "src/format.js",
+    role: "primary"
+  }]);
+  const reverse = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/index/realizations.json"),
+    "utf8"
+  ));
+  assert.deepEqual(reverse.files, [{
+    path: "src/format.js",
+    programFile: "genesis/text-formatting.md",
+    role: "primary"
+  }]);
+  const manifest = JSON.parse(await fs.readFile(
+    path.join(root, "package.json"),
+    "utf8"
+  ));
+  assert.equal(manifest.exports, "./src/format.js");
+  assert.deepEqual((await checkProgram({ projectRoot: root })).diagnostics, []);
+});
+
 test("move relocates one module and its exact references as one atomic lifecycle operation", async (t) => {
   const formatEvidence = [{
     kind: "explicit-decision",
@@ -244,7 +312,9 @@ test("move relocates one module and its exact references as one atomic lifecycle
     path.join(root, ".genesis/ownership/lib/text.js.md.json"),
     "utf8"
   ));
-  assert.equal(movedOwnership.schemaVersion, 2);
+  assert.equal(movedOwnership.schemaVersion, 3);
+  assert.equal(movedOwnership.programFile, "genesis/lib/text.js.md");
+  assert.equal(movedOwnership.environment, "project");
   assert.deepEqual(movedOwnership.files, [
     { path: "lib/text.js", role: "primary" },
     { path: "lib/text/format-value.js", role: "auxiliary" }
@@ -264,7 +334,10 @@ test("move relocates one module and its exact references as one atomic lifecycle
   assert.deepEqual(checked.diagnostics, []);
   const checkpoint = await applicableCheckpoint(
     await gitContext(root),
-    pairFromInput(root, "genesis/lib/text.js.md")
+    (await resolveRealizationInput({
+      inputPath: "genesis/lib/text.js.md",
+      projectRoot: root
+    })).pair
   );
   assert.equal(checkpoint.applicable, true);
 });

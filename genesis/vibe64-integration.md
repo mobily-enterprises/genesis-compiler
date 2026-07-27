@@ -3,6 +3,10 @@
 Declares the standalone Genesis compiler package boundary without participating
 in runtime synchronization.
 
+## Boundary
+
+`library`
+
 ## Uses
 
 - Nothing outside this file.

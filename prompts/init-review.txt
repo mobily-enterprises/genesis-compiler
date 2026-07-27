@@ -23,7 +23,15 @@ Decide whether the candidate genuinely implements the requested stack:
   verification without relying on hidden constructor state.
 - Dependencies, caches, build output, and temporary scaffolding are excluded
   from project source.
-- No secret or supplied runtime credential was copied into source.
+- Project configuration contains no filesystem allowance, path exception,
+  loader rule, or other accommodation whose only purpose is to make the
+  application run from Genesis's compiler-owned candidate directory.
+- No supplied or externally useful runtime credential was copied into source.
+  A clearly synthetic value generated solely for an ephemeral local or CI
+  service is an acceptable test fixture when the native workflow requires it,
+  it is unrelated to supplied values, and it cannot grant access outside that
+  disposable service. Do not require such a fixture to reference an undeclared
+  external secret.
 - No target-bound Program module or Genesis ownership/projection metadata was
   created before assimilation.
 

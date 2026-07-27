@@ -6,6 +6,10 @@ import {
   symbolAnchor,
   targetDetails,
 } from './utils.js';
+import {
+  conventionalAuxiliaryRoot,
+  targetDescriptor,
+} from './target-adapters.js';
 
 function projectedProvide(programPath, provide) {
   const projected = {
@@ -27,17 +31,29 @@ function projectedProvide(programPath, provide) {
   return projected;
 }
 
-export function buildProjection({ parsedProgram, programPath, programSource }) {
+export function buildProjection({
+  parsedProgram,
+  programPath,
+  programSource,
+  realization = null,
+}) {
   const parsed = parsedProgram || parseProgramSource(programSource, { programPath });
   const canonicalPath = programPath || parsed.programPath;
   const source = normalizeSource(parsed.source ?? programSource ?? '');
-  const target = targetDetails(canonicalPath);
+  const shorthand = targetDetails(canonicalPath);
+  const primary = realization?.files?.find((entry) => entry.role === 'primary')?.path
+    || shorthand.targetFile;
+  const adapter = primary ? targetDescriptor(primary) : null;
+  const auxiliaryRoot = primary ? conventionalAuxiliaryRoot(primary) : null;
   const projection = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     programFile: canonicalPath,
-    targetFile: target.targetFile,
-    targetKind: target.targetKind,
-    auxiliaryRoot: target.auxiliaryRoot,
+    boundaryKind: parsed.boundaryKind,
+    environment: realization ? realization.environment || 'project' : null,
+    targetFile: primary || null,
+    targetAdapter: adapter?.adapter || null,
+    targetKind: adapter?.kind || shorthand.targetKind,
+    auxiliaryRoot,
     sourceHash: sha256(source),
     title: parsed.title,
     preamble: parsed.preamble,

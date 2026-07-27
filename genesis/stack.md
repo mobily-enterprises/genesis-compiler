@@ -9,8 +9,49 @@
 - Build `genesis-compiler` as a standalone Node.js package and command-line
   program.
 - Use JavaScript ECMAScript modules.
+- Provide an installed Python target adapter through the system `python3`
+  interpreter without adding a Python package dependency.
 - Keep Program Markdown readable and keep managed implementation persistent.
 - Run Codex directly for AI-backed compilation.
+
+## Execution environments
+
+### Project
+
+#### `project`
+
+- Kind: `project`.
+- Components: `nodejs`.
+- Retains the compatibility environment for target-bound Program until every
+  module has an explicit neutral realization.
+
+#### `node-library`
+
+- Kind: `library-host`.
+- Components: `nodejs`.
+- Runs inside a supported Node.js ECMAScript-module consumer.
+
+#### `command-line`
+
+- Kind: `command-line`.
+- Components: `nodejs`.
+- May use: `node-library` via `in-process`.
+- Produces the `genesis` executable command.
+
+#### `vibe64-host`
+
+- Kind: `plugin-host`.
+- Components: `nodejs`.
+- May use: `node-library` via `in-process`.
+- Loads through Vibe64's Node-compatible package descriptor boundary.
+
+#### `build-tool`
+
+- Kind: `build-tool`.
+- Components: `nodejs`.
+- May use: `node-library` via `build`.
+- Prepares, tests, checks, and packages the distribution without becoming an
+  application runtime.
 
 ## Environment
 
@@ -57,12 +98,17 @@
 
 ### Project
 
-- Support `.js.md`, `.mjs.md`, `.vue.md`, and `.html.md` target-bound Program
-  modules in the initial release.
+- Keep `.js.md`, `.mjs.md`, `.vue.md`, and `.html.md` as compatible
+  target-bound shorthand, and accept `.py.md` when a project deliberately uses
+  the installed Python adapter. Permit neutral Program identities only through
+  an explicit version-three realization that fixes the environment, primary,
+  and exact auxiliaries.
 - Use Node.js built-ins for filesystem, process, Git, locking, and candidate
   isolation.
 - Use `@babel/parser`, `@vue/compiler-sfc`, and `@vue/compiler-dom` for
-  deterministic source validation.
+  deterministic JavaScript, Vue, and HTML source validation. Use `python3` AST
+  parsing without executing project source for Python syntax and public-surface
+  validation.
 - Run `gpt-5.6-sol` with `xhigh` reasoning in isolated candidate workspaces.
   Disable ambient apps, plugins, rules, hooks, goals, memories, and delegation;
   retain shell and authoritative documentation access where the selected
@@ -95,6 +141,13 @@
   contract, dependencies, cycles, and conflicts deterministically. Compose
   known pieces without AI, nest their contributions beneath stable component
   ids, and retain seed origin and hash in the Components ledger.
+- Keep registered stack recipes as deterministic selections over stack-piece
+  ids rather than another source of Markdown. Resolve `Make a web app` to the
+  current `web-application` default, JSKIT plus MySQL, before native
+  initialization. Match unambiguous registered aliases mechanically. When
+  intent remains ambiguous, confine AI to a read-only selection record
+  containing registered recipe ids, registered piece ids, and canonical names
+  of genuinely unknown technologies; it must never compose known guidance.
 - Give unknown technologies and deliberate stack strengthening one durable
   private `seed-stack` research run. Permit authoritative documentation, native
   generators, and disposable experiments; preserve the candidate, Codex
@@ -116,7 +169,7 @@
 - Curate the smallest runnable command set. Do not combine an umbrella verifier
   with the same component checks or select commands that require unsupplied
   services, credentials, browsers, database introspection, or deployment state.
-- Pass the compiler's supported target extensions to stack curation so it never
+- Pass the compiler's installed target-adapter extensions to stack curation so it never
   promises an impossible direct Program counterpart. During conversion,
   source-like unsupported artifacts still require deliberate exact auxiliary
   ownership or an explicit reviewed final-artifact disposition.

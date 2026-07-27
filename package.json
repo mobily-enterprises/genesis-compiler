@@ -32,7 +32,11 @@
     "stacks/pieces"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:public": "node --test test/cli-public.test.js test/descriptor-public.test.js test/hardening-public.test.js test/init-public.test.js test/lifecycle-contract.test.js test/program-public.test.js test/rebind-public.test.js test/single-file-resolution-public.test.js test/source-evidence-public.test.js test/synchronization-public.test.js",
+    "test:program-structure": "node --test test/program-public.test.js test/execution-environments-public.test.js test/ownership-public.test.js test/realization-resolver-public.test.js test/stack-public.test.js",
+    "test:adapters": "node --test test/target-adapter-public.test.js",
+    "test:implementation": "node --test test/checkpoint-public.test.js test/conversion-public.test.js test/execution-environments-public.test.js test/lifecycle-public.test.js test/ownership-public.test.js test/realization-resolver-public.test.js test/stack-piece-public.test.js test/stack-public.test.js test/target-adapter-public.test.js"
   },
   "dependencies": {
     "@babel/parser": "^7.29.3",

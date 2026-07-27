@@ -1,0 +1,19 @@
+{
+  "boundary": "external",
+  "boundaryEvidence": [
+    {
+      "kind": "framework-entry",
+      "reason": "Vibe64 loads the package descriptor as the package integration boundary.",
+      "source": "package.descriptor.mjs"
+    }
+  ],
+  "environment": "vibe64-host",
+  "files": [
+    {
+      "path": "package.descriptor.mjs",
+      "role": "primary"
+    }
+  ],
+  "programFile": "genesis/vibe64-integration.md",
+  "schemaVersion": 3
+}

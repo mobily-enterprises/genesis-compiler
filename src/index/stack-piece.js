@@ -9,11 +9,17 @@ import { normalizeSource, sha256 } from './utils.js';
 
 export const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export const STACK_PIECE_SECTIONS = Object.freeze([
+  'Execution environments',
   'Environment',
   'Seeding',
   'Development',
   'Commands',
 ]);
+export function stackPieceSectionKey(name) {
+  return name === 'Execution environments'
+    ? 'executionEnvironments'
+    : name.toLowerCase();
+}
 const METADATA_SECTIONS = new Set(['Description', 'Requires', 'Conflicts']);
 const ALLOWED_SECTIONS = new Set([
   ...METADATA_SECTIONS,
@@ -236,7 +242,7 @@ export function parseStackPieceSource(value, {
   }
 
   const contributions = Object.fromEntries(STACK_PIECE_SECTIONS.map((name) => [
-    name.toLowerCase(),
+    stackPieceSectionKey(name),
     contribution(
       parsed.lines,
       parsed.headings,

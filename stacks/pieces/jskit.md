@@ -8,6 +8,36 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
 
 - `nodejs`
 
+## Execution environments
+
+### `browser`
+
+- Kind: `browser`.
+- Components: `jskit`.
+- May use: `server` via `transport`.
+- Runs Vue pages and browser surfaces through browser platform APIs.
+
+### `server`
+
+- Kind: `server`.
+- Components: `nodejs`, `jskit`.
+- May use: `browser` via `build`.
+- Runs JSKIT server packages and the application HTTP process on Node.js.
+
+### `command-line`
+
+- Kind: `command-line`.
+- Components: `nodejs`, `jskit`.
+- Runs JSKIT lifecycle commands and executable project tooling on Node.js.
+
+### `build`
+
+- Kind: `build-tool`.
+- Components: `nodejs`, `jskit`.
+- May use: `browser` via `build`.
+- Builds and verifies browser-consumable output without becoming a browser
+  runtime.
+
 ## Environment
 
 - `PORT` and `HOST` may select the Fastify listener when the generated
@@ -30,6 +60,12 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
 - Use `jskit add package` and `jskit add bundle` for JSKIT-owned lifecycle
   changes. Do not imitate generator output or hand-edit managed projections
   when a native command owns the mutation.
+- A feature generator is applicable only when its generated product behavior
+  satisfies the immutable requirements. If a generator necessarily adds
+  forbidden authentication, accounts, tenancy, or another product capability,
+  retain the JSKIT scaffold and lifecycle but implement that feature through
+  documented JSKIT package interfaces. Record the generator incompatibility in
+  Project guidance; do not imitate its managed output.
 - Inspect `AGENTS.md`, `.jskit/lock.json`, generated package descriptors,
   package scripts, and the complete generated tree before deciding that
   construction is complete.
@@ -46,6 +82,13 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
   MJS configuration, Vue Router route documents and routed hosts under
   `src/pages/`, named public surfaces and placement contracts, and the Vite
   HTML document.
+- For every routed primary under `src/pages/`, derive its public route from the
+  installed JSKIT/Vite file-routing convention, record `route` boundary
+  evidence with the inspected router source, exact route in `resource`, and
+  routed Program symbol in `symbols`, and state that exact route in the
+  provider Program. A Program module that navigates to that route links the
+  routed provider under Uses and states the same route; it does not pretend to
+  import the destination component.
 - `packages/main/` is application composition, configuration, registration,
   and lightweight glue rather than a feature bucket. Substantial server
   capabilities belong in dedicated local packages.
@@ -60,6 +103,11 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
   that document. Public routes and handlers appear in Program behavior but do
   not become separate modules when one command or package is their only
   independent production owner.
+- JSKIT-generated developer-platform launchers such as
+  `.vibe64/bin/preview-identity` are retained framework operational artifacts,
+  not application Program boundaries. Preserve their executable mode and exact
+  generator-owned path. Do not invent a supported-language wrapper merely
+  because the launcher has no installed target adapter.
 - Apply the minimum-public-surface rule. JavaScript exports and test imports do
   not promote private helpers. A helper directly required by two independent
   Program primaries becomes a justified shared Program boundary or the
@@ -68,7 +116,14 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
 ### Native generators
 
 - `feature-server-generator scaffold` creates one dedicated non-CRUD server
-  package.
+  package. Treat the generated package descriptor, its declared server
+  provider, route registration, and single-consumer service as one server
+  capability unless a separately exposed package boundary requires its own
+  Program module. The fact that JSKIT lifecycle tooling also reads the
+  descriptor does not make that server capability a command-line module.
+  Package-exported actions remain their observed external boundary; a
+  validator used directly by both that action boundary and the provider-owned
+  route adapter may form a justified shared server module.
 - `crud-server-generator scaffold` creates one persisted resource package,
   server layers, routes, and its shared resource contract;
   `scaffold-field` extends that resource family after a schema change.

@@ -36,11 +36,12 @@ Never change:
 - the complete `## Provided` text;
 - any existing `## Components` entry, order, source, seed hash, requirement, or
   conflict;
-- supplied environment declarations or Context references.
+- supplied Project execution-environment declarations, Environment declarations,
+  or Context references.
 
-You may add missing Environment, Seeding, Development, Commands, and Context
-facts to the correct existing component or Project block. Consolidate durable
-guidance; do not append a research diary.
+You may add missing Execution environments, Environment, Seeding, Development,
+Commands, and Context facts to the correct existing component or Project block.
+Consolidate durable guidance; do not append a research diary.
 
 UNKNOWN PIECES
 
@@ -72,6 +73,7 @@ real incompatibilities, using the same list grammar.
 
 Then include:
 
+- `## Execution environments`: optional reusable runtime fragments;
 - `## Environment`: input names and meanings, never values or secrets;
 - `## Seeding`: authoritative native construction/scaffolding/package
   lifecycle, evidence to inspect, retained output, and safe verification;
@@ -85,6 +87,24 @@ The Markdown may be detailed natural language. It must be reusable across
 projects and must not contain current-project paths, private helper names,
 versions already carried by lockfiles, temporary credentials, or findings that
 belong only to this application.
+
+EXECUTION-ENVIRONMENT FRAGMENTS
+
+- Use stable project-local identities such as `browser`, `server`,
+  `command-line`, and `build`. Do not create a technology-prefixed duplicate
+  merely to avoid contributing to an existing identity.
+- Several pieces may contribute to the same identity. Those contributions are
+  mechanically merged only when they declare the same Kind. Their Components,
+  dependencies, and durable constraints are combined deterministically.
+- A piece's Components entry must include that piece. Include required
+  components only when their guidance genuinely applies in that environment.
+- Repeated dependencies must use the same mode. Contradictory Kinds or
+  dependency modes make composition invalid rather than allowing an AI to pick
+  one.
+- A browser environment may use a server only through `transport`, never
+  `in-process`. Use `build` only for build-time consumption.
+- Environment fragments describe runtime/toolchain topology. They do not choose
+  an HTTP route, protocol payload, private helper, or product behavior.
 
 BOUNDARIES
 
