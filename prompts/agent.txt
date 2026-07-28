@@ -97,8 +97,14 @@ WORKFLOW
    about one selected change, pass each fact as an ordered `--hint <text>`.
    Hints cannot override Program, stack, realization metadata, or validation
    and are not accepted for a multi-module `--changed` batch. When the generator
-   created an unowned multi-file feature, do not ask `sync` to guess ownership:
-   run scoped `genesis convert <path...> --hint <text>`, review its architecture
+   created an unowned multi-file feature, do not ask `sync` to guess ownership
+   and do not manually reconstruct every emitted path. Pass its generated
+   Program file, or otherwise one representative implementation file, as a
+   sparse anchor to `genesis convert <anchor> --hint <text>`. Conversion
+   discovers only the evidence-backed related closure and reports concurrent
+   unrelated changes separately. A generator-authored Program is authoritative
+   and must remain byte-for-byte unchanged during adoption; an implementation
+   mismatch blocks instead of silently rewriting it. Review the architecture
    proposal, then apply that same plan with `genesis convert --write`. The
    reviewed plan retains the hints; do not repeat or replace them during write
    or resume.

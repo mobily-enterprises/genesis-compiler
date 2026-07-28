@@ -96,8 +96,12 @@ function discoveryEvent(discovery) {
       unclassified: discovery.inventory.unclassified.length,
       tests: discovery.inventory.tests.length,
       finalArtifacts: discovery.inventory.finalArtifacts.length,
+      fileAnchors: discovery.fileAnchors,
+      anchoredPrograms: discovery.inventory.anchoredPrograms?.length || 0,
+      workingTreeChanges: discovery.workingTreeChanges,
       deterministicActions: discovery.deterministicActions.length,
       semanticPlanningRequired: discovery.semanticPlanningRequired,
+      anchorDiagnostics: discovery.anchorDiagnostics,
       blocked: discovery.blocked,
     },
   };
@@ -523,20 +527,29 @@ async function executeReviewedPlan({
       {
         planId: plan.planId,
         diagnostics: plan.semanticProposal?.diagnostics
-          || plan.inventory.ownershipConflicts,
+          || (
+            plan.anchorDiagnostics?.length > 0
+              ? plan.anchorDiagnostics
+              : plan.inventory.ownershipConflicts
+          ),
       },
     );
   }
   assertConversionPlanContract(plan, technologyStack);
   if (!resume) {
     assertCompatiblePlan(plan, context, discovery);
+    const reviewedAnchorStart = (
+      plan.fileAnchors?.length > 0
+      && plan.scopes?.every((scope) => !scope.directory)
+      && plan.semanticProposal?.schemaVersion >= 3
+    );
     const dirty = allowDirtyStart
       ? []
       : await changedGitPaths(context, context.head);
     const unreviewedDirty = dirty.filter((file) => (
       file !== STACK_PATH && file !== STACK_PROJECTION_PATH
     ));
-    if (!allowDirtyStart && unreviewedDirty.length > 0) {
+    if (!allowDirtyStart && !reviewedAnchorStart && unreviewedDirty.length > 0) {
       throw new GenesisError(
         'CONVERSION_DIRTY_WORKTREE',
         'Conversion application requires the reviewed clean Git starting state.',
@@ -987,7 +1000,11 @@ async function executeReviewedPlan({
       )].sort()) {
         const module = modules.get(programPath);
         const action = actions.get(`implementation:${programPath}`);
-        if (!module || action?.kind !== 'adopt-module') continue;
+        if (
+          !module
+          || module.programDisposition === 'preserve'
+          || action?.kind !== 'adopt-module'
+        ) continue;
         const diagnostics = repairDiagnostics.filter(
           (diagnostic) => diagnostic.programPath === programPath,
         );

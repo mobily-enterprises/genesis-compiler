@@ -6,6 +6,7 @@ import {
   manifestExposesTarget,
   nearestPackageContext,
 } from './graph.js';
+import { changedGitPaths } from './git.js';
 import { projectionPathFor } from './check.js';
 import { gitVisibleFiles, runGit } from './process.js';
 import { readProjectIndex } from './project-index.js';
@@ -257,6 +258,11 @@ async function normalizeScopes(projectRoot, requested) {
 function scopeMatcher(scopes, project) {
   if (scopes.length === 0) return () => true;
   const expanded = [...scopes];
+  const selectedFiles = new Set(
+    scopes
+      .filter((scope) => !scope.directory)
+      .map((scope) => scope.path),
+  );
   for (const scope of scopes) {
     if (scope.directory) continue;
     const module = project.modules.find((candidate) => (
@@ -265,6 +271,14 @@ function scopeMatcher(scopes, project) {
       || candidate.ownership?.files.some((file) => file.path === scope.path)
     ));
     if (!module) continue;
+    if (
+      !module.ownership
+      && !(
+        selectedFiles.has(module.programPath)
+        && module.target.targetFile
+        && selectedFiles.has(module.target.targetFile)
+      )
+    ) continue;
     expanded.push({ path: module.programPath, directory: false });
     if (module.target.targetFile) {
       expanded.push({ path: module.target.targetFile, directory: false });
@@ -523,6 +537,63 @@ async function moduleClassifications(projectRoot, project) {
   };
 }
 
+function anchoredProgramModules(scopes, project, visibleFiles) {
+  const anchors = new Set(
+    scopes
+      .filter((scope) => !scope.directory)
+      .map((scope) => scope.path),
+  );
+  return project.modules
+    .filter((module) => (
+      (
+        anchors.has(module.programPath)
+        || (
+          module.target.targetFile
+          && anchors.has(module.target.targetFile)
+        )
+      )
+      && module.programPath !== 'genesis/types.md'
+      && !module.test
+    ))
+    .map((module) => {
+      const primary = module.target.targetFile;
+      const primaryExists = primary ? visibleFiles.has(primary) : false;
+      const established = Boolean(module.ownership);
+      const selectedPath = anchors.has(module.programPath)
+        ? module.programPath
+        : primary;
+      return {
+        genesisFile: module.programPath,
+        selectedPath,
+        sourceHash: sha256(module.source),
+        valid: module.parsed.valid,
+        diagnostics: module.parsed.diagnostics,
+        title: module.parsed.title,
+        publicBoundary: module.parsed.boundaryKind,
+        publicSymbols: module.parsed.provides
+          .filter((provide) => !provide.owner)
+          .map((provide) => ({
+            name: provide.name.replace(/\(\)$/u, ''),
+            kind: provide.kind === 'library' ? 'value' : provide.kind,
+          })),
+        primary,
+        targetAdapter: module.target.targetAdapter || null,
+        established,
+        planningRequired: !established && (
+          !primary
+          || (
+            primaryExists
+            && !(
+              anchors.has(module.programPath)
+              && anchors.has(primary)
+            )
+          )
+        ),
+      };
+    })
+    .sort((left, right) => left.genesisFile.localeCompare(right.genesisFile));
+}
+
 function implementationClaims(project) {
   const values = new Map();
   for (const [file, owners] of project.ownership.claims) {
@@ -568,10 +639,29 @@ export async function discoverConversion({
     gitVisibleFiles(gitContext),
     gitIgnoredEntries(gitContext),
   ]);
+  const fileAnchors = scopes
+    .filter((scope) => !scope.directory)
+    .map((scope) => scope.path)
+    .sort();
+  const workingTreeChanges = await changedGitPaths(gitContext, gitContext.head);
   const visibleFiles = [];
   for (const file of listedFiles) {
     if ((await pathState(path.join(root, file), false)).exists) visibleFiles.push(file);
   }
+  const anchoredPrograms = anchoredProgramModules(
+    scopes,
+    project,
+    new Set(visibleFiles),
+  );
+  const unestablishedProgramAnchors = anchoredPrograms.filter(
+    (module) => !module.established,
+  );
+  const semanticProgramAnchors = unestablishedProgramAnchors.filter(
+    (module) => module.planningRequired,
+  );
+  const anchoredProgramPaths = new Set(
+    semanticProgramAnchors.map((module) => module.genesisFile),
+  );
   const inScope = scopeMatcher(scopes, project);
   const modules = await moduleClassifications(root, project);
   const claims = implementationClaims(project);
@@ -600,6 +690,7 @@ export async function discoverConversion({
     }
     const implicitAuxiliary = project.modules.some((module) => (
       !module.ownership
+      && !anchoredProgramPaths.has(module.programPath)
       && module.target.auxiliaryRoot
       && file.startsWith(module.target.auxiliaryRoot)
     ));
@@ -634,6 +725,9 @@ export async function discoverConversion({
     ...unclassified.map((entry) => entry.path),
     ...modules.ownedPrimaries.map((entry) => entry.path),
     ...modules.ownedAuxiliaries.map((entry) => entry.path),
+    ...semanticProgramAnchors
+      .map((entry) => entry.primary)
+      .filter(Boolean),
   ]);
   const source = await sourceGraph(
     root,
@@ -650,6 +744,7 @@ export async function discoverConversion({
   ));
   const deterministicActions = [];
   for (const module of modules.partial) {
+    if (anchoredProgramPaths.has(module.genesisFile)) continue;
     if (!inScope(module.genesisFile) && !inScope(module.primary)) continue;
     if (module.reasons.some((reason) => reason.includes('missing or invalid ownership'))) {
       deterministicActions.push({
@@ -685,6 +780,7 @@ export async function discoverConversion({
   generatedOrIgnored.sort((left, right) => left.path.localeCompare(right.path));
   const inspectedPaths = [...new Set([
     ...stackContextPaths,
+    ...workingTreeChanges,
     ...visibleFiles.filter((file) => (
       !isGeneratedPath(file)
       && !file.startsWith('.genesis/index/')
@@ -704,9 +800,20 @@ export async function discoverConversion({
     missingOwnedFiles: modules.missingOwnedFiles,
     ownershipConflicts: conflicts,
     orphanedGenesisModules: modules.orphaned,
+    anchoredPrograms,
     metadata,
   };
   const states = await inputStates(root, inspectedPaths);
+  const anchorDiagnostics = unestablishedProgramAnchors
+    .filter((module) => !module.valid)
+    .map((module) => ({
+      code: 'CONVERSION_PROGRAM_ANCHOR_INVALID',
+      message: `Anchored Program is structurally invalid: ${module.genesisFile}`,
+      details: {
+        genesisFile: module.genesisFile,
+        diagnostics: module.diagnostics,
+      },
+    }));
   return {
     inputHash: sha256(stableJson(states)),
     inputStates: states,
@@ -714,13 +821,18 @@ export async function discoverConversion({
     inventory,
     source,
     scopes,
+    fileAnchors,
+    workingTreeChanges,
+    stackContextPaths: [...stackContextPaths].sort(),
     deterministicActions,
     semanticPlanningRequired: [
       ...supportedUnowned,
       ...unsupportedProduction,
       ...unclassified,
-    ].some((file) => file.inScope),
-    blocked: conflicts.length > 0,
+    ].some((file) => file.inScope)
+      || semanticProgramAnchors.length > 0,
+    anchorDiagnostics,
+    blocked: conflicts.length > 0 || anchorDiagnostics.length > 0,
   };
 }
 
@@ -729,6 +841,8 @@ export function conversionDiscoveryHash(discovery) {
     inputHash: discovery.inputHash,
     inventory: discovery.inventory,
     scopes: discovery.scopes,
+    fileAnchors: discovery.fileAnchors,
+    workingTreeChanges: discovery.workingTreeChanges,
     deterministicActions: discovery.deterministicActions,
   }));
 }

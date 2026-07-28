@@ -34,6 +34,7 @@ import {
 
 const PROPOSAL_PATH = '.genesis/conversion-proposal.json';
 const PLAN_VERSION = 1;
+const PROPOSAL_VERSION = 3;
 const PUBLIC_BOUNDARY_KINDS = new Set([
   'command',
   'component',
@@ -50,9 +51,23 @@ const BOUNDARY_EVIDENCE_KINDS = new Set([
   'framework-entry',
   'package-export',
   'production-consumers',
+  'program-contract',
   'route',
   'transport-client',
   'transport-server',
+]);
+const ANCHOR_EXPANSION_DISPOSITIONS = new Set([
+  'final-artifact',
+  'owned-implementation',
+  'retained-evidence',
+  'test-migration',
+]);
+const ANCHOR_EVIDENCE_KINDS = new Set([
+  'compilation-hint',
+  'program-contract',
+  'project-record',
+  'source-edge',
+  'stack-guidance',
 ]);
 
 function plainObject(value) {
@@ -193,7 +208,12 @@ function validateBoundaryEvidence(value, module, discovery) {
       );
     }
   }
-  if (['component', 'explicit-decision', 'route'].includes(value.kind)) {
+  if ([
+    'component',
+    'explicit-decision',
+    'program-contract',
+    'route',
+  ].includes(value.kind)) {
     const known = new Set([
       'genesis/stack.md',
       ...(discovery.inspectedPaths || []),
@@ -206,6 +226,27 @@ function validateBoundaryEvidence(value, module, discovery) {
         { primary: module.primary, evidence: value },
       );
     }
+  }
+  if (
+    value.kind === 'program-contract'
+    && (
+      module.genesisFile !== value.source
+      || !discovery.inventory.anchoredPrograms?.some((entry) => (
+        entry.genesisFile === value.source
+        && (
+          !value.symbols
+          || value.symbols.every((symbol) => entry.publicSymbols.some(
+            (candidate) => candidate.name === symbol.replace(/\(\)$/u, ''),
+          ))
+        )
+      ))
+    )
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Program-contract evidence does not match an anchored Program: ${value.source}`,
+      { primary: module.primary, evidence: value },
+    );
   }
   return {
     kind: value.kind,
@@ -281,7 +322,10 @@ function validateModule(
   testPaths,
   discovery,
   technologyStack,
-  allowTargetBound,
+  {
+    allowTargetBound = false,
+    anchoredProgram = null,
+  } = {},
 ) {
   if (!exactKeys(value, [
     'boundary',
@@ -309,6 +353,7 @@ function validateModule(
     || genesisFile === 'genesis/types.md'
     || (
       !allowTargetBound
+      && !anchoredProgram
       && targetDescriptor(genesisFile.slice('genesis/'.length, -'.md'.length))
     )
   ) {
@@ -325,6 +370,30 @@ function validateModule(
       `Conversion module primary has no installed target adapter: ${primary}`,
       { genesisFile, primary },
     );
+  }
+  if (anchoredProgram) {
+    if (!anchoredProgram.valid) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchored Program is invalid and cannot be silently rewritten: ${genesisFile}`,
+        {
+          genesisFile,
+          diagnostics: anchoredProgram.diagnostics,
+        },
+      );
+    }
+    if (anchoredProgram.primary && anchoredProgram.primary !== primary) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchored target-bound Program cannot be rebound during conversion: ${genesisFile}`,
+        {
+          genesisFile,
+          expectedPrimary: anchoredProgram.primary,
+          proposedPrimary: primary,
+          guidance: 'Use the explicit rebind workflow for an established target change.',
+        },
+      );
+    }
   }
   const environmentIds = new Set(
     (technologyStack?.executionEnvironments || [{ id: 'project' }])
@@ -352,7 +421,7 @@ function validateModule(
     });
   }
   const boundaryEvidence = value.boundaryEvidence.map((entry) => (
-    validateBoundaryEvidence(entry, { primary }, discovery)
+    validateBoundaryEvidence(entry, { genesisFile, primary }, discovery)
   ));
   if (boundaryEvidence.length === 0) {
     fail(
@@ -371,6 +440,7 @@ function validateModule(
         'explicit-decision',
         'framework-entry',
         'package-export',
+        'program-contract',
         'route',
         'transport-server',
       ].includes(entry.kind)
@@ -444,7 +514,7 @@ function validateModule(
     });
   }
   const publicSymbols = value.publicSymbols.map((entry) => (
-    validatePublicSymbol(entry, { primary }, discovery)
+    validatePublicSymbol(entry, { genesisFile, primary }, discovery)
   ));
   if (publicSymbols.length === 0) {
     fail('CONVERSION_PROPOSAL_INVALID', `Module has no public surface: ${primary}`, { primary });
@@ -479,6 +549,64 @@ function validateModule(
       primary,
       publicSymbols,
     });
+  }
+  if (anchoredProgram) {
+    if (value.publicBoundary !== anchoredProgram.publicBoundary) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Proposal changes the anchored Program boundary: ${genesisFile}`,
+        {
+          genesisFile,
+          expected: anchoredProgram.publicBoundary,
+          proposed: value.publicBoundary,
+        },
+      );
+    }
+    const expected = new Map(
+      anchoredProgram.publicSymbols.map((symbol) => [symbol.name, symbol.kind]),
+    );
+    const proposed = new Map(
+      publicSymbols.map((symbol) => [
+        symbol.name.replace(/\(\)$/u, ''),
+        symbol.kind,
+      ]),
+    );
+    const missing = [...expected.keys()].filter((name) => !proposed.has(name)).sort();
+    const extra = [...proposed.keys()].filter((name) => !expected.has(name)).sort();
+    const wrongKinds = [...expected]
+      .filter(([name, kind]) => proposed.has(name) && proposed.get(name) !== kind)
+      .map(([name, kind]) => ({
+        name,
+        expected: kind,
+        proposed: proposed.get(name),
+      }));
+    if (missing.length > 0 || extra.length > 0 || wrongKinds.length > 0) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Proposal changes the anchored Program public surface: ${genesisFile}`,
+        {
+          genesisFile,
+          missing,
+          extra,
+          wrongKinds,
+          expected: anchoredProgram.publicSymbols,
+          proposed: publicSymbols.map(({ name, kind }) => ({ name, kind })),
+        },
+      );
+    }
+    if (!boundaryEvidence.some((entry) => (
+      entry.kind === 'program-contract'
+      && entry.source === genesisFile
+    ))) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchored Program is missing Program-contract boundary evidence: ${genesisFile}`,
+        {
+          genesisFile,
+          guidance: 'Copy program-contract evidence from the anchored Program into the module and its public symbols.',
+        },
+      );
+    }
   }
   const moduleEvidence = new Set(boundaryEvidence.map((entry) => JSON.stringify(entry)));
   for (const symbol of publicSymbols) {
@@ -516,6 +644,12 @@ function validateModule(
       validateTestMigration(entry, testPaths, { primary })
     )),
     reason: value.reason,
+    ...(anchoredProgram
+      ? {
+        programDisposition: 'preserve',
+        programSourceHash: anchoredProgram.sourceHash,
+      }
+      : {}),
   };
 }
 
@@ -642,38 +776,172 @@ function validateIndependentSharedModules(modules, discovery) {
   }
 }
 
+function validateAnchorEvidence(
+  value,
+  {
+    anchor,
+    compilationHints,
+    discovery,
+    path: relatedPath,
+  },
+) {
+  if (
+    !exactKeys(value, ['kind', 'reason', 'source'])
+    || !ANCHOR_EVIDENCE_KINDS.has(value.kind)
+    || typeof value.source !== 'string'
+    || value.source.length === 0
+    || value.source.includes('\n')
+    || typeof value.reason !== 'string'
+    || value.reason.trim().length === 0
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Anchor expansion has malformed evidence: ${relatedPath}`,
+      { path: relatedPath, evidence: value },
+    );
+  }
+  const inspected = new Set(discovery.inspectedPaths || []);
+  if (value.kind === 'compilation-hint') {
+    const match = value.source.match(/^hint:([1-9][0-9]*)$/u);
+    const index = match ? Number(match[1]) - 1 : -1;
+    if (index < 0 || index >= compilationHints.length) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion cites an unavailable compilation hint: ${relatedPath}`,
+        {
+          path: relatedPath,
+          evidence: value,
+          availableHints: compilationHints.map((hint, offset) => ({
+            source: `hint:${offset + 1}`,
+            hint,
+          })),
+        },
+      );
+    }
+  } else if (value.kind === 'program-contract') {
+    if (
+      value.source !== anchor
+      || !discovery.inventory.anchoredPrograms?.some(
+        (program) => program.genesisFile === anchor,
+      )
+    ) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion cites a Program contract that is not its anchor: ${relatedPath}`,
+        { path: relatedPath, anchor, evidence: value },
+      );
+    }
+  } else if (value.kind === 'stack-guidance') {
+    if (!new Set(discovery.stackContextPaths || []).has(value.source)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion cites stack guidance that was not selected: ${relatedPath}`,
+        {
+          path: relatedPath,
+          evidence: value,
+          stackContextPaths: discovery.stackContextPaths || [],
+        },
+      );
+    }
+  } else if (!inspected.has(value.source)) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Anchor expansion cites a project record that was not inspected: ${relatedPath}`,
+      { path: relatedPath, evidence: value },
+    );
+  }
+  if (value.kind === 'source-edge') {
+    const matched = discovery.source.edges.some((edge) => (
+      (edge.from === relatedPath && edge.to === value.source)
+      || (edge.to === relatedPath && edge.from === value.source)
+    ));
+    if (!matched) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion cites a source relationship absent from the deterministic graph: ${relatedPath}`,
+        { path: relatedPath, evidence: value },
+      );
+    }
+  }
+  return {
+    kind: value.kind,
+    source: value.source,
+    reason: value.reason,
+  };
+}
+
+function validateUnrelatedPath(value, discovery) {
+  if (
+    !exactKeys(value, ['path', 'reason'])
+    || typeof value.reason !== 'string'
+    || value.reason.trim().length === 0
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'Conversion proposal has a malformed unrelated-path record.',
+      { unrelatedPath: value },
+    );
+  }
+  const file = exactPath(value.path, 'Unrelated changed path');
+  if (!(discovery.workingTreeChanges || []).includes(file)) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Unrelated path is not a reviewed working-tree change: ${file}`,
+      { path: file },
+    );
+  }
+  return { path: file, reason: value.reason };
+}
+
 export function validateConversionProposal(
   value,
   discovery,
-  { technologyStack = null } = {},
+  {
+    compilationHints = [],
+    technologyStack = null,
+  } = {},
 ) {
-  const legacy = value?.schemaVersion === 1;
-  if (legacy && plainObject(value) && Array.isArray(value.modules)) {
+  const inputVersion = value?.schemaVersion;
+  const legacy = inputVersion === 1 || inputVersion === 2;
+  if (inputVersion === 1 && plainObject(value) && Array.isArray(value.modules)) {
     value = {
       ...value,
-      schemaVersion: 2,
+      schemaVersion: PROPOSAL_VERSION,
+      anchorExpansion: [],
+      unrelatedPaths: [],
       modules: value.modules.map((module) => ({
         ...module,
         environment: 'project',
         publicBoundary: inferredLegacyPublicBoundary(module),
       })),
     };
+  } else if (inputVersion === 2 && plainObject(value)) {
+    value = {
+      ...value,
+      schemaVersion: PROPOSAL_VERSION,
+      anchorExpansion: [],
+      unrelatedPaths: [],
+    };
   }
   const expectedTopLevelKeys = [
+    'anchorExpansion',
     'diagnostics',
     'finalArtifacts',
     'modules',
     'schemaVersion',
     'status',
     'summary',
+    'unrelatedPaths',
   ];
   if (
     !exactKeys(value, expectedTopLevelKeys)
-    || value.schemaVersion !== 2
+    || value.schemaVersion !== PROPOSAL_VERSION
     || !['blocked', 'ready'].includes(value.status)
     || typeof value.summary !== 'string'
     || !Array.isArray(value.modules)
     || !Array.isArray(value.finalArtifacts)
+    || !Array.isArray(value.anchorExpansion)
+    || !Array.isArray(value.unrelatedPaths)
     || !Array.isArray(value.diagnostics)
     || value.diagnostics.some((entry) => typeof entry !== 'string')
   ) {
@@ -684,11 +952,13 @@ export function validateConversionProposal(
         expectedKeys: expectedTopLevelKeys,
         actualKeys: plainObject(value) ? Object.keys(value).sort() : null,
         expected: {
-          schemaVersion: 2,
+          schemaVersion: PROPOSAL_VERSION,
           status: ['blocked', 'ready'],
           summary: 'string',
           modules: 'array',
           finalArtifacts: 'array',
+          anchorExpansion: 'array',
+          unrelatedPaths: 'array',
           diagnostics: 'array of strings',
         },
         actual: plainObject(value)
@@ -713,12 +983,25 @@ export function validateConversionProposal(
     ...(discovery.inventory.unsupportedProduction || []),
     ...(discovery.inventory.unclassified || []),
   ];
-  const sourcePaths = new Set(adoptionEntries.map((entry) => entry.path));
+  const anchoredPrograms = new Map(
+    (discovery.inventory.anchoredPrograms || [])
+      .filter((entry) => !entry.established && entry.planningRequired !== false)
+      .map((entry) => [entry.genesisFile, entry]),
+  );
+  const sourcePaths = new Set([
+    ...adoptionEntries.map((entry) => entry.path),
+    ...[...anchoredPrograms.values()]
+      .map((entry) => entry.primary)
+      .filter(Boolean),
+  ]);
   const scopedSourcePaths = new Set(
     adoptionEntries
       .filter((entry) => entry.inScope)
       .map((entry) => entry.path),
   );
+  for (const program of anchoredPrograms.values()) {
+    if (program.primary) scopedSourcePaths.add(program.primary);
+  }
   const testPaths = new Set(discovery.inventory.tests.map((entry) => entry.path));
   const modules = value.modules.map((entry) => (
     validateModule(
@@ -727,7 +1010,10 @@ export function validateConversionProposal(
       testPaths,
       discovery,
       technologyStack,
-      legacy,
+      {
+        allowTargetBound: legacy,
+        anchoredProgram: anchoredPrograms.get(entry.genesisFile) || null,
+      },
     )
   ));
   const finalArtifacts = value.finalArtifacts.map((entry) => {
@@ -746,13 +1032,16 @@ export function validateConversionProposal(
         path: file,
       });
     }
-    if (!scopedSourcePaths.has(file)) {
+    if (
+      !scopedSourcePaths.has(file)
+      && (legacy || (discovery.fileAnchors || []).length === 0)
+    ) {
       fail(
         'CONVERSION_PROPOSAL_INVALID',
         `Final artifact is outside the selected conversion scope: ${file}`,
         {
           path: file,
-          guidance: 'Leave unselected supported source pending for a later conversion.',
+          guidance: 'Leave unselected source pending, or use a schema-version-three file anchor with explicit final-artifact relationship evidence.',
         },
       );
     }
@@ -799,6 +1088,200 @@ export function validateConversionProposal(
     }
   }
   for (const artifact of finalArtifacts) account(artifact.path, 'final artifact');
+  const expectedExpansion = new Map();
+  for (const module of modules) {
+    for (const file of module.files) {
+      if (!scopedSourcePaths.has(file.source)) {
+        expectedExpansion.set(file.source, 'owned-implementation');
+      }
+    }
+    for (const migration of module.testMigrations) {
+      const test = discovery.inventory.tests.find(
+        (entry) => entry.path === migration.path,
+      );
+      if (test && !test.inScope) {
+        expectedExpansion.set(migration.path, 'test-migration');
+      }
+    }
+  }
+  for (const artifact of finalArtifacts) {
+    if (!scopedSourcePaths.has(artifact.path)) {
+      expectedExpansion.set(artifact.path, 'final-artifact');
+    }
+  }
+  if (
+    legacy
+    && (discovery.fileAnchors || []).length > 0
+    && expectedExpansion.size > 0
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'A file-anchor proposal that adopts related paths must use the current evidence schema.',
+      {
+        expectedSchemaVersion: PROPOSAL_VERSION,
+        relatedPaths: [...expectedExpansion.keys()].sort(),
+        guidance: 'Return schema version 3 with anchorExpansion evidence and explicit unrelated changed paths.',
+      },
+    );
+  }
+  const fileAnchors = new Set(discovery.fileAnchors || []);
+  const inspectedPaths = new Set(discovery.inspectedPaths || []);
+  const anchorExpansion = value.anchorExpansion.map((entry) => {
+    if (
+      !exactKeys(entry, ['anchor', 'disposition', 'evidence', 'path'])
+      || !ANCHOR_EXPANSION_DISPOSITIONS.has(entry.disposition)
+      || !Array.isArray(entry.evidence)
+      || entry.evidence.length === 0
+    ) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        'Conversion proposal has a malformed anchor-expansion record.',
+        { expansion: entry },
+      );
+    }
+    const file = exactPath(entry.path, 'Anchor-expansion path');
+    const anchor = exactPath(entry.anchor, 'Anchor-expansion anchor');
+    if (!fileAnchors.has(anchor)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion does not name a selected file anchor: ${anchor}`,
+        { anchor, path: file, fileAnchors: [...fileAnchors].sort() },
+      );
+    }
+    if (fileAnchors.has(file)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion repeats an explicitly selected file: ${file}`,
+        {
+          anchor,
+          path: file,
+          guidance: 'Use anchorExpansion only for related paths outside the exact file selection.',
+        },
+      );
+    }
+    if (!inspectedPaths.has(file)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion names a path that was not inspected: ${file}`,
+        { anchor, path: file },
+      );
+    }
+    return {
+      path: file,
+      anchor,
+      disposition: entry.disposition,
+      evidence: entry.evidence.map((evidence) => validateAnchorEvidence(
+        evidence,
+        {
+          anchor,
+          compilationHints,
+          discovery,
+          path: file,
+        },
+      )),
+    };
+  });
+  const expansionByPath = new Map();
+  for (const entry of anchorExpansion) {
+    if (expansionByPath.has(entry.path)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion repeats a path: ${entry.path}`,
+        {
+          path: entry.path,
+          first: expansionByPath.get(entry.path),
+          second: entry,
+        },
+      );
+    }
+    expansionByPath.set(entry.path, entry);
+    const expected = expectedExpansion.get(entry.path);
+    if (entry.disposition === 'retained-evidence') {
+      if (expected || accounted.has(entry.path)) {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          `Retained anchor evidence is also proposed for adoption: ${entry.path}`,
+          { path: entry.path, expected, accountedBy: accounted.get(entry.path) },
+        );
+      }
+    } else if (expected !== entry.disposition) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Anchor expansion disposition does not match the reviewed action: ${entry.path}`,
+        {
+          path: entry.path,
+          expected: expected || 'retained-evidence',
+          proposed: entry.disposition,
+        },
+      );
+    }
+  }
+  const missingExpansion = [...expectedExpansion]
+    .filter(([file, disposition]) => (
+      expansionByPath.get(file)?.disposition !== disposition
+    ))
+    .map(([file, disposition]) => ({ path: file, disposition }))
+    .sort((left, right) => left.path.localeCompare(right.path));
+  if (
+    value.status === 'ready'
+    && fileAnchors.size > 0
+    && missingExpansion.length > 0
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'File-anchor proposal adopts related paths without concrete relationship evidence.',
+      {
+        missingExpansion,
+        guidance: 'Add one anchorExpansion record per related implementation or migrated test, citing inspected source, stack guidance, the Program contract, or an ordered compilation hint.',
+      },
+    );
+  }
+  const unrelatedPaths = value.unrelatedPaths.map((entry) => (
+    validateUnrelatedPath(entry, discovery)
+  ));
+  const unrelatedByPath = new Map();
+  for (const entry of unrelatedPaths) {
+    if (fileAnchors.has(entry.path) || scopedSourcePaths.has(entry.path)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Selected conversion input cannot be classified as unrelated: ${entry.path}`,
+        { path: entry.path },
+      );
+    }
+    if (unrelatedByPath.has(entry.path) || expansionByPath.has(entry.path)) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        `Changed path has more than one anchor disposition: ${entry.path}`,
+        { path: entry.path },
+      );
+    }
+    unrelatedByPath.set(entry.path, entry);
+  }
+  if (value.status === 'ready' && fileAnchors.size > 0 && !legacy) {
+    const directoryScopes = discovery.scopes.filter((scope) => scope.directory);
+    const anchoredProgramPaths = new Set(anchoredPrograms.keys());
+    const coveredByDirectory = (file) => directoryScopes.some((scope) => (
+      file === scope.path || file.startsWith(`${scope.path}/`)
+    ));
+    const unclassifiedChanges = (discovery.workingTreeChanges || []).filter((file) => (
+      !fileAnchors.has(file)
+      && !anchoredProgramPaths.has(file)
+      && !coveredByDirectory(file)
+      && !scopedSourcePaths.has(file)
+      && !expansionByPath.has(file)
+      && !unrelatedByPath.has(file)
+    ));
+    if (unclassifiedChanges.length > 0) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        'File-anchor proposal leaves working-tree changes unclassified.',
+        {
+          unclassifiedChanges,
+          guidance: 'Classify each reviewed working-tree change as related anchor expansion or explicitly unrelated. Return blocked when the relationship is ambiguous.',
+        },
+      );
+    }
+  }
   const dependencyConflicts = finalArtifactDependencyConflicts({
     finalArtifacts,
     modules,
@@ -838,6 +1321,21 @@ export function validateConversionProposal(
   const duplicateGenesis = modules.map((module) => module.genesisFile);
   if (new Set(duplicateGenesis).size !== duplicateGenesis.length) {
     fail('CONVERSION_PROPOSAL_INVALID', 'Conversion proposal repeats a Genesis module path.');
+  }
+  if (value.status === 'ready') {
+    const missingAnchoredPrograms = [...anchoredPrograms.keys()]
+      .filter((genesisFile) => !duplicateGenesis.includes(genesisFile))
+      .sort();
+    if (missingAnchoredPrograms.length > 0) {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        'Conversion proposal omitted an anchored Program contract.',
+        {
+          missingAnchoredPrograms,
+          guidance: 'Preserve each anchored Program byte-for-byte and bind its complete related implementation family.',
+        },
+      );
+    }
   }
   if (value.status === 'ready') {
     const requiredBoundarySymbols = new Map(
@@ -912,11 +1410,13 @@ export function validateConversionProposal(
     validateIndependentSharedModules(modules, discovery);
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: PROPOSAL_VERSION,
     status: value.status,
     summary: value.summary,
     modules,
     finalArtifacts,
+    anchorExpansion,
+    unrelatedPaths,
     diagnostics: [...value.diagnostics],
   };
 }
@@ -1015,16 +1515,19 @@ export async function requestConversionProposal({
     readInstalledAsset('schema'),
   ]);
   const contractHash = sha256(stableJson({
-    contextVersion: 1,
+    contextVersion: 2,
     plannerPrompt,
     resultSchema,
   }));
   const plannerContext = {
-    contextVersion: 1,
+    contextVersion: 2,
     task: 'convert-existing-codebase',
     compilationHints,
     technologyStack: technologyStackContext(technologyStack),
     selectedScopes: discovery.scopes,
+    fileAnchors: discovery.fileAnchors,
+    workingTreeChanges: discovery.workingTreeChanges,
+    anchorDiagnostics: discovery.anchorDiagnostics,
     inventory: discovery.inventory,
     sourceGraph: discovery.source,
     requiredExternalBoundaries: discovery.source.files
@@ -1109,53 +1612,55 @@ export async function requestConversionProposal({
       throw error;
     }
     try {
-        const writes = await inspectCandidateWrites(candidate, [PROPOSAL_PATH], []);
-        if (report.status === 'blocked') {
-          if (writes.changed.length > 0) {
-            const proposal = validateConversionProposal(
-              await readProposal(candidate.workspaceRoot),
-              discovery,
-              { technologyStack },
+      const writes = await inspectCandidateWrites(candidate, [PROPOSAL_PATH], []);
+      if (report.status === 'blocked') {
+        if (writes.changed.length > 0) {
+          const proposal = validateConversionProposal(
+            await readProposal(candidate.workspaceRoot),
+            discovery,
+            { compilationHints, technologyStack },
+          );
+          if (proposal.status !== 'blocked') {
+            fail(
+              'CONVERSION_PROPOSAL_INVALID',
+              'Blocked planner report contains a ready proposal.',
             );
-            if (proposal.status !== 'blocked') {
-              fail(
-                'CONVERSION_PROPOSAL_INVALID',
-                'Blocked planner report contains a ready proposal.',
-              );
-            }
-            await removeCandidate(candidate);
-            return { proposal, report };
           }
           await removeCandidate(candidate);
-          return {
-            proposal: {
-              schemaVersion: 2,
-              status: 'blocked',
-              summary: report.summary,
-              modules: [],
-              finalArtifacts: [],
-              diagnostics: [...report.diagnostics],
-            },
-            report,
-          };
-        }
-        if (report.status !== 'updated' || !writes.changed.includes(PROPOSAL_PATH)) {
-          fail(
-            'CONVERSION_PROPOSAL_INVALID',
-            'Conversion planner did not report and write a complete proposal.',
-            { status: report.status, changedFiles: writes.changed },
-          );
-        }
-        const proposal = validateConversionProposal(
-          await readProposal(candidate.workspaceRoot),
-          discovery,
-          { technologyStack },
-        );
-        if (proposal.status !== 'ready') {
-          fail('CONVERSION_PROPOSAL_INVALID', 'Updated planner report contains a blocked proposal.');
+          return { proposal, report };
         }
         await removeCandidate(candidate);
-        return { proposal, report };
+        return {
+          proposal: {
+            schemaVersion: PROPOSAL_VERSION,
+            status: 'blocked',
+            summary: report.summary,
+            modules: [],
+            finalArtifacts: [],
+            anchorExpansion: [],
+            unrelatedPaths: [],
+            diagnostics: [...report.diagnostics],
+          },
+          report,
+        };
+      }
+      if (report.status !== 'updated' || !writes.changed.includes(PROPOSAL_PATH)) {
+        fail(
+          'CONVERSION_PROPOSAL_INVALID',
+          'Conversion planner did not report and write a complete proposal.',
+          { status: report.status, changedFiles: writes.changed },
+        );
+      }
+      const proposal = validateConversionProposal(
+        await readProposal(candidate.workspaceRoot),
+        discovery,
+        { compilationHints, technologyStack },
+      );
+      if (proposal.status !== 'ready') {
+        fail('CONVERSION_PROPOSAL_INVALID', 'Updated planner report contains a blocked proposal.');
+      }
+      await removeCandidate(candidate);
+      return { proposal, report };
     } catch (error) {
       const repairable = [
         'CONVERSION_PROPOSAL_INVALID',
@@ -1207,17 +1712,25 @@ export function buildConversionPlan({
   plannerReport = null,
 }) {
   const outsideScopeWrites = [];
+  const expansionByPath = new Map(
+    (proposal?.anchorExpansion || []).map((entry) => [entry.path, entry]),
+  );
   const inScope = new Set(
     discovery.inventory.supportedUnowned
       .filter((file) => file.inScope)
       .map((file) => file.path),
   );
+  for (const program of discovery.inventory.anchoredPrograms || []) {
+    if (!program.established && program.primary) inScope.add(program.primary);
+  }
   for (const module of proposal?.modules || []) {
     for (const file of module.files) {
       if (!inScope.has(file.source)) {
         outsideScopeWrites.push({
           path: file.source,
-          reason: `source reorganized into ${module.genesisFile}`,
+          reason: expansionByPath.get(file.source)?.evidence
+            .map((entry) => entry.reason)
+            .join(' ') || `source reorganized into ${module.genesisFile}`,
         });
       }
     }
@@ -1247,10 +1760,15 @@ export function buildConversionPlan({
     compilationHints,
     inputStates: discovery.inputStates,
     scopes: discovery.scopes,
+    fileAnchors: discovery.fileAnchors,
+    workingTreeChanges: discovery.workingTreeChanges,
+    anchorDiagnostics: discovery.anchorDiagnostics,
     inventory: discovery.inventory,
     sourceGraph: discovery.source,
     deterministicActions: discovery.deterministicActions,
     semanticProposal: proposal,
+    anchorExpansion: proposal?.anchorExpansion || [],
+    unrelatedChangedPaths: proposal?.unrelatedPaths || [],
     outsideScopeWrites,
     planner: plannerReport
       ? {

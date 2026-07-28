@@ -70,7 +70,8 @@ The following existing codes are part of the public compatibility surface:
   `ROUTE_BINDING_MISSING`
 * Conversion and lifecycle: `CONVERSION_RUN_REQUIRED`,
   `CONVERSION_PROPOSAL_INVALID`, `CONVERSION_STACK_UPDATE_REQUIRED`,
-  `CONVERSION_PLAN_STALE`, `CONVERSION_PROGRAM_USE_INVALID`,
+  `CONVERSION_PLAN_STALE`, `CONVERSION_PROGRAM_ANCHOR_INVALID`,
+  `CONVERSION_PROGRAM_USE_INVALID`, `CONVERSION_PRESERVED_PROGRAM_INVALID`,
   `CONVERSION_HINTS_PLAN_ONLY`,
   `MODULE_MOVE_BOUNDARY_AMBIGUOUS`, `MODULE_STILL_CONSUMED`,
   `MODULE_STILL_EXPOSED`, and `MODULE_STILL_REFERENCED`
@@ -593,7 +594,8 @@ of one.
 ### `Conversion request`
 
 A `Conversion request` contains `projectRoot`; optional project-relative
-`paths`, defaulting to the whole project; optional `abort`, defaulting to
+`paths`, whose directories are adoption scopes and files are sparse
+architectural anchors and which default to the whole project; optional `abort`, defaulting to
 false; optional ordered `compilationHints`, following the bounded
 [Synchronization request] hint contract and defaulting to an empty list;
 optional `write`, defaulting to false; optional `resume`, defaulting to false;
@@ -626,6 +628,12 @@ A `Conversion inventory` contains ordered lists of:
 * `generatedOrIgnored`, identifying paths excluded from assimilation
 * `missingOwnedFiles`, `ownershipConflicts`, and
   `orphanedGenesisModules`, identifying unsafe or inconsistent project state
+* `anchoredPrograms`, identifying a selected Program or exact implementation
+  counterpart through `selectedPath`, its Program source hash, validity, public
+  Boundary and Provides, optional target-bound primary, whether reviewed
+  ownership already establishes it, and whether semantic planning is required;
+  explicitly selecting both a target-bound Program and its exact counterpart
+  retains the existing deterministic pair-repair path
 
 It also retains deterministic metadata paths needed to establish the conversion
 input without treating them as implementation modules.
@@ -656,13 +664,51 @@ A `Conversion module proposal` contains:
   change and leaves this list empty
 * `testMigrations`, tests that must stop depending on private implementation
 * `reason`, explaining why this is the appropriate public module boundary
+* for an existing unestablished Program anchor only,
+  `programDisposition` equal to `preserve` and `programSourceHash` equal to its
+  frozen source hash; Genesis adds these fields deterministically after
+  proposal validation
 
 ### `Conversion scope`
 
 A `Conversion scope` contains `path`, the normalized project-relative file or
 directory selected for adoption, and `directory`, true exactly when that path
-was a directory when the plan was created. Scope order is deterministic by
-`path`.
+was a directory when the plan was created. A directory selects its subtree; a
+file is a sparse anchor whose evidence-backed related closure may extend
+elsewhere. Scope order is deterministic by `path`.
+
+### `Conversion anchor expansion`
+
+A `Conversion anchor expansion` contains `path`; `anchor`, one exact selected
+file anchor; `disposition`, equal to `owned-implementation`,
+`test-migration`, `final-artifact`, or `retained-evidence`; and one or more
+ordered [Conversion anchor evidence] records. Owned implementation, migrated
+tests, and final-artifact decisions must have exactly one matching expansion
+record when they lie outside the exact file selection. Retained evidence
+documents a related manifest, lock, route record, migration, test, or other
+direct project input without making it owned implementation or a write.
+Expansion disposition records planning provenance only; ownership continues
+to use exactly `primary` and `auxiliary`, never a permanent generated role.
+
+### `Conversion anchor evidence`
+
+A `Conversion anchor evidence` contains `kind`, equal to `source-edge`,
+`program-contract`, `stack-guidance`, `compilation-hint`, or
+`project-record`; `source`, the exact inspected path or ordered `hint:<number>`
+identity; and `reason`. Source-edge evidence must match the deterministic
+source graph. Program-contract evidence must name the selected Program anchor.
+Stack guidance must be an explicitly selected stack/context path. Compilation
+hints must identify an actual frozen hint. Other project records must have
+been inspected.
+
+### `Unrelated conversion path`
+
+An `Unrelated conversion path` contains `path`, one Git-visible working-tree
+change reviewed during file-anchor planning, and `reason`, explaining why it
+has no evidence-backed relationship to the selected adoption event. It is
+frozen as an input and never written by that plan. A Program identified through
+an exact implementation counterpart is instead classified by its anchored
+module proposal and `program-contract` evidence.
 
 ### `Conversion plan`
 
@@ -673,7 +719,11 @@ A `Conversion plan` contains:
 * `base`, containing the exact Git branch, commit, and project subtree
 * `inputHash` and ordered `inputStates` covering every inspected conversion
   input
-* normalized adoption `scopes`, as ordered [Conversion scope] values
+* normalized adoption `scopes`, as ordered [Conversion scope] values;
+  `fileAnchors`; and the frozen `workingTreeChanges`
+* ordered `anchorExpansion` [Conversion anchor expansion] values and
+  `unrelatedChangedPaths` [Unrelated conversion path] values
+* deterministic `anchorDiagnostics`
 * the [Conversion inventory]
 * the deterministic source dependency and boundary graph
 * ordered `deterministicActions` for incomplete existing modules
@@ -695,10 +745,12 @@ reviewed content changes its `planId`. A final artifact cannot be a production
 dependency imported by a planned module, regardless of its suffix; such a file
 must instead be owned privately or included through a justified shared Program
 module whose primary has an installed target adapter. New semantic proposals
-use schema version two and neutral Program identities. A preserved
-schema-version-one proposal is readable migration input only: Genesis supplies
-the compatibility `project` environment and infers its public boundary before
-validation, and never emits a new version-one proposal. When a proposed
+use schema version three and neutral Program identities except when preserving
+the exact identity of a supplied Program anchor. Preserved schema-version-one
+and schema-version-two proposals are readable migration input only when no
+evidence-backed file-anchor expansion is needed: Genesis supplies the
+compatibility `project` environment and infers its public boundary where
+required, and never emits either older version. When a proposed
 consumer and provider inhabit environments joined through `transport`, their
 module proposals carry matching `transport-client` and `transport-server`
 [Boundary evidence] with one exact resource identity and the corresponding
@@ -726,7 +778,8 @@ discarded private plan and run and contains no project changed paths.
 
 A `Boundary evidence` contains `kind`, one of `package-export`, `command`,
 `framework-entry`, `route`, `document`, `component`, `production-consumers`,
-`transport-client`, `transport-server`, or `explicit-decision`; `source`, the
+`program-contract`, `transport-client`, `transport-server`, or
+`explicit-decision`; `source`, the
 exact project path, transport resource, or reviewed decision identity
 supporting it; optional `resource`, used only by `route` evidence to name the
 exact public route realized by that evidence; optional `symbols`, the exact
@@ -735,8 +788,9 @@ symbols it binds; and `reason`, a concise explanation. Route evidence that
 binds one Program module's route navigation to another Program module contains
 both `resource` and the provided symbol. A transport-client and
 transport-server pair uses the same `source` identity and names the
-corresponding consumer and provider symbols. Test imports are never boundary
-evidence. A callable's optional trailing `()` is Markdown presentation rather
+corresponding consumer and provider symbols. Program-contract evidence names
+an exact authoritative Program file anchor and only symbols it already
+provides. Test imports are never boundary evidence. A callable's optional trailing `()` is Markdown presentation rather
 than part of its evidence identity, so `createServer` and `createServer()`
 identify the same provided callable while otherwise distinct names remain
 distinct.

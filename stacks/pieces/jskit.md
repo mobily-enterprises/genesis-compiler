@@ -115,6 +115,23 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
 
 ### Native generators
 
+- Treat a generator invocation as one adoption event, not as a list the caller
+  must reconstruct manually. The caller may pass the generated Program file or
+  one representative implementation file to `genesis convert`, together with
+  a concise `--hint` naming the JSKIT generator and feature. Conversion uses
+  imports, package descriptors, routes, tests, migrations, package manifests,
+  and `.jskit/lock.json` to discover the evidence-backed family. Concurrent
+  changed files without that evidence remain unrelated and untouched.
+- When a future JSKIT generator emits `genesis/...md`, that Program is the
+  authoritative feature contract. Preserve it byte-for-byte, use its declared
+  public boundary and symbols, bind the generated primary and private support
+  through realization metadata, and block rather than silently rewriting the
+  Program when implementation does not satisfy it. JSKIT does not need to call
+  Genesis internally.
+- When the native generator does not emit Program, use the representative
+  implementation anchor to plan the minimum public Program architecture in the
+  ordinary conversion pass. The reviewed plan remains the point at which the
+  developer accepts ownership and public boundaries.
 - `feature-server-generator scaffold` creates one dedicated non-CRUD server
   package. Treat the generated package descriptor, its declared server
   provider, route registration, and single-consumer service as one server

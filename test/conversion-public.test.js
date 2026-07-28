@@ -970,6 +970,73 @@ test("conversion links a root-relative HTML module script to project source", as
   );
 });
 
+test("an implementation anchor discovers its existing Program without collapsing into pair repair", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n",
+    "src/greet/private.js": "export const punctuation = '!';\n"
+  }, {
+    exports: "./src/greet.js"
+  });
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src/greet.js"],
+    gitContext: context
+  });
+
+  assert.deepEqual(discovery.fileAnchors, ["src/greet.js"]);
+  assert.deepEqual(discovery.inventory.anchoredPrograms.map((program) => ({
+    genesisFile: program.genesisFile,
+    planningRequired: program.planningRequired,
+    selectedPath: program.selectedPath
+  })), [{
+    genesisFile: "genesis/src/greet.js.md",
+    planningRequired: true,
+    selectedPath: "src/greet.js"
+  }]);
+  assert.equal(discovery.semanticPlanningRequired, true);
+  assert.equal(
+    discovery.inventory.supportedUnowned.find(
+      (file) => file.path === "src/greet/private.js"
+    )?.inScope,
+    false
+  );
+  assert.equal(
+    discovery.deterministicActions.some(
+      (action) => action.genesisFile === "genesis/src/greet.js.md"
+    ),
+    false
+  );
+});
+
+test("an implementation anchor reports its invalid Program counterpart without invoking a planner", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/broken.js.md": "# Broken\n\n## Uses\n\n- Nothing outside this file.\n",
+    "src/broken.js": "export const broken = true;\n"
+  }, {
+    exports: "./src/broken.js"
+  });
+  const result = await convertProject({
+    projectRoot: root,
+    paths: ["src/broken.js"],
+    runner: async () => {
+      throw new Error("Invalid anchored Program must block before planning.");
+    }
+  });
+
+  assert.equal(result.status, "blocked");
+  assert.equal(result.anchorDiagnostics.length, 1);
+  assert.equal(
+    result.anchorDiagnostics[0].code,
+    "CONVERSION_PROGRAM_ANCHOR_INVALID"
+  );
+  assert.equal(
+    result.anchorDiagnostics[0].details.genesisFile,
+    "genesis/src/broken.js.md"
+  );
+});
+
 test("conversion previews missing stack context and requires explicit resolution", async (t) => {
   const root = await sourceOnlyProject(t);
   const originalStack = "# Stack\n\nUse JavaScript modules running on Node.js.\n";
@@ -3575,4 +3642,447 @@ test("conversion can retain an unknown-source project without inventing a module
       schemaVersion: 1
     }
   );
+});
+
+test("a sparse implementation anchor adopts its generator-authored Program family without touching unrelated work", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Native generators may emit Program and implementation together.
+
+### Commands
+
+- Verify \`catalog\`: \`node\` \`test/catalog.test.js\`
+`,
+    "notes/unrelated.txt": "original note\n"
+  });
+  const program = `# Catalogue search
+
+Finds catalogue entries whose names contain supplied text.
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`searchCatalog()\`
+
+#### Parameters
+
+* \`query\`: text to find in catalogue entry names
+
+#### What it does
+
+It compares \`query\` with each available catalogue name without regard to
+letter case and retains the matching entries in their original order.
+
+#### Returns
+
+The matching catalogue entries.
+`;
+  await writeWorkspace(root, "genesis/packages/catalog/index.js.md", program);
+  await writeWorkspace(
+    root,
+    "packages/catalog/index.js",
+    [
+      "import { normalizeText } from './normalize.js';",
+      "const entries = [{ id: 'a', name: 'Almanac' }, { id: 'b', name: 'Atlas' }];",
+      "export function searchCatalog(query) {",
+      "  const needle = normalizeText(query);",
+      "  return entries.filter((entry) => normalizeText(entry.name).includes(needle));",
+      "}",
+      ""
+    ].join("\n")
+  );
+  await writeWorkspace(
+    root,
+    "packages/catalog/normalize.js",
+    "export function normalizeText(value) { return String(value).toLowerCase(); }\n"
+  );
+  await writeWorkspace(
+    root,
+    "packages/catalog/routes.js",
+    [
+      "import { searchCatalog } from './index.js';",
+      "export function catalogueRoute(query) { return searchCatalog(query); }",
+      ""
+    ].join("\n")
+  );
+  await writeWorkspace(
+    root,
+    "packages/catalog/package.descriptor.mjs",
+    [
+      "import { catalogueRoute } from './routes.js';",
+      "export default { id: 'catalog', catalogueRoute };",
+      ""
+    ].join("\n")
+  );
+  await writeWorkspace(
+    root,
+    "test/catalog.test.js",
+    [
+      "import assert from 'node:assert/strict';",
+      "import { searchCatalog } from '../packages/catalog/index.js';",
+      "assert.deepEqual(searchCatalog('atlas').map(({ id }) => id), ['b']);",
+      ""
+    ].join("\n")
+  );
+  await writeWorkspace(root, "migrations/001_catalog.sql", "create table catalog (id text);\n");
+  await writeWorkspace(
+    root,
+    ".jskit/lock.json",
+    `${JSON.stringify({
+      schemaVersion: 1,
+      generatedFeatures: {
+        catalog: [
+          "packages/catalog/index.js",
+          "packages/catalog/normalize.js",
+          "packages/catalog/routes.js",
+          "packages/catalog/package.descriptor.mjs",
+          "migrations/001_catalog.sql"
+        ]
+      }
+    }, null, 2)}\n`
+  );
+  await writeWorkspace(
+    root,
+    "config/catalog-route.json",
+    `${JSON.stringify({ route: "/api/catalog", package: "catalog" }, null, 2)}\n`
+  );
+  await writeWorkspace(
+    root,
+    "package.json",
+    `${JSON.stringify({
+      name: "genesis-oracle-fixture",
+      private: true,
+      type: "module",
+      exports: {
+        "./catalog": "./packages/catalog/index.js"
+      }
+    }, null, 2)}\n`
+  );
+  await writeWorkspace(root, "notes/unrelated.txt", "independent unfinished note\n");
+
+  const programEvidence = {
+    kind: "program-contract",
+    source: "genesis/packages/catalog/index.js.md",
+    symbols: ["searchCatalog"],
+    reason: "The supplied Program defines the catalogue service and its public operation."
+  };
+  const packageEvidence = {
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["searchCatalog"],
+    reason: "The package manifest exposes the generated catalogue entry."
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Adopt the generated catalogue family under its supplied Program contract.",
+    modules: [{
+      genesisFile: "genesis/packages/catalog/index.js.md",
+      primary: "packages/catalog/index.js",
+      environment: "project",
+      publicBoundary: "service",
+      boundary: "external",
+      boundaryEvidence: [programEvidence, packageEvidence],
+      files: [
+        {
+          source: "packages/catalog/index.js",
+          target: "packages/catalog/index.js",
+          role: "primary"
+        },
+        {
+          source: "packages/catalog/normalize.js",
+          target: "packages/catalog/normalize.js",
+          role: "auxiliary"
+        },
+        {
+          source: "packages/catalog/routes.js",
+          target: "packages/catalog/routes.js",
+          role: "auxiliary"
+        },
+        {
+          source: "packages/catalog/package.descriptor.mjs",
+          target: "packages/catalog/package.descriptor.mjs",
+          role: "auxiliary"
+        }
+      ],
+      publicSymbols: [{
+        name: "searchCatalog",
+        kind: "function",
+        reason: "provided by the supplied Program contract",
+        evidence: [programEvidence, packageEvidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The generated Program defines one catalogue capability and the other JavaScript files are its private realization."
+    }],
+    finalArtifacts: [{
+      path: "migrations/001_catalog.sql",
+      reason: "The generated migration remains native retained source rather than managed module implementation."
+    }],
+    anchorExpansion: [
+      {
+        path: "packages/catalog/normalize.js",
+        anchor: "packages/catalog/index.js",
+        disposition: "owned-implementation",
+        evidence: [{
+          kind: "source-edge",
+          source: "packages/catalog/index.js",
+          reason: "The catalogue primary directly imports the normalization helper."
+        }]
+      },
+      {
+        path: "packages/catalog/routes.js",
+        anchor: "packages/catalog/index.js",
+        disposition: "owned-implementation",
+        evidence: [{
+          kind: "source-edge",
+          source: "packages/catalog/index.js",
+          reason: "The generated route adapter directly imports the catalogue primary."
+        }]
+      },
+      {
+        path: "packages/catalog/package.descriptor.mjs",
+        anchor: "packages/catalog/index.js",
+        disposition: "owned-implementation",
+        evidence: [{
+          kind: "source-edge",
+          source: "packages/catalog/routes.js",
+          reason: "The generated package descriptor directly imports the route adapter."
+        }]
+      },
+      ...[
+        "package.json",
+        ".jskit/lock.json",
+        "config/catalog-route.json",
+        "test/catalog.test.js"
+      ].map((file) => ({
+        path: file,
+        anchor: "packages/catalog/index.js",
+        disposition: "retained-evidence",
+        evidence: [{
+          kind: "project-record",
+          source: file,
+          reason: `${file} records or verifies the generated catalogue family.`
+        }]
+      })),
+      {
+        path: "migrations/001_catalog.sql",
+        anchor: "packages/catalog/index.js",
+        disposition: "final-artifact",
+        evidence: [{
+          kind: "project-record",
+          source: ".jskit/lock.json",
+          reason: "The JSKIT generator lock records the migration as retained catalogue output."
+        }]
+      }
+    ],
+    unrelatedPaths: [{
+      path: "notes/unrelated.txt",
+      reason: "The independent note has no evidence-backed relationship to the catalogue generator event."
+    }],
+    diagnostics: []
+  };
+  const plannerCalls = [];
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    plannerCalls.push(mode);
+    assert.match(prompt, /FILE ANCHORS AND NATIVE GENERATOR OUTPUT/u);
+    assert.match(prompt, /"fileAnchors": \[\s*"packages\/catalog\/index\.js"/u);
+    assert.match(prompt, /"workingTreeChanges"/u);
+    assert.match(prompt, /"compilationHints": \[\s*"JSKIT generated the catalogue feature family\."/u);
+    await writeWorkspace(
+      workspaceRoot,
+      ".genesis/conversion-proposal.json",
+      `${JSON.stringify(proposal, null, 2)}\n`
+    );
+    return report(mode, "updated", proposal.summary, {
+      implementationChanges: []
+    });
+  };
+
+  const planned = await convertProject({
+    paths: ["packages/catalog/index.js"],
+    compilationHints: ["JSKIT generated the catalogue feature family."],
+    projectRoot: root,
+    runner
+  });
+  assert.equal(planned.status, "planned");
+  assert.deepEqual(planned.fileAnchors, ["packages/catalog/index.js"]);
+  assert.equal(planned.semanticProposal.modules[0].programDisposition, "preserve");
+  assert.equal(planned.anchorExpansion.length, 8);
+  assert.deepEqual(planned.unrelatedChangedPaths, proposal.unrelatedPaths);
+  assert.equal(plannerCalls.length, 1);
+
+  const validationContext = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["packages/catalog/index.js"],
+    gitContext: validationContext,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const changedContract = structuredClone(proposal);
+  changedContract.modules[0].publicSymbols[0].name = "findCatalog";
+  assert.throws(
+    () => validateConversionProposal(changedContract, discovery, {
+      compilationHints: ["JSKIT generated the catalogue feature family."],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /changes the anchored Program public surface/u.test(error.message)
+    )
+  );
+  const unclassifiedDirtyPath = structuredClone(proposal);
+  unclassifiedDirtyPath.unrelatedPaths = [];
+  assert.throws(
+    () => validateConversionProposal(unclassifiedDirtyPath, discovery, {
+      compilationHints: ["JSKIT generated the catalogue feature family."],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /leaves working-tree changes unclassified/u.test(error.message)
+    )
+  );
+  const repeatedAnchor = structuredClone(proposal);
+  repeatedAnchor.anchorExpansion.push({
+    path: "packages/catalog/index.js",
+    anchor: "packages/catalog/index.js",
+    disposition: "retained-evidence",
+    evidence: [{
+      kind: "compilation-hint",
+      source: "hint:1",
+      reason: "Malformed proposals cannot expand the selected anchor itself."
+    }]
+  });
+  assert.throws(
+    () => validateConversionProposal(repeatedAnchor, discovery, {
+      compilationHints: ["JSKIT generated the catalogue feature family."],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /repeats an explicitly selected file/u.test(error.message)
+    )
+  );
+  const unrelatedAnchor = structuredClone(proposal);
+  unrelatedAnchor.unrelatedPaths.push({
+    path: "packages/catalog/index.js",
+    reason: "Malformed proposals cannot call the selected anchor unrelated."
+  });
+  assert.throws(
+    () => validateConversionProposal(unrelatedAnchor, discovery, {
+      compilationHints: ["JSKIT generated the catalogue feature family."],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot be classified as unrelated/u.test(error.message)
+    )
+  );
+
+  let interrupted = false;
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("An implementation agent must not run for identity adoption.");
+      },
+      write: true,
+      onEvent: async (event) => {
+        if (
+          !interrupted
+          && event.code === "CONVERSION_ACTION_COMPLETED"
+          && event.details?.kind === "adopt-module"
+        ) {
+          interrupted = true;
+          throw new Error("simulated interruption after atomic adoption");
+        }
+      }
+    }),
+    /simulated interruption/u
+  );
+  assert.equal(
+    await fs.readFile(
+      path.join(root, "genesis/packages/catalog/index.js.md"),
+      "utf8"
+    ),
+    program
+  );
+
+  const resumed = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      throw new Error("Resume must not invoke an implementation agent.");
+    }
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(
+    await fs.readFile(
+      path.join(root, "genesis/packages/catalog/index.js.md"),
+      "utf8"
+    ),
+    program
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "notes/unrelated.txt"), "utf8"),
+    "independent unfinished note\n"
+  );
+  assert.deepEqual(
+    JSON.parse(await fs.readFile(
+      path.join(root, ".genesis/final-artifacts.json"),
+      "utf8"
+    )),
+    {
+      paths: ["migrations/001_catalog.sql"],
+      schemaVersion: 1
+    }
+  );
+  const realization = await inspectRealization({
+    projectRoot: root,
+    inputPath: "packages/catalog/normalize.js"
+  });
+  assert.equal(
+    realization.programFile,
+    "genesis/packages/catalog/index.js.md"
+  );
+  assert.equal(realization.primary, "packages/catalog/index.js");
+  assert.deepEqual(realization.auxiliaries, [
+    "packages/catalog/normalize.js",
+    "packages/catalog/package.descriptor.mjs",
+    "packages/catalog/routes.js"
+  ]);
+  const status = await statusFile({
+    projectRoot: root,
+    inputPath: "genesis/packages/catalog/index.js.md"
+  });
+  assert.equal(status.reconciled, true);
+
+  const converged = await convertProject({
+    paths: ["packages/catalog/index.js"],
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A converged Program anchor must not invoke an agent.");
+    }
+  });
+  assert.equal(converged.status, "converged");
 });

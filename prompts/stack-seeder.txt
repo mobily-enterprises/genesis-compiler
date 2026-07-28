@@ -79,7 +79,8 @@ Then include:
   lifecycle, evidence to inspect, retained output, and safe verification;
 - `## Development`: durable realization and Genesis ownership guidance,
   including a `### Genesis structure` subsection when the technology owns code
-  shape;
+  shape, plus reusable native-generator family/anchor guidance when scaffolders
+  emit related files or authoritative Program;
 - `## Commands`: only commands that are safe and generally valid for a clean
   retained project, using one argv value per backticked token.
 

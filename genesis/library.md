@@ -1324,7 +1324,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
   * `abort`: whether to discard an untouched unfinished conversion, defaulting to false
   * `compilationHints`: an optional ordered list of concise caller-supplied realization facts about the selected native change, defaulting to an empty list
   * `onEvent`: an optional operation receiving ordered progress records
-  * `paths`: an optional list of project-relative adoption scopes, defaulting to the whole project
+  * `paths`: an optional list of project-relative directory adoption scopes or sparse file anchors, defaulting to the whole project
   * `projectRoot`: the explicit project root inside a Git worktree
   * `resume`: whether to resume and install the unfinished reviewed plan, defaulting to false
   * `runner`: an optional [Atomic runner], defaulting to the isolated Codex runner
@@ -1370,9 +1370,15 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    adapter, but an auxiliary proposal may own any safe regular implementation
    file. Source for which no adapter is installed is never called invalid and
    is never silently called final merely because Genesis cannot compile it as a
-   primary. Optional `paths`
-   restrict which implementation may be adopted while allowing bounded
-   read-only dependency and consumer evidence elsewhere. It requires and parses
+   primary. An optional directory path restricts the adoption scope while
+   allowing bounded read-only dependency and consumer evidence elsewhere. An
+   optional file path is a sparse architectural anchor: Genesis records the
+   complete Git-visible change set and lets the semantic planner discover only
+   the evidence-backed related closure instead of requiring the caller to
+   enumerate every native-generator output. When the caller explicitly selects
+   both a target-bound Program and its exact implementation counterpart,
+   Genesis retains the deterministic incomplete-pair metadata repair instead
+   of invoking architecture planning for that pair. It requires and parses
    `genesis/stack.md`; that stack and every explicitly referenced Context file
    are inspected conversion inputs. Ordered compilation hints may identify a
    recent native generator invocation, generated feature family, or other
@@ -1392,14 +1398,14 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    `write` option. A caller must not combine resumption with a dry run.
 3. Without `write`, `resume`, or `abort`, it invokes `Conversion planning
    instructions` whenever selected adoption candidates require semantic
-   decisions. New proposals use schema version two. The isolated planner must
+   decisions. New proposals use schema version three. The isolated planner must
    account exactly once for every selected adapter-recognized source file,
    unrecognized production source file, and unclassified file; minimize public
    module boundaries; give every new module a neutral Program identity, exact
    public-boundary kind, and one declared execution environment; keep test-only
    and single-consumer helpers private; identify required test migrations; and
-   report every proposed write outside the selected scope. The environment and
-   primary together select the installed target adapter; the neutral Program
+   report every related disposition outside the selected scope. The
+   environment and primary together select the installed target adapter; the neutral Program
    filename never selects a language. A production dependency imported by
    planned managed source cannot be left as a final artifact merely because its
    suffix is unrecognized: it must belong to a private owner or form part of a
@@ -1414,11 +1420,15 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    proximity alone never establishes a boundary, ownership, or convention. It
    treats a `Genesis structure` subsection in Development as the selected
    technology-specific conversion contract for
-   primary, auxiliary, fixed-path, generator-owned, and retained-artifact
+   primary, auxiliary, fixed-path, generator-family, and retained-artifact
    conventions without treating it as an ownership manifest. Together with
    the rest of the stack and explicitly selected Context files, that subsection
    and the reviewed compilation hints are the complete technology guidance for
    each isolated conversion turn.
+   Generator provenance remains proposal evidence rather than a permanent
+   ownership role: an adopted implementation file is exactly `primary` or
+   `auxiliary`, while related direct project records remain retained source or
+   reviewed final artifacts.
    Agents use the supplied project source, manifests, locks, and generator
    records as evidence, but do not search the host, network, package caches,
    `node_modules`, another repository, or project agent instructions to
@@ -1467,6 +1477,24 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    reviewed source or exact paired route evidence establishes meaningful
    navigation or composition.
    An orphaned or unimported source file never defaults to external.
+   For a file-anchor plan, every adopted implementation and migrated test
+   outside the exact anchor receives a structured expansion record citing a
+   deterministic source edge, the anchored Program contract, selected stack
+   guidance, an ordered compilation hint, or an exact inspected project
+   record. A related path deliberately left outside managed implementation
+   receives a matching `final-artifact` expansion record. Related retained
+   manifests, locks, route records, tests, and migrations may instead be
+   recorded as evidence without becoming owned implementation or an installed
+   write. Every other Git-visible working-tree change is explicitly classified
+   as unrelated and remains untouched. Uncertain membership blocks the
+   proposal.
+   When an unestablished Program is selected directly or identified through
+   its exact target-bound implementation counterpart, Genesis treats its bytes,
+   identity, Boundary, and public Provides as authoritative. The proposal binds
+   one reviewed primary and its private family to that exact Program and
+   records `program-contract` boundary evidence. A target-bound Program also
+   fixes its primary. Conversion never drafts or silently repairs that Program;
+   an invalid or unsatisfied contract blocks for deliberate correction.
    The proposal is developed in a durable private candidate and persistent
    Codex session so a rejected plan can be repaired on a later invocation.
    Its private state records a hash of the complete planner prompt and result
@@ -1476,15 +1504,22 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    It saves the exact reviewable plan below the current worktree's private Git
    metadata. A converged or deterministically partial project invokes no
    planning AI.
-   Genesis accepts a preserved schema-version-one proposal only as migration
-   input: it deterministically supplies the compatibility `project`
-   environment and inferred boundary, then applies it through the current
-   realization machinery. It never emits a new schema-version-one proposal.
+   Genesis accepts preserved schema-version-one and schema-version-two
+   proposals only as migration input when they do not need evidence-backed
+   file-anchor expansion. It deterministically supplies the compatibility
+   `project` environment and inferred boundary where needed, then applies them
+   through the current realization machinery. It emits only schema version
+   three.
 4. With `write`, it requires the compatible saved plan, unchanged branch and
-   base commit, matching inspected inputs, and a clean starting worktree.
+   base commit and matching inspected inputs. Whole-project and directory-scope
+   conversion require a clean starting worktree. A schema-version-three plan
+   whose selections are all file anchors may use the exact dirty state it
+   reviewed because every changed path is frozen and classified as anchor,
+   related, or unrelated.
    Existing partial modules first receive deterministic repair or ordinary
-   synchronization. For newly planned modules it then uses `Conversion Program
-   instructions` to draft every complete Program file against the plan's exact
+   synchronization. For newly planned modules without an existing Program it
+   then uses `Conversion Program instructions` to draft every complete Program
+   file against the plan's exact
    provider table, which includes reviewed new providers and already
    established Program providers, plus every implementation classification.
    Project Uses may name only entries in that table; types remain implicit, and
@@ -1509,7 +1544,9 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    the exact permitted local symbols and resources; it is not deferred until
    implementation adoption.
 5. After all drafts exist, it validates the complete Program graph as one
-   linker step. A module whose source and target paths are identical and whose
+   linker step. An anchored Program enters this validation without entering a
+   Program-writing boundary, and its exact input state is revalidated before
+   installation. A module whose source and target paths are identical and whose
    reviewed plan requests no implementation or test change is adopted
    deterministically: Genesis validates its planned surface, writes ownership
    and projection metadata, and records its checkpoint without invoking an
@@ -1571,7 +1608,10 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    reopens only that completed adoption action and gives its diagnostic to the
    Program repair agent. The repair may change only that Program module,
    preserves its reviewed public surface and implementation, and must pass the
-   complete check before conversion continues. Genesis never treats a missing
+   complete check before conversion continues. A module marked as an
+   authoritative supplied Program anchor is never eligible for this repair
+   path; its diagnostic blocks with the exact contradiction instead. Genesis
+   never treats a missing
    transport binding, malformed Program, or unrelated implementation failure
    as permission to weaken the stack or reopen accepted modules.
    The controlling Genesis process performs deterministic proposal, Program,

@@ -130,7 +130,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis convert [path...]",
     description:
-      "Inventories an existing or partial codebase and saves an AI-planned module, ownership, relocation, and test-migration proposal without applying it. Repeat --hint <text> to identify recent native generator work or other bounded realization evidence.",
+      "Inventories an existing or partial codebase and saves an AI-planned module, ownership, relocation, and test-migration proposal without applying it. Directories are adoption scopes; files are sparse anchors whose related generator family is discovered from evidence. Repeat --hint <text> for recent native generator work or other bounded realization evidence.",
   },
   {
     usage: "genesis convert [path...] --write",
@@ -1089,13 +1089,17 @@ function writeConversionResult(result) {
     ["Missing owned files", "missingOwnedFiles"],
     ["Ownership conflicts", "ownershipConflicts"],
     ["Orphaned Genesis modules", "orphanedGenesisModules"],
+    ["Anchored Program modules", "anchoredPrograms"],
   ]) {
     writeNamedItems(label, inventory[field]);
   }
   writeNamedItems("Deterministic actions", result.deterministicActions);
   writeNamedItems("Proposed modules", result.semanticProposal?.modules);
   writeNamedItems("Proposed final artifacts", result.semanticProposal?.finalArtifacts);
+  writeNamedItems("Anchor expansion", result.anchorExpansion);
+  writeNamedItems("Unrelated reviewed changes", result.unrelatedChangedPaths);
   writeNamedItems("Writes outside selected scope", result.outsideScopeWrites);
+  writeDiagnosticItems(result.anchorDiagnostics, "  ");
   writeDiagnosticItems(result.semanticProposal?.diagnostics, "  ");
 }
 

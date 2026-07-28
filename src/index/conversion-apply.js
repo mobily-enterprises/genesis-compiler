@@ -221,13 +221,15 @@ export function conversionActions(plan) {
     }));
   const layeredModules = layeredSemanticModules(plan);
   const modules = layeredModules.map(({ module }) => module);
-  const programDrafts = layeredModules.map(({ layer, module }) => ({
-    id: `program:${module.genesisFile}`,
-    kind: 'draft-program',
-    draftLayer: layer,
-    genesisFile: module.genesisFile,
-    module,
-  }));
+  const programDrafts = layeredModules
+    .filter(({ module }) => module.programDisposition !== 'preserve')
+    .map(({ layer, module }) => ({
+      id: `program:${module.genesisFile}`,
+      kind: 'draft-program',
+      draftLayer: layer,
+      genesisFile: module.genesisFile,
+      module,
+    }));
   const programLink = modules.length > 0
     ? [{
       id: 'program:link',
@@ -835,6 +837,13 @@ export async function prepareSemanticProgramDraft({
   technologyStack,
 }) {
   const { module } = action;
+  if (module.programDisposition === 'preserve') {
+    throw new GenesisError(
+      'CONVERSION_PROPOSAL_INVALID',
+      `Conversion cannot draft over an anchored Program contract: ${module.genesisFile}`,
+      { genesisFile: module.genesisFile },
+    );
+  }
   const pair = conversionPair(projectRoot, module);
   const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
   const sharedTypesExpected = await pathState(path.join(projectRoot, 'genesis/types.md'));
@@ -1026,6 +1035,24 @@ export async function validateSemanticProgramGraph({
   plan,
   technologyStack,
 }) {
+  for (const module of plan.semanticProposal?.modules || []) {
+    if (module.programDisposition !== 'preserve') continue;
+    const state = await pathState(
+      path.join(projectRoot, module.genesisFile),
+      false,
+    );
+    if (!state.exists || state.hash !== module.programSourceHash) {
+      throw new GenesisError(
+        'CONCURRENT_PROJECT_CHANGE',
+        `Anchored Program changed after conversion planning: ${module.genesisFile}`,
+        {
+          genesisFile: module.genesisFile,
+          expectedHash: module.programSourceHash,
+          actualHash: state.hash,
+        },
+      );
+    }
+  }
   const graph = await validateCompletePlannedProgramGraph(
     projectRoot,
     plan,
@@ -1245,7 +1272,9 @@ export async function alignSemanticImplementation({
     candidateInputPaths,
     capsule,
     context,
-    diagnosticRepair: alignmentProgramRepair(module),
+    diagnosticRepair: module.programDisposition === 'preserve'
+      ? null
+      : alignmentProgramRepair(module),
     instructionAsset: 'conversionImplementation',
     module,
     onCandidateState,
@@ -1386,6 +1415,17 @@ export async function adoptSemanticImplementation({
     );
   } catch (error) {
     if (error?.code !== 'CONVERSION_PROGRAM_USE_INVALID') throw error;
+    if (module.programDisposition === 'preserve') {
+      throw new GenesisError(
+        'CONVERSION_PRESERVED_PROGRAM_INVALID',
+        `Anchored Program cannot be silently repaired during adoption: ${module.genesisFile}`,
+        {
+          genesisFile: module.genesisFile,
+          diagnostic: asDiagnostic(error),
+          guidance: 'Correct the generator-authored Program deliberately, or change the implementation/plan so it satisfies that exact contract.',
+        },
+      );
+    }
     lateProgramDiagnostic = error;
   }
   const candidateInputPaths = await moduleCandidateInputPaths(discovery, plan, module);

@@ -75,7 +75,8 @@ their results for people or tools.
    plus required `--target` and optional `--environment`, while rebind resume
    and abort accept no operands or architecture options; `remove` accepts one
    module; and `convert` accepts any number
-   of adoption scopes except that `--resume` and `--abort` accept none. Stack
+   of adoption selections: directories are scopes and files are sparse
+   architectural anchors, except that `--resume` and `--abort` accept none. Stack
    init, list, and resolve accept no following arguments; stack add requires at
    least one piece. Stack seeding accepts zero or more piece ids except that
    `--resume` and `--abort` accept none. Initialization, conversion, stack
@@ -113,7 +114,12 @@ their results for people or tools.
    `compile`; `sync --changed` calls `syncChanged()`; `status <path>` calls
    `statusFile()`; `realization <path>` calls `inspectRealization()` without
    invoking AI or writing; `convert [path...]` calls `convertProject()` to save a
-   non-writing review plan; the same command with `--write` applies that saved
+   non-writing review plan. A file operand lets conversion discover an
+   evidence-backed native-generator family and distinguish unrelated
+   working-tree changes without requiring every emitted path. Explicitly
+   selecting both a target-bound Program and its exact counterpart retains the
+   deterministic incomplete-pair repair path; the same command with `--write`
+   applies that saved
    plan; `convert --resume` continues its private journal as a writing
    operation; `convert --abort` discards only unfinished conversion work whose
    project installation state is proven untouched; `move` calls

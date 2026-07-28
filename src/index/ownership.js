@@ -41,6 +41,7 @@ const BOUNDARY_EVIDENCE_KINDS = new Set([
   'framework-entry',
   'package-export',
   'production-consumers',
+  'program-contract',
   'route',
   'transport-client',
   'transport-server',

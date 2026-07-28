@@ -155,7 +155,12 @@ Under Commands, use:
     tool roots that normally become Program primaries;
   - private support families owned by those primaries;
   - exact framework-fixed private paths that must remain in place;
-  - generator/scaffolder families and how their emitted files are grouped;
+  - generator/scaffolder families, representative anchors, how their emitted
+    files are grouped, and which manifests, lock records, routes, tests, or
+    migrations prove that grouping;
+  - whether a generator may emit an authoritative `genesis/...md` contract;
+    when it does, conversion preserves that Program and discovers the related
+    implementation family rather than drafting a replacement;
   - tests, migrations, locks, structured data, assets, generated declarations,
     caches, build output, and other retained/final artifacts;
   - the minimum-public-surface rule: private helpers never become Program
@@ -164,6 +169,14 @@ Under Commands, use:
   Keep these as reusable architectural rules. Do not copy current private
   helper names, algorithms, or one-off implementation decomposition unless an
   exact path is a genuine framework contract.
+
+  When the technology has native generators, include a `#### Native
+  generators` subsection beside `#### Genesis structure`. Explain the
+  generator command families and durable evidence needed to recognize one
+  output family from a representative Program or implementation anchor. Do not
+  require the framework to invoke Genesis, and do not require the caller to
+  enumerate every emitted path. Make unrelated concurrent changes explicitly
+  distinguishable from generator output.
 
   Classification must be unambiguous:
 
