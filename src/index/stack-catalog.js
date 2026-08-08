@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { installedAssetPath } from './assets.js';
 import { GenesisError } from './errors.js';
 import {
   normalizeStackPieceId,
@@ -9,12 +10,22 @@ import {
 } from './stack-piece.js';
 
 const catalogRoot = fileURLToPath(new URL('../../stacks/pieces/', import.meta.url));
+const namedPiecePaths = new Map([
+  ['nodejs', installedAssetPath('nodejsStackPiece')],
+  ['mysql', installedAssetPath('mysqlStackPiece')],
+  ['jskit', installedAssetPath('jskitStackPiece')],
+  ['jskit-mysql', installedAssetPath('jskitMysqlStackPiece')],
+]);
+
+function builtinStackPiecePath(id) {
+  return namedPiecePaths.get(id) || path.join(catalogRoot, `${id}.md`);
+}
 
 export async function readBuiltinStackPiece(id) {
   const pieceId = normalizeStackPieceId(id, {
     code: 'STACK_PIECE_UNKNOWN',
   });
-  const piecePath = path.join(catalogRoot, `${pieceId}.md`);
+  const piecePath = builtinStackPiecePath(pieceId);
   let source;
   try {
     source = await readFile(piecePath, 'utf8');
@@ -50,7 +61,7 @@ export async function readBuiltinStackCatalog() {
     .sort();
   const pieces = await Promise.all(files.map(async (file) => {
     const id = normalizeStackPieceId(file.slice(0, -3));
-    const source = await readFile(path.join(catalogRoot, file), 'utf8');
+    const source = await readFile(builtinStackPiecePath(id), 'utf8');
     return parseStackPieceSource(source, {
       expectedId: id,
       path: `builtin:${id}`,

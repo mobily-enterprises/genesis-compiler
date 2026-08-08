@@ -83,6 +83,15 @@ function validCandidate(value) {
     );
 }
 
+function validVerificationFailure(value) {
+  return value !== null
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && typeof value.code === 'string'
+    && Array.isArray(value.repairablePaths)
+    && value.repairablePaths.every((file) => typeof file === 'string');
+}
+
 export function conversionJournalPath(context) {
   return path.join(privateConversionDirectory(context), 'journal.json');
 }
@@ -136,6 +145,11 @@ function validJournal(value) {
         Array.isArray(value.expectedInputStates)
         && value.expectedInputStates.every(validInputState)
       )
+    )
+    && (
+      value.verificationFailure === undefined
+      || value.verificationFailure === null
+      || validVerificationFailure(value.verificationFailure)
     );
 }
 
@@ -149,6 +163,7 @@ export function newConversionJournal(plan) {
     expectedInputStates: [...(plan.inputStates || [])],
     completed: [],
     active: null,
+    verificationFailure: null,
   };
 }
 
@@ -435,6 +450,23 @@ export async function refreshConversionJournalInput(
   return next;
 }
 
+export async function recordConversionVerificationFailure(
+  context,
+  journal,
+  { code, repairablePaths },
+) {
+  const next = {
+    ...journal,
+    phase: 'finalizing',
+    verificationFailure: {
+      code,
+      repairablePaths: [...new Set(repairablePaths)].sort(),
+    },
+  };
+  await writeConversionJournal(context, next);
+  return next;
+}
+
 export async function completeConversionJournal(context, journal, discovery) {
   const next = {
     ...journal,
@@ -443,6 +475,7 @@ export async function completeConversionJournal(context, journal, discovery) {
     expectedInputHash: discovery.inputHash,
     expectedInputStates: [...discovery.inputStates],
     active: null,
+    verificationFailure: null,
   };
   await writeConversionJournal(context, next);
   return next;

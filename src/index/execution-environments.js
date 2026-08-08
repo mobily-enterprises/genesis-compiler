@@ -12,6 +12,7 @@ const ENVIRONMENT_KINDS = new Set([
   'project',
   'runtime',
   'server',
+  'universal',
   'worker',
 ]);
 const DEPENDENCY_MODES = new Set(['build', 'in-process', 'transport']);
@@ -171,16 +172,6 @@ function parseEnvironmentBlock(
         },
       );
     }
-    if (
-      kind === 'browser'
-      && dependencies.some((dependency) => (
-        dependency.mode === 'in-process'
-      ))
-    ) {
-      invalid('A browser environment cannot use another environment in-process.', {
-        environment: id,
-      });
-    }
     values.push({
       id,
       kind,
@@ -308,6 +299,10 @@ export function parseExecutionEnvironments({
   }
   const environments = [...merged.values()];
   const ids = new Set(environments.map((environment) => environment.id));
+  const byId = new Map(environments.map((environment) => [
+    environment.id,
+    environment,
+  ]));
   for (const environment of environments) {
     const missing = environment.dependencies.filter((dependency) => (
       !ids.has(dependency.environment)
@@ -317,6 +312,42 @@ export function parseExecutionEnvironments({
         environment: environment.id,
         missing,
       });
+    }
+    const unsafeBrowserDependencies = environment.kind === 'browser'
+      ? environment.dependencies.filter((dependency) => (
+        dependency.mode === 'in-process'
+        && byId.get(dependency.environment)?.kind !== 'universal'
+      ))
+      : [];
+    if (unsafeBrowserDependencies.length > 0) {
+      invalid(
+        'A browser environment may use only a universal environment in-process.',
+        {
+          environment: environment.id,
+          dependencies: unsafeBrowserDependencies.map((dependency) => ({
+            ...dependency,
+            kind: byId.get(dependency.environment)?.kind || null,
+          })),
+        },
+      );
+    }
+    const unsafeUniversalDependencies = environment.kind === 'universal'
+      ? environment.dependencies.filter((dependency) => (
+        dependency.mode === 'in-process'
+        && byId.get(dependency.environment)?.kind !== 'universal'
+      ))
+      : [];
+    if (unsafeUniversalDependencies.length > 0) {
+      invalid(
+        'A universal environment may use only another universal environment in-process.',
+        {
+          environment: environment.id,
+          dependencies: unsafeUniversalDependencies.map((dependency) => ({
+            ...dependency,
+            kind: byId.get(dependency.environment)?.kind || null,
+          })),
+        },
+      );
     }
   }
   return environments.sort((left, right) => left.id.localeCompare(right.id));

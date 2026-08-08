@@ -24,10 +24,16 @@ import {
 } from "./oracle-helpers.js";
 import { discoverConversion } from "../src/index/conversion-inventory.js";
 import {
-  reconcileSemanticOwnership
+  conversionActions,
+  pendingAlignmentBlockers,
+  rejectSyntheticServiceExports,
+  reconcileSemanticOwnership,
+  validateManagedStaticDefectRepairs
 } from "../src/index/conversion-apply.js";
+import { checkProgramTree } from "../src/index/check.js";
 import {
   plannedSourceEnvironmentConflicts,
+  validateCompletePlannedProgramGraph,
   validateDraftProgramUses
 } from "../src/index/conversion-contract.js";
 import {
@@ -36,17 +42,22 @@ import {
   removeCandidate
 } from "../src/index/candidate.js";
 import {
+  buildConversionPlan,
+  persistConversionPlan,
   requestConversionProposal,
   validateConversionProposal
 } from "../src/index/conversion-plan.js";
 import { gitContext, writeCheckpoint } from "../src/index/git.js";
+import { parseProgramSource } from "../src/index/parser.js";
 import { currentPairSnapshot } from "../src/index/snapshot.js";
+import { sourceFactsForFile } from "../src/index/source.js";
 import { resolveRealizationInput } from "../src/index/resolver.js";
 import {
   parseStackSource,
   readTechnologyStack
 } from "../src/index/stack.js";
 import { pairFromInput, pathState } from "../src/index/utils.js";
+import { validateSharedTypeEdits } from "../src/index/validate.js";
 
 function readyProposal() {
   return {
@@ -104,6 +115,389 @@ function planner(proposal, calls) {
   };
 }
 
+test("conversion repairs changed modules before adopting unchanged modules", () => {
+  const module = (genesisFile, implementationChanges = []) => ({
+    genesisFile,
+    primary: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+    files: [{
+      source: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      target: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      role: "primary"
+    }],
+    publicSymbols: [],
+    implementationChanges,
+    testMigrations: []
+  });
+  const plan = {
+    deterministicActions: [],
+    sourceGraph: { edges: [] },
+    semanticProposal: {
+      modules: [
+        module("genesis/a-consumer.md"),
+        module("genesis/z-provider.md", ["Repair invalid generated syntax."])
+      ],
+      finalArtifacts: []
+    }
+  };
+
+  assert.deepEqual(
+    conversionActions(plan)
+      .filter((action) => action.id.startsWith("implementation:"))
+      .map((action) => [action.id, action.kind]),
+    [
+      ["implementation:genesis/z-provider.md", "align-module"],
+      ["implementation:genesis/a-consumer.md", "adopt-module"]
+    ]
+  );
+});
+
+test("conversion repairs preserved Program providers before their consumers", () => {
+  const module = (genesisFile) => ({
+    genesisFile,
+    primary: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+    files: [{
+      source: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      target: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      role: "primary"
+    }],
+    publicSymbols: [],
+    implementationChanges: ["Align this generated implementation."],
+    testMigrations: []
+  });
+  const plan = {
+    deterministicActions: [],
+    sourceGraph: { edges: [] },
+    inventory: {
+      unestablishedPrograms: [{
+        genesisFile: "genesis/a-consumer.md",
+        publicUses: [{
+          symbol: "provide()",
+          provider: "@/z-provider.md#provide"
+        }]
+      }, {
+        genesisFile: "genesis/z-provider.md",
+        publicUses: []
+      }]
+    },
+    semanticProposal: {
+      modules: [
+        module("genesis/a-consumer.md"),
+        module("genesis/z-provider.md")
+      ],
+      finalArtifacts: []
+    }
+  };
+
+  assert.deepEqual(
+    conversionActions(plan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/z-provider.md",
+      "implementation:genesis/a-consumer.md"
+    ]
+  );
+
+  const directlyAnchoredPlan = structuredClone(plan);
+  directlyAnchoredPlan.inventory.anchoredPrograms =
+    directlyAnchoredPlan.inventory.unestablishedPrograms;
+  directlyAnchoredPlan.inventory.unestablishedPrograms = [];
+  assert.deepEqual(
+    conversionActions(directlyAnchoredPlan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/z-provider.md",
+      "implementation:genesis/a-consumer.md"
+    ]
+  );
+});
+
+test("conversion aligns reviewed transport providers and known-invalid owners before consumers", () => {
+  const transport = (kind) => ({
+    kind,
+    source: "/api/publishers",
+    symbols: [kind === "transport-server" ? "listPublishers" : "publishers"],
+    reason: "The reviewed browser and server realizations share this resource."
+  });
+  const module = ({
+    boundaryEvidence = [],
+    genesisFile,
+    implementationChanges = ["Align the generated implementation."],
+    primary
+  }) => ({
+    genesisFile,
+    primary,
+    boundaryEvidence,
+    files: [{ source: primary, target: primary, role: "primary" }],
+    publicSymbols: [],
+    implementationChanges,
+    testMigrations: []
+  });
+  const consumer = module({
+    genesisFile: "genesis/a-publisher-page.md",
+    primary: "src/pages/publishers.vue",
+    boundaryEvidence: [transport("transport-client")]
+  });
+  const provider = module({
+    genesisFile: "genesis/z-publisher-service.md",
+    primary: "packages/publishers/provider.js",
+    boundaryEvidence: [transport("transport-server")]
+  });
+  provider.files.push({
+    source: "packages/publishers/actions.js",
+    target: "packages/publishers/actions.js",
+    role: "auxiliary"
+  });
+  provider.implementationChanges = [
+    "Repair invalid generated syntax in packages/publishers/actions.js."
+  ];
+  const plan = {
+    deterministicActions: [],
+    sourceGraph: {
+      diagnostics: [],
+      edges: [],
+      files: [{
+        path: "packages/publishers/actions.js",
+        diagnostics: [{
+          code: "INVALID_IMPLEMENTATION",
+          message: "JavaScript is not parseable."
+        }]
+      }]
+    },
+    semanticProposal: {
+      modules: [consumer, provider],
+      finalArtifacts: []
+    }
+  };
+
+  assert.deepEqual(
+    conversionActions(plan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/z-publisher-service.md",
+      "implementation:genesis/a-publisher-page.md"
+    ]
+  );
+
+  const defectOnlyPlan = structuredClone(plan);
+  defectOnlyPlan.semanticProposal.modules.forEach((candidate) => {
+    candidate.boundaryEvidence = [];
+  });
+  assert.deepEqual(
+    conversionActions(defectOnlyPlan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/z-publisher-service.md",
+      "implementation:genesis/a-publisher-page.md"
+    ]
+  );
+
+  const active = {
+    id: "implementation:genesis/a-publisher-page.md",
+    kind: "align-module",
+    candidate: {
+      diagnostics: [{
+        code: "INVALID_IMPLEMENTATION",
+        message: "JavaScript is not parseable in packages/publishers/actions.js.",
+        details: { file: "packages/publishers/actions.js" }
+      }]
+    }
+  };
+  assert.deepEqual(
+    pendingAlignmentBlockers(plan, [], active),
+    [{
+      actionId: "implementation:genesis/z-publisher-service.md",
+      genesisFile: "genesis/z-publisher-service.md",
+      path: "packages/publishers/actions.js"
+    }]
+  );
+  assert.deepEqual(
+    pendingAlignmentBlockers(plan, [
+      "implementation:genesis/z-publisher-service.md"
+    ], active),
+    []
+  );
+  assert.deepEqual(
+    pendingAlignmentBlockers(plan, [], {
+      ...active,
+      candidate: {
+        diagnostics: [{
+          code: "INVALID_IMPLEMENTATION",
+          message: "The active module is invalid.",
+          details: { file: "src/pages/publishers.vue" }
+        }]
+      }
+    }),
+    []
+  );
+});
+
+test("conversion detaches preserved implementation-only consumers before narrowing their future owner", () => {
+  const createModule = {
+    genesisFile: "genesis/create-page.md",
+    primary: "src/pages/create.vue",
+    programDisposition: "preserve",
+    files: [{
+      source: "src/pages/create.vue",
+      target: "src/pages/create.vue",
+      role: "primary"
+    }, {
+      source: "src/components/SharedForm.vue",
+      target: "src/components/SharedForm.vue",
+      role: "auxiliary"
+    }],
+    publicSymbols: [],
+    implementationChanges: ["Keep the form private to the create page."],
+    testMigrations: []
+  };
+  const editModule = {
+    genesisFile: "genesis/edit-page.md",
+    primary: "src/pages/edit.vue",
+    programDisposition: "preserve",
+    files: [{
+      source: "src/pages/edit.vue",
+      target: "src/pages/edit.vue",
+      role: "primary"
+    }],
+    publicSymbols: [],
+    implementationChanges: ["Remove the implementation-only SharedForm import."],
+    testMigrations: []
+  };
+  const plan = {
+    deterministicActions: [],
+    sourceGraph: {
+      edges: [{
+        from: "src/pages/edit.vue",
+        names: ["default"],
+        test: false,
+        to: "src/components/SharedForm.vue"
+      }]
+    },
+    inventory: {
+      unestablishedPrograms: [
+        { genesisFile: createModule.genesisFile, publicUses: [] },
+        { genesisFile: editModule.genesisFile, publicUses: [] }
+      ]
+    },
+    semanticProposal: {
+      modules: [createModule, editModule],
+      finalArtifacts: []
+    }
+  };
+
+  assert.deepEqual(
+    conversionActions(plan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/edit-page.md",
+      "implementation:genesis/create-page.md"
+    ]
+  );
+});
+
+test("conversion rejects synthetic service exports only for an original external binding", async (t) => {
+  const programPath = "genesis/books-service.md";
+  const parsed = parseProgramSource(`# Books service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`createBook()\`
+
+#### Parameters
+
+* \`input\`: the book input
+
+#### What it does
+
+It exposes action \`books.create\` and creates the requested book.
+
+#### Returns
+
+The created book.
+`, { programPath });
+  const root = await createGitProject(t, {
+    "legacy/provider.js": "export class BooksProvider {}\n",
+    "legacy/actions.js": "export const actions = [{ id: `books.create` }];\n"
+  });
+  const candidate = path.join(root, "candidate");
+  await writeWorkspace(
+    candidate,
+    "src/books.js",
+    "export function createBook(input) { return input; }\n"
+  );
+  const module = {
+    genesisFile: programPath,
+    boundaryEvidence: [],
+    files: [{
+      source: "legacy/provider.js",
+      target: "src/books.js",
+      role: "primary"
+    }, {
+      source: "legacy/actions.js",
+      target: "src/books/actions.js",
+      role: "auxiliary"
+    }]
+  };
+  await assert.rejects(
+    rejectSyntheticServiceExports(
+      root,
+      candidate,
+      { programPath, implementationPath: "src/books.js" },
+      parsed,
+      module
+    ),
+    (error) => (
+      error.code === "CONVERSION_MODULE_INVALID"
+      && error.details.addedExports.includes("createBook")
+    )
+  );
+
+  const directlyExportedModule = {
+    ...module,
+    files: [module.files[0]]
+  };
+  await assert.doesNotReject(rejectSyntheticServiceExports(
+    root,
+    candidate,
+    { programPath, implementationPath: "src/books.js" },
+    parsed,
+    directlyExportedModule
+  ));
+
+  await writeWorkspace(
+    root,
+    "legacy/comment-only.js",
+    "// The historical notes call it 'books.create' but define no action.\n"
+  );
+  const commentOnlyModule = {
+    ...module,
+    files: [module.files[0], {
+      source: "legacy/comment-only.js",
+      target: "src/books/comment-only.js",
+      role: "auxiliary"
+    }]
+  };
+  await assert.doesNotReject(rejectSyntheticServiceExports(
+    root,
+    candidate,
+    { programPath, implementationPath: "src/books.js" },
+    parsed,
+    commentOnlyModule
+  ));
+});
+
 async function sourceOnlyProject(t) {
   return createGitProject(t, {
     "genesis/stack.md": `# Stack
@@ -159,6 +553,501 @@ async function sourceOnlyProject(t) {
   });
 }
 
+test("package boundary inventory preserves exports without repository consumers", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await writeWorkspace(root, "src/api.js", [
+    "import { helper } from './helper.js';",
+    "export function run(value) { return helper(value); }",
+    "export function externallyConsumedOnly(value) { return value; }",
+    ""
+  ].join("\n"));
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src/api.js"],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const entrypoint = discovery.source.files.find(
+    (file) => file.path === "src/api.js"
+  );
+  assert.deepEqual(
+    entrypoint.exports
+      .filter((entry) => entry.publicCandidate)
+      .map((entry) => entry.name)
+      .sort(),
+    ["externallyConsumedOnly", "run"]
+  );
+  assert.deepEqual(
+    entrypoint.boundaryEvidence.find(
+      (evidence) => evidence.kind === "package-export"
+    ).symbols,
+    ["externallyConsumedOnly", "run"]
+  );
+});
+
+test("ready conversion plans must acknowledge each obvious managed static defect", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await writeWorkspace(root, "src/api.js", [
+    "import { helper } from './helper.js';",
+    "const unusedRuntime = helper(1);",
+    "export function run(value) { return helper(value); }",
+    ""
+  ].join("\n"));
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  assert.deepEqual(
+    discovery.source.files.find((file) => file.path === "src/api.js")
+      .diagnostics.map((entry) => [entry.code, entry.details.binding]),
+    [["UNUSED_TOP_LEVEL_BINDING", "unusedRuntime"]]
+  );
+  const packageEvidence = discovery.source.files.find(
+    (file) => file.path === "src/api.js"
+  ).boundaryEvidence.find((entry) => entry.kind === "package-export");
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Adopt the package API and its private helper.",
+    modules: [{
+      genesisFile: "genesis/api.md",
+      primary: "src/api.js",
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: [packageEvidence],
+      files: [{
+        source: "src/api.js",
+        target: "src/api.js",
+        role: "primary"
+      }, {
+        source: "src/helper.js",
+        target: "src/helper.js",
+        role: "auxiliary"
+      }],
+      publicSymbols: [{
+        name: "run",
+        kind: "function",
+        reason: "The package exports run.",
+        evidence: [packageEvidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The package API owns its single-consumer helper."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  assert.throws(
+    () => validateConversionProposal(proposal, discovery, { technologyStack }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && error.details?.defects?.some((entry) => (
+        entry.path === "src/api.js"
+        && entry.binding === "unusedRuntime"
+      ))
+    )
+  );
+  proposal.modules[0].implementationChanges = [
+    "Remove unusedRuntimeOther from src/api.js.bak."
+  ];
+  assert.throws(
+    () => validateConversionProposal(proposal, discovery, { technologyStack }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && error.details?.defects?.some((entry) => (
+        entry.path === "src/api.js"
+        && entry.binding === "unusedRuntime"
+      ))
+    ),
+    "longer near-match paths and bindings do not acknowledge a defect"
+  );
+  proposal.modules[0].implementationChanges = [
+    "Remove unusedRuntime from src/api.js while preserving the helper call only if its side effect is meaningful."
+  ];
+  assert.doesNotThrow(
+    () => validateConversionProposal(proposal, discovery, { technologyStack })
+  );
+});
+
+test("implementation alignment proves promised unused-binding repairs", async (t) => {
+  const root = await createGitProject(t, {
+    "src/api.js": [
+      "const unusedRuntime = 1;",
+      "export function run(value) { return value; }",
+      ""
+    ].join("\n")
+  });
+  const module = {
+    genesisFile: "genesis/api.md",
+    files: [{
+      source: "src/api.js",
+      target: "src/api.js",
+      role: "primary"
+    }]
+  };
+
+  await assert.rejects(
+    validateManagedStaticDefectRepairs(root, module),
+    (error) => (
+      error.code === "CONVERSION_MODULE_INVALID"
+      && error.details.defects.length === 1
+      && error.details.defects[0].path === "src/api.js"
+      && error.details.defects[0].binding === "unusedRuntime"
+    )
+  );
+
+  await writeWorkspace(
+    root,
+    "src/api.js",
+    "export function run(value) { return value; }\n"
+  );
+  await assert.doesNotReject(
+    validateManagedStaticDefectRepairs(root, module)
+  );
+});
+
+test("conversion static analysis counts Vue template references but reports unused setup bindings", async (t) => {
+  const root = await createGitProject(t, {
+    "src/Page.vue": `<script setup>
+const heading = 'Publishers'
+const accent = 'rebeccapurple'
+const unusedRecords = []
+</script>
+
+<template><h1>{{ heading }}</h1></template>
+<style scoped>h1 { color: v-bind(accent); }</style>
+`
+  });
+  const facts = await sourceFactsForFile(
+    root,
+    "src/Page.vue",
+    { reportUnusedTopLevel: true }
+  );
+  assert.deepEqual(
+    facts.diagnostics.map((entry) => [entry.code, entry.details.binding]),
+    [["UNUSED_TOP_LEVEL_BINDING", "unusedRecords"]]
+  );
+  const ordinaryFacts = await sourceFactsForFile(root, "src/Page.vue");
+  assert.equal(
+    ordinaryFacts.diagnostics.some(
+      (entry) => entry.code === "UNUSED_TOP_LEVEL_BINDING"
+    ),
+    false,
+    "unused-binding lint remains scoped to conversion discovery"
+  );
+});
+
+test("conversion static analysis counts JSX component references", async (t) => {
+  const root = await createGitProject(t, {
+    "src/Page.js": [
+      "const PageHeading = () => <h1>Publishers</h1>;",
+      "const Namespace = { Page: PageHeading };",
+      "const Page = () => <h2>Unused</h2>;",
+      "const unusedRecords = [];",
+      "export function PublishersPage() { return <><PageHeading /><Namespace.Page /></>; }",
+      ""
+    ].join("\n")
+  });
+  const facts = await sourceFactsForFile(
+    root,
+    "src/Page.js",
+    { reportUnusedTopLevel: true }
+  );
+  assert.deepEqual(
+    facts.diagnostics.map((entry) => [entry.code, entry.details.binding]),
+    [
+      ["UNUSED_TOP_LEVEL_BINDING", "Page"],
+      ["UNUSED_TOP_LEVEL_BINDING", "unusedRecords"]
+    ]
+  );
+});
+
+test("conversion static analysis checks inline HTML scripts", async (t) => {
+  const root = await createGitProject(t, {
+    "index.html": [
+      "<!doctype html>",
+      "<html><body onload=\"showHeading(heading)\">",
+      "<script>",
+      "const heading = 'Publishers';",
+      "const unusedRecords = [];",
+      "</script>",
+      "</body></html>",
+      ""
+    ].join("\n")
+  });
+  const facts = await sourceFactsForFile(
+    root,
+    "index.html",
+    { reportUnusedTopLevel: true }
+  );
+  assert.deepEqual(
+    facts.diagnostics.map((entry) => [entry.code, entry.details.binding]),
+    [["UNUSED_TOP_LEVEL_BINDING", "unusedRecords"]]
+  );
+});
+
+test("an unrelated shared-types file permits only referenced additive draft types", async (t) => {
+  const existingTypes = `# Types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Existing\`
+
+An existing shared record.
+`;
+  const featureProgram = `# Feature
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`createFeature()\`
+
+#### Parameters
+
+* \`input\`: an [Added]
+
+#### What it does
+
+It returns \`input\`.
+
+#### Returns
+
+The [Added] input.
+`;
+  const root = await createGitProject(t, {
+    "genesis/feature.md": featureProgram,
+    "genesis/types.md": existingTypes
+  });
+  const candidate = path.join(root, "candidate");
+  await writeWorkspace(candidate, "genesis/feature.md", featureProgram);
+  const addedType = `
+### \`Added\`
+
+A newly referenced feature record.
+`;
+  await writeWorkspace(
+    candidate,
+    "genesis/types.md",
+    `${existingTypes.trimEnd()}\n${addedType}`
+  );
+  await assert.doesNotReject(validateSharedTypeEdits(
+    root,
+    candidate,
+    { programPath: "genesis/feature.md" },
+    { existingDefinitionsFrozen: true }
+  ));
+
+  await writeWorkspace(
+    candidate,
+    "genesis/types.md",
+    `${existingTypes.replace("An existing shared record.", "A changed record.").trimEnd()}\n${addedType}`
+  );
+  await assert.rejects(
+    validateSharedTypeEdits(
+      root,
+      candidate,
+      { programPath: "genesis/feature.md" },
+      { existingDefinitionsFrozen: true }
+    ),
+    (error) => (
+      error.code === "INVALID_PROGRAM"
+      && error.details.diagnostics.some(
+        (entry) => entry.code === "UNRELATED_SHARED_TYPE_CHANGED"
+      )
+    )
+  );
+});
+
+test("stack guidance and exact generator markers protect sparse feature evidence", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+### Genesis structure
+
+- A structured generator marker for the selected package in
+  \`src/placement.js\` records retained navigation evidence for that feature.
+`,
+    "src/placement.js": "export const placements = [];\n"
+  });
+  const anchor = "packages/publishers/package.descriptor.mjs";
+  const marker = "// jskit:crud-ui-generator.page.link:home:/publishers";
+  const hint = "JSKIT generated the complete Publishers CRUD.";
+  await writeWorkspace(
+    root,
+    anchor,
+    "export default { id: 'publishers' };\n"
+  );
+  await writeWorkspace(
+    root,
+    "src/placement.js",
+    `export const placements = [];\n${marker}\n`
+  );
+
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discover = () => discoverConversion({
+    projectRoot: root,
+    paths: [anchor],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const discovery = await discover();
+  assert.deepEqual(technologyStack.contextFiles, []);
+  assert.deepEqual(discovery.stackContextPaths, []);
+  assert.deepEqual(
+    discovery.source.files.find((file) => file.path === "src/placement.js")
+      .generatorMarkers,
+    [marker]
+  );
+
+  const frameworkEvidence = {
+    kind: "framework-entry",
+    source: anchor,
+    symbols: ["default"],
+    reason: "The selected descriptor is the generated package entrypoint."
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Adopt the generated Publishers package and retain its placement record.",
+    modules: [{
+      genesisFile: "genesis/publishers-package.md",
+      primary: anchor,
+      environment: "project",
+      publicBoundary: "plugin",
+      boundary: "external",
+      boundaryEvidence: [frameworkEvidence],
+      files: [{ source: anchor, target: anchor, role: "primary" }],
+      publicSymbols: [{
+        name: "default",
+        kind: "value",
+        reason: "The framework loads the generated package descriptor.",
+        evidence: [frameworkEvidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The selected descriptor is a framework package boundary."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [{
+      path: "src/placement.js",
+      anchor,
+      disposition: "retained-evidence",
+      evidence: [{
+        kind: "stack-guidance",
+        source: "genesis/stack.md",
+        reason: "The selected stack identifies the shared placement registry as retained generator evidence."
+      }]
+    }],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  const validated = validateConversionProposal(proposal, discovery, {
+    compilationHints: [hint],
+    technologyStack
+  });
+  assert.equal(
+    validated.anchorExpansion[0].evidence[0].source,
+    "genesis/stack.md"
+  );
+
+  const unselectedGuidance = structuredClone(proposal);
+  unselectedGuidance.anchorExpansion[0].evidence[0].source =
+    "docs/not-selected.md";
+  assert.throws(
+    () => validateConversionProposal(unselectedGuidance, discovery, {
+      compilationHints: [hint],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /stack guidance that was not selected/u.test(error.message)
+      && error.details.selectedStackGuidance.includes("genesis/stack.md")
+    )
+  );
+
+  const falselyUnrelated = structuredClone(proposal);
+  falselyUnrelated.anchorExpansion = [];
+  falselyUnrelated.unrelatedPaths = [{
+    path: "src/placement.js",
+    reason: "Incorrectly classifies the generated Publishers placement as unrelated."
+  }];
+  assert.throws(
+    () => validateConversionProposal(falselyUnrelated, discovery, {
+      compilationHints: [hint],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /selected feature marker/u.test(error.message)
+      && error.details.path === "src/placement.js"
+      && error.details.anchor === anchor
+      && error.details.marker === marker
+    )
+  );
+
+  const unrelatedProposal = structuredClone(falselyUnrelated);
+  await writeWorkspace(
+    root,
+    "src/placement.js",
+    "export const placements = [];\n// jskit:crud-ui-generator.page.link:home:/publishers-v2\n"
+  );
+  const nearCollision = await discover();
+  assert.doesNotThrow(() => validateConversionProposal(
+    unrelatedProposal,
+    nearCollision,
+    { compilationHints: [hint], technologyStack }
+  ));
+
+  await writeWorkspace(
+    root,
+    "src/placement.js",
+    "export const placements = [];\n// The generator documentation mentions publishers.\n"
+  );
+  const ordinaryProse = await discover();
+  assert.deepEqual(
+    ordinaryProse.source.files.find((file) => file.path === "src/placement.js")
+      .generatorMarkers,
+    []
+  );
+  assert.doesNotThrow(() => validateConversionProposal(
+    unrelatedProposal,
+    ordinaryProse,
+    { compilationHints: [hint], technologyStack }
+  ));
+});
+
 function apiProgram() {
   return `# Public API
 
@@ -200,6 +1089,9 @@ function convertingRunner(calls) {
       assert.match(prompt, /"technologyStack"/u);
       assert.match(prompt, /transport-client/u);
       assert.match(prompt, /transport-server/u);
+      assert.match(prompt, /One proposed module represents one public-boundary kind/u);
+      assert.match(prompt, /framework descriptor with a `plugin` boundary that registers the service/u);
+      assert.doesNotMatch(prompt, /classify the complete capability in that\s+runtime environment/u);
       assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
       assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
       assert.match(prompt, /complete technology-specific conversion contract/u);
@@ -821,6 +1713,53 @@ test("conversion abort discards an untouched reviewed plan and its private candi
   );
 });
 
+test("conversion abort ignores a completed journal for an earlier plan", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const calls = [];
+  await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: convertingRunner(calls)
+  });
+  const completed = await convertProject({
+    projectRoot: root,
+    runner: convertingRunner(calls),
+    write: true
+  });
+  assert.equal(completed.status, "completed");
+
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    paths: ["src"],
+    projectRoot: root,
+    gitContext: context
+  });
+  const laterPlan = buildConversionPlan({
+    compilationHints: ["Review a later native change."],
+    context,
+    discovery: {
+      ...discovery,
+      semanticPlanningRequired: true
+    },
+    plannerReport: null,
+    proposal: null
+  });
+  assert.equal(laterPlan.status, "planned");
+  assert.notEqual(laterPlan.planId, completed.planId);
+  await persistConversionPlan(context, laterPlan);
+
+  const aborted = await convertProject({
+    abort: true,
+    projectRoot: root
+  });
+  assert.equal(aborted.status, "aborted");
+  assert.equal(aborted.planId, laterPlan.planId);
+  await assert.rejects(
+    fs.access(aborted.runDirectory),
+    (error) => error.code === "ENOENT"
+  );
+});
+
 test("a stack-owned Vue component may remain private to its sole production boundary", async (t) => {
   const root = await createGitProject(t, {
     "genesis/stack.md": `# Stack
@@ -967,6 +1906,377 @@ test("conversion links a root-relative HTML module script to project source", as
       && edge.test === false
     )),
     true
+  );
+});
+
+test("conversion resolves project-root imports from JavaScript and Vue source", async (t) => {
+  const root = await createGitProject(t, {
+    "packages/contracts.js": "export const bookResource = { type: 'books' };\n",
+    "src/Page.vue": [
+      "<template><main>Books</main></template>",
+      "<script setup>",
+      "import { bookResource } from '/packages/contracts.js?from=vue';",
+      "void bookResource;",
+      "</script>",
+      ""
+    ].join("\n"),
+    "src/start.js": [
+      "import { bookResource } from '/packages/contracts.js#runtime';",
+      "export function start() { return bookResource.type; }",
+      ""
+    ].join("\n")
+  });
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    gitContext: context
+  });
+
+  assert.deepEqual(
+    discovery.source.edges
+      .filter((edge) => edge.to === "packages/contracts.js")
+      .map(({ from, names }) => ({ from, names })),
+    [
+      { from: "src/Page.vue", names: ["bookResource"] },
+      { from: "src/start.js", names: ["bookResource"] }
+    ]
+  );
+});
+
+test("a related existing Program is authoritative without being the selected anchor", async (t) => {
+  const helperProgram = `# Helper capability
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`helper()\`
+
+#### Parameters
+
+* \`value\`: a number
+
+#### What it does
+
+It returns \`value\` unchanged.
+
+#### Returns
+
+The unchanged number.
+`;
+  const root = await createGitProject(t, {
+    "src/api.js": [
+      "import { helper } from './helper.js';",
+      "export function api(value) { return helper(value); }",
+      ""
+    ].join("\n"),
+    "src/helper.js": "export function helper(value) { return value; }\n"
+  }, {
+    exports: "./src/api.js"
+  });
+  await writeWorkspace(root, "genesis/helper.md", helperProgram);
+  const packageEvidence = {
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["api"],
+    reason: "The package manifest exposes the API operation."
+  };
+  const programEvidence = {
+    kind: "program-contract",
+    source: "genesis/helper.md",
+    symbols: ["helper"],
+    reason: "The existing Program is the authoritative helper contract."
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Adopt the API while preserving its related existing Program.",
+    modules: [
+      {
+        genesisFile: "genesis/api.md",
+        primary: "src/api.js",
+        environment: "project",
+        publicBoundary: "library",
+        boundary: "external",
+        boundaryEvidence: [packageEvidence],
+        files: [{
+          source: "src/api.js",
+          target: "src/api.js",
+          role: "primary"
+        }],
+        publicSymbols: [{
+          name: "api",
+          kind: "function",
+          reason: "The package exposes this operation.",
+          evidence: [packageEvidence]
+        }],
+        implementationChanges: [],
+        testMigrations: [],
+        reason: "This is the package entry boundary."
+      },
+      {
+        genesisFile: "genesis/helper.md",
+        primary: "src/helper.js",
+        environment: "project",
+        publicBoundary: "library",
+        boundary: "external",
+        boundaryEvidence: [programEvidence],
+        files: [{
+          source: "src/helper.js",
+          target: "src/helper.js",
+          role: "primary"
+        }],
+        publicSymbols: [{
+          name: "helper",
+          kind: "function",
+          reason: "The existing Program deliberately exposes it.",
+          evidence: [programEvidence]
+        }],
+        implementationChanges: [],
+        testMigrations: [],
+        reason: "The related Program already defines this public capability."
+      }
+    ],
+    finalArtifacts: [],
+    anchorExpansion: [{
+      path: "src/helper.js",
+      anchor: "src/api.js",
+      disposition: "owned-implementation",
+      evidence: [{
+        kind: "source-edge",
+        source: "src/api.js",
+        reason: "The selected API directly imports the helper implementation."
+      }]
+    }, {
+      path: "genesis/helper.md",
+      anchor: "src/api.js",
+      disposition: "retained-evidence",
+      evidence: [{
+        kind: "project-record",
+        source: "genesis/helper.md",
+        reason: "The generated Program records the helper's readable contract."
+      }]
+    }],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  const result = await convertProject({
+    projectRoot: root,
+    paths: ["src/api.js"],
+    runner: async ({ mode, workspaceRoot }) => {
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(proposal, null, 2)}\n`
+      );
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+  });
+  const preserved = result.semanticProposal.modules.find(
+    (module) => module.genesisFile === "genesis/helper.md"
+  );
+
+  assert.equal(result.status, "planned");
+  assert.equal(preserved.programDisposition, "preserve");
+  assert.equal(
+    preserved.programSourceHash,
+    `sha256:${createHash("sha256").update(helperProgram).digest("hex")}`
+  );
+  assert.equal(
+    conversionActions(result).some(
+      (action) => action.id === "program:genesis/helper.md"
+    ),
+    false
+  );
+
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src/api.js"],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const mislabeled = structuredClone(proposal);
+  mislabeled.anchorExpansion = mislabeled.anchorExpansion.filter(
+    (entry) => entry.path !== "genesis/helper.md"
+  );
+  mislabeled.unrelatedPaths.push({
+    path: "genesis/helper.md",
+    reason: "Incorrectly claims that a Program used by this plan is unrelated."
+  });
+  assert.throws(
+    () => validateConversionProposal(mislabeled, discovery, {
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot be classified as unrelated/u.test(error.message)
+      && error.details.path === "genesis/helper.md"
+    )
+  );
+});
+
+test("a shared proposal cannot invent a dependency for preserved Program", async (t) => {
+  const alphaProgram = `# Alpha capability
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`alpha()\`
+
+#### Parameters
+
+* \`value\`: input text
+
+#### What it does
+
+It returns the normalized public result for \`value\`.
+
+#### Returns
+
+The normalized text.
+`;
+  const root = await createGitProject(t, {
+    "genesis/alpha.md": alphaProgram,
+    "src/alpha.js": [
+      "import { helper } from './helper.js';",
+      "export function alpha(value) { return helper(value); }",
+      ""
+    ].join("\n"),
+    "src/beta.js": [
+      "import { helper } from './helper.js';",
+      "export function beta(value) { return helper(value); }",
+      ""
+    ].join("\n"),
+    "src/helper.js": "export function helper(value) { return String(value).trim(); }\n"
+  }, {
+    exports: {
+      "./alpha": "./src/alpha.js",
+      "./beta": "./src/beta.js"
+    }
+  });
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const packageEvidence = (name) => ({
+    kind: "package-export",
+    source: "package.json",
+    symbols: [name],
+    reason: `The package exposes ${name}.`
+  });
+  const programEvidence = {
+    kind: "program-contract",
+    source: "genesis/alpha.md",
+    symbols: ["alpha"],
+    reason: "The existing Program is authoritative."
+  };
+  const externalModule = (name, existing = false) => {
+    const evidence = packageEvidence(name);
+    return {
+      genesisFile: `genesis/${name}.md`,
+      primary: `src/${name}.js`,
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: existing ? [evidence, programEvidence] : [evidence],
+      files: [{
+        source: `src/${name}.js`,
+        target: `src/${name}.js`,
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name,
+        kind: "function",
+        reason: `The package exposes ${name}.`,
+        evidence: existing ? [evidence, programEvidence] : [evidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: `${name} is an external package boundary.`
+    };
+  };
+  const alphaConsumer = {
+    kind: "production-consumers",
+    source: "src/alpha.js",
+    symbols: ["helper"],
+    reason: "Alpha directly imports the helper."
+  };
+  const betaConsumer = {
+    kind: "production-consumers",
+    source: "src/beta.js",
+    symbols: ["helper"],
+    reason: "Beta directly imports the helper."
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Expose a helper used by two package boundaries.",
+    modules: [
+      externalModule("alpha", true),
+      externalModule("beta"),
+      {
+        genesisFile: "genesis/helper.md",
+        primary: "src/helper.js",
+        environment: "project",
+        publicBoundary: "library",
+        boundary: "shared",
+        boundaryEvidence: [alphaConsumer, betaConsumer],
+        files: [{
+          source: "src/helper.js",
+          target: "src/helper.js",
+          role: "primary"
+        }],
+        publicSymbols: [{
+          name: "helper",
+          kind: "function",
+          reason: "Both package boundaries directly consume the helper.",
+          evidence: [alphaConsumer, betaConsumer]
+        }],
+        implementationChanges: [],
+        testMigrations: [],
+        reason: "The source graph has two direct consumers."
+      }
+    ],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  assert.throws(
+    () => validateConversionProposal(proposal, discovery, {
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /invent public dependencies/u.test(error.message)
+      && error.details.violations.some((violation) => (
+        violation.consumerProgram === "genesis/alpha.md"
+        && violation.provider === "@/helper.md#helper"
+        && violation.frozenUses.length === 0
+      ))
+    )
   );
 });
 
@@ -1184,6 +2494,53 @@ test("conversion boundaries require explicit non-test evidence", async (t) => {
   withTransport.modules[0].publicSymbols[0].evidence.push(transport);
   assert.doesNotThrow(() => validateConversionProposal(withTransport, discovery));
 
+  const transportServer = {
+    kind: "transport-server",
+    source: "/api/run",
+    symbols: ["run"],
+    reason: "The realization provides run through the inspected transport resource."
+  };
+  const serviceFoldedIntoLibrary = structuredClone(proposal);
+  serviceFoldedIntoLibrary.modules[0].boundaryEvidence.push(transportServer);
+  serviceFoldedIntoLibrary.modules[0].publicSymbols[0].evidence.push(transportServer);
+  assert.throws(
+    () => validateConversionProposal(serviceFoldedIntoLibrary, discovery),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /requires a service public boundary/u.test(error.message)
+      && error.details.publicBoundary === "library"
+    )
+  );
+
+  const publicRoute = {
+    kind: "route",
+    source: "src/api.js",
+    resource: "/api/run",
+    symbols: ["run"],
+    reason: "The inspected route invokes run through the public HTTP resource."
+  };
+  const routedServiceFoldedIntoLibrary = structuredClone(proposal);
+  routedServiceFoldedIntoLibrary.schemaVersion = 3;
+  routedServiceFoldedIntoLibrary.anchorExpansion = [];
+  routedServiceFoldedIntoLibrary.unrelatedPaths = [];
+  routedServiceFoldedIntoLibrary.modules[0].genesisFile = "genesis/api.md";
+  routedServiceFoldedIntoLibrary.modules[0].environment = "project";
+  routedServiceFoldedIntoLibrary.modules[0].publicBoundary = "plugin";
+  routedServiceFoldedIntoLibrary.modules[0].boundary = "external";
+  routedServiceFoldedIntoLibrary.modules[0].boundaryEvidence.push(publicRoute);
+  routedServiceFoldedIntoLibrary.modules[0].publicSymbols[0].evidence.push(publicRoute);
+  assert.throws(
+    () => validateConversionProposal(routedServiceFoldedIntoLibrary, discovery),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Public-symbol evidence contradicts the module boundary/u.test(error.message)
+      && error.details.publicBoundary === "plugin"
+      && error.details.boundaryEvidenceMismatches.some(
+        (entry) => entry.expected === "service"
+      )
+    )
+  );
+
   const malformedTransport = structuredClone(withTransport);
   malformedTransport.modules[0].boundaryEvidence.at(-1).symbols = [];
   malformedTransport.modules[0].publicSymbols[0].evidence.at(-1).symbols = [];
@@ -1232,6 +2589,94 @@ test("conversion boundaries require explicit non-test evidence", async (t) => {
       && /Test source cannot establish a Program boundary/u.test(error.message)
     )
   );
+});
+
+test("a framework plugin and its route-backed service validate as separate boundaries", async (t) => {
+  const descriptor = "packages/books/package.descriptor.mjs";
+  const provider = "packages/books/src/server/BooksProvider.js";
+  const routes = "packages/books/src/server/routes.js";
+  const root = await createGitProject(t, {
+    [descriptor]: [
+      "export default {",
+      "  id: '@local/books',",
+      "  runtime: { server: { providers: [",
+      "    () => import('./src/server/BooksProvider.js').then(({ BooksProvider }) => BooksProvider)",
+      "  ] } }",
+      "};",
+      ""
+    ].join("\n"),
+    [provider]: [
+      "import { listBooks } from './routes.js';",
+      "export class BooksProvider { register() { return listBooks; } }",
+      ""
+    ].join("\n"),
+    [routes]: "export function listBooks() { return []; }\n"
+  });
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    paths: ["packages/books"],
+    projectRoot: root,
+    gitContext: context
+  });
+  const frameworkEvidence = discovery.source.files
+    .find((entry) => entry.path === descriptor)
+    .boundaryEvidence.find((entry) => entry.kind === "framework-entry");
+  const routeEvidence = {
+    kind: "route",
+    source: routes,
+    resource: "/api/books",
+    symbols: ["listBooks"],
+    reason: "The inspected route adapter exposes the Books list operation."
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Keep framework registration separate from the Books service.",
+    modules: [{
+      genesisFile: "genesis/books-package.md",
+      primary: descriptor,
+      environment: "project",
+      publicBoundary: "plugin",
+      boundary: "external",
+      boundaryEvidence: [frameworkEvidence],
+      files: [{ source: descriptor, target: descriptor, role: "primary" }],
+      publicSymbols: [{
+        name: "default",
+        kind: "value",
+        reason: "loaded by the framework",
+        evidence: [frameworkEvidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The descriptor is the framework plugin boundary."
+    }, {
+      genesisFile: "genesis/books-service.md",
+      primary: provider,
+      environment: "project",
+      publicBoundary: "service",
+      boundary: "external",
+      boundaryEvidence: [routeEvidence],
+      files: [
+        { source: provider, target: provider, role: "primary" },
+        { source: routes, target: routes, role: "auxiliary" }
+      ],
+      publicSymbols: [{
+        name: "listBooks",
+        kind: "function",
+        reason: "the public Books list operation",
+        evidence: [routeEvidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The provider and route adapter realize one route-backed service."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  assert.doesNotThrow(() => validateConversionProposal(proposal, discovery));
 });
 
 test("Program drafting enforces the reviewed local transport symbol before adoption", () => {
@@ -1672,32 +3117,40 @@ test("planner-discovered stack gaps require explicit curation before replanning"
     originalStack
   );
 
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--absolute-git-dir"
+  ])).trim();
+  const pendingPath = path.join(
+    gitDirectory,
+    "genesis/stack-resolution/pending.json"
+  );
+  await fs.access(pendingPath);
+  const resolutionEvents = [];
   await resolveStack({
+    onEvent: (event) => resolutionEvents.push(event),
     projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
-      calls.push("stack");
-      const current = await fs.readFile(
-        path.join(workspaceRoot, "genesis/stack.md"),
-        "utf8"
-      );
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/stack.md",
-        current.replace(
-          "### Genesis structure\n",
-          "### Genesis structure\n\n- Keep root-level framework support files at their exact required paths.\n"
-        )
-      );
-      return report(mode, "updated", "Added the missing fixed-path rule.");
+    runner: async () => {
+      throw new Error("The reviewed stack candidate should install without another AI turn.");
     }
   });
+  assert.equal(
+    resolutionEvents.some((event) => (
+      event.code === "STACK_RESOLUTION_REVIEWED_CANDIDATE_REUSED"
+    )),
+    true
+  );
+  await assert.rejects(
+    fs.access(pendingPath),
+    (error) => error.code === "ENOENT"
+  );
   const result = await convertProject({
     paths: ["src"],
     projectRoot: root,
     runner
   });
   assert.equal(result.status, "planned");
-  assert.deepEqual(calls, ["plan-1", "stack", "stack", "plan-2"]);
+  assert.deepEqual(calls, ["plan-1", "stack", "plan-2"]);
   assert.match(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
     /exact required paths/u
@@ -1831,6 +3284,626 @@ test("conversion permits a real interface shared by two external boundaries", as
   assert.deepEqual(
     result.semanticProposal.modules.map((entry) => entry.primary),
     ["src/alpha.js", "src/beta.js", "src/shared.js"]
+  );
+});
+
+test("conversion maps Vue default imports to a shared component Program identity", async (t) => {
+  const root = await createGitProject(t, {
+    "src/AlphaPage.vue": [
+      "<template><SharedForm /></template>",
+      "<script setup>",
+      "import SharedForm from './SharedForm.vue';",
+      "</script>",
+      ""
+    ].join("\n"),
+    "src/BetaPage.vue": [
+      "<template><SharedForm /></template>",
+      "<script setup>",
+      "import SharedForm from './SharedForm.vue';",
+      "</script>",
+      ""
+    ].join("\n"),
+    "src/SharedForm.vue": "<template><form /></template>\n"
+  }, {
+    exports: {
+      "./alpha": "./src/AlphaPage.vue",
+      "./beta": "./src/BetaPage.vue"
+    }
+  });
+  const componentEvidence = (name) => ({
+    kind: "component",
+    source: `src/${name}.vue`,
+    symbols: [name],
+    reason: "The reviewed Vue primary provides this meaningfully named component."
+  });
+  const consumerEvidence = (source) => ({
+    kind: "production-consumers",
+    source,
+    symbols: ["default"],
+    reason: "This independent page directly imports the shared Vue default export."
+  });
+  const module = (name, shared = false) => {
+    const boundaryEvidence = shared
+      ? [
+        componentEvidence(name),
+        consumerEvidence("src/AlphaPage.vue"),
+        consumerEvidence("src/BetaPage.vue")
+      ]
+      : [componentEvidence(name)];
+    return {
+      genesisFile: `genesis/${name}.md`,
+      primary: `src/${name}.vue`,
+      environment: "project",
+      publicBoundary: "component",
+      boundary: shared ? "shared" : "external",
+      boundaryEvidence,
+      files: [{
+        source: `src/${name}.vue`,
+        target: `src/${name}.vue`,
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name,
+        kind: "component",
+        reason: shared
+          ? "used by two independent page modules"
+          : "exposed by a reviewed component boundary",
+        evidence: boundaryEvidence
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: shared
+        ? "Both external pages directly consume this component."
+        : "This page is an external package boundary."
+    };
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Two external Vue pages use one genuinely shared component.",
+    modules: [
+      module("AlphaPage"),
+      module("BetaPage"),
+      module("SharedForm", true)
+    ],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  const result = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: planner(proposal, [])
+  });
+  assert.equal(result.status, "planned");
+  assert.deepEqual(
+    result.semanticProposal.modules.map((entry) => entry.primary),
+    ["src/AlphaPage.vue", "src/BetaPage.vue", "src/SharedForm.vue"]
+  );
+});
+
+test("conversion preserves one explicit generator-owned structured-value bundle", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep generator lifecycle records coherent.
+
+### Genesis structure
+
+- Treat the exact \`CREATE_FIELDS\` and \`EDIT_FIELDS\` exports in
+  \`src/form-fields.js\` as one indivisible generator-owned structured-value
+  lifecycle bundle. The create and edit Program modules consume different
+  values from that one generated file.
+`,
+    "src/alpha.js": [
+      "import { CREATE_FIELDS } from './form-fields.js';",
+      "export function alpha() { return CREATE_FIELDS; }",
+      ""
+    ].join("\n"),
+    "src/beta.js": [
+      "import { EDIT_FIELDS } from './form-fields.js';",
+      "export function beta() { return EDIT_FIELDS; }",
+      ""
+    ].join("\n"),
+    "src/form-fields.js": [
+      "export const CREATE_FIELDS = [{ name: 'title' }];",
+      "export const EDIT_FIELDS = [{ name: 'title' }, { name: 'author' }];",
+      ""
+    ].join("\n")
+  }, {
+    exports: {
+      "./alpha": "./src/alpha.js",
+      "./beta": "./src/beta.js"
+    }
+  });
+  const packageEvidence = (name) => ({
+    kind: "package-export",
+    source: "package.json",
+    symbols: [name],
+    reason: `The package manifest exposes ${name}.`
+  });
+  const externalModule = (name) => {
+    const evidence = packageEvidence(name);
+    return {
+      genesisFile: `genesis/${name}.md`,
+      primary: `src/${name}.js`,
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: [evidence],
+      files: [{
+        source: `src/${name}.js`,
+        target: `src/${name}.js`,
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name,
+        kind: "function",
+        reason: `The package exposes ${name}.`,
+        evidence: [evidence]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: `${name} is an independent package boundary.`
+    };
+  };
+  const createConsumer = {
+    kind: "production-consumers",
+    source: "src/alpha.js",
+    symbols: ["CREATE_FIELDS"],
+    reason: "The alpha Program directly consumes the create fields."
+  };
+  const editConsumer = {
+    kind: "production-consumers",
+    source: "src/beta.js",
+    symbols: ["EDIT_FIELDS"],
+    reason: "The beta Program directly consumes the edit fields."
+  };
+  const stackDecision = {
+    kind: "explicit-decision",
+    source: "genesis/stack.md",
+    symbols: ["CREATE_FIELDS", "EDIT_FIELDS"],
+    reason: "The stack declares the exact generated values one indivisible lifecycle bundle."
+  };
+  const proposal = {
+    schemaVersion: 3,
+    status: "ready",
+    summary: "Keep one cohesive generator-owned value bundle shared by two modules.",
+    modules: [
+      externalModule("alpha"),
+      externalModule("beta"),
+      {
+        genesisFile: "genesis/form-fields.md",
+        primary: "src/form-fields.js",
+        environment: "project",
+        publicBoundary: "library",
+        boundary: "shared",
+        boundaryEvidence: [createConsumer, editConsumer, stackDecision],
+        files: [{
+          source: "src/form-fields.js",
+          target: "src/form-fields.js",
+          role: "primary"
+        }],
+        publicSymbols: [
+          {
+            name: "CREATE_FIELDS",
+            kind: "value",
+            reason: "The create module consumes this generated field definition.",
+            evidence: [createConsumer, stackDecision]
+          },
+          {
+            name: "EDIT_FIELDS",
+            kind: "value",
+            reason: "The edit module consumes this generated field definition.",
+            evidence: [editConsumer, stackDecision]
+          }
+        ],
+        implementationChanges: [],
+        testMigrations: [],
+        reason: "The stack keeps these generated lifecycle values together."
+      }
+    ],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  assert.deepEqual(
+    discovery.source.edges
+      .filter((edge) => edge.to === "src/form-fields.js")
+      .map(({ from, names }) => ({ from, names })),
+    [
+      { from: "src/alpha.js", names: ["CREATE_FIELDS"] },
+      { from: "src/beta.js", names: ["EDIT_FIELDS"] }
+    ]
+  );
+
+  const result = await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      await writeWorkspace(
+        workspaceRoot,
+        ".genesis/conversion-proposal.json",
+        `${JSON.stringify(proposal, null, 2)}\n`
+      );
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+  });
+  assert.equal(result.status, "planned");
+  assert.equal(
+    result.semanticProposal.modules.find(
+      (module) => module.primary === "src/form-fields.js"
+    ).publicSymbols.length,
+    2
+  );
+
+  const exactStackSource = await fs.readFile(
+    path.join(root, "genesis/stack.md"),
+    "utf8"
+  );
+  const ordinaryValueSource = await fs.readFile(
+    path.join(root, "src/form-fields.js"),
+    "utf8"
+  );
+  const assertStackDeclarationRejected = async (stackSource, sourceFacts) => {
+    await writeWorkspace(root, "genesis/stack.md", stackSource);
+    const rejectedTechnologyStack = await readTechnologyStack(root);
+    assert.throws(
+      () => validateConversionProposal(proposal, sourceFacts, {
+        technologyStack: rejectedTechnologyStack
+      }),
+      (error) => (
+        error.code === "CONVERSION_PROPOSAL_INVALID"
+        && /not used directly by two Program modules/u.test(error.message)
+        && error.details.violations.length === 2
+      )
+    );
+  };
+  await assertStackDeclarationRejected(`# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Decided
+
+- Do not treat the exact CREATE_FIELDS and EDIT_FIELDS exports in
+  src/form-fields.js as one indivisible generated structured-value bundle.
+`, discovery);
+  await assertStackDeclarationRejected(`# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Decided
+
+- Treat the exact CREATE_FIELDS and EDIT_FIELDS exports in
+  src/form-fields.js.backup as one indivisible generated structured-value
+  bundle.
+`, discovery);
+  const genericStackSource = `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+### Genesis structure
+
+- A \`crud-ui-generator crud\` form-fields target bearing separate generated
+  create and edit contract markers may remain one coherent generated Program
+  module when the create and edit Programs already name their respective
+  values under Uses. Apply the consumer rule at the module boundary and do not
+  require every co-located value to be imported by both routes.
+`;
+  const markedValueSource = `${ordinaryValueSource}
+// jskit:crud-ui-form-fields:new
+// jskit:crud-ui-form-fields:new
+// jskit:crud-ui-form-fields:edit
+`;
+  await writeWorkspace(root, "genesis/stack.md", genericStackSource);
+  await writeWorkspace(root, "src/form-fields.js", markedValueSource);
+  const genericTechnologyStack = await readTechnologyStack(root);
+  const genericDiscovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context,
+    stackContextPaths: []
+  });
+  assert.deepEqual(
+    genericDiscovery.source.files.find(
+      (file) => file.path === "src/form-fields.js"
+    ).generatedValueBundleMarkers,
+    [
+      "// jskit:crud-ui-form-fields:new",
+      "// jskit:crud-ui-form-fields:edit"
+    ]
+  );
+  assert.doesNotThrow(() => validateConversionProposal(
+    proposal,
+    genericDiscovery,
+    { technologyStack: genericTechnologyStack }
+  ));
+
+  await writeWorkspace(root, "src/form-fields.js", ordinaryValueSource);
+  const unmarkedDiscovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context,
+    stackContextPaths: []
+  });
+  assert.throws(
+    () => validateConversionProposal(proposal, unmarkedDiscovery, {
+      technologyStack: genericTechnologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /not used directly by two Program modules/u.test(error.message)
+      && error.details.violations.length === 2
+    )
+  );
+
+  await writeWorkspace(root, "src/form-fields.js", markedValueSource);
+  await writeWorkspace(root, "genesis/stack.md", `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+### Genesis structure
+
+- A crud-ui-generator form-fields file may keep generated create and edit
+  values together when convenient.
+`);
+  const nearTechnologyStack = await readTechnologyStack(root);
+  const nearWordingDiscovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context,
+    stackContextPaths: []
+  });
+  assert.throws(
+    () => validateConversionProposal(proposal, nearWordingDiscovery, {
+      technologyStack: nearTechnologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /not used directly by two Program modules/u.test(error.message)
+      && error.details.violations.length === 2
+    )
+  );
+  await assertStackDeclarationRejected(`# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Decided
+
+- A crud-ui-generator crud form-fields target bearing separate generated
+  create and edit markers may remain one coherent generated Program module is
+  a rule this project rejects. Do not apply the consumer rule at the module
+  boundary.
+`, nearWordingDiscovery);
+  await writeWorkspace(root, "genesis/stack.md", exactStackSource);
+  await writeWorkspace(root, "src/form-fields.js", ordinaryValueSource);
+
+  const incompleteDecisionProposal = structuredClone(proposal);
+  incompleteDecisionProposal.modules[2].boundaryEvidence.find(
+    (evidence) => evidence.kind === "explicit-decision"
+  ).symbols = ["CREATE_FIELDS"];
+  assert.throws(
+    () => validateConversionProposal(
+      incompleteDecisionProposal,
+      discovery,
+      { technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Public-symbol evidence does not identify that symbol/u.test(
+        error.message
+      )
+      && error.details.primary === "src/form-fields.js"
+      && error.details.symbol === "EDIT_FIELDS"
+    )
+  );
+
+  const consumerProgram = (name, field) => `# ${name}
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- [\`${field}\`](@/form-fields.md#${field.toLowerCase().replaceAll("_", "-")})
+
+## Provides
+
+### \`${name}()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It returns the configured fields from \`${field}\`.
+
+#### Returns
+
+The configured fields.
+`;
+  await writeWorkspace(
+    root,
+    "genesis/alpha.md",
+    consumerProgram("alpha", "CREATE_FIELDS")
+  );
+  await writeWorkspace(
+    root,
+    "genesis/beta.md",
+    consumerProgram("beta", "EDIT_FIELDS")
+  );
+  await writeWorkspace(root, "genesis/form-fields.md", `# Form fields
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`CREATE_FIELDS\`
+
+The ordered fields used by alpha.
+
+### \`EDIT_FIELDS\`
+
+The ordered fields used by beta.
+`);
+  let linked;
+  try {
+    linked = await validateCompletePlannedProgramGraph(
+      root,
+      result,
+      technologyStack
+    );
+  } catch (error) {
+    assert.fail(`${error.code}: ${JSON.stringify(error.details, null, 2)}`);
+  }
+  assert.equal(linked.modules, 3);
+  assert.equal(linked.providers, 4);
+
+  const realization = ({
+    boundary,
+    boundaryEvidence,
+    programFile,
+    primary
+  }) => `${JSON.stringify({
+    schemaVersion: 3,
+    programFile,
+    environment: "project",
+    boundary,
+    boundaryEvidence,
+    files: [{ path: primary, role: "primary" }]
+  }, null, 2)}\n`;
+  await writeWorkspace(
+    root,
+    ".genesis/ownership/alpha.md.json",
+    realization({
+      programFile: "genesis/alpha.md",
+      primary: "src/alpha.js",
+      boundary: "external",
+      boundaryEvidence: [packageEvidence("alpha")]
+    })
+  );
+  await writeWorkspace(
+    root,
+    ".genesis/ownership/beta.md.json",
+    realization({
+      programFile: "genesis/beta.md",
+      primary: "src/beta.js",
+      boundary: "external",
+      boundaryEvidence: [packageEvidence("beta")]
+    })
+  );
+  await writeWorkspace(
+    root,
+    ".genesis/ownership/form-fields.md.json",
+    realization({
+      programFile: "genesis/form-fields.md",
+      primary: "src/form-fields.js",
+      boundary: "shared",
+      boundaryEvidence: [createConsumer, editConsumer, stackDecision]
+    })
+  );
+  const ordinaryCheck = await checkProgramTree({
+    projectRoot: root,
+    writeProjections: false
+  });
+  assert.equal(
+    ordinaryCheck.status,
+    "ok",
+    JSON.stringify(ordinaryCheck.files.flatMap((file) => file.diagnostics), null, 2)
+  );
+  await writeWorkspace(root, "genesis/stack.md", genericStackSource);
+  await writeWorkspace(root, "src/form-fields.js", markedValueSource);
+  const genericOrdinaryCheck = await checkProgramTree({
+    projectRoot: root,
+    writeProjections: false
+  });
+  assert.equal(genericOrdinaryCheck.status, "ok");
+  await writeWorkspace(root, "src/form-fields.js", ordinaryValueSource);
+  const missingMarkerCheck = await checkProgramTree({
+    projectRoot: root,
+    writeProjections: false
+  });
+  assert.equal(missingMarkerCheck.status, "invalid");
+  assert.equal(
+    missingMarkerCheck.files.find(
+      (file) => file.programPath === "genesis/form-fields.md"
+    ).diagnostics.filter(
+      (entry) => entry.code === "PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS"
+    ).length,
+    2
+  );
+  await writeWorkspace(root, "genesis/stack.md", exactStackSource);
+
+  const callableProposal = structuredClone(proposal);
+  for (const symbol of callableProposal.modules[2].publicSymbols) {
+    symbol.kind = "function";
+  }
+  callableProposal.modules[2].implementationChanges = [
+    "Convert both exported field definitions to callables while preserving their results."
+  ];
+  assert.throws(
+    () => validateConversionProposal(callableProposal, discovery, {
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /not used directly by two Program modules/u.test(error.message)
+      && error.details.violations.length === 2
+    )
   );
 });
 
@@ -2120,6 +4193,32 @@ test("reviewed conversion owns a fixed-path private auxiliary without moving it"
       { path: "src/api.js", role: "primary" },
       { path: "src/helper.js", role: "auxiliary" }
     ]
+  );
+});
+
+test("conversion rejects an auxiliary path absent from the reviewed module", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const baseRunner = convertingRunner([]);
+  const runner = async (request) => {
+    const result = await baseRunner(request);
+    if (!request.prompt.includes("EXISTING-CODEBASE IMPLEMENTATION ALIGNER")) {
+      return result;
+    }
+    await writeWorkspace(
+      request.workspaceRoot,
+      "src/api/unreviewed-helper.js",
+      "export const unreviewed = true;\n"
+    );
+    return result;
+  };
+
+  await convertProject({ paths: ["src"], projectRoot: root, runner });
+  await assert.rejects(
+    convertProject({ paths: ["src"], projectRoot: root, runner, write: true }),
+    (error) => (
+      error.code === "ATOMIC_WRITE_BOUNDARY_VIOLATION"
+      && error.details.forbidden.includes("src/api/unreviewed-helper.js")
+    )
   );
 });
 
@@ -2860,6 +4959,89 @@ test("resume reuses a valid prefetched draft after interruption between actions"
   );
 });
 
+test("resume regenerates a prefetched draft after accepted shared types change", async (t) => {
+  const root = await createGitProject(t, {
+    "src/alpha.js": "export function alpha(value) { return value; }\n",
+    "src/beta.js": "export function beta(value) { return value; }\n"
+  }, {
+    exports: {
+      "./alpha": "./src/alpha.js",
+      "./beta": "./src/beta.js"
+    }
+  });
+  const proposal = twoModuleProposal();
+  const drafts = new Map();
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    const name = path.basename(context.module.primary, ".js");
+    drafts.set(name, (drafts.get(name) || 0) + 1);
+    if (name === "alpha") {
+      await writeWorkspace(
+        workspaceRoot,
+        context.module.genesisFile,
+        typedProgram("alpha", "Alpha record")
+      );
+      await writeWorkspace(
+        workspaceRoot,
+        "genesis/types.md",
+        sharedTypes(["Alpha record"])
+      );
+    } else {
+      await writeWorkspace(
+        workspaceRoot,
+        context.module.genesisFile,
+        simpleProgram("beta")
+      );
+    }
+    return report(mode, "updated", `Drafted ${name}.`);
+  };
+
+  await convertProject({ projectRoot: root, runner });
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      runner,
+      write: true,
+      onEvent: (event) => {
+        if (
+          event.code === "CONVERSION_ACTION_COMPLETED"
+          && event.details.id === "program:genesis/src/alpha.js.md"
+        ) {
+          throw new Error("Simulated interruption after the shared-type write.");
+        }
+      }
+    }),
+    /Simulated interruption after the shared-type write/u
+  );
+  assert.deepEqual(Object.fromEntries(drafts), { alpha: 1, beta: 1 });
+
+  const resumed = await convertProject({
+    projectRoot: root,
+    runner,
+    resume: true
+  });
+
+  assert.equal(resumed.status, "completed");
+  assert.deepEqual(Object.fromEntries(drafts), { alpha: 1, beta: 2 });
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/types.md"), "utf8"),
+    sharedTypes(["Alpha record"])
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/src/beta.js.md"), "utf8"),
+    simpleProgram("beta")
+  );
+});
+
 test("concurrent shared-type writers are regenerated serially without overwriting types", async (t) => {
   const root = await createGitProject(t, {
     "src/alpha.js": "export function alpha(value) { return value; }\n",
@@ -3141,6 +5323,7 @@ test("verification-failure resume accepts only a separately synchronized impleme
     path.join(root, "verify-conversion.cjs"),
     [
       "const fs = require('node:fs');",
+      "fs.writeFileSync('verification-side-effect.txt', 'temporary');",
       "const source = fs.readFileSync('src/api/helper.js', 'utf8');",
       "if (source.includes('unusedMarker')) process.exitCode = 1;",
       ""
@@ -3174,6 +5357,10 @@ test("verification-failure resume accepts only a separately synchronized impleme
     }),
     (error) => error.code === "CONVERSION_VERIFICATION_FAILED"
   );
+  await assert.rejects(
+    fs.stat(path.join(root, "verification-side-effect.txt")),
+    /ENOENT/u
+  );
 
   const helperPath = path.join(root, "src/api/helper.js");
   await fs.writeFile(
@@ -3205,6 +5392,283 @@ test("verification-failure resume accepts only a separately synchronized impleme
     )),
     true
   );
+});
+
+test("verification-failure resume accepts an exact reviewed retained-artifact repair", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await fs.writeFile(
+    path.join(root, "genesis/stack.md"),
+    (await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")).replace(
+      "- Verify `tests`: `node` `test/api.test.js`",
+      "- Verify `tests`: `node` `verify-retained.cjs`"
+    )
+  );
+  await fs.writeFile(
+    path.join(root, "src/retained-config.cjs"),
+    "module.exports = 'invalid';\n"
+  );
+  await fs.writeFile(
+    path.join(root, "verify-retained.cjs"),
+    [
+      "const fs = require('node:fs');",
+      "fs.writeFileSync('verification-side-effect.txt', 'temporary');",
+      "const source = fs.readFileSync('src/retained-config.cjs', 'utf8');",
+      "if (source.includes('invalid')) {",
+      "  console.error('\"src/retained-config.cjs\" remains invalid');",
+      "  process.exitCode = 1;",
+      "}",
+      ""
+    ].join("\n")
+  );
+  await git(root, ["add", "."]);
+  await git(root, ["commit", "-m", "Add retained conversion fixture"]);
+
+  const proposal = readyProposal();
+  proposal.finalArtifacts = [{
+    path: "src/retained-config.cjs",
+    reason: "The native lifecycle owns this retained configuration."
+  }];
+  const baseRunner = convertingRunner([]);
+  const runner = async (request) => {
+    if (request.prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(request.workspaceRoot, proposal);
+      return report(request.mode, "updated", "Planned the retained artifact.", {
+        implementationChanges: []
+      });
+    }
+    return baseRunner(request);
+  };
+
+  await convertProject({ paths: ["src"], projectRoot: root, runner });
+  await assert.rejects(
+    convertProject({ paths: ["src"], projectRoot: root, runner, write: true }),
+    (error) => error.code === "CONVERSION_VERIFICATION_FAILED"
+  );
+  await assert.rejects(
+    fs.stat(path.join(root, "verification-side-effect.txt")),
+    /ENOENT/u
+  );
+
+  await fs.writeFile(
+    path.join(root, "src/retained-config.cjs"),
+    "module.exports = 'valid';\n"
+  );
+  const events = [];
+  const resumed = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner,
+    onEvent: (event) => events.push(event)
+  });
+
+  assert.equal(resumed.status, "completed");
+  assert.equal(
+    events.some((event) => (
+      event.code === "CONVERSION_RECONCILED_INPUT_ACCEPTED"
+      && event.details.changedInputs.includes("src/retained-config.cjs")
+    )),
+    true
+  );
+  await assert.rejects(
+    fs.stat(path.join(root, "verification-side-effect.txt")),
+    /ENOENT/u
+  );
+});
+
+test("prepare-failure resume accepts a clean exactly named coupled retained artifact", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await fs.writeFile(
+    path.join(root, "genesis/stack.md"),
+    (await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")).replace(
+      "- Prepare `dependencies`: `node` `-e` `process.stdout.write(\"prepared\")`",
+      "- Prepare `dependencies`: `node` `prepare-native.cjs`"
+    )
+  );
+  await fs.writeFile(
+    path.join(root, "prepare-native.cjs"),
+    [
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "const manifest = fs.readFileSync('native-manifest.json', 'utf8');",
+      "const lock = fs.readFileSync('native-lock.json', 'utf8');",
+      "if (manifest.includes('current') && !lock.includes('current')) {",
+      "  process.stderr.write('x'.repeat(20_000) + '\\n');",
+      "  console.error([",
+      "    '\"native-manifest.json\"',",
+      "    `\"${path.resolve('native-lock.json')}\"`,",
+      "    path.resolve('lock.json:backup'),",
+      "    path.resolve('lock.json,backup'),",
+      "    path.resolve('lock.json[backup]'),",
+      "    path.resolve('lock.json backup')",
+      "  ].join('\\n'));",
+      "  process.exitCode = 1;",
+      "}",
+      ""
+    ].join("\n")
+  );
+  await fs.writeFile(path.join(root, "native-manifest.json"), "{\"state\":\"old\"}\n");
+  await fs.writeFile(path.join(root, "native-lock.json"), "{\"state\":\"old\"}\n");
+  await fs.writeFile(path.join(root, "lock.json"), "{\"state\":\"original\"}\n");
+  await fs.writeFile(path.join(root, "notes.txt"), "original\n");
+  await git(root, ["add", "."]);
+  await git(root, ["commit", "-m", "Add native retained preparation fixture"]);
+
+  await fs.writeFile(path.join(root, "native-manifest.json"), "{\"state\":\"current\"}\n");
+  await fs.writeFile(path.join(root, "lock.json"), "{\"state\":\"independent\"}\n");
+  await fs.writeFile(path.join(root, "notes.txt"), "independent dirty work\n");
+
+  const packageEvidence = {
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["run"],
+    reason: "The native package exposes the API operation."
+  };
+  const proposal = fixedAuxiliaryProposal();
+  proposal.schemaVersion = 3;
+  proposal.modules[0] = {
+    ...proposal.modules[0],
+    genesisFile: "genesis/api.md",
+    environment: "project",
+    publicBoundary: "library",
+    boundary: "external",
+    boundaryEvidence: [packageEvidence],
+    publicSymbols: proposal.modules[0].publicSymbols.map((symbol) => ({
+      ...symbol,
+      evidence: [packageEvidence]
+    }))
+  };
+  proposal.anchorExpansion = [{
+    path: "src/helper.js",
+    anchor: "src/api.js",
+    disposition: "owned-implementation",
+    evidence: [{
+      kind: "source-edge",
+      source: "src/api.js",
+      reason: "The selected API directly imports its private helper."
+    }]
+  }, {
+    path: "native-manifest.json",
+    anchor: "src/api.js",
+    disposition: "retained-evidence",
+    evidence: [{
+      kind: "project-record",
+      source: "native-manifest.json",
+      reason: "The changed native manifest records the selected API family."
+    }]
+  }];
+  proposal.unrelatedPaths = [{
+    path: "lock.json",
+    reason: "The similarly named retained file is unrelated to the selected API."
+  }, {
+    path: "notes.txt",
+    reason: "The independent dirty note is unrelated to the selected API."
+  }];
+
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    assert.equal(context.task, "draft-program");
+    await writeWorkspace(workspaceRoot, "genesis/api.md", neutralApiProgram());
+    return report(mode, "updated", "Drafted the selected API Program.");
+  };
+
+  await convertProject({
+    paths: ["src/api.js"],
+    projectRoot: root,
+    runner
+  });
+  let preparationFailure;
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      runner,
+      write: true
+    }),
+    (error) => {
+      preparationFailure = error;
+      return error.code === "CONVERSION_PREPARATION_FAILED";
+    }
+  );
+  assert.match(preparationFailure.details.stderr, /native-manifest\.json/u);
+  assert.match(preparationFailure.details.stderr, /native-lock\.json/u);
+  assert.equal(typeof preparationFailure.details.verificationRoot, "string");
+  assert.equal(
+    preparationFailure.details.stderr.includes(
+      `\"${preparationFailure.details.verificationRoot}/native-lock.json\"`
+    ),
+    true
+  );
+  for (const suffix of [":backup", ",backup", "[backup]", " backup"]) {
+    assert.equal(
+      preparationFailure.details.stderr.includes(
+        `${preparationFailure.details.verificationRoot}/lock.json${suffix}`
+      ),
+      true
+    );
+  }
+
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
+  const failedJournal = JSON.parse(await fs.readFile(journalPath, "utf8"));
+  assert.equal(
+    failedJournal.expectedInputStates.some((entry) => entry.path === "native-manifest.json"),
+    true
+  );
+  assert.equal(
+    failedJournal.expectedInputStates.some((entry) => entry.path === "native-lock.json"),
+    true
+  );
+  assert.deepEqual(
+    failedJournal.verificationFailure.repairablePaths,
+    ["native-lock.json", "native-manifest.json"]
+  );
+
+  await fs.writeFile(path.join(root, "lock.json"), "{\"state\":\"changed-after-failure\"}\n");
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      resume: true,
+      runner
+    }),
+    (error) => (
+      error.code === "CONVERSION_RESUME_INPUT_CHANGED"
+      && error.details.changedInputs.includes("lock.json")
+    )
+  );
+  await fs.writeFile(path.join(root, "lock.json"), "{\"state\":\"independent\"}\n");
+  await fs.writeFile(path.join(root, "native-lock.json"), "{\"state\":\"current\"}\n");
+  const events = [];
+  const resumed = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      throw new Error("A reconciled retained artifact must not invoke AI.");
+    },
+    onEvent: (event) => events.push(event)
+  });
+
+  assert.equal(resumed.status, "completed");
+  assert.equal(
+    events.some((event) => (
+      event.code === "CONVERSION_RECONCILED_INPUT_ACCEPTED"
+      && event.details.changedInputs.includes("native-lock.json")
+    )),
+    true
+  );
+  assert.equal(await fs.readFile(path.join(root, "lock.json"), "utf8"), "{\"state\":\"independent\"}\n");
+  assert.equal(await fs.readFile(path.join(root, "notes.txt"), "utf8"), "independent dirty work\n");
 });
 
 test("resume upgrades an untouched one-pass conversion journal", async (t) => {
@@ -3981,6 +6445,26 @@ The matching catalogue entries.
     (error) => (
       error.code === "CONVERSION_PROPOSAL_INVALID"
       && /repeats an explicitly selected file/u.test(error.message)
+    )
+  );
+  const nonexistentSourceEdge = structuredClone(proposal);
+  nonexistentSourceEdge.anchorExpansion
+    .find((entry) => entry.path === "packages/catalog/normalize.js")
+    .evidence[0].source = "packages/catalog/routes.js";
+  assert.throws(
+    () => validateConversionProposal(nonexistentSourceEdge, discovery, {
+      compilationHints: ["JSKIT generated the catalogue feature family."],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /source relationship absent/u.test(error.message)
+      && error.details.path === "packages/catalog/normalize.js"
+      && error.details.adjacentEdges.some((edge) => (
+        edge.from === "packages/catalog/index.js"
+        && edge.to === "packages/catalog/normalize.js"
+      ))
+      && /exact adjacent endpoint/u.test(error.details.guidance)
     )
   );
   const unrelatedAnchor = structuredClone(proposal);

@@ -335,6 +335,21 @@ test("ownership accepts an exact framework-fixed auxiliary outside the conventio
   ]);
 });
 
+test("ownership treats framework route punctuation as a literal exact path", async (t) => {
+  const routePath = "src/greet/[name].js";
+  const root = await validProject(t, {
+    [OWNERSHIP_PATH]: ownershipManifest(PROGRAM_PATH, [
+      { path: IMPLEMENTATION_PATH, role: "primary" },
+      { path: routePath, role: "auxiliary" }
+    ]),
+    [routePath]: "export default function route() {}\n"
+  });
+
+  const result = await checkProgram({ projectRoot: root });
+  assert.equal(result.status, "ok", JSON.stringify(result, null, 2));
+  assert.equal(result.files[0].ownership.files[1].path, routePath);
+});
+
 test("ownership rejects traversal, invalid primaries, and symlinks", async (t) => {
   const traversalRoot = await validProject(t, {
     [OWNERSHIP_PATH]: ownershipManifest(PROGRAM_PATH, [

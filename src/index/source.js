@@ -118,7 +118,96 @@ function localBindings(ast) {
   return bindings;
 }
 
-export function analyzeJavaScriptSource(source, filename = 'unknown.js', extraPlugins = []) {
+function unusedTopLevelBindingDiagnostics(ast, filename) {
+  const candidates = new Map();
+  const definitions = new Set();
+  for (const statement of ast.program.body) {
+    if (statement.type !== 'VariableDeclaration') continue;
+    for (const declaration of statement.declarations) {
+      if (
+        declaration.id.type !== 'Identifier'
+        || declaration.id.name.startsWith('_')
+      ) continue;
+      candidates.set(declaration.id.name, declaration.id);
+      definitions.add(declaration.id);
+    }
+  }
+  if (candidates.size === 0) return [];
+  const used = new Set();
+  const visited = new Set();
+  const visit = (node, parent = null) => {
+    if (!node || typeof node !== 'object' || visited.has(node)) return;
+    visited.add(node);
+    if (
+      node.type === 'JSXIdentifier'
+      && candidates.has(node.name)
+      && /^[A-Z]/u.test(node.name)
+      && (
+        (
+          (parent?.type === 'JSXOpeningElement'
+            || parent?.type === 'JSXClosingElement')
+          && parent.name === node
+        )
+        || (
+          parent?.type === 'JSXMemberExpression'
+          && parent.object === node
+        )
+      )
+    ) {
+      used.add(node.name);
+    }
+    if (node.type === 'Identifier' && candidates.has(node.name)) {
+      const nonReference = definitions.has(node)
+        || (
+          parent?.type === 'MemberExpression'
+          && parent.property === node
+          && !parent.computed
+        )
+        || (
+          (parent?.type === 'ObjectProperty'
+            || parent?.type === 'ObjectMethod'
+            || parent?.type === 'ClassMethod')
+          && parent.key === node
+          && !parent.computed
+          && !parent.shorthand
+        )
+        || (
+          parent?.type === 'LabeledStatement'
+          && parent.label === node
+        )
+        || (
+          (parent?.type === 'BreakStatement' || parent?.type === 'ContinueStatement')
+          && parent.label === node
+        );
+      if (!nonReference) used.add(node.name);
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'loc' || key === 'start' || key === 'end') continue;
+      if (Array.isArray(value)) {
+        for (const item of value) visit(item, node);
+      } else visit(value, node);
+    }
+  };
+  visit(ast.program);
+  return [...candidates]
+    .filter(([name]) => !used.has(name))
+    .map(([name, identifier]) => ({
+      code: 'UNUSED_TOP_LEVEL_BINDING',
+      message: `Top-level binding ${name} is never used in ${filename}.`,
+      details: {
+        binding: name,
+        file: filename,
+        line: identifier.loc?.start?.line,
+      },
+    }));
+}
+
+export function analyzeJavaScriptSource(
+  source,
+  filename = 'unknown.js',
+  extraPlugins = [],
+  { reportUnusedTopLevel = false } = {},
+) {
   const ast = parseJavaScript(source, filename, 'unambiguous', extraPlugins);
   const bindings = localBindings(ast);
   const exports = new Map();
@@ -333,6 +422,9 @@ export function analyzeJavaScriptSource(source, filename = 'unknown.js', extraPl
     }
   };
   visit(ast.program);
+  if (reportUnusedTopLevel) {
+    diagnostics.push(...unusedTopLevelBindingDiagnostics(ast, filename));
+  }
   return { ast, exports, imports, bindings, diagnostics };
 }
 
@@ -392,13 +484,32 @@ function isUnresolvedSourceLoad(diagnostic) {
     || diagnostic?.code === 'DYNAMIC_SOURCE_REQUIRE';
 }
 
-function mergeScriptAnalysis(target, source, filename, extraPlugins = []) {
-  const analysis = analyzeJavaScriptSource(source, filename, extraPlugins);
+function mergeScriptAnalysis(
+  target,
+  source,
+  filename,
+  extraPlugins = [],
+  externalReferences = new Set(),
+  { reportUnusedTopLevel = false } = {},
+) {
+  const analysis = analyzeJavaScriptSource(
+    source,
+    filename,
+    extraPlugins,
+    { reportUnusedTopLevel },
+  );
   target.imports.push(...analysis.imports);
-  target.diagnostics.push(...analysis.diagnostics);
+  target.diagnostics.push(...analysis.diagnostics.filter((entry) => (
+    entry.code !== 'UNUSED_TOP_LEVEL_BINDING'
+    || !externalReferences.has(entry.details?.binding)
+  )));
 }
 
-function embeddedSourceFacts(source, relativePath) {
+function embeddedSourceFacts(
+  source,
+  relativePath,
+  { reportUnusedTopLevel = false } = {},
+) {
   const facts = emptySourceFacts();
   if (relativePath.endsWith('.vue')) {
     const parsed = parseVueSfc(source, { filename: relativePath });
@@ -410,6 +521,15 @@ function embeddedSourceFacts(source, relativePath) {
         { file: relativePath, errors: messages },
       );
     }
+    const externalReferences = new Set([
+      ...(
+        parsed.descriptor.template?.content.match(/[A-Za-z_$][A-Za-z0-9_$]*/gu)
+        || []
+      ),
+      ...parsed.descriptor.styles.flatMap((style) => (
+        style.content.match(/[A-Za-z_$][A-Za-z0-9_$]*/gu) || []
+      )),
+    ]);
     for (const [kind, block] of [
       ['script', parsed.descriptor.script],
       ['script setup', parsed.descriptor.scriptSetup],
@@ -428,12 +548,21 @@ function embeddedSourceFacts(source, relativePath) {
         block.content,
         `${relativePath}#${kind}`,
         plugins,
+        externalReferences,
+        { reportUnusedTopLevel },
       );
     }
     return facts;
   }
   if (relativePath.endsWith('.html')) {
     const scripts = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/giu;
+    const externalReferences = new Set(
+      (
+        source.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/giu, '')
+          .match(/[A-Za-z_$][A-Za-z0-9_$]*/gu)
+        || []
+      ),
+    );
     let match;
     while ((match = scripts.exec(source))) {
       const attributes = match[1];
@@ -457,21 +586,36 @@ function embeddedSourceFacts(source, relativePath) {
       const module = type === 'module';
       const classic = !type || /^(?:application|text)\/(?:java|ecma)script$/u.test(type);
       if (!module && !classic) continue;
-      mergeScriptAnalysis(facts, match[2], `${relativePath}#script`);
+      mergeScriptAnalysis(
+        facts,
+        match[2],
+        `${relativePath}#script`,
+        [],
+        externalReferences,
+        { reportUnusedTopLevel },
+      );
     }
     return facts;
   }
   return facts;
 }
 
-export async function sourceFactsForFile(projectRoot, relativePath) {
+export async function sourceFactsForFile(
+  projectRoot,
+  relativePath,
+  { reportUnusedTopLevel = false } = {},
+) {
   try {
     const source = (await readRegularFileInside(projectRoot, relativePath)).toString('utf8');
     const adapter = targetAdapterForPath(relativePath);
     if (!adapter) return emptySourceFacts();
     const extraction = targetAdapterOperation(adapter, 'publicSurfaceExtraction');
     if (extraction === 'html' || extraction === 'vue') {
-      return embeddedSourceFacts(source, relativePath);
+      return embeddedSourceFacts(
+        source,
+        relativePath,
+        { reportUnusedTopLevel },
+      );
     }
     if (extraction === 'python') {
       const analysis = await analyzePythonSource(
@@ -494,7 +638,15 @@ export async function sourceFactsForFile(projectRoot, relativePath) {
         { adapter: adapter.id, operation: 'publicSurfaceExtraction', extraction },
       );
     }
-    const analyses = new Map([[relativePath, analyzeJavaScriptSource(source, relativePath)]]);
+    const analyses = new Map([[
+      relativePath,
+      analyzeJavaScriptSource(
+        source,
+        relativePath,
+        [],
+        { reportUnusedTopLevel },
+      ),
+    ]]);
     const loadAnalysis = async (file) => {
       if (analyses.has(file)) return analyses.get(file);
       const nestedSource = (await readRegularFileInside(projectRoot, file)).toString('utf8');

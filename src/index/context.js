@@ -77,7 +77,9 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
   const references = [];
   const seenUses = new Set();
   const seenTypes = new Set();
-  for (const current of [parsed, ...reachableModules.map((module) => module.parsed)]) {
+  const pendingTypes = [];
+  const programs = [parsed, ...reachableModules.map((module) => module.parsed)];
+  for (const current of programs) {
     for (const use of current.uses) {
       const key = `${use.symbol}\0${use.provider}`;
       if (seenUses.has(key)) continue;
@@ -124,22 +126,41 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
         references.push({ symbol: use.symbol, provider: use.provider, kind: 'external' });
       }
     }
-    for (const type of current.typeReferences) {
-      if (seenTypes.has(type.name)) continue;
-      seenTypes.add(type.name);
-      const provide = typeProvides.get(type.name);
-      const typeState = await pathState(path.join(projectRoot, 'genesis/types.md'), false);
-      references.push({
-        symbol: type.name,
-        provider: `@/types.md#${symbolAnchor(type.name)}`,
-        kind: 'type',
-        description: provide?.description || '',
-        programPath: 'genesis/types.md',
-        targetFile: null,
-        targetImport: null,
-        mode: typeState.mode,
-        contentHash: typesModule ? sha256(typesModule.source) : null,
-      });
+    if (
+      current.programPath !== 'genesis/types.md'
+      || parsed.programPath === 'genesis/types.md'
+    ) {
+      pendingTypes.push(...current.typeReferences.map((type) => type.name));
+    }
+  }
+  const typeState = await pathState(path.join(projectRoot, 'genesis/types.md'), false);
+  let typeIndex = 0;
+  while (typeIndex < pendingTypes.length) {
+    const name = pendingTypes[typeIndex];
+    typeIndex += 1;
+    if (seenTypes.has(name)) continue;
+    seenTypes.add(name);
+    const provide = typeProvides.get(name);
+    references.push({
+      symbol: name,
+      provider: `@/types.md#${symbolAnchor(name)}`,
+      kind: 'type',
+      description: provide?.description || '',
+      programPath: 'genesis/types.md',
+      targetFile: null,
+      targetImport: null,
+      mode: typeState.mode,
+      contentHash: provide
+        ? sha256(stableJson({
+          name: provide.name,
+          kind: provide.kind,
+          description: provide.description,
+          typeReferences: provide.typeReferences,
+        }))
+        : null,
+    });
+    for (const nested of provide?.typeReferences || []) {
+      if (!seenTypes.has(nested)) pendingTypes.push(nested);
     }
   }
   return references;

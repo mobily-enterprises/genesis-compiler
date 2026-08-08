@@ -2,6 +2,17 @@ import { spawn } from 'node:child_process';
 
 import { GenesisError } from './errors.js';
 
+const MAX_DIAGNOSTIC_OUTPUT = 16_384;
+
+function boundedDiagnosticOutput(buffer) {
+  const source = buffer.toString('utf8');
+  if (source.length <= MAX_DIAGNOSTIC_OUTPUT) return source;
+  const marker = '\n... diagnostic output omitted ...\n';
+  const available = MAX_DIAGNOSTIC_OUTPUT - marker.length;
+  const head = Math.floor(available / 2);
+  return `${source.slice(0, head)}${marker}${source.slice(-(available - head))}`;
+}
+
 export function cleanGitEnvironment(overrides = {}) {
   const environment = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -97,8 +108,8 @@ export function runProcess(command, args, {
         signal,
         overflow,
         timedOut,
-        stdout: result.stdout.toString('utf8').slice(0, 16_384),
-        stderr: result.stderr.toString('utf8').slice(0, 16_384),
+        stdout: boundedDiagnosticOutput(result.stdout),
+        stderr: boundedDiagnosticOutput(result.stderr),
       }));
     });
     child.stdin.on('error', (error) => {

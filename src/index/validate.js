@@ -5,6 +5,7 @@ import { parse as parseVueTemplate } from '@vue/compiler-dom';
 
 import { GenesisError, fail } from './errors.js';
 import {
+  nearestPackageContext,
   reachableProgramModules,
 } from './graph.js';
 import {
@@ -28,17 +29,19 @@ import { analyzePythonSource } from './python.js';
 import { readProjectIndex } from './project-index.js';
 import {
   ensureNoSymlink,
+  flattenManifestTargets,
   listRegularFiles,
   pathState,
   readRegularFileInside,
   targetDetails,
+  wildcardMatch,
 } from './utils.js';
 import {
   targetAdapterById,
   targetAdapterOperation,
 } from './target-adapters.js';
 
-function expectedExports(parsed, programPath) {
+function expectedExports(parsed, programPath, externallyBound = new Set()) {
   if (
     parsed.provides.some((provide) => provide.kind === 'command')
     || programPath.endsWith('.html.md')
@@ -47,7 +50,9 @@ function expectedExports(parsed, programPath) {
   const expected = new Map();
   for (const provide of parsed.provides) {
     if (provide.owner || provide.kind === 'method') continue;
-    if (provide.kind === 'function') expected.set(provide.name.replace(/\(\)$/, ''), provide);
+    const name = provide.name.replace(/\(\)$/, '');
+    if (externallyBound.has(name)) continue;
+    if (provide.kind === 'function') expected.set(name, provide);
     else if (
       provide.kind === 'class'
       || provide.kind === 'library'
@@ -83,6 +88,13 @@ function stringLiteralValues(ast) {
     if (node.type === 'StringLiteral' || node.type === 'DirectiveLiteral') {
       values.add(node.value);
     }
+    if (
+      node.type === 'TemplateLiteral'
+      && node.expressions.length === 0
+      && node.quasis.length === 1
+    ) {
+      values.add(node.quasis[0].value.cooked ?? node.quasis[0].value.raw);
+    }
     for (const [key, value] of Object.entries(node)) {
       if (key === 'loc' || key === 'start' || key === 'end') continue;
       if (Array.isArray(value)) {
@@ -92,6 +104,22 @@ function stringLiteralValues(ast) {
   };
   visit(ast);
   return values;
+}
+
+function inlineCodeValues(source) {
+  return new Set(
+    [...String(source || '').matchAll(/`([^`\n]+)`/gu)]
+      .map((match) => match[1].trim())
+      .filter(Boolean),
+  );
+}
+
+export function stableServiceBindingToken(value) {
+  return (
+    /^(?:CONNECT|DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT|TRACE)\s+\/\S+$/u.test(value)
+    || /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/iu.test(value)
+    || /^[a-z][a-z0-9+.-]*:\/\/\S+$/iu.test(value)
+  );
 }
 
 function identifierNames(ast) {
@@ -115,6 +143,8 @@ function identifierNames(ast) {
 function programResourcePaths(source) {
   const paths = new Set();
   for (const code of source.matchAll(/`([^`\n]+)`/gu)) {
+    const complete = code[1].trim();
+    if (complete.startsWith('/')) paths.add(complete);
     for (const resource of code[1].matchAll(
       /\/[A-Za-z0-9][A-Za-z0-9._~!$&'()*+,;=:@%/-]*/gu,
     )) {
@@ -122,6 +152,20 @@ function programResourcePaths(source) {
     }
   }
   return paths;
+}
+
+function normalizedRouteResource(value) {
+  return String(value)
+    .trim()
+    .split(/[?#]/u, 1)[0]
+    .replace(/<[^>]+>/gu, ':')
+    .replace(/\{[^}]+\}/gu, ':')
+    .replace(/:[A-Za-z_][A-Za-z0-9_-]*/gu, ':')
+    .replace(/\/$/u, '') || '/';
+}
+
+function routeResourcesEquivalent(left, right) {
+  return normalizedRouteResource(left) === normalizedRouteResource(right);
 }
 
 function commandInteractionBinding(parsed, provider, ownedAnalyses) {
@@ -171,7 +215,47 @@ function documentInteractionBinding(
   return null;
 }
 
-async function realizationContainsResource(candidateRoot, ownership, resource) {
+export async function realizationContainsResource(
+  candidateRoot,
+  ownership,
+  resource,
+) {
+  const http = String(resource).match(
+    /^(CONNECT|DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT|TRACE)\s+(\/\S+)$/u,
+  );
+  const pathSegments = (value) => value
+    .split(/[?#]/u, 1)[0]
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => (
+      /^(?::[^/]+|\{[^}]+\}|\*[^/]*|<[^>]+>)$/u.test(segment)
+        ? ':'
+        : segment
+    ));
+  const containsSegments = (larger, smaller) => {
+    if (smaller.length === 0 || smaller.length > larger.length) return false;
+    for (let index = 0; index <= larger.length - smaller.length; index += 1) {
+      if (smaller.every((segment, offset) => larger[index + offset] === segment)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const resourceSegments = http ? pathSegments(http[2]) : [];
+  const exactPathResource = !http && String(resource).startsWith('/')
+    ? String(resource).split(/[?#]/u, 1)[0]
+    : null;
+  const pathMatches = (candidate) => {
+    if (!http || !candidate.startsWith('/') || candidate === '/') return false;
+    const candidateSegments = pathSegments(candidate);
+    if (
+      candidateSegments.length === 0
+      || !candidateSegments.some((segment) => segment !== ':')
+    ) return false;
+    return containsSegments(resourceSegments, candidateSegments)
+      || containsSegments(candidateSegments, resourceSegments);
+  };
+  const sources = [];
   for (const entry of ownership?.value?.files || []) {
     let source;
     try {
@@ -186,9 +270,120 @@ async function realizationContainsResource(candidateRoot, ownership, resource) {
       if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
       throw error;
     }
-    if (source.includes(resource)) return entry.path;
+    const literals = /\.(?:cjs|js|mjs)$/u.test(entry.path)
+      ? [...stringLiteralValues(
+        analyzeJavaScriptSource(source, entry.path).ast,
+      )]
+      : [...source.matchAll(/(["'`])([^"'`\n]+)\1/gu)]
+        .map((match) => match[2].trim());
+    if (
+      literals.includes(resource)
+      || (
+        exactPathResource
+        && literals.some((literal) => (
+          literal.startsWith('/')
+          && literal.split(/[?#]/u, 1)[0] === exactPathResource
+        ))
+      )
+    ) return entry.path;
+    sources.push({
+      path: entry.path,
+      literals,
+    });
+  }
+  if (!http) return null;
+  if (!sources.some(({ literals }) => literals.includes(http[1]))) return null;
+  for (const entry of sources) {
+    if (entry.literals.some(pathMatches)) return entry.path;
   }
   return null;
+}
+
+async function realizationContainsRouteResource(
+  candidateRoot,
+  ownership,
+  resource,
+) {
+  const direct = await realizationContainsResource(
+    candidateRoot,
+    ownership,
+    resource,
+  );
+  if (direct) return direct;
+  const bases = (ownership?.value?.boundaryEvidence || [])
+    .filter((entry) => entry.kind === 'route' && entry.resource)
+    .map((entry) => entry.resource);
+  for (const entry of ownership?.value?.files || []) {
+    let source;
+    try {
+      source = (
+        await readRegularFileInside(
+          candidateRoot,
+          entry.path,
+          'INVALID_IMPLEMENTATION',
+        )
+      ).toString('utf8');
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    for (const match of source.matchAll(/(["'`])([^"'`\n]+)\1/gu)) {
+      const value = match[2].trim().split(/[?#]/u, 1)[0];
+      if (
+        value.startsWith('/')
+        && routeResourcesEquivalent(value, resource)
+      ) return entry.path;
+      if (!/^(?:\.\.?)(?:\/|$)/u.test(value)) continue;
+      for (const base of bases) {
+        const resolved = path.posix.normalize(path.posix.join(base, value));
+        if (routeResourcesEquivalent(resolved, resource)) return entry.path;
+      }
+    }
+  }
+  return null;
+}
+
+async function externallyBoundServiceSymbols({
+  analyses,
+  candidateRoot,
+  pair,
+  parsed,
+}) {
+  const bound = new Set();
+  if (parsed.boundaryKind !== 'service') return bound;
+  const implementationLiterals = new Set();
+  for (const analysis of analyses.values()) {
+    for (const value of stringLiteralValues(analysis.ast)) {
+      implementationLiterals.add(value);
+    }
+  }
+  const ownership = await readModuleOwnership(candidateRoot, pair.programPath);
+  for (const provide of parsed.provides) {
+    if (provide.owner || provide.kind !== 'function') continue;
+    const symbol = provide.name.replace(/\(\)$/u, '');
+    const statedBindings = [...inlineCodeValues(provide.behavior)]
+      .filter(stableServiceBindingToken);
+    if (statedBindings.some((value) => implementationLiterals.has(value))) {
+      bound.add(symbol);
+      continue;
+    }
+    const evidence = (ownership?.value?.boundaryEvidence || []).filter((entry) => (
+      entry.kind === 'transport-server'
+      && entry.symbols?.some(
+        (candidate) => candidate.replace(/\(\)$/u, '') === symbol,
+      )
+    ));
+    for (const entry of evidence) {
+      if (
+        entry.source
+        && await realizationContainsResource(candidateRoot, ownership, entry.source)
+      ) {
+        bound.add(symbol);
+        break;
+      }
+    }
+  }
+  return bound;
 }
 
 async function transportInteractionBinding({
@@ -305,8 +500,12 @@ async function routeInteractionBinding({
   const providerResources = programResourcePaths(provider.module.parsed.source);
   const matches = evidence.filter((entry) => (
     entry.resource
-    && consumerResources.has(entry.resource)
-    && providerResources.has(entry.resource)
+    && [...consumerResources].some(
+      (resource) => routeResourcesEquivalent(resource, entry.resource),
+    )
+    && [...providerResources].some(
+      (resource) => routeResourcesEquivalent(resource, entry.resource),
+    )
   ));
   if (matches.length !== 1) {
     fail(
@@ -326,7 +525,7 @@ async function routeInteractionBinding({
     );
   }
   const resource = matches[0].resource;
-  let consumerFile = await realizationContainsResource(
+  let consumerFile = await realizationContainsRouteResource(
     candidateRoot,
     consumerOwnership,
     resource,
@@ -462,6 +661,7 @@ async function declarativeProgramBinding({
   allFiles,
   analyses,
   ownedAnalyses,
+  parsed,
   provider,
   providerAuxiliaryPaths,
   providerTarget,
@@ -479,9 +679,68 @@ async function declarativeProgramBinding({
     providerTarget,
     providerAuxiliaryPaths,
   );
+  const serviceBindings = new Set();
+  if (provider?.module?.parsed?.boundaryKind === 'service') {
+    const providerAnalyses = new Map();
+    for (const file of providerPaths) {
+      if (!/\.(?:cjs|js|mjs)$/u.test(file)) continue;
+      const source = allFiles.get(file) ?? (
+        await readRegularFileInside(candidateRoot, file, 'INVALID_IMPLEMENTATION')
+      ).toString('utf8');
+      providerAnalyses.set(file, analyses.get(file) || analyzeJavaScriptSource(source, file));
+    }
+    for (const symbol of await externallyBoundServiceSymbols({
+      analyses: providerAnalyses,
+      candidateRoot,
+      pair: { programPath: provider.module.programPath },
+      parsed: provider.module.parsed,
+    })) serviceBindings.add(symbol);
+  }
+  const exportSubpaths = async (importer, target) => {
+    if (parsed.boundaryKind !== 'plugin') return [];
+    const packageContext = await nearestPackageContext(candidateRoot, importer);
+    if (!packageContext) return [];
+    const relativeTarget = path.relative(
+      packageContext.directory,
+      path.join(candidateRoot, target),
+    ).split(path.sep).join('/');
+    if (relativeTarget.startsWith('../')) return [];
+    const candidate = `./${relativeTarget}`;
+    const exportsValue = packageContext.manifest.exports;
+    if (!exportsValue || typeof exportsValue !== 'object' || Array.isArray(exportsValue)) {
+      return [];
+    }
+    const subpaths = [];
+    for (const [subpath, mapping] of Object.entries(exportsValue)) {
+      if (!subpath.startsWith('.') || subpath === '.') continue;
+      const targets = flattenManifestTargets(mapping)
+        .filter((value) => typeof value === 'string');
+      for (const rawTarget of targets) {
+        const normalizedTarget = rawTarget.startsWith('./') ? rawTarget : `./${rawTarget}`;
+        if (!wildcardMatch(normalizedTarget, candidate)) continue;
+        if (!subpath.includes('*')) {
+          subpaths.push(subpath);
+          break;
+        }
+        const marker = normalizedTarget.indexOf('*');
+        if (marker === -1) continue;
+        const prefix = normalizedTarget.slice(0, marker);
+        const suffix = normalizedTarget.slice(marker + 1);
+        const wildcard = candidate.slice(
+          prefix.length,
+          suffix ? candidate.length - suffix.length : candidate.length,
+        );
+        subpaths.push(subpath.replace('*', wildcard));
+        break;
+      }
+    }
+    return subpaths;
+  };
   for (const target of providerPaths) {
     if (!/\.(?:cjs|js|mjs)$/u.test(target)) continue;
-    if (!await resolveExport(
+    const serviceOperation = target === providerTarget
+      && serviceBindings.has(requestedSymbol);
+    const directExport = await resolveExport(
       candidateRoot,
       allFiles,
       analyses,
@@ -489,15 +748,27 @@ async function declarativeProgramBinding({
       requestedSymbol,
       new Set(),
       providerOwns,
-    )) continue;
+    );
+    if (!directExport && !serviceOperation) continue;
     for (const [importer, analysis] of ownedAnalyses) {
       const literals = stringLiteralValues(analysis.ast);
       if (
-        literals.has(requestedSymbol)
+        parsed.boundaryKind === 'plugin'
+        && serviceOperation
+        && [...literals].some((value) => literalBindsPath(value, importer, target))
+      ) {
+        return { importer, target, serviceOperation: requestedSymbol };
+      }
+      if (
+        directExport
+        && literals.has(requestedSymbol)
         && [...literals].some((value) => literalBindsPath(value, importer, target))
       ) {
         return { importer, target };
       }
+      const subpath = (await exportSubpaths(importer, target))
+        .find((value) => literals.has(value));
+      if (subpath) return { importer, target, subpath };
     }
   }
   return null;
@@ -767,7 +1038,13 @@ async function validateJavaScript(
   const surfaceOwns = (file) => (
     selectedOwns(file) || declaredProviderPaths.has(file)
   );
-  const expected = expectedExports(parsed, pair.programPath);
+  const serviceBindings = await externallyBoundServiceSymbols({
+    analyses,
+    candidateRoot,
+    pair,
+    parsed,
+  });
+  const expected = expectedExports(parsed, pair.programPath, serviceBindings);
   const actualNames = [...await effectiveExportNames(
     candidateRoot,
     files,
@@ -902,7 +1179,7 @@ async function validateJavaScript(
       }
     }
   }
-  for (const name of actualNames) {
+  for (const name of parsed.boundaryKind === 'service' ? [] : actualNames) {
     if (!expected.has(name) && !expected.has('*')) {
       fail(
         'PAIR_SURFACE_MISMATCH',
@@ -1035,7 +1312,7 @@ async function validateJavaScript(
       }
     }
   }
-  for (const file of [...files.keys()].filter((name) => /\.(?:cjs|js|mjs)$/.test(name)).sort()) {
+  for (const file of [...selectedFilePaths].filter((name) => /\.(?:cjs|js|mjs)$/.test(name)).sort()) {
     try {
       await runProcess(process.execPath, ['--check', path.join(candidateRoot, file)], {
         cwd: candidateRoot,
@@ -1157,6 +1434,7 @@ async function validateJavaScript(
           allFiles,
           analyses,
           ownedAnalyses,
+          parsed,
           provider,
           providerAuxiliaryPaths,
           providerTarget,
@@ -1223,6 +1501,8 @@ async function validateJavaScript(
       );
       let providerValid;
       if (transportInteraction) {
+        providerValid = true;
+      } else if (declarative?.serviceOperation) {
         providerValid = true;
       } else if (provider?.provide.kind === 'component') {
         providerValid = providerTarget.endsWith('.vue');
@@ -1516,6 +1796,7 @@ async function validateEmbeddedLinkage(
           allFiles,
           analyses,
           ownedAnalyses: records.map(({ file, analysis }) => [file, analysis]),
+          parsed,
           provider,
           providerAuxiliaryPaths,
           providerTarget,
@@ -1570,6 +1851,7 @@ async function validateEmbeddedLinkage(
       if (
         !transportInteraction
         && !routeInteraction
+        && !declarative?.serviceOperation
         && provider?.provide.kind !== 'component'
         && provider?.provide.kind !== 'command'
         && provider?.provide.kind !== 'document'
@@ -2222,7 +2504,12 @@ export async function validateCandidateModule(
   return parsed;
 }
 
-export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
+export async function validateSharedTypeEdits(
+  realRoot,
+  candidateRoot,
+  pair,
+  { existingDefinitionsFrozen = false } = {},
+) {
   let beforeSource = null;
   let afterSource = null;
   try {
@@ -2272,12 +2559,24 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
   const beforeTypes = new Map((before?.provides || []).map((provide) => [provide.name, provide]));
   const afterTypes = new Map(after.provides.map((provide) => [provide.name, provide]));
   const beforeOrder = [...beforeTypes.keys()];
+  const afterOrder = [...afterTypes.keys()];
   const retainedAfterOrder = [...afterTypes.keys()].filter((name) => beforeTypes.has(name));
   if (JSON.stringify(beforeOrder) !== JSON.stringify(retainedAfterOrder)) {
     fail('INVALID_PROGRAM', 'Candidate reordered existing shared types.', {
       path: 'genesis/types.md',
       expectedOrder: beforeOrder,
       actualOrder: retainedAfterOrder,
+    });
+  }
+  if (
+    existingDefinitionsFrozen
+    && JSON.stringify(afterOrder.slice(0, beforeOrder.length))
+      !== JSON.stringify(beforeOrder)
+  ) {
+    fail('INVALID_PROGRAM', 'Candidate inserted a shared type before the frozen existing definitions.', {
+      path: 'genesis/types.md',
+      expectedPrefix: beforeOrder,
+      actualOrder: afterOrder,
     });
   }
   const unrelated = [];
@@ -2292,15 +2591,24 @@ export async function validateSharedTypeEdits(realRoot, candidateRoot, pair) {
       continue;
     }
     if (
-      !permitted.has(name)
-      && (
-        prior.description !== next.description
-        || JSON.stringify(prior.typeReferences) !== JSON.stringify(next.typeReferences)
+      (
+        existingDefinitionsFrozen
+        && JSON.stringify(prior) !== JSON.stringify(next)
+      )
+      || (
+        !existingDefinitionsFrozen
+        && !permitted.has(name)
+        && (
+          prior.description !== next.description
+          || JSON.stringify(prior.typeReferences) !== JSON.stringify(next.typeReferences)
+        )
       )
     ) {
       unrelated.push({
         code: 'UNRELATED_SHARED_TYPE_CHANGED',
-        message: `Candidate changed unrelated shared type ${name}.`,
+        message: existingDefinitionsFrozen
+          ? `Candidate changed frozen pre-existing shared type ${name}.`
+          : `Candidate changed unrelated shared type ${name}.`,
         type: name,
       });
     }

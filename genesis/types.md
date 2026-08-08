@@ -136,7 +136,8 @@ The established progress codes are:
   `STACK_INTENT_COMPOSED`,
   `STACK_SEED_STARTED`, `STACK_SEED_REPAIR`, `STACK_SEED_COMPLETED`,
   `STACK_SEED_ABORTED`, `STACK_RESOLUTION_STARTED`,
-  `STACK_RESOLUTION_REPAIR`, and `STACK_RESOLUTION_COMPLETED`
+  `STACK_RESOLUTION_REPAIR`, `STACK_RESOLUTION_REVIEWED_CANDIDATE_REUSED`,
+  and `STACK_RESOLUTION_COMPLETED`
 
 ### `Genesis operation mode`
 
@@ -318,14 +319,20 @@ it does not choose a protocol or add a Program Uses edge.
 
 An `Execution environment` contains a stable project-local lowercase `id`;
 `kind`, such as `browser`, `server`, `command-line`, `worker`, `plugin-host`,
-`library-host`, `runtime`, `build-tool`, or `embedded`; `owner`, equal to its
+`library-host`, `runtime`, `universal`, `build-tool`, or `embedded`; `owner`, equal to its
 sole contributing stack-piece id or `project` when Project or several
 components contribute to the same identity; ordered applicable `components`
 formed from the deterministic union of those contributions;
 ordered [Execution environment dependency] values; free-form ordered
 technology `constraints`; and its source location. A compatibility-only
 implicit environment additionally has `implicit` true. Runtime input names and
-values remain in the separate Environment section.
+values remain in the separate Environment section. `universal` identifies
+platform-neutral implementation that may execute unchanged inside more than
+one host. It may depend in-process only on another `universal` environment, so
+host-specific implementation cannot enter a browser transitively through a
+universal label. A browser may depend on a universal environment in-process,
+but never directly or transitively on a server, command, worker, or build-tool
+environment in-process.
 
 ### `Stack piece summary`
 
@@ -431,7 +438,10 @@ A `Stack resolution result` contains `status`, `mode`, `applied`, ordered
 intent selection] and its mechanical [Stack add result] or [Stack seeding
 result]. A curation result instead contains the resolved [Parsed stack] and
 [Synchronizer report], and identifies the preserved private candidate when it
-was not installed. A successful installed result changes only
+was not installed. That validated private candidate is the exact pending
+reviewed resolution: a later writing request revalidates its input, Git,
+contract, and content identities and installs it without another AI turn. A
+successful installed result changes only
 `genesis/stack.md` and, when stale, [Stack projection].
 
 ### `Stack context reference`
@@ -630,10 +640,16 @@ A `Conversion inventory` contains ordered lists of:
   `orphanedGenesisModules`, identifying unsafe or inconsistent project state
 * `anchoredPrograms`, identifying a selected Program or exact implementation
   counterpart through `selectedPath`, its Program source hash, validity, public
-  Boundary and Provides, optional target-bound primary, whether reviewed
+  Boundary, complete public Uses and Provides, optional target-bound primary, whether reviewed
   ownership already establishes it, and whether semantic planning is required;
   explicitly selecting both a target-bound Program and its exact counterpart
   retains the existing deterministic pair-repair path
+* `unestablishedPrograms`, identifying every other non-test Program without
+  accepted realization metadata through its exact source hash, validity and
+  diagnostics, title, Boundary, complete public Uses and Provides, optional target-bound
+  primary and target adapter, and whether that primary currently exists; when
+  a reviewed related closure selects one of these identities, it is as
+  authoritative as a direct Program anchor
 
 It also retains deterministic metadata paths needed to establish the conversion
 input without treating them as implementation modules.
@@ -647,7 +663,11 @@ A `Conversion module proposal` contains:
 * `environment`, the exact declared [Execution environment] identity in which
   the realization operates
 * `publicBoundary`, one of `library`, `command`, `component`, `service`,
-  `plugin`, or `document`
+  `plugin`, or `document`; the proposal represents exactly that boundary kind,
+  so a symbol justified by `transport-server` evidence belongs to a `service`
+  proposal rather than being folded into a registering `plugin`; a callable
+  justified by public `route` evidence is likewise a service operation, while
+  routed components and documents retain their matching boundary kinds
 * `primary`, its exact explicit implementation primary, whose installed target
   adapter is inferred independently of the Program filename
 * `files`, assigning every assimilated source to one exact target and the role
@@ -656,15 +676,34 @@ A `Conversion module proposal` contains:
   identical source and target paths
 * `publicSymbols`, the smallest reviewed public function, class, value,
   command, component, or document surface and the reason and structured
-  [Boundary evidence] proving each symbol is genuinely public
+  [Boundary evidence] proving each symbol is genuinely public; for a Vue
+  primary, direct imports of the realization's `default` export consume the
+  module's one meaningfully named component Program symbol; each otherwise
+  internal public symbol needs two direct Program consumers, except that an
+  explicitly stack-declared indivisible module containing only generated
+  structured values may have two consumers across the module while every
+  value still has at least one direct consumer; production-consumer evidence
+  for an authoritative existing Program must match a Uses entry already
+  present in that frozen Program, because conversion cannot silently invent a
+  public dependency on its behalf; an identity-mapped JavaScript or MJS check
+  compares only deterministically public implementation exports with symbols
+  justified by package, framework-entry, or direct production-consumer
+  evidence, plus library symbols explicitly declared as exports by a reviewed
+  stack decision, while route- and transport-backed service operations require
+  no artificial same-named provider export; the explicitly approved generated
+  structured-value bundle still compares every declared value with its exact
+  implementation export
 * `boundary`, equal to `external` or `shared`, and ordered [Boundary evidence]
   establishing that module classification
 * `implementationChanges`, concrete behavior-preserving implementation edits
   required by the proposed boundary; preserving an identity mapping is not a
-  change and leaves this list empty
+  change and leaves this list empty; a mechanically known unused-binding repair
+  remains unfulfilled until conversion re-analyzes the aligned candidate and no
+  longer finds that binding
 * `testMigrations`, tests that must stop depending on private implementation
 * `reason`, explaining why this is the appropriate public module boundary
-* for an existing unestablished Program anchor only,
+* for any existing unestablished Program selected directly or as part of the
+  related closure,
   `programDisposition` equal to `preserve` and `programSourceHash` equal to its
   frozen source hash; Genesis adds these fields deterministically after
   proposal validation
@@ -696,7 +735,11 @@ A `Conversion anchor evidence` contains `kind`, equal to `source-edge`,
 `program-contract`, `stack-guidance`, `compilation-hint`, or
 `project-record`; `source`, the exact inspected path or ordered `hint:<number>`
 identity; and `reason`. Source-edge evidence must match the deterministic
-source graph. Program-contract evidence must name the selected Program anchor.
+source graph and names the other direct endpoint exactly as that graph resolves
+it; it cannot substitute a private file behind an imported package entrypoint.
+When the claimed edge is absent, the diagnostic includes the actual edges
+adjacent to the expansion path. Program-contract evidence must name the
+selected Program anchor.
 Stack guidance must be an explicitly selected stack/context path. Compilation
 hints must identify an actual frozen hint. Other project records must have
 been inspected.
@@ -706,9 +749,15 @@ been inspected.
 An `Unrelated conversion path` contains `path`, one Git-visible working-tree
 change reviewed during file-anchor planning, and `reason`, explaining why it
 has no evidence-backed relationship to the selected adoption event. It is
-frozen as an input and never written by that plan. A Program identified through
-an exact implementation counterpart is instead classified by its anchored
-module proposal and `program-contract` evidence.
+frozen as an input and is not written by that plan, with one narrow shared-type
+exception: while drafting a new non-preserved Program, Genesis may append a
+brand-new type that draft itself references to an otherwise unrelated
+`genesis/types.md`. In that case every pre-existing byte of semantic type
+content remains unchanged: the title, preamble, Uses, existing definitions,
+and their order are frozen, and new definitions follow the complete existing
+list. A Program identified through an exact implementation counterpart is
+instead classified by its anchored module proposal and `program-contract`
+evidence.
 
 ### `Conversion plan`
 
@@ -772,7 +821,9 @@ explicitly abandoned. `replan-required` means an action identified missing
 project-wide technology context, Genesis centrally enriched
 `genesis/stack.md`, and the reviewed plan must be rebuilt rather than silently
 changing architecture during application. An aborted result identifies the
-discarded private plan and run and contains no project changed paths.
+discarded private plan and run and contains no project changed paths. A
+completed journal whose plan identity differs from the current untouched plan
+does not prevent that current plan from being aborted.
 
 ### `Boundary evidence`
 
@@ -789,11 +840,16 @@ binds one Program module's route navigation to another Program module contains
 both `resource` and the provided symbol. A transport-client and
 transport-server pair uses the same `source` identity and names the
 corresponding consumer and provider symbols. Program-contract evidence names
-an exact authoritative Program file anchor and only symbols it already
-provides. Test imports are never boundary evidence. A callable's optional trailing `()` is Markdown presentation rather
+an exact authoritative existing Program file and only symbols it already
+provides. The Program may be the direct anchor or an unestablished related
+contract discovered elsewhere in the project. Test imports are never boundary
+evidence. A callable's optional trailing `()` is Markdown presentation rather
 than part of its evidence identity, so `createServer` and `createServer()`
 identify the same provided callable while otherwise distinct names remain
-distinct.
+distinct. For a Vue component, `production-consumers` evidence retains the
+source graph's exact `default` import name while identifying the component's
+one meaningful Program symbol; component and Program evidence retain that
+meaningful name rather than `default`.
 
 ### `Module move request`
 
@@ -877,7 +933,11 @@ A `Program check request` contains `projectRoot`, the explicit root whose
 ### `Ownership file`
 
 An `Ownership file` contains an exact normalized project-relative `path` and a
-`role`, equal to `primary` or `auxiliary`.
+`role`, equal to `primary` or `auxiliary`. The path is always interpreted as a
+literal filename, never as a glob or pattern. Canonical framework filename
+syntax such as the dynamic-route segment `[bookId]` is therefore valid; path
+normalization, traversal, symbolic-link, and managed-tree protections still
+apply.
 
 ### `Ownership manifest`
 

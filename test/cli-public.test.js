@@ -216,6 +216,41 @@ test("stack init creates its skeleton through the CLI", async (t) => {
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
     "# Stack\n\n## Provided\n"
   );
+
+  await fs.rm(path.join(root, "genesis/stack.md"));
+  const human = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "init",
+    "--project-root",
+    root
+  ], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      FORCE_COLOR: "0"
+    }
+  });
+  assert.equal(human.stderr, "");
+  assert.equal(
+    human.stdout.match(/Created genesis\/stack\.md\./gu)?.length,
+    1
+  );
+  assert.match(human.stdout, /Describe the application under ## Provided/u);
+
+  await fs.rm(path.join(root, "genesis/stack.md"));
+  const jsonl = await executeFile(process.execPath, [
+    executable,
+    "stack",
+    "init",
+    "--project-root",
+    root,
+    "--jsonl"
+  ], { encoding: "utf8" });
+  assert.equal(jsonl.stderr, "");
+  const records = jsonl.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(records.filter(({ code }) => code === "STACK_INITIALIZED").length, 1);
+  assert.equal(records.at(-1).type, "genesis.result");
 });
 
 test("seed-stack abort reaches the stack-seeding lifecycle", async (t) => {

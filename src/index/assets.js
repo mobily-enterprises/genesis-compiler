@@ -20,6 +20,10 @@ export const assetUrls = {
   html: new URL('prompts/html.txt', packageRoot),
   vue: new URL('prompts/vue.txt', packageRoot),
   schema: new URL('schemas/synchronizer-result.schema.json', packageRoot),
+  nodejsStackPiece: new URL('stacks/pieces/nodejs.md', packageRoot),
+  mysqlStackPiece: new URL('stacks/pieces/mysql.md', packageRoot),
+  jskitStackPiece: new URL('stacks/pieces/jskit.md', packageRoot),
+  jskitMysqlStackPiece: new URL('stacks/pieces/jskit-mysql.md', packageRoot),
 };
 
 export function installedAssetPath(name) {

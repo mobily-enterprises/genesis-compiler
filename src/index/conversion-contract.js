@@ -46,6 +46,30 @@ export function plannedProgramProviders(plan) {
     .sort((left, right) => left.identity.localeCompare(right.identity));
 }
 
+function plannedMinimumProductionConsumers(plan) {
+  const minimums = new Map();
+  for (const module of plan.semanticProposal?.modules || []) {
+    const generatedValueBundle = (
+      module.boundary === 'shared'
+      && module.publicSymbols.length > 1
+      && module.publicSymbols.every((symbol) => symbol.kind === 'value')
+      && module.boundaryEvidence.some((evidence) => (
+        evidence.kind === 'explicit-decision'
+        && evidence.source === 'genesis/stack.md'
+        && module.publicSymbols.every((symbol) => (
+          evidence.symbols?.includes(symbol.name)
+          || evidence.symbols?.includes(publicName(symbol))
+        ))
+      ))
+    );
+    if (!generatedValueBundle) continue;
+    for (const symbol of module.publicSymbols) {
+      minimums.set(plannedProvider(module, symbol).identity, 1);
+    }
+  }
+  return minimums;
+}
+
 export async function existingProgramProviders(
   projectRoot,
   excludedProgramPaths = [],
@@ -465,6 +489,7 @@ export async function validateCompletePlannedProgramGraph(
   }
   const analysis = await analyzeProgramGraph(projectRoot, modules, {
     externalProgramPaths: externalPlannedProgramPaths(plan),
+    minimumProductionConsumers: plannedMinimumProductionConsumers(plan),
   });
   const diagnostics = [...plannedPaths]
     .flatMap((programPath) => analysis.diagnosticsByPath.get(programPath) || []);

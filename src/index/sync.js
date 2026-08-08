@@ -641,6 +641,34 @@ function allowedBoundary(mode, pair, operation = 'sync', snapshot = null) {
   return { allowedPaths: [], allowedPrefixes: [] };
 }
 
+async function assembleDiscoveryContext(
+  discovery,
+  mode,
+  operation,
+  compilationHints = [],
+) {
+  const boundary = allowedBoundary(
+    mode,
+    discovery.pair,
+    operation,
+    discovery.current,
+  );
+  return {
+    boundary,
+    ...await assembleContext({
+      projectRoot: discovery.projectRoot,
+      pair: discovery.pair,
+      mode,
+      baseline: discovery.baseline,
+      current: discovery.current,
+      allowedPaths: boundary.allowedPaths,
+      allowedPrefixes: boundary.allowedPrefixes,
+      compilationHints,
+      explicitModuleImport: discovery.explicitModuleImport,
+    }),
+  };
+}
+
 function candidateAuxiliaryPolicy(discovery, writes) {
   const owned = Object.entries(discovery.current.auxiliaries || {});
   if (discovery.mode !== 'CREATE_IMPLEMENTATION') {
@@ -933,6 +961,7 @@ export async function synchronize(request) {
   const normalized = {
     ...request,
     compilationHints: normalizeCompilationHints(request.compilationHints),
+    dependencyCandidate: request.dependencyCandidate === true,
     operation: request.operation || 'sync',
     dependencyChanged: request.dependencyChanged || false,
     write: request.write !== false,
@@ -974,53 +1003,78 @@ export async function synchronize(request) {
     let noChangeContext = null;
     let noChangeInputs = null;
     let retainedDependencyChanged = false;
-    if (discovery.mode === 'NO_CHANGE') {
-      const noChangeBoundary = allowedBoundary(
-        'NO_CHANGE',
-        discovery.pair,
+    let preparedContext = null;
+    let preparedMode = null;
+    const missingCandidateBaseline = (
+      !normalized.dependencyChanged
+      && normalized.dependencyCandidate
+      && (
+        normalized.base !== undefined
+        || !discovery.checkpoint.applicable
+        || !discovery.checkpoint.module?.dependencyHash
+      )
+    );
+    const comparableDependencyCheckpoint = (
+      !normalized.dependencyChanged
+      && normalized.base === undefined
+      && discovery.checkpoint.applicable
+      && Boolean(discovery.checkpoint.module?.dependencyHash)
+    );
+    if (
+      discovery.mode === 'NO_CHANGE'
+      || missingCandidateBaseline
+      || comparableDependencyCheckpoint
+    ) {
+      preparedMode = discovery.mode;
+      preparedContext = await assembleDiscoveryContext(
+        discovery,
+        preparedMode,
         normalized.operation,
-        discovery.current,
+        preparedMode === 'NO_CHANGE' ? [] : normalized.compilationHints,
       );
+    }
+    const checkpointDependencyChanged = (
+      comparableDependencyCheckpoint
+      && discovery.checkpoint.module.dependencyHash
+        !== preparedContext.capsule.dependencyHash
+    );
+    if (missingCandidateBaseline || checkpointDependencyChanged) {
+      const initialMode = discovery.mode;
+      discovery.mode = selectMode(
+        discovery.baseline,
+        discovery.current,
+        discovery.changes,
+        true,
+      );
+      retainedDependencyChanged = true;
+      enforceOperationDirection(normalized.operation, discovery.mode);
+      discovery.discovery.push(discoveryRecord(
+        'DEPENDENCY_CHANGED',
+        'A retained dependency changed since the accepted checkpoint.',
+        {
+          stage: 'dependency-change',
+          previous: discovery.checkpoint.module?.dependencyHash || null,
+          current: preparedContext.capsule.dependencyHash,
+          conservative: missingCandidateBaseline,
+        },
+      ));
+      if (discovery.mode !== initialMode) {
+        preparedContext = null;
+        preparedMode = null;
+      }
+    }
+    if (discovery.mode === 'NO_CHANGE') {
       ({
         capsule: noChangeContext,
         candidateInputs: noChangeInputs,
-      } = await assembleContext({
-        projectRoot: discovery.projectRoot,
-        pair: discovery.pair,
-        mode: 'NO_CHANGE',
-        baseline: discovery.baseline,
-        current: discovery.current,
-        allowedPaths: noChangeBoundary.allowedPaths,
-        allowedPrefixes: noChangeBoundary.allowedPrefixes,
-      }));
-      if (
-        normalized.base === undefined
-        && discovery.checkpoint.applicable
-        && discovery.checkpoint.module?.dependencyHash
-        && discovery.checkpoint.module.dependencyHash !== noChangeContext.dependencyHash
-      ) {
-        discovery.mode = 'PROGRAM_TO_IMPLEMENTATION';
-        retainedDependencyChanged = true;
-        enforceOperationDirection(normalized.operation, discovery.mode);
-        discovery.discovery.push(discoveryRecord(
-          'DEPENDENCY_CHANGED',
-          'A retained dependency changed since the accepted checkpoint.',
-          {
-            stage: 'dependency-change',
-            previous: discovery.checkpoint.module.dependencyHash,
-            current: noChangeContext.dependencyHash,
-          },
-        ));
-      }
-      if (discovery.mode === 'NO_CHANGE') {
-        discovery.discovery.push(contextDiscoveryRecord(noChangeContext));
-        discovery.discovery.push(modeDiscoveryRecord(
-          discovery,
-          normalized.operation,
-          false,
-        ));
-        await emitPendingDiscovery();
-      }
+      } = preparedContext);
+      discovery.discovery.push(contextDiscoveryRecord(noChangeContext));
+      discovery.discovery.push(modeDiscoveryRecord(
+        discovery,
+        normalized.operation,
+        false,
+      ));
+      await emitPendingDiscovery();
     }
     if (discovery.mode === 'NO_CHANGE') {
       const parsed = await validateCandidateModule(discovery.projectRoot, discovery.pair, {
@@ -1187,12 +1241,16 @@ export async function synchronize(request) {
       return result;
     }
 
-    const boundary = allowedBoundary(
-      discovery.mode,
-      discovery.pair,
-      normalized.operation,
-      discovery.current,
-    );
+    if (!preparedContext || preparedMode !== discovery.mode) {
+      preparedMode = discovery.mode;
+      preparedContext = await assembleDiscoveryContext(
+        discovery,
+        preparedMode,
+        normalized.operation,
+        normalized.compilationHints,
+      );
+    }
+    const { boundary } = preparedContext;
     const sharedTypeExpected = boundary.allowedPaths.includes('genesis/types.md')
       ? await pathState(path.join(discovery.projectRoot, 'genesis/types.md'))
       : null;
@@ -1200,17 +1258,7 @@ export async function synchronize(request) {
       discovery.projectRoot,
       projectionPathFor(discovery.pair.programPath),
     ));
-    const { capsule, compilerAssets, candidateInputs } = await assembleContext({
-      projectRoot: discovery.projectRoot,
-      pair: discovery.pair,
-      mode: discovery.mode,
-      baseline: discovery.baseline,
-      current: discovery.current,
-      allowedPaths: boundary.allowedPaths,
-      allowedPrefixes: boundary.allowedPrefixes,
-      compilationHints: normalized.compilationHints,
-      explicitModuleImport: discovery.explicitModuleImport,
-    });
+    const { capsule, compilerAssets, candidateInputs } = preparedContext;
     discovery.discovery.push(contextDiscoveryRecord(capsule));
     discovery.discovery.push(modeDiscoveryRecord(
       discovery,
@@ -1696,31 +1744,21 @@ export async function synchronize(request) {
 
 export async function status(request) {
   const discovery = await discover({ ...request, dependencyChanged: false, operation: 'sync' });
-  const boundary = allowedBoundary(
-    discovery.mode,
-    discovery.pair,
-    'sync',
-    discovery.current,
-  );
-  const { capsule } = await assembleContext({
-    projectRoot: discovery.projectRoot,
-    pair: discovery.pair,
-    mode: discovery.mode,
-    baseline: discovery.baseline,
-    current: discovery.current,
-    allowedPaths: boundary.allowedPaths,
-    allowedPrefixes: boundary.allowedPrefixes,
-  });
-  discovery.discovery.push(contextDiscoveryRecord(capsule));
+  let context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
   let dependencyChanged = false;
   if (
     request.base === undefined
-    && discovery.mode === 'NO_CHANGE'
     && discovery.checkpoint.applicable
     && discovery.checkpoint.module?.dependencyHash
-    && discovery.checkpoint.module.dependencyHash !== capsule.dependencyHash
+    && discovery.checkpoint.module.dependencyHash !== context.capsule.dependencyHash
   ) {
-    discovery.mode = 'PROGRAM_TO_IMPLEMENTATION';
+    const initialMode = discovery.mode;
+    discovery.mode = selectMode(
+      discovery.baseline,
+      discovery.current,
+      discovery.changes,
+      true,
+    );
     dependencyChanged = true;
     discovery.discovery.push(discoveryRecord(
       'DEPENDENCY_CHANGED',
@@ -1728,10 +1766,14 @@ export async function status(request) {
       {
         stage: 'dependency-change',
         previous: discovery.checkpoint.module.dependencyHash,
-        current: capsule.dependencyHash,
+        current: context.capsule.dependencyHash,
       },
     ));
+    if (discovery.mode !== initialMode) {
+      context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
+    }
   }
+  discovery.discovery.push(contextDiscoveryRecord(context.capsule));
   discovery.discovery.push(modeDiscoveryRecord(discovery, 'sync', dependencyChanged));
   const result = {
     status: discovery.mode === 'NO_CHANGE' ? 'synchronized' : 'pending',
@@ -1761,6 +1803,7 @@ async function directPairsForPath(file, projectRoot, project, technologyStack) {
     pairs.push({
       inputPath: resolved.pair.programPath,
       ...resolved.pair,
+      dependencyCandidate: false,
       dependencyChanged: false,
     });
   };
@@ -1789,6 +1832,7 @@ async function directPairsForPath(file, projectRoot, project, technologyStack) {
 }
 
 async function scheduledPairForProgram({
+  dependencyCandidate = false,
   dependencyChanged = false,
   programPath,
   project,
@@ -1804,6 +1848,7 @@ async function scheduledPairForProgram({
   return {
     inputPath: resolved.pair.programPath,
     ...resolved.pair,
+    dependencyCandidate,
     dependencyChanged,
   };
 }
@@ -1846,6 +1891,8 @@ export async function synchronizeChanged(request) {
   const enqueue = (pair) => {
     const existing = queued.get(pair.programPath);
     if (existing) {
+      existing.dependencyCandidate = existing.dependencyCandidate
+        || pair.dependencyCandidate;
       existing.dependencyChanged = existing.dependencyChanged || pair.dependencyChanged;
       return existing;
     }
@@ -1883,15 +1930,27 @@ export async function synchronizeChanged(request) {
     );
   }
   if (changedPaths.includes('genesis/types.md')) {
-    for (const module of modules.filter((candidate) => (
-      candidate.target.targetFile && candidate.parsed.typeReferences.length > 0
-    ))) {
+    const directTypeConsumers = new Set(
+      modules
+        .filter((candidate) => (
+          candidate.target.targetFile && candidate.parsed.typeReferences.length > 0
+        ))
+        .map((candidate) => candidate.programPath),
+    );
+    const potentialTypeConsumers = transitiveConsumers(
+      directTypeConsumers,
+      modules,
+      analysis,
+    );
+    for (const programPath of potentialTypeConsumers) {
+      const module = modules.find((candidate) => candidate.programPath === programPath);
+      if (!module?.target.targetFile) continue;
       enqueue(await scheduledPairForProgram({
-        programPath: module.programPath,
+        programPath,
         project,
         projectRoot,
         technologyStack,
-        dependencyChanged: true,
+        dependencyCandidate: true,
       }));
     }
     coveredPaths.add('genesis/types.md');
@@ -2011,6 +2070,7 @@ export async function synchronizeChanged(request) {
       projectRoot,
       inputPath: pair.inputPath,
       base: request.base,
+      dependencyCandidate: pair.dependencyCandidate,
       dependencyChanged: pair.dependencyChanged,
       runner: request.runner,
       onEvent: request.onEvent,

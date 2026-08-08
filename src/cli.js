@@ -914,6 +914,10 @@ function createProgressWriter(json, jsonl) {
 
   const color = terminalColorEnabled(process.stderr);
   return (event) => {
+    // Stack initialization is one atomic action whose final result prints the
+    // same summary. Keep its structured JSONL event while avoiding a duplicate
+    // line in ordinary human output.
+    if (event?.code === "STACK_INITIALIZED") return;
     writeLine(process.stderr, formatProgress(event, color));
   };
 }

@@ -671,8 +671,10 @@ genesis convert --write
 ```
 
 If conversion reports missing durable stack guidance, inspect its proposed
-stack diff, run `genesis stack resolve`, and plan again. It never installs an
-unreviewed stack change as part of conversion.
+stack diff, run `genesis stack resolve`, and plan again. The writing command
+revalidates and installs that exact reviewed private candidate without asking
+the curator to rediscover the issue. It never installs an unreviewed stack
+change as part of conversion.
 
 An interrupted application resumes through its recovery journal:
 
@@ -1702,6 +1704,13 @@ Environment entries, and Context references, and may change only
 - a complete Genesis structure contract for public roots, private support
   families, native generators, exact framework-fixed paths, and retained output
 
+When conversion has already returned a reviewed missing-context stack diff,
+this command first looks for that exact pending candidate in private Git state.
+If the repository, branch, HEAD, project inputs, original stack, curator
+contract, and candidate bytes still match, Genesis installs it mechanically and
+does not invoke the curator again. Any mismatch prevents reuse and falls back
+to ordinary explicit curation rather than installing stale architecture.
+
 Package scripts are evidence, not automatic verification commands. The curator
 omits an umbrella script when it duplicates listed component checks or requires
 unsupplied services, credentials, database introspection, browser installation,
@@ -2563,15 +2572,16 @@ the source, stack, manifests, and generator records; a hint cannot establish a
 public boundary or become Program. `convert --write` and `convert --resume`
 reuse the reviewed hints and reject replacements.
 
-When the selected anchor is an unestablished `genesis/...md` file already
-emitted by a native generator—or its exact target-bound implementation
-counterpart identifies that Program—the Program is authoritative input. The
-planner retains its exact identity, boundary, and public symbols; application
-preserves its bytes and binds the discovered implementation family through
-realization metadata. Genesis does not redraft or silently repair it. A
-mismatch blocks so the developer can deliberately correct the Program,
-implementation, or reviewed architecture. The framework does not need to
-invoke Genesis internally.
+When an unestablished `genesis/...md` file already exists, it remains
+authoritative whenever the reviewed related closure uses it—not only when the
+caller selected that Program or its exact target-bound counterpart. Genesis
+inventories every such readable contract with its hash, validity, Boundary,
+public surface, and optional primary. The planner retains its exact identity,
+boundary, and public symbols; application preserves its bytes and binds the
+discovered implementation family through realization metadata. Genesis does
+not redraft or silently repair it. A mismatch blocks so the developer can
+deliberately correct the Program, implementation, or reviewed architecture.
+The framework does not need to invoke Genesis internally.
 
 The planner must:
 
@@ -2585,8 +2595,18 @@ The planner must:
   boundaries.
 - Minimize public modules and public symbols.
 - Keep test-only and single-consumer helpers private.
-- Permit an otherwise internal shared module only when it serves at least two
-  independent production boundary modules.
+- Permit an otherwise internal callable or ordinary-value module only when
+  every public symbol serves at least two independent production Program
+  modules. A stack-declared indivisible generator bundle containing only
+  structured values may remain one shared module when at least two Program
+  modules directly import the bundle and every value has a direct consumer.
+  This exception never applies to functions.
+- Treat one-leading-slash imports in JavaScript, Vue, and HTML as
+  project-root-relative only when the normalized target is an exact visible
+  project file; ignore query strings and fragments, and never treat `//` or
+  traversal as local evidence.
+- Internalize or remove unconsumed helper exports from a genuine external
+  primary instead of copying implementation conveniences into Program.
 - Propose exact primary and auxiliary mappings, relocations, and test
   migrations.
 - Identify independent files that must intentionally remain unmanaged as
@@ -2680,8 +2700,9 @@ It executes the plan in ordered, journaled phases:
    the hard worker limit; installation and journal advancement remain serial
    and path-stable. If both drafts change `genesis/types.md`, the later draft is
    discarded and regenerated serially against the accepted type registry.
-   An anchored generator-authored Program skips this phase and remains
-   byte-for-byte unchanged.
+   Every existing related Program selected by the reviewed proposal skips this
+   phase and remains byte-for-byte unchanged, whether or not it was the
+   caller's anchor.
 3. **Genesis code** links and validates the complete Program graph before any
    implementation move.
 4. **Implementation-alignment agents** align modules that have reviewed moves,

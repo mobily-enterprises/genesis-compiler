@@ -172,6 +172,75 @@ test("browser environments cannot declare in-process server access", () => {
   );
 });
 
+test("browser and server environments may consume one universal runtime in-process", () => {
+  const stack = parseStackSource(FULL_STACK
+    .replace(
+      "- May use: `server` via `transport`.",
+      "- May use: `shared-runtime` via `in-process`.\n- May use: `server` via `transport`."
+    )
+    .replace(
+      "### `server`\n\n- Kind: `server`.",
+      [
+        "### `shared-runtime`",
+        "",
+        "- Kind: `universal`.",
+        "- Runs unchanged in browser and server hosts.",
+        "",
+        "### `server`",
+        "",
+        "- Kind: `server`.",
+        "- May use: `shared-runtime` via `in-process`."
+      ].join("\n")
+    ));
+
+  assert.deepEqual(
+    assertEnvironmentDependency(stack, "browser", "shared-runtime"),
+    { environment: "shared-runtime", mode: "in-process" }
+  );
+  assert.deepEqual(
+    assertEnvironmentDependency(stack, "server", "shared-runtime"),
+    { environment: "shared-runtime", mode: "in-process" }
+  );
+  assert.equal(
+    stack.executionEnvironments.find(({ id }) => id === "shared-runtime").kind,
+    "universal"
+  );
+});
+
+test("a universal environment cannot expose an in-process server transitively", () => {
+  const unsafeStack = FULL_STACK
+    .replace(
+      "- May use: `server` via `transport`.",
+      "- May use: `shared-runtime` via `in-process`.\n- May use: `server` via `transport`."
+    )
+    .replace(
+      "### `server`\n\n- Kind: `server`.",
+      [
+        "### `shared-runtime`",
+        "",
+        "- Kind: `universal`.",
+        "- May use: `server` via `in-process`.",
+        "- Runs unchanged in browser and server hosts.",
+        "",
+        "### `server`",
+        "",
+        "- Kind: `server`."
+      ].join("\n")
+    );
+
+  assert.throws(
+    () => parseStackSource(unsafeStack),
+    (error) => (
+      error.code === "STACK_EXECUTION_ENVIRONMENTS_INVALID"
+      && /universal environment may use only another universal environment/u.test(
+        error.message
+      )
+      && error.details.environment === "shared-runtime"
+      && error.details.dependencies[0].kind === "server"
+    )
+  );
+});
+
 test("stack components merge compatible execution-environment fragments deterministically", () => {
   const fragments = new Map([
     ["runtime", {

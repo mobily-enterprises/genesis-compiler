@@ -20,6 +20,139 @@ export function provideIdentity(programPath, provide) {
   return `@/${programPath.replace(/^genesis\//, '')}#${symbolAnchor(anchorSource)}`;
 }
 
+const GENERATED_VALUE_BUNDLE_MARKER = /^(?:\/\/|\/\*+|\*|#|<!--)\s*jskit:crud-ui-form-fields:(new|edit)(?:\s*(?:\*\/|-->)\s*)?$/iu;
+
+export function generatedValueBundleMarkers(source) {
+  const kinds = new Set();
+  const markers = [];
+  for (const line of String(source || '').split(/\r?\n/u)) {
+    const normalized = line.trim();
+    if (normalized.length > 512) continue;
+    const kind = normalized.match(GENERATED_VALUE_BUNDLE_MARKER)?.[1]?.toLowerCase();
+    if (!kind || kinds.has(kind)) continue;
+    kinds.add(kind);
+    markers.push(normalized);
+  }
+  return markers;
+}
+
+export function stackDeclaresIndivisibleGeneratedValueBundle({
+  generatedMarkers = [],
+  genesisFile,
+  primary,
+  stackSource,
+}) {
+  const identities = [genesisFile, primary].filter(Boolean);
+  const blocks = String(stackSource || '').split(/\n\s*\n/u);
+  const exactDeclaration = blocks.some((block) => {
+    const normalized = block.replace(/\s+/gu, ' ');
+    const tokens = normalized.split(/\s+/u).map((token) => (
+      token
+        .replace(/^[`'"([{]+/u, '')
+        .replace(/[`'",.;:)\]}]+$/u, '')
+    ));
+    return (
+      identities.some((identity) => tokens.includes(identity))
+      && /\bgenerated\b/iu.test(normalized)
+      && /\bindivisible\b/iu.test(normalized)
+      && /\b(?:treat|keep|declare)\b/iu.test(normalized)
+      && /\bas\b[^.]{0,240}\bindivisible\b/iu.test(normalized)
+      && !/\b(?:do not|don't|must not|should not|may not|never)\s+(?:\w+\s+){0,3}(?:treat|keep|declare)\b/iu.test(normalized)
+      && !/\bnot\b[^.]{0,120}\bindivisible\b/iu.test(normalized)
+    );
+  });
+  if (exactDeclaration) return true;
+  const genericDeclaration = blocks.some((block) => {
+    const normalized = block.replace(/\s+/gu, ' ');
+    return (
+      /\bcrud-ui-generator\b/iu.test(normalized)
+      && /\bform-fields\b/iu.test(normalized)
+      && /\b(?:create|new)\b/iu.test(normalized)
+      && /\bedit\b/iu.test(normalized)
+      && /\bmay remain one coherent generated Program module\b/iu.test(normalized)
+      && /\bapply the consumer rule at the module boundary\b/iu.test(normalized)
+      && !/\b(?:do not|don't|must not|should not|may not|never)\s+(?:\w+\s+){0,3}(?:remain|apply)\b/iu.test(normalized)
+    );
+  });
+  if (!genericDeclaration) return false;
+  const markerKinds = new Set(generatedMarkers.map((marker) => (
+    marker.match(/crud-ui-form-fields:(new|edit)(?:[^a-z0-9]|$)/iu)?.[1]
+      ?.toLowerCase()
+  )).filter(Boolean));
+  return ['new', 'edit'].every((kind) => markerKinds.has(kind));
+}
+
+async function durableGeneratedValueBundleMinimums(
+  projectRoot,
+  modules,
+  consumers,
+) {
+  let stackSource;
+  try {
+    stackSource = (
+      await readRegularFileInside(projectRoot, 'genesis/stack.md')
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return new Map();
+    throw error;
+  }
+  const minimums = new Map();
+  for (const module of modules) {
+    const provides = module.parsed.provides.filter((provide) => !provide.owner);
+    const ownership = module.ownership;
+    if (
+      ownership?.boundary !== 'shared'
+      || provides.length <= 1
+      || !provides.every((provide) => (
+        provide.kind === 'library' || provide.kind === 'value'
+      ))
+    ) continue;
+    const decision = (ownership.boundaryEvidence || []).find((evidence) => (
+      evidence.kind === 'explicit-decision'
+      && evidence.source === 'genesis/stack.md'
+      && provides.every((provide) => (
+        evidence.symbols?.includes(provide.name)
+        || evidence.symbols?.includes(provide.name.replace(/\(\)$/u, ''))
+      ))
+    ));
+    if (!decision) continue;
+    const primary = module.target.targetFile;
+    if (!primary) continue;
+    let implementationSource;
+    try {
+      implementationSource = (
+        await readRegularFileInside(projectRoot, primary)
+      ).toString('utf8');
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue;
+      throw error;
+    }
+    if (!stackDeclaresIndivisibleGeneratedValueBundle({
+      generatedMarkers: generatedValueBundleMarkers(implementationSource),
+      genesisFile: module.programPath,
+      primary,
+      stackSource,
+    })) continue;
+    const identities = provides.map((provide) => provideIdentity(
+      module.programPath,
+      provide,
+    ));
+    const directConsumers = new Set();
+    let everyValueConsumed = true;
+    for (const identity of identities) {
+      const production = consumers.get(identity)?.production || new Set();
+      const outside = [...production].filter(
+        (programPath) => programPath !== module.programPath,
+      );
+      if (outside.length === 0) everyValueConsumed = false;
+      for (const programPath of outside) directConsumers.add(programPath);
+    }
+    if (!everyValueConsumed || directConsumers.size < 2) continue;
+    for (const identity of identities) minimums.set(identity, 1);
+  }
+  return minimums;
+}
+
 export async function readProgramGraph(projectRoot) {
   await ensureNoSymlink(projectRoot, 'genesis');
   const discovered = await listRegularFiles(projectRoot, 'genesis');
@@ -123,7 +256,10 @@ export function manifestExposesTarget(packageContext, projectRoot, targetFile) {
 export async function analyzeProgramGraph(
   projectRoot,
   modules,
-  { externalProgramPaths = [] } = {},
+  {
+    externalProgramPaths = [],
+    minimumProductionConsumers = new Map(),
+  } = {},
 ) {
   const explicitExternalPrograms = new Set(externalProgramPaths);
   const providers = new Map();
@@ -183,6 +319,14 @@ export async function analyzeProgramGraph(
       }
     }
   }
+  const effectiveMinimumProductionConsumers = new Map([
+    ...await durableGeneratedValueBundleMinimums(
+      projectRoot,
+      modules,
+      consumers,
+    ),
+    ...minimumProductionConsumers,
+  ]);
   const packageCache = new Map();
   for (const provider of providers.values()) {
     const { module, provide, identity } = provider;
@@ -204,12 +348,13 @@ export async function analyzeProgramGraph(
     provider.productionConsumers = [...consumer.production].sort();
     provider.testConsumers = [...consumer.tests].sort();
     provider.externallyInvoked = externallyInvoked;
+    const requiredProductionConsumers = effectiveMinimumProductionConsumers.get(identity) ?? 2;
     if (
       !module.test
       && module.programPath !== 'genesis/types.md'
       && !provide.owner
       && !externallyInvoked
-      && provider.productionConsumers.length < 2
+      && provider.productionConsumers.length < requiredProductionConsumers
     ) {
       const onlyTests = provider.productionConsumers.length === 0 && provider.testConsumers.length > 0;
       diagnosticsByPath.get(module.programPath).push({
@@ -218,13 +363,14 @@ export async function analyzeProgramGraph(
           : 'PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS',
         message: onlyTests
           ? `Provided symbol ${provide.name} is used only by Program tests.`
-          : `Provided symbol ${provide.name} has fewer than two distinct production Program consumers.`,
+          : `Provided symbol ${provide.name} has fewer than ${requiredProductionConsumers === 2 ? 'two' : requiredProductionConsumers} distinct production Program consumers.`,
         line: provide.source.line,
         details: {
           symbol: provide.name,
           productionConsumers: provider.productionConsumers,
           testConsumers: provider.testConsumers,
           externallyInvoked,
+          requiredProductionConsumers,
         },
       });
     }

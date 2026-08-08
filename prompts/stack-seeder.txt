@@ -92,7 +92,8 @@ belong only to this application.
 EXECUTION-ENVIRONMENT FRAGMENTS
 
 - Use stable project-local identities such as `browser`, `server`,
-  `command-line`, and `build`. Do not create a technology-prefixed duplicate
+  `shared-runtime`, `command-line`, and `build`. Do not create a
+  technology-prefixed duplicate
   merely to avoid contributing to an existing identity.
 - Several pieces may contribute to the same identity. Those contributions are
   mechanically merged only when they declare the same Kind. Their Components,
@@ -104,6 +105,10 @@ EXECUTION-ENVIRONMENT FRAGMENTS
   one.
 - A browser environment may use a server only through `transport`, never
   `in-process`. Use `build` only for build-time consumption.
+- Platform-neutral source that genuinely executes unchanged in browser and
+  server hosts belongs to a `universal` environment kind. Either host may use
+  that environment `in-process`; do not label transport or host-specific code
+  universal.
 - Environment fragments describe runtime/toolchain topology. They do not choose
   an HTTP route, protocol payload, private helper, or product behavior.
 

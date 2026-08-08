@@ -406,7 +406,13 @@ A [Stack seeding result].
    A compatible failed session resumes against its preserved candidate and
    diagnostics; a curator-prompt or result-schema change starts a fresh
    compatible session against that same evidence.
-7. With `write` true, it atomically installs `genesis/stack.md` and its
+7. A validated dry-run candidate is recorded as the pending reviewed stack
+   resolution in private Git state together with its exact input, Git context,
+   curator contract, reasons, and candidate hash. A subsequent explicit
+   writing call revalidates all of those facts and installs those exact
+   reviewed bytes without invoking the curator again. A stale, missing,
+   modified, cross-branch, or different-contract candidate is never reused.
+8. With `write` true, it atomically installs `genesis/stack.md` and its
    deterministic `.genesis/stack.json` projection. With `write` false, it
    reports either the deterministic composition or the validated private
    curator candidate without changing the project. A dry-run that first
@@ -705,7 +711,22 @@ was installed.
    `PROGRAM_TO_IMPLEMENTATION` when implementation is otherwise unchanged and
    `RECONCILE_BOTH` when implementation also changed. An auxiliary-only
    realization refinement therefore selects `IMPLEMENTATION_TO_PROGRAM`, not
-   `RECONCILE_BOTH`.
+   `RECONCILE_BOTH`. A shared-type dependency consists of the exact named type
+   definition reached through Program, not the whole `genesis/types.md` file.
+   Its dependency closure starts with the types named by the selected module
+   and its reachable non-types Program dependencies, then follows only the
+   types named by each reached definition. Aggregate references elsewhere in
+   `types.md` never broaden that closure. Adding or changing an unrelated
+   shared type therefore leaves an established module at `NO_CHANGE`; changing
+   a directly or transitively reached type changes its dependency hash and
+   schedules synchronization. Genesis compares that exact dependency hash
+   independently of the pair's initial file-change mode. A relevant type
+   change concurrent with an implementation change therefore selects
+   `RECONCILE_BOTH`, while the same implementation change concurrent with only
+   an unrelated type edit remains `IMPLEMENTATION_TO_PROGRAM`. A Program-side
+   change with no implementation change remains
+   `PROGRAM_TO_IMPLEMENTATION` whether or not a relevant dependency also
+   changed.
 4. It reads `Atomic synchronizer prompt`, the selected installed target
    adapter's instructions, and
    `Synchronizer result schema` relative to the installed Genesis package that
@@ -908,8 +929,11 @@ was installed.
    `transport-client` and `transport-server` [Boundary evidence] pair. The pair
    names the same exact transport resource, the client evidence names the local
    used symbol, the server evidence names the provided symbol, and each
-   realization contains that resource. Transport, route, serialization, and
-   client-library mechanics remain outside Program.
+   realization contains that resource. For a path-only transport resource, an
+   implementation literal may append a query or fragment while retaining the
+   exact reviewed path; those runtime additions do not create a different
+   transport resource. Transport, route, serialization, and client-library
+   mechanics remain outside Program.
    Consequently, an implementation-first repair to protocol conformance,
    status selection, headers, serialization mechanics, framework integration,
    resource cleanup, measurable design-system conformance such as spacing,
@@ -932,7 +956,66 @@ was installed.
    `CREATE_PROGRAM`, `IMPLEMENTATION_TO_PROGRAM`, and `RECONCILE_BOTH` may
    create `genesis/types.md` when absent or update only shared complex types
    referenced by the selected module; implementation-directed modes cannot
-   edit shared types. Every structural rejection identifies the exact observed
+   edit shared types. A JavaScript module whose Program Boundary is `service`
+   may realize a public operation through its reviewed action or process
+   boundary instead of a same-named language export. Genesis accepts that form
+   only when the operation's Program behavior states a stable action or
+   protocol identity that occurs as an exact literal in the owned
+   implementation, or when matching reviewed `transport-server` evidence names
+   a resource present in that realization. Framework provider exports then
+   remain private realization mechanics and their call signatures are not
+   confused with the public request contract. Without either external binding,
+   the ordinary direct-export contract still applies. During conversion, an
+   implementation agent may not add same-named exports solely to manufacture a
+   service surface that the original realization already exposed through
+   actions or transport. Genesis makes that decision from the reviewed
+   module's original source paths, including a primary that the plan moves; it
+   does not assume every service operation is externally bound. When no
+   original action or transport binding realizes an operation, adding or
+   preserving the direct export required by Program is correct.
+   A dotted action identity contains at least two non-empty identifier
+   segments, such as `books.create`; an HTTP method and path or an absolute
+   protocol URL is also stable. Descriptive words and undelimited labels are
+   not protocol identities.
+   A reviewed HTTP transport identity may be assembled by framework machinery
+   rather than stored as one literal. Genesis first accepts an exact resource
+   occurrence; otherwise the owned realization must select the exact HTTP
+   method as its own literal and a non-root, segment-aligned path literal. The
+   path may equal the reviewed path shape or supply a contiguous static or
+   parameterized prefix or suffix while omitting framework-owned segments;
+   placeholder names are immaterial. Thus evidence such as
+   `POST /api/books/:recordId/notes` can bind a realization that separately
+   selects `POST`, the framework API prefix, `/books/:recordId`, or `/notes`.
+   A matching path without the reviewed method never proves the binding. The
+   paired reviewed client/server evidence and symbol identities remain
+   mandatory; a bare `/` or arbitrary substring never proves a binding.
+   A Program plugin may likewise compose a provided package surface through
+   native package metadata rather than importing its exported value directly.
+   Genesis accepts that declarative Use only when the plugin realization names
+   one exact non-root package export subpath, the nearest retained
+   `package.json` maps that subpath to the provider's primary or owned
+   auxiliary realization, and that realization exports the requested symbol.
+   Conditional and wildcard export targets are resolved mechanically. A bare
+   package label, descriptive prose, or an unexported file does not prove this
+   binding.
+   A Program plugin may also load a Program service through an exact native
+   provider entrypoint without importing each public service operation as a
+   language symbol. Genesis accepts each such Use only when the plugin
+   realization names the service primary exactly and the provider's own
+   reviewed realization binds that operation to the stable action, protocol,
+   or transport identity stated by the service Program. Loading a provider
+   path does not excuse a missing service operation or manufacture a public
+   JavaScript export.
+   Route composition compares semantic path shapes rather than placeholder
+   spelling. A human Program route such as `/books/<created id>`, a router route
+   such as `/books/:bookId`, and a brace form such as `/books/{id}` identify the
+   same reviewed route shape. Static segments must still match exactly, and a
+   specific path is never treated as equivalent to an unrelated parameterized
+   route. A relative realization link such as `./edit` or `../:bookId` is
+   resolved against the selected module's own reviewed route evidence before
+   comparison, so framework-valid relative navigation need not be rewritten as
+   an absolute URL merely for validation.
+   Every structural rejection identifies the exact observed
    and required public facts. In particular, a missing expected export uses
    `PAIR_SURFACE_MISMATCH` and a message containing
    `Program provides <symbol>, but implementation does not export it`; it does
@@ -953,7 +1036,10 @@ was installed.
    names the importer, requested symbol or specifier, and intended provider;
    includes those same values as structured evidence; and is repairable in the
    same candidate workspace. The explanatory wording is not otherwise
-   prescribed.
+   prescribed. Syntax validation covers the selected module's primary and
+   owned auxiliaries. Provider files read only to validate a declared Use are
+   not reclassified as part of the selected module and are not syntax-checked
+   on its behalf; their own module validation remains responsible for them.
    Every Git operation ignores inherited `GIT_*` routing variables. Candidate
    baseline commits additionally use an invocation-local identity with signing
    and hooks disabled, so host Git configuration cannot redirect or prevent an
@@ -1272,10 +1358,17 @@ whether the removal was installed.
    modules. A Stack change schedules every realized module conservatively. A
    referenced context-file change schedules only modules whose execution
    environment actually receives that component or Project context. A
-   `types.md` change schedules realized
-   modules that contain at least one implicit shared-type reference, not modules
-   with no type reference. A retained asset change schedules only modules that
-   use that exact asset. A retained package-context change schedules every
+   `types.md` change considers realized modules that directly reference shared
+   types and their transitive Program consumers, not modules outside that
+   dependency closure. These are potential changes: when an applicable
+   checkpoint contains a dependency hash, each module's exact current
+   shared-type closure is compared with that hash and an unrelated type edit
+   leaves the module at `NO_CHANGE` without invoking an agent. A module without
+   an applicable dependency checkpoint is synchronized conservatively. This
+   exact comparison occurs before final mode selection even when the Program,
+   primary, or an owned auxiliary already differs from its accepted state. A
+   retained asset change schedules only modules that use that exact asset. A
+   retained package-context change schedules every
    realized module in that package. Program consumers are scheduled across
    execution-environment boundaries when their permitted semantic dependency
    changes. Type, runtime, and generation
@@ -1350,12 +1443,23 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    paths required by manifests, generator records, lifecycle validators,
    authoritative framework contracts, or project tests are recorded with
    their owning primary and override conventional auxiliary allocation. It
+   treats a framework source root whose file paths define public routes,
+   commands, handlers, migrations, or other discovered entrypoints as an
+   endpoint namespace rather than an ordinary auxiliary directory. A planner
+   may place private support there only when exact reviewed stack or framework
+   evidence proves that the relevant path is excluded from discovery;
+   otherwise it keeps the support in a safe source root or folds it into its
+   primary. A conventional auxiliary path never overrides native discovery
+   semantics. It
    never assigns one implementation path to several owners: a helper directly
    required by two independent primary modules becomes a shared Program
    primary or produces a blocking architecture diagnostic. Externally
-   observable routes and handlers remain behavior of their sole command or
-   package primary unless another independent production boundary or published
-   interface consumes their implementation; test imports do not promote it.
+   observable routes and handlers remain behavior of their sole service,
+   command, or other matching public-boundary primary unless another
+   independent production boundary or published interface consumes their
+   implementation. A plugin descriptor that registers a service is a
+   different public-boundary kind and composes that service instead of
+   absorbing it; test imports do not promote either boundary.
    Its executable
    command set excludes redundant umbrella scripts and any check that requires
    unsupplied services, credentials, database introspection, browser
@@ -1366,7 +1470,12 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    complete and partial modules, owned primaries and auxiliaries, supported
    unowned primary candidates, unsupported production source, reviewed retained
    artifacts, missing owned files, ownership conflicts, and orphaned Genesis
-   modules. A primary proposal must be recognized by an installed target
+   modules. It separately records every Program without an accepted
+   realization, including its exact source hash, validity, Boundary, complete
+   public Uses and Provides, and any target-bound primary. Direct selection is not required:
+   when semantic planning relates one of these Programs to the selected native
+   change, that readable contract remains authoritative. A primary proposal
+   must be recognized by an installed target
    adapter, but an auxiliary proposal may own any safe regular implementation
    file. Source for which no adapter is installed is never called invalid and
    is never silently called final merely because Genesis cannot compile it as a
@@ -1388,7 +1497,9 @@ A [Status result] with `reconciled` true exactly when the selected mode is
 2. With `abort`, it accepts no paths, `write`, or `resume`. It discards the
    private plan, journal, and candidates only when no conversion action has
    been installed and no prepared action is wholly or partly present in the
-   project. If accepted actions or mixed installation state exist, it refuses
+   project. A completed journal for a different, earlier plan is historical
+   evidence and does not prevent discarding the current untouched plan. If the
+   current plan's accepted actions or mixed installation state exist, it refuses
    with exact recovery guidance rather than hiding a partially converted
    project. Compilation hints are accepted only while producing the reviewed
    proposal and are stored inside that proposal; writing and resumption use
@@ -1429,6 +1540,28 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    ownership role: an adopted implementation file is exactly `primary` or
    `auxiliary`, while related direct project records remain retained source or
    reviewed final artifacts.
+   Before returning a ready proposal, the planner inspects every related path
+   proposed as managed source for mechanically apparent parse or static
+   defects. Every known defect receives one concrete required repair in that
+   module's `implementationChanges`; a proposal that silently adopts known
+   invalid managed source is not ready. Genesis mechanically rejects a ready
+   proposal when its source inventory already reports a parse defect in a
+   managed file and that file's module has no concrete implementation repair.
+   The planner also treats an obviously unused local binding as a static defect
+   and does not silently preserve realization code that has no observable use.
+   Implementation alignment reruns that same conversion-only unused-binding
+   analysis over every reviewed target in the candidate and rejects the
+   candidate until each promised repair is mechanically absent; merely naming
+   a defect in `implementationChanges` never proves that the agent repaired it.
+   Values obtained from public inputs, route parameters, command arguments,
+   requests, or retained records remain exact semantic inputs unless Program
+   explicitly states normalization. A planner must list removal of an
+   existing trim, case conversion, coercion, or other normalization as a
+   required repair when it would otherwise change such externally supplied
+   data during adoption. This readiness rule does not turn a
+   retained artifact into managed implementation or authorize a speculative
+   retained-artifact rewrite: a later exact Prepare or Verify failure continues
+   through the narrow retained-artifact recovery protocol.
    Agents use the supplied project source, manifests, locks, and generator
    records as evidence, but do not search the host, network, package caches,
    `node_modules`, another repository, or project agent instructions to
@@ -1437,7 +1570,11 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    `STACK_CONTEXT_INCOMPLETE` diagnostic rather than being guessed or obeyed
    through invented implementation.
    Before accepting a proposal, Genesis maps every direct production source
-   import through the proposed owners. The selected execution environment
+   import through the proposed owners. Relative imports and one-leading-slash
+   project-root imports resolve only when their normalized path names an exact
+   Git-visible source file; query strings and fragments do not change that
+   target, while protocol-relative paths and paths escaping the project are
+   never local source evidence. The selected execution environment
    applies to the module's primary and every auxiliary. A cross-module import
    is rejected when its direction is undeclared or when the environments may
    interact only through transport. The diagnostic identifies both source
@@ -1463,6 +1600,85 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    `transport-server` evidence with one exact resource identity and the
    corresponding used and provided symbols. This evidence proves the
    realization binding but does not place the transport mechanism into Program.
+   One proposal represents one public-boundary kind. `transport-server`
+   evidence may justify provided operations only on a `service` proposal; a
+   callable justified as an externally invoked `route` likewise belongs to a
+   `service`, while a routed component or document retains its corresponding
+   `component` or `document` boundary. A
+   framework descriptor whose `plugin` boundary registers that service remains
+   a separate plugin module and names the service operations under Uses. It
+   cannot absorb the transport operations merely because its private framework
+   wiring imports the service provider. This preserves both independently
+   invoked boundaries without promoting their internal adapters.
+   When the nearest `package.json` manifest exposes a module as a library
+   boundary, every named export recognized by its installed target adapter is
+   externally callable and therefore remains in the proposed Program surface
+   even when no in-repository production module imports it. Package consumers
+   outside the inspected repository are not treated as absence of use. Command
+   entrypoints remain invocation boundaries rather than acquiring incidental
+   language exports, and framework descriptors retain only the exports
+   required by their native framework contract.
+   For an otherwise identity-mapped JavaScript or MJS proposal, exact surface
+   comparison covers only exports that deterministic source evidence marks as
+   public and planned symbols justified by package, framework-entry, or direct
+   production-consumer evidence, plus library symbols that an explicit reviewed
+   stack decision claims are exports. Route- and transport-backed service
+   operations need no artificial same-named export from a provider primary.
+   Conversely, a provider class or other exported framework binding that has no public
+   candidate evidence remains private realization mechanics and is not copied
+   into Program merely to satisfy the language export table. The narrow
+   stack-approved generated structured-value bundle remains identity-mapped to
+   all of its declared exports even when each value individually has only one
+   of the module's two direct Program consumers.
+   When a shared Vue primary provides its one meaningfully named Program
+   component, a direct source-graph import of that primary's JavaScript
+   `default` export counts as consumption of the named component. Genesis never
+   requires the Program symbol itself to be named `default`; the adapter maps
+   the realization's default-import spelling to the component identity before
+   validating that consumer's boundary evidence and enforcing the
+   two-independent-Program-consumer rule. The consumer evidence retains the
+   exact source-graph name `default`, while component and Program evidence
+   retain the meaningful component identity.
+   Public callables, classes, components, commands, documents, and ordinary
+   values must each have two direct Program consumers before an otherwise
+   internal module is promoted to shared. One narrow structured-data exception
+   preserves a generator lifecycle boundary: a module containing only values
+   may remain one shared module when the stack either affirmatively declares
+   that exact generated bundle indivisible using its exact Program or primary
+   path, or supplies a conservative affirmative generic
+   form-fields rule whose separate create and edit lifecycle markers occur in
+   the proposed primary. In both forms, at least two Program modules directly
+   import the primary, every provided value has at least one direct Program
+   consumer, and `explicit-decision` evidence from `genesis/stack.md` names
+   every provided value. A negated declaration, a longer near-match path,
+   similar stack wording without the complete generated module-boundary rule,
+   and an ordinary value file without both markers do not qualify. Duplicate
+   lifecycle comments do not strengthen this evidence. This exception never
+   applies to functions or other callables and never turns transitive use into
+   public use. The accepted realization records the exact decision. Every
+   ordinary project check rederives the exception from that ownership
+   evidence, the current stack declaration, the exact source markers when the
+   generic rule was used, and the current direct Program consumers. It never
+   relies on the transient conversion proposal, so a conversion accepted by
+   the linker cannot fail its mandatory final check merely because planning
+   has ended.
+   When either direct consumer is an authoritative existing Program, its
+   frozen Uses must already name the proposed provider symbol. Source imports
+   and production-consumer evidence cannot invent a new public dependency on
+   behalf of preserved Program. A proposal that attempts this is rejected
+   during planning, before it can be reviewed or partially applied; the
+   planner must instead regroup or change implementation so the dependency is
+   private, or block for a deliberate Program correction.
+   Conversion schedules a preserved Program dependency's provider before its
+   consumer whether the preserved Program entered inventory as a direct anchor
+   or as a related unestablished Program. When the frozen Program deliberately
+   has no such Use and the
+   reviewed implementation changes remove an existing cross-module source
+   import, it instead detaches the consumer before narrowing or adopting the
+   file's future private owner. A resumed action created under an older order
+   preserves compatibility for pending consumers and lets their later reviewed
+   actions detach them; it does not break, duplicate, or claim that the
+   temporary serialized state is a new public dependency.
    A command receives one reviewed semantic public identity supported by its
    invocation evidence. That identity is not derived from the current
    realization's filename: a later rebind may change the primary path,
@@ -1476,7 +1692,13 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    display without naming a provider. A route component Use remains only when
    reviewed source or exact paired route evidence establishes meaningful
    navigation or composition.
-   An orphaned or unimported source file never defaults to external.
+   An orphaned or unimported source file never defaults to external. An
+   independently entered primary that exports an otherwise unconsumed helper
+   for installation, tests, or implementation convenience remains the public
+   primary, but the proposal records a concrete implementation change that
+   internalizes or removes that accidental export. Conversion does not copy an
+   implementation convenience into Program merely to preserve the current
+   export list.
    For a file-anchor plan, every adopted implementation and migrated test
    outside the exact anchor receives a structured expansion record citing a
    deterministic source edge, the anchored Program contract, selected stack
@@ -1485,16 +1707,32 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    receives a matching `final-artifact` expansion record. Related retained
    manifests, locks, route records, tests, and migrations may instead be
    recorded as evidence without becoming owned implementation or an installed
-   write. Every other Git-visible working-tree change is explicitly classified
-   as unrelated and remains untouched. Uncertain membership blocks the
-   proposal.
-   When an unestablished Program is selected directly or identified through
-   its exact target-bound implementation counterpart, Genesis treats its bytes,
-   identity, Boundary, and public Provides as authoritative. The proposal binds
-   one reviewed primary and its private family to that exact Program and
-   records `program-contract` boundary evidence. A target-bound Program also
-   fixes its primary. Conversion never drafts or silently repairs that Program;
-   an invalid or unsatisfied contract blocks for deliberate correction.
+   write. `genesis/stack.md` itself is always selected stack guidance; Context
+   paths remain only the additional files explicitly referenced by that stack.
+   A changed source registry cannot be classified as unrelated when one exact
+   generator-marker token also occurs as a non-generic segment of a selected
+   file anchor and as an exact token in an ordered compilation hint. The path
+   is retained as related evidence, assigned to reviewed implementation, or
+   blocks when its disposition is uncertain. Longer names, shared prefixes,
+   and ordinary non-marker prose do not establish this relationship. Every
+   other Git-visible working-tree change is explicitly classified as unrelated
+   and remains untouched. Uncertain membership blocks the proposal.
+   Source-edge evidence names the other endpoint exactly as it
+   appears in the deterministic graph after import resolution; it cannot skip
+   through a package export to cite that export's private implementation. When
+   a proposed edge is absent, the rejection diagnostic includes every actual
+   deterministic edge adjacent to the expansion path so the same durable
+   planner can repair the evidence without guessing or rereading unrelated
+   source.
+   When an unestablished Program is selected directly, identified through its
+   exact target-bound implementation counterpart, or selected by the planner
+   as part of the evidence-backed related closure, Genesis treats its bytes,
+   identity, Boundary, and complete public Provides as authoritative. The
+   proposal binds one reviewed primary and its private family to that exact
+   Program and records `program-contract` boundary evidence. A target-bound
+   Program also fixes its primary. Conversion never drafts or silently repairs
+   any such Program; an invalid or unsatisfied contract blocks for deliberate
+   correction.
    The proposal is developed in a durable private candidate and persistent
    Codex session so a rejected plan can be repaired on a later invocation.
    Its private state records a hash of the complete planner prompt and result
@@ -1517,7 +1755,9 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    reviewed because every changed path is frozen and classified as anchor,
    related, or unrelated.
    Existing partial modules first receive deterministic repair or ordinary
-   synchronization. For newly planned modules without an existing Program it
+   synchronization. Every related existing Program selected by the reviewed
+   proposal enters as a frozen input whether or not it was the caller's file
+   anchor. For newly planned modules without an existing Program it
    then uses `Conversion Program instructions` to draft every complete Program
    file against the plan's exact
    provider table, which includes reviewed new providers and already
@@ -1532,7 +1772,14 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    serially against the accepted shared definitions. Every action uses the
    reviewed plan's fixed source graph; installing an earlier independent module
    does not invalidate a prefetched candidate merely because the live
-   conversion inventory has advanced.
+   conversion inventory has advanced. Candidate identity also includes the
+   exact action context. If an interruption strands a sibling draft and an
+   accepted action subsequently changes shared definitions or another real
+   compiler input, Genesis preserves the older private candidate under its
+   prior context identity and regenerates that sibling against the current
+   accepted context. It never treats that safely obsolete sibling as a fatal
+   stale active candidate, and an explicitly active resumed candidate keeps its
+   recorded directory and session.
    A drafted cross-environment Use is also checked against the proposal's
    reviewed transport evidence before installation. Its visible local symbol
    must be the exact symbol named by the consumer's `transport-client`
@@ -1544,21 +1791,44 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    the exact permitted local symbols and resources; it is not deferred until
    implementation adoption.
 5. After all drafts exist, it validates the complete Program graph as one
-   linker step. An anchored Program enters this validation without entering a
-   Program-writing boundary, and its exact input state is revalidated before
-   installation. A module whose source and target paths are identical and whose
-   reviewed plan requests no implementation or test change is adopted
+   linker step. Every preserved existing Program enters this validation
+   without entering a Program-writing boundary, and its exact input state is
+   revalidated before installation. A module whose source and target paths are
+   identical and whose reviewed plan requests no implementation or test change is adopted
    deterministically: Genesis validates its planned surface, writes ownership
    and projection metadata, and records its checkpoint without invoking an
-   implementation agent. Only modules with actual reviewed moves, code edits,
-   or test migrations use `Conversion implementation instructions` to align
-   implementation independently with the fixed Program. Each accepted module
+   implementation agent. Modules with reviewed moves, code edits, or test
+   migrations are aligned first in dependency-layer order derived from the
+   frozen source graph, the exact Uses of preserved Program, and matching
+   reviewed `transport-client` and `transport-server` evidence. Within one
+   otherwise independent layer, a module that owns a mechanically diagnosed
+   managed-source defect acknowledged by the proposal is aligned before a
+   module without such a defect. Only after those planned repairs are installed
+   does Genesis validate and adopt unchanged modules. A known-invalid generated
+   file scheduled for repair therefore cannot prematurely reject an otherwise
+   unchanged consumer or framework entrypoint.
+   When a journal created by an earlier scheduler already has an untouched
+   active alignment candidate whose latest deterministic diagnostic names an
+   exact known-invalid file owned by an earlier, still-pending reviewed
+   alignment, resumption safely requeues the active action. Genesis retains its
+   rejected candidate as private evidence, installs none of its writes, aligns
+   the blocking owner, and later regenerates and revalidates the requeued module
+   against the repaired dependency. It never requeues for an inferred filename,
+   an unrelated diagnostic, a completed owner, or a partly installed action.
+   Alignment uses `Conversion implementation instructions` to
+   reconcile implementation independently with the fixed Program. Each accepted module
    installs a schema-version-three realization containing its neutral Program
    path, selected execution environment, explicit primary, and exact private
    auxiliaries. This
    pass preserves the mature implementation, moves only reviewed files,
    exposes only the reviewed public surface, updates only approved tests, and
    creates exact ownership and deterministic projection metadata atomically.
+   The implementation agent may write only the primary, exact source and
+   target mappings, and reviewed test migrations named by the plan. It cannot
+   create an unreviewed helper merely because its path falls beneath the
+   primary's conventional auxiliary directory; if alignment needs such a
+   helper, the proposal must name its target before review. This keeps the
+   reviewed file list identical to the installed ownership inventory.
    Candidate validation uses the proposal's complete set of realization
    bindings and boundary evidence even before every ownership manifest has
    been installed. These provisional validation bindings exist only inside the
@@ -1626,17 +1896,44 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    candidate after the last completed attempt rather than discarding it.
    After all reviewed module actions are installed, ownership reconciliation
    refreshes the journal's exact expected input states before verification.
-   When verification exposes an implementation defect, the developer or
-   controlling agent may repair the owned implementation and synchronize its
-   module normally. A later `convert --resume` accepts that changed input only
+   Prepare and Verify commands run against a disposable Git-visible copy, so
+   dependency installation, generated declarations, caches, and failed test
+   output cannot mutate the converting worktree. When verification exposes an
+   implementation defect, the developer or controlling agent may repair the
+   owned implementation and synchronize its module normally. A later
+   `convert --resume` accepts that changed input only
    when no conversion action is active, every reviewed implementation action
    already completed, every established module reports `NO_CHANGE`, the
    complete read-only Program check succeeds, no conversion gap remains, and
-   every changed input is owned by a reconciled module or was written by the
-   journal. Genesis then records the exact refreshed input states and reruns
-   verification. An unowned, retained, stack, package, or otherwise unrelated
-   change continues to fail with `CONVERSION_RESUME_INPUT_CHANGED`; hashes are
-   never relaxed merely because verification failed.
+   every changed input is owned by a reconciled module, was written by the
+   journal, or is one reviewed final artifact or retained-evidence path named
+   exactly by the recorded failing command output. Path recognition accepts a
+   normalized project-relative or disposable-root absolute path only when it
+   occupies a complete trimmed diagnostic line or one exactly quoted token.
+   Whitespace and punctuation are never treated as sufficient suffix boundaries,
+   so a longer or adjacent filename cannot name a shorter frozen path. The
+   bounded recorded output retains the failing diagnostic tail
+   so ordinary command preambles cannot discard the evidence. That final
+   exception is
+   normally restricted to the frozen plan's related closure. One narrower
+   native-preparation case may reclassify an otherwise unrelated retained
+   artifact: the failed Prepare output must name both a related reviewed
+   retained path and the other path exactly, and the other path must already
+   be a retained final artifact in the frozen inventory and exact
+   pre-verification input-state ledger. It need not already have been dirty at
+   planning time. Genesis records only the exactly named paths together with
+   their frozen expected states; it does not thaw the rest of the retained
+   inventory. This permits a native manifest and its lock or generated registry
+   to be reconciled after the native tool proves their shared invariant,
+   without granting access to arbitrary dirty work. Verify failures cannot
+   perform this reclassification,
+   owned source and Program are never eligible through it, and unrelated paths
+   not named by that exact Prepare failure remain frozen. Every command is
+   rerun afterward. Genesis records the exact refreshed input states and
+   reruns verification. Any other unowned, retained, stack, package, or
+   unrelated change continues to fail with
+   `CONVERSION_RESUME_INPUT_CHANGED`; hashes are never relaxed merely because
+   verification failed.
    Before invoking the resumed session, Genesis mechanically validates the
    preserved candidate against the current contract and installs it directly
    when it is already valid.
@@ -1657,8 +1954,9 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    If an action reports missing stack context, it centrally curates the stack
    but stops the old conversion with `replan-required`; it never changes the
    reviewed architecture halfway through plan application.
-7. After all actions, it runs the module's own Program checker, every Prepare
-   command, and then every Verify command declared in `genesis/stack.md`,
+7. After all actions, it runs the module's own Program checker, then runs every
+   Prepare command and every Verify command declared in `genesis/stack.md` in
+   a disposable Git-visible copy,
    passing each declared argv directly to a process without a shell. Preparing
    first makes verification independent of a pre-existing dependency tree or
    generated development prerequisites. It does not inspect package metadata
@@ -1703,8 +2001,10 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    identity, kind, applicable installed components, constraints, and permitted
    dependency directions. Contributions from several installed components to
    one identity are merged deterministically and conflicting kinds or
-   dependency modes are invalid. A browser environment cannot use another
-   environment in-process. It parses canonical Commands and materializes its byte-stable
+   dependency modes are invalid. A browser environment may use an explicitly
+   declared `universal` environment in-process; every other cross-environment
+   browser dependency requires `transport` or `build` as declared by the
+   stack. It parses canonical Commands and materializes its byte-stable
    [Stack projection] at `.genesis/stack.json`; that projection contains the
    structural execution environments but no runtime Environment values or
    Context contents. It then finds every other Markdown file

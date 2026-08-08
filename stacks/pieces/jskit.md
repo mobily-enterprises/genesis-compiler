@@ -14,13 +14,22 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
 
 - Kind: `browser`.
 - Components: `jskit`.
+- May use: `shared-runtime` via `in-process`.
 - May use: `server` via `transport`.
 - Runs Vue pages and browser surfaces through browser platform APIs.
+
+### `shared-runtime`
+
+- Kind: `universal`.
+- Components: `jskit`.
+- Runs platform-neutral JSKIT package contracts unchanged in browser and server
+  hosts and uses only APIs and dependencies available in both.
 
 ### `server`
 
 - Kind: `server`.
 - Components: `nodejs`, `jskit`.
+- May use: `shared-runtime` via `in-process`.
 - May use: `browser` via `build`.
 - Runs JSKIT server packages and the application HTTP process on Node.js.
 
@@ -89,6 +98,14 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
   provider Program. A Program module that navigates to that route links the
   routed provider under Uses and states the same route; it does not pretend to
   import the destination component.
+- Treat every Vue file discovered beneath the configured `routesFolder` as a
+  public routed document, regardless of whether its directory name begins
+  with `_` or resembles a private component folder. Never allocate a private
+  Vue auxiliary beneath that tree unless the inspected router configuration
+  proves an exact exclusion for its path. Inline single-consumer presentation
+  into the routed primary or keep it under a non-route source root and record
+  that exact ownership instead. After generation or conversion, inspect the
+  generated route manifest and reject unexpected component or helper routes.
 - `packages/main/` is application composition, configuration, registration,
   and lightweight glue rather than a feature bucket. Substantial server
   capabilities belong in dedicated local packages.
@@ -112,6 +129,10 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
   not promote private helpers. A helper directly required by two independent
   Program primaries becomes a justified shared Program boundary or the
   architecture must be reworked.
+- Assign a package-exported, platform-neutral contract that is executed
+  directly by independent browser and server Program modules to
+  `shared-runtime`. Keep its host-specific consumers in `browser` and `server`;
+  their public application interaction still crosses `transport`.
 
 ### Native generators
 
@@ -133,18 +154,36 @@ JSKIT scaffolding, package generators, Vue surfaces, and Genesis module boundari
   ordinary conversion pass. The reviewed plan remains the point at which the
   developer accepts ownership and public boundaries.
 - `feature-server-generator scaffold` creates one dedicated non-CRUD server
-  package. Treat the generated package descriptor, its declared server
-  provider, route registration, and single-consumer service as one server
-  capability unless a separately exposed package boundary requires its own
-  Program module. The fact that JSKIT lifecycle tooling also reads the
-  descriptor does not make that server capability a command-line module.
+  package. A framework-loaded descriptor is a small plugin Program that Uses
+  the separately exposed service when the generated provider supplies public
+  route or transport operations; the service owns its provider, route
+  registration, and single-consumer helpers. Without such a distinct public
+  service boundary, keep the generated server capability together. The fact
+  that JSKIT lifecycle tooling also reads the descriptor does not make either
+  boundary a command-line module.
   Package-exported actions remain their observed external boundary; a
   validator used directly by both that action boundary and the provider-owned
   route adapter may form a justified shared server module.
-- `crud-server-generator scaffold` creates one persisted resource package,
-  server layers, routes, and its shared resource contract;
+- `crud-server-generator scaffold` creates three public boundaries: the small
+  JSKIT plugin descriptor loaded by the framework, the authenticated service
+  owning the provider and private server layers and routes, and the exported
+  shared-runtime resource contract. The plugin Program Uses the service
+  operations and shared resource; it never claims the transport operations as
+  its own Provides merely because the descriptor registers the provider.
+  Server actions, route adapters, repository, and service helpers remain
+  private implementation of the service;
   `scaffold-field` extends that resource family after a schema change.
 - `crud-ui-generator crud` creates a route tree from a shared CRUD contract.
+- When a generated CRUD form-fields file carries separate create and edit
+  lifecycle markers and the corresponding routed primaries directly consume
+  its different field-table exports, describe that exact file in the Project
+  stack guidance as one indivisible generated structured-value module only
+  when both routed Program modules already name their respective values under
+  Uses. Keep that declared module shared and do not require every field table
+  to be consumed by every route. Source imports alone cannot invent those
+  public Program dependencies: with authoritative Programs that omit them,
+  conversion must regroup the implementation so the field tables remain
+  private or block for a deliberate Program correction.
 - `ui-generator` groups `page` output with its placement, `placed-element`
   output with its component and placement, `add-subpages` output with its
   routed host, and `outlet` output with the Vue host owning the placement seam.

@@ -11,6 +11,7 @@ import {
   discardPreparedSemanticProgramDraft,
   draftSemanticProgram,
   installPreparedSemanticProgramDraft,
+  pendingAlignmentBlockers,
   prepareSemanticProgramDraft,
   preparedDraftChangesSharedTypes,
   reconcileSemanticOwnership,
@@ -26,12 +27,14 @@ import {
   newConversionJournal,
   prepareJournalAction,
   readConversionJournal,
+  recordConversionVerificationFailure,
   refreshConversionJournalInput,
   reopenCompletedJournalAction,
   resetJournalAction,
   updateJournalCandidate,
   writeConversionJournal,
 } from './conversion-journal.js';
+import { copyCandidateForVerification } from './initialization-candidate.js';
 import {
   assertCompatiblePlan,
   buildConversionPlan,
@@ -107,29 +110,132 @@ function discoveryEvent(discovery) {
   };
 }
 
-function verifyProject(projectRoot, stack, onEvent) {
-  return executeStackCommands({
-    projectRoot,
-    stack,
-    kinds: ['prepare', 'verify'],
-    failureCode: (command) => (
-      command.kind === 'prepare'
-        ? 'CONVERSION_PREPARATION_FAILED'
-        : 'CONVERSION_VERIFICATION_FAILED'
-    ),
-    commandStarted: (command) => emit(onEvent, {
-      type: 'genesis.conversion',
-      code: command.kind === 'prepare'
-        ? 'CONVERSION_PREPARATION_COMMAND'
-        : 'CONVERSION_VERIFICATION_COMMAND',
-      message: `${command.kind === 'prepare' ? 'Preparing' : 'Verifying'} the converted project: ${command.label}.`,
-      details: {
-        kind: command.kind,
-        label: command.label,
-        argv: command.argv,
-      },
-    }),
-  });
+async function verifyProject(projectRoot, stack, onEvent) {
+  const verificationRoot = await copyCandidateForVerification(projectRoot);
+  try {
+    return await executeStackCommands({
+      projectRoot: verificationRoot,
+      stack,
+      kinds: ['prepare', 'verify'],
+      failureCode: (command) => (
+        command.kind === 'prepare'
+          ? 'CONVERSION_PREPARATION_FAILED'
+          : 'CONVERSION_VERIFICATION_FAILED'
+      ),
+      commandStarted: (command) => emit(onEvent, {
+        type: 'genesis.conversion',
+        code: command.kind === 'prepare'
+          ? 'CONVERSION_PREPARATION_COMMAND'
+          : 'CONVERSION_VERIFICATION_COMMAND',
+        message: `${command.kind === 'prepare' ? 'Preparing' : 'Verifying'} the disposable converted project: ${command.label}.`,
+        details: {
+          kind: command.kind,
+          label: command.label,
+          argv: command.argv,
+        },
+      }),
+    });
+  } catch (error) {
+    if (error && typeof error === 'object') {
+      error.details = {
+        ...(error.details || {}),
+        verificationRoot,
+      };
+    }
+    throw error;
+  } finally {
+    await rm(verificationRoot, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+const OUTPUT_TOKEN_BOUNDARIES = new Set([
+  '(', ')', '[', ']', '{', '}', '<', '>', ',', ':', ';', '=', '|',
+]);
+const OUTPUT_TOKEN_QUOTES = ['"', "'", '`'];
+
+function outputTokenBoundary(character) {
+  return character === undefined
+    || /\s/u.test(character)
+    || OUTPUT_TOKEN_BOUNDARIES.has(character);
+}
+
+function lineIncludesQuotedPath(line, candidate) {
+  for (const quote of OUTPUT_TOKEN_QUOTES) {
+    if (candidate.includes(quote)) continue;
+    const quoted = `${quote}${candidate}${quote}`;
+    let from = 0;
+    while (from <= line.length) {
+      const index = line.indexOf(quoted, from);
+      if (index === -1) break;
+      const before = index === 0 ? undefined : line[index - 1];
+      const end = index + quoted.length;
+      const after = end === line.length ? undefined : line[end];
+      if (outputTokenBoundary(before) && outputTokenBoundary(after)) return true;
+      from = index + 1;
+    }
+  }
+  return false;
+}
+
+function outputIncludesExactPath(output, file, verificationRoot) {
+  const normalizedOutput = output.replaceAll('\\', '/');
+  const normalizedRoot = typeof verificationRoot === 'string'
+    ? verificationRoot.replaceAll('\\', '/').replace(/\/$/u, '')
+    : null;
+  const candidates = new Set([
+    file,
+    `./${file}`,
+    ...(normalizedRoot ? [`${normalizedRoot}/${file}`] : []),
+  ]);
+  for (const line of normalizedOutput.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    for (const candidate of candidates) {
+      if (trimmed === candidate || lineIncludesQuotedPath(line, candidate)) return true;
+    }
+  }
+  return false;
+}
+
+function verificationRepairablePaths(plan, error, expectedInputStates = []) {
+  const output = [
+    error?.message,
+    error?.details?.stdout,
+    error?.details?.stderr,
+  ].filter(Boolean).join('\n');
+  const verificationRoot = error?.details?.verificationRoot;
+  const unrelated = new Set(
+    (plan.unrelatedChangedPaths || []).map((entry) => entry.path),
+  );
+  const frozenInputs = new Set(
+    expectedInputStates
+      .filter((entry) => entry?.state?.exists && !entry.state.symlink && !entry.state.special)
+      .map((entry) => entry.path),
+  );
+  const reviewed = new Set([
+    ...(plan.anchorExpansion || [])
+      .filter((entry) => ['final-artifact', 'retained-evidence'].includes(entry.disposition))
+      .map((entry) => entry.path),
+    ...(plan.semanticProposal?.finalArtifacts || []).map((entry) => entry.path),
+  ]);
+  const namedRelated = [...reviewed]
+    .filter((file) => (
+      !unrelated.has(file)
+      && frozenInputs.has(file)
+      && outputIncludesExactPath(output, file, verificationRoot)
+    ));
+  const preparationCoupled = (
+    error?.code === 'CONVERSION_PREPARATION_FAILED'
+    && namedRelated.length > 0
+  )
+    ? (plan.inventory?.finalArtifacts || [])
+      .map((entry) => entry.path)
+      .filter((file) => (
+        !reviewed.has(file)
+        && frozenInputs.has(file)
+        && outputIncludesExactPath(output, file, verificationRoot)
+      ))
+    : [];
+  return [...new Set([...namedRelated, ...preparationCoupled])].sort();
 }
 
 function assertResumeBase(plan, context) {
@@ -227,25 +333,44 @@ async function abortConversion(context, projectRoot) {
       'No unfinished conversion plan or journal exists to abort.',
     );
   }
-  if (journal?.status === 'completed') {
+  if (
+    plan
+    && journal
+    && journal.planId !== plan.planId
+    && journal.status !== 'completed'
+  ) {
+    throw new GenesisError(
+      'CONVERSION_ABORT_PLAN_CONFLICT',
+      'The saved conversion plan does not match the unfinished conversion journal.',
+      {
+        planId: plan.planId,
+        journalPlanId: journal.planId,
+        guidance: 'Resume or deliberately recover the unfinished journal before discarding another reviewed plan.',
+      },
+    );
+  }
+  const currentJournal = plan && journal?.planId !== plan.planId
+    ? null
+    : journal;
+  if (currentJournal?.status === 'completed') {
     throw new GenesisError(
       'CONVERSION_ABORT_COMPLETED',
       'The conversion journal is already complete and is not an unfinished run.',
-      { planId: journal.planId },
+      { planId: currentJournal.planId },
     );
   }
-  if ((journal?.completed || []).length > 0) {
+  if ((currentJournal?.completed || []).length > 0) {
     throw new GenesisError(
       'CONVERSION_ABORT_PARTIAL_INSTALLATION',
       'Conversion actions are already installed; refusing to hide a partially converted project.',
       {
-        planId: journal.planId,
-        completed: journal.completed,
+        planId: currentJournal.planId,
+        completed: currentJournal.completed,
         guidance: 'Resume the conversion, or deliberately revert the installed project changes with Git before discarding its private record.',
       },
     );
   }
-  const prepared = journal?.active?.preparedWrites || [];
+  const prepared = currentJournal?.active?.preparedWrites || [];
   if (prepared.length > 0) {
     const observed = await Promise.all(prepared.map(async (write) => ({
       path: write.path,
@@ -279,7 +404,7 @@ async function abortConversion(context, projectRoot) {
     mode: 'ABORT_CONVERSION',
     summary: 'Discarded the untouched unfinished conversion plan and private candidates.',
     applied: false,
-    planId: plan?.planId || journal?.planId || null,
+    planId: plan?.planId || currentJournal?.planId || null,
     changedFiles: [],
     runDirectory: directory,
   };
@@ -340,6 +465,25 @@ async function recoverActiveAction({
     });
     return recovered;
   }
+  const blockers = pendingAlignmentBlockers(
+    plan,
+    journal.completed.map((entry) => entry.id),
+    journal.active,
+  );
+  if (blockers.length > 0) {
+    const deferred = await resetJournalAction(context, journal);
+    await emit(onEvent, {
+      type: 'genesis.conversion',
+      code: 'CONVERSION_ACTION_RESTARTED',
+      message: `Deferred untouched conversion action until its reviewed dependency is aligned: ${action.id}.`,
+      details: {
+        id: action.id,
+        candidateDirectory: journal.active.candidate?.directory || null,
+        blockers,
+      },
+    });
+    return deferred;
+  }
   if (journal.active.candidate) {
     await emit(onEvent, {
       type: 'genesis.conversion',
@@ -385,6 +529,7 @@ function reconciledResumePaths(plan, journal, discovery) {
     'genesis/types.md',
     '.genesis/index/realizations.json',
     ...journal.completed.flatMap((entry) => entry.changedPaths),
+    ...(journal.verificationFailure?.repairablePaths || []),
   ]);
   for (const module of plan.semanticProposal?.modules || []) {
     allowed.add(module.genesisFile);
@@ -1116,7 +1261,29 @@ async function executeReviewedPlan({
     journal,
     currentDiscovery,
   );
-  const verification = await verifyProject(root, technologyStack, onEvent);
+  let verification;
+  try {
+    verification = await verifyProject(root, technologyStack, onEvent);
+  } catch (error) {
+    if (
+      error?.code === 'CONVERSION_PREPARATION_FAILED'
+      || error?.code === 'CONVERSION_VERIFICATION_FAILED'
+    ) {
+      journal = await recordConversionVerificationFailure(
+        context,
+        journal,
+        {
+          code: error.code,
+          repairablePaths: verificationRepairablePaths(
+            plan,
+            error,
+            journal.expectedInputStates,
+          ),
+        },
+      );
+    }
+    throw error;
+  }
   const finalDiscovery = await discoverConversion({
     projectRoot: root,
     scopeDefinitions: plan.scopes,

@@ -218,6 +218,141 @@ The immutable integration descriptor.
   );
 });
 
+test("recognizes service operations through stable owned action identities", async (t) => {
+  const programPath = "genesis/catalogue-service.md";
+  const program = `# Catalogue service
+
+Searches the public catalogue through its application action boundary.
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`searchCatalog()\`
+
+#### Parameters
+
+* \`query\`: text to find
+
+#### What it does
+
+It exposes action \`catalogue.search\` and returns entries whose names
+contain \`query\` without regard to letter case.
+
+#### Returns
+
+The matching catalogue entries.
+`;
+  const root = await createGitProject(t, {
+    [programPath]: program,
+    ".genesis/ownership/catalogue-service.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "project",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "explicit-decision",
+        source: "fixture",
+        reason: "The fixture exposes the catalogue service boundary."
+      }],
+      files: [
+        { path: "server/catalogue.js", role: "primary" },
+        { path: "server/catalogue/actions.js", role: "auxiliary" }
+      ]
+    }, null, 2)}\n`,
+    "server/catalogue.js": [
+      "import { actions } from './catalogue/actions.js';",
+      "class CatalogueProvider { register(app) { app.actions(actions); } }",
+      "export { CatalogueProvider };",
+      ""
+    ].join("\n"),
+    "server/catalogue/actions.js": [
+      "const actions = [{ id: 'catalogue.search', execute(input, context, deps) {",
+      "  return deps.catalogue.search(input.query, { context });",
+      "} }];",
+      "export { actions };",
+      ""
+    ].join("\n")
+  });
+
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A valid service action binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("does not mistake an unbound service operation for an action-bound one", async (t) => {
+  const programPath = "genesis/catalogue-service.md";
+  const program = `# Catalogue service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`searchCatalog()\`
+
+#### Parameters
+
+* \`query\`: text to find
+
+#### What it does
+
+It exposes action \`catalogue.entries.search\` and returns matching entries.
+
+#### Returns
+
+The matching catalogue entries.
+`;
+  const root = await createGitProject(t, {
+    [programPath]: program,
+    ".genesis/ownership/catalogue-service.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "project",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "explicit-decision",
+        source: "fixture",
+        reason: "The fixture exposes the catalogue service boundary."
+      }],
+      files: [{ path: "server/catalogue.js", role: "primary" }]
+    }, null, 2)}\n`,
+    "server/catalogue.js": "export class CatalogueProvider {}\n"
+  });
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: programPath,
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("An unchanged invalid pair must not invoke a runner.");
+      }
+    }),
+    (error) => (
+      error.code === "PAIR_SURFACE_MISMATCH"
+      && /does not export it/u.test(error.message)
+    )
+  );
+});
+
 test("clean generation replaces only absent legacy auxiliary ownership", async (t) => {
   const programPath = "genesis/src/greet.js.md";
   const root = await createGitProject(t, {
@@ -564,6 +699,422 @@ A calculated line containing numeric \`subtotal\`.
     inputPath: "src/line-total.js",
     projectRoot: root
   })).reconciled, true);
+});
+
+test("dependency hashing follows the exact transitive shared-type closure", async (t) => {
+  const program = `# Format item
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`formatItem()\`
+
+#### Parameters
+
+* \`item\`: a [Line item]
+
+#### What it does
+
+It returns the \`name\` field from \`item\`.
+
+#### Returns
+
+The item name.
+`;
+  const initialTypes = `# Project types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Line item\`
+
+A merchandise line containing an [Item name].
+
+### \`Item name\`
+
+A text value used as a merchandise item name.
+
+### \`Unrelated record\`
+
+An unrelated record containing a [Nested record].
+
+### \`Nested record\`
+
+A nested record containing a text \`value\` field.
+`;
+  const root = await createGitProject(t, {
+    "genesis/src/format-item.js.md": program,
+    "genesis/types.md": initialTypes,
+    "src/format-item.js": "export function formatItem(item) { return item.name; }\n"
+  }, { exports: "./src/format-item.js" });
+
+  const accepted = await synchronizeFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("The initial no-change synchronization invoked AI.");
+    }
+  });
+  assert.equal(accepted.mode, "NO_CHANGE");
+
+  await fs.writeFile(
+    path.join(root, "genesis/types.md"),
+    initialTypes.replace(
+      "A nested record containing a text `value` field.",
+      "A nested record containing text `value` and `label` fields."
+    )
+  );
+  const unrelatedChange = await statusFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root
+  });
+  assert.equal(unrelatedChange.reconciled, true);
+  assert.equal(unrelatedChange.mode, "NO_CHANGE");
+
+  const unrelatedBatch = await syncChanged({
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("An unrelated nested type change invoked AI.");
+    }
+  });
+  assert.equal(unrelatedBatch.status, "unchanged");
+  assert.deepEqual(unrelatedBatch.results.map((entry) => entry.mode), ["NO_CHANGE"]);
+
+  await fs.writeFile(
+    path.join(root, "genesis/types.md"),
+    (await fs.readFile(path.join(root, "genesis/types.md"), "utf8")).replace(
+      "A text value used as a merchandise item name.",
+      "A required, non-empty text value used as a merchandise item name."
+    )
+  );
+  const referencedChange = await statusFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root
+  });
+  assert.equal(referencedChange.reconciled, false);
+  assert.equal(referencedChange.mode, "PROGRAM_TO_IMPLEMENTATION");
+
+  const calls = [];
+  const referencedBatch = await syncChanged({
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      calls.push((await readContext(workspaceRoot)).target.programPath);
+      return report(mode, "unchanged", "The nested type refinement needs no code change.");
+    }
+  });
+  assert.deepEqual(calls, ["genesis/src/format-item.js.md"]);
+  assert.deepEqual(
+    referencedBatch.results.map((entry) => entry.mode),
+    ["PROGRAM_TO_IMPLEMENTATION"]
+  );
+});
+
+test("syncChanged exact-filters type candidates and includes transitive Program consumers", async (t) => {
+  const providerProgram = `# Format item
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`formatItem()\`
+
+#### Parameters
+
+* \`item\`: a [Line item]
+
+#### What it does
+
+It returns the name from \`item\`.
+
+#### Returns
+
+The item name.
+`;
+  const consumerProgram = `# Render item
+
+## Uses
+
+- [\`formatItem()\`](@/src/format-item.js.md#formatitem)
+
+## Provides
+
+### \`renderItem()\`
+
+#### Parameters
+
+* \`item\`: the merchandise item to render
+
+#### What it does
+
+It calls \`formatItem()\` with \`item\`.
+
+#### Returns
+
+The rendered item name.
+`;
+  const types = `# Project types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Line item\`
+
+A merchandise line containing an [Item name].
+
+### \`Item name\`
+
+A text value used as a merchandise item name.
+`;
+  const root = await createGitProject(t, {
+    "genesis/src/format-item.js.md": providerProgram,
+    "genesis/src/render-item.js.md": consumerProgram,
+    "genesis/types.md": types,
+    "src/format-item.js": "export function formatItem(item) { return item.name; }\n",
+    "src/render-item.js": [
+      "import { formatItem } from './format-item.js';",
+      "export function renderItem(item) { return formatItem(item); }",
+      ""
+    ].join("\n")
+  }, {
+    exports: {
+      "./format-item": "./src/format-item.js",
+      "./render-item": "./src/render-item.js"
+    }
+  });
+
+  for (const inputPath of [
+    "genesis/src/format-item.js.md",
+    "genesis/src/render-item.js.md"
+  ]) {
+    const accepted = await synchronizeFile({
+      inputPath,
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("Initial checkpointing invoked AI.");
+      }
+    });
+    assert.equal(accepted.mode, "NO_CHANGE");
+  }
+
+  await fs.writeFile(
+    path.join(root, "genesis/types.md"),
+    types.replace(
+      "A text value used as a merchandise item name.",
+      "A required, non-empty text value used as a merchandise item name."
+    )
+  );
+  const calls = [];
+  const result = await syncChanged({
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      calls.push((await readContext(workspaceRoot)).target.programPath);
+      return report(mode, "unchanged", "The type refinement needs no code change.");
+    }
+  });
+
+  assert.deepEqual(calls, [
+    "genesis/src/format-item.js.md",
+    "genesis/src/render-item.js.md"
+  ]);
+  assert.deepEqual(
+    result.results.map((entry) => [entry.pair.programPath, entry.mode]),
+    [
+      ["genesis/src/format-item.js.md", "PROGRAM_TO_IMPLEMENTATION"],
+      ["genesis/src/render-item.js.md", "PROGRAM_TO_IMPLEMENTATION"]
+    ]
+  );
+});
+
+test("exact dependency changes participate in final mode selection", async (t) => {
+  const program = `# Format item
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`formatItem()\`
+
+#### Parameters
+
+* \`item\`: a [Line item]
+
+#### What it does
+
+It returns the \`name\` field from \`item\`.
+
+#### Returns
+
+The item name.
+`;
+  const types = `# Project types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Line item\`
+
+A merchandise line containing an [Item name].
+
+### \`Item name\`
+
+A text value used as a merchandise item name.
+
+### \`Unrelated record\`
+
+An unrelated record containing a [Nested record].
+
+### \`Nested record\`
+
+A nested record containing a text \`value\` field.
+`;
+  const root = await createGitProject(t, {
+    "genesis/src/format-item.js.md": program,
+    "genesis/types.md": types,
+    "src/format-item.js": "export function formatItem(item) { return item.name; }\n"
+  }, { exports: "./src/format-item.js" });
+
+  const accepted = await synchronizeFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("Initial checkpointing invoked AI.");
+    }
+  });
+  assert.equal(accepted.mode, "NO_CHANGE");
+
+  await fs.writeFile(
+    path.join(root, "genesis/types.md"),
+    types.replace(
+      "A nested record containing a text `value` field.",
+      "A nested record containing text `value` and `label` fields."
+    )
+  );
+  await fs.writeFile(
+    path.join(root, "src/format-item.js"),
+    "export function formatItem(item) { const name = item.name; return name; }\n"
+  );
+  const unrelatedStatus = await statusFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root
+  });
+  assert.equal(unrelatedStatus.mode, "IMPLEMENTATION_TO_PROGRAM");
+
+  const unrelatedCalls = [];
+  const unrelatedBatch = await syncChanged({
+    projectRoot: root,
+    runner: async ({ mode }) => {
+      unrelatedCalls.push(mode);
+      return report(mode, "unchanged", "The private refinement changes no Program meaning.");
+    }
+  });
+  assert.deepEqual(unrelatedCalls, ["IMPLEMENTATION_TO_PROGRAM"]);
+  assert.deepEqual(
+    unrelatedBatch.results.map((entry) => entry.mode),
+    ["IMPLEMENTATION_TO_PROGRAM"]
+  );
+
+  await fs.writeFile(
+    path.join(root, "genesis/types.md"),
+    (await fs.readFile(path.join(root, "genesis/types.md"), "utf8")).replace(
+      "A text value used as a merchandise item name.",
+      "A required, non-empty text value used as a merchandise item name."
+    )
+  );
+  await fs.writeFile(
+    path.join(root, "src/format-item.js"),
+    [
+      "export function formatItem(item) {",
+      "  const { name } = item;",
+      "  return name;",
+      "}",
+      ""
+    ].join("\n")
+  );
+  const relatedStatus = await statusFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root
+  });
+  assert.equal(relatedStatus.mode, "RECONCILE_BOTH");
+
+  const relatedCalls = [];
+  const relatedBatch = await syncChanged({
+    projectRoot: root,
+    runner: async ({ mode }) => {
+      relatedCalls.push(mode);
+      return report(mode, "unchanged", "The implementation already realizes the refined type.");
+    }
+  });
+  assert.deepEqual(relatedCalls, ["RECONCILE_BOTH"]);
+  assert.deepEqual(
+    relatedBatch.results.map((entry) => entry.mode),
+    ["RECONCILE_BOTH"]
+  );
+
+  await fs.writeFile(
+    path.join(root, "genesis/src/format-item.js.md"),
+    program.replace(
+      "It returns the `name` field from `item`.",
+      "It returns the required `name` field from `item`."
+    )
+  );
+  await fs.writeFile(
+    path.join(root, "genesis/types.md"),
+    (await fs.readFile(path.join(root, "genesis/types.md"), "utf8")).replace(
+      "A required, non-empty text value used as a merchandise item name.",
+      "A trimmed, non-empty text value used as a merchandise item name."
+    )
+  );
+  const programStatus = await statusFile({
+    inputPath: "genesis/src/format-item.js.md",
+    projectRoot: root
+  });
+  assert.equal(programStatus.mode, "PROGRAM_TO_IMPLEMENTATION");
+
+  const uncheckpointedRoot = await createGitProject(t, {
+    "genesis/src/format-item.js.md": program,
+    "genesis/types.md": types,
+    "src/format-item.js": "export function formatItem(item) { return item.name; }\n"
+  }, { exports: "./src/format-item.js" });
+  await fs.writeFile(
+    path.join(uncheckpointedRoot, "genesis/types.md"),
+    types.replace(
+      "A text value used as a merchandise item name.",
+      "A required text value used as a merchandise item name."
+    )
+  );
+  await fs.writeFile(
+    path.join(uncheckpointedRoot, "src/format-item.js"),
+    "export function formatItem(item) { const name = item.name; return name; }\n"
+  );
+  const conservativeCalls = [];
+  const conservativeBatch = await syncChanged({
+    projectRoot: uncheckpointedRoot,
+    runner: async ({ mode }) => {
+      conservativeCalls.push(mode);
+      return report(mode, "unchanged", "The implementation already realizes the type.");
+    }
+  });
+  assert.deepEqual(conservativeCalls, ["RECONCILE_BOTH"]);
+  assert.deepEqual(
+    conservativeBatch.results.map((entry) => entry.mode),
+    ["RECONCILE_BOTH"]
+  );
 });
 
 test("NO_CHANGE never checkpoints a pair changed after discovery", async (t) => {
@@ -1044,6 +1595,162 @@ A descriptor that loads \`greet()\` from the greeting module.
   assert.equal(result.status, "unchanged");
 });
 
+test("NO_CHANGE accepts a plugin binding through an exact package export subpath", async (t) => {
+  const resourceProgram = `# Books resource
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`resource\`
+
+The shared Books resource contract.
+`;
+  const descriptorProgram = `# Books package
+
+## Boundary
+
+\`plugin\`
+
+## Uses
+
+- [\`resource\`](@/packages/books/src/shared/index.js.md#resource)
+
+## Provides
+
+### \`default\`
+
+The runtime plugin reports \`resource\` through the package's \`./shared\`
+surface.
+`;
+  const root = await createGitProject(t, {
+    "genesis/packages/books/src/shared/index.js.md": resourceProgram,
+    "genesis/packages/books/package.descriptor.mjs.md": descriptorProgram,
+    ".genesis/ownership/packages/books/src/shared/index.js.md.json": ownershipManifest(
+      "genesis/packages/books/src/shared/index.js.md",
+      [
+        { path: "packages/books/src/shared/index.js", role: "primary" },
+        { path: "packages/books/src/shared/bookResource.js", role: "auxiliary" }
+      ],
+      "external"
+    ),
+    ".genesis/ownership/packages/books/package.descriptor.mjs.md.json": ownershipManifest(
+      "genesis/packages/books/package.descriptor.mjs.md",
+      [{ path: "packages/books/package.descriptor.mjs", role: "primary" }],
+      "external"
+    ),
+    "packages/books/package.json": `${JSON.stringify({
+      name: "@local/books",
+      private: true,
+      type: "module",
+      exports: { "./shared": "./src/shared/index.js" }
+    }, null, 2)}\n`,
+    "packages/books/src/shared/index.js":
+      'export { resource } from "./bookResource.js";\n',
+    "packages/books/src/shared/bookResource.js":
+      'const resource = Object.freeze({ namespace: "books" });\nexport { resource };\n',
+    "packages/books/package.descriptor.mjs":
+      'export default { apiSummary: { surfaces: [{ subpath: "./shared" }] } };\n'
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/packages/books/package.descriptor.mjs.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("An exact package-export binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("NO_CHANGE accepts a plugin entrypoint binding to an externally bound service operation", async (t) => {
+  const serviceProgram = `# Books service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`listBooks()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It exposes action \`crud.books.list\` and lists the available books.
+
+#### Returns
+
+The available books.
+`;
+  const descriptorProgram = `# Books package
+
+## Boundary
+
+\`plugin\`
+
+## Uses
+
+- [\`listBooks()\`](@/packages/books/src/server/BooksProvider.js.md#listbooks)
+
+## Provides
+
+### \`default\`
+
+The runtime plugin loads the Books provider and thereby registers
+\`listBooks()\`.
+`;
+  const root = await createGitProject(t, {
+    "genesis/packages/books/src/server/BooksProvider.js.md": serviceProgram,
+    "genesis/packages/books/package.descriptor.mjs.md": descriptorProgram,
+    ".genesis/ownership/packages/books/src/server/BooksProvider.js.md.json": ownershipManifest(
+      "genesis/packages/books/src/server/BooksProvider.js.md",
+      [
+        { path: "packages/books/src/server/BooksProvider.js", role: "primary" },
+        { path: "packages/books/src/server/actions.js", role: "auxiliary" }
+      ],
+      "external"
+    ),
+    ".genesis/ownership/packages/books/package.descriptor.mjs.md.json": ownershipManifest(
+      "genesis/packages/books/package.descriptor.mjs.md",
+      [{ path: "packages/books/package.descriptor.mjs", role: "primary" }],
+      "external"
+    ),
+    "packages/books/src/server/BooksProvider.js":
+      "export class BooksProvider {}\n",
+    "packages/books/src/server/actions.js":
+      'const action = "crud.books.list";\nexport { action };\n',
+    "packages/books/package.descriptor.mjs":
+      'export default { runtime: { server: { providers: [{ entrypoint: "src/server/BooksProvider.js", export: "BooksProvider" }] } } };\n'
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/packages/books/package.descriptor.mjs.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("An exact service entrypoint binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
 test("NO_CHANGE recognizes an HTTP interaction with an owned server command", async (t) => {
   const serverProgram = `# Server
 
@@ -1112,6 +1819,185 @@ When presented, the component sends \`GET\` to the \`server\` endpoint
 
   assert.equal(result.mode, "NO_CHANGE");
   assert.equal(result.status, "unchanged");
+});
+
+test("recognizes a reviewed HTTP resource assembled by framework path parts", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Run a browser client backed by a server.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+- May use: \`server\` via \`transport\`.
+
+### \`server\`
+
+- Kind: \`server\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- The framework owns the shared API prefix.
+`;
+  const serviceProgram = `# Greeting service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`saveGreeting()\`
+
+#### Parameters
+
+* \`recordId\`: the greeting identifier
+
+#### What it does
+
+It saves the selected greeting.
+
+#### Returns
+
+The saved greeting.
+`;
+  const pageProgram = `# Greeting page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`saveGreeting()\`](@/greeting-service.md#savegreeting)
+
+## Provides
+
+### \`GreetingPage\`
+
+The page saves a greeting through \`saveGreeting()\` when its form is submitted.
+`;
+  const evidence = (kind) => [{
+    kind,
+    source: "POST /api/greeting/:recordId/notes",
+    symbols: ["saveGreeting"],
+    reason: "The fixture realizes the reviewed greeting transport."
+  }];
+  const realization = (programFile, environment, primary, boundaryEvidence) => (
+    `${JSON.stringify({
+      schemaVersion: 3,
+      programFile,
+      environment,
+      boundary: "external",
+      boundaryEvidence,
+      files: [{ path: primary, role: "primary" }]
+    }, null, 2)}\n`
+  );
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/greeting-service.md": serviceProgram,
+    "genesis/greeting-page.md": pageProgram,
+    ".genesis/ownership/greeting-service.md.json": realization(
+      "genesis/greeting-service.md",
+      "server",
+      "server/greeting.js",
+      evidence("transport-server")
+    ),
+    ".genesis/ownership/greeting-page.md.json": realization(
+      "genesis/greeting-page.md",
+      "browser",
+      "src/greeting.vue",
+      evidence("transport-client")
+    ),
+    "server/greeting.js": [
+      "const routeSuffix = '/notes';",
+      "const method = 'POST';",
+      "const actionId = 'greeting.records.save';",
+      "export class GreetingProvider {}",
+      "void routeSuffix; void method; void actionId;",
+      ""
+    ].join("\n"),
+    "src/greeting.vue": [
+      "<script setup>",
+      "const method = 'POST';",
+      "const endpoint = '/notes';",
+      "void method; void endpoint;",
+      "</script>",
+      "<template><form>Greeting</form></template>",
+      ""
+    ].join("\n")
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/greeting-page.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A composed reviewed transport must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+
+  const missingMethodRoot = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/greeting-service.md": serviceProgram,
+    "genesis/greeting-page.md": pageProgram,
+    ".genesis/ownership/greeting-service.md.json": realization(
+      "genesis/greeting-service.md",
+      "server",
+      "server/greeting.js",
+      evidence("transport-server")
+    ),
+    ".genesis/ownership/greeting-page.md.json": realization(
+      "genesis/greeting-page.md",
+      "browser",
+      "src/greeting.vue",
+      evidence("transport-client")
+    ),
+    "server/greeting.js": [
+      "const routeSuffix = '/notes';",
+      "const actionId = 'greeting.records.save';",
+      "export class GreetingProvider {}",
+      "void routeSuffix; void actionId;",
+      ""
+    ].join("\n"),
+    "src/greeting.vue": [
+      "<script setup>",
+      "const endpoint = '/notes';",
+      "void endpoint;",
+      "</script>",
+      "<template><form>Greeting</form></template>",
+      ""
+    ].join("\n")
+  });
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "genesis/greeting-page.md",
+      projectRoot: missingMethodRoot,
+      runner: async () => {
+        throw new Error("A missing HTTP method must fail mechanically.");
+      }
+    }),
+    (error) => (
+      error.code === "TRANSPORT_BINDING_MISSING"
+      && error.details.resource === "POST /api/greeting/:recordId/notes"
+      && error.details.consumerFile === null
+      && error.details.providerFile === null
+    )
+  );
 });
 
 test("a neutral browser candidate receives realized server transport context", async (t) => {
@@ -1374,6 +2260,115 @@ The page provides a Settings control that navigates to the
     projectRoot: root,
     runner: async () => {
       throw new Error("A valid reviewed route binding must not invoke a runner.");
+    }
+  });
+
+  assert.equal(result.mode, "NO_CHANGE");
+  assert.equal(result.status, "unchanged");
+});
+
+test("route binding treats human and router parameter names as the same shape", async (t) => {
+  const stack = `# Stack
+
+## Provided
+
+- Run a browser application.
+
+## Execution environments
+
+### \`browser\`
+
+- Kind: \`browser\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Use file-based browser routing.
+`;
+  const detailProgram = `# Book detail
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`BookDetailPage\`
+
+The browser presents a selected book at \`/books/:bookId\`.
+`;
+  const createProgram = `# Book creation
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- [\`BookDetailPage\`](@/book-detail.md#bookdetailpage)
+
+## Provides
+
+### \`BookCreatePage\`
+
+After creating a book, the page navigates to \`BookDetailPage\` at
+\`/books/<created id>\`.
+`;
+  const realization = (programFile, primary, boundaryEvidence) => (
+    `${JSON.stringify({
+      schemaVersion: 3,
+      programFile,
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence,
+      files: [{ path: primary, role: "primary" }]
+    }, null, 2)}\n`
+  );
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    "genesis/book-detail.md": detailProgram,
+    "genesis/book-create.md": createProgram,
+    ".genesis/ownership/book-detail.md.json": realization(
+      "genesis/book-detail.md",
+      "src/pages/books/[bookId].vue",
+      [{
+        kind: "route",
+        source: "src/router.js",
+        resource: "/books/:bookId",
+        symbols: ["BookDetailPage"],
+        reason: "The file router exposes the selected book route."
+      }]
+    ),
+    ".genesis/ownership/book-create.md.json": realization(
+      "genesis/book-create.md",
+      "src/pages/books/new.vue",
+      [{
+        kind: "route",
+        source: "src/router.js",
+        resource: "/books/new",
+        symbols: ["BookCreatePage"],
+        reason: "The file router exposes the create route."
+      }]
+    ),
+    "src/pages/books/[bookId].vue":
+      "<template><main>Book detail</main></template>\n",
+    "src/pages/books/new.vue":
+      "<template><RouterLink to=\"../:bookId\">Created book</RouterLink></template>\n",
+    "src/router.js": "export const routes = ['/books/:bookId', '/books/new'];\n"
+  });
+
+  const result = await synchronizeFile({
+    inputPath: "genesis/book-create.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("Equivalent route placeholders must not invoke a runner.");
     }
   });
 

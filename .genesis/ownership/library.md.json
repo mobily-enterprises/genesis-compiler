@@ -190,7 +190,15 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/stack-intent.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/stack-piece.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-recipes.js",
       "role": "auxiliary"
     },
     {

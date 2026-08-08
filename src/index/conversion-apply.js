@@ -43,6 +43,10 @@ import {
 import { invokeRunner } from './runner.js';
 import { parseProgramSource } from './parser.js';
 import {
+  analyzeJavaScriptSource,
+  sourceFactsForFile,
+} from './source.js';
+import {
   checkpointSnapshot,
   currentPairSnapshot,
   pairSnapshotsEqual,
@@ -62,6 +66,8 @@ import {
   stableJson,
 } from './utils.js';
 import {
+  realizationContainsResource,
+  stableServiceBindingToken,
   validateCandidateModule,
   validateProgramModule,
   validateSharedTypeEdits,
@@ -128,6 +134,133 @@ function conversionPair(projectRoot, module) {
   );
 }
 
+function operationBindingResources(provide, module) {
+  const name = provide.name.replace(/\(\)$/u, '');
+  const stated = [...String(provide.behavior || '').matchAll(/`([^`\n]+)`/gu)]
+    .map((match) => match[1].trim())
+    .filter(stableServiceBindingToken);
+  const transport = (module.boundaryEvidence || [])
+    .filter((evidence) => (
+      evidence.kind === 'transport-server'
+      && evidence.symbols?.some(
+        (symbol) => symbol.replace(/\(\)$/u, '') === name,
+      )
+    ))
+    .map((evidence) => evidence.resource || evidence.source)
+    .filter(Boolean);
+  return [...new Set([...stated, ...transport])];
+}
+
+export async function rejectSyntheticServiceExports(
+  projectRoot,
+  candidateRoot,
+  pair,
+  parsed,
+  module,
+) {
+  if (
+    parsed.boundaryKind !== 'service'
+    || !/\.(?:cjs|js|mjs)$/u.test(pair.implementationPath)
+  ) return;
+  const originalPrimary = module.files.find((file) => file.role === 'primary')?.source;
+  let before;
+  try {
+    before = (
+      await readRegularFileInside(
+        projectRoot,
+        originalPrimary,
+        'CONVERSION_MODULE_INVALID',
+      )
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return;
+    throw error;
+  }
+  const after = (
+    await readRegularFileInside(
+      candidateRoot,
+      pair.implementationPath,
+      'CONVERSION_MODULE_INVALID',
+    )
+  ).toString('utf8');
+  const beforeExports = analyzeJavaScriptSource(before, originalPrimary).exports;
+  const afterExports = analyzeJavaScriptSource(
+    after,
+    pair.implementationPath,
+  ).exports;
+  const originalOwnership = {
+    value: {
+      files: [...new Set(module.files.map((file) => file.source))]
+        .map((file) => ({ path: file })),
+    },
+  };
+  const addedExports = [];
+  for (const provide of parsed.provides) {
+    if (provide.owner || provide.kind !== 'function') continue;
+    const name = provide.name.replace(/\(\)$/u, '');
+    if (beforeExports.has(name) || !afterExports.has(name)) continue;
+    const resources = operationBindingResources(provide, module);
+    let originallyBound = false;
+    for (const resource of resources) {
+      if (await realizationContainsResource(
+        projectRoot,
+        originalOwnership,
+        resource,
+      )) {
+        originallyBound = true;
+        break;
+      }
+    }
+    if (originallyBound) addedExports.push(name);
+  }
+  if (addedExports.length === 0) return;
+  throw new GenesisError(
+    'CONVERSION_MODULE_INVALID',
+    'Conversion manufactured same-named JavaScript exports for service operations that the original realization exposed through actions or transport.',
+    {
+      genesisFile: pair.programPath,
+      primary: pair.implementationPath,
+      addedExports,
+      requiredRepair: 'Remove the synthetic exports. Keep action executors private, preserve their framework-specific dependency-injection parameters, and bind each Program operation through the stable action or protocol identity already stated by Program and present in the owned implementation.',
+    },
+  );
+}
+
+export async function validateManagedStaticDefectRepairs(candidateRoot, module) {
+  const defects = [];
+  for (const file of module.files) {
+    const facts = await sourceFactsForFile(
+      candidateRoot,
+      file.target,
+      { reportUnusedTopLevel: true },
+    );
+    for (const diagnostic of facts.diagnostics || []) {
+      if (diagnostic.code !== 'UNUSED_TOP_LEVEL_BINDING') continue;
+      defects.push({
+        code: diagnostic.code,
+        path: file.target,
+        ...(diagnostic.details?.binding
+          ? { binding: diagnostic.details.binding }
+          : {}),
+        message: diagnostic.message,
+      });
+    }
+  }
+  if (defects.length === 0) return;
+  throw new GenesisError(
+    'CONVERSION_MODULE_INVALID',
+    'Conversion candidate retains mechanically known managed-source defects.',
+    {
+      genesisFile: module.genesisFile,
+      defects: defects.sort((left, right) => (
+        left.path.localeCompare(right.path)
+        || String(left.binding || '').localeCompare(String(right.binding || ''))
+      )),
+      requiredRepair: 'Complete every promised unused-binding repair without changing Program meaning, then resubmit the candidate.',
+    },
+  );
+}
+
 async function withPlannedRealizations(candidateRoot, plan, callback) {
   const provisional = [];
   try {
@@ -153,19 +286,104 @@ async function emit(onEvent, value) {
   if (onEvent) await onEvent(value);
 }
 
-function moduleDependencies(module, modules, sourceGraph) {
+function programProviderPath(provider) {
+  if (typeof provider !== 'string' || !provider.startsWith('@/')) return null;
+  return `genesis/${provider.slice(2).split('#')[0]}`;
+}
+
+const managedSourceDefectCodes = new Set([
+  'INVALID_IMPLEMENTATION',
+  'UNSUPPORTED_VUE_SCRIPT',
+  'UNUSED_TOP_LEVEL_BINDING',
+]);
+
+function managedSourceDefectPaths(plan) {
+  const paths = new Set();
+  for (const diagnostic of plan.sourceGraph?.diagnostics || []) {
+    if (!managedSourceDefectCodes.has(diagnostic.code)) continue;
+    const file = diagnostic.details?.path || diagnostic.details?.file;
+    if (typeof file === 'string') paths.add(file.split('#', 1)[0]);
+  }
+  for (const file of plan.sourceGraph?.files || []) {
+    if ((file.diagnostics || []).some(
+      (diagnostic) => managedSourceDefectCodes.has(diagnostic.code),
+    )) paths.add(file.path);
+  }
+  return paths;
+}
+
+function moduleOwnsDefect(module, defectPaths) {
+  return module.files.some((file) => (
+    defectPaths.has(file.source) || defectPaths.has(file.target)
+  ));
+}
+
+function matchingTransportProviders(module, modules) {
+  const clientResources = new Set(
+    (module.boundaryEvidence || [])
+      .filter((evidence) => evidence.kind === 'transport-client')
+      .map((evidence) => evidence.source),
+  );
+  if (clientResources.size === 0) return [];
+  return modules.filter((candidate) => (
+    candidate.genesisFile !== module.genesisFile
+    && (candidate.boundaryEvidence || []).some((evidence) => (
+      evidence.kind === 'transport-server'
+      && clientResources.has(evidence.source)
+    ))
+  ));
+}
+
+function moduleDependencies(module, modules, plan) {
   const ownerBySource = new Map();
   for (const candidate of modules) {
     for (const file of candidate.files) ownerBySource.set(file.source, candidate);
   }
-  const owned = new Set(module.files.map((file) => file.source));
   const dependencies = new Set();
-  for (const edge of sourceGraph.edges) {
-    if (!owned.has(edge.from)) continue;
-    const dependency = ownerBySource.get(edge.to);
-    if (dependency && dependency.genesisFile !== module.genesisFile) {
-      dependencies.add(dependency.genesisFile);
+  const programs = new Map(
+    [
+      ...(plan.inventory?.unestablishedPrograms || []),
+      ...(plan.inventory?.anchoredPrograms || []),
+    ].map((entry) => [entry.genesisFile, entry]),
+  );
+  const declaresDependency = (consumer, provider) => (
+    programs.get(consumer.genesisFile)?.publicUses?.some(
+      (use) => programProviderPath(use.provider) === provider.genesisFile,
+    ) === true
+  );
+  for (const edge of plan.sourceGraph.edges) {
+    if (edge.test) continue;
+    const consumer = ownerBySource.get(edge.from);
+    const provider = ownerBySource.get(edge.to);
+    if (!consumer || !provider || consumer.genesisFile === provider.genesisFile) {
+      continue;
     }
+    const preservedConsumer = consumer.programDisposition === 'preserve'
+      || programs.has(consumer.genesisFile);
+    if (
+      consumer.genesisFile === module.genesisFile
+      && (!preservedConsumer || declaresDependency(consumer, provider))
+    ) {
+      dependencies.add(provider.genesisFile);
+    }
+    if (
+      provider.genesisFile === module.genesisFile
+      && preservedConsumer
+      && !declaresDependency(consumer, provider)
+    ) {
+      dependencies.add(consumer.genesisFile);
+    }
+  }
+  const program = programs.get(module.genesisFile);
+  const modulePaths = new Set(modules.map((candidate) => candidate.genesisFile));
+  for (const use of program?.publicUses || []) {
+    const dependency = programProviderPath(use.provider);
+    if (dependency && dependency !== module.genesisFile && modulePaths.has(dependency)) {
+      dependencies.add(dependency);
+    }
+  }
+  for (const provider of matchingTransportProviders(module, modules)) {
+    dependencies.add(provider.genesisFile);
   }
   return dependencies;
 }
@@ -173,9 +391,10 @@ function moduleDependencies(module, modules, sourceGraph) {
 function layeredSemanticModules(plan) {
   const modules = [...(plan.semanticProposal?.modules || [])];
   const byPath = new Map(modules.map((module) => [module.genesisFile, module]));
+  const defectPaths = managedSourceDefectPaths(plan);
   const dependencies = new Map(modules.map((module) => [
     module.genesisFile,
-    moduleDependencies(module, modules, plan.sourceGraph),
+    moduleDependencies(module, modules, plan),
   ]));
   const result = [];
   const remaining = new Set(byPath.keys());
@@ -183,7 +402,11 @@ function layeredSemanticModules(plan) {
   while (remaining.size > 0) {
     const ready = [...remaining]
       .filter((file) => [...dependencies.get(file)].every((dependency) => !remaining.has(dependency)))
-      .sort();
+      .sort((left, right) => (
+        Number(moduleOwnsDefect(byPath.get(right), defectPaths))
+        - Number(moduleOwnsDefect(byPath.get(left), defectPaths))
+        || left.localeCompare(right)
+      ));
     const selected = ready.length > 0 ? ready : [[...remaining].sort()[0]];
     for (const genesisFile of selected) {
       remaining.delete(genesisFile);
@@ -195,6 +418,38 @@ function layeredSemanticModules(plan) {
     layer += 1;
   }
   return result;
+}
+
+function latestDiagnosticFile(active) {
+  const diagnostic = active?.candidate?.diagnostics?.at(-1);
+  if (!diagnostic || diagnostic.code !== 'INVALID_IMPLEMENTATION') return null;
+  const file = diagnostic.details?.file || diagnostic.details?.path;
+  return typeof file === 'string' ? file.split('#', 1)[0] : null;
+}
+
+export function pendingAlignmentBlockers(plan, completedActionIds, active) {
+  if (active?.kind !== 'align-module' || !active.candidate) return [];
+  const file = latestDiagnosticFile(active);
+  const defectPaths = managedSourceDefectPaths(plan);
+  if (!file || !defectPaths.has(file)) return [];
+  const actions = conversionActions(plan);
+  const activeIndex = actions.findIndex((action) => action.id === active.id);
+  if (activeIndex === -1) return [];
+  const completed = new Set(completedActionIds);
+  return actions
+    .slice(0, activeIndex)
+    .filter((action) => (
+      action.kind === 'align-module'
+      && !completed.has(action.id)
+      && action.module.files.some((owned) => (
+        owned.source === file || owned.target === file
+      ))
+    ))
+    .map((action) => ({
+      actionId: action.id,
+      genesisFile: action.genesisFile,
+      path: file,
+    }));
 }
 
 function moduleRequiresAlignment(module) {
@@ -236,12 +491,18 @@ export function conversionActions(plan) {
       kind: 'validate-program-graph',
     }]
     : [];
-  const implementationAlignment = modules.map((module) => ({
+  const implementationActions = modules.map((module) => ({
     id: `implementation:${module.genesisFile}`,
     kind: moduleRequiresAlignment(module) ? 'align-module' : 'adopt-module',
     genesisFile: module.genesisFile,
     module,
   }));
+  const implementationAlignment = implementationActions.filter(
+    (action) => action.kind === 'align-module',
+  );
+  const implementationAdoption = implementationActions.filter(
+    (action) => action.kind === 'adopt-module',
+  );
   const finalArtifacts = plan.semanticProposal?.finalArtifacts?.length
     ? [{
       id: 'metadata:final-artifacts',
@@ -254,6 +515,7 @@ export function conversionActions(plan) {
     ...programDrafts,
     ...programLink,
     ...implementationAlignment,
+    ...implementationAdoption,
     ...finalArtifacts,
   ];
 }
@@ -342,7 +604,6 @@ function conversionCapsule(
       ...module.files.flatMap((file) => [file.source, file.target]),
       ...module.testMigrations.map((migration) => migration.path),
     ];
-  const auxiliaryRoot = conventionalAuxiliaryRoot(module.primary);
   return {
     contextVersion: 2,
     task,
@@ -365,7 +626,7 @@ function conversionCapsule(
     sourceGraph: plan.sourceGraph,
     target: {
       allowedPaths: [...new Set(allowedPaths)].sort(),
-      allowedPathPrefixes: drafting ? [] : [auxiliaryRoot],
+      allowedPathPrefixes: [],
       allowedDeletions: drafting
         ? []
         : module.files
@@ -381,6 +642,13 @@ function moduleAuxiliaryTargets(module) {
     .filter((file) => file.role === 'auxiliary')
     .map((file) => file.target)
     .sort();
+}
+
+function unrelatedSharedTypes(plan) {
+  return [
+    ...(plan.semanticProposal?.unrelatedPaths || []),
+    ...(plan.unrelatedChangedPaths || []),
+  ].some((entry) => entry.path === 'genesis/types.md');
 }
 
 async function normalizeAdoptedCommand(candidateRoot, pair, module) {
@@ -536,16 +804,44 @@ async function refreshCheckpointAfterOwnershipNarrowing(context, pair, current) 
   return moduleCheckpoint(context, pair, current);
 }
 
-function actionCandidateDirectory(context, planId, action) {
+function actionCandidateDirectory(
+  context,
+  planId,
+  action,
+  capsule,
+  activeCandidate,
+) {
   const planIdentity = sha256(planId)
     .slice('sha256:'.length, 'sha256:'.length + 24);
   const identity = sha256(action.id).slice('sha256:'.length, 'sha256:'.length + 24);
-  return path.join(
+  const actionDirectory = path.join(
     privateConversionDirectory(context),
     'candidates',
     planIdentity,
     identity,
   );
+  if (activeCandidate?.directory) {
+    const relative = path.relative(actionDirectory, activeCandidate.directory);
+    if (
+      relative === ''
+      || (
+        !path.isAbsolute(relative)
+        && relative !== '..'
+        && !relative.startsWith(`..${path.sep}`)
+      )
+    ) return activeCandidate.directory;
+    throw new GenesisError(
+      'CONVERSION_JOURNAL_INVALID',
+      'The active conversion candidate is outside its reviewed action directory.',
+      {
+        action: action.id,
+        candidateDirectory: activeCandidate.directory,
+      },
+    );
+  }
+  const contextIdentity = sha256(stableJson(capsule))
+    .slice('sha256:'.length, 'sha256:'.length + 24);
+  return path.join(actionDirectory, contextIdentity);
 }
 
 function attachCandidateLocation(error, candidate) {
@@ -580,7 +876,13 @@ async function generateModuleCandidate({
     capsule,
     candidateInputPaths,
     {
-      persistentDirectory: actionCandidateDirectory(context, capsule.planId, action),
+      persistentDirectory: actionCandidateDirectory(
+        context,
+        capsule.planId,
+        action,
+        capsule,
+        activeCandidate,
+      ),
     },
   );
   const instructions = await readInstalledAsset(instructionAsset);
@@ -893,7 +1195,12 @@ export async function prepareSemanticProgramDraft({
         );
       }
       if (writes.changed.includes('genesis/types.md')) {
-        await validateSharedTypeEdits(projectRoot, candidate.workspaceRoot, pair);
+        await validateSharedTypeEdits(
+          projectRoot,
+          candidate.workspaceRoot,
+          pair,
+          { existingDefinitionsFrozen: unrelatedSharedTypes(plan) },
+        );
       }
       return {
         parsed: await validateProgramDraft(
@@ -1309,6 +1616,10 @@ export async function alignSemanticImplementation({
         technologyStack,
       );
       await ensureReviewedMappings(candidate.workspaceRoot, module);
+      await validateManagedStaticDefectRepairs(
+        candidate.workspaceRoot,
+        module,
+      );
       const parsed = await withPlannedRealizations(
         candidate.workspaceRoot,
         plan,
@@ -1316,6 +1627,13 @@ export async function alignSemanticImplementation({
           ownedAuxiliaryPaths: moduleAuxiliaryTargets(module),
           providerAuxiliaryPaths: plannedProviderAuxiliaryPaths(plan),
         }),
+      );
+      await rejectSyntheticServiceExports(
+        projectRoot,
+        candidate.workspaceRoot,
+        pair,
+        parsed,
+        module,
       );
       validatePlannedSurface(parsed, module);
       return { parsed };

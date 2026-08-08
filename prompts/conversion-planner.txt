@@ -68,8 +68,10 @@ For each related path outside the exact file anchors, write one
 
 Each record names one anchor and non-empty structured evidence. Use:
 
-- `source-edge` only for a deterministic import edge between `path` and
-  `source`;
+- `source-edge` only for one exact direct deterministic import edge between
+  `path` and `source`. Copy `source` as the other endpoint appears in the
+  supplied source graph after alias and package-export resolution. Do not skip
+  through that endpoint to cite a private file which it re-exports or imports;
 - `program-contract` when the supplied Program anchor establishes the
   relationship;
 - `stack-guidance` for an exact selected stack/context file;
@@ -81,6 +83,13 @@ Every working-tree change outside the selected files and directory scopes must
 appear either in `anchorExpansion` or `unrelatedPaths`. Leave unrelated paths
 untouched. If a changed path might belong to the event but the evidence is
 insufficient, return `blocked` and identify that ambiguity; never guess.
+`genesis/stack.md` itself is always selected stack guidance even when it names
+no explicit Context files. A changed shared registry containing a generator
+marker whose exact feature token also appears in both a selected file anchor
+and an ordered compilation hint cannot be unrelated. Retain it as exact
+generator evidence, assign it to a reviewed owner when it is implementation,
+or block when its disposition is uncertain. Similar prefixes, longer feature
+names, and ordinary prose are not exact marker evidence.
 The authoritative Program represented by `inventory.anchoredPrograms` is
 already classified through its module proposal and `program-contract`
 evidence; do not repeat it as an expansion merely because the caller selected
@@ -96,6 +105,25 @@ symbols; when it is target-bound it must also keep its exact primary. Copy
 Genesis will preserve the Program byte-for-byte and will reject a plan that
 requires silently repairing it. A separate deliberate edit may correct a bad
 generated Program; conversion itself does not.
+
+`inventory.unestablishedPrograms` contains every other existing readable
+Program file that has no accepted realization yet. If the related closure you
+propose uses one of those exact `genesisFile` identities, its existing bytes
+are equally authoritative: preserve its Boundary and complete public surface,
+copy `program-contract` evidence into the module and affected symbols, and bind
+implementation to it. Never draft over, silently repair, or omit a related
+existing Program merely because the caller selected an implementation anchor
+rather than that Program path. An invalid or unsatisfied existing contract
+must block for a deliberate correction.
+
+Both authoritative Program inventories include their complete `publicUses`.
+When `production-consumers` evidence says an authoritative Program consumes a
+proposed shared symbol, that Program's frozen Uses must already contain the
+exact proposed provider identity. Source imports cannot invent a public
+dependency on behalf of preserved Program. If the Uses entry is absent,
+regroup or change implementation so the dependency remains private, or return
+`blocked` and request a deliberate Program correction before conversion.
+Never assume the later drafting pass can edit an authoritative consumer.
 
 When `planningRequired` is false, the caller explicitly selected both a
 target-bound Program and its exact implementation counterpart. Genesis handles
@@ -174,6 +202,37 @@ their shared helpers public. Immediately before writing the proposal, try
 merging every non-external module into its sole direct Program consumer. Keep
 it separate only when that would hide a genuinely shared interface.
 
+One narrow non-callable exception preserves generator-owned structured data
+without manufacturing wrappers or breaking its lifecycle markers. A module
+containing only `value` symbols may remain one shared module when either
+`genesis/stack.md` affirmatively declares that exact generated value bundle
+indivisible using the exact Program or primary path, or its conservative
+affirmative generic form-fields rule applies to a primary that actually
+contains separate generated create and edit lifecycle markers. Negated prose,
+near-match paths, and approximate wording are not declarations.
+At least two distinct Program modules must directly import the primary, every
+provided value must have at least one direct production consumer, and exact
+`explicit-decision` evidence from `genesis/stack.md` must name every value.
+Apply this at the module boundary only to cohesive structured data. Similar
+generic wording without the complete module-boundary rule and ordinary value
+files without both lifecycle markers do not qualify. Functions, classes,
+components, commands, documents, and ordinary values still require two direct
+Program consumers per public symbol.
+The stack is available for this decision even when it has no explicit Context
+files. Cite `genesis/stack.md` as `explicit-decision` boundary evidence for the
+exact declared bundle; do not duplicate the stack rule in Program or infer the
+exception from source imports alone.
+
+Vue source imports normally name a component primary's JavaScript export
+`default`, while Program must give that component one meaningful stable
+PascalCase identity. Two exact direct `default` imports of the same shared
+`.vue` primary therefore count as direct consumers of its named Program
+component. Keep the PascalCase Program identity; do not rename it to `default`
+or invent implementation changes solely to make those spellings match. In
+structured evidence, component evidence names the PascalCase Program identity,
+while each `production-consumers` record lists the exact source-graph symbol
+`default`; Genesis performs the adapter mapping between them.
+
 Every implementation path has exactly one owner. “Shared private support
 owned by several primaries” is invalid: either one primary owns the helper,
 the helper is a justified shared Program module under the rule above, or the
@@ -183,6 +242,16 @@ PLANNING RULES
 
 - Preserve every real package, command, framework, route, document, and
   application boundary.
+- One proposed module represents one public-boundary kind. A provided operation
+  justified by `transport-server` evidence belongs to a `service` module. A
+  callable justified by an externally invoked `route` is also a service
+  operation; routed components and documents keep their matching boundary
+  kinds. A
+  framework descriptor with a `plugin` boundary that registers the service is
+  a separate, small plugin module: it Uses the service operations and must not
+  claim them as its own Provides merely because its framework wiring imports
+  the provider. Keep the service's route adapters private unless they have a
+  second independent public role.
 - A `.vue` suffix identifies a component candidate, not an automatic Program
   primary. Make framework-discovered route documents, independently
   registered public components, and other externally meaningful component
@@ -200,12 +269,13 @@ PLANNING RULES
   file as a primary, return `STACK_CONTEXT_INCOMPLETE` instead of changing its
   exports to justify the mistaken boundary.
 - An externally observable route, job, or handler belongs in Program, but its
-  implementation file is not automatically another boundary. If one
-  established command, package, routed host, or other primary is its sole
-  independent production consumer, keep that file private to the primary and
-  describe the observable behavior there. Split it only for a second
-  independent production consumer or a published framework/package interface;
-  tests do not count.
+  implementation file is not automatically another boundary. Keep it private
+  to the one service, command, routed host, or other primary with the same
+  public-boundary kind that owns its observable behavior. Split when the
+  observable operation and its registering primary have different boundary
+  kinds, such as a service registered by a plugin, or for a second independent
+  production consumer or published framework/package interface. Tests do not
+  count.
 - A supported source root with no production importer may be an independently
   invoked tool or framework boundary even when static analysis cannot prove
   the invocation. Keep it as a module only when stack, manifest, command, or
@@ -276,10 +346,12 @@ PLANNING RULES
   environment in which the complete module actually executes; never omit the
   dependency from Program to conceal a mistaken environment.
 - A framework descriptor is not automatically a command-line module merely
-  because lifecycle tooling reads it. When it owns a runtime provider, routes,
-  or services for one environment, classify the complete capability in that
-  runtime environment, or split a genuinely independent framework boundary
-  when deterministic evidence requires one.
+  because lifecycle tooling reads it. Its private registration wiring shares
+  the runtime environment of the capability it registers. When deterministic
+  framework-entry evidence makes the descriptor a `plugin` and separate route
+  or transport evidence makes the registered capability a `service`, preserve
+  both boundaries: the plugin Uses the service and the service owns its
+  provider, routes, and helpers.
 - State the technology-independent `publicBoundary` as `library`, `command`,
   `component`, `service`, `plugin`, or `document`. This is separate from
   `boundary`, whose `external` or `shared` value records why the module is
@@ -316,12 +388,32 @@ PLANNING RULES
   not in `implementationChanges`. If every source equals its target and no
   code or test must change, use an empty list; never add “retain,” “preserve,”
   or “no change” entries.
+- Before returning `ready`, inspect every related path assigned as a module
+  primary or auxiliary for obvious parse and static defects. Enumerate every
+  known required repair in that module's `implementationChanges`, naming the
+  exact source path and any affected local binding; never adopt known invalid
+  managed source with an empty, vague, or incomplete repair list. Remove an
+  obviously unused local binding while preserving any meaningful side effect
+  of its initializer. Externally supplied identifiers and values from route
+  parameters, requests, command arguments, environment, or retained records
+  pass through unchanged unless Program explicitly states normalization. If
+  existing implementation trims, folds case, coerces, or otherwise normalizes
+  such a value without that Program meaning, list removal of that exact
+  normalization as a concrete repair. Do not
+  invent a managed write for a retained artifact: a later exact Prepare or
+  Verify diagnostic uses Genesis's narrow retained-artifact repair protocol.
 - For an identity-mapped JavaScript or MJS module with no implementation
-  changes, `class`, `function`, and `value` public symbols must exactly match
-  the current exported names and kinds. `command`, `component`, and `document`
-  symbols describe their corresponding externally invoked boundary rather
-  than a JavaScript export. Never invent a friendly exported alias that the
-  implementation does not provide.
+  changes, deterministically public package, framework-entry, and directly
+  consumed exports must exactly match the corresponding planned names and
+  kinds. A reviewed stack decision that explicitly declares a library symbol
+  public must likewise name an implementation export unless the proposal lists
+  the concrete implementation change that will create it. Route- or
+  transport-backed service operations do not need same-named
+  exports from a provider primary, and an exported provider class without
+  public-candidate evidence remains private framework mechanics. `command`,
+  `component`, and `document` symbols describe their corresponding externally
+  invoked boundary rather than a JavaScript export. Never invent a friendly
+  exported alias that the implementation does not provide.
 - An HTML module provides exactly one `document`; it cannot also claim values
   or callables implemented by an auxiliary source file. A Vue module provides
   exactly one meaningfully named `component`.
@@ -341,6 +433,12 @@ PLANNING RULES
   source-like file still requires one reviewed disposition: exact private
   auxiliary ownership or an explicit final-artifact decision.
 - Do not infer that every exported JavaScript symbol is public.
+- When an independently entered primary also exports an unconsumed helper for
+  installer, test, or implementation convenience, keep the primary but record
+  a concrete implementation change that makes that helper private. Do not copy
+  it into Program merely to preserve an identity-mapped export surface. Only
+  `requiredExternalBoundaries` or exact reviewed boundary evidence can require
+  retaining it publicly.
 - A boundary file may keep several genuinely public exported symbols in one
   Genesis module.
 - Prefer fewer public modules and fewer public symbols, but never merge
@@ -365,9 +463,10 @@ subset copied exactly from that module list. Evidence records contain `kind`,
   manifest, framework record, route record, or reviewed project decision
   establishes the boundary. Name that exact inspected source.
 - Use `program-contract` only for an exact file in
-  `inventory.anchoredPrograms`. Its optional symbols must already be provided
-  by that Program. This evidence makes the existing readable contract
-  authoritative; it does not authorize editing it.
+  `inventory.anchoredPrograms` or `inventory.unestablishedPrograms`. Its
+  optional symbols must already be provided by that Program. This evidence
+  makes the existing readable contract authoritative; it does not authorize
+  editing it.
 - Route evidence names the exact public route in `resource` and the routed
   Program symbol in `symbols`. Derive the resource only from an inspected route
   record or an authoritative file-routing convention in the selected stack.
@@ -386,7 +485,8 @@ subset copied exactly from that module list. Evidence records contain `kind`,
 - An `external` module needs evidence of an independently entered boundary;
   consumer count alone is insufficient.
 - A `shared` module needs direct `production-consumers` evidence from at least
-  two distinct proposed Program owners for every public symbol.
+  two distinct proposed Program owners for every public symbol, except for the
+  explicit stack-owned cohesive structured-value bundle described above.
 - “No production importer” is not evidence. If nothing establishes how a file
   is entered or shared, make it private, deliberately retain it, or block.
 

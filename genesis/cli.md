@@ -158,8 +158,10 @@ their results for people or tools.
 4. In ordinary output mode, it writes discovery, initialization, verification,
    and Codex lifecycle progress to standard error; candidate diffs, summaries,
    diagnostics, skipped counts, Program-check results, and final status to
-   standard output. Stack initialization prints its created path and next
-   action. Stack listing prints each id, description, requirements, and
+   standard output. Stack initialization prints its created path exactly once
+   and then its next action. Its structured `STACK_INITIALIZED` progress event
+   remains available in JSON-lines mode but is not repeated as ordinary terminal
+   progress. Stack listing prints each id, description, requirements, and
    conflicts, with blank lines separating pieces. On a color-capable
    interactive standard-output terminal, it renders piece ids in bold cyan,
    dependencies in yellow, conflicts in red, structural labels dimmed, and the

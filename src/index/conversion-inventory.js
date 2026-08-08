@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { asDiagnostic, fail } from './errors.js';
 import {
+  generatedValueBundleMarkers,
   manifestExposesTarget,
   nearestPackageContext,
 } from './graph.js';
@@ -298,8 +299,7 @@ function relativeImportTargets(importer, specifier) {
   const pathOnly = specifier.split(/[?#]/u, 1)[0];
   let base;
   if (
-    importer.endsWith('.html')
-    && pathOnly.startsWith('/')
+    pathOnly.startsWith('/')
     && !pathOnly.startsWith('//')
   ) {
     base = path.posix.normalize(pathOnly.slice(1));
@@ -328,7 +328,32 @@ async function sourceGraph(projectRoot, files) {
   const diagnostics = [];
   for (const file of files) {
     try {
-      facts.set(file, await sourceFactsForFile(projectRoot, file));
+      const [sourceFacts, source] = await Promise.all([
+        sourceFactsForFile(
+          projectRoot,
+          file,
+          { reportUnusedTopLevel: true },
+        ),
+        readRegularFileInside(projectRoot, file),
+      ]);
+      const sourceLines = source.toString('utf8')
+        .split(/\r?\n/u)
+        .map((line) => line.trim());
+      const generatorMarkers = sourceLines
+        .filter((line) => (
+          line.length > 0
+          && line.length <= 512
+          && /^(?:\/\/|\/\*+|\*|#|<!--)\s*\S*generator\S*:\S*(?:\s*(?:\*\/|-->)\s*)?$/iu.test(line)
+        ))
+        .slice(0, 64);
+      const valueBundleMarkers = generatedValueBundleMarkers(
+        source.toString('utf8'),
+      );
+      facts.set(file, {
+        ...sourceFacts,
+        generatedValueBundleMarkers: valueBundleMarkers,
+        generatorMarkers,
+      });
     } catch (error) {
       diagnostics.push({
         ...asDiagnostic(error),
@@ -339,6 +364,8 @@ async function sourceGraph(projectRoot, files) {
         diagnostics: [],
         entrypoint: null,
         exports: [],
+        generatedValueBundleMarkers: [],
+        generatorMarkers: [],
         imports: [],
       });
     }
@@ -382,12 +409,33 @@ async function sourceGraph(projectRoot, files) {
       .map((item) => item.name)
       .filter((name) => name !== '*')
       .sort();
+    const externallyRequiredNames = new Set(
+      descriptorBoundary
+        ? (publicNames.includes('default') ? ['default'] : [])
+        : (packageBoundary && !commandBoundary ? publicNames : []),
+    );
+    const publicCandidateNames = new Set(publicNames.filter((name) => (
+      externallyRequiredNames.has(name)
+      || new Set(
+        consumers
+          .filter((edge) => (
+            !edge.test
+            && (
+              edge.names.includes(name)
+              || edge.names.includes('*')
+            )
+          ))
+          .map((edge) => edge.from),
+      ).size >= 2
+    )));
     const boundaryEvidence = [];
     if (packageBoundary) {
       boundaryEvidence.push({
         kind: 'package-export',
         source: toPosix(path.relative(projectRoot, packageContext.manifestPath)),
-        ...(publicNames.length > 0 ? { symbols: publicNames } : {}),
+        ...(publicCandidateNames.size > 0
+          ? { symbols: [...publicCandidateNames].sort() }
+          : {}),
         reason: `${file} is exposed by its package manifest.`,
       });
     }
@@ -395,14 +443,15 @@ async function sourceGraph(projectRoot, files) {
       boundaryEvidence.push({
         kind: 'command',
         source: file,
-        ...(publicNames.length > 0 ? { symbols: publicNames } : {}),
         reason: `${file} is an executable process entrypoint.`,
       });
     } else if (descriptorBoundary) {
       boundaryEvidence.push({
         kind: 'framework-entry',
         source: file,
-        ...(publicNames.length > 0 ? { symbols: publicNames } : {}),
+        ...(externallyRequiredNames.size > 0
+          ? { symbols: [...externallyRequiredNames].sort() }
+          : {}),
         reason: `${file} is a framework package descriptor entrypoint.`,
       });
     }
@@ -438,12 +487,11 @@ async function sourceGraph(projectRoot, files) {
         name: item.name,
         kind: item.kind,
         parameterGroups: item.parameterGroups,
-        publicCandidate: packageBoundary
-          || processBoundary
-          || documentBoundary
-          || productionConsumers.length >= 2,
+        publicCandidate: publicCandidateNames.has(item.name),
       })),
       imports: value.imports,
+      generatedValueBundleMarkers: value.generatedValueBundleMarkers || [],
+      generatorMarkers: value.generatorMarkers || [],
       productionConsumers,
       testConsumers,
       diagnostics: value.diagnostics || [],
@@ -537,6 +585,29 @@ async function moduleClassifications(projectRoot, project) {
   };
 }
 
+function programContractSummary(module) {
+  return {
+    genesisFile: module.programPath,
+    sourceHash: sha256(module.source),
+    valid: module.parsed.valid,
+    diagnostics: module.parsed.diagnostics,
+    title: module.parsed.title,
+    publicBoundary: module.parsed.boundaryKind,
+    publicUses: module.parsed.uses.map((use) => ({
+      symbol: use.symbol,
+      provider: use.provider,
+    })),
+    publicSymbols: module.parsed.provides
+      .filter((provide) => !provide.owner)
+      .map((provide) => ({
+        name: provide.name.replace(/\(\)$/u, ''),
+        kind: provide.kind === 'library' ? 'value' : provide.kind,
+      })),
+    primary: module.target.targetFile,
+    targetAdapter: module.target.targetAdapter || null,
+  };
+}
+
 function anchoredProgramModules(scopes, project, visibleFiles) {
   const anchors = new Set(
     scopes
@@ -563,21 +634,8 @@ function anchoredProgramModules(scopes, project, visibleFiles) {
         ? module.programPath
         : primary;
       return {
-        genesisFile: module.programPath,
+        ...programContractSummary(module),
         selectedPath,
-        sourceHash: sha256(module.source),
-        valid: module.parsed.valid,
-        diagnostics: module.parsed.diagnostics,
-        title: module.parsed.title,
-        publicBoundary: module.parsed.boundaryKind,
-        publicSymbols: module.parsed.provides
-          .filter((provide) => !provide.owner)
-          .map((provide) => ({
-            name: provide.name.replace(/\(\)$/u, ''),
-            kind: provide.kind === 'library' ? 'value' : provide.kind,
-          })),
-        primary,
-        targetAdapter: module.target.targetAdapter || null,
         established,
         planningRequired: !established && (
           !primary
@@ -589,6 +647,25 @@ function anchoredProgramModules(scopes, project, visibleFiles) {
             )
           )
         ),
+      };
+    })
+    .sort((left, right) => left.genesisFile.localeCompare(right.genesisFile));
+}
+
+function unestablishedProgramModules(project, visibleFiles, anchoredPrograms) {
+  const anchored = new Set(anchoredPrograms.map((module) => module.genesisFile));
+  return project.modules
+    .filter((module) => (
+      !module.ownership
+      && !module.test
+      && module.programPath !== 'genesis/types.md'
+      && !anchored.has(module.programPath)
+    ))
+    .map((module) => {
+      const primary = module.target.targetFile;
+      return {
+        ...programContractSummary(module),
+        primaryExists: primary ? visibleFiles.has(primary) : false,
       };
     })
     .sort((left, right) => left.genesisFile.localeCompare(right.genesisFile));
@@ -648,10 +725,16 @@ export async function discoverConversion({
   for (const file of listedFiles) {
     if ((await pathState(path.join(root, file), false)).exists) visibleFiles.push(file);
   }
+  const visibleFileSet = new Set(visibleFiles);
   const anchoredPrograms = anchoredProgramModules(
     scopes,
     project,
-    new Set(visibleFiles),
+    visibleFileSet,
+  );
+  const unestablishedPrograms = unestablishedProgramModules(
+    project,
+    visibleFileSet,
+    anchoredPrograms,
   );
   const unestablishedProgramAnchors = anchoredPrograms.filter(
     (module) => !module.established,
@@ -728,6 +811,9 @@ export async function discoverConversion({
     ...semanticProgramAnchors
       .map((entry) => entry.primary)
       .filter(Boolean),
+    ...unestablishedPrograms
+      .map((entry) => entry.primary)
+      .filter(Boolean),
   ]);
   const source = await sourceGraph(
     root,
@@ -801,6 +887,7 @@ export async function discoverConversion({
     ownershipConflicts: conflicts,
     orphanedGenesisModules: modules.orphaned,
     anchoredPrograms,
+    unestablishedPrograms,
     metadata,
   };
   const states = await inputStates(root, inspectedPaths);

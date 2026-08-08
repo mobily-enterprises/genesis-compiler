@@ -283,7 +283,10 @@ test("stack add mechanically migrates a legacy stack and installs dependencies o
         kind: "browser",
         owner: "jskit",
         components: ["jskit"],
-        dependencies: [{ environment: "server", mode: "transport" }]
+        dependencies: [
+          { environment: "shared-runtime", mode: "in-process" },
+          { environment: "server", mode: "transport" }
+        ]
       },
       {
         id: "build",
@@ -304,7 +307,17 @@ test("stack add mechanically migrates a legacy stack and installs dependencies o
         kind: "server",
         owner: "project",
         components: ["nodejs", "jskit", "mysql", "jskit-mysql"],
-        dependencies: [{ environment: "browser", mode: "build" }]
+        dependencies: [
+          { environment: "shared-runtime", mode: "in-process" },
+          { environment: "browser", mode: "build" }
+        ]
+      },
+      {
+        id: "shared-runtime",
+        kind: "universal",
+        owner: "jskit",
+        components: ["jskit"],
+        dependencies: []
       }
     ]
   );

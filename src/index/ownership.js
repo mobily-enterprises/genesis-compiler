@@ -65,7 +65,6 @@ function strictProjectPath(value) {
   if (
     value.includes('\\')
     || value.split('/').some((segment) => segment === '..' || segment === '.')
-    || /[*?[\]{}]/u.test(value)
   ) {
     fail('OWNERSHIP_PATH_INVALID', `Ownership path is not exact and canonical: ${value}`, {
       path: value,

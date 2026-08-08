@@ -114,6 +114,10 @@ environment merely to avoid contributing to an existing identity. Do not
 resolve contradictory Kinds or dependency modes by choosing one: return
 `STACK_CONTEXT_INCOMPLETE` with the exact conflict. A browser may use a server
 through `transport`, never `in-process`; build-time dependencies use `build`.
+Platform-neutral source that genuinely executes unchanged in browser and
+server hosts belongs to one `universal` environment, which either host may use
+`in-process`. Do not use `universal` for transport clients, server APIs,
+browser-only code, or merely similar implementations.
 This section records runtime/toolchain topology, not routes, protocols, private
 helpers, or product behavior.
 

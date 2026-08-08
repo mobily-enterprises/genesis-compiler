@@ -44,6 +44,8 @@ import {
 
 const STACK_RESOLUTION_MODE = 'RESOLVE_STACK';
 const STACK_RESOLUTION_LOCK = 'genesis/stack.md';
+const PENDING_RESOLUTION_VERSION = 1;
+const PENDING_RESOLUTION_FILE = 'pending.json';
 const MAXIMUM_ATTEMPTS = 3;
 const REPAIRABLE_RESOLUTION_CODES = new Set([
   'CODEX_RESULT_INVALID',
@@ -148,6 +150,88 @@ function resolutionDirectory(context, identity) {
     'stack-resolution',
     identity.slice('sha256:'.length, 'sha256:'.length + 24),
   );
+}
+
+function resolutionIdentity({
+  inputHash,
+  operation,
+  reasons,
+  sourceHash,
+}) {
+  return sha256(stableJson({
+    inputHash,
+    operation,
+    reasons,
+    sourceHash,
+  }));
+}
+
+function pendingResolutionPath(context) {
+  return path.join(
+    context.gitDirectory,
+    'genesis',
+    'stack-resolution',
+    PENDING_RESOLUTION_FILE,
+  );
+}
+
+async function readPendingResolution(context) {
+  let source;
+  try {
+    source = await readFile(pendingResolutionPath(context), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(source);
+  } catch (error) {
+    throw new GenesisError(
+      'STACK_RESOLUTION_STATE_INVALID',
+      'The pending reviewed stack resolution is malformed JSON.',
+      { cause: error.message },
+    );
+  }
+  if (
+    !value
+    || typeof value !== 'object'
+    || Array.isArray(value)
+    || value.schemaVersion !== PENDING_RESOLUTION_VERSION
+    || typeof value.candidateIdentity !== 'string'
+    || typeof value.candidateSourceHash !== 'string'
+    || typeof value.contractHash !== 'string'
+    || !value.gitContext
+    || typeof value.gitContext !== 'object'
+    || Array.isArray(value.gitContext)
+    || typeof value.inputHash !== 'string'
+    || typeof value.operation !== 'string'
+    || !Array.isArray(value.reasons)
+    || typeof value.sourceHash !== 'string'
+    || !value.report
+    || typeof value.report !== 'object'
+    || Array.isArray(value.report)
+  ) {
+    throw new GenesisError(
+      'STACK_RESOLUTION_STATE_INVALID',
+      'The pending reviewed stack resolution is malformed.',
+    );
+  }
+  return value;
+}
+
+function writePendingResolution(context, value) {
+  return atomicPrivateWrite(
+    pendingResolutionPath(context),
+    stableJson({
+      schemaVersion: PENDING_RESOLUTION_VERSION,
+      ...value,
+    }),
+  );
+}
+
+function removePendingResolution(context) {
+  return rm(pendingResolutionPath(context), { force: true });
 }
 
 async function atomicPrivateWrite(file, source) {
@@ -340,19 +424,37 @@ export async function resolveTechnologyStack({
       contractHash,
       instructions,
     } = await resolutionContract();
-    const identity = sha256(stableJson({
+    const reviewedPending = operation === 'resolve' && reasons.length === 0
+      ? await readPendingResolution(context)
+      : null;
+    const pendingCurrent = reviewedPending
+      && reviewedPending.inputHash === inputHash
+      && reviewedPending.sourceHash === original.sourceHash
+      && reviewedPending.contractHash === contractHash
+      && gitContextsEqual(reviewedPending.gitContext, context)
+      && reviewedPending.candidateIdentity === resolutionIdentity({
+        inputHash: reviewedPending.inputHash,
+        operation: reviewedPending.operation,
+        reasons: reviewedPending.reasons,
+        sourceHash: reviewedPending.sourceHash,
+      })
+      ? reviewedPending
+      : null;
+    const candidateOperation = pendingCurrent?.operation || operation;
+    const candidateReasons = pendingCurrent?.reasons || reasons;
+    const identity = resolutionIdentity({
       inputHash,
-      operation,
-      reasons,
+      operation: candidateOperation,
+      reasons: candidateReasons,
       sourceHash: original.sourceHash,
-    }));
+    });
     const directory = resolutionDirectory(context, identity);
     const capsule = {
       contextVersion: 1,
       task: 'resolve-technology-stack',
       inputHash,
-      operation,
-      reasons,
+      operation: candidateOperation,
+      reasons: candidateReasons,
       compiler: {
         supportedTargetExtensions: [...SUPPORTED_TARGET_EXTENSIONS],
       },
@@ -388,7 +490,51 @@ export async function resolveTechnologyStack({
     let writes;
     const stackChangeRequired = technologyStackNeedsResolution(original)
       || reasons.length > 0;
-    for (let localAttempt = 1; localAttempt <= MAXIMUM_ATTEMPTS; localAttempt += 1) {
+    if (pendingCurrent) {
+      writes = await inspectCandidateWrites(candidate, [STACK_PATH], []);
+      if (
+        !candidate.reused
+        || !writes.changed.includes(STACK_PATH)
+        || writes.deleted.length > 0
+      ) {
+        throw new GenesisError(
+          'STACK_RESOLUTION_STATE_INVALID',
+          'The pending reviewed stack candidate is unavailable or incomplete.',
+          { candidateDirectory: directory },
+        );
+      }
+      resolved = validateResolvedStack(
+        original,
+        await readTechnologyStack(candidate.workspaceRoot),
+        operation,
+      );
+      if (resolved.sourceHash !== pendingCurrent.candidateSourceHash) {
+        throw new GenesisError(
+          'STACK_RESOLUTION_STATE_INVALID',
+          'The pending reviewed stack candidate no longer has its reviewed content.',
+          {
+            candidateDirectory: directory,
+            expectedSourceHash: pendingCurrent.candidateSourceHash,
+            observedSourceHash: resolved.sourceHash,
+          },
+        );
+      }
+      report = pendingCurrent.report;
+      await emit(
+        onEvent,
+        'STACK_RESOLUTION_REVIEWED_CANDIDATE_REUSED',
+        'Reusing the exact reviewed stack candidate without another AI turn.',
+        {
+          candidateDirectory: directory,
+          sourceHash: resolved.sourceHash,
+        },
+      );
+    }
+    for (
+      let localAttempt = 1;
+      !pendingCurrent && localAttempt <= MAXIMUM_ATTEMPTS;
+      localAttempt += 1
+    ) {
       const attempt = state.attempt + localAttempt;
       try {
         report = await invokeRunner(runner, {
@@ -396,8 +542,8 @@ export async function resolveTechnologyStack({
           prompt: await promptFor({
             instructions,
             original,
-            operation,
-            reasons,
+            operation: candidateOperation,
+            reasons: candidateReasons,
             diagnostics,
             inputHash,
           }),
@@ -520,6 +666,19 @@ export async function resolveTechnologyStack({
       ...(projection.changed ? [STACK_PROJECTION_PATH] : []),
     ];
     if (!write) {
+      if (stackChanged) {
+        await writePendingResolution(context, {
+          candidateIdentity: identity,
+          candidateSourceHash: resolved.sourceHash,
+          contractHash,
+          gitContext: context,
+          inputHash,
+          operation: candidateOperation,
+          reasons: candidateReasons,
+          report,
+          sourceHash: original.sourceHash,
+        });
+      }
       return {
         status: stackChanged ? 'updated' : 'unchanged',
         applied: false,
@@ -547,6 +706,7 @@ export async function resolveTechnologyStack({
       }
       await removeCandidate(candidate);
       candidate = null;
+      await removePendingResolution(context);
       await emit(
         onEvent,
         'STACK_RESOLUTION_COMPLETED',
@@ -606,6 +766,7 @@ export async function resolveTechnologyStack({
     const installed = await readTechnologyStack(root);
     await removeCandidate(candidate);
     candidate = null;
+    await removePendingResolution(context);
     await emit(
       onEvent,
       'STACK_RESOLUTION_COMPLETED',
