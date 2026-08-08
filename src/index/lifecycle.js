@@ -20,6 +20,7 @@ import {
   ownershipPathFor,
 } from './ownership.js';
 import { parseProgramSource } from './parser.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import { readProjectIndex } from './project-index.js';
 import { buildProjection } from './projection.js';
 import {
@@ -62,12 +63,7 @@ function absentState() {
 function canonicalDestination(projectRoot, destinationProgramPath) {
   const destination = relativeInside(projectRoot, destinationProgramPath);
   const target = targetDetails(destination);
-  if (
-    !destination.startsWith('genesis/')
-    || !destination.endsWith('.md')
-    || destination === 'genesis/stack.md'
-    || destination === 'genesis/types.md'
-  ) {
+  if (!isOrdinaryProgramModulePath(destination)) {
     fail(
       'MODULE_MOVE_DESTINATION_INVALID',
       `Module destination must be a realizable genesis/...md identity: ${destination}`,

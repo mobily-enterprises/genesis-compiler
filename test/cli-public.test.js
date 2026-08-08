@@ -49,6 +49,7 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis stack resolve/u);
   assert.match(result.stdout, /genesis seed-stack \[piece\.\.\.\]/u);
   assert.match(result.stdout, /genesis seed-stack --abort/u);
+  assert.match(result.stdout, /genesis check --realized/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
   assert.match(result.stdout, /--hint <text>/u);
   assert.match(result.stdout, /--jsonl/u);
@@ -99,6 +100,7 @@ test("verbose help explains every command and provides miniature tutorials", asy
     "genesis compile <Program>",
     "genesis sync --changed",
     "genesis check",
+    "genesis check --realized",
     "genesis author-prompt",
     "genesis agent-prompt"
   ];
@@ -398,6 +400,70 @@ test("JSON-lines mode emits one machine-readable final result", async (t) => {
   assert.equal(lines[0].result.stack.path, "genesis/stack.md");
 });
 
+test("check distinguishes valid prose from complete realization through the CLI", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-cli-program-only-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await executeFile("git", ["init", "--quiet"], { cwd: root });
+  await fs.mkdir(path.join(root, "genesis"), { recursive: true });
+  await fs.writeFile(path.join(root, "genesis/greeting.md"), `# Greeting service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`greet()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It produces a greeting.
+
+#### Returns
+
+The greeting as text.
+`, "utf8");
+
+  const ordinary = await executeFile(process.execPath, [
+    executable,
+    "check",
+    "--project-root",
+    root,
+    "--json"
+  ], { encoding: "utf8" });
+  const ordinaryResult = JSON.parse(ordinary.stdout);
+  assert.equal(ordinaryResult.status, "ok");
+  assert.equal(ordinaryResult.program, "ok");
+  assert.equal(ordinaryResult.realization, "incomplete");
+
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "check",
+      "--realized",
+      "--project-root",
+      root,
+      "--json"
+    ], { encoding: "utf8" }),
+    (error) => {
+      assert.equal(error.code, 2);
+      const strict = JSON.parse(error.stdout);
+      assert.equal(strict.status, "invalid");
+      assert.equal(strict.program, "ok");
+      assert.equal(strict.realization, "incomplete");
+      return true;
+    }
+  );
+});
+
 test("invalid CLI options fail with a stable readable diagnostic", async () => {
   await assert.rejects(
     executeFile(process.execPath, [executable, "sync", "--unknown"], {
@@ -490,6 +556,30 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
     (error) => (
       error.code === 1
       && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+    )
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "sync",
+      "genesis/greeting.md",
+      "--realized"
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 1
+      && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+    )
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "check",
+      "genesis/greeting.md",
+      "--realized"
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 1
+      && /^CLI_EXTRA_PATH:/u.test(error.stderr)
     )
   );
 });

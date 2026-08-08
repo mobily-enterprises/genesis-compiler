@@ -7,6 +7,8 @@ in runtime synchronization.
 
 `library`
 
+External consumers: The Vibe64 host outside this Program graph loads the distributed package descriptor.
+
 ## Uses
 
 - Nothing outside this file.

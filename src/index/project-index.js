@@ -1,7 +1,16 @@
 import { analyzeProgramGraph, readProgramGraph } from './graph.js';
 import { ownershipPathFor, readOwnershipIndex } from './ownership.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import { realizedModuleTarget } from './realization.js';
 import { buildProjection } from './projection.js';
+
+export async function readSemanticProjectIndex(projectRoot) {
+  const modules = await readProgramGraph(projectRoot);
+  const program = await analyzeProgramGraph(projectRoot, modules, {
+    realizationEvidence: false,
+  });
+  return { modules, program };
+}
 
 export async function readProjectIndex(projectRoot, options = {}) {
   const modules = await readProgramGraph(projectRoot);
@@ -12,7 +21,7 @@ export async function readProjectIndex(projectRoot, options = {}) {
       ...module,
       environment: realization?.environment || 'project',
       ownership: realization,
-      ownershipPath: module.programPath !== 'genesis/types.md'
+      ownershipPath: isOrdinaryProgramModulePath(module.programPath)
         ? ownershipPathFor(module.programPath)
         : null,
       projection: buildProjection({

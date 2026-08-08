@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import { readProjectIndex } from './project-index.js';
 import { executionEnvironment } from './execution-environments.js';
 import {
@@ -91,6 +92,13 @@ export async function resolveRealizationInput({
   await ensureNoSymlink(root, selectedPath);
   const selectedProgram = selectedPath.startsWith('genesis/')
     && selectedPath.endsWith('.md');
+  if (selectedProgram && !isOrdinaryProgramModulePath(selectedPath)) {
+    throw new GenesisError(
+      'UNSUPPORTED_INPUT_PATH',
+      `Path is reserved and is not a realizable Program module: ${selectedPath}`,
+      { inputPath: selectedPath },
+    );
+  }
   if (!selectedProgram && selectedPath.endsWith('.md')) {
     throw new GenesisError(
       'UNSUPPORTED_INPUT_PATH',

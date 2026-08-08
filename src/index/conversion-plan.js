@@ -22,6 +22,7 @@ import {
 import { GenesisError, asDiagnostic, fail } from './errors.js';
 import { stackDeclaresIndivisibleGeneratedValueBundle } from './graph.js';
 import { invokeRunner } from './runner.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import { technologyStackContext } from './stack.js';
 import {
   conventionalAuxiliaryRoot,
@@ -421,10 +422,7 @@ function validateModule(
   const primary = exactPath(value.primary, 'Module primary');
   const genesisFile = exactPath(value.genesisFile, 'Genesis module path');
   if (
-    !genesisFile.startsWith('genesis/')
-    || !genesisFile.endsWith('.md')
-    || genesisFile === 'genesis/stack.md'
-    || genesisFile === 'genesis/types.md'
+    !isOrdinaryProgramModulePath(genesisFile)
     || (
       !allowTargetBound
       && !anchoredProgram

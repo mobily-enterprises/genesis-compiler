@@ -1,6 +1,8 @@
 import path from 'node:path';
 
 import { fail } from './errors.js';
+import { ownershipPathFor } from './ownership.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
   conventionalAuxiliaryRoot,
   targetDescriptor,
@@ -97,7 +99,7 @@ export function pairFromRealization(
     auxiliaryRoot: conventionalAuxiliaryRoot(implementationPath),
     auxiliaryPaths: realizationAuxiliaries(value),
     environment: realizationEnvironment(value),
-    realizationPath: `.genesis/ownership/${canonicalProgram.slice('genesis/'.length)}.json`,
+    realizationPath: ownershipPathFor(canonicalProgram),
     realizationSchemaVersion: value.schemaVersion,
     targetKind: target?.kind || null,
     target: target || {
@@ -130,7 +132,7 @@ export function buildRealizationIndex(modules) {
   const records = [];
   const files = [];
   for (const module of modules) {
-    if (module.programPath === 'genesis/types.md') continue;
+    if (!isOrdinaryProgramModulePath(module.programPath)) continue;
     const realization = module.ownership || implicitRealization(module.programPath);
     if (!realization) continue;
     const primary = realizationPrimary(realization);
@@ -145,7 +147,7 @@ export function buildRealizationIndex(modules) {
       primary,
       auxiliaries: auxiliaryPaths,
       targetAdapter: descriptor?.adapter || null,
-      realizationPath: `.genesis/ownership/${programFile.slice('genesis/'.length)}.json`,
+      realizationPath: ownershipPathFor(programFile),
       implicit: Boolean(realization.implicit),
     });
     files.push({

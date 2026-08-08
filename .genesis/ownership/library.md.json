@@ -126,6 +126,10 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/program-paths.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/project-index.js",
       "role": "auxiliary"
     },

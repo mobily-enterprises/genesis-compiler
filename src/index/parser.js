@@ -440,17 +440,22 @@ function parseBoundary(lines, headings, programPath, diagnostics) {
     ));
   }
   let explicit = null;
+  let externalConsumers = null;
   if (matching.length === 1) {
-    const source = sectionText(
-      lines,
-      matching[0],
-      sectionEnd(headings, matching[0], lines.length, 2),
-    );
-    const parsed = source.match(/^`([a-z][a-z-]*)`$/u);
+    const end = sectionEnd(headings, matching[0], lines.length, 2);
+    const meaningful = lines
+      .slice(matching[0].index + 1, end)
+      .map((line, offset) => ({
+        text: line.trim(),
+        line: matching[0].index + offset + 2,
+      }))
+      .filter((entry) => entry.text !== '');
+    const source = meaningful.map((entry) => entry.text).join('\n');
+    const parsed = meaningful[0]?.text.match(/^`([a-z][a-z-]*)`$/u);
     if (!parsed || !PUBLIC_BOUNDARY_KINDS.has(parsed[1])) {
       pushDiagnostic(diagnostics, diagnostic(
         'INVALID_BOUNDARY_KIND',
-        'Boundary must contain exactly one supported technology-independent kind.',
+        'Boundary must begin with exactly one supported technology-independent kind.',
         matching[0].line,
         {
           observed: source,
@@ -459,6 +464,28 @@ function parseBoundary(lines, headings, programPath, diagnostics) {
       ));
     } else {
       explicit = parsed[1];
+    }
+    const declarations = meaningful.slice(1);
+    if (declarations.length > 0) {
+      const candidate = declarations.length === 1
+        ? declarations[0].text.match(/^External consumers: (.+\.)$/u)
+        : null;
+      const declaration = candidate && !['`', '[', ']'].some(
+        (character) => candidate[1].includes(character),
+      ) ? candidate : null;
+      if (!declaration || explicit !== 'library') {
+        pushDiagnostic(diagnostics, diagnostic(
+          'INVALID_EXTERNAL_CONSUMERS',
+          'Only a library Boundary may contain exactly one external-consumer declaration in the form External consumers: <one plain-text sentence>.',
+          declarations[0]?.line || matching[0].line,
+          {
+            boundary: explicit,
+            observed: declarations.map((entry) => entry.text),
+          },
+        ));
+      } else {
+        externalConsumers = declaration[1];
+      }
     }
   }
   const inferred = inferredBoundaryKind(programPath);
@@ -486,6 +513,7 @@ function parseBoundary(lines, headings, programPath, diagnostics) {
   return {
     boundaryHeading: matching[0] || null,
     boundaryKind: explicit || inferred || 'library',
+    externalConsumers,
   };
 }
 
@@ -703,7 +731,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
     const preambleEnd = firstLevelTwo?.index ?? lines.length;
     const preambleStart = h1.length ? h1[0].index + 1 : 0;
     const preamble = lines.slice(preambleStart, preambleEnd).join('\n').trim();
-    const { boundaryHeading, boundaryKind } = parseBoundary(
+    const { boundaryHeading, boundaryKind, externalConsumers } = parseBoundary(
       lines,
       headings,
       programPath,
@@ -794,6 +822,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       title,
       preamble,
       boundaryKind,
+      externalConsumers,
       uses,
       provides,
       typeReferences,
@@ -812,6 +841,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       title: '',
       preamble: '',
       boundaryKind: null,
+      externalConsumers: null,
       uses: [],
       provides: [],
       typeReferences: [],

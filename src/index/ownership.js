@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { asDiagnostic, diagnostic, fail } from './errors.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
   ensureNoSymlink,
   listRegularFiles,
@@ -209,12 +210,7 @@ export function matchingTransportBoundaryEvidence({
 
 export function ownershipPathFor(programPath) {
   const canonical = normalizeRelative(programPath);
-  if (
-    !canonical.startsWith('genesis/')
-    || !canonical.endsWith('.md')
-    || canonical === 'genesis/stack.md'
-    || canonical === 'genesis/types.md'
-  ) {
+  if (!isOrdinaryProgramModulePath(canonical)) {
     fail(
       'OWNERSHIP_PROGRAM_INVALID',
       `Ownership requires a realizable Genesis module: ${programPath}`,
@@ -247,12 +243,7 @@ export function buildOwnershipManifest(
 ) {
   const canonicalProgram = normalizeRelative(programPath);
   const target = targetDetails(canonicalProgram);
-  if (
-    !canonicalProgram.startsWith('genesis/')
-    || !canonicalProgram.endsWith('.md')
-    || canonicalProgram === 'genesis/stack.md'
-    || canonicalProgram === 'genesis/types.md'
-  ) {
+  if (!isOrdinaryProgramModulePath(canonicalProgram)) {
     fail(
       'OWNERSHIP_PROGRAM_INVALID',
       `Ownership requires a realizable Genesis module: ${programPath}`,
@@ -648,11 +639,11 @@ function recordDiagnostic(collection, programPath, value) {
 export async function readOwnershipIndex(
   projectRoot,
   modules,
-  { ignoredPaths = new Set() } = {},
+  { ignoredPaths = new Set(), reportMissing = true } = {},
 ) {
   const root = path.resolve(projectRoot);
   const realizableModules = modules.filter((module) => (
-    module.programPath !== 'genesis/types.md'
+    isOrdinaryProgramModulePath(module.programPath)
   ));
   const expectedByManifest = new Map(realizableModules.map((module) => [
     ownershipPathFor(module.programPath),
@@ -723,6 +714,7 @@ export async function readOwnershipIndex(
     if (manifests.has(module.programPath)) continue;
     const manifestPath = ownershipPathFor(module.programPath);
     if (discovered.some((entry) => entry.path === manifestPath)) continue;
+    if (!reportMissing) continue;
     recordDiagnostic(
       diagnostics,
       module.programPath,

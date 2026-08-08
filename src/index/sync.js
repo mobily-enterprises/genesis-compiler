@@ -39,6 +39,7 @@ import { acquirePairLock } from './lock.js';
 import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
   buildRealizationIndex,
   pairFromRealization,
@@ -1815,7 +1816,7 @@ async function directPairsForPath(file, projectRoot, project, technologyStack) {
   }
   if (file.startsWith('genesis/') && file.endsWith('.md')) {
     const module = modules.find((candidate) => candidate.programPath === file);
-    if (module && file !== 'genesis/types.md') await schedule(file);
+    if (module && isOrdinaryProgramModulePath(file)) await schedule(file);
   } else if (
     targetAdapterForPath(file)
     && !file.startsWith('.genesis/')

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fail } from './errors.js';
 import { buildProjection } from './projection.js';
 import { parseProgramSource } from './parser.js';
+import { isDiscoverableProgramPath } from './program-paths.js';
 import {
   ensureNoSymlink,
   flattenManifestTargets,
@@ -157,7 +158,7 @@ export async function readProgramGraph(projectRoot) {
   await ensureNoSymlink(projectRoot, 'genesis');
   const discovered = await listRegularFiles(projectRoot, 'genesis');
   const symbolicProgram = discovered.find((entry) => (
-    (entry.symlink || entry.special) && entry.path.endsWith('.md')
+    (entry.symlink || entry.special) && isDiscoverableProgramPath(entry.path)
   ));
   if (symbolicProgram) {
     fail('SYMLINKED_PROJECT_PATH', `Program path is symbolic: ${symbolicProgram.path}`, {
@@ -168,8 +169,7 @@ export async function readProgramGraph(projectRoot) {
     .filter((entry) => (
       !entry.symlink
       && !entry.special
-      && entry.path.endsWith('.md')
-      && entry.path !== 'genesis/stack.md'
+      && isDiscoverableProgramPath(entry.path)
     ))
     .sort((left, right) => left.path.localeCompare(right.path));
   const modules = [];
@@ -259,6 +259,7 @@ export async function analyzeProgramGraph(
   {
     externalProgramPaths = [],
     minimumProductionConsumers = new Map(),
+    realizationEvidence = true,
   } = {},
 ) {
   const explicitExternalPrograms = new Set(externalProgramPaths);
@@ -320,18 +321,16 @@ export async function analyzeProgramGraph(
     }
   }
   const effectiveMinimumProductionConsumers = new Map([
-    ...await durableGeneratedValueBundleMinimums(
-      projectRoot,
-      modules,
-      consumers,
-    ),
+    ...(realizationEvidence
+      ? await durableGeneratedValueBundleMinimums(projectRoot, modules, consumers)
+      : new Map()),
     ...minimumProductionConsumers,
   ]);
   const packageCache = new Map();
   for (const provider of providers.values()) {
     const { module, provide, identity } = provider;
     const consumer = consumers.get(identity);
-    const targetFile = module.target.targetFile;
+    const targetFile = realizationEvidence ? module.target.targetFile : null;
     let packageContext = null;
     if (targetFile) {
       const directory = path.posix.dirname(targetFile);
@@ -340,11 +339,29 @@ export async function analyzeProgramGraph(
       }
       packageContext = packageCache.get(directory);
     }
-    const externallyInvoked = explicitExternalPrograms.has(module.programPath)
+    const semanticEntry = [
+      'command',
+      'document',
+      'plugin',
+      'service',
+    ].includes(module.parsed.boundaryKind) || (
+      module.parsed.boundaryKind === 'component'
+      && /\b(?:browser|user)\b[^\n.]{0,240}\b(?:invokes|loads|opens|reaches|visits)\b[^\n.]{0,160}`\/[^`\n]+`/iu.test(module.source)
+    ) || (
+      module.parsed.boundaryKind === 'library'
+      && Boolean(module.parsed.externalConsumers)
+    );
+    const externallyInvoked = semanticEntry
+      || explicitExternalPrograms.has(module.programPath)
       || provide.kind === 'command'
-      || module.programPath.endsWith('/package.descriptor.mjs.md')
-      || module.programPath === 'genesis/package.descriptor.mjs.md'
-      || manifestExposesTarget(packageContext, projectRoot, targetFile);
+      || (
+        realizationEvidence
+        && (
+          module.programPath.endsWith('/package.descriptor.mjs.md')
+          || module.programPath === 'genesis/package.descriptor.mjs.md'
+          || manifestExposesTarget(packageContext, projectRoot, targetFile)
+        )
+      );
     provider.productionConsumers = [...consumer.production].sort();
     provider.testConsumers = [...consumer.tests].sort();
     provider.externallyInvoked = externallyInvoked;

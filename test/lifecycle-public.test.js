@@ -204,6 +204,47 @@ test("move deterministically neutralizes Program identity without moving impleme
   assert.deepEqual((await checkProgram({ projectRoot: root })).diagnostics, []);
 });
 
+test("lifecycle operations never treat reserved Program authorities as modules", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/seed.md": "Build a text-formatting library.\n",
+    "genesis/src/format.js.md": FORMAT_PROGRAM,
+    "src/format.js": "export function format(value) { return `[${value}]`; }\n",
+    ".genesis/ownership/src/format.js.md.json": ownership({
+      boundaryEvidence: packageEvidence("src/format.js", ["format"]),
+      genesisFile: "genesis/src/format.js.md",
+      files: [{ path: "src/format.js", role: "primary" }]
+    })
+  }, { exports: "./src/format.js" });
+
+  for (const destinationProgramPath of [
+    "genesis/seed.md",
+    "genesis/stack.md",
+    "genesis/types.md"
+  ]) {
+    await assert.rejects(
+      moveModule({
+        destinationProgramPath,
+        inputPath: "genesis/src/format.js.md",
+        projectRoot: root,
+        write: false
+      }),
+      (error) => error.code === "MODULE_MOVE_DESTINATION_INVALID"
+    );
+  }
+
+  for (const inputPath of ["genesis/seed.md", "genesis/stack.md"]) {
+    await assert.rejects(
+      moveModule({
+        destinationProgramPath: "genesis/not-reserved.md",
+        inputPath,
+        projectRoot: root,
+        write: false
+      }),
+      (error) => error.code === "UNSUPPORTED_INPUT_PATH"
+    );
+  }
+});
+
 test("move relocates one module and its exact references as one atomic lifecycle operation", async (t) => {
   const formatEvidence = [{
     kind: "explicit-decision",

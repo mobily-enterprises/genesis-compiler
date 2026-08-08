@@ -19,6 +19,7 @@ import { constructNativeProject } from './initialization-construction.js';
 import { GenesisError, asDiagnostic } from './errors.js';
 import { gitContext, writeCheckpoints } from './git.js';
 import { readProgramGraph } from './graph.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import { readProjectIndex } from './project-index.js';
 import { pairFromRealization } from './realization.js';
 import {
@@ -77,7 +78,7 @@ async function writeInitializationCheckpoints(projectRoot, context, modules) {
   const updates = [];
   for (const module of modules) {
     if (
-      module.programPath === 'genesis/types.md'
+      !isOrdinaryProgramModulePath(module.programPath)
       || !module.ownership
       || !module.target.targetFile
     ) continue;
@@ -110,7 +111,7 @@ async function assertCanInitialize(projectRoot) {
   const stack = await readTechnologyStack(projectRoot);
   const modules = await readProgramGraph(projectRoot);
   const programFiles = modules
-    .filter((module) => module.programPath !== 'genesis/types.md')
+    .filter((module) => isOrdinaryProgramModulePath(module.programPath))
     .map((module) => module.programPath);
   const files = await listRegularFiles(projectRoot);
   const operationalFiles = files

@@ -7,6 +7,8 @@ while keeping private realization out of the public Program graph.
 
 `library`
 
+External consumers: Applications and tools outside this Program graph import the distributed Genesis public library.
+
 ## Uses
 
 - [`spawn()`](package:npm/node:child_process#spawn)
@@ -52,8 +54,13 @@ while keeping private realization out of the public Program graph.
    of the source when there is no such heading; no scan reads beyond the final
    source line. It requires exactly one H1 title, one `## Uses`, and one
    `## Provides`. A neutral Program identity additionally requires exactly one
-   `## Boundary` before Uses whose complete body is one of `library`,
-   `command`, `component`, `service`, `plugin`, or `document`. Target-bound
+   `## Boundary` before Uses whose first non-empty line is one of `library`,
+   `command`, `component`, `service`, `plugin`, or `document` in backticks. A
+   `library` may add exactly one subsequent line of the form `External
+   consumers: <one plain-text sentence>.` to state the real consumer boundary
+   outside the Program graph. That declaration is invalid for every other
+   Boundary kind; packaging, language, and framework mechanics do not belong
+   in it. Target-bound
    compatibility names may omit it and infer a matching boundary; an explicit
    command, component, or document boundary cannot contradict that shorthand.
 2. It parses Uses as either the sole sentence `- Nothing outside this file.` or
@@ -1988,89 +1995,74 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
 
 * a [Program check request] object containing:
   * `projectRoot`: the explicit root whose `genesis/` tree is checked
+  * `realized`: optional boolean, defaulting to `false`, that requires complete
+    valid realization of the whole public project when true
 
 #### What it does
 
-1. It requires and validates `genesis/stack.md` without treating it as a
-   Program module or City provider. It accepts plain supplied context, the
-   legacy Provided/Environment/Decided form, or the composed Components,
-   Provided, Execution environments, Environment, Seeding, Development,
-   Commands, and optional Context form. In a composed stack it validates
-   component provenance, dependency order, conflicts, and component or Project
-   contribution blocks. Each execution environment has a stable project-local
-   identity, kind, applicable installed components, constraints, and permitted
-   dependency directions. Contributions from several installed components to
-   one identity are merged deterministically and conflicting kinds or
-   dependency modes are invalid. A browser environment may use an explicitly
-   declared `universal` environment in-process; every other cross-environment
-   browser dependency requires `transport` or `build` as declared by the
-   stack. It parses canonical Commands and materializes its byte-stable
-   [Stack projection] at `.genesis/stack.json`; that projection contains the
-   structural execution environments but no runtime Environment values or
-   Context contents. It then finds every other Markdown file
-   below `genesis/` in stable path order and parses it without AI. Its
-   projection path removes the leading `genesis/`
-   from the Program path, prefixes `.genesis/index/`, and appends `.json`.
-   Thus `genesis/src/name.js.md` maps exactly to
-   `.genesis/index/src/name.js.md.json`, and `genesis/types.md` maps to
-   `.genesis/index/types.md.json`; no City projection is created for
-   `genesis/stack.md`, and `.genesis/index/genesis/` is never created.
-   It validates canonical Context entries beneath component or Project blocks,
-   or beneath legacy Decided, and resolves only their exact `project:` paths.
-   Every target must remain inside the
-   project, be a unique regular UTF-8 file within the count and size limits,
-   and avoid operational, Program, Git, and dependency directories. Context
-   contents are never copied into `.genesis/stack.json`.
-   It refuses a symlink anywhere in the projection path and never follows one
-   while reading, writing, or removing projections.
-   It materializes each byte-stable projection when absent or stale and removes
-   only projection files at that exact mapping whose Program source no longer
-   exists.
-2. For every target-bound or neutral module, it joins the committed realization
-   manifest from `.genesis/ownership/` without copying exact private paths into
-   the semantic projection. Target-bound modules may retain the compatible
-   mechanical shorthand; neutral modules require an explicit schema-version-3
-   environment and primary. It reports missing or malformed manifests, missing
-   declared environments, unavailable installed target adapters, missing or
-   symbolic owned files, conflicting primaries, and any implementation path
-   claimed by more than one module. An optional ownership boundary is accepted
-   only when equal to `external` or `shared` and its evidence is structurally
-   valid. It materializes the deterministic aggregate [Realization index] for
-   the City and file manager.
-3. It validates every project Uses link against the exact provided identity,
-   resolves every implicit type reference through `genesis/types.md`, and
-   confirms that each cross-environment Use follows a dependency direction
-   permitted by stack. An impossible direct interaction receives
-   `IMPOSSIBLE_ENVIRONMENT_DEPENDENCY`. When that permitted direction is
-   `transport`, it also requires one unambiguous matching
-   `transport-client`/`transport-server` [Boundary evidence] pair for the
-   consumer and provider symbols. Missing or mismatched evidence receives
-   `TRANSPORT_BINDING_MISSING`.
-4. It builds production and test consumer sets separately. A path containing a
-   `test` or `tests` segment, or whose target name contains `.test.` or `.spec.`,
-   is a Program test and receives `PROGRAM_TEST_MODULE_FORBIDDEN`. Tests never
-   count as production consumers. A provided symbol that is not an evidenced
-   external package, command, framework, route, document, or component
-   boundary receives
-   `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS` when used by fewer than two
-   distinct production Program modules; a symbol used by tests but no
-   production module instead receives `TEST_ONLY_PROGRAM_SYMBOL`. This applies
-   to functions, methods, classes, exported values, and shared components;
-   types are exempt.
-5. It identifies external boundaries from mechanically proven commands,
-   package descriptors, framework or route evidence, the nearest package
-   manifest's `exports`, `main`, `module`, and `bin` targets, and an ownership
-   manifest's evidence-backed `external` boundary. It never trusts a bare
-   boundary label without evidence. Package target patterns containing `*` match
-   the corresponding implementation segment, including nested conditional
-   export objects. It attaches consumer and external-boundary data
-   to the returned provided symbols so the City can display runtime, type, and
-   generation edges without interpreting English. An unresolved project Use
-   receives `UNRESOLVED_PROGRAM_USE`; an implicit type absent from
-   `genesis/types.md` receives `UNRESOLVED_PROGRAM_TYPE`.
+1. It finds Program Markdown below `genesis/` in stable path order without AI.
+   One central reserved-path catalog excludes `genesis/seed.md` and
+   `genesis/stack.md` from Program discovery and reserves the dedicated
+   `genesis/types.md` role. Graph discovery, planning, conversion, lifecycle
+   operations, ownership, and orphan-projection cleanup use that same catalog,
+   so no ordinary module can be created at a reserved path.
+2. It validates Program structure, Boundary, Uses, Provides, shared type
+   references, duplicate identities, dependency edges, and public-symbol rules
+   that are mechanically provable from Program alone. Commands, services,
+   public documents, and externally loaded plugins are semantic entry
+   boundaries. A component is an entry boundary when its Program states its
+   public browser address. A library without enough production Program
+   consumers must use its parsed `External consumers:` declaration to state a
+   genuine external consumer boundary rather than rely on a future package or
+   ownership binding. An unresolved project Use receives
+   `UNRESOLVED_PROGRAM_USE`; an implicit type absent from `genesis/types.md`
+   receives `UNRESOLVED_PROGRAM_TYPE`.
+3. When `genesis/stack.md` exists, it validates the stack without treating it
+   as a Program module or City provider. A missing stack is valid for a
+   Program-only project. It validates supported legacy and composed forms,
+   component provenance and dependency order, execution environments,
+   dependency directions, canonical Context entries, and Commands. It writes
+   the byte-stable [Stack projection] without runtime Environment values or
+   Context contents. A malformed existing stack remains invalid.
+4. It inspects ownership manifests that exist under `.genesis/ownership/`.
+   Target-bound modules may retain the compatible mechanical shorthand;
+   neutral modules require an explicit schema-version-three environment and
+   primary. It reports malformed manifests, missing or symbolic owned files,
+   unavailable target adapters, conflicting primaries, undeclared
+   environments, and multiple ownership claims. A neutral module with no
+   manifest is listed in `unboundModules`; any missing required realization
+   metadata makes realization `incomplete` without making valid Program
+   invalid. The aggregate [Realization index] is written
+   only when at least one authoritative realization exists. Program-only
+   checking never creates ownership or an empty realization index.
+5. For bound modules it checks cross-environment Uses against stack dependency
+   directions and reviewed transport evidence. An impossible direct
+   interaction receives `IMPOSSIBLE_ENVIRONMENT_DEPENDENCY`; missing or
+   mismatched evidence receives `TRANSPORT_BINDING_MISSING`. Missing stack or
+   bindings do not invent an environment while checking Program-only state.
+6. It builds production and test consumer sets separately. Program tests are
+   forbidden and never justify production Program symbols. Semantic entry
+   boundaries may be supplemented by proven package, framework, route,
+   document, component, and ownership evidence in a realized project. It
+   attaches consumer and entry-boundary data to projected Provides for the
+   City without interpreting implementation structure.
+7. Its projection path removes the leading `genesis/`, prefixes
+   `.genesis/index/`, and appends `.json`. It creates no projection for seed or
+   stack. An unbound ordinary neutral module's schema-version-three projection
+   retains `targetFile`, `targetAdapter`, and `environment` with null values.
+   Genesis writes or
+   removes byte-stable projections only after validation, refuses symbolic
+   projection paths, and never lets an AI write `.genesis/index/`.
+8. With `realized` true, every non-type Program module in the whole public
+   project must have an authoritative realization, a usable target adapter,
+   and all declared implementation files. There is no public module-scoped
+   strict check.
 
 #### Returns
 
-A [Program check result]. Checking may update or remove generated projection
-files but never changes Program, implementation, package data, tests, or
-accepted synchronization state and never invokes AI.
+A [Program check result]. A normal check succeeds when Program and every
+present stack or ownership artifact are valid even when realization is
+incomplete. A strict realized check fails until the entire project is
+completely realized. Checking may update or remove generated projection files
+but never changes Program, implementation, package data, tests, or accepted
+synchronization state and never invokes AI.

@@ -42,6 +42,7 @@ import {
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { parseProgramSource } from './parser.js';
+import { isDiscoverableProgramPath } from './program-paths.js';
 import {
   analyzeJavaScriptSource,
   sourceFactsForFile,
@@ -701,7 +702,7 @@ async function modulePromptInputPaths(discovery, plan, module) {
   for (const file of discovery.inspectedPaths) {
     if (
       file.endsWith('package.json')
-      || (file.startsWith('genesis/') && file.endsWith('.md'))
+      || isDiscoverableProgramPath(file)
     ) {
       values.add(file);
     }

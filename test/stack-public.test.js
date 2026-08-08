@@ -23,7 +23,7 @@ import {
   writeWorkspace
 } from "./oracle-helpers.js";
 
-test("check treats stack as required compiler context rather than a Program module", async (t) => {
+test("check treats stack as optional realization context rather than a Program module", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
   }, {
@@ -38,9 +38,21 @@ test("check treats stack as required compiler context rather than a Program modu
 
   await fs.rm(path.join(root, "genesis/stack.md"));
   const missing = await checkProgram({ projectRoot: root });
-  assert.equal(missing.status, "invalid");
+  assert.equal(missing.status, "ok");
+  assert.equal(missing.program, "ok");
+  assert.equal(missing.realization, "incomplete");
+  assert.equal(missing.stack, null);
   assert.equal(
     missing.diagnostics.some((entry) => entry.code === "STACK_REQUIRED"),
+    false
+  );
+
+  const strict = await checkProgram({ projectRoot: root, realized: true });
+  assert.equal(strict.status, "invalid");
+  assert.equal(strict.program, "ok");
+  assert.equal(strict.realization, "incomplete");
+  assert.equal(
+    strict.diagnostics.some((entry) => entry.code === "STACK_REQUIRED"),
     true
   );
 });

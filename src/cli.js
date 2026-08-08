@@ -50,6 +50,7 @@ const USAGE = `Usage:
   genesis seed-stack --resume
   genesis seed-stack --abort
   genesis check
+  genesis check --realized
   genesis author-prompt
   genesis agent-prompt
 
@@ -64,6 +65,7 @@ Options:
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
+  --realized             Require the complete project to be realized during check
   --resume               Resume interrupted init, stack research, conversion, or rebind
   --abort                Discard safe unfinished init, stack, conversion, or rebind work
   -h, --help             Show this help
@@ -217,7 +219,12 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis check",
     description:
-      "Deterministically validates Program structure, references, types, ownership, and graph projections. It invokes no AI or application tests.",
+      "Deterministically validates semantic Program and any stack or ownership that exists. Missing realization is reported as incomplete without invalidating Program.",
+  },
+  {
+    usage: "genesis check --realized",
+    description:
+      "Adds the strict whole-project requirement that every Program module has a valid binding, adapter, and owned implementation.",
   },
   {
     usage: "genesis author-prompt",
@@ -260,6 +267,7 @@ const OPTION_NAMES = new Map([
   ["--json", "json"],
   ["--jsonl", "jsonl"],
   ["--changed", "changed"],
+  ["--realized", "realized"],
   ["--resume", "resume"],
   ["--abort", "abort"],
 ]);
@@ -317,6 +325,7 @@ function parseArguments(argv) {
     json: false,
     jsonl: false,
     projectRoot: undefined,
+    realized: false,
     resume: false,
     targetPath: undefined,
     write: false,
@@ -630,7 +639,7 @@ function parseArguments(argv) {
 const COMMAND_OPTIONS = Object.freeze({
   "agent-prompt": ["--json"],
   "author-prompt": ["--json"],
-  check: ["--project-root", "--json", "--jsonl"],
+  check: ["--project-root", "--realized", "--json", "--jsonl"],
   compile: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl"],
   convert: [
     "--project-root",
@@ -1064,6 +1073,9 @@ function writeProgramCheckResult(result) {
   if (removed.length > 0) {
     writeNamedItems("Removed projection paths", removed);
   }
+  if (result.program) writeLine(process.stdout, `Semantic Program: ${result.program}`);
+  if (result.realization) writeLine(process.stdout, `Realization: ${result.realization}`);
+  writeNamedItems("Unbound modules", result.unboundModules);
   writeLine(process.stdout, `Program check: ${result.status}`);
 }
 
@@ -1411,6 +1423,7 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await checkProgram({
           projectRoot: options.projectRoot ?? process.cwd(),
+          realized: options.realized,
         }),
       };
     case "convert":

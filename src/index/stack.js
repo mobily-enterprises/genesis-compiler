@@ -8,6 +8,7 @@ import {
   executionEnvironment,
   parseExecutionEnvironments,
 } from './execution-environments.js';
+import { STACK_PATH } from './program-paths.js';
 import {
   normalizeSource,
   normalizeRelative,
@@ -18,7 +19,7 @@ import {
   textDecoder,
 } from './utils.js';
 
-export const STACK_PATH = 'genesis/stack.md';
+export { STACK_PATH } from './program-paths.js';
 export const STACK_PROJECTION_PATH = '.genesis/stack.json';
 export const STACK_SKELETON_SOURCE = `# Stack
 

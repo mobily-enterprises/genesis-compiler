@@ -51,6 +51,7 @@ test("Program declares the stable language-independent diagnostic surface", asyn
   );
   for (const code of [
     "PROGRAM_BOUNDARY_REQUIRED",
+    "INVALID_EXTERNAL_CONSUMERS",
     "STACK_EXECUTION_ENVIRONMENTS_INVALID",
     "IMPOSSIBLE_ENVIRONMENT_DEPENDENCY",
     "REALIZATION_MISSING",
@@ -118,6 +119,39 @@ test("neutral Program declares its technology-independent public boundary", () =
   });
   assert.equal(command.valid, true, JSON.stringify(command.diagnostics));
   assert.equal(command.provides[0].kind, "command");
+});
+
+test("a library may declare one technology-independent external consumer boundary", () => {
+  const source = GREETING_PROGRAM.replace(
+    "\n## Uses",
+    "\n## Boundary\n\n`library`\n\nExternal consumers: Applications outside this Program graph call the distributed library.\n\n## Uses"
+  );
+  const parsed = parseProgram(source, {
+    programPath: "genesis/greeting-library.md"
+  });
+  assert.equal(parsed.valid, true, JSON.stringify(parsed.diagnostics));
+  assert.equal(
+    parsed.externalConsumers,
+    "Applications outside this Program graph call the distributed library."
+  );
+
+  const malformed = parseProgram(source.replace(
+    "distributed library.",
+    "distributed library"
+  ), { programPath: "genesis/greeting-library.md" });
+  assert.equal(malformed.valid, false);
+  assert.equal(malformed.externalConsumers, null);
+  assert.equal(malformed.diagnostics.some((entry) => (
+    entry.code === "INVALID_EXTERNAL_CONSUMERS"
+  )), true);
+
+  const wrongKind = parseProgram(source.replace("`library`", "`service`"), {
+    programPath: "genesis/greeting-service.md"
+  });
+  assert.equal(wrongKind.valid, false);
+  assert.equal(wrongKind.diagnostics.some((entry) => (
+    entry.code === "INVALID_EXTERNAL_CONSUMERS"
+  )), true);
 });
 
 test("parses positional and object arguments without flattening them", () => {
@@ -547,6 +581,7 @@ No direct value.
 test("the packaged author prompt states the golden rule and canonical format", async () => {
   const prompt = await readProgramAuthorPrompt();
   assert.match(prompt, /at least two distinct production Program\s+modules/u);
+  assert.match(prompt, /External consumers: <one plain-text\s+sentence>/u);
   assert.match(prompt, /Tests never count as consumers/u);
   assert.match(prompt, /#### Parameters/u);
   assert.match(prompt, /#### What it does/u);
@@ -583,7 +618,7 @@ test("the public prompt reader observes packaged prompt updates in one process",
   assert.match(await copiedLibrary.readProgramAuthorPrompt(), new RegExp(marker, "u"));
 });
 
-test("check writes projections and separates external and one-consumer symbols", async (t) => {
+test("check separates external and one-consumer symbols without projecting invalid Program", async (t) => {
   const provider = GREETING_PROGRAM.replaceAll("greet", "formatGreeting");
   const consumer = `# Consumer\n\n## Uses\n\n- [\`formatGreeting()\`](@/src/provider.js.md#formatgreeting)\n\n## Provides\n\n### \`consume()\`\n\n#### Parameters\n\n* \`name\`: text\n\n#### What it does\n\nIt calls \`formatGreeting()\` with \`name\` and returns that result.\n\n#### Returns\n\nThe formatted text.\n`;
   const root = await createGitProject(t, {
@@ -606,43 +641,16 @@ test("check writes projections and separates external and one-consumer symbols",
   assert.deepEqual(providerCheck.provides[0].productionConsumers, [
     "genesis/src/consumer.js.md"
   ]);
-  assert.equal(
-    JSON.parse(await fs.readFile(
-      path.join(root, ".genesis/index/src/public.js.md.json"),
-      "utf8"
-    )).schemaVersion,
-    3
+  assert.equal(publicCheck.projectionUpdated, false);
+  await assert.rejects(
+    fs.access(path.join(root, ".genesis/index/src/public.js.md.json")),
+    (error) => error.code === "ENOENT"
   );
-  const realizationIndex = JSON.parse(await fs.readFile(
-    path.join(root, ".genesis/index/realizations.json"),
-    "utf8"
-  ));
-  assert.equal(realizationIndex.schemaVersion, 1);
-  assert.deepEqual(Object.keys(realizationIndex).sort(), [
-    "files",
-    "modules",
-    "schemaVersion"
-  ]);
-  const publicRealization = realizationIndex.modules.find((entry) => (
-    entry.programFile === "genesis/src/public.js.md"
-  ));
-  assert.deepEqual(Object.keys(publicRealization).sort(), [
-    "auxiliaries",
-    "environment",
-    "implicit",
-    "primary",
-    "programFile",
-    "realizationPath",
-    "targetAdapter"
-  ]);
-  assert.equal(publicRealization.primary, "src/public.js");
-  assert.equal(publicRealization.targetAdapter, "javascript");
-  assert.equal(realizationIndex.files.some((entry) => (
-    entry.path === "src/public.js"
-    && entry.programFile === "genesis/src/public.js.md"
-    && entry.role === "primary"
-  )), true);
-  assert.equal(result.realizationIndex.path, ".genesis/index/realizations.json");
+  await assert.rejects(
+    fs.access(path.join(root, ".genesis/index/realizations.json")),
+    (error) => error.code === "ENOENT"
+  );
+  assert.equal(result.realizationIndex, null);
 
   await writeFiles(root, {
     "genesis/src/public.js.md": GREETING_PROGRAM.replace(

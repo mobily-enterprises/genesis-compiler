@@ -104,10 +104,14 @@ CANONICAL FILE STRUCTURE
 
 - One H1 title for the entire module and an optional short preamble.
 - A neutral Program identity such as `genesis/catalog-service.md` has exactly
-  one `## Boundary` section before Uses. Its complete body is one backticked
-  kind: `library`, `command`, `component`, `service`, `plugin`, or `document`.
-  This records the observable public boundary, not its language, framework,
-  transport, package system, or file layout. Legacy target-bound identities may
+  one `## Boundary` section before Uses. Its first non-empty line is one
+  backticked kind: `library`, `command`, `component`, `service`, `plugin`, or
+  `document`. A library with fewer than two production Program consumers must
+  add exactly one subsequent line, `External consumers: <one plain-text
+  sentence>.`, naming its real consumer boundary outside the Program graph.
+  The declaration is invalid for other Boundary kinds. It does not name the
+  language, framework, transport, package system, or file layout. Legacy
+  target-bound identities may
   omit Boundary because their suffix remains compatible shorthand, although an
   explicit matching Boundary is preferred while migrating.
 - Exactly one `## Uses` section.

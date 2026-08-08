@@ -21,7 +21,7 @@ The following existing codes are part of the public compatibility surface:
 
 * Program structure and graph: `INVALID_PROGRAM`, `INVALID_PROGRAM_USE`,
   `INVALID_RETURNS_COUNT`, `UNEXPECTED_OPERATION_SECTION`,
-  `PROGRAM_BOUNDARY_REQUIRED`,
+  `PROGRAM_BOUNDARY_REQUIRED`, `INVALID_EXTERNAL_CONSUMERS`,
   `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS`,
   `PROGRAM_TEST_MODULE_FORBIDDEN`, `TEST_ONLY_PROGRAM_SYMBOL`,
   `UNRESOLVED_PROGRAM_TYPE`, and `INVALID_IMPLEMENTATION`
@@ -223,6 +223,8 @@ A `Projected type reference` contains `name`; `provider`, always
 A `Parsed Program` contains `source`, the normalized complete source;
 `programPath`, its canonical project-relative path; `title`; `preamble`;
 `boundaryKind`, the explicit or compatibility-inferred public boundary;
+`externalConsumers`, the parsed plain-text external-consumer sentence for a
+library or `null` when none is declared;
 ordered `uses`, `provides`, and `typeReferences`; ordered `diagnostics`; and
 `valid`, which is true exactly when diagnostics is empty.
 
@@ -237,8 +239,9 @@ one Program file. It contains exactly:
 * `environment`: the realization's execution-environment identity, or `null`
   when no realization was supplied
 * `targetFile`: the explicit realization primary, compatible target-bound
-  shorthand, or `null`
+  shorthand, or `null` for an unbound neutral module or shared types
 * `targetAdapter`: the installed adapter recognizing `targetFile`, or `null`
+  exactly when no target file is present or no installed adapter recognizes it
 * `targetKind`: the adapter kind, `types`, or `library`
 * `auxiliaryRoot`: the conventional allocation root derived from `targetFile`,
   or `null`
@@ -928,7 +931,10 @@ not a second realization authority.
 ### `Program check request`
 
 A `Program check request` contains `projectRoot`, the explicit root whose
-`genesis/` tree and `.genesis/index/` projection tree are checked.
+`genesis/` tree and `.genesis/index/` projection tree are checked, and optional
+`realized`, defaulting to false. When true, every non-type Program module in the
+whole public project must have a valid realization and existing owned
+implementation.
 
 ### `Ownership file`
 
@@ -994,22 +1000,28 @@ A `Program file check` contains `programPath`; ordered structural and graph
 [Ownership manifest] or null; public Uses; and implicit type references. Each
 projected provide additionally contains `productionConsumers`, the sorted
 distinct production Program paths; `testConsumers`, the sorted distinct
-Program-test paths; and `externallyInvoked`, true for a command, component,
-document, package descriptor, or target exposed by the nearest package
-manifest's `exports`, `main`, `module`, or `bin`. The field is named
+Program-test paths; and `externallyInvoked`, true when Program declares a
+semantic entry boundary (a command, service, public document, externally
+loaded plugin, browser-addressed component, or library with a parsed external
+consumer declaration) or when realized package, framework, route, document,
+component, or ownership evidence proves an external entry. The field is named
 `externallyInvoked`, not `externalBoundary`.
 
 ### `Program check result`
 
-A `Program check result` contains `status`, equal to `ok` only when every file
-has no diagnostic and the stack is valid and otherwise `invalid`; `stack`,
+A `Program check result` contains `status`, equal to `ok` when Program and every
+present stack or ownership artifact are valid and, when requested, realization
+is complete, and otherwise `invalid`; `program`, equal to `ok` or `invalid` for
+semantic Program validity; `realization`, equal to `complete`, `incomplete`, or
+`invalid`; ordered `unboundModules`; `stack`,
 containing the stack path, format, Provided hash, source hash, projected
 [Stack command] values, the context hash, resolved Context-file labels, paths,
-and source hashes, and stack-projection status or null when the stack could not
-be read; ordered `files` of [Program file check];
+and source hashes, and stack-projection status or null when no stack exists or
+the stack could not be read; ordered `files` of [Program file check];
 project-wide stack and ownership `diagnostics`; `realizationIndex`, containing
 the path, current-state flag, and update flag for the deterministic aggregate
-Program-to-file and file-to-Program lookup; and ordered
+Program-to-file and file-to-Program lookup, or null when no authoritative
+realization exists; and ordered
 `removedProjectionPaths` for orphaned generated projections removed during the
 check.
 

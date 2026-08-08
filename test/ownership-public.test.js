@@ -248,11 +248,22 @@ test("neutral Program has an explicit environment and primary realization", asyn
 });
 
 test("neutral Program requires a realization and explicit primary", async (t) => {
+  const serviceProgram = NEUTRAL_GREETING_PROGRAM.replace("`library`", "`service`");
   const missingRoot = await createGitProject(t, {
-    "genesis/greeting.md": NEUTRAL_GREETING_PROGRAM
+    "genesis/greeting.md": serviceProgram
   });
   const missing = await checkProgram({ projectRoot: missingRoot });
-  assert.equal(diagnosticCodes(missing).includes("REALIZATION_MISSING"), true);
+  assert.equal(missing.status, "ok");
+  assert.equal(missing.program, "ok");
+  assert.equal(missing.realization, "incomplete");
+  assert.deepEqual(missing.unboundModules, ["genesis/greeting.md"]);
+  assert.equal(diagnosticCodes(missing).includes("REALIZATION_MISSING"), false);
+
+  const strict = await checkProgram({ projectRoot: missingRoot, realized: true });
+  assert.equal(strict.status, "invalid");
+  assert.equal(strict.program, "ok");
+  assert.equal(strict.realization, "incomplete");
+  assert.equal(diagnosticCodes(strict).includes("REALIZATION_MISSING"), true);
 
   assert.throws(
     () => buildOwnershipManifest("genesis/greeting.md", [], {
@@ -404,14 +415,24 @@ test("ownership rejects duplicate claims across modules", async (t) => {
   assert.equal(diagnosticCodes(result).includes("OWNERSHIP_CONFLICT"), true);
 });
 
-test("target-bound Genesis modules report missing ownership", async (t) => {
+test("target-bound Genesis modules report incomplete ownership without invalidating Program", async (t) => {
   const root = await createGitProject(t, {
     [PROGRAM_PATH]: GREETING_PROGRAM,
     [IMPLEMENTATION_PATH]: IMPLEMENTATION
   }, { exports: "./src/greet.js" });
   const result = await checkProgram({ projectRoot: root });
+  assert.equal(result.status, "ok");
+  assert.equal(result.realization, "incomplete");
+  assert.deepEqual(result.unboundModules, []);
   assert.equal(
     diagnosticCodes(result).includes("OWNERSHIP_MANIFEST_MISSING"),
+    false
+  );
+  const strict = await checkProgram({ projectRoot: root, realized: true });
+  assert.equal(strict.status, "invalid");
+  assert.equal(strict.realization, "incomplete");
+  assert.equal(
+    diagnosticCodes(strict).includes("OWNERSHIP_MANIFEST_MISSING"),
     true
   );
 });

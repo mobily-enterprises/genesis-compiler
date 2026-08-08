@@ -11,6 +11,10 @@ import { changedGitPaths } from './git.js';
 import { projectionPathFor } from './check.js';
 import { gitVisibleFiles, runGit } from './process.js';
 import { readProjectIndex } from './project-index.js';
+import {
+  isOrdinaryProgramModulePath,
+  isReservedProgramPath,
+} from './program-paths.js';
 import { sourceFactsForFile } from './source.js';
 import { STACK_PROJECTION_PATH } from './stack.js';
 import {
@@ -231,6 +235,13 @@ async function normalizeScopes(projectRoot, requested) {
   const scopes = [];
   for (const input of requested) {
     const relative = relativeInside(projectRoot, input);
+    if (isReservedProgramPath(relative)) {
+      fail(
+        'CONVERSION_PROGRAM_ANCHOR_INVALID',
+        `Conversion cannot use reserved Program authority as a module anchor: ${relative}`,
+        { path: relative },
+      );
+    }
     const absolute = path.join(projectRoot, relative);
     let info;
     try {
@@ -623,7 +634,7 @@ function anchoredProgramModules(scopes, project, visibleFiles) {
           && anchors.has(module.target.targetFile)
         )
       )
-      && module.programPath !== 'genesis/types.md'
+      && isOrdinaryProgramModulePath(module.programPath)
       && !module.test
     ))
     .map((module) => {
@@ -658,7 +669,7 @@ function unestablishedProgramModules(project, visibleFiles, anchoredPrograms) {
     .filter((module) => (
       !module.ownership
       && !module.test
-      && module.programPath !== 'genesis/types.md'
+      && isOrdinaryProgramModulePath(module.programPath)
       && !anchored.has(module.programPath)
     ))
     .map((module) => {

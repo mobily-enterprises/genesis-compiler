@@ -214,8 +214,11 @@ export function statusFile({ base, inputPath, projectRoot }) {
   return status({ base, inputPath, projectRoot });
 }
 
-export function checkProgram({ projectRoot }) {
-  return checkProgramTree({ projectRoot });
+export function checkProgram({ projectRoot, realized = false }) {
+  return checkProgramTree({
+    projectRoot,
+    requireRealized: realized,
+  });
 }
 
 export function convertProject({

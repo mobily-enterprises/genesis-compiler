@@ -7,6 +7,8 @@ their results for people or tools.
 
 `library`
 
+External consumers: Applications outside this Program graph may import the distributed Genesis command-line interface library.
+
 ## Uses
 
 - [`synchronizeFile()`](@/library.md#synchronizefile)
@@ -50,7 +52,7 @@ their results for people or tools.
    and `init --abort`; `stack init`; `stack
    list`; `stack resolve`; `stack add <piece...>`; `seed-stack [piece...]`,
    `seed-stack --resume`, and `seed-stack --abort`;
-   `check`; `author-prompt`; `agent-prompt`; and the supported options. The
+   `check` and `check --realized`; `author-prompt`; `agent-prompt`; and the supported options. The
    concise usage points to `genesis help --verbose`. When `--verbose`
    accompanies `help`, `--help`, or `-h`, it instead explains the purpose and
    material behavior of every command in approximate workflow order: stack
@@ -67,7 +69,7 @@ their results for people or tools.
    `--target <path>`;
    `--environment <id>`; `--dry-run`;
    `--write`; `--json`; `--jsonl`;
-   `--changed`; `--resume`; and `--abort`. JSON and JSON-lines output are
+   `--changed`; `--realized`; `--resume`; and `--abort`. JSON and JSON-lines output are
    mutually exclusive. One declarative command contract determines accepted
    operands and options before any command runs. Synchronization commands
    accept at most one module path; `move` accepts one module and one new
@@ -132,8 +134,9 @@ their results for people or tools.
    run; `remove` calls
    `removeModule()` and previews unless `--write` is present; a writing removal
    recomputes and validates its exact deletion set rather than trusting stale
-   output from an earlier preview; `check` calls
-   `checkProgram()`; `init` calls `initializeProject()`, passes its exact resume
+   output from an earlier preview; `check` calls `checkProgram()` for semantic
+   validity and any metadata that exists, while `check --realized` requires the
+   whole public project to have complete valid realization; `init` calls `initializeProject()`, passes its exact resume
    or abort choice, and writes unless `--dry-run` is present; `stack init`
    calls `initializeStack()`; `stack list` calls `listStackPieces()` and makes
    its returned list the `pieces` of a result whose `mode` is exactly
@@ -192,7 +195,8 @@ their results for people or tools.
    never combines JSON and JSON-lines output.
 5. It reports success for valid completed and unchanged operations, status `2`
    for blocked synchronization, conversion that requires replanning after
-   stack curation, or invalid Program checks, and status `1` for argument,
+   stack curation, invalid Program checks, or incomplete strict realized
+   checks, and status `1` for argument,
    environment, or execution failure. It does not throw an expected CLI
    diagnostic past the process boundary.
 

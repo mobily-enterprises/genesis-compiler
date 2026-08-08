@@ -5,6 +5,7 @@ import {
 } from './initialization-constants.js';
 import { GenesisError } from './errors.js';
 import { readProjectIndex } from './project-index.js';
+import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
   initializationArtifactDirectory,
   updateInitializationRun,
@@ -185,7 +186,7 @@ async function validateAssimilatedProgram(workspaceRoot) {
   }
   const project = await readProjectIndex(workspaceRoot);
   const modules = project.modules.filter((module) => (
-    module.programPath !== 'genesis/types.md'
+    isOrdinaryProgramModulePath(module.programPath)
   ));
   if (modules.length === 0) {
     throw new GenesisError(

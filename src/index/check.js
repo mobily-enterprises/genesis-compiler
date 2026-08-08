@@ -9,7 +9,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
-import { readProjectIndex } from './project-index.js';
+import { readProjectIndex, readSemanticProjectIndex } from './project-index.js';
 import { asDiagnostic, diagnostic } from './errors.js';
 import {
   assertEnvironmentDependency,
@@ -21,6 +21,10 @@ import {
 } from './realization.js';
 import { matchingTransportBoundaryEvidence } from './ownership.js';
 import {
+  isOrdinaryProgramModulePath,
+  isProjectableProgramPath,
+} from './program-paths.js';
+import {
   buildStackProjection,
   readTechnologyStack,
   STACK_PROJECTION_PATH,
@@ -29,6 +33,7 @@ import {
   ensureNoSymlink,
   exists,
   listRegularFiles,
+  pathState,
   readRegularFileInside,
   stableJson,
 } from './utils.js';
@@ -185,7 +190,16 @@ async function orphanedProjectionStatus(
     if (!entry.path.endsWith('.md.json')) continue;
     const relative = entry.path.slice('.genesis/index/'.length, -'.json'.length);
     const programPath = `genesis/${relative}`;
-    if (programPaths.has(programPath)) continue;
+    if (isProjectableProgramPath(programPath) && programPaths.has(programPath)) continue;
+    if (!isProjectableProgramPath(programPath)) {
+      const absolute = path.join(projectRoot, entry.path);
+      await ensureNoSymlink(projectRoot, entry.path);
+      const info = await lstat(absolute);
+      if (!info.isFile()) continue;
+      if (remove) await rm(absolute);
+      orphaned.push(entry.path);
+      continue;
+    }
     const sourceExists = await exists(path.join(projectRoot, programPath));
     if (sourceExists) continue;
     const absolute = path.join(projectRoot, entry.path);
@@ -198,9 +212,79 @@ async function orphanedProjectionStatus(
   return orphaned.sort();
 }
 
+export async function checkSemanticProgramTree({
+  projectRoot,
+  writeProjections = true,
+}) {
+  const absoluteRoot = path.resolve(projectRoot);
+  const project = await readSemanticProjectIndex(absoluteRoot);
+  const files = [];
+  for (const module of project.modules) {
+    files.push({
+      module,
+      programPath: module.programPath,
+      diagnostics: [...project.program.diagnosticsByPath.get(module.programPath)],
+      ownershipPath: null,
+      ownership: null,
+      uses: module.projection.uses,
+      typeReferences: module.projection.typeReferences,
+      provides: module.projection.provides.map((provide) => {
+        const analyzed = project.program.providers.get(provide.id);
+        return {
+          ...provide,
+          productionConsumers: analyzed?.productionConsumers || [],
+          testConsumers: analyzed?.testConsumers || [],
+          externallyInvoked: analyzed?.externallyInvoked || false,
+        };
+      }),
+    });
+  }
+  const program = files.every((file) => file.diagnostics.length === 0)
+    ? 'ok'
+    : 'invalid';
+  for (const file of files) {
+    Object.assign(file, await projectionStatus(absoluteRoot, file.module, {
+      write: writeProjections && program === 'ok',
+    }));
+    delete file.module;
+  }
+  const unboundModules = project.modules
+    .filter((module) => (
+      isOrdinaryProgramModulePath(module.programPath)
+      && !module.target.targetFile
+    ))
+    .map((module) => module.programPath)
+    .sort();
+  const hasRealizableModules = project.modules.some((module) => (
+    isOrdinaryProgramModulePath(module.programPath)
+  ));
+  const orphanedProjectionPaths = await orphanedProjectionStatus(
+    absoluteRoot,
+    new Set(project.modules.map((module) => module.programPath)),
+    { remove: writeProjections && program === 'ok' },
+  );
+  return {
+    status: program,
+    program,
+    realization: hasRealizableModules ? 'incomplete' : 'complete',
+    unboundModules,
+    stack: null,
+    files,
+    realizationIndex: null,
+    diagnostics: [],
+    removedProjectionPaths: writeProjections && program === 'ok'
+      ? orphanedProjectionPaths
+      : [],
+    orphanedProjectionPaths: writeProjections && program === 'ok'
+      ? []
+      : orphanedProjectionPaths,
+  };
+}
+
 export async function checkProgramTree({
   projectRoot,
   ignoredPaths = new Set(),
+  requireRealized = true,
   writeProjections = true,
 }) {
   const absoluteRoot = path.resolve(projectRoot);
@@ -208,18 +292,17 @@ export async function checkProgramTree({
   let stackProjection = null;
   const stackDiagnostics = [];
   try {
-    stack = await readTechnologyStack(absoluteRoot);
-    stackProjection = await stackProjectionStatus(absoluteRoot, stack, {
-      write: writeProjections,
-    });
+    stack = await readTechnologyStack(absoluteRoot, { required: requireRealized });
   } catch (error) {
     stackDiagnostics.push(asDiagnostic(error));
   }
-  const project = await readProjectIndex(absoluteRoot, { ignoredPaths });
-  const { modules } = project;
-  const realizationIndex = await realizationIndexStatus(absoluteRoot, modules, {
-    write: writeProjections,
+  const project = await readProjectIndex(absoluteRoot, {
+    ignoredPaths,
+    reportMissing: requireRealized,
   });
+  const { modules } = project;
+  const realizedModules = modules.filter((module) => module.ownership);
+  let realizationIndex = null;
   const analysis = project.program;
   const architectureDiagnostics = new Map();
   const addArchitectureDiagnostic = (programPath, value) => {
@@ -228,10 +311,30 @@ export async function checkProgramTree({
     }
     architectureDiagnostics.get(programPath).push(value);
   };
+  for (const module of modules) {
+    if (
+      module.ownership
+      && module.target.targetFile
+      && !module.target.targetAdapter
+    ) {
+      addArchitectureDiagnostic(
+        module.programPath,
+        diagnostic(
+          'TARGET_ADAPTER_UNAVAILABLE',
+          `No installed target adapter recognizes ${module.target.targetFile}.`,
+          undefined,
+          {
+            programFile: module.programPath,
+            targetPath: module.target.targetFile,
+          },
+        ),
+      );
+    }
+  }
   if (stack) {
     for (const module of modules) {
       if (
-        module.programPath !== 'genesis/types.md'
+        module.ownership
         && !executionEnvironment(stack, module.environment)
       ) {
         addArchitectureDiagnostic(
@@ -247,28 +350,14 @@ export async function checkProgramTree({
           ),
         );
       }
-      if (
-        module.ownership
-        && module.target.targetFile
-        && !module.target.targetAdapter
-      ) {
-        addArchitectureDiagnostic(
-          module.programPath,
-          diagnostic(
-            'TARGET_ADAPTER_UNAVAILABLE',
-            `No installed target adapter recognizes ${module.target.targetFile}.`,
-            undefined,
-            {
-              programFile: module.programPath,
-              targetPath: module.target.targetFile,
-            },
-          ),
-        );
-      }
       for (const use of module.parsed.uses) {
         const provided = analysis.providers.get(use.provider);
         const provider = provided?.module;
-        if (!provider || provider.programPath === 'genesis/types.md') continue;
+        if (
+          !module.ownership
+          || !provider?.ownership
+          || provider.programPath === 'genesis/types.md'
+        ) continue;
         try {
           const dependency = assertEnvironmentDependency(
             stack,
@@ -320,10 +409,89 @@ export async function checkProgramTree({
       }
     }
   }
+  const program = modules.every((module) => (
+    analysis.diagnosticsByPath.get(module.programPath).length === 0
+  )) ? 'ok' : 'invalid';
+  const unboundModules = modules
+    .filter((module) => (
+      isOrdinaryProgramModulePath(module.programPath)
+      && !module.ownership
+      && !module.target.targetFile
+    ))
+    .map((module) => module.programPath)
+    .sort();
+  const architectureInvalid = [...architectureDiagnostics.values()]
+    .some((entries) => entries.length > 0);
+  const incompleteCodes = new Set([
+    'OWNERSHIP_MANIFEST_MISSING',
+    'REALIZATION_MISSING',
+    'STACK_REQUIRED',
+  ]);
+  const realizationMetadataInvalid = (
+    project.ownership.diagnostics.some((entry) => !incompleteCodes.has(entry.code))
+    || stackDiagnostics.some((entry) => !incompleteCodes.has(entry.code))
+    || architectureInvalid
+  );
+  const hasRealizableModules = modules.some((module) => (
+    isOrdinaryProgramModulePath(module.programPath)
+  ));
+  const missingRealizationMetadata = modules.some((module) => (
+    isOrdinaryProgramModulePath(module.programPath) && !module.ownership
+  ));
+  const missingRequiredStack = stackDiagnostics.some((entry) => (
+    entry.code === 'STACK_REQUIRED'
+  ));
+  const realization = realizationMetadataInvalid
+    ? 'invalid'
+    : (
+      unboundModules.length > 0
+      || missingRealizationMetadata
+      || (hasRealizableModules && !stack)
+      || missingRequiredStack
+    )
+      ? 'incomplete'
+      : 'complete';
+  const generatedStateValid = program === 'ok' && !realizationMetadataInvalid;
+  const updateGeneratedState = writeProjections && generatedStateValid;
+  const staleGeneratedPaths = [];
+  if (stack) {
+    stackProjection = await stackProjectionStatus(absoluteRoot, stack, {
+      write: updateGeneratedState,
+    });
+  } else {
+    const state = await pathState(path.join(absoluteRoot, STACK_PROJECTION_PATH));
+    if (state.exists) {
+      await ensureNoSymlink(absoluteRoot, STACK_PROJECTION_PATH);
+      const info = await lstat(path.join(absoluteRoot, STACK_PROJECTION_PATH));
+      if (info.isFile()) {
+        if (updateGeneratedState) {
+          await rm(path.join(absoluteRoot, STACK_PROJECTION_PATH));
+        }
+        staleGeneratedPaths.push(STACK_PROJECTION_PATH);
+      }
+    }
+  }
+  if (realizedModules.length > 0 && !realizationMetadataInvalid) {
+    realizationIndex = await realizationIndexStatus(absoluteRoot, realizedModules, {
+      write: updateGeneratedState,
+    });
+  } else if (realizedModules.length === 0) {
+    const state = await pathState(path.join(absoluteRoot, REALIZATION_INDEX_PATH));
+    if (state.exists) {
+      await ensureNoSymlink(absoluteRoot, REALIZATION_INDEX_PATH);
+      const info = await lstat(path.join(absoluteRoot, REALIZATION_INDEX_PATH));
+      if (info.isFile()) {
+        if (updateGeneratedState) {
+          await rm(path.join(absoluteRoot, REALIZATION_INDEX_PATH));
+        }
+        staleGeneratedPaths.push(REALIZATION_INDEX_PATH);
+      }
+    }
+  }
   const files = [];
   for (const module of modules) {
     const projectionState = await projectionStatus(absoluteRoot, module, {
-      write: writeProjections,
+      write: updateGeneratedState,
     });
     const provides = module.projection.provides.map((provide) => {
       const analyzed = analysis.providers.get(provide.id);
@@ -352,14 +520,21 @@ export async function checkProgramTree({
   const orphanedProjectionPaths = await orphanedProjectionStatus(
     absoluteRoot,
     new Set(modules.map((module) => module.programPath)),
-    { remove: writeProjections },
+    { remove: updateGeneratedState },
   );
+  const generatedProjectionPaths = [
+    ...staleGeneratedPaths,
+    ...orphanedProjectionPaths,
+  ].sort();
   return {
     status: (
-      files.every((file) => file.diagnostics.length === 0)
-      && project.ownership.diagnostics.length === 0
-      && stackDiagnostics.length === 0
+      program === 'ok'
+      && !realizationMetadataInvalid
+      && (!requireRealized || realization === 'complete')
     ) ? 'ok' : 'invalid',
+    program,
+    realization,
+    unboundModules,
     stack: stack
       ? {
         path: stack.path,
@@ -388,7 +563,7 @@ export async function checkProgramTree({
         !files.some((file) => file.diagnostics.includes(entry))
       )),
     ],
-    removedProjectionPaths: writeProjections ? orphanedProjectionPaths : [],
-    orphanedProjectionPaths: writeProjections ? [] : orphanedProjectionPaths,
+    removedProjectionPaths: updateGeneratedState ? generatedProjectionPaths : [],
+    orphanedProjectionPaths: updateGeneratedState ? [] : generatedProjectionPaths,
   };
 }
