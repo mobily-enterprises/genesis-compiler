@@ -14,7 +14,7 @@ const descriptor = deepFreeze({
   version: "0.1.0",
   kind: "runtime",
   description:
-    "Owns Program authoring and realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    "Owns Blueprint-to-Program compilation and Program-to-Machine realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
   dependsOn: [],
   capabilities: {
     provides: ["library.genesis"],
@@ -34,7 +34,7 @@ const descriptor = deepFreeze({
         {
           subpath: ".",
           summary:
-            "Exposes extraction-ready Program parsing, indexing, authoring, realization, synchronization, and conversion APIs.",
+            "Exposes extraction-ready Blueprint, Program, Machine binding, synchronization, and conversion APIs.",
         },
         {
           subpath: "./cli",

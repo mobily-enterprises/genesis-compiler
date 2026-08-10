@@ -26,6 +26,14 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/blueprint-install.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/blueprint.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/boundary-harness.js",
       "role": "auxiliary"
     },
@@ -223,14 +231,6 @@
     },
     {
       "path": "src/index/runner.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/seed-install.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/seed.js",
       "role": "auxiliary"
     },
     {

@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  inspectRealization,
+  inspectBinding,
   rebindModule,
   statusFile,
   synchronizeFile
@@ -177,7 +177,7 @@ test("rebind previews, verifies, and then installs only the matching proposal", 
     /function greet/u
   );
 
-  const realizationResult = await inspectRealization({
+  const realizationResult = await inspectBinding({
     inputPath: "src/greeting.js",
     projectRoot: root
   });

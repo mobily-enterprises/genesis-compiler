@@ -2,7 +2,7 @@
 
 > Historical evidence only. This experiment used the retired code-first
 > initializer and is not a current workflow guide. Modern Genesis starts with
-> `genesis seed init`, authors and explicitly installs Program, selects stack
+> `genesis blueprint init`, authors and explicitly installs Program, selects stack
 > independently, then proposes and explicitly installs realization. The old
 > initializer and its recovery command no longer exist.
 

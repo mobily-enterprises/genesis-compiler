@@ -21,7 +21,7 @@ import { readBuiltinStackPiece } from '../src/index/stack-catalog.js';
 import { sha256, stableJson } from '../src/index/utils.js';
 import { createGitProject } from './oracle-helpers.js';
 
-const SEED = `# Seed
+const BLUEPRINT = `# Blueprint
 
 ## Provided
 
@@ -69,7 +69,7 @@ async function acceptedFixture(t, {
 } = {}) {
   const nodejs = await readBuiltinStackPiece('nodejs');
   const root = await createGitProject(t, {
-    'genesis/seed.md': SEED,
+    'genesis/blueprint.md': BLUEPRINT,
     'genesis/stack.md': `# Stack
 
 ## Components
@@ -160,8 +160,14 @@ test('one whole realization stays private, reuses ready state, installs, and con
     }, 'realization-session');
   };
   const controller = createSimpleRealizationProjectController();
-  const ready = await controller({ projectRoot: root, runner });
+  const events = [];
+  const ready = await controller({
+    projectRoot: root,
+    runner,
+    onEvent: (event) => events.push(event),
+  });
   assert.equal(ready.status, 'ready', JSON.stringify(ready.diagnostics));
+  assert.deepEqual([...new Set(events.map(({ type }) => type))], ['genesis.machine']);
   assert.equal(ready.generation.modelTurns, 1);
   assert.equal(modelCalls, 1);
   await assert.rejects(access(path.join(root, 'src/greet.mjs')));
@@ -205,7 +211,13 @@ test('one whole realization stays private, reuses ready state, installs, and con
     identity: 'greet',
     provideIds: ['@/greeting.md#greet'],
   }]);
-  await access(path.join(root, '.genesis/index/realizations.json'));
+  const bindingIndex = JSON.parse(await readFile(
+    path.join(root, '.genesis/index/realizations.json'),
+    'utf8',
+  ));
+  assert.equal(bindingIndex.schemaVersion, 2);
+  assert.equal(bindingIndex.modules[0].bindingPath, '.genesis/ownership/greeting.md.json');
+  assert.equal(Object.hasOwn(bindingIndex.modules[0], 'realizationPath'), false);
 
   const unchanged = await controller({
     projectRoot: root,

@@ -20,14 +20,14 @@ import { createSubstrateStrategyRegistry } from '../src/index/substrate-strategi
 import { sha256 } from '../src/index/utils.js';
 import { createGitProject } from './oracle-helpers.js';
 
-const INITIAL_SEED = `# Seed
+const INITIAL_BLUEPRINT = `# Blueprint
 
 ## Provided
 
 Create a command that prints a greeting.
 `;
 
-const EVOLVED_SEED = `# Seed
+const EVOLVED_BLUEPRINT = `# Blueprint
 
 ## Provided
 
@@ -171,7 +171,7 @@ async function acceptedInitialProgram(t, substrateStrategies) {
     readBuiltinStackPiece('jskit'),
   ]);
   const root = await createGitProject(t, {
-    'genesis/seed.md': INITIAL_SEED,
+    'genesis/blueprint.md': INITIAL_BLUEPRINT,
     'genesis/stack.md': `# Stack
 
 ## Components
@@ -280,7 +280,7 @@ test('fresh realization establishes exact stack substrate seams outside Program 
   );
 });
 
-test('a living-seed page addition realizes only its new unowned closure on the installed substrate', async (t) => {
+test('a living-Blueprint page addition realizes only its new unowned closure on the installed substrate', async (t) => {
   const testSubstrate = testSubstrateStrategy();
   const substrateStrategies = createSubstrateStrategyRegistry([testSubstrate.strategy]);
   const root = await acceptedInitialProgram(t, substrateStrategies);
@@ -428,7 +428,7 @@ test('a living-seed page addition realizes only its new unowned closure on the i
   assert.equal(convergedMigration.generation.modelTurns, 0);
   initialIndex = await readFile(path.join(root, '.genesis/index/realizations.json'));
 
-  await writeFile(path.join(root, 'genesis/seed.md'), EVOLVED_SEED);
+  await writeFile(path.join(root, 'genesis/blueprint.md'), EVOLVED_BLUEPRINT);
   let updateAuthorCalls = 0;
   const programReady = await authorProgramProject({
     projectRoot: root,
@@ -463,7 +463,7 @@ test('a living-seed page addition realizes only its new unowned closure on the i
     assert.deepEqual(
       await readFile(path.join(root, ...relative.split('/'))),
       before,
-      `${relative} survives the living-seed Program update byte-for-byte`,
+      `${relative} survives the living-Blueprint Program update byte-for-byte`,
     );
   }
   assert.deepEqual(

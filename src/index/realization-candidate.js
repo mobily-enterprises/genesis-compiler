@@ -635,7 +635,7 @@ async function materializeFromWork({
     substrateStrategies,
     writeProjections: false,
   });
-  if (checked.program !== 'ok' || checked.realization === 'invalid') {
+  if (checked.program !== 'ok' || checked.machine === 'invalid') {
     const diagnostics = [
       ...checked.diagnostics,
       ...checked.files.flatMap((file) => file.diagnostics || []),

@@ -2,7 +2,7 @@
   "name": "genesis-compiler",
   "version": "0.1.0",
   "type": "module",
-  "description": "Turns a living product seed into reviewable Program and realizes it with selected technology skills.",
+  "description": "Compiles a living product Blueprint into reviewable Program and realizes it as a managed Machine.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"

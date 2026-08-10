@@ -13,6 +13,7 @@ import {
   inspectCandidateWrites,
   removeCandidate,
 } from './candidate.js';
+import { parseBlueprintSource, readBlueprint } from './blueprint.js';
 import { readInstalledAsset } from './assets.js';
 import {
   finalArtifactDependencyConflicts,
@@ -36,8 +37,8 @@ import {
 } from './utils.js';
 
 const PROPOSAL_PATH = '.genesis/conversion-proposal.json';
-const PLAN_VERSION = 1;
-const PROPOSAL_VERSION = 3;
+const PLAN_VERSION = 2;
+const PROPOSAL_VERSION = 4;
 const PUBLIC_BOUNDARY_KINDS = new Set([
   'command',
   'component',
@@ -1273,9 +1274,15 @@ export function validateConversionProposal(
       anchorExpansion: [],
       unrelatedPaths: [],
     };
+  } else if (inputVersion === 3 && plainObject(value)) {
+    value = {
+      ...value,
+      schemaVersion: PROPOSAL_VERSION,
+    };
   }
   const expectedTopLevelKeys = [
     'anchorExpansion',
+    'blueprint',
     'diagnostics',
     'finalArtifacts',
     'modules',
@@ -1289,6 +1296,7 @@ export function validateConversionProposal(
     || value.schemaVersion !== PROPOSAL_VERSION
     || !['blocked', 'ready'].includes(value.status)
     || typeof value.summary !== 'string'
+    || (value.blueprint !== null && typeof value.blueprint !== 'string')
     || !Array.isArray(value.modules)
     || !Array.isArray(value.finalArtifacts)
     || !Array.isArray(value.anchorExpansion)
@@ -1306,6 +1314,7 @@ export function validateConversionProposal(
           schemaVersion: PROPOSAL_VERSION,
           status: ['blocked', 'ready'],
           summary: 'string',
+          blueprint: 'complete Blueprint source for ready proposals, otherwise null',
           modules: 'array',
           finalArtifacts: 'array',
           anchorExpansion: 'array',
@@ -1399,7 +1408,7 @@ export function validateConversionProposal(
         `Final artifact is outside the selected conversion scope: ${file}`,
         {
           path: file,
-          guidance: 'Leave unselected source pending, or use a schema-version-three file anchor with explicit final-artifact relationship evidence.',
+        guidance: 'Leave unselected source pending, or use the current file-anchor schema with explicit final-artifact relationship evidence.',
         },
       );
     }
@@ -1478,7 +1487,36 @@ export function validateConversionProposal(
       {
         expectedSchemaVersion: PROPOSAL_VERSION,
         relatedPaths: [...expectedExpansion.keys()].sort(),
-        guidance: 'Return schema version 3 with anchorExpansion evidence and explicit unrelated changed paths.',
+        guidance: `Return schema version ${PROPOSAL_VERSION} with anchorExpansion evidence and explicit unrelated changed paths.`,
+      },
+    );
+  }
+  let blueprint = null;
+  if (value.status === 'ready') {
+    if (typeof value.blueprint !== 'string') {
+      fail(
+        'CONVERSION_PROPOSAL_INVALID',
+        'A ready conversion proposal must contain the complete current application Blueprint.',
+      );
+    }
+    blueprint = parseBlueprintSource(value.blueprint, {
+      requireDescription: true,
+    }).source;
+  } else if (typeof value.blueprint === 'string') {
+    blueprint = parseBlueprintSource(value.blueprint).source;
+  }
+  if (
+    value.status === 'ready'
+    && modules.length === 0
+    && availableProgramContracts(discovery).length === 0
+    && (discovery.inventory.completeModules || []).length === 0
+    && (discovery.inventory.partialModules || []).length === 0
+  ) {
+    fail(
+      'CONVERSION_PROPOSAL_INVALID',
+      'A ready conversion cannot accept a Blueprint without a non-empty complete Program.',
+      {
+        guidance: 'Propose at least one supported Program boundary, or return blocked when the inspected Machine cannot provide one.',
       },
     );
   }
@@ -1801,6 +1839,7 @@ export function validateConversionProposal(
     schemaVersion: PROPOSAL_VERSION,
     status: value.status,
     summary: value.summary,
+    blueprint,
     modules,
     finalArtifacts,
     anchorExpansion,
@@ -1903,13 +1942,15 @@ export async function requestConversionProposal({
     readInstalledAsset('schema'),
   ]);
   const contractHash = sha256(stableJson({
-    contextVersion: 2,
+    contextVersion: 3,
     plannerPrompt,
     resultSchema,
   }));
+  const currentBlueprint = await readBlueprint(projectRoot);
   const plannerContext = {
-    contextVersion: 2,
+    contextVersion: 3,
     task: 'convert-existing-codebase',
+    currentBlueprint,
     compilationHints,
     technologyStack: technologyStackContext(technologyStack),
     selectedScopes: discovery.scopes,
@@ -2021,6 +2062,7 @@ export async function requestConversionProposal({
             schemaVersion: PROPOSAL_VERSION,
             status: 'blocked',
             summary: report.summary,
+            blueprint: null,
             modules: [],
             finalArtifacts: [],
             anchorExpansion: [],
@@ -2132,6 +2174,7 @@ export function buildConversionPlan({
     ? 'blocked'
     : discovery.deterministicActions.length === 0
       && !discovery.semanticPlanningRequired
+      && proposal === null
       ? 'converged'
       : 'planned';
   const core = {

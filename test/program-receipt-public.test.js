@@ -17,20 +17,20 @@ import {
 } from '../src/index/semantic-default-catalog.js';
 import { readProgramGraph } from '../src/index/graph.js';
 import { parseProgramSource } from '../src/index/parser.js';
-import { parseSeedSource } from '../src/index/seed.js';
+import { parseBlueprintSource, readBlueprint } from '../src/index/blueprint.js';
 import { sha256, stableJson } from '../src/index/utils.js';
 
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-program-receipt-'));
   await mkdir(path.join(root, 'genesis'), { recursive: true });
   await mkdir(path.join(root, '.genesis'), { recursive: true });
-  const seed = '# Seed\n\n## Provided\n\nA book editor.\n';
+  const blueprint = '# Blueprint\n\nA book editor.\n';
   const program = '# Books\n\n## Boundary\n\n`component`\n\n## Uses\n\n- Nothing outside this file.\n\n## Provides\n\n### `Books`\n\nA book editor.\n';
-  await writeFile(path.join(root, 'genesis/seed.md'), seed);
+  await writeFile(path.join(root, 'genesis/blueprint.md'), blueprint);
   await writeFile(path.join(root, 'genesis/books.md'), program);
   return {
     root,
-    seed,
+    blueprint,
     program,
     async cleanup() {
       await rm(root, { recursive: true, force: true });
@@ -38,12 +38,12 @@ async function fixture() {
   };
 }
 
-function receiptFor({ seed, program, defaultReferences = [] }) {
+function receiptFor({ blueprint, program, defaultReferences = [] }) {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     programLanguageVersion: 2,
     defaultCatalogVersion: 1,
-    seed: { path: 'genesis/seed.md', contentHash: sha256(seed) },
+    blueprint: { path: 'genesis/blueprint.md', contentHash: sha256(blueprint) },
     programFiles: [{ path: 'genesis/books.md', contentHash: sha256(program) }],
     defaultReferences,
   };
@@ -58,7 +58,7 @@ test('a missing accepted Program receipt is valid non-authoritative absence', as
       present: false,
       valid: true,
       programCurrent: null,
-      seedCurrent: null,
+      blueprintCurrent: null,
       catalogCurrent: null,
       receipt: null,
       diagnostics: [],
@@ -73,7 +73,7 @@ test('receipt construction derives exact Program and catalog evidence', async ()
   try {
     const catalog = await loadSemanticDefaultCatalog(installedAssetPath('semanticDefaultCatalog'));
     const receipt = buildProgramReceipt({
-      seed: parseSeedSource(project.seed, { requireProvided: true }),
+      blueprint: parseBlueprintSource(project.blueprint, { requireDescription: true }),
       modules: await readProgramGraph(project.root),
       semanticDefaultCatalog: catalog,
     });
@@ -82,7 +82,7 @@ test('receipt construction derives exact Program and catalog evidence', async ()
       contentHash: sha256(project.program),
     }]);
     assert.deepEqual(receipt.defaultReferences, []);
-    assert.equal(receipt.seed.contentHash, sha256(project.seed));
+    assert.equal(receipt.blueprint.contentHash, sha256(project.blueprint));
     assert.equal(receipt.defaultCatalogVersion, catalog.catalogVersion);
     assert.equal(Object.hasOwn(receipt, 'stackConstraints'), false);
     assert.deepEqual(validateProgramReceipt(receipt), receipt);
@@ -91,7 +91,29 @@ test('receipt construction derives exact Program and catalog evidence', async ()
   }
 });
 
-test('receipt currency distinguishes Program, seed, and catalog integrity', async () => {
+test('receipt construction binds the exact Blueprint bytes read from disk', async () => {
+  const project = await fixture();
+  try {
+    const blueprint = '# Blueprint\r\n\r\nA book editor.\r\n';
+    await writeFile(path.join(project.root, 'genesis/blueprint.md'), blueprint);
+    const catalog = await loadSemanticDefaultCatalog(installedAssetPath('semanticDefaultCatalog'));
+    const receipt = buildProgramReceipt({
+      blueprint: await readBlueprint(project.root, {
+        required: true,
+        requireDescription: true,
+      }),
+      modules: await readProgramGraph(project.root),
+      semanticDefaultCatalog: catalog,
+    });
+    assert.equal(receipt.blueprint.contentHash, sha256(blueprint));
+    await writeFile(path.join(project.root, PROGRAM_RECEIPT_PATH), stableJson(receipt));
+    assert.equal((await readProgramReceipt(project.root, { catalog })).blueprintCurrent, true);
+  } finally {
+    await project.cleanup();
+  }
+});
+
+test('receipt currency distinguishes Program, Blueprint, and catalog integrity', async () => {
   const project = await fixture();
   try {
     const value = receiptFor(project);
@@ -100,7 +122,7 @@ test('receipt currency distinguishes Program, seed, and catalog integrity', asyn
     assert.equal(current.valid, true);
     assert.equal(current.status, 'current');
     assert.equal(current.programCurrent, true);
-    assert.equal(current.seedCurrent, true);
+    assert.equal(current.blueprintCurrent, true);
     assert.equal(current.catalogCurrent, true);
 
     await writeFile(path.join(project.root, 'genesis/books.md'), `${project.program}\nChanged.\n`);
@@ -108,12 +130,12 @@ test('receipt currency distinguishes Program, seed, and catalog integrity', asyn
     assert.equal(changedProgram.valid, true);
     assert.equal(changedProgram.programCurrent, false);
     assert.equal(changedProgram.status, 'program-stale');
-    assert.equal(changedProgram.seedCurrent, true);
+    assert.equal(changedProgram.blueprintCurrent, true);
 
-    await writeFile(path.join(project.root, 'genesis/seed.md'), `${project.seed}\nChanged.\n`);
-    const changedSeed = await readProgramReceipt(project.root);
-    assert.equal(changedSeed.seedCurrent, false);
-    assert.equal(changedSeed.status, 'program-and-seed-stale');
+    await writeFile(path.join(project.root, 'genesis/blueprint.md'), `${project.blueprint}\nChanged.\n`);
+    const changedBlueprint = await readProgramReceipt(project.root);
+    assert.equal(changedBlueprint.blueprintCurrent, false);
+    assert.equal(changedBlueprint.status, 'program-and-blueprint-stale');
   } finally {
     await project.cleanup();
   }
@@ -203,6 +225,14 @@ test('malformed present receipt is reported without invalidating Program bytes',
     assert.throws(
       () => validateProgramReceipt(value),
       (error) => error.code === 'PROGRAM_RECEIPT_INVALID',
+    );
+
+    assert.throws(
+      () => validateProgramReceipt({
+        ...receiptFor(project),
+        schemaVersion: 1,
+      }),
+      (error) => error.code === 'PROGRAM_RECEIPT_UNSUPPORTED',
     );
   } finally {
     await project.cleanup();

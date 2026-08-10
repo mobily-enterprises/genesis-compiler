@@ -19,21 +19,17 @@ import {
 import { sha256, stableJson } from '../src/index/utils.js';
 import { createGitProject } from './oracle-helpers.js';
 
-const INITIAL_SEED = `# Seed
-
-## Provided
+const INITIAL_BLUEPRINT = `# Blueprint
 
 Create a small greeting application.
 `;
 
-const UPDATED_SEED = `# Seed
-
-## Provided
+const UPDATED_BLUEPRINT = `# Blueprint
 
 Create a small book catalogue application that lists books.
 `;
 
-const ADDITIVE_SEED = `${INITIAL_SEED.trimEnd()}
+const ADDITIVE_BLUEPRINT = `${INITIAL_BLUEPRINT.trimEnd()}
 
 Also expose a public About page at \`/about\` that says this application greets people.
 `;
@@ -172,7 +168,7 @@ function queuedRunner(values, calls, sessionId = 'single-program-author-session'
 
 async function fixture(t) {
   return createGitProject(t, {
-    'genesis/seed.md': INITIAL_SEED,
+    'genesis/blueprint.md': INITIAL_BLUEPRINT,
     'genesis/stack.md': '# Stack\n\n## Components\n\nSTACK_TECHNOLOGY_SENTINEL\n',
   });
 }
@@ -234,7 +230,7 @@ test('one complete Program proposal stays private, is reused without AI, and ins
 
   const unchanged = await authorProgramProject({
     projectRoot,
-    runner: async () => assert.fail('A current living seed and Program require no model call.'),
+    runner: async () => assert.fail('A current living Blueprint and Program require no model call.'),
   });
   assert.equal(unchanged.status, 'unchanged');
   assert.equal(unchanged.generation.attempts, 0);
@@ -242,7 +238,7 @@ test('one complete Program proposal stays private, is reused without AI, and ins
   assert.deepEqual(unchanged.changedFiles, []);
 });
 
-test('a changed living seed replaces the complete Program and removes obsolete files', async (t) => {
+test('a changed living Blueprint replaces the complete Program and removes obsolete files', async (t) => {
   const projectRoot = await fixture(t);
   await authorProgramProject({
     projectRoot,
@@ -251,15 +247,15 @@ test('a changed living seed replaces the complete Program and removes obsolete f
     ], []),
   });
   await authorProgramProject({ projectRoot, write: true });
-  await writeFile(path.join(projectRoot, 'genesis/seed.md'), UPDATED_SEED);
-  assert.equal((await readProgramReceipt(projectRoot)).status, 'seed-stale');
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), UPDATED_BLUEPRINT);
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'blueprint-stale');
 
   const calls = [];
   const ready = await authorProgramProject({
     projectRoot,
     runner: queuedRunner([
       proposal({ 'genesis/books.md': BOOKS_PROGRAM }),
-    ], calls, 'living-seed-update-session'),
+    ], calls, 'living-blueprint-update-session'),
   });
   assert.equal(ready.status, 'ready');
   assert.equal(ready.generation.attempts, 1);
@@ -286,7 +282,7 @@ test('a changed living seed replaces the complete Program and removes obsolete f
   ]);
 });
 
-test('an independently additive seed requirement preserves every accepted Program byte', async (t) => {
+test('an independently additive Blueprint requirement preserves every accepted Program byte', async (t) => {
   const projectRoot = await fixture(t);
   await authorProgramProject({
     projectRoot,
@@ -297,7 +293,7 @@ test('an independently additive seed requirement preserves every accepted Progra
   await authorProgramProject({ projectRoot, write: true });
   const acceptedBytes = await readFile(path.join(projectRoot, 'genesis/greeting.md'));
 
-  await writeFile(path.join(projectRoot, 'genesis/seed.md'), ADDITIVE_SEED);
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), ADDITIVE_BLUEPRINT);
   const calls = [];
   const ready = await authorProgramProject({
     projectRoot,
@@ -405,7 +401,7 @@ test('an interrupted Program install rolls forward on write without another mode
   assert.equal((await readProgramReceipt(projectRoot)).status, 'current');
 });
 
-test('write rejects a ready proposal after its living seed changes', async (t) => {
+test('write rejects a ready proposal after its living Blueprint changes', async (t) => {
   const projectRoot = await fixture(t);
   await authorProgramProject({
     projectRoot,
@@ -413,7 +409,7 @@ test('write rejects a ready proposal after its living seed changes', async (t) =
       proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
     ], []),
   });
-  await writeFile(path.join(projectRoot, 'genesis/seed.md'), UPDATED_SEED);
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), UPDATED_BLUEPRINT);
 
   await assert.rejects(
     authorProgramProject({ projectRoot, write: true }),

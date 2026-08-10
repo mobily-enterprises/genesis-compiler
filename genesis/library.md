@@ -1,7 +1,8 @@
 # Genesis library
 
-Synchronizes readable Program modules with persistent managed implementation
-while keeping private realization out of the public Program graph.
+Compiles one living Blueprint into readable Program and realizes that Program
+as a persistent managed Machine while keeping private Machine mechanics out of
+the public Program graph.
 
 ## Boundary
 
@@ -184,13 +185,13 @@ diagnostics; malformed authored input is not thrown as a parser exception.
   * `programSource`: the complete Program Markdown, required when `parsedProgram` is absent
   * `resolvedDefaults`: optional ordered [Resolved semantic default] values,
     each matching one parsed reference exactly and defaulting to absent
-  * `realization`: an optional [Ownership manifest], defaulting to absent
+  * `binding`: an optional [Machine binding], defaulting to absent
 
 #### What it does
 
 It uses the supplied parsed Program or calls the module's own Program parser on
 the supplied source. It deterministically creates the schema-version-4 City
-record. It records the Program's public boundary; when a realization is
+record. It records the Program's public boundary; when a binding is
 supplied it selects its explicit primary, environment, and installed target
 adapter, otherwise it retains target-bound shorthand or no target for a neutral
 module. It derives the conventional private auxiliary root from the selected
@@ -218,30 +219,30 @@ symbol `*` has anchor `all-exports`.
 The [Program projection] for the requested module. It does not read or write a
 projection file.
 
-### `inspectRealization()`
+### `inspectBinding()`
 
 #### Parameters
 
-* a [Realization inspection request] object containing:
+* a [Binding inspection request] object containing:
   * `inputPath`: a neutral or target-bound Program path, owned primary, or owned auxiliary
   * `projectRoot`: the explicit project root inside a Git worktree
 
 #### What it does
 
-It resolves `inputPath` through the same authoritative realization resolver
+It resolves `inputPath` through the same authoritative Machine-binding resolver
 used by status and synchronization. It validates the Program identity,
 environment, exact primary and auxiliary ownership, reverse claims, and
 installed target adapter. A target-bound module without materialized metadata
-may use its compatibility shorthand. A neutral Program without a realization,
+may use its compatibility shorthand. A neutral Program without a Machine binding,
 an unowned implementation, an ambiguous claim, an undeclared environment, or a
 bound target with no installed adapter fails with its stable diagnostic. It
 does not invoke AI, generate projections, checkpoint, or change any file.
 
 #### Returns
 
-A [Realization inspection result] identifying the selected path and role,
+A [Binding inspection result] identifying the selected path and role,
 Program identity, execution environment, primary and auxiliaries, target
-adapter, realization path and schema, and whether the binding is compatibility-
+adapter, binding path and schema, and whether the binding is compatibility-
 implicit.
 
 ### `readProgramAuthorPrompt()`
@@ -285,7 +286,7 @@ The complete project-agent workflow prompt text without modification.
 
 #### What it does
 
-It adapts a framework-owned Program or realization agent to Genesis's existing
+It adapts a framework-owned Program or Machine builder to Genesis's existing
 runner callback. Each turn exposes the complete prompt, disposable workspace,
 output schema and result paths, mode, turn, prior session identity, frozen input
 identity, and advisory remaining built-in bounds. The framework owns its own
@@ -299,11 +300,11 @@ A [Prompt runner] callback accepted by `authorProgram()` and
 `realizeProject()`. Genesis still validates its structured result, candidate
 workspace, frozen authority, and installation plan.
 
-### `initializeSeed()`
+### `initializeBlueprint()`
 
 #### Parameters
 
-* a [Seed initialization request] object containing:
+* a [Blueprint initialization request] object containing:
   * `onEvent`: an optional operation receiving ordered progress records
   * `projectRoot`: the explicit project root inside a Git worktree
   * `write`: whether the skeleton is installed, defaulting to true
@@ -311,23 +312,23 @@ workspace, frozen authority, and installation plan.
 #### What it does
 
 1. It validates the Git project, including an unborn repository with no HEAD,
-   and serializes the operation with every other write to `genesis/seed.md`.
-2. When `genesis/seed.md` is absent, it prepares exactly `# Seed`, a blank
-   line, and `## Provided`, followed by one line ending. With `write` false it
+   and serializes the operation with every other write to `genesis/blueprint.md`.
+2. When `genesis/blueprint.md` is absent, it prepares exactly `# Blueprint`
+   followed by a blank line. With `write` false it
    reports that candidate without changing the project; otherwise it installs
    the file atomically with normal non-executable permissions.
 3. It converges when that exact empty skeleton already exists. Any other file,
-   directory, or symbolic path at `genesis/seed.md` is refused and never
+   directory, or symbolic path at `genesis/blueprint.md` is refused and never
    overwritten.
 4. It invokes no AI and does not read, select, create, or modify stack,
    Program, shared types, implementation, ownership, generated indexes, or
    checkpoints. Its guidance asks the user or controlling application to write
-   the short product request under `## Provided`; subsequent Program authoring
-   is a separate transaction.
+   the complete current high-level product description after the title;
+   subsequent Program authoring is a separate transaction.
 
 #### Returns
 
-A [Seed initialization result].
+A [Blueprint initialization result].
 
 ### `authorProgram()`
 
@@ -342,24 +343,25 @@ A [Seed initialization result].
 
 #### What it does
 
-1. It treats `genesis/seed.md` as the living product description and Program
+1. It treats `genesis/blueprint.md` as the living complete high-level product
+   description and Program
    prose as the only authored output of this transaction. An ordinary call
    proposes, `write` installs the current ready proposal, and `abort` discards
    the current private Program proposal. `write` and `abort` are mutually
    exclusive and neither invokes the model.
-2. For an initial proposal it requires a non-empty canonical seed and refuses
-   pre-existing Program, implementation, ownership, realization, or other
+2. For an initial proposal it requires a non-empty canonical Blueprint and refuses
+   pre-existing Program, implementation, Machine binding, or other
    Genesis operational state; an implementation-first project is directed to
-   conversion. Once a receipt is accepted, an unchanged seed and Program
-   converge without a model call. A later seed edit is eligible to replace the
+   conversion. Once a receipt is accepted, an unchanged Blueprint and Program
+   converge without a model call. A later Blueprint edit is eligible to replace the
    complete Program only while the accepted Program and semantic-default
-   catalog remain current; existing realized implementation does not prevent
-   that living-seed update. Unreceipted, independently edited, or otherwise
+   catalog remain current; an existing Machine does not prevent
+   that living-Blueprint update. Unreceipted, independently edited, or otherwise
    stale Program authority is never silently regenerated.
-3. It freezes one bounded identity over the seed, the complete current accepted
+3. It freezes one bounded identity over the Blueprint, the complete current accepted
    Program, `Program authoring prompt`, `Whole Program proposal schema`, and
    immutable semantic-default catalog. It gives the AI no stack, implementation,
-   native manifest, ownership, realization, test, or other project-source
+   native manifest, Machine binding, test, or other project-source
    evidence.
 4. It invokes one `AUTHOR_PROGRAM` role to return one [Whole Program proposal]:
    the complete replacement set, including every unchanged Program file that
@@ -393,13 +395,13 @@ A [Seed initialization result].
    current ready store.
 8. `abort` removes a generating or ready Program proposal without changing any
    project file. It refuses to discard a proposal whose installation journal
-   has begun and never discards a current realization proposal. Interrupted
+   has begun and never discards a current Machine proposal. Interrupted
    model generation itself is not resumable in the initial release; the next
    ordinary call starts a fresh proposal unless an exact ready proposal was
    already persisted.
 9. Program installation changes only Program modules, optional shared types,
    their deterministic projections, and `.genesis/program.json`. It installs
-   no stack, implementation, native manifest, ownership, realization index, or
+   no stack, implementation, native manifest, Machine binding index, or
    synchronization checkpoint. Every result includes a [Program generation
    summary] for work performed by that invocation.
 
@@ -411,41 +413,40 @@ A [Program authoring result].
 
 #### Parameters
 
-* a [Project realization request] object containing:
+* a [Machine construction request] object containing:
   * `projectRoot`: the project directory
   * `programPaths`: an optional empty or one-item list containing one
     canonical neutral Program module, defaulting to every currently unbound
     ordinary Program module
   * `write`: optional boolean, defaulting to `false`
   * `abort`: optional boolean, defaulting to `false`
-  * `runner`: an optional [Prompt runner] replacing the single
-    realization-builder runner
+  * `runner`: an optional [Prompt runner] replacing the single Machine builder
   * `onEvent`: an optional progress-event receiver
 
 `write` and `abort` are mutually exclusive and accept no Program operand.
-There is no realization-generation resume request, registered runtime-root
+There is no Machine-generation resume request, registered runtime-root
 override, phase selector, or durable role session.
 
 #### What it does
 
-1. It resolves the physical Git worktree and freezes the living seed, accepted
+1. It resolves the physical Git worktree and freezes the living Blueprint, accepted
    Program receipt and complete Program graph, named semantic defaults, compact
    stack ledger and projection, activated standards-compliant Agent Skills,
    Genesis technology profiles, the selected [Stack substrate selection], its
    current [Substrate manifest] and complete [Substrate inventory], accepted
-   ownership, and every Git-visible regular project file. Those exact bytes
-   and identities form one immutable realization input.
+   Machine bindings, and every Git-visible regular project file. Those exact bytes
+   and identities form one immutable Machine input.
 2. With no Program operand it selects every unowned ordinary Program module.
    With one operand it selects that eligible unowned module and its required
    unowned provider closure. Existing owned modules and unrelated source remain
-   precious; an already-realized request converges unchanged without a model
+   precious; an already-bound request converges unchanged without a model
    call. If the selected strategy discovers only exact legacy auxiliary paths
    that predate substrate authority, Genesis instead creates a zero-model,
    metadata-only ready migration with `selectedModules` empty. It changes no
    implementation byte and must be reviewed and installed normally.
 3. An unchanged ready proposal for the exact input is reused with zero model
    turns. Otherwise Genesis creates one disposable private Git worktree and
-   starts one `REALIZE_PROJECT` builder. The builder receives the frozen seed,
+   starts one `REALIZE_PROJECT` builder. The builder receives the frozen Blueprint,
    selected Program closure, applicable defaults, compact stack facts, skill
    resources, technology profiles, and relevant ownership in a model-visible
    view capped at 48 KiB. The controller separately retains the complete
@@ -455,7 +456,7 @@ override, phase selector, or durable role session.
    normal scaffolder; incrementally it reuses installed substrate.
 4. The same builder session may repair deterministic diagnostics for at most
    three turns. The second identical canonical failure stops early. A turn
-   returns one small realization proposal conforming to
+   returns one small Machine proposal conforming to the internal
    `schemas/realization-proposal.schema.json`: for each selected Program module
    it names only the environment, primary implementation path, and complete
    public surfaces. It does not enumerate auxiliary files or boundary
@@ -471,7 +472,7 @@ override, phase selector, or durable role session.
    policy, so Genesis never blocks it for elapsed time or reported byte/action
    observations.
    Strict typed Codex configuration disables every recognized capability for
-   Program and all but explicit shell/unified execution for realization. These
+   Program and all but explicit shell/unified execution for Machine construction. These
    gates are the best supported tool profile; streamed byte limits and
    process-tree cleanup are built-in-runner mechanics and no same-user
    hostile-code boundary is claimed.
@@ -485,7 +486,7 @@ override, phase selector, or durable role session.
    exact shared integration containers, native ledgers, and derived
    projections. Its complete [Substrate transition] must cover exactly the
    observed changed paths in the union of the old and new inventories, retain
-   every prior path and kind on additive realization, and preserve the
+   every prior path and kind on additive Machine construction, and preserve the
    strategy-defined existing records or remainder. Every inventoried path must
    be one Git-visible regular file with the frozen hash and mode. A Program
    primary or auxiliary and substrate authority can never claim the same path;
@@ -516,12 +517,12 @@ override, phase selector, or durable role session.
    identity. It changes no project file. A blocked or interrupted pre-ready
    attempt is not resumable; the next ordinary invocation starts fresh.
 7. `write` invokes no model. It reloads the ready proposal, recomputes the
-   current realization input and exact ordered operations, and refuses changed
+   current Machine input and exact ordered operations, and refuses changed
    Program, stack, skills, profiles, ownership, source, candidate, or install
    plan. A small project-install journal rolls only a partially applied file
    installation forward.
 8. Installation writes selected implementation first, then exact ownership
-   manifests and `.genesis/substrate.json`, then the complete realization
+   manifests and `.genesis/substrate.json`, then the complete Machine-binding
    index. It never installs private proposal evidence. `abort` discards the
    current private proposal and also invokes no model. Every result reports
    model turns, repairs, token usage, model time, deterministic-tool time, and
@@ -535,7 +536,7 @@ not match any prior or reference implementation.
 
 #### Returns
 
-A [Project realization result].
+A [Machine construction result].
 
 ### `initializeStack()`
 
@@ -557,10 +558,10 @@ A [Project realization result].
 3. It converges when that exact empty ledger already exists. Any other file,
    directory, or symbolic path at `genesis/stack.md` is refused and never
    overwritten. It invokes no AI. The ledger states no product behavior,
-   technology choice, capability, or realization rule, and later mechanical
+   technology choice, capability, or Machine rule, and later mechanical
    composition may add verified components.
 4. Its guidance identifies `genesis stack add <piece...>` as the explicit,
-   AI-free mechanism for choosing registered pieces. The living seed may state
+   AI-free mechanism for choosing registered pieces. The living Blueprint may state
    technology preferences as part of the product description, but Genesis never
    parses them as stack authority. Stack never copies the product request into
    its ledger.
@@ -601,7 +602,7 @@ No parameters.
    boundary-harness guidance is headed by one of `command`, `component`,
    `document`, `library`, `plugin`, or `service`. Those entries use H3 headings in a piece
    and H4 headings beneath their component or Project contribution after
-   composition. Guidance explains realization and public
+   composition. Guidance explains Machine construction and public
    verification only. It cannot add to, remove, or redefine the behavioral
    assertions owned by `Semantic-default catalog`.
 3. It returns each piece's id, description, dependencies, conflicts,
@@ -643,7 +644,7 @@ A list of [Stack piece summary] values.
    Environment, and Commands are retained. Legacy Provided, copied component
    bodies, product Context, or other prose that cannot be classified safely
    blocks with `STACK_COMPACTION_REQUIRED` and guidance to move application
-   meaning into `genesis/seed.md`.
+   meaning into `genesis/blueprint.md`.
 3. It validates the compact ledger, resolves every selected registered Agent
    Skill and Genesis technology profile, and creates its schema-version-six
    hydrated [Stack projection], or schema version seven when one component
@@ -673,7 +674,7 @@ A [Stack add result].
 
 * a [Synchronization request] object containing:
   * `base`: an optional explicit Git revision, defaulting to private accepted state and then HEAD
-  * `compilationHints`: an optional ordered list of concise, caller-supplied realization facts about the selected change, defaulting to an empty list
+  * `compilationHints`: an optional ordered list of concise, caller-supplied Machine facts about the selected change, defaulting to an empty list
   * `dependencyChanged`: whether a reachable dependency changed, defaulting to false
   * `inputPath`: the selected Program or implementation path
   * `onEvent`: an optional operation receiving ordered progress records
@@ -686,24 +687,24 @@ A [Stack add result].
 
 1. It resolves the input to one Program/implementation pair and requires an
    explicit project root inside a Git worktree plus `genesis/stack.md` as
-   bounded technology context. It uses one realization resolver for Program,
-   primary, and auxiliary inputs. A version-three realization records the
+   bounded technology context. It uses one Machine-binding resolver for Program,
+   primary, and auxiliary inputs. A version-three Machine binding records the
    stable Program path, execution-environment identity, one explicit primary,
    and exact private auxiliaries. Legacy target-bound names remain shorthand
-   only when reviewed realization metadata is absent. For any implementation
+   only when reviewed binding metadata is absent. For any implementation
    input, including a file whose extension cannot be a primary target, it
    performs exact reverse ownership lookup before selecting an installed target
    adapter. An owned auxiliary identifies and refuses in favor of its owner.
    Only a completely unowned import candidate is classified by suffix.
 
    * A neutral Program input such as `genesis/orders.md` resolves only through
-     its committed realization. Missing metadata fails with
+     its committed Machine binding. Missing metadata fails with
      `REALIZATION_MISSING` and guidance to propose the exact module with
      `genesis realize genesis/orders.md`, review it, and install it with
      `genesis realize --write`; Genesis never guesses a target from a neutral
      name.
      A target-bound Program input such as `genesis/src/orders.js.md` uses its
-     committed realization when present and otherwise retains its legacy
+     committed Machine binding when present and otherwise retains its legacy
      `src/orders.js` shorthand during migration.
    * An implementation input is first looked up in the complete committed
      ownership index without filtering by extension. An owned primary selects
@@ -716,22 +717,23 @@ A [Stack add result].
      lacks ownership is treated as an incomplete existing module whose metadata
      may be repaired.
    * `sync` never turns an unowned implementation into a new Program module. It
-     fails with `UNOWNED_IMPLEMENTATION` and directs the caller to explicit
-     `import` or project conversion.
-   * `import` of an unowned implementation is the developer's explicit
-     declaration that the selected file and its exported surface form a new
-     public module. Before invoking AI, it requires a closed single-file
-     boundary. Existing files below the would-be auxiliary root, unresolved or
+     fails with `UNOWNED_IMPLEMENTATION` and directs the caller to complete
+     conversion.
+   * Compatibility `import` performs closed single-file boundary analysis but
+     cannot create Program. A closed file blocks before AI or writes and directs
+     the scope to complete conversion, which alone may establish Blueprint,
+     Program, and Machine together. Existing files below the would-be auxiliary
+     root, unresolved or
      dynamically selected local dependencies, non-relative dependencies that
      are neither runtime built-ins nor declared packages, imports of another
      module's private auxiliary, and imports of other unowned supported
      implementation fail with `SINGLE_FILE_CONVERSION_REQUIRED`. Imports of an
      established module must name symbols on that module's public Genesis
      surface. The diagnostic lists the evidence and directs the caller to
-     project conversion. It never silently claims a same-named directory or
+     conversion. It never silently claims a same-named directory or
      another existing implementation file.
 
-   A missing side of an established or explicitly imported pair is created from
+   A missing side of an established pair is created from
    the existing side; a side that existed at the accepted baseline and
    disappeared requires an explicit deletion or rename instead of being
    inferred. A root outside Git fails with `GIT_REPOSITORY_REQUIRED`; any
@@ -777,7 +779,7 @@ A [Stack add result].
    reachable Program dependency or retained package interface forces
    `PROGRAM_TO_IMPLEMENTATION` when implementation is otherwise unchanged and
    `RECONCILE_BOTH` when implementation also changed. An auxiliary-only
-   realization refinement therefore selects `IMPLEMENTATION_TO_PROGRAM`, not
+   Machine-only refinement therefore selects `IMPLEMENTATION_TO_PROGRAM`, not
    `RECONCILE_BOTH`. A shared-type dependency consists of the exact named type
    definition reached through Program, not the whole `genesis/types.md` file.
    Its dependency closure starts with the types named by the selected module
@@ -794,6 +796,16 @@ A [Stack add result].
    change with no implementation change remains
    `PROGRAM_TO_IMPLEMENTATION` whether or not a relevant dependency also
    changed.
+   A current schema-version-two accepted Program receipt makes the complete
+   Blueprint and its Program authoritative. An implementation-only change is
+   therefore exposed as `MACHINE_ASSESSMENT`, with
+   `detectedMode: IMPLEMENTATION_TO_PROGRAM`: the Machine may be retained or
+   repaired to conform to Program, but new product meaning blocks with
+   `BLUEPRINT_UPDATE_REQUIRED` and cannot rewrite either authored layer. When
+   both sides changed, the accepted Program wins and is realized into the
+   Machine. Stale accepted authority fails with `BLUEPRINT_UPDATE_REQUIRED`;
+   reverse synchronization without accepted authority blocks and directs the
+   whole application or feature scope to conversion.
 4. It reads `Atomic synchronizer prompt`, the selected installed target
    adapter's instructions, and
    `Synchronizer result schema` relative to the installed Genesis package that
@@ -809,19 +821,19 @@ A [Stack add result].
    context including package entrypoints, the parsed Components, Provided,
    source-provenanced Capabilities, selected Execution environment and its
    permitted dependencies, Environment, Seeding, Development, applicable
-   Semantic defaults realization guidance, Boundary harness guidance, and
+   Semantic-default Machine guidance, Boundary harness guidance, and
    Commands technology stack, its explicitly
    referenced Context files, the exact caller-supplied compilation hints,
    source and context hashes, runner identity, and exact write paths.
    A compilation hint may identify a generator invocation, generated feature,
-   or other already-known realization evidence; it cannot override Program,
+   or other already-known Machine evidence; it cannot override Program,
    ownership, stack, path safety, or validation, and it is not copied into
    Program. Context files
    participate in guarded candidate inputs and dependency hashing. The exact
    structured type definitions, resolved catalog entries, included defaults,
    semantic hashes, and applicable stack guidance also participate in the
    dependency hash; an unrelated catalog addition does not. Stack selects
-   available realization mechanisms but creates no implicit Program Uses,
+   available Machine mechanisms but creates no implicit Program Uses,
    cannot redefine canonical default behavior, and does not make private
    framework operations part of the public module graph. Installed compiler
    prompts, catalog, and schemas are included in each
@@ -843,9 +855,9 @@ A [Stack add result].
    Consequently, unresolved test loads neither establish public architecture
    nor block an unrelated module. Missing or ambiguous public providers or
    source-surface evidence relevant to the selected module block rather than
-   being guessed. For an explicit new-module import, its exported surface is
-   marked as developer-declared external behavior and the capsule supplies the
-   public Genesis interfaces of every established local module it imports.
+   being guessed. Compatibility import may analyze a candidate external
+   boundary, but it routes the complete scope to conversion before any Atomic
+   runner receives a Program-authoring capsule.
    Package boundary evidence expands `*` patterns in manifest targets,
    including targets nested inside conditional export objects.
    Malformed Program, unresolved required Uses or types, and incomplete source
@@ -854,7 +866,7 @@ A [Stack add result].
    `checkProgram()` findings; they do not prevent an otherwise valid individual
    pair from synchronizing while a project graph is still being assembled.
    Ordinary synchronization is structural. It does not manufacture or replace
-   an accepted realization binding, and it does not infer product behavior from
+   an accepted Machine binding, and it does not infer product behavior from
    stack conventions, implementation source, tests, or reference applications.
    Project tests and the selected stack's Verify command own behavioral
    confidence outside this transaction.
@@ -870,8 +882,8 @@ A [Stack add result].
    evidence. The translator never searches a parent or sibling directory,
    unrelated checkout, prior candidate or proof, another Genesis installation,
    host package cache, Git history, or another project's dependency tree. When
-   the bounded stack lacks a technology fact that would materially change
-   realization, it returns `STACK_CONTEXT_INCOMPLETE` and stops without
+   the bounded stack lacks a technology fact that would materially change the
+   Machine, it returns `STACK_CONTEXT_INCOMPLETE` and stops without
    installing. The developer may make the fact explicit through the compact
    registered stack before retrying.
 
@@ -996,12 +1008,12 @@ A [Stack add result].
    resolved through that file so their callability and parameter grouping can
    be checked. A top-level symbol classified as a root `library` by a neutral
    Program identity is an exported value when that Program has a JavaScript
-   realization; it participates in the exact surface check in the same way as
+   Machine binding; it participates in the exact surface check in the same way as
    a top-level `value`. This includes a literal `default` provide. An omitted
    JavaScript constructor satisfies a declared
    zero-parameter constructor, and one public object argument may remain one
    named implementation binding rather than being forced into destructuring.
-   A Python realization exposes exactly the Program surface through its
+   A Python Machine exposes exactly the Program surface through its
    explicit `__all__` when present, or otherwise through its non-underscore
    top-level functions, classes, and assigned values. Python callable argument
    order and optional defaults, public class member kind, command shebang, and
@@ -1030,8 +1042,8 @@ A [Stack add result].
    joined through `transport`, the Use may be confirmed only by a matching
    `transport-client` and `transport-server` [Boundary evidence] pair. The pair
    names the same exact transport resource, the client evidence names the local
-   used symbol, the server evidence names the provided symbol, and each
-   realization contains that resource. For a path-only transport resource, an
+   used symbol, the server evidence names the provided symbol, and each Machine
+   binding contains that resource. For a path-only transport resource, an
    implementation literal may append a query or fragment while retaining the
    exact reviewed path; those runtime additions do not create a different
    transport resource. Transport, route, serialization, and client-library
@@ -1040,8 +1052,8 @@ A [Stack add result].
    status selection, headers, serialization mechanics, framework integration,
    resource cleanup, measurable design-system conformance such as spacing,
    color, exact dimensions, minimum tap-target size, focus styling, responsive
-   layout mechanics, framework-selected accessibility markup, or other
-   realization machinery leaves Program byte-identical when it does not
+   layout mechanics, framework-selected accessibility markup, or other Machine
+   mechanics leave Program byte-identical when they do not
    change a behavior, effect, failure, constraint, dependency, or reason
    already stated at the Program boundary. A generic framework, lint, build,
    browser, or conformance-test failure does not by itself prove that Program
@@ -1064,12 +1076,12 @@ A [Stack add result].
    only when the operation's Program behavior states a stable action or
    protocol identity that occurs as an exact literal in the owned
    implementation, or when matching reviewed `transport-server` evidence names
-   a resource present in that realization. Framework provider exports then
-   remain private realization mechanics and their call signatures are not
+   a resource present in that Machine binding. Framework provider exports then
+   remain private Machine mechanics and their call signatures are not
    confused with the public request contract. Without either external binding,
    the ordinary direct-export contract still applies. During conversion, an
    implementation agent may not add same-named exports solely to manufacture a
-   service surface that the original realization already exposed through
+   service surface that the original Machine already exposed through
    actions or transport. Genesis makes that decision from the reviewed
    module's original source paths, including a primary that the plan moves; it
    does not assume every service operation is externally bound. When no
@@ -1081,30 +1093,30 @@ A [Stack add result].
    not protocol identities.
    A reviewed HTTP transport identity may be assembled by framework machinery
    rather than stored as one literal. Genesis first accepts an exact resource
-   occurrence; otherwise the owned realization must select the exact HTTP
+   occurrence; otherwise the owned Machine binding must select the exact HTTP
    method as its own literal and a non-root, segment-aligned path literal. The
    path may equal the reviewed path shape or supply a contiguous static or
    parameterized prefix or suffix while omitting framework-owned segments;
    placeholder names are immaterial. Thus evidence such as
-   `POST /api/books/:recordId/notes` can bind a realization that separately
+   `POST /api/books/:recordId/notes` can bind a Machine that separately
    selects `POST`, the framework API prefix, `/books/:recordId`, or `/notes`.
    A matching path without the reviewed method never proves the binding. The
    paired reviewed client/server evidence and symbol identities remain
    mandatory; a bare `/` or arbitrary substring never proves a binding.
    A Program plugin may likewise compose a provided package surface through
    native package metadata rather than importing its exported value directly.
-   Genesis accepts that declarative Use only when the plugin realization names
+   Genesis accepts that declarative Use only when the plugin's Machine binding names
    one exact non-root package export subpath, the nearest retained
    `package.json` maps that subpath to the provider's primary or owned
-   auxiliary realization, and that realization exports the requested symbol.
+   auxiliary, and that Machine exports the requested symbol.
    Conditional and wildcard export targets are resolved mechanically. A bare
    package label, descriptive prose, or an unexported file does not prove this
    binding.
    A Program plugin may also load a Program service through an exact native
    provider entrypoint without importing each public service operation as a
    language symbol. Genesis accepts each such Use only when the plugin
-   realization names the service primary exactly and the provider's own
-   reviewed realization binds that operation to the stable action, protocol,
+   Machine binding names the service primary exactly and the provider's own
+   reviewed Machine binding binds that operation to the stable action, protocol,
    or transport identity stated by the service Program. Loading a provider
    path does not excuse a missing service operation or manufacture a public
    JavaScript export.
@@ -1113,7 +1125,7 @@ A [Stack add result].
    such as `/books/:bookId`, and a brace form such as `/books/{id}` identify the
    same reviewed route shape. Static segments must still match exactly, and a
    specific path is never treated as equivalent to an unrelated parameterized
-   route. A relative realization link such as `./edit` or `../:bookId` is
+   route. A relative Machine link such as `./edit` or `../:bookId` is
    resolved against the selected module's own reviewed route evidence before
    comparison, so framework-valid relative navigation need not be rewritten as
    an absolute URL merely for validation.
@@ -1151,7 +1163,7 @@ A [Stack add result].
    baseline, inspection, diff, validation, or installation Git operations and
    cannot cause those operations to execute candidate-supplied commands.
    In `CREATE_IMPLEMENTATION`, an older ownership manifest may describe an
-   implementation realization that is no longer present. Every owned auxiliary
+   Machine implementation that is no longer present. Every owned auxiliary
    that still exists remains precious and must survive, but an absent legacy
    auxiliary path does not require a fresh implementation to reproduce that
    private filename. Genesis validates the candidate's actual conventional
@@ -1181,13 +1193,13 @@ A [Stack add result].
    while preserving the same resumable evidence.
    Bounded candidate context realizes every reachable neutral dependency
    through its reviewed metadata before copying inputs. It includes each
-   provider's Program, realization record, primary, and exact auxiliaries, and
+   provider's Program, Machine-binding record, primary, and exact auxiliaries, and
    reports the realized target in resolved-reference data. Cross-environment
    validation can therefore prove reviewed transport resources without
    demanding an impossible in-process import or rediscovering ownership from
    filenames.
-8. It deterministically prepares the module's committed version-three
-   realization in `.genesis/ownership/`, recording the stable Program path,
+8. It deterministically prepares the module's committed version-three Machine
+   binding in `.genesis/ownership/`, recording the stable Program path,
    resolved environment, explicit primary, and exact private auxiliary files
    retained or created by the candidate while preserving any reviewed
    `external` or `shared` boundary already recorded. A target-bound legacy
@@ -1195,17 +1207,14 @@ A [Stack add result].
    `CREATE_IMPLEMENTATION`, it replaces absent legacy auxiliary entries with
    the candidate's actual private inventory; it never drops an owned auxiliary
    that still existed when generation began. Evolutionary modes retain the
-   established inventory exactly. A first explicit
-   single-file import records only the selected primary; it does not infer
-   ownership from neighboring paths. New private files use the conventional
+   established inventory exactly. New private files use the conventional
    auxiliary root; existing evidence-backed framework-fixed private files may
    remain elsewhere and require no additional manifest flag. Unless `write` is
    false, it installs all effective writes, that ownership manifest, the
    module's deterministic City projection, and the deterministic aggregate
-   [Realization index] as one guarded operation. The aggregate index is
+   [Machine binding index] as one guarded operation. The aggregate index is
    derived from every current module while replacing only the selected
-   module's logical realization record with the accepted candidate; a newly
-   imported neutral module is added. It therefore becomes current in the same
+   module's logical binding record with the accepted candidate. It therefore becomes current in the same
    atomic write as ownership rather than waiting for a later project check.
    It first confirms that
    the real pair, owned
@@ -1238,7 +1247,7 @@ A [Stack add result].
    confirms that it is a commit.
 10. `NO_CHANGE` invokes no AI and performs deterministic structural
    currentness validation. It
-   refreshes a stale module projection, realization reverse index, or missing
+   refreshes a stale module projection, Machine-binding reverse index, or missing
    non-executable ownership manifest, and ensures a Program command is
    executable. Ordinary synchronization cannot erase accepted executable
    binding evidence; missing, downgraded, or exactly rebound executable
@@ -1277,7 +1286,7 @@ recovery fail with a stable diagnostic code and structured evidence.
 
 #### What it does
 
-1. It resolves `inputPath` through the same realization-first module resolver as
+1. It resolves `inputPath` through the same Machine-binding-first module resolver as
    synchronization. An auxiliary identifies its owner but cannot itself be
    moved as a module. The destination must be an absent `genesis/...md` Program
    identity other than `stack.md` or `types.md`, and it must not collide with
@@ -1286,11 +1295,11 @@ recovery fail with a stable diagnostic code and structured evidence.
    shorthand. Any other destination is a neutral Program identity.
 2. For a neutral destination, it preserves the exact primary, auxiliaries,
    environment, target adapter, package entries, and implementation imports;
-   materializes an explicit schema-version-three realization at the new
+   materializes an explicit schema-version-three Machine binding at the new
    identity; and adds the source module's inferred public Boundary to Program
    when legacy target-bound shorthand was its only declaration. This is the
    deterministic target-bound-to-neutral migration: it changes identity, not
-   realization. For a target-bound destination it maps the primary to the
+   Machine binding. For a target-bound destination it maps the primary to the
    destination's mechanical target, requires the same installed adapter and
    that adapter's deterministic path-reference-rewrite capability, and maps
    auxiliaries beneath the old conventional root to corresponding paths
@@ -1316,7 +1325,7 @@ recovery fail with a stable diagnostic code and structured evidence.
    input is unchanged.
 4. It replaces the old accepted checkpoint identity with the exact installed
    new module while preserving unrelated module checkpoints. It refreshes the
-   derived realization reverse index. It creates no Git commit, stages nothing,
+   derived Machine-binding reverse index. It creates no Git commit, stages nothing,
    and leaves no orphaned projection or ownership metadata.
 
 #### Returns
@@ -1342,18 +1351,18 @@ whether the operation was installed.
 #### What it does
 
 1. It is the only module-level operation that may intentionally change an
-   established realization's environment, primary, or target adapter.
+   established Machine binding's environment, primary, or target adapter.
    Ordinary synchronization never calls it. A new request resolves the
    established module through authoritative ownership, requires a
-   schema-version-three realization, validates the requested declared
+   schema-version-three Machine binding, validates the requested declared
    environment and installed adapter, and refuses a target claimed by another
    module. A private auxiliary identifies its owner but cannot itself be the
    architectural subject.
 2. Without `write`, it creates a durable private run tied to the repository,
-   subtree, branch, base, Program, stack, realization, implementation,
+   subtree, branch, base, Program, stack, Machine binding, implementation,
    dependencies, native manifests, and externally visible consumers. It copies
    the complete Git-visible source into an isolated repository, replaces only
-   that copy's realization with the requested binding, and keeps the previous
+   that copy's Machine binding with the requested binding, and keeps the previous
    primary and auxiliaries as exact precious compatibility auxiliaries. It
    never deletes or changes the working project's established implementation
    while planning.
@@ -1364,14 +1373,14 @@ whether the operation was installed.
    rules. The compiler receives an explicit architectural instruction naming
    the former primary as a compatibility facade: when existing consumers or a
    retained native manifest still enter through that path, it must delegate to
-   the requested realization or provide an equivalent bridge rather than leave
+   the requested Machine binding or provide an equivalent bridge rather than leave
    two unrelated implementations. It then validates the complete Program and
-   realization graph and runs the stack's declared Prepare and Verify commands
+   Machine-binding graph and runs the stack's declared Prepare and Verify commands
    in a disposable copy. Verification is technology-agnostic exact argv
    execution and must exercise the externally retained facade as well as the
    requested primary surface. A target that compiles but cannot satisfy the
    existing public contracts is not a valid rebind.
-4. The ready proposal identifies the current and requested realizations,
+4. The ready proposal identifies the current and requested Machine bindings,
    affected Program and implementation consumers, relevant native manifests,
    required compatibility facades, public verification contracts, exact files
    created or changed, files retained, files eligible for a later separately
@@ -1383,10 +1392,10 @@ whether the operation was installed.
 5. `write` never creates and installs an unseen proposal in one step. It
    requires the active ready proposal to match the repeated module, target, and
    environment request. It revalidates the Git identity and every captured
-   input, then atomically installs the validated target, exact realization,
+   input, then atomically installs the validated target, exact Machine binding,
    compatibility auxiliaries, and generated projections. A concurrent change,
    failed installation, or failed post-installation Program check restores the
-   established project and realization. After success it replaces the module's
+   established project and Machine binding. After success it replaces the module's
    accepted checkpoint with the new binding and leaves the completed evidence
    in private Git metadata. It does not stage, commit, publish, or deploy.
 6. It emits ordered planning, compilation, verification, resumption,
@@ -1398,7 +1407,7 @@ whether the operation was installed.
 
 A [Module rebind result]. A planning invocation returns a validated proposal
 with `applied` false; a writing invocation returns that same proposal with the
-new realization installed. A blocked or failed invocation preserves the exact
+new Machine binding installed. A blocked or failed invocation preserves the exact
 private run and recovery commands.
 
 ### `removeModule()`
@@ -1451,7 +1460,7 @@ whether the removal was installed.
 
 1. It obtains tracked and untracked paths changed from the requested Git base,
    ignoring generated `.genesis/index/` projections. It first maps every
-   changed path through the shared realization resolver and exact reverse
+   changed path through the shared Machine-binding resolver and exact reverse
    ownership without filtering by extension,
    so any owned CSS, JSON, framework-fixed file, or other auxiliary schedules
    its owner. Neutral and target-bound Program identities, owned primaries, and
@@ -1488,7 +1497,7 @@ whether the removal was installed.
    provider before its queued consumers and falling back to stable Program-path
    order only for a dependency cycle. It passes through `runner`, `onEvent`,
    `base`, and `write`. When a synchronization changes a Program boundary, it
-   refreshes the authoritative realization-aware project index and appends its
+   refreshes the authoritative Machine-aware project index and appends its
    newly affected consumers once. Processing stops after a blocked result so
    later modules are not reconciled against an unresolved boundary.
 
@@ -1512,7 +1521,11 @@ module blocked, otherwise `updated` when any module updated, and otherwise
 It performs the same path resolution, Git/checkpoint baseline selection,
 primary and owned-auxiliary comparison, context closure, mode selection, and
 discovery reporting as synchronization, but invokes no runner, changes no file,
-does not refresh projections, and records no checkpoint.
+does not refresh projections, and records no checkpoint. It also applies the
+same accepted Blueprint/Program authority: an implementation-only change is a
+pending `MACHINE_ASSESSMENT`, while missing or stale authority for a reverse
+change is blocked as `BLUEPRINT_UPDATE_REQUIRED`. In either case
+`detectedMode` preserves the ordinary change direction.
 
 #### Returns
 
@@ -1525,7 +1538,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
 
 * a [Conversion request] object containing:
   * `abort`: whether to discard an untouched unfinished conversion, defaulting to false
-  * `compilationHints`: an optional ordered list of concise caller-supplied realization facts about the selected native change, defaulting to an empty list
+  * `compilationHints`: an optional ordered list of concise caller-supplied Machine facts about the selected native change, defaulting to an empty list
   * `onEvent`: an optional operation receiving ordered progress records
   * `paths`: an optional list of project-relative directory adoption scopes or sparse file anchors, defaulting to the whole project
   * `projectRoot`: the explicit project root inside a Git worktree
@@ -1571,8 +1584,8 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    complete and partial modules, owned primaries and auxiliaries, supported
    unowned primary candidates, unsupported production source, reviewed retained
    artifacts, missing owned files, ownership conflicts, and orphaned Genesis
-   modules. It separately records every Program without an accepted
-   realization, including its exact source hash, validity, Boundary, complete
+   modules. It separately records every Program without an accepted Machine
+   binding, including its exact source hash, validity, Boundary, complete
    public Uses and Provides, and any target-bound primary. Direct selection is not required:
    when semantic planning relates one of these Programs to the selected native
    change, that readable contract remains authoritative. A primary proposal
@@ -1592,7 +1605,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    `genesis/stack.md`; that stack and every explicitly referenced Context file
    are inspected conversion inputs. Ordered compilation hints may identify a
    recent native generator invocation, generated feature family, or other
-   bounded realization fact that cannot be recovered mechanically. They are
+   bounded Machine fact that cannot be recovered mechanically. They are
    untrusted planning evidence: they neither dictate public module boundaries
    nor become Program, stack authority, or implementation comments.
 2. With `abort`, it accepts no paths, `write`, or `resume`. It discards the
@@ -1610,8 +1623,11 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    `write` option. A caller must not combine resumption with a dry run.
 3. Without `write`, `resume`, or `abort`, it invokes `Conversion planning
    instructions` whenever selected adoption candidates require semantic
-   decisions. New proposals use schema version three. The isolated planner must
-   account exactly once for every selected adapter-recognized source file,
+   decisions. New proposals use schema version four. The isolated planner must
+   return one complete canonical Blueprint for the current application together
+   with the complete proposed Program and Machine bindings. The Blueprint is
+   high-level product authority, not a summary of only the selected modules. It
+   must also account exactly once for every selected adapter-recognized source file,
    unrecognized production source file, and unclassified file; minimize public
    module boundaries; give every new module a neutral Program identity, exact
    public-boundary kind, and one declared execution environment; keep test-only
@@ -1649,7 +1665,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    proposal when its source inventory already reports a parse defect in a
    managed file and that file's module has no concrete implementation repair.
    The planner also treats an obviously unused local binding as a static defect
-   and does not silently preserve realization code that has no observable use.
+   and does not silently preserve Machine code that has no observable use.
    Implementation alignment reruns that same conversion-only unused-binding
    analysis over every reviewed target in the candidate and rejects the
    candidate until each promised repair is mechanically absent; merely naming
@@ -1694,12 +1710,12 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    independently invoked tool or framework boundary only when stack, manifest,
    command, or framework evidence establishes that role. Every proposed
    external module and every symbol it exposes records structured evidence
-   naming the evidence kind and exact source path, exact realization resource,
+   naming the evidence kind and exact source path, exact Machine resource,
    or explicit reviewed decision. A planned dependency across environments
    joined by `transport` records paired `transport-client` and
    `transport-server` evidence with one exact resource identity and the
    corresponding used and provided symbols. This evidence proves the
-   realization binding but does not place the transport mechanism into Program.
+   Machine binding but does not place the transport mechanism into Program.
    One proposal represents one public-boundary kind. `transport-server`
    evidence may justify provided operations only on a `service` proposal; a
    callable justified as an externally invoked `route` likewise belongs to a
@@ -1725,7 +1741,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    stack decision claims are exports. Route- and transport-backed service
    operations need no artificial same-named export from a provider primary.
    Conversely, a provider class or other exported framework binding that has no public
-   candidate evidence remains private realization mechanics and is not copied
+   candidate evidence remains private Machine mechanics and is not copied
    into Program merely to satisfy the language export table. The narrow
    stack-approved generated structured-value bundle remains identity-mapped to
    all of its declared exports even when each value individually has only one
@@ -1734,7 +1750,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    component, a direct source-graph import of that primary's JavaScript
    `default` export counts as consumption of the named component. Genesis never
    requires the Program symbol itself to be named `default`; the adapter maps
-   the realization's default-import spelling to the component identity before
+   the Machine binding's default-import spelling to the component identity before
    validating that consumer's boundary evidence and enforcing the
    two-independent-Program-consumer rule. The consumer evidence retains the
    exact source-graph name `default`, while component and Program evidence
@@ -1755,7 +1771,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    and an ordinary value file without both markers do not qualify. Duplicate
    lifecycle comments do not strengthen this evidence. This exception never
    applies to functions or other callables and never turns transitive use into
-   public use. The accepted realization records the exact decision. Every
+   public use. The accepted Machine binding records the exact decision. Every
    ordinary project check rederives the exception from that ownership
    evidence, the current stack declaration, the exact source markers when the
    generic rule was used, and the current direct Program consumers. It never
@@ -1781,10 +1797,10 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    temporary serialized state is a new public dependency.
    A command receives one reviewed semantic public identity supported by its
    invocation evidence. That identity is not derived from the current
-   realization's filename: a later rebind may change the primary path,
+   Machine binding's filename: a later rebind may change the primary path,
    extension, language, launcher, or native packaging without changing what
    the command means. Program drafting uses the exact identity accepted in the
-   proposal, while the realization metadata and native manifests retain the
+   proposal, while the Machine-binding metadata and native manifests retain the
    concrete invocation and target paths.
    Framework discovery does not by itself create a Program Use from a
    bootstrap document, generated route-table loader, or generic route outlet
@@ -1846,8 +1862,8 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    proposals only as migration input when they do not need evidence-backed
    file-anchor expansion. It deterministically supplies the compatibility
    `project` environment and inferred boundary where needed, then applies them
-   through the current realization machinery. It emits only schema version
-   three.
+   through the current Machine-binding machinery. It emits only schema version
+   four.
 4. With `write`, it requires the compatible saved plan, unchanged branch and
    base commit and matching inspected inputs. Whole-project and directory-scope
    conversion require a clean starting worktree. A schema-version-three plan
@@ -1917,7 +1933,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    an unrelated diagnostic, a completed owner, or a partly installed action.
    Alignment uses `Conversion implementation instructions` to
    reconcile implementation independently with the fixed Program. Each accepted module
-   installs a schema-version-three realization containing its neutral Program
+   installs a schema-version-three Machine binding containing its neutral Program
    path, selected execution environment, explicit primary, and exact private
    auxiliaries. This
    pass preserves the mature implementation, moves only reviewed files,
@@ -1929,7 +1945,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    primary's conventional auxiliary directory; if alignment needs such a
    helper, the proposal must name its target before review. This keeps the
    reviewed file list identical to the installed ownership inventory.
-   Candidate validation uses the proposal's complete set of realization
+   Candidate validation uses the proposal's complete set of Machine
    bindings and boundary evidence even before every ownership manifest has
    been installed. These provisional validation bindings exist only inside the
    isolated candidate and are removed before the accepted metadata is prepared;
@@ -1955,7 +1971,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    Conformance may realize a reviewed Program dependency through a direct
    binding, explicit forwarding export, declarative provider-owned path and
    symbol, exact reviewed route resource, exact cross-process command resource,
-   or built document. Every such realization requires matching Program and
+   or built document. Every such Machine relationship requires matching Program and
    implementation evidence rather than name similarity.
    Implementation alignment therefore does not manufacture a source-language
    import for every Program Use. An HTML document has no JavaScript export to
@@ -1964,7 +1980,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    accepts that built-document relationship. The alignment agent preserves it
    and never invents an HTML loader, wrapper, or unsupported import.
    When a Program Use resolves to a neutral provider, validation obtains that
-   provider's primary and auxiliaries from the accepted realization index; it
+   provider's primary and auxiliaries from the accepted Machine-binding index; it
    never falls back to deriving a target path from the neutral Markdown
    filename. This includes direct imports and forwarding exports across two
    neutral modules.
@@ -1986,7 +2002,12 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    complete diagnostics and remains inspectable; `resume` continues that same
    candidate after the last completed attempt rather than discarding it.
    After all reviewed module actions are installed, ownership reconciliation
-   refreshes the journal's exact expected input states before verification.
+   refreshes the journal's exact expected input states. Genesis then installs
+   the proposal's complete `genesis/blueprint.md` and schema-version-two accepted
+   Program receipt as one guarded authority action. It accepts neither artifact
+   without a non-empty complete Program, and re-reads the receipt to prove that
+   Blueprint, Program, and semantic-default catalog are current before
+   verification.
    Prepare and Verify commands run against a disposable Git-visible copy, so
    dependency installation, generated declarations, caches, and failed test
    output cannot mutate the converting worktree. When verification exposes an
@@ -2030,7 +2051,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    when it is already valid.
    During implementation alignment, Program is normally outside the write
    boundary. If deterministic validation proves that the selected module
-   falsely names framework discovery or another realization mechanism as a
+   falsely names framework discovery or another Machine mechanism as a
    direct dependency, Genesis may expand that one candidate's boundary to the
    selected Program file only. The same persistent agent receives the complete
    diagnostic and must either repair genuinely missing implementation or
@@ -2078,12 +2099,12 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
 * a [Program check request] object containing:
   * `projectRoot`: the explicit root whose `genesis/` tree is checked
   * `realized`: optional boolean, defaulting to `false`, that requires complete
-    valid realization of the whole public project when true
+    valid Machine state for the whole public project when true
 
 #### What it does
 
 1. It finds Program Markdown below `genesis/` in stable path order without AI.
-   One central reserved-path catalog excludes `genesis/seed.md` and
+   One central reserved-path catalog excludes `genesis/blueprint.md` and
    `genesis/stack.md` from Program discovery and reserves the dedicated
    `genesis/types.md` role. Graph discovery, planning, conversion, lifecycle
    operations, ownership, and orphan-projection cleanup use that same catalog,
@@ -2134,7 +2155,7 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    provenance and dependency order, source-provenanced Capabilities, execution
    environments, dependency directions, canonical Context entries, Semantic
    defaults guidance, Boundary harness guidance, and Commands. Guidance may
-   explain native realization or boundary observation of a known default; an
+   explain native Machine behavior or boundary observation of a known default; an
    unknown identity or malformed guidance block is invalid, while its prose is
    never read as product-semantic authority. It writes
    a byte-stable schema-version-six [Stack projection] for a compact ledger,
@@ -2148,13 +2169,14 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    malformed existing stack remains invalid.
 5. When `.genesis/program.json` exists, it validates it against `Accepted
    Program receipt schema`. The optional receipt records its schema version,
-   Program-language version, default-catalog version, accepted seed and Program
+   Program-language version, default-catalog version, accepted Blueprint and Program
    content hashes, and referenced default identities and semantic hashes. It
    never supplies Program behavior, default behavior, types, or stack authority,
    and its absence is valid for a hand-authored or cloned project. A malformed
    receipt is invalid operational metadata. Changed Program bytes produce
    `program-stale` status without invalidating current Program; changed or
-   absent seed bytes produce `seed-stale`. A catalog semantic hash different
+   absent Blueprint bytes produce `blueprint-stale`. Combined changes produce
+   `program-and-blueprint-stale`. A catalog semantic hash different
    for the same versioned identity produces
    `SEMANTIC_DEFAULT_CATALOG_MISMATCH`; adding an unrelated catalog identity
    does not stale a receipt. Checking never creates, updates, or repairs a
@@ -2165,11 +2187,11 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    primary. It reports malformed manifests, missing or symbolic owned files,
    unavailable target adapters, conflicting primaries, undeclared
    environments, and multiple ownership claims. A neutral module with no
-   manifest is listed in `unboundModules`; any missing required realization
-   metadata makes realization `incomplete` without making valid Program
-   invalid. The aggregate [Realization index] is written
-   only when at least one authoritative realization exists. Program-only
-   checking never creates ownership or an empty realization index.
+   manifest is listed in `unboundModules`; any missing required Machine-binding
+   metadata makes `machine` incomplete without making valid Program invalid.
+   The aggregate [Machine binding index] is written only when at least one
+   authoritative binding exists. Program-only checking never creates ownership
+   or an empty binding index.
 7. For bound modules it checks cross-environment Uses against stack dependency
    directions and reviewed transport evidence. An impossible direct
    interaction receives `IMPOSSIBLE_ENVIRONMENT_DEPENDENCY`; missing or
@@ -2182,22 +2204,22 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    attaches consumer and entry-boundary data to projected Provides for the
    City without interpreting implementation structure.
 9. Its projection path removes the leading `genesis/`, prefixes
-   `.genesis/index/`, and appends `.json`. It creates no projection for seed or
+   `.genesis/index/`, and appends `.json`. It creates no projection for Blueprint or
    stack. An unbound ordinary neutral module's schema-version-four projection
    retains `targetFile`, `targetAdapter`, and `environment` with null values.
    Genesis writes or
    removes byte-stable projections only after validation, refuses symbolic
    projection paths, and never lets an AI write `.genesis/index/`.
 10. With `realized` true, every non-type Program module in the whole public
-   project must have an authoritative realization, a usable target adapter,
+   project must have an authoritative Machine binding, a usable target adapter,
    and all declared implementation files. There is no public module-scoped
    strict check.
 
 #### Returns
 
 A [Program check result]. A normal check succeeds when Program and every
-present stack or ownership artifact are valid even when realization is
-incomplete. A strict realized check fails until the entire project is
-completely realized. Checking may update or remove generated projection files
+present stack or Machine-binding artifact are valid even when Machine is
+incomplete. A strict realized check fails until the entire Machine is complete.
+Checking may update or remove generated projection files
 but never changes Program, implementation, package data, tests, or accepted
 synchronization state and never invokes AI.

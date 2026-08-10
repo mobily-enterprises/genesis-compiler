@@ -230,7 +230,7 @@ test("ownership resolution precedes suffix support for CSS and JSON auxiliaries"
   }
 });
 
-test("syncChanged schedules an owner when an unsupported-suffix auxiliary changes", async (t) => {
+test("syncChanged resolves an unsupported-suffix auxiliary before authority blocks reverse work", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,
     ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
@@ -246,21 +246,12 @@ test("syncChanged schedules an owner when an unsupported-suffix auxiliary change
   await writeFiles(root, {
     "styles/greeting.css": ".greeting { color: green; }\n"
   });
-  let calls = 0;
   const result = await syncChanged({
     projectRoot: root,
-    runner: async ({ mode }) => {
-      calls += 1;
-      assert.equal(mode, "IMPLEMENTATION_TO_PROGRAM");
-      return report(
-        mode,
-        "unchanged",
-        "The CSS change is a private presentation refinement."
-      );
-    }
+    runner: neverRunner("Reverse work without Blueprint authority reached the runner.")
   });
 
-  assert.equal(calls, 1);
+  assert.equal(result.status, "blocked");
   assert.deepEqual(
     result.results.map((entry) => entry.pair.programPath),
     ["genesis/src/greet.js.md"]
@@ -307,67 +298,38 @@ test("ordinary sync refuses an unowned implementation without invoking AI", asyn
         error.details.mechanicalProgramPath,
         "genesis/src/line-total.js.md"
       );
-      assert.match(error.details.guidance, /genesis import src\/line-total\.js/u);
+      assert.match(error.details.guidance, /genesis convert src\/line-total\.js/u);
       return true;
     }
   );
 });
 
-test("explicit import declares a closed source file as a new module", async (t) => {
+test("explicit import routes a closed unowned file through conversion", async (t) => {
   const root = await createGitProject(t, {
     "src/line-total.js":
       "export function lineTotal(unitPrice, quantity) { return unitPrice * quantity; }\n"
   });
-  let observedContext;
-  let observedPrompt;
 
   const result = await synchronizeFile({
     inputPath: "src/line-total.js",
     operation: "import",
     projectRoot: root,
-    runner: async ({ mode, prompt, workspaceRoot }) => {
-      observedContext = await readContext(workspaceRoot);
-      observedPrompt = prompt;
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/src/line-total.js.md",
-        LINE_TOTAL_PROGRAM
-      );
-      return report(mode);
-    }
+    runner: neverRunner("A source-only import reached Program authoring.")
   });
 
   assert.equal(result.mode, "CREATE_PROGRAM");
-  assert.equal(
-    observedContext.sourceSurfaceEvidence.targetBoundary.reason,
-    "explicit single-file import"
-  );
-  assert.equal(
-    observedContext.sourceSurfaceEvidence.exports.find(
-      (entry) => entry.name === "lineTotal"
-    ).externallyInvoked,
-    true
-  );
-  assert.deepEqual(
-    JSON.parse(await fs.readFile(
-      path.join(
-        root,
-        ".genesis/ownership/src/line-total.js.md.json"
-      ),
-      "utf8"
-    )).files,
-    [{ path: "src/line-total.js", role: "primary" }]
-  );
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.changedFiles, []);
+  assert.match(result.report.diagnostics.join("\n"), /BLUEPRINT_UPDATE_REQUIRED/u);
   assert.match(
-    observedPrompt,
-    /the complete body of\n`## Uses` is exactly/u
+    result.discovery.find(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
+    ).details.guidance,
+    /genesis convert/u
   );
-  assert.equal(
-    (await statusFile({
-      inputPath: "src/line-total.js",
-      projectRoot: root
-    })).pair.programPath,
-    "genesis/src/line-total.js.md"
+  await assert.rejects(
+    fs.access(path.join(root, "genesis/src/line-total.js.md")),
+    /ENOENT/u
   );
 });
 
@@ -486,7 +448,7 @@ test("single-file import refuses a non-relative project alias it cannot resolve"
   );
 });
 
-test("single-file import accepts a runtime built-in as a closed dependency", async (t) => {
+test("single-file import accepts a runtime built-in before routing through conversion", async (t) => {
   const root = await createGitProject(t, {
     "src/file-name.js": [
       'import { basename } from "node:path";',
@@ -499,23 +461,20 @@ test("single-file import accepts a runtime built-in as a closed dependency", asy
     inputPath: "src/file-name.js",
     operation: "import",
     projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/src/file-name.js.md",
-        FILE_NAME_PROGRAM
-      );
-      return report(mode);
-    }
+    runner: neverRunner("A closed source import reached Program authoring.")
   });
 
-  assert.equal(result.status, "updated");
-  assert.equal(result.changedFiles.includes(
-    "genesis/src/file-name.js.md"
-  ), true);
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.changedFiles, []);
+  assert.equal(
+    result.discovery.some(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
+    ),
+    true
+  );
 });
 
-test("single-file import may use an established public Genesis module", async (t) => {
+test("single-file import may depend on established Program before routing through conversion", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,
     ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
@@ -533,42 +492,20 @@ test("single-file import may use an established public Genesis module", async (t
       "./greet": "./src/greet.js"
     }
   });
-  let observedContext;
-
   const result = await synchronizeFile({
     inputPath: "src/welcome.js",
     operation: "import",
     projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
-      observedContext = await readContext(workspaceRoot);
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/src/welcome.js.md",
-        WELCOME_PROGRAM
-      );
-      return report(mode);
-    }
+    runner: neverRunner("An import with an established dependency reached Program authoring.")
   });
 
-  assert.equal(result.status, "updated");
-  assert.deepEqual(
-    observedContext.resolvedReferences.map((reference) => ({
-      provider: reference.provider,
-      symbol: reference.symbol,
-      targetImport: reference.targetImport
-    })),
-    [{
-      provider: "@/src/greet.js.md#greet",
-      symbol: "greet",
-      targetImport: "./greet.js"
-    }]
-  );
-  assert.match(
-    await fs.readFile(
-      path.join(root, "genesis/src/welcome.js.md"),
-      "utf8"
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.changedFiles, []);
+  assert.equal(
+    result.discovery.some(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
     ),
-    /@\/src\/greet\.js\.md#greet/u
+    true
   );
 });
 
@@ -608,7 +545,7 @@ test("single-file import refuses symbols absent from an established provider sur
   );
 });
 
-test("single-file import recognizes an established Vue component default binding", async (t) => {
+test("single-file import recognizes an established Vue dependency before conversion routing", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/Panel.vue.md": PANEL_PROGRAM,
     ".genesis/ownership/src/Panel.vue.md.json": ownershipManifest(
@@ -630,35 +567,20 @@ test("single-file import recognizes an established Vue component default binding
       ""
     ].join("\n")
   });
-  let observedContext;
-
   const result = await synchronizeFile({
     inputPath: "src/PanelPage.vue",
     operation: "import",
     projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
-      observedContext = await readContext(workspaceRoot);
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/src/PanelPage.vue.md",
-        PANEL_PAGE_PROGRAM
-      );
-      return report(mode);
-    }
+    runner: neverRunner("A Vue source import reached Program authoring.")
   });
 
-  assert.equal(result.status, "updated");
-  assert.deepEqual(
-    observedContext.resolvedReferences.map((reference) => ({
-      provider: reference.provider,
-      symbol: reference.symbol,
-      targetImport: reference.targetImport
-    })),
-    [{
-      provider: "@/src/Panel.vue.md#panel",
-      symbol: "Panel",
-      targetImport: "./Panel.vue"
-    }]
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.changedFiles, []);
+  assert.equal(
+    result.discovery.some(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
+    ),
+    true
   );
 });
 
@@ -745,7 +667,7 @@ test("syncChanged refuses changed unowned production source but skips tests", as
       runner: neverRunner("Changed unowned source reached the runner.")
     }),
     (error) => {
-      assert.equal(error.code, "UNOWNED_IMPLEMENTATION");
+      assert.equal(error.code, "BLUEPRINT_UPDATE_REQUIRED");
       assert.deepEqual(error.details.paths, ["src/unowned.js"]);
       return true;
     }

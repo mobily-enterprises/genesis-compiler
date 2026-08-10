@@ -4,9 +4,9 @@ import { installedAssetPath } from './assets.js';
 import { diagnostic, GenesisError } from './errors.js';
 import { readProgramGraph } from './graph.js';
 import {
+  BLUEPRINT_PATH,
   isDiscoverableProgramPath,
   isOrdinaryProgramModulePath,
-  SEED_PATH,
 } from './program-paths.js';
 import {
   loadSemanticDefaultCatalog,
@@ -20,7 +20,7 @@ import {
 } from './utils.js';
 
 export const PROGRAM_RECEIPT_PATH = '.genesis/program.json';
-export const PROGRAM_RECEIPT_SCHEMA_VERSION = 1;
+export const PROGRAM_RECEIPT_SCHEMA_VERSION = 2;
 export const PROGRAM_LANGUAGE_VERSION = 2;
 const HASH = /^sha256:[0-9a-f]{64}$/u;
 const DEFAULT_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+@[1-9][0-9]*$/u;
@@ -145,7 +145,7 @@ export function validateProgramReceipt(value) {
     'schemaVersion',
     'programLanguageVersion',
     'defaultCatalogVersion',
-    'seed',
+    'blueprint',
     'programFiles',
     'defaultReferences',
   ]);
@@ -166,11 +166,13 @@ export function validateProgramReceipt(value) {
   if (!Number.isInteger(value.defaultCatalogVersion) || value.defaultCatalogVersion < 1) {
     receiptError('Accepted Program receipt catalog version must be a positive integer.');
   }
-  object(value.seed, 'Accepted Program seed', ['path', 'contentHash']);
-  if (value.seed.path !== SEED_PATH) receiptError(`Accepted Program seed path must be ${SEED_PATH}.`);
-  const seed = {
-    path: SEED_PATH,
-    contentHash: contentHash(value.seed.contentHash, 'Accepted seed hash'),
+  object(value.blueprint, 'Accepted Program Blueprint', ['path', 'contentHash']);
+  if (value.blueprint.path !== BLUEPRINT_PATH) {
+    receiptError(`Accepted Program Blueprint path must be ${BLUEPRINT_PATH}.`);
+  }
+  const blueprint = {
+    path: BLUEPRINT_PATH,
+    contentHash: contentHash(value.blueprint.contentHash, 'Accepted Blueprint hash'),
   };
   if (!Array.isArray(value.programFiles) || value.programFiles.length === 0) {
     receiptError('Accepted Program receipt must contain at least one Program file.');
@@ -206,7 +208,7 @@ export function validateProgramReceipt(value) {
     schemaVersion: PROGRAM_RECEIPT_SCHEMA_VERSION,
     programLanguageVersion: PROGRAM_LANGUAGE_VERSION,
     defaultCatalogVersion: value.defaultCatalogVersion,
-    seed: Object.freeze(seed),
+    blueprint: Object.freeze(blueprint),
     programFiles: Object.freeze(programFiles.map(Object.freeze)),
     defaultReferences: Object.freeze(defaultReferences.map(Object.freeze)),
   });
@@ -247,19 +249,19 @@ function acceptedDefaultsFromProgram(modules) {
 }
 
 export function buildProgramReceipt({
-  seed,
+  blueprint,
   modules,
   semanticDefaultCatalog,
 }) {
   if (
-    !seed
-    || seed.path !== SEED_PATH
-    || typeof seed.source !== 'string'
+    !blueprint
+    || blueprint.path !== BLUEPRINT_PATH
+    || typeof blueprint.source !== 'string'
     || !Array.isArray(modules)
     || modules.length === 0
     || !semanticDefaultCatalog
   ) {
-    receiptError('Accepted Program receipt construction requires the exact seed, Program graph, and semantic-default catalog.');
+    receiptError('Accepted Program receipt construction requires the exact Blueprint, Program graph, and semantic-default catalog.');
   }
   const programFiles = modules
     .map((module) => {
@@ -294,9 +296,9 @@ export function buildProgramReceipt({
     schemaVersion: PROGRAM_RECEIPT_SCHEMA_VERSION,
     programLanguageVersion: PROGRAM_LANGUAGE_VERSION,
     defaultCatalogVersion: semanticDefaultCatalog.catalogVersion,
-    seed: {
-      path: SEED_PATH,
-      contentHash: seed.sourceHash || sha256(seed.source),
+    blueprint: {
+      path: BLUEPRINT_PATH,
+      contentHash: blueprint.contentHash || blueprint.sourceHash || sha256(blueprint.source),
     },
     programFiles,
     defaultReferences,
@@ -321,7 +323,7 @@ export async function readProgramReceipt(projectRoot, { catalog = null } = {}) {
         present: false,
         valid: true,
         programCurrent: null,
-        seedCurrent: null,
+        blueprintCurrent: null,
         catalogCurrent: null,
         receipt: null,
         diagnostics: [],
@@ -333,7 +335,7 @@ export async function readProgramReceipt(projectRoot, { catalog = null } = {}) {
       present: true,
       valid: false,
       programCurrent: null,
-      seedCurrent: null,
+      blueprintCurrent: null,
       catalogCurrent: null,
       receipt: null,
       diagnostics: [diagnostic(error.code || 'PROGRAM_RECEIPT_INVALID', error.message, undefined, error.details)],
@@ -350,7 +352,7 @@ export async function readProgramReceipt(projectRoot, { catalog = null } = {}) {
       path: module.programPath,
       contentHash: sha256(module.source),
     }));
-    const seedHash = await currentHash(root, receipt.seed.path);
+    const blueprintHash = await currentHash(root, receipt.blueprint.path);
     const programCurrent = (
       currentProgramFiles.length === receipt.programFiles.length
       && receipt.programFiles.every((entry, index) => (
@@ -385,15 +387,15 @@ export async function readProgramReceipt(projectRoot, { catalog = null } = {}) {
         return false;
       }
     });
-    const seedCurrent = seedHash === receipt.seed.contentHash;
+    const blueprintCurrent = blueprintHash === receipt.blueprint.contentHash;
     const status = !catalogCurrent
       ? 'catalog-mismatch'
-      : !programCurrent && !seedCurrent
-        ? 'program-and-seed-stale'
+      : !programCurrent && !blueprintCurrent
+        ? 'program-and-blueprint-stale'
         : !programCurrent
           ? 'program-stale'
-          : !seedCurrent
-            ? 'seed-stale'
+          : !blueprintCurrent
+            ? 'blueprint-stale'
             : 'current';
     return {
       path: PROGRAM_RECEIPT_PATH,
@@ -401,7 +403,7 @@ export async function readProgramReceipt(projectRoot, { catalog = null } = {}) {
       present: true,
       valid: true,
       programCurrent,
-      seedCurrent,
+      blueprintCurrent,
       catalogCurrent,
       receipt,
       diagnostics: catalogCurrent
@@ -429,7 +431,7 @@ export async function readProgramReceipt(projectRoot, { catalog = null } = {}) {
       present: true,
       valid: false,
       programCurrent: null,
-      seedCurrent: null,
+      blueprintCurrent: null,
       catalogCurrent: null,
       receipt: null,
       diagnostics: [diagnostic(code, error.message || code, undefined, error.details)],

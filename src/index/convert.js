@@ -1,8 +1,10 @@
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
+import { readBlueprint } from './blueprint.js';
 import { checkProgramTree } from './check.js';
 import {
+  acceptConvertedProgramAuthority,
   adoptSemanticImplementation,
   alignSemanticImplementation,
   applyExistingModule,
@@ -46,6 +48,7 @@ import {
 import { discoverConversion } from './conversion-inventory.js';
 import { GenesisError } from './errors.js';
 import { changedGitPaths, gitContext } from './git.js';
+import { readProgramReceipt } from './program-receipt.js';
 import { status as synchronizationStatus } from './sync.js';
 import { readTechnologyStack, STACK_PATH, STACK_PROJECTION_PATH } from './stack.js';
 import {
@@ -961,6 +964,14 @@ async function executeReviewedPlan({
         plan,
         onInstallPrepared,
       });
+    } else if (action.kind === 'accept-program-authority') {
+      result = await acceptConvertedProgramAuthority({
+        projectRoot: root,
+        context,
+        plan,
+        observeGitContext: () => gitContext(root),
+        onInstallPrepared,
+      });
     } else {
       result = await applyExistingModule({
         projectRoot: root,
@@ -1340,7 +1351,22 @@ export async function convert({
 
   let proposal = null;
   let plannerReport = null;
-  if (!discovery.blocked && discovery.semanticPlanningRequired) {
+  const [blueprint, programReceipt] = await Promise.all([
+    readBlueprint(root),
+    readProgramReceipt(root),
+  ]);
+  const authorityPlanningRequired = (
+    blueprint === null
+    || !programReceipt.present
+    || !programReceipt.valid
+    || programReceipt.programCurrent !== true
+    || programReceipt.blueprintCurrent !== true
+    || programReceipt.catalogCurrent === false
+  );
+  if (
+    !discovery.blocked
+    && (discovery.semanticPlanningRequired || authorityPlanningRequired)
+  ) {
     await emit(onEvent, {
       type: 'genesis.conversion',
       code: 'CONVERSION_PLANNING_STARTED',

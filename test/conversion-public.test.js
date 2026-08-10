@@ -6,7 +6,7 @@ import test from "node:test";
 
 import {
   convertProject,
-  inspectRealization,
+  inspectBinding,
   parseProgram,
   statusFile,
   synchronizeFile
@@ -49,6 +49,7 @@ import {
 } from "../src/index/conversion-plan.js";
 import { gitContext, writeCheckpoint } from "../src/index/git.js";
 import { parseProgramSource } from "../src/index/parser.js";
+import { readProgramReceipt } from "../src/index/program-receipt.js";
 import { currentPairSnapshot } from "../src/index/snapshot.js";
 import { sourceFactsForFile } from "../src/index/source.js";
 import { resolveRealizationInput } from "../src/index/resolver.js";
@@ -59,11 +60,16 @@ import {
 import { pairFromInput, pathState } from "../src/index/utils.js";
 import { validateSharedTypeEdits } from "../src/index/validate.js";
 
+function conversionBlueprint(description) {
+  return `# Blueprint\n\n${description}\n`;
+}
+
 function readyProposal() {
   return {
     schemaVersion: 1,
     status: "ready",
     summary: "One public API module owns its private single-consumer helper.",
+    blueprint: conversionBlueprint("The application exposes one public API capability backed by private helper behavior."),
     modules: [{
       genesisFile: "genesis/src/api.js.md",
       primary: "src/api.js",
@@ -599,6 +605,7 @@ test("ready conversion plans must acknowledge each obvious managed static defect
     schemaVersion: 3,
     status: "ready",
     summary: "Adopt the package API and its private helper.",
+    blueprint: conversionBlueprint("The application exposes its public package API and retains its private supporting behavior."),
     modules: [{
       genesisFile: "genesis/api.md",
       primary: "src/api.js",
@@ -924,6 +931,7 @@ test("stack guidance and exact generator markers protect sparse feature evidence
     schemaVersion: 3,
     status: "ready",
     summary: "Adopt the generated Publishers package and retain its placement record.",
+    blueprint: conversionBlueprint("The application provides the public Publishers capability and its visible placement."),
     modules: [{
       genesisFile: "genesis/publishers-package.md",
       primary: anchor,
@@ -1378,6 +1386,7 @@ test("schema-version-two conversion creates a neutral Program and explicit reali
     schemaVersion: 2,
     status: "ready",
     summary: "Adopt the public API under a neutral Program identity.",
+    blueprint: conversionBlueprint("The application exposes one public API capability backed by private helper behavior."),
     modules: [{
       genesisFile: "genesis/public-api.md",
       primary: "src/api.js",
@@ -1443,11 +1452,19 @@ test("schema-version-two conversion creates a neutral Program and explicit reali
     { path: "src/helper.js", role: "auxiliary" }
   ]);
   assert.equal(
-    (await inspectRealization({
+    (await inspectBinding({
       projectRoot: root,
       inputPath: "src/helper.js"
     })).programFile,
     "genesis/public-api.md"
+  );
+  const acceptedProgram = await readProgramReceipt(root);
+  assert.equal(acceptedProgram.status, "current");
+  assert.equal(acceptedProgram.blueprintCurrent, true);
+  assert.equal(acceptedProgram.programCurrent, true);
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"),
+    proposal.blueprint
   );
 });
 
@@ -1539,7 +1556,7 @@ No direct value; the process status reports whether startup succeeded.
     await fs.readFile(path.join(root, "genesis/server-command.md"), "utf8"),
     program
   );
-  const realization = await inspectRealization({
+  const realization = await inspectBinding({
     projectRoot: root,
     inputPath: "genesis/server-command.md"
   });
@@ -1963,6 +1980,7 @@ The unchanged number.
     schemaVersion: 3,
     status: "ready",
     summary: "Adopt the API while preserving its related existing Program.",
+    blueprint: conversionBlueprint("The application exposes its public API and helper capabilities."),
     modules: [
       {
         genesisFile: "genesis/api.md",
@@ -2198,6 +2216,7 @@ The normalized text.
     schemaVersion: 3,
     status: "ready",
     summary: "Expose a helper used by two package boundaries.",
+    blueprint: conversionBlueprint("The application exposes two package capabilities backed by one shared helper capability."),
     modules: [
       externalModule("alpha", true),
       externalModule("beta"),
@@ -2494,6 +2513,7 @@ test("a framework plugin and its route-backed service validate as separate bound
     schemaVersion: 3,
     status: "ready",
     summary: "Keep framework registration separate from the Books service.",
+    blueprint: conversionBlueprint("The application provides its Books service through a registered package boundary."),
     modules: [{
       genesisFile: "genesis/books-package.md",
       primary: descriptor,
@@ -3117,6 +3137,7 @@ test("conversion maps Vue default imports to a shared component Program identity
     schemaVersion: 3,
     status: "ready",
     summary: "Two external Vue pages use one genuinely shared component.",
+    blueprint: conversionBlueprint("The application provides two public pages that share one visible component capability."),
     modules: [
       module("AlphaPage"),
       module("BetaPage"),
@@ -3587,7 +3608,7 @@ test("conversion keeps nested primary modules out of their parent's auxiliary in
       projectRoot: root,
       inputPath: outerPair.programPath
     })).mode,
-    "IMPLEMENTATION_TO_PROGRAM"
+    "MACHINE_ASSESSMENT"
   );
 
   const reconciled = await reconcileSemanticOwnership({
@@ -4580,7 +4601,8 @@ test("an interrupted conversion resumes without repeating an accepted module", a
     "program:genesis/src/beta.js.md",
     "program:link",
     "implementation:genesis/src/alpha.js.md",
-    "implementation:genesis/src/beta.js.md"
+    "implementation:genesis/src/beta.js.md",
+    "program:authority"
   ]);
 });
 
@@ -4659,7 +4681,8 @@ test("verification-failure resume accepts a structurally reconciled repair once 
     inputPath: "genesis/src/api.js.md",
     runner
   });
-  assert.equal(synchronized.mode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.equal(synchronized.mode, "MACHINE_ASSESSMENT");
+  assert.equal(synchronized.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
   assert.equal(synchronized.status, "unchanged");
   assert.equal(synchronized.checkpointed, true);
 
@@ -4993,7 +5016,8 @@ test("resume upgrades an untouched one-pass conversion journal", async (t) => {
   assert.deepEqual(resumed.journal.completed, [
     "program:genesis/src/api.js.md",
     "program:link",
-    "implementation:genesis/src/api.js.md"
+    "implementation:genesis/src/api.js.md",
+    "program:authority"
   ]);
 });
 
@@ -5175,7 +5199,7 @@ test("a concurrent source edit during module generation is preserved and blocks 
   );
 });
 
-test("a partial Genesis pair receives deterministic metadata without AI", async (t) => {
+test("a partial Genesis pair reviews Blueprint once and keeps metadata deterministic", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
@@ -5183,25 +5207,41 @@ test("a partial Genesis pair receives deterministic metadata without AI", async 
     exports: "./src/greet.js"
   });
   let calls = 0;
-  const noAi = async () => {
-    calls += 1;
-    throw new Error("Metadata-only conversion invoked AI.");
+  const authorityProposal = {
+    schemaVersion: 4,
+    status: "ready",
+    summary: "Accept the existing greeting capability as the complete application.",
+    blueprint: conversionBlueprint("The application greets a named person with the accepted public greeting."),
+    modules: [],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
   };
-  const plan = await convertProject({ projectRoot: root, runner: noAi });
+  const plannerOnly = async ({ mode, prompt, workspaceRoot }) => {
+    calls += 1;
+    assert.equal(mode, "CONVERT_PROJECT");
+    assert.match(prompt, /complete current application Blueprint/u);
+    await writeConversionProposal(workspaceRoot, authorityProposal);
+    return report(mode, "updated", authorityProposal.summary, {
+      implementationChanges: []
+    });
+  };
+  const plan = await convertProject({ projectRoot: root, runner: plannerOnly });
   assert.equal(plan.status, "planned");
   assert.deepEqual(plan.deterministicActions.map((entry) => entry.kind), [
     "create-ownership",
     "refresh-projection"
   ]);
-  assert.equal(calls, 0);
+  assert.equal(calls, 1);
 
   const converted = await convertProject({
     projectRoot: root,
-    runner: noAi,
+    runner: plannerOnly,
     write: true
   });
   assert.equal(converted.status, "completed");
-  assert.equal(calls, 0);
+  assert.equal(calls, 1);
   assert.equal(
     JSON.parse(await fs.readFile(
       path.join(root, ".genesis/ownership/src/greet.js.md.json"),
@@ -5215,6 +5255,10 @@ test("a partial Genesis pair receives deterministic metadata without AI", async 
       "utf8"
     )).programFile,
     "genesis/src/greet.js.md"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"),
+    authorityProposal.blueprint
   );
 });
 
@@ -5230,8 +5274,26 @@ test("a Genesis-only module creates its missing implementation and then converge
     exports: "./src/greet.js"
   });
   const calls = [];
-  const runner = async ({ mode, workspaceRoot }) => {
+  const authorityProposal = {
+    schemaVersion: 4,
+    status: "ready",
+    summary: "Accept the greeting capability as the complete application.",
+    blueprint: conversionBlueprint("The application greets a named person with the accepted public greeting."),
+    modules: [],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
     calls.push(mode);
+    if (mode === "CONVERT_PROJECT") {
+      assert.match(prompt, /complete current application Blueprint/u);
+      await writeConversionProposal(workspaceRoot, authorityProposal);
+      return report(mode, "updated", authorityProposal.summary, {
+        implementationChanges: []
+      });
+    }
     assert.equal(mode, "CREATE_IMPLEMENTATION");
     await writeWorkspace(
       workspaceRoot,
@@ -5247,7 +5309,7 @@ test("a Genesis-only module creates its missing implementation and then converge
     plan.deterministicActions.some((action) => action.kind === "create-implementation"),
     true
   );
-  assert.equal(calls.length, 0);
+  assert.deepEqual(calls, ["CONVERT_PROJECT"]);
 
   const converted = await convertProject({
     projectRoot: root,
@@ -5255,7 +5317,7 @@ test("a Genesis-only module creates its missing implementation and then converge
     write: true
   });
   assert.equal(converted.status, "completed");
-  assert.deepEqual(calls, ["CREATE_IMPLEMENTATION"]);
+  assert.deepEqual(calls, ["CONVERT_PROJECT", "CREATE_IMPLEMENTATION"]);
   assert.equal(
     await fs.readFile(path.join(root, "src/greet.js"), "utf8"),
     "export function greet(name) { return `Hello, ${name}!`; }\n"
@@ -5345,47 +5407,44 @@ test("supported exceptions become explicit final artifacts without changing thei
   );
 });
 
-test("conversion can retain an unknown-source project without inventing a module pair", async (t) => {
+test("conversion blocks an unknown-source project that cannot form a Program", async (t) => {
   const nativeSource = "int retained_native(void) { return 42; }\n";
   const root = await createGitProject(t, {
     "native/retained.c": nativeSource
   });
   const proposal = {
     schemaVersion: 2,
-    status: "ready",
-    summary: "Retain native source until an explicit adapter and Program boundary are chosen.",
+    status: "blocked",
+    summary: "No supported Program boundary can be recovered from the native source.",
     modules: [],
     finalArtifacts: [{
       path: "native/retained.c",
       reason: "The unbound source is retained; conversion does not reinterpret its language."
     }],
-    diagnostics: []
+    diagnostics: [
+      "A Blueprint cannot be accepted without at least one complete Program boundary."
+    ]
   };
   const calls = [];
   const runner = planner(proposal, calls);
 
   const planned = await convertProject({ projectRoot: root, runner });
-  assert.equal(planned.status, "planned");
-  const converted = await convertProject({
-    projectRoot: root,
-    runner,
-    write: true
-  });
-
-  assert.equal(converted.status, "completed");
+  assert.equal(planned.status, "blocked");
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      runner,
+      write: true
+    }),
+    (error) => error.code === "CONVERSION_PLAN_BLOCKED"
+  );
   assert.equal(
     await fs.readFile(path.join(root, "native/retained.c"), "utf8"),
     nativeSource
   );
-  assert.deepEqual(
-    JSON.parse(await fs.readFile(
-      path.join(root, ".genesis/final-artifacts.json"),
-      "utf8"
-    )),
-    {
-      paths: ["native/retained.c"],
-      schemaVersion: 1
-    }
+  await assert.rejects(
+    fs.access(path.join(root, ".genesis/final-artifacts.json")),
+    /ENOENT/u
   );
 });
 
@@ -5528,6 +5587,7 @@ The matching catalogue entries.
     schemaVersion: 3,
     status: "ready",
     summary: "Adopt the generated catalogue family under its supplied Program contract.",
+    blueprint: conversionBlueprint("The application provides the complete generated catalogue capability."),
     modules: [{
       genesisFile: "genesis/packages/catalog/index.js.md",
       primary: "packages/catalog/index.js",
@@ -5811,7 +5871,7 @@ The matching catalogue entries.
       schemaVersion: 1
     }
   );
-  const realization = await inspectRealization({
+  const realization = await inspectBinding({
     projectRoot: root,
     inputPath: "packages/catalog/normalize.js"
   });

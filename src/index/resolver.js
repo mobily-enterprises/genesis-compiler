@@ -202,7 +202,7 @@ export async function resolveRealizationInput({
       {
         inputPath: selectedPath,
         mechanicalProgramPath: `genesis/${selectedPath}.md`,
-        guidance: `Run genesis import ${selectedPath} to declare a new module, or use genesis convert.`,
+        guidance: `Run genesis convert ${selectedPath} so one reviewed plan can update the complete Blueprint, Program, and Machine.`,
       },
     );
   }

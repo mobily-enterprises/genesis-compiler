@@ -11,7 +11,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
     packageId: "genesis-compiler",
     version: "0.1.0",
     kind: "runtime",
-    description: "Owns Program authoring and realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    description: "Owns Blueprint-to-Program compilation and Program-to-Machine realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
     dependsOn: [],
     capabilities: {
       provides: ["library.genesis"],
@@ -26,7 +26,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
         surfaces: [
           {
             subpath: ".",
-            summary: "Exposes extraction-ready Program parsing, indexing, authoring, realization, synchronization, and conversion APIs."
+            summary: "Exposes extraction-ready Blueprint, Program, Machine binding, synchronization, and conversion APIs."
           },
           {
             subpath: "./cli",
@@ -75,7 +75,7 @@ test("the npm package includes the simplified lifecycle authorities once", async
   ));
   assert.equal(
     manifest.description,
-    "Turns a living product seed into reviewable Program and realizes it with selected technology skills.",
+    "Compiles a living product Blueprint into reviewable Program and realizes it as a managed Machine.",
   );
   assert.deepEqual(manifest.exports, {
     ".": "./src/index.js",
@@ -173,15 +173,15 @@ test("the package registers its stack-managed substrate authority schema", async
   ]);
 });
 
-test("the README teaches the living-seed and compact-stack contract", async () => {
+test("the README teaches the living-Blueprint and compact-stack contract", async () => {
   const readme = await fs.readFile(new URL("../README.md", import.meta.url), "utf8");
   assert.match(
     readme,
-    /grow the living seed for an intended product change[\s\S]*review and install the complete replacement Program/u,
+    /grow the living Blueprint for an intended product change[\s\S]*review and install the complete replacement Program/iu,
   );
   assert.match(
     readme,
-    /Program and `genesis\/types\.md` are an[\s\S]*accepted, replaceable projection of the exact seed/u,
+    /Program and `genesis\/types\.md` are an[\s\S]*accepted, replaceable projection of the exact Blueprint/u,
   );
   assert.doesNotMatch(readme, /^### 1\. Change Program first$/mu);
   assert.match(

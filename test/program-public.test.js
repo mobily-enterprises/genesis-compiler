@@ -35,9 +35,9 @@ test("exports only the twenty public library operations", async () => {
     "checkProgram",
     "convertProject",
     "definePromptRunner",
-    "initializeSeed",
+    "initializeBlueprint",
     "initializeStack",
-    "inspectRealization",
+    "inspectBinding",
     "listStackPieces",
     "moveModule",
     "parseProgram",
@@ -52,7 +52,7 @@ test("exports only the twenty public library operations", async () => {
   ]);
 });
 
-test("the public realization facade exposes only the simplified builder lifecycle", async () => {
+test("the public Machine facade exposes only the simplified builder lifecycle", async () => {
   const source = String(realizeProject);
   assert.doesNotMatch(
     source,
@@ -89,13 +89,17 @@ test("Program declares the stable language-independent diagnostic surface", asyn
     "TARGET_ADAPTER_CAPABILITY_UNAVAILABLE",
     "TRANSPORT_BINDING_MISSING",
     "CONVERSION_HINTS_PLAN_ONLY",
-    "SEED_ALREADY_EXISTS",
+    "BLUEPRINT_REQUIRED",
+    "BLUEPRINT_INVALID",
+    "BLUEPRINT_ALREADY_EXISTS",
+    "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT",
+    "BLUEPRINT_UPDATE_REQUIRED",
     "CLI_CONFLICTING_OPTIONS",
     "CLI_MISSING_OPTION",
     "CLI_MISSING_PATH",
     "CLI_OPTION_NOT_APPLICABLE",
     "CLI_PATH_WITH_ABORT",
-    "CLI_SEED_ACTION_REQUIRED",
+    "CLI_BLUEPRINT_ACTION_REQUIRED",
     "CLI_UNKNOWN_OPTION",
     "PROGRAM_AUTHORING_REQUIRES_CONVERSION",
     "PROGRAM_PATH_NOT_NEUTRAL",
@@ -557,6 +561,20 @@ test("builds a deterministic schema-version-4 City projection", () => {
   assert.equal(first.provides[0].parameters[0].name, "name");
 });
 
+test("the public projection API accepts a Machine binding without exposing internal realization vocabulary", () => {
+  const projection = buildProgramProjection({
+    binding: {
+      environment: "server",
+      files: [{ path: "server/greet.js", role: "primary" }],
+    },
+    programPath: "genesis/src/greet.js.md",
+    programSource: GREETING_PROGRAM,
+  });
+  assert.equal(projection.environment, "server");
+  assert.equal(projection.targetFile, "server/greet.js");
+  assert.equal(projection.targetAdapter, "javascript");
+});
+
 test("classifies root Program libraries as generation dependencies", () => {
   const source = GREETING_PROGRAM.replace(
     "- Nothing outside this file.",
@@ -631,7 +649,7 @@ test("the packaged author prompt states the golden rule and canonical format", a
     prompt,
     /Do not expand that page with generic pending, validation, recoverable-error,\s+save, cancel, navigation, or all-fields prose/u
   );
-  assert.match(prompt, /CONVERSION \/ ADOPTION SUPPLEMENT — NOT SEED-FIRST AUTHORING/u);
+  assert.match(prompt, /CONVERSION \/ ADOPTION SUPPLEMENT — NOT BLUEPRINT-FIRST AUTHORING/u);
   assert.match(prompt, /at least two distinct production Program\s+modules/u);
   assert.match(prompt, /External consumers: <one plain-text\s+sentence>/u);
   assert.match(prompt, /Tests never count as consumers/u);
@@ -706,7 +724,7 @@ test("check separates external and one-consumer symbols without projecting inval
     fs.access(path.join(root, ".genesis/index/realizations.json")),
     (error) => error.code === "ENOENT"
   );
-  assert.equal(result.realizationIndex, null);
+  assert.equal(result.bindingIndex, null);
 
   await writeFiles(root, {
     "genesis/src/public.js.md": GREETING_PROGRAM.replace(

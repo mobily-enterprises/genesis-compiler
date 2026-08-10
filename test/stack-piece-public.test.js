@@ -98,7 +98,7 @@ test("stack init creates only the empty deterministic skeleton", async (t) => {
   const created = await initializeStack({ projectRoot: root });
   assert.equal(created.applied, true);
   assert.match(created.guidance, /stack add <piece\.\.\.>/u);
-  assert.match(created.guidance, /Product behavior belongs in genesis\/seed\.md and Program/u);
+  assert.match(created.guidance, /Product behavior belongs in genesis\/blueprint\.md and Program/u);
   assert.equal(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
     "# Stack\n\n## Components\n"
@@ -684,7 +684,7 @@ test("stack add composes registered pieces from an absent stack or exact skeleto
 
 test("stack add preserves compact Project overrides and installs dependencies once", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/seed.md": `# Seed
+    "genesis/blueprint.md": `# Blueprint
 
 ## Provided
 

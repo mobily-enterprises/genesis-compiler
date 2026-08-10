@@ -58,7 +58,7 @@ const PRIVATE_SKILLS_ROOT = `${PRIVATE_BUILDER_ROOT}/skills`;
 const PRIVATE_BUILDER_IGNORE_SOURCE = '*\n';
 const HASH = /^sha256:[0-9a-f]{64}$/u;
 const ENVIRONMENT = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
-const PROVIDE_ID = /^@\/(?!seed\.md#|stack\.md#|types\.md#)[a-z0-9][a-z0-9._/-]*\.md#[a-z0-9-]+$/u;
+const PROVIDE_ID = /^@\/(?!blueprint\.md#|stack\.md#|types\.md#)[a-z0-9][a-z0-9._/-]*\.md#[a-z0-9-]+$/u;
 const SURFACE_KINDS = new Set([
   'browser',
   'command',
@@ -1217,7 +1217,7 @@ function initialPrompt({ assets, input }) {
   const authority = {
     schemaVersion: 2,
     inputIdentity: input.inputIdentity,
-    seed: { path: input.seed.path, source: input.seed.source },
+    blueprint: { path: input.blueprint.path, source: input.blueprint.source },
     program: input.programFiles
       .filter(({ path: programPath }) => included.has(programPath))
       .map(({ path: programPath, source, boundary, provideIds, uses }) => ({
@@ -1411,7 +1411,7 @@ function exactCandidateBaseline(input, state) {
 
 async function assertCandidateAuthorities(candidateRoot, input, code) {
   const authorities = [
-    input.seed,
+    input.blueprint,
     input.receipt,
     { path: input.stack.path, contentHash: input.stack.contentHash },
     { path: input.stack.projectionPath, contentHash: input.stack.projectionHash },
@@ -1489,7 +1489,7 @@ async function assertInputCurrent({
   if (observed.inputIdentity !== expected) {
     throw new GenesisError(
       'REALIZATION_BUILDER_INPUT_CHANGED',
-      'Seed, accepted Program, stack, Agent Skills, technology profiles, ownership, or Git-visible project files changed while REALIZE_PROJECT was running.',
+      'Blueprint, accepted Program, stack, Agent Skills, technology profiles, ownership, or Git-visible project files changed while REALIZE_PROJECT was running.',
       { expectedInputIdentity: expected, observedInputIdentity: observed.inputIdentity },
     );
   }

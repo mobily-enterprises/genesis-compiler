@@ -105,12 +105,12 @@ test("reserved Program paths have one central role and capability contract", () 
   assert.deepEqual(
     RESERVED_PROGRAM_PATHS.map(({ path: value, role }) => ({ path: value, role })),
     [
-      { path: "genesis/seed.md", role: "seed-input" },
+      { path: "genesis/blueprint.md", role: "blueprint-input" },
       { path: "genesis/stack.md", role: "stack-authority" },
       { path: "genesis/types.md", role: "shared-types" },
     ]
   );
-  for (const value of ["genesis/seed.md", "genesis/stack.md"]) {
+  for (const value of ["genesis/blueprint.md", "genesis/stack.md"]) {
     assert.equal(isReservedProgramPath(value), true);
     assert.equal(isDiscoverableProgramPath(value), false);
     assert.equal(isProjectableProgramPath(value), false);
@@ -125,7 +125,7 @@ test("reserved Program paths have one central role and capability contract", () 
   assert.equal(isOrdinaryProgramModulePath("genesis/types.md/nested.md"), false);
   assert.equal(isOrdinaryProgramModulePath("genesis/greeting.md"), true);
   for (const value of [
-    "genesis/seed.md",
+    "genesis/blueprint.md",
     "genesis/stack.md",
     "genesis/types.md",
   ]) {
@@ -143,10 +143,10 @@ test("a neutral Program is valid before stack, ownership, implementation, or Git
   const first = await checkProgram({ projectRoot: root });
   assert.equal(first.status, "ok", JSON.stringify(first, null, 2));
   assert.equal(first.program, "ok");
-  assert.equal(first.realization, "incomplete");
+  assert.equal(first.machine, "incomplete");
   assert.deepEqual(first.unboundModules, ["genesis/greeting.md"]);
   assert.equal(first.stack, null);
-  assert.equal(first.realizationIndex, null);
+  assert.equal(first.bindingIndex, null);
   assert.deepEqual(first.diagnostics, []);
   assert.deepEqual(first.files[0].diagnostics, []);
 
@@ -177,7 +177,7 @@ test("a neutral Program is valid before stack, ownership, implementation, or Git
   const strict = await checkProgram({ projectRoot: root, realized: true });
   assert.equal(strict.status, "invalid");
   assert.equal(strict.program, "ok");
-  assert.equal(strict.realization, "incomplete");
+  assert.equal(strict.machine, "incomplete");
   assert.deepEqual(strict.unboundModules, ["genesis/greeting.md"]);
   assert.equal(allDiagnosticCodes(strict).includes("REALIZATION_MISSING"), true);
   assert.equal(allDiagnosticCodes(strict).includes("STACK_REQUIRED"), true);
@@ -217,11 +217,11 @@ test("Program-only checking accepts a declared external library boundary", async
   ), true);
 });
 
-test("seed prose is not Program and stale reserved projections are removed", async (t) => {
+test("Blueprint prose is not Program and stale reserved projections are removed", async (t) => {
   const root = await unbornProject(t);
   await write(root, "genesis/greeting.md", SERVICE_PROGRAM);
-  await write(root, "genesis/seed.md", "This is deliberately not Program Markdown.\n");
-  await write(root, ".genesis/index/seed.md.json", "{\"stale\":true}\n");
+  await write(root, "genesis/blueprint.md", "This is deliberately not Program Markdown.\n");
+  await write(root, ".genesis/index/blueprint.md.json", "{\"stale\":true}\n");
   await write(root, ".genesis/index/stack.md.json", "{\"stale\":true}\n");
   await write(root, ".genesis/stack.json", "{\"stale\":true}\n");
 
@@ -232,17 +232,17 @@ test("seed prose is not Program and stale reserved projections are removed", asy
   ]);
   assert.deepEqual(result.unboundModules, ["genesis/greeting.md"]);
   assert.deepEqual(result.removedProjectionPaths, [
-    ".genesis/index/seed.md.json",
+    ".genesis/index/blueprint.md.json",
     ".genesis/index/stack.md.json",
     ".genesis/stack.json",
   ]);
   await assert.rejects(
-    fs.access(path.join(root, ".genesis/index/seed.md.json")),
+    fs.access(path.join(root, ".genesis/index/blueprint.md.json")),
     (error) => error.code === "ENOENT"
   );
 });
 
-test("semantic checking ignores realization metadata but public checking validates present metadata", async (t) => {
+test("semantic checking ignores Machine-binding metadata but public checking validates present metadata", async (t) => {
   const root = await unbornProject(t);
   await write(root, "genesis/greeting.md", SERVICE_PROGRAM);
   await write(root, ".genesis/ownership/greeting.md.json", "{not-json}\n");
@@ -256,7 +256,7 @@ test("semantic checking ignores realization metadata but public checking validat
   const checked = await checkProgram({ projectRoot: root });
   assert.equal(checked.status, "invalid");
   assert.equal(checked.program, "ok");
-  assert.equal(checked.realization, "invalid");
+  assert.equal(checked.machine, "invalid");
   assert.equal(
     allDiagnosticCodes(checked).includes("OWNERSHIP_MANIFEST_MALFORMED"),
     true
@@ -291,7 +291,7 @@ test("Program-only checking still rejects unresolved Uses and types", async (t) 
   const result = await checkProgram({ projectRoot: root });
   assert.equal(result.status, "invalid");
   assert.equal(result.program, "invalid");
-  assert.equal(result.realization, "incomplete");
+  assert.equal(result.machine, "incomplete");
   assert.equal(allDiagnosticCodes(result).includes("UNRESOLVED_PROGRAM_USE"), true);
   assert.equal(allDiagnosticCodes(result).includes("UNRESOLVED_PROGRAM_TYPE"), true);
   await assert.rejects(

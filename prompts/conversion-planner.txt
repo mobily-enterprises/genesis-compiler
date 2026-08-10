@@ -125,6 +125,28 @@ regroup or change implementation so the dependency remains private, or return
 `blocked` and request a deliberate Program correction before conversion.
 Never assume the later drafting pass can edit an authoritative consumer.
 
+BLUEPRINT AUTHORITY
+
+The proposal must contain the complete current application Blueprint, not a
+summary of the selected module or this conversion turn. The Blueprint is the
+living, high-level product description from which the complete Program is
+derived. Describe current user-visible capabilities, meaningful data and
+constraints, important workflows, effects, failures, and deliberate omissions
+without naming framework, language, file-layout, routing-table, migration, or
+other realization mechanics.
+
+`currentBlueprint` contains the existing complete Blueprint when the project
+already has one. Preserve all unaffected meaning and incorporate the reviewed
+meaning recovered by this conversion. When it is absent, synthesize one full
+Blueprint for the inspected application scope. If the supplied inventory and
+selected scopes are too narrow to describe the complete application safely,
+return `blocked`; never write a partial Blueprint presented as complete.
+
+The Blueprint source must begin with the canonical `# Blueprint` title and
+contain non-empty product prose. The Program drafting pass will produce the
+precise stack-neutral modules. Do not copy Program Markdown structure into the
+Blueprint.
+
 When `planningRequired` is false, the caller explicitly selected both a
 target-bound Program and its exact implementation counterpart. Genesis handles
 that incomplete pair through deterministic metadata repair. Do not duplicate
@@ -506,9 +528,10 @@ OUTPUT
 Write one JSON object with exactly these top-level fields:
 
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "status": "ready",
   "summary": "short planning summary",
+  "blueprint": "# Blueprint\n\nThe complete current product description.\n",
   "modules": [],
   "finalArtifacts": [],
   "anchorExpansion": [],
@@ -517,6 +540,10 @@ Write one JSON object with exactly these top-level fields:
 }
 
 `status` is `ready` or `blocked`.
+
+`blueprint` is the complete canonical Blueprint source for a ready proposal.
+Use `null` only for a blocked proposal that cannot state the complete
+application safely.
 
 Each `modules` item contains exactly:
 

@@ -5,9 +5,9 @@ import {
   authorProgram,
   checkProgram,
   convertProject,
-  initializeSeed,
+  initializeBlueprint,
   initializeStack,
-  inspectRealization,
+  inspectBinding,
   listStackPieces,
   moveModule,
   readAgentPrompt,
@@ -39,7 +39,7 @@ const USAGE = `Usage:
   genesis rebind --abort
   genesis remove <module>
   genesis remove <module> --write
-  genesis seed init
+  genesis blueprint init
   genesis program
   genesis program --write
   genesis program --abort
@@ -57,17 +57,17 @@ const USAGE = `Usage:
 Options:
   --project-root <path>  Set the project root (default: current directory)
   --base <revision>      Compare with an explicit Git revision
-  --hint <text>          Add ordered realization evidence for one module or conversion plan
+  --hint <text>          Add ordered Machine evidence for one module or conversion plan
   --target <path>        Select the exact primary implementation for rebind
   --environment <id>     Select a declared execution environment for rebind
   --dry-run              Generate changes without installing them
-  --write                Install a ready Program or realization, import, rebind, removal, or conversion
+  --write                Install a ready Program or Machine, rebind, removal, or conversion
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
-  --realized             Require the complete project to be realized during check
+  --realized             Require a complete Machine during check
   --resume               Resume interrupted conversion or rebind work
-  --abort                Discard safe unfinished Program, realization, conversion, or rebind work
+  --abort                Discard safe unfinished Program, Machine, conversion, or rebind work
   -h, --help             Show this help
 
 Run \`genesis help --verbose\` for command explanations and examples.
@@ -75,14 +75,14 @@ Run \`genesis help --verbose\` for command explanations and examples.
 
 const VERBOSE_COMMAND_HELP = Object.freeze([
   {
-    usage: "genesis seed init",
+    usage: "genesis blueprint init",
     description:
-      "Creates only the minimal genesis/seed.md product-request skeleton without AI and never overwrites an existing seed.",
+      "Creates only the minimal genesis/blueprint.md skeleton without AI and never overwrites an existing Blueprint.",
   },
   {
     usage: "genesis program",
     description:
-      "Turns the living product seed into one complete stack-independent Program proposal with a single bounded author role. The project is not changed until --write.",
+      "Compiles the complete current Blueprint into one complete stack-independent Program proposal with a single bounded author role. The project is not changed until --write.",
   },
   {
     usage: "genesis program --write",
@@ -112,27 +112,27 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis realize [Program]",
     description:
-      "Creates a durable reviewed realization proposal for every unbound neutral Program module, or for one eligible Program and its required dependency closure. The real project is not changed.",
+      "Creates a durable reviewed Machine proposal for every unbound neutral Program module, or for one eligible Program and its required dependency closure. The real project is not changed.",
   },
   {
     usage: "genesis realize --write",
     description:
-      "Installs only the unchanged ready realization proposal and invokes no fresh AI role.",
+      "Installs only the unchanged ready Machine proposal and invokes no fresh AI role.",
   },
   {
     usage: "genesis realize --abort",
     description:
-      "Discards only safe unfinished private realization work and never removes accepted Program or installed implementation.",
+      "Discards only safe unfinished private Machine work and never removes accepted Program or installed implementation.",
   },
   {
     usage: "genesis import <implementation>",
     description:
-      "Explicitly adopts a suitable unowned implementation as a new primary Program module. It previews unless --write is supplied.",
+      "Checks an unowned implementation boundary, then directs product adoption to a reviewed complete conversion without writing.",
   },
   {
     usage: "genesis convert [path...]",
     description:
-      "Inventories an existing or partial codebase and saves an AI-planned module, ownership, relocation, and test-migration proposal without applying it. Directories are adoption scopes; files are sparse anchors whose related generator family is discovered from evidence. Repeat --hint <text> for recent native generator work or other bounded realization evidence.",
+      "Inventories an existing or partial codebase and saves an AI-planned Blueprint, Program, Machine binding, relocation, and test-migration proposal without applying it. Directories are adoption scopes; files are sparse anchors whose related generator family is discovered from evidence. Repeat --hint <text> for recent native generator work or other bounded Machine evidence.",
   },
   {
     usage: "genesis convert [path...] --write",
@@ -158,7 +158,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
     usage:
       "genesis rebind <module> --target <implementation> [--environment <id>]",
     description:
-      "Builds and verifies a durable architectural proposal for a different explicit realization while preserving the current implementation.",
+      "Builds and verifies a durable architectural proposal for a different explicit Machine binding while preserving the current implementation.",
   },
   {
     usage:
@@ -204,7 +204,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis sync <program-or-implementation>",
     description:
-      "Synchronizes one established module in the required direction. Repeat --hint <text> to supply known realization evidence for that change; owned auxiliaries identify their owner and unowned files are refused.",
+      "Synchronizes one established module in the required direction. Repeat --hint <text> to supply known Machine evidence for that change; owned auxiliaries identify their owner and unowned files are refused.",
   },
   {
     usage: "genesis compile <Program>",
@@ -219,7 +219,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis check",
     description:
-      "Deterministically validates semantic Program and any stack or ownership that exists. Missing realization is reported as incomplete without invalidating Program.",
+      "Deterministically validates semantic Program and any stack or Machine bindings that exist. An incomplete Machine is reported without invalidating Program.",
   },
   {
     usage: "genesis check --realized",
@@ -251,7 +251,7 @@ const COMMANDS = new Set([
   "realize",
   "rebind",
   "remove",
-  "seed",
+  "blueprint",
   "stack",
   "status",
   "sync",
@@ -668,18 +668,18 @@ function parseArguments(argv) {
         { command },
       );
     }
-  } else if (command === "seed") {
+  } else if (command === "blueprint") {
     if (inputPaths[0] !== "init") {
       throw argumentDiagnostic(
-        "CLI_SEED_ACTION_REQUIRED",
-        "Command seed requires the action init",
-        inputPaths[0] ?? "seed",
+        "CLI_BLUEPRINT_ACTION_REQUIRED",
+        "Command blueprint requires the action init",
+        inputPaths[0] ?? "blueprint",
       );
     }
     if (inputPaths.length > 1) {
       throw argumentDiagnostic(
         "CLI_EXTRA_PATH",
-        `Unexpected argument for seed init: ${inputPaths[1]}`,
+        `Unexpected argument for blueprint init: ${inputPaths[1]}`,
         inputPaths[1],
       );
     }
@@ -753,7 +753,7 @@ const COMMAND_OPTIONS = Object.freeze({
     "--abort",
   ],
   remove: ["--project-root", "--write", "--json", "--jsonl"],
-  seed: ["--project-root", "--dry-run", "--json", "--jsonl"],
+  blueprint: ["--project-root", "--dry-run", "--json", "--jsonl"],
   status: ["--project-root", "--base", "--json", "--jsonl"],
   sync: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl", "--changed"],
 });
@@ -854,7 +854,7 @@ function writeVerboseHelp() {
   const color = terminalColorEnabled(process.stdout);
   writeLine(
     process.stdout,
-    "Genesis keeps readable Program modules and their precious managed implementation synchronized.",
+    "Genesis compiles one living Blueprint into a reviewed Program and realizes that Program as a managed Machine.",
   );
   writeLine(process.stdout);
   writeLine(
@@ -881,11 +881,11 @@ function writeVerboseHelp() {
     ),
   );
   writeLine(process.stdout);
-  writeLine(process.stdout, "  1. Create a Git project and the product-seed skeleton:");
+  writeLine(process.stdout, "  1. Create a Git project and its living Blueprint:");
   for (const line of [
     "mkdir my-app && cd my-app",
     "git init",
-    "genesis seed init",
+    "genesis blueprint init",
   ]) {
     writeLine(
       process.stdout,
@@ -895,7 +895,7 @@ function writeVerboseHelp() {
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "  2. Describe the requested product under ## Provided in genesis/seed.md, then propose and review its Program:",
+    "  2. Describe the complete current product in genesis/blueprint.md, then propose and review its Program:",
   );
   for (const line of [
     "genesis program",
@@ -932,7 +932,7 @@ function writeVerboseHelp() {
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "  4. Propose the implementation from accepted prose, review it, then install that exact candidate:",
+    "  4. Propose the Machine from accepted Program, review it, then install that exact candidate:",
   );
   for (const line of [
     "genesis realize",
@@ -951,11 +951,12 @@ function writeVerboseHelp() {
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "  5. For later behavior changes, edit the established genesis/...md module first, then:",
+    "  5. For later product changes, update the complete Blueprint and accept its complete Program projection first, then synchronize the affected Machine bindings:",
   );
   for (const line of [
-    "genesis status genesis/application.md",
-    "genesis sync genesis/application.md",
+    "genesis program",
+    "genesis program --write",
+    "genesis realize genesis/application.md",
     "genesis check",
   ]) {
     writeLine(
@@ -965,7 +966,7 @@ function writeVerboseHelp() {
   }
   writeLine(
     process.stdout,
-    "     Replace the example module path with one created for your application.",
+    "     Replace the example module path with a changed or newly created Program module. A Machine-only repair whose Program meaning is already correct does not rewrite Blueprint or Program.",
   );
   writeLine(process.stdout);
   writeLine(
@@ -994,7 +995,7 @@ function writeVerboseHelp() {
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "Use --project-root <path> from another directory, repeat --hint <text> for known realization evidence during one-module work or conversion planning, use --dry-run where supported, and use --json or --jsonl for controllers.",
+    "Use --project-root <path> from another directory, repeat --hint <text> for known Machine evidence during one-module work or conversion planning, use --dry-run where supported, and use --json or --jsonl for controllers.",
   );
 }
 
@@ -1041,7 +1042,7 @@ function createProgressWriter(json, jsonl) {
     // Skeleton initialization is one atomic action whose final result prints
     // the same summary. Keep structured JSONL events while avoiding duplicate
     // lines in ordinary human output.
-    if (["SEED_INITIALIZED", "STACK_INITIALIZED"].includes(event?.code)) return;
+    if (["BLUEPRINT_INITIALIZED", "STACK_INITIALIZED"].includes(event?.code)) return;
     writeLine(process.stderr, formatProgress(event, color));
   };
 }
@@ -1189,7 +1190,7 @@ function writeProgramCheckResult(result) {
     writeNamedItems("Removed projection paths", removed);
   }
   if (result.program) writeLine(process.stdout, `Semantic Program: ${result.program}`);
-  if (result.realization) writeLine(process.stdout, `Realization: ${result.realization}`);
+  if (result.machine) writeLine(process.stdout, `Machine: ${result.machine}`);
   writeNamedItems("Unbound modules", result.unboundModules);
   writeLine(process.stdout, `Program check: ${result.status}`);
 }
@@ -1318,7 +1319,7 @@ function writeProjectRealizationResult(result) {
       : "not installed";
   writeLine(
     process.stdout,
-    `Realization: ${result.status} (${disposition})`,
+    `Machine: ${result.status} (${disposition})`,
   );
 }
 
@@ -1365,12 +1366,12 @@ function writeStackInitResult(result) {
   );
 }
 
-function writeSeedInitResult(result) {
+function writeBlueprintInitResult(result) {
   if (result.summary) writeLine(process.stdout, result.summary);
   if (result.guidance) writeLine(process.stdout, result.guidance);
   writeLine(
     process.stdout,
-    `Seed initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+    `Blueprint initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
   );
 }
 
@@ -1451,8 +1452,8 @@ function writeHumanResult(command, result) {
     case "program":
       writeProgramAuthoringResult(result);
       break;
-    case "seed":
-      writeSeedInitResult(result);
+    case "blueprint":
+      writeBlueprintInitResult(result);
       break;
     case "stack":
       if (result.mode === "ADD_STACK_PIECES") {
@@ -1614,10 +1615,10 @@ async function executeCommand(parsed) {
           write: options.write,
         }),
       };
-    case "seed":
+    case "blueprint":
       return {
         outputCommand: command,
-        result: await initializeSeed({
+        result: await initializeBlueprint({
           onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
           write: !options.dryRun,
@@ -1668,7 +1669,7 @@ async function executeCommand(parsed) {
     case "binding":
       return {
         outputCommand: command,
-        result: await inspectRealization({
+        result: await inspectBinding({
           inputPath,
           projectRoot: options.projectRoot ?? process.cwd(),
         }),

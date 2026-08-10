@@ -14,14 +14,14 @@ External consumers: Applications outside this Program graph may import the distr
 - [`synchronizeFile()`](@/library.md#synchronizefile)
 - [`syncChanged()`](@/library.md#syncchanged)
 - [`statusFile()`](@/library.md#statusfile)
-- [`inspectRealization()`](@/library.md#inspectrealization)
+- [`inspectBinding()`](@/library.md#inspectbinding)
 - [`realizeProject()`](@/library.md#realizeproject)
 - [`checkProgram()`](@/library.md#checkprogram)
 - [`convertProject()`](@/library.md#convertproject)
 - [`moveModule()`](@/library.md#movemodule)
 - [`rebindModule()`](@/library.md#rebindmodule)
 - [`removeModule()`](@/library.md#removemodule)
-- [`initializeSeed()`](@/library.md#initializeseed)
+- [`initializeBlueprint()`](@/library.md#initializeblueprint)
 - [`authorProgram()`](@/library.md#authorprogram)
 - [`initializeStack()`](@/library.md#initializestack)
 - [`listStackPieces()`](@/library.md#liststackpieces)
@@ -48,25 +48,25 @@ External consumers: Applications outside this Program graph may import the distr
    --resume`, and `convert --abort`; `move <module> <new-Program-path>`;
    `rebind <module> --target <implementation> [--environment <id>]`, its
    matching `--write` form, `rebind --resume`, and `rebind --abort`;
-   `remove <module>` and `remove <module> --write`; `seed init`; `program`,
+   `remove <module>` and `remove <module> --write`; `blueprint init`; `program`,
    `program --write`, and `program --abort`; `stack init`; `stack
    list`; `stack add <piece...>`; `realize [Program]`,
    `realize --write`, and `realize --abort`;
    `check` and `check --realized`; `author-prompt`; `agent-prompt`; and the supported options. The
    concise usage points to `genesis help --verbose`. When `--verbose`
    accompanies `help`, `--help`, or `-h`, it instead explains the purpose and
-   material behavior of every command in approximate workflow order: product
-   seeding, Program proposal and explicit installation, independent stack
-   preparation, reviewed realization or adoption, ordinary synchronization and
+   material behavior of every command in approximate workflow order: Blueprint
+   authoring, Program proposal and explicit installation, independent stack
+   preparation, reviewed Machine construction or adoption, ordinary synchronization and
    validation, then agent instructions. Resume and abort forms remain beside
    the operation they control. It describes writing removal as safe only after
    proving that no Program consumer, statically resolvable source import, or
    package exposure remains. Miniature step-by-step examples then cover creating
-   a new project from seed through reviewed Program and reviewed realization,
+   a new project from Blueprint through reviewed Program to a reviewed Machine,
    changing an established Program module, and adopting an existing project.
    The new-project example makes the review boundary explicit: Program
    authoring neither selects technology nor creates implementation, and
-   realization does not install its reviewed candidate until `--write`.
+   the realize operation does not install its reviewed Machine candidate until `--write`.
    Both forms succeed without requiring a project.
 2. It recognizes `--project-root <path>`, defaulting to the current directory;
    `--base <revision>`; repeatable `--hint <text>` for one-module
@@ -84,33 +84,35 @@ External consumers: Applications outside this Program graph may import the distr
    module; and `convert` accepts any number
    of adoption selections: directories are scopes and files are sparse
    architectural anchors, except that `--resume` and `--abort` accept none.
-   Seed init, Program authoring, and stack init and list accept no following
+   Blueprint init, Program authoring, and stack init and list accept no following
    arguments; stack add requires at least one registered piece. Program
    `--write` and `--abort` are
    mutually exclusive, accept no operand, and accept no options
    other than `--project-root`, `--json`, and `--jsonl`. Program proposal is
    already non-writing, so `--dry-run` is inapplicable. Ordinary `realize`
-   accepts zero or one Program operand. Realization `--write` and `--abort` are
+   accepts zero or one Program operand. Machine `--write` and `--abort` are
    mutually exclusive, accept no operand, and accept no options other than
-   `--project-root`, `--json`, and `--jsonl`; `--resume` is not a realization
+   `--project-root`, `--json`, and `--jsonl`; `--resume` is not a Machine-construction
    option, and its proposal is already non-writing, so `--dry-run` is
    inapplicable. Conversion, stack
    seeding, and rebinding accept `--abort` for their private unfinished work. Resume and abort
    conflict; abort conflicts with dry run; and conversion resume conflicts with
    dry run because resumption may install journaled actions. Each `--hint` is
    passed in command order as one concise `compilationHints` entry; it supplies
-   known realization evidence about the selected change and cannot override
-   Program, stack, realization metadata, or validation. A new conversion plan
+   known Machine evidence about the selected change and cannot override
+   Program, stack, Machine bindings, or validation. A new conversion plan
    freezes its ordered hints into the durable plan; `convert --write`,
    `convert --resume`, and `convert --abort` accept no replacement hints.
    Hints are refused for `sync --changed`, where one statement would
    ambiguously apply to several modules. `--write` is
-   accepted only by installation of an already-ready Program or realization proposal,
-   `import`, conversion application, an already reviewed matching rebind
-   proposal, and removal; ordinary
-   synchronization, compilation, movement, and seed and stack operations
+   accepted only by installation of an already-ready Program or Machine proposal,
+   conversion application, an already reviewed matching rebind
+   proposal, and removal. It remains syntactically accepted by `import`, whose
+   unowned-file path now blocks before any write and directs the scope to
+   conversion; ordinary
+   synchronization, compilation, movement, and Blueprint and stack operations
    already state their own write defaults. Missing option
-   values, unknown seed or stack actions, extra paths, conflicting lifecycle options,
+   values, unknown Blueprint or stack actions, extra paths, conflicting lifecycle options,
    a path combined with `--changed`, and options inapplicable to a command fail
    with stable diagnostics that identify the offending argument. Specifically,
    mutually exclusive options use `CLI_CONFLICTING_OPTIONS`; lifecycle paths
@@ -121,15 +123,18 @@ External consumers: Applications outside this Program graph may import the distr
    does not accept uses `CLI_OPTION_NOT_APPLICABLE`; a path combined with
    changed-module synchronization uses `CLI_PATH_WITH_CHANGED`; and unknown
    commands and options use `CLI_UNKNOWN_COMMAND` and `CLI_UNKNOWN_OPTION`.
-   Extra paths and incomplete seed or stack subcommands use their corresponding
+   Extra paths and incomplete Blueprint or stack subcommands use their corresponding
    public CLI diagnostics defined by [Program diagnostic]. `--verbose` is recognized
    only as part of a help request.
 3. A bare path or `sync <path>` calls `synchronizeFile()` with operation `sync`;
-   `import <implementation>` calls it with operation `import` and writes only
-   when `--write` is present; `compile <Program>` calls it with operation
+   `import <implementation>` calls it with operation `import` for compatibility
+   boundary analysis but cannot install Program; `compile <Program>` calls it with operation
    `compile`; `sync --changed` calls `syncChanged()`; `status <path>` calls
-   `statusFile()`; `binding <path>` calls `inspectRealization()` without
-   invoking AI or writing; `convert [path...]` calls `convertProject()` to save a
+   `statusFile()`; `binding <path>` calls `inspectBinding()` without
+   invoking AI or writing. Any source-only import that would create Program
+   blocks before a runner or write and directs the complete application or
+   feature scope to `convert`, even when the existing receipt is current.
+   `convert [path...]` calls `convertProject()` to save a
    non-writing review plan. A file operand lets conversion discover an
    evidence-backed native-generator family and distinguish unrelated
    working-tree changes without requiring every emitted path. Explicitly
@@ -140,7 +145,7 @@ External consumers: Applications outside this Program graph may import the distr
    operation; `convert --abort` discards only unfinished conversion work whose
    project installation state is proven untouched; `move` calls
    `moveModule()` and writes unless `--dry-run` is present, preserving the
-   realization when its destination is neutral and moving implementation only
+   Machine binding when its destination is neutral and moving implementation only
    when target-bound shorthand explicitly selects a physical target; `rebind`
    calls `rebindModule()`: its ordinary form builds and verifies a durable
    non-writing architectural proposal, its `--write` form installs only that
@@ -150,13 +155,13 @@ External consumers: Applications outside this Program graph may import the distr
    recomputes and validates its exact deletion set rather than trusting stale
    output from an earlier preview; `check` calls `checkProgram()` for semantic
    validity and any metadata that exists, while `check --realized` requires the
-   whole public project to have complete valid realization; `seed init` calls
-   `initializeSeed()` and writes unless `--dry-run` is present; `program`
+   whole public project to have complete valid Machine; `blueprint init` calls
+   `initializeBlueprint()` and writes unless `--dry-run` is present; `program`
    calls `authorProgram()`: its ordinary form creates a reviewed proposal
    without changing the project, an interrupted generation starts fresh on the
    next ordinary call, `program --write` installs only an already-ready matching
    proposal, and `program --abort` discards only safe unfinished private work.
-   Program authoring reads the product seed and its installed
+   Program authoring reads the complete Blueprint and its installed
    authoring assets, but neither reads nor selects stack and never creates
    implementation. Program installation writes only accepted Program prose,
    optional shared types, deterministic Program projections, and its receipt;
@@ -168,7 +173,7 @@ External consumers: Applications outside this Program graph may import the distr
    `realize [Program]` calls `realizeProject()` and asks
    one `REALIZE_PROJECT` builder for a reviewed non-writing candidate for all
    unbound neutral modules, or for the exact eligible Program and its required
-   dependency closure. Genesis freezes seed, Program, defaults, stack,
+   dependency closure. Genesis freezes Blueprint, Program, defaults, stack,
    standards-compliant Agent Skills, Genesis technology profiles, ownership,
    and Git-visible source. The builder works in one disposable private Git
    worktree and may use ordinary native tools there. It has at most three turns
@@ -179,21 +184,21 @@ External consumers: Applications outside this Program graph may import the distr
    `author-prompt` calls
    `readProgramAuthorPrompt()`; and
    `agent-prompt` calls `readAgentPrompt()`. One-module `sync`, `import`, and
-   `compile` pass the ordered compilation hints to `synchronizeFile()`. Seed
+   `compile` pass the ordered compilation hints to `synchronizeFile()`. Blueprint
    initialization and every stack operation write unless
    `--dry-run` is present. Unknown `stack add` pieces fail deterministically,
    change nothing, and point to `stack list`; the initial release never
    escalates technology selection or research to AI. It passes the exact root,
    scopes, pieces, base, hints, abort, resume, and write choice derived from
    arguments.
-4. In ordinary output mode, it writes discovery, authoring, realization, verification,
+4. In ordinary output mode, it writes discovery, authoring, Machine construction, verification,
    and Codex lifecycle progress to standard error; candidate diffs, summaries,
    diagnostics, skipped counts, Program-check results, and final status to
-   standard output. Program authoring and realization print their candidate
+   standard output. Program authoring and Machine construction print their candidate
    diff, summary, run and phase when present, Program paths, changed paths,
-   diagnostics, guidance, and whether anything was installed; realization
-   prints its exact selected Program modules. Seed and stack initialization each print their created path
-   exactly once and then their next action. Their structured `SEED_INITIALIZED`
+   diagnostics, guidance, and whether anything was installed; Machine construction
+   prints its exact selected Program modules. Blueprint and stack initialization each print their created path
+   exactly once and then their next action. Their structured `BLUEPRINT_INITIALIZED`
    and `STACK_INITIALIZED` progress events remain available in JSON-lines mode
    but are not repeated as ordinary terminal progress. Stack listing prints
    each id, description, requirements, and
@@ -222,7 +227,7 @@ External consumers: Applications outside this Program graph may import the distr
    standard-error line so migration and recovery actions remain usable without
    structured output.
 5. It reports success for valid completed and unchanged operations, status `2`
-   for blocked Program authoring, blocked realization, blocked synchronization,
+   for blocked Program authoring, blocked Machine construction, blocked synchronization,
    blocked conversion, invalid Program checks, or incomplete strict realized
    checks, and status `1` for argument,
    environment, or execution failure. It does not throw an expected CLI

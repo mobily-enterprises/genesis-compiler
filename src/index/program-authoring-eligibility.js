@@ -2,14 +2,14 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import {
+  BLUEPRINT_PATH,
   isDiscoverableProgramPath,
-  SEED_PATH,
   STACK_PATH,
 } from './program-paths.js';
 import { inspectProgramProposalInput } from './program-proposer.js';
 import { PROGRAM_RECEIPT_PATH, readProgramReceipt } from './program-receipt.js';
 import { REALIZATION_INDEX_PATH } from './realization.js';
-import { readSeed } from './seed.js';
+import { readBlueprint } from './blueprint.js';
 import { STACK_PROJECTION_PATH } from './stack.js';
 import { targetAdapterForPath } from './target-adapters.js';
 import {
@@ -19,7 +19,7 @@ import {
   stableJson,
 } from './utils.js';
 
-export const PROGRAM_AUTHORING_ELIGIBILITY_SCHEMA_VERSION = 2;
+export const PROGRAM_AUTHORING_ELIGIBILITY_SCHEMA_VERSION = 3;
 
 const SOURCE_LIKE = /\.(?:asm|bash|c|cc|cjs|clj|cljs|cpp|cs|css|cxx|dart|ex|exs|erl|fs|fsx|go|groovy|h|hpp|hrl|hs|java|jl|jsx|kt|kts|less|lua|m|mm|ml|php|r|rb|rs|s|sass|scala|scss|sh|sol|sql|swift|ts|tsx|zig|zsh)$/iu;
 const ASSET = /\.(?:avif|bmp|csv|gif|ico|jpe?g|mp3|mp4|ogg|otf|pdf|png|svg|ttf|wasm|webm|webp|woff2?)$/iu;
@@ -54,7 +54,7 @@ function testInput(relative) {
 }
 
 function category(relative) {
-  if (relative === SEED_PATH) return 'seed';
+  if (relative === BLUEPRINT_PATH) return 'blueprint';
   if (relative === STACK_PATH) return 'stack';
   if (isDiscoverableProgramPath(relative)) return 'program';
   if (relative === PROGRAM_RECEIPT_PATH) return 'program-receipt';
@@ -77,8 +77,8 @@ function category(relative) {
 }
 
 async function capture(projectRoot) {
-  const [seed, discovered] = await Promise.all([
-    readSeed(projectRoot, { required: true, requireProvided: true }),
+  const [blueprint, discovered] = await Promise.all([
+    readBlueprint(projectRoot, { required: true, requireDescription: true }),
     listRegularFiles(projectRoot),
   ]);
   const unsafe = discovered.find(({ symlink, special }) => symlink || special);
@@ -99,10 +99,10 @@ async function capture(projectRoot) {
   }
   const receipt = await readProgramReceipt(projectRoot);
   return {
-    seed: {
-      path: seed.path,
-      source: seed.source,
-      contentHash: seed.contentHash,
+    blueprint: {
+      path: blueprint.path,
+      source: blueprint.source,
+      contentHash: blueprint.contentHash,
     },
     files,
     receipt,
@@ -121,7 +121,7 @@ function sameProposalInputs(captured, proposalInput) {
     path: filePath,
     contentHash,
   }) => ({ path: filePath, contentHash })).sort(comparePath);
-  return captured.seed.contentHash === proposalInput.inputs.seed.contentHash
+  return captured.blueprint.contentHash === proposalInput.inputs.blueprint.contentHash
     && stableJson(expectedPrograms) === stableJson(observedPrograms);
 }
 
@@ -131,7 +131,7 @@ function inventory(captured) {
     .map(({ path: filePath }) => filePath)
     .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
   return {
-    seed: captured.seed,
+    blueprint: captured.blueprint,
     files: captured.files,
     programFiles: paths('program'),
     implementationSources: paths('implementation-source'),
@@ -170,7 +170,7 @@ function unchanged(captured) {
 }
 
 /**
- * Decides only whether Program authoring is an initial proposal, a living-seed
+ * Decides only whether Program authoring is an initial proposal, a living-Blueprint
  * update, or already converged. Existing implementation is irrelevant to an
  * update whose accepted Program and default catalog are still exact.
  */
@@ -198,7 +198,7 @@ export async function inspectProgramAuthoringEligibility({ projectRoot } = {}) {
   if (receipt.present) {
     if (receipt.status === 'current') return unchanged(second);
     if (!(
-      receipt.status === 'seed-stale'
+      receipt.status === 'blueprint-stale'
       && receipt.programCurrent === true
       && receipt.catalogCurrent === true
     )) staleAcceptedProgram(second);

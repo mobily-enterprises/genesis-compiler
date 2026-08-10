@@ -16,9 +16,14 @@ Each call works in an isolated candidate, returns a structured report, and is fo
 
 The most important correction is:
 
-> `stack.md` decides the project’s technology and realization context, but it does not decide the compiler protocol.
+> `stack.md` decides the project’s technology and Machine context, but it does not decide the compiler protocol.
 
-Program decides behavior. Realization metadata decides which files implement it. The selected target adapter decides language-specific rules. Genesis code decides modes, write boundaries, retries, and acceptance.
+Blueprint decides product intent. Program decides behavior. Machine is the
+executable projection over the existing managed source, bindings, substrate,
+and native manifests; it is not another receipt or authored artifact. Machine
+bindings decide which files implement each Program module. The selected target
+adapter decides language-specific rules. Genesis code decides modes, write
+boundaries, retries, and acceptance.
 
 ---
 
@@ -51,9 +56,12 @@ The CLI simply reads and prints these installed assets via [public.js](/home/mer
 
 `agent-prompt` covers workflow:
 
-- Intentional functionality changes start in `genesis/`.
-- Pure realization defects can start in implementation.
-- A repair updates Program only if it reveals missing public meaning.
+- Intentional functionality changes start in `genesis/blueprint.md`.
+- Pure Machine defects can start in implementation and preserve Blueprint and
+  Program when accepted meaning already covers the correction.
+- A repair that reveals missing public meaning blocks as Machine-only work;
+  update the complete Blueprint and accept its complete Program projection
+  before continuing.
 - Project-wide technology discoveries update `genesis/stack.md`.
 - Synchronize, verify, and require convergence afterward.
 
@@ -63,7 +71,7 @@ These are guidance for an outer AI, such as Vibe64’s conversational developer 
 
 These are the actual instructions given to Genesis’s isolated Codex workers:
 
-- One whole-Program `AUTHOR_PROGRAM` proposal from the living seed.
+- One whole-Program `AUTHOR_PROGRAM` proposal from the living Blueprint.
 - One whole-project `REALIZE_PROJECT` builder using the selected Agent Skills
   and Genesis technology profiles.
 - Atomic synchronization.
@@ -81,7 +89,7 @@ This includes:
 - `genesis/types.md`
 - Current implementation
 - Accepted implementation and Program baselines
-- Realization/ownership metadata
+- Machine bindings
 - Explicit stack Context files
 - `--hint` values
 - Deterministic diagnostics from failed attempts
@@ -103,17 +111,17 @@ The complete registry is in [assets.js](/home/merc/Development/current/genesis/s
 | `program-author.txt` | Rules for writing Program Markdown |
 | `agent.txt` | Workflow for the user-facing development AI |
 | `atomic-base.txt` | Common one-module synchronization policy |
-| `javascript.txt` | JavaScript and MJS realization rules |
-| `python.txt` | Python realization rules |
-| `vue.txt` | Vue component realization rules |
-| `html.txt` | HTML document realization rules |
-| `realization-builder.txt` | Builds one complete realization in a disposable private worktree |
+| `javascript.txt` | JavaScript and MJS Machine rules |
+| `python.txt` | Python Machine rules |
+| `vue.txt` | Vue component Machine rules |
+| `html.txt` | HTML document Machine rules |
+| `realization-builder.txt` | Builds one complete Machine in a disposable private worktree |
 | `conversion-planner.txt` | Plans adoption of an existing project |
 | `conversion-program.txt` | Writes Program for one reviewed module |
 | `conversion-implementation.txt` | Aligns existing implementation with that Program |
 | `synchronizer-result.schema.json` | Result format for atomic synchronization, stack, conversion, and rebind jobs |
 | `program-proposal.schema.json` | Complete replacement Program result for the one `AUTHOR_PROGRAM` role |
-| `realization-proposal.schema.json` | Complete realization manifest for the one `REALIZE_PROJECT` role |
+| `realization-proposal.schema.json` | Complete Machine proposal manifest for the one `REALIZE_PROJECT` role |
 
 The package resolves them relative to its own installation, not the project being compiled. A project cannot place its own `prompts/atomic-base.txt` and shadow Genesis’s compiler policy.
 
@@ -126,7 +134,7 @@ Genesis’s own Program explicitly treats these prompt files as retained compile
 # 3. Exactly what `stack.md` controls
 
 `stack.md` is the compact durable technology ledger. The application
-description belongs in `genesis/seed.md`, not stack. A normal composed stack is:
+description belongs in `genesis/blueprint.md`, not stack. A normal composed stack is:
 
 ```markdown
 # Stack
@@ -215,7 +223,7 @@ knows which components were explicitly selected.
 
 # 5. Stack selection is explicit and mechanical
 
-The living seed owns application meaning and may mention technology preferences,
+The living Blueprint owns application meaning and may mention technology preferences,
 but Genesis never parses them as stack authority. The initial release does not
 ask AI to choose or research a stack. Use:
 
@@ -240,7 +248,7 @@ explicit choice deterministically.
 
 Atomic compilation does not necessarily receive the entire global stack.
 
-A realization identifies an execution environment, such as:
+A Machine binding identifies an execution environment, such as:
 
 ```text
 browser
@@ -325,7 +333,7 @@ It uses:
 - Accepted checkpoint.
 - Git evidence.
 - Dependency changes.
-- Ownership and realization metadata.
+- Machine bindings.
 
 If the mode is `NO_CHANGE`, no Codex call is needed.
 
@@ -377,7 +385,7 @@ The compact manifest points the worker to `.genesis/context.json`; Genesis delib
 
 ### Example: JavaScript module
 
-For a JavaScript realization, the worker receives:
+For a JavaScript Machine module, the worker receives:
 
 ```text
 prompts/atomic-base.txt
@@ -437,7 +445,7 @@ It is intentionally technology-independent.
 
 # 11. What target prompts contribute
 
-Target selection comes from the established realization. For compatible shorthand, the filename also implies it:
+Target selection comes from the established Machine binding. For compatible shorthand, the filename also implies it:
 
 ```text
 genesis/foo.js.md   → JavaScript adapter
@@ -470,7 +478,7 @@ genesis sync genesis/orders.md \
 
 does not append unrestricted instructions above the compiler policy.
 
-Hints are recorded as ordered realization evidence in the context capsule. They can help explain:
+Hints are recorded as ordered Machine evidence in the context capsule. They can help explain:
 
 - Recent native generator activity.
 - Which generated family a file belongs to.
@@ -507,7 +515,7 @@ is persisted across commands, and Program authoring has no resume option. Only
 a fully validated ready proposal is reusable by a later ordinary call or
 `program --write`.
 
-Realization uses the same simple lifecycle. One ordinary `genesis realize`
+Machine construction uses the same simple lifecycle. One ordinary `genesis realize`
 invocation gives one `REALIZE_PROJECT` builder at most three same-session turns
 in one disposable private Git worktree. It receives deterministic diagnostics
 and stops early on an identical repeated failure. Failed generation state and
@@ -521,7 +529,7 @@ reusable by a later ordinary call or `realize --write`.
 The direction is deliberately:
 
 ```text
-living genesis/seed.md
+living genesis/blueprint.md
     ↓
 one complete Program proposal
     ↓ explicit program --write
@@ -534,15 +542,15 @@ reviewed implementation proposal
 installed bindings, implementation, and checkpoints
 ```
 
-## Seed to Program
+## Blueprint to Program
 
-`genesis seed init` is deterministic and creates only the seed skeleton. The
-seed remains the living product description and can grow after the first
-release. `genesis program` freezes that seed, the current accepted Program when
+`genesis blueprint init` is deterministic and creates only the Blueprint skeleton. The
+Blueprint remains the living product description and can grow after the first
+release. `genesis program` freezes that Blueprint, the current accepted Program when
 present, the authoring policy, result schema, and immutable defaults. One
 `AUTHOR_PROGRAM` call returns every Program file that should exist, including
 unchanged files; omitted current files are deletions. It receives no stack,
-implementation, ownership, tests, or realization evidence.
+implementation, bindings, tests, or Machine evidence.
 
 Genesis validates the schema and bounds, parses every module, checks the whole
 public graph, dependencies, cycles, and defaults, and mechanically prepares the
@@ -552,10 +560,10 @@ project file. An unchanged ready proposal is reused with zero model turns.
 AI. Its small journal recovers an interrupted installation by rolling each
 frozen operation forward; model generation itself is restarted, not resumed.
 
-## Program to realization
+## Program to Machine
 
 Stack selection is a separate technology decision. `genesis realize` freezes
-seed, accepted Program/default meaning, compact stack, activated Agent Skills,
+Blueprint, accepted Program/default meaning, compact stack, activated Agent Skills,
 Genesis technology profiles, ownership, and source. One builder uses the
 technology's normal scaffolder for a fresh project or reuses installed
 substrate for a targeted addition. It returns one complete binding and public-
@@ -575,6 +583,11 @@ only that ready proposal without another AI turn.
 ---
 
 # 15. Existing-project conversion uses three prompt roles
+
+Import and conversion are the explicit adoption exception: reviewed existing
+implementation evidence may bootstrap Blueprint and Program together. Once
+adopted, intentional product changes use the ordinary
+Blueprint-to-Program-to-Machine flow.
 
 ## A. Conversion planner
 
@@ -656,14 +669,14 @@ genesis rebind genesis/catalog.md \
   --environment server
 ```
 
-Genesis mechanically constructs the proposed realization, then invokes the ordinary atomic compiler machinery with generated rebind hints.
+Genesis mechanically constructs the proposed Machine binding, then invokes the ordinary atomic compiler machinery with generated rebind hints.
 
 Therefore the effective prompt is still:
 
 ```text
 atomic-base.txt
 + python.txt
-+ new realization/write boundary
++ new Machine-binding/write boundary
 + Program and old implementation context
 + rebind compatibility hints
 ```
@@ -679,14 +692,14 @@ This keeps “change target architecture” separate from ordinary synchronizati
 | Command | Prompt behavior |
 |---|---|
 | `help` | No AI |
-| `seed init` | No AI; writes only the product-seed skeleton |
+| `blueprint init` | No AI; writes only the product Blueprint skeleton |
 | `program` | One whole-Program `AUTHOR_PROGRAM` prompt, at most three same-session turns; proposal only, with zero-model ready reuse and accepted-state convergence |
 | `program --write` | No AI; installs or rolls forward only the exact ready Program proposal |
 | `stack init` | No AI; writes skeleton |
 | `stack list` | No AI |
 | `stack add` | No AI; deterministic composition |
 | `status` | No AI |
-| `binding` | No AI; reads the installed realization binding |
+| `binding` | No AI; reads the installed Machine binding |
 | `check` | No AI |
 | `move` | No AI |
 | `remove` | No AI |
@@ -699,7 +712,7 @@ This keeps “change target architecture” separate from ordinary synchronizati
 | `convert` | Planner prompt when semantic planning is needed |
 | `convert --write` | Program-drafter and implementation-aligner prompts for reviewed actions |
 | `realize` | One complete `REALIZE_PROJECT` builder, at most three same-session turns; proposal only, with zero-model ready reuse |
-| `realize --write` | No AI; installs only the unchanged ready realization proposal |
+| `realize --write` | No AI; installs only the unchanged ready Machine proposal |
 | `rebind` | Ordinary atomic target prompt plus trusted rebind hints |
 
 ---
@@ -749,14 +762,14 @@ It also:
 - Requires the installed result schema selected for the current role.
 - Streams reasoning/progress events.
 - Supports durable Codex session IDs for workflows whose lifecycle is
-  resumable. Program authoring and realization each use one session only within
+  resumable. Program authoring and Machine construction each use one session only within
   the current invocation and do not persist it.
 - Terminates the process group on interruption.
 
-Program authoring and realization use the smaller direct-role runner in
+Program authoring and Machine construction use the smaller direct-role runner in
 [direct-codex-role.js](/home/merc/Development/current/genesis/src/index/direct-codex-role.js:1).
 Its built-in process has proposal-wide wall-clock and raw-output bounds;
-realization also bounds tool-result bytes. It does not cap model-started,
+Machine construction also bounds tool-result bytes. It does not cap model-started,
 command/tool, or file-change action counts. Those counts are telemetry only.
 
 Embedding frameworks do not need to use that Codex process. Pass the callback
@@ -780,7 +793,7 @@ supports it, continuity comes from:
 
 - `stack.md`
 - Program
-- realization metadata
+- Machine bindings
 - accepted checkpoints
 - explicit context capsules
 - preserved candidate workspaces
@@ -807,7 +820,7 @@ shape defined by [synchronizer-result.schema.json](/home/merc/Development/curren
 - Verification still required
 
 The Program-authoring worker returns only the complete path/source list allowed
-by `program-proposal.schema.json`. The realization builder returns only the
+by `program-proposal.schema.json`. The Machine builder returns only the
 complete module manifest allowed by `realization-proposal.schema.json`. Neither
 has intermediate-role or installation fields, and no worker result is the
 source of truth.
@@ -819,7 +832,7 @@ Genesis separately inspects the candidate filesystem and checks:
 - Program syntax and graph links.
 - Public exports and target syntax.
 - Dependency bindings.
-- Ownership and realization.
+- Ownership and Machine bindings.
 - Executable modes where relevant.
 - Current Git branch and concurrent changes.
 - Stack verification commands at applicable workflow boundaries.
@@ -838,7 +851,7 @@ genesis sync genesis/src/orders.js.md
 
 Genesis does approximately this:
 
-1. Resolve the Program module and realization.
+1. Resolve the Program module and Machine binding.
 2. Resolve its execution environment and JavaScript adapter.
 3. Read accepted Program and implementation state.
 4. Read current Program, implementation, and owned auxiliaries.
@@ -857,7 +870,7 @@ Genesis does approximately this:
 17. Return diagnostics for in-place repair if necessary.
 18. Revalidate project state for concurrent changes.
 19. Install the accepted writes.
-20. Update projection, realization/ownership, and private checkpoint.
+20. Update projection, Machine binding/ownership, and private checkpoint.
 21. Do not create a project Git commit.
 
 That is the core prompt-generation system.
@@ -883,7 +896,7 @@ Activated Agent Skills
 Genesis technology profiles
     Program-to-technology mapping and grouping rules
 
-Realization + deterministic controller
+Machine + deterministic controller
     Exact files, ownership, public surfaces, and verification
 
 Genesis compiler prompts and code

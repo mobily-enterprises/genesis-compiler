@@ -7,13 +7,13 @@
     "schemaVersion",
     "programLanguageVersion",
     "defaultCatalogVersion",
-    "seed",
+    "blueprint",
     "programFiles",
     "defaultReferences"
   ],
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "const": 2
     },
     "programLanguageVersion": {
       "const": 2
@@ -22,8 +22,8 @@
       "type": "integer",
       "minimum": 1
     },
-    "seed": {
-      "$ref": "#/$defs/seed"
+    "blueprint": {
+      "$ref": "#/$defs/blueprint"
     },
     "programFiles": {
       "type": "array",
@@ -78,7 +78,7 @@
         }
       }
     },
-    "seed": {
+    "blueprint": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -87,7 +87,7 @@
       ],
       "properties": {
         "path": {
-          "const": "genesis/seed.md"
+          "const": "genesis/blueprint.md"
         },
         "contentHash": {
           "$ref": "#/$defs/hash"
@@ -104,7 +104,7 @@
       "properties": {
         "path": {
           "type": "string",
-          "pattern": "^genesis/(?!seed\\.md$|stack\\.md$).+\\.md$"
+          "pattern": "^genesis/(?!blueprint\\.md$|stack\\.md$).+\\.md$"
         },
         "contentHash": {
           "$ref": "#/$defs/hash"
@@ -143,7 +143,7 @@
       "properties": {
         "programFile": {
           "type": "string",
-          "pattern": "^genesis/(?!seed\\.md$|stack\\.md$|types\\.md$).+\\.md$"
+          "pattern": "^genesis/(?!blueprint\\.md$|stack\\.md$|types\\.md$).+\\.md$"
         },
         "provide": {
           "type": "string",

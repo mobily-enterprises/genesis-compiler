@@ -94,13 +94,13 @@ function unchangedResult(eligibility) {
   return {
     status: 'unchanged',
     mode: MODE,
-    summary: 'The living seed and accepted Program already match.',
+    summary: 'The living Blueprint and accepted Program already match.',
     applied: false,
     programFiles: eligibility.programFiles,
     changedFiles: [],
     diff: '',
     diagnostics: [],
-    guidance: 'Edit genesis/seed.md when the product description changes.',
+    guidance: 'Edit genesis/blueprint.md when the product description changes.',
     generation: generation(),
   };
 }
@@ -115,7 +115,7 @@ function blockedResult(result) {
     changedFiles: [],
     diff: '',
     diagnostics: result.diagnostics,
-    guidance: 'Clarify genesis/seed.md, then run genesis program again for a fresh attempt.',
+    guidance: 'Clarify genesis/blueprint.md, then run genesis program again for a fresh attempt.',
     generation: generation(result.attempts, result.usage),
   };
 }
@@ -143,7 +143,7 @@ async function proposalResult({
   if (observed.inputHash !== inputHash) {
     throw new GenesisError(
       'PROGRAM_PROPOSER_INPUT_CHANGED',
-      'Seed or accepted Program changed before the ready proposal could be shown.',
+      'Blueprint or accepted Program changed before the ready proposal could be shown.',
       { expectedInputHash: inputHash, observedInputHash: observed.inputHash },
     );
   }
@@ -270,7 +270,7 @@ async function installReady(request, storeRoot) {
       if (inspected.inputHash !== installation.inputIdentity) {
         throw new GenesisError(
           'PROGRAM_PROPOSER_INPUT_CHANGED',
-          'The ready Program proposal no longer matches the living seed and accepted Program.',
+          'The ready Program proposal no longer matches the living Blueprint and accepted Program.',
           {
             expectedInputHash: installation.inputIdentity,
             observedInputHash: inspected.inputHash,
@@ -361,7 +361,7 @@ async function abortProposal(request, storeRoot) {
     changedFiles: [],
     diff: '',
     diagnostics: [],
-    guidance: 'Run genesis program to create a fresh proposal from the living seed.',
+    guidance: 'Run genesis program to create a fresh proposal from the living Blueprint.',
     generation: generation(),
   };
   await emit(request.onEvent, 'PROGRAM_ABORTED', result.summary);

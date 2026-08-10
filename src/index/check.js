@@ -241,8 +241,8 @@ export async function checkSemanticProgramTree({
       module,
       programPath: module.programPath,
       diagnostics: [...project.program.diagnosticsByPath.get(module.programPath)],
-      ownershipPath: null,
-      ownership: null,
+      bindingPath: null,
+      binding: null,
       uses: module.projection.uses,
       typeReferences: module.projection.typeReferences,
       defaultReferences: module.projection.defaultReferences || [],
@@ -286,12 +286,12 @@ export async function checkSemanticProgramTree({
   return {
     status: program === 'ok' && metadataValid ? 'ok' : 'invalid',
     program,
-    realization: hasRealizableModules ? 'incomplete' : 'complete',
+    machine: hasRealizableModules ? 'incomplete' : 'complete',
     unboundModules,
     programReceipt,
     stack: null,
     files,
-    realizationIndex: null,
+    bindingIndex: null,
     diagnostics: [...programReceipt.diagnostics],
     removedProjectionPaths: writeProjections && program === 'ok' && metadataValid
       ? orphanedProjectionPaths
@@ -596,8 +596,8 @@ export async function checkProgramTree({
         ...(architectureDiagnostics.get(module.programPath) || []),
       ],
       ...projectionState,
-      ownershipPath: module.ownershipPath,
-      ownership: module.ownership,
+      bindingPath: module.ownershipPath,
+      binding: module.ownership,
       uses: module.projection.uses,
       typeReferences: module.projection.typeReferences,
       defaultReferences: module.projection.defaultReferences || [],
@@ -622,7 +622,7 @@ export async function checkProgramTree({
       && (!requireRealized || realization === 'complete')
     ) ? 'ok' : 'invalid',
     program,
-    realization,
+    machine: realization,
     unboundModules,
     programReceipt,
     stack: stack
@@ -662,7 +662,7 @@ export async function checkProgramTree({
         migrationRequired: missingSubstrateAuthority,
       },
     files,
-    realizationIndex,
+    bindingIndex: realizationIndex,
     diagnostics: [
       ...programReceipt.diagnostics,
       ...stackDiagnostics,

@@ -6,7 +6,8 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 
-import { readInstalledAsset } from './assets.js';
+import { installedAssetPath, readInstalledAsset } from './assets.js';
+import { parseBlueprintSource } from './blueprint.js';
 import {
   assertCandidateInputsCurrent,
   candidateDiff,
@@ -34,6 +35,7 @@ import {
   writeCheckpoint,
 } from './git.js';
 import { guardedInstall } from './install.js';
+import { readProgramGraph } from './graph.js';
 import {
   buildOwnershipManifest,
   ownershipPathFor,
@@ -42,7 +44,13 @@ import {
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { parseProgramSource } from './parser.js';
-import { isDiscoverableProgramPath } from './program-paths.js';
+import { BLUEPRINT_PATH, isDiscoverableProgramPath } from './program-paths.js';
+import {
+  buildProgramReceipt,
+  PROGRAM_RECEIPT_PATH,
+  readProgramReceipt,
+} from './program-receipt.js';
+import { loadSemanticDefaultCatalog } from './semantic-default-catalog.js';
 import {
   analyzeJavaScriptSource,
   sourceFactsForFile,
@@ -511,6 +519,12 @@ export function conversionActions(plan) {
       finalArtifacts: plan.semanticProposal.finalArtifacts,
     }]
     : [];
+  const authority = typeof plan.semanticProposal?.blueprint === 'string'
+    ? [{
+      id: 'program:authority',
+      kind: 'accept-program-authority',
+    }]
+    : [];
   return [
     ...deterministic,
     ...programDrafts,
@@ -518,6 +532,7 @@ export function conversionActions(plan) {
     ...implementationAlignment,
     ...implementationAdoption,
     ...finalArtifacts,
+    ...authority,
   ];
 }
 
@@ -553,6 +568,96 @@ async function writeGenerated(root, generated) {
   await mkdir(path.dirname(absolute), { recursive: true });
   await writeFile(absolute, generated.content);
   await chmod(absolute, generated.mode ?? 0o644);
+}
+
+async function preparedAuthorityWrite(projectRoot, relative, content) {
+  const expectedState = await pathState(path.join(projectRoot, relative));
+  let observed = null;
+  if (expectedState.exists && !expectedState.symlink && !expectedState.special) {
+    observed = (
+      await readRegularFileInside(projectRoot, relative)
+    ).toString('utf8');
+  }
+  return {
+    relative,
+    content,
+    mode: 0o644,
+    changed: observed !== content,
+    expectedState,
+  };
+}
+
+export async function acceptConvertedProgramAuthority({
+  projectRoot,
+  context,
+  plan,
+  observeGitContext,
+  onInstallPrepared,
+}) {
+  const blueprint = parseBlueprintSource(plan.semanticProposal?.blueprint, {
+    requireDescription: true,
+  });
+  const [modules, semanticDefaultCatalog] = await Promise.all([
+    readProgramGraph(projectRoot),
+    loadSemanticDefaultCatalog(installedAssetPath('semanticDefaultCatalog')),
+  ]);
+  if (modules.length === 0) {
+    throw new GenesisError(
+      'CONVERSION_PROGRAM_GRAPH_INVALID',
+      'Conversion cannot accept a Blueprint without a non-empty complete Program.',
+    );
+  }
+  const receipt = buildProgramReceipt({
+    blueprint,
+    modules,
+    semanticDefaultCatalog,
+  });
+  const generatedWrites = await Promise.all([
+    preparedAuthorityWrite(projectRoot, BLUEPRINT_PATH, blueprint.source),
+    preparedAuthorityWrite(
+      projectRoot,
+      PROGRAM_RECEIPT_PATH,
+      stableJson(receipt),
+    ),
+  ]);
+  const changedPaths = generatedWrites
+    .filter((write) => write.changed)
+    .map((write) => write.relative);
+  if (changedPaths.length === 0) {
+    return { status: 'unchanged', changedPaths: [] };
+  }
+  await guardedInstall({
+    projectRoot,
+    candidateRoot: projectRoot,
+    pair: null,
+    changedFiles: [],
+    expectedSnapshot: null,
+    expectedSharedType: null,
+    generatedWrites,
+    onPrepared: onInstallPrepared,
+    preflight: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+    },
+    finalize: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+      const accepted = await readProgramReceipt(projectRoot, {
+        catalog: semanticDefaultCatalog,
+      });
+      if (
+        !accepted.valid
+        || accepted.programCurrent !== true
+        || accepted.blueprintCurrent !== true
+        || accepted.catalogCurrent !== true
+      ) {
+        throw new GenesisError(
+          'CONVERSION_PROGRAM_CHECK_FAILED',
+          'The converted Blueprint and complete Program were not accepted as one current authority.',
+          { programReceipt: accepted },
+        );
+      }
+    },
+  });
+  return { status: 'updated', changedPaths };
 }
 
 function candidateExpectedFiles(candidate, paths) {
@@ -609,6 +714,7 @@ function conversionCapsule(
     contextVersion: 2,
     task,
     planId: plan.planId,
+    blueprint: plan.semanticProposal?.blueprint || null,
     compilationHints: plan.compilationHints || [],
     technologyStack: technologyStackContext(
       technologyStack,

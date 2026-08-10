@@ -18,10 +18,11 @@ import {
 import { GenesisError } from './errors.js';
 import { analyzeProgramGraph, readProgramGraph } from './graph.js';
 import {
+  BLUEPRINT_PATH,
   isDiscoverableProgramPath,
   isNeutralProgramProposalPath,
 } from './program-paths.js';
-import { parseSeedSource } from './seed.js';
+import { parseBlueprintSource } from './blueprint.js';
 import { validateSemanticDefaultCatalog } from './semantic-default-catalog.js';
 import {
   listRegularFiles,
@@ -40,7 +41,7 @@ export const PROGRAM_PROPOSAL_MAX_TOTAL_BYTES = 1024 * 1024;
 const MODE = 'AUTHOR_PROGRAM';
 const MAX_DIAGNOSTICS = 24;
 const MAX_DIAGNOSTIC_MESSAGE = 320;
-const MAX_SEED_BYTES = 1024 * 1024;
+const MAX_BLUEPRINT_BYTES = 1024 * 1024;
 const OUTPUT_SCHEMA_PATH = 'authoring-assets/program-proposal.schema.json';
 const RESULT_PATH = 'output/program-proposal.json';
 const SAFE_PROGRAM_PATH = /^genesis\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*\.md$/u;
@@ -347,19 +348,19 @@ async function captureCurrentProgram(projectRoot) {
   return deeplyFreeze(files);
 }
 
-async function captureSeed(projectRoot) {
+async function captureBlueprint(projectRoot) {
   let content;
   try {
     content = await readRegularFileInside(
       projectRoot,
-      'genesis/seed.md',
-      'SEED_INVALID',
-      MAX_SEED_BYTES,
+      BLUEPRINT_PATH,
+      'BLUEPRINT_INVALID',
+      MAX_BLUEPRINT_BYTES,
     );
   } catch (error) {
     if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
-      throw new GenesisError('SEED_REQUIRED', 'Seed does not exist: genesis/seed.md', {
-        path: 'genesis/seed.md',
+      throw new GenesisError('BLUEPRINT_REQUIRED', `Blueprint does not exist: ${BLUEPRINT_PATH}`, {
+        path: BLUEPRINT_PATH,
       });
     }
     throw error;
@@ -368,36 +369,36 @@ async function captureSeed(projectRoot) {
   try {
     source = textDecoder.decode(content);
   } catch (error) {
-    throw new GenesisError('SEED_INVALID', 'Seed must be valid UTF-8 text.', {
-      path: 'genesis/seed.md',
+    throw new GenesisError('BLUEPRINT_INVALID', 'Blueprint must be valid UTF-8 text.', {
+      path: BLUEPRINT_PATH,
       cause: error.message,
     });
   }
-  parseSeedSource(source, { requireProvided: true });
+  parseBlueprintSource(source, { requireDescription: true });
   return deeplyFreeze({
-    path: 'genesis/seed.md',
+    path: BLUEPRINT_PATH,
     source,
     contentHash: sha256(content),
   });
 }
 
 async function captureInputs(projectRoot) {
-  const [seed, programFiles] = await Promise.all([
-    captureSeed(projectRoot),
+  const [blueprint, programFiles] = await Promise.all([
+    captureBlueprint(projectRoot),
     captureCurrentProgram(projectRoot),
   ]);
   return deeplyFreeze({
-    seed,
+    blueprint,
     programFiles,
   });
 }
 
 function inputIdentity(inputs, assets) {
   return sha256(stableJson({
-    schemaVersion: 1,
-    seed: {
-      path: inputs.seed.path,
-      contentHash: inputs.seed.contentHash,
+    schemaVersion: 2,
+    blueprint: {
+      path: inputs.blueprint.path,
+      contentHash: inputs.blueprint.contentHash,
     },
     programFiles: inputs.programFiles.map(({ path: filePath, contentHash }) => ({
       path: filePath,
@@ -471,7 +472,7 @@ async function assertInputHashCurrent(projectRoot, expectedInputHash) {
   if (observed.snapshot.inputHash !== expectedInputHash) {
     throw new GenesisError(
       'PROGRAM_PROPOSER_INPUT_CHANGED',
-      'Seed, accepted Program, or authoring assets changed while AUTHOR_PROGRAM was running.',
+      'Blueprint, accepted Program, or authoring assets changed while AUTHOR_PROGRAM was running.',
       { expectedInputHash, observedInputHash: observed.snapshot.inputHash },
     );
   }
@@ -487,7 +488,7 @@ function currentProgramText(files) {
 }
 
 function initialPrompt({ instructions, catalog, inputs }) {
-  return `${instructions.trim()}\n\nWHOLE-PROGRAM INVOCATION\n\nYou are the only Program role. Return the complete Program in one response, including unchanged files. The complete response shape does not authorize rewriting accepted files: copy every existing file byte-for-byte unless the current seed genuinely changes or removes observable product meaning owned by that file. An independently additive requirement belongs in the smallest new module or modules; do not add reciprocal Uses, navigation, discoverability, cleanup, or stylistic changes to accepted modules unless the seed explicitly changes that existing behavior. When an existing file really must change, make the smallest semantic edit. Paths must be unique, lowercase, safe, and sorted in ascending ASCII code-point order. Use only Markdown paths beneath genesis/; genesis/seed.md and genesis/stack.md are reserved. Do not wait for a classifier, planner, per-module author, checker, or reviewer. Do not use or infer any technology, stack, implementation, manifest, ownership, or source-code facts. Return only the value required by program-proposal.schema.json.\n\nEXACT CURRENT SEED\n\n--- BEGIN genesis/seed.md ---\n${inputs.seed.source}\n--- END genesis/seed.md ---\n\nCURRENT ACCEPTED PROGRAM (BYTE-PRESERVATION BASELINE)\n\n${currentProgramText(inputs.programFiles)}\n\nIMMUTABLE SEMANTIC-DEFAULT CATALOG\n\n${catalog.trim()}\n`;
+  return `${instructions.trim()}\n\nWHOLE-PROGRAM INVOCATION\n\nYou are the only Program role. Return the complete Program in one response, including unchanged files. The complete response shape does not authorize rewriting accepted files: copy every existing file byte-for-byte unless the current Blueprint genuinely changes or removes observable product meaning owned by that file. An independently additive requirement belongs in the smallest new module or modules; do not add reciprocal Uses, navigation, discoverability, cleanup, or stylistic changes to accepted modules unless the Blueprint explicitly changes that existing behavior. When an existing file really must change, make the smallest semantic edit. Paths must be unique, lowercase, safe, and sorted in ascending ASCII code-point order. Use only Markdown paths beneath genesis/; genesis/blueprint.md and genesis/stack.md are reserved. Do not wait for a classifier, planner, per-module author, checker, or reviewer. Do not use or infer any technology, stack, implementation, manifest, ownership, or source-code facts. Return only the value required by program-proposal.schema.json.\n\nEXACT CURRENT BLUEPRINT\n\n--- BEGIN genesis/blueprint.md ---\n${inputs.blueprint.source}\n--- END genesis/blueprint.md ---\n\nCURRENT ACCEPTED PROGRAM (BYTE-PRESERVATION BASELINE)\n\n${currentProgramText(inputs.programFiles)}\n\nIMMUTABLE SEMANTIC-DEFAULT CATALOG\n\n${catalog.trim()}\n`;
 }
 
 function repairPrompt(candidate, diagnostics) {
@@ -500,7 +501,7 @@ function repairPrompt(candidate, diagnostics) {
       })),
     })
     : '(The prior response was not a structurally usable complete candidate.)\n';
-  return `Your previous complete Program response remains in this session and failed deterministic validation. Return the entire corrected, ASCII-sorted Program file set, not a patch. Copy every unaffected accepted file from the byte-preservation baseline exactly; deterministic repair does not authorize cleanup, rewording, reciprocal Uses, navigation, or other unrelated edits. Change accepted bytes only where the current seed genuinely changes or removes observable product meaning owned by that file. Do not introduce technology or implementation detail.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${previous}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`;
+  return `Your previous complete Program response remains in this session and failed deterministic validation. Return the entire corrected, ASCII-sorted Program file set, not a patch. Copy every unaffected accepted file from the byte-preservation baseline exactly; deterministic repair does not authorize cleanup, rewording, reciprocal Uses, navigation, or other unrelated edits. Change accepted bytes only where the current Blueprint genuinely changes or removes observable product meaning owned by that file. Do not introduce technology or implementation detail.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${previous}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`;
 }
 
 function compactMessage(value) {
@@ -754,7 +755,7 @@ function proposalResult({
   diagnostics,
   inputHash,
   proposal,
-  seedHash,
+  blueprintHash,
   sessionId,
   status,
   usage,
@@ -763,7 +764,7 @@ function proposalResult({
     status,
     attempts,
     sessionId,
-    seedHash,
+    blueprintHash,
     inputHash,
     proposalHash: proposal?.proposalHash || null,
     files: proposal?.files || [],
@@ -916,7 +917,7 @@ export async function proposeProgram({
         status: 'blocked',
         attempts,
         sessionId,
-        seedHash: selectedInputs.seed.contentHash,
+        blueprintHash: selectedInputs.blueprint.contentHash,
         inputHash,
         proposal: lastProposal,
         diagnostics: boundedDiagnostics([{ value: error }]),
@@ -1049,7 +1050,7 @@ export async function proposeProgram({
           status: 'ready',
           attempts,
           sessionId,
-          seedHash: selectedInputs.seed.contentHash,
+          blueprintHash: selectedInputs.blueprint.contentHash,
           inputHash,
           proposal,
           diagnostics,
@@ -1076,7 +1077,7 @@ export async function proposeProgram({
       status: 'blocked',
       attempts,
       sessionId,
-      seedHash: selectedInputs.seed.contentHash,
+      blueprintHash: selectedInputs.blueprint.contentHash,
       inputHash,
       proposal: lastProposal,
       diagnostics: lastDiagnostics,

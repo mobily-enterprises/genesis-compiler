@@ -7,22 +7,22 @@ import {
 } from './git.js';
 import { guardedInstall } from './install.js';
 import { acquirePairLock } from './lock.js';
-import { SEED_PATH } from './program-paths.js';
-import { SEED_SKELETON_SOURCE } from './seed.js';
+import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
+import { BLUEPRINT_PATH } from './program-paths.js';
 import {
   pathState,
   readRegularFileInside,
 } from './utils.js';
 
-const SEED_WRITE_LOCK = SEED_PATH;
-const GUIDANCE = 'Describe the product request under ## Provided; Program authoring is a separate next step.';
+const BLUEPRINT_WRITE_LOCK = BLUEPRINT_PATH;
+const GUIDANCE = 'Describe the complete current product after the title; Program authoring is a separate next step.';
 
 async function currentText(projectRoot) {
   try {
     return (await readRegularFileInside(
       projectRoot,
-      SEED_PATH,
-      'SEED_INVALID',
+      BLUEPRINT_PATH,
+      'BLUEPRINT_INVALID',
     )).toString('utf8');
   } catch (error) {
     if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
@@ -35,7 +35,7 @@ async function assertGitCurrent(expected, projectRoot) {
   if (!gitContextsEqual(expected, observed)) {
     throw new GenesisError(
       'CONCURRENT_PROJECT_CHANGE',
-      'The Git repository, branch, base, or project root changed while seed initialization was prepared.',
+      'The Git repository, branch, base, or project root changed while Blueprint initialization was prepared.',
       { expected, observed },
     );
   }
@@ -44,56 +44,56 @@ async function assertGitCurrent(expected, projectRoot) {
 async function emitInitialized(onEvent, summary) {
   if (!onEvent) return;
   await onEvent({
-    type: 'genesis.seed',
-    code: 'SEED_INITIALIZED',
+    type: 'genesis.blueprint',
+    code: 'BLUEPRINT_INITIALIZED',
     message: summary,
-    details: { path: SEED_PATH },
+    details: { path: BLUEPRINT_PATH },
   });
 }
 
-export async function initializeSeedFile({
+export async function initializeBlueprintFile({
   onEvent,
   projectRoot,
   write = true,
 }) {
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
-  const lock = await acquirePairLock(context, SEED_WRITE_LOCK);
+  const lock = await acquirePairLock(context, BLUEPRINT_WRITE_LOCK);
   try {
     await lock.assertOwned();
-    const expectedState = await pathState(path.join(root, SEED_PATH));
+    const expectedState = await pathState(path.join(root, BLUEPRINT_PATH));
     if (expectedState.exists) {
       if (
         !expectedState.symlink
         && !expectedState.special
-        && await currentText(root) === SEED_SKELETON_SOURCE
+        && await currentText(root) === BLUEPRINT_SKELETON_SOURCE
       ) {
         return {
           status: 'unchanged',
-          mode: 'INITIALIZE_SEED',
-          summary: `${SEED_PATH} already contains the empty seed skeleton.`,
+          mode: 'INITIALIZE_BLUEPRINT',
+          summary: `${BLUEPRINT_PATH} already contains the empty Blueprint skeleton.`,
           applied: false,
-          seedPath: SEED_PATH,
+          blueprintPath: BLUEPRINT_PATH,
           changedFiles: [],
           guidance: GUIDANCE,
         };
       }
       throw new GenesisError(
-        'SEED_ALREADY_EXISTS',
-        `${SEED_PATH} already exists; seed init never overwrites it.`,
-        { path: SEED_PATH },
+        'BLUEPRINT_ALREADY_EXISTS',
+        `${BLUEPRINT_PATH} already exists; Blueprint initialization never overwrites it.`,
+        { path: BLUEPRINT_PATH },
       );
     }
 
     const result = {
       status: 'updated',
-      mode: 'INITIALIZE_SEED',
+      mode: 'INITIALIZE_BLUEPRINT',
       summary: write
-        ? `Created ${SEED_PATH}.`
-        : `Would create ${SEED_PATH}.`,
+        ? `Created ${BLUEPRINT_PATH}.`
+        : `Would create ${BLUEPRINT_PATH}.`,
       applied: write,
-      seedPath: SEED_PATH,
-      changedFiles: [SEED_PATH],
+      blueprintPath: BLUEPRINT_PATH,
+      changedFiles: [BLUEPRINT_PATH],
       guidance: GUIDANCE,
     };
     if (!write) return result;
@@ -106,8 +106,8 @@ export async function initializeSeedFile({
       expectedSnapshot: null,
       expectedSharedType: null,
       generatedWrites: [{
-        relative: SEED_PATH,
-        content: SEED_SKELETON_SOURCE,
+        relative: BLUEPRINT_PATH,
+        content: BLUEPRINT_SKELETON_SOURCE,
         mode: 0o644,
         changed: true,
         expectedState,
@@ -119,11 +119,11 @@ export async function initializeSeedFile({
       finalize: async () => {
         await lock.assertOwned();
         await assertGitCurrent(context, root);
-        if (await currentText(root) !== SEED_SKELETON_SOURCE) {
+        if (await currentText(root) !== BLUEPRINT_SKELETON_SOURCE) {
           throw new GenesisError(
             'CONCURRENT_PROJECT_CHANGE',
-            `${SEED_PATH} changed while its skeleton was installed.`,
-            { path: SEED_PATH },
+            `${BLUEPRINT_PATH} changed while its skeleton was installed.`,
+            { path: BLUEPRINT_PATH },
           );
         }
       },

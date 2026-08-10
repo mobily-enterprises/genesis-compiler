@@ -20,7 +20,7 @@ import { buildProjection } from './projection.js';
 import {
   loadSemanticDefaultCatalog,
 } from './semantic-default-catalog.js';
-import { readSeed } from './seed.js';
+import { readBlueprint } from './blueprint.js';
 import {
   listRegularFiles,
   pathState,
@@ -187,7 +187,7 @@ export async function prepareProgramCandidate({
     if (observed.inputHash !== expectedInputHash) {
       throw new GenesisError(
         'PROGRAM_PROPOSER_INPUT_CHANGED',
-        'The ready Program no longer matches its frozen seed, Program, or authoring assets.',
+        'The ready Program no longer matches its frozen Blueprint, Program, or authoring assets.',
         { expectedInputHash, observedInputHash: observed.inputHash },
       );
     }
@@ -207,9 +207,12 @@ export async function prepareProgramCandidate({
   const modules = [...validated.modules].sort((left, right) => (
     compareText(left.programPath, right.programPath)
   ));
-  const seed = await readSeed(project, { required: true, requireProvided: true });
+  const blueprint = await readBlueprint(project, {
+    required: true,
+    requireDescription: true,
+  });
   const receipt = buildProgramReceipt({
-    seed,
+    blueprint,
     modules,
     semanticDefaultCatalog: catalog,
   });

@@ -45,7 +45,7 @@ export const LEGACY_STACK_SKELETON_SOURCE = `# Stack
 const MAXIMUM_CONTEXT_FILES = 32;
 const MAXIMUM_CONTEXT_FILE_BYTES = 512 * 1024;
 const MAXIMUM_CONTEXT_BYTES = 4 * 1024 * 1024;
-const BINDING_PROGRAM_PATH = /^genesis\/(?!seed\.md$|stack\.md$|types\.md$|\.)[a-z0-9][a-z0-9._/-]*\.md$/u;
+const BINDING_PROGRAM_PATH = /^genesis\/(?!blueprint\.md$|stack\.md$|types\.md$|\.)[a-z0-9][a-z0-9._/-]*\.md$/u;
 const BINDING_ENVIRONMENT_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const COMMAND_EXPOSURE_ID = /^[a-z0-9][a-z0-9._-]*$/u;
 
@@ -1249,7 +1249,7 @@ async function readTechnologyStackFile(projectRoot, {
       `Genesis requires ${STACK_PATH}. The user or project agent must provide it before compilation.`,
       {
         path: STACK_PATH,
-        guidance: `Create ${STACK_PATH} with the selected component ledger, or run genesis stack add <piece...>. Application meaning belongs in genesis/seed.md.`,
+        guidance: `Create ${STACK_PATH} with the selected component ledger, or run genesis stack add <piece...>. Application meaning belongs in genesis/blueprint.md.`,
       },
     );
   }

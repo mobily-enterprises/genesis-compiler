@@ -33,10 +33,11 @@ let unproven additional languages replace this empirical application evidence.
 
 ### Active Program-first split implementation — 2026-08-09
 
-`SEED_TO_PROGRAM_REALIZATION_PLAN.md` is the active implementation authority.
+`BLUEPRINT_TO_PROGRAM_TO_MACHINE_PLAN.md` is the active implementation authority.
 New-project construction now has two non-writing review boundaries:
 
-1. `seed init` and `program` turn concise product meaning into accepted prose;
+1. `blueprint init` and `program` turn the complete current high-level product
+   description into accepted Program prose;
    `program --write` installs only that ready proposal.
 2. Independent stack selection precedes `realize`; `realize --write` installs
    only the structurally and mechanically verified ready implementation.
@@ -54,7 +55,7 @@ or tree identity.
 ### Phase 8 — live application acceptance (current gate)
 
 Re-test a fresh application in the required direction. Begin with a concise
-product request in `genesis/seed.md`; run `program`, review the minimum prose,
+complete product description in `genesis/blueprint.md`; run `program`, review the complete Program,
 and install only that proposal with `program --write`. Independently compose
 the `jskit-mysql` stack from registered pieces. Then run `realize`, review the
 proposed application against Program/default meaning, and install only that
@@ -200,7 +201,7 @@ remaining acceptance test.
 `genesis stack init`, `stack list`, and `stack add` are deterministic and use no
 AI. Hydrated commands, environments, capabilities, and hashes live in the
 generated `.genesis/stack.json` projection rather than expanding the ledger.
-Application meaning belongs only in the living seed and Program.
+Application meaning belongs only in the living Blueprint and Program.
 
 During realization, each registered technology resolves one standards-compliant
 Agent Skill plus a Genesis-only technology profile. The initial release uses

@@ -257,7 +257,7 @@ The implementation will need at least:
 Do not implement deslop before observing the current Program-first realization
 result. The immediate experiment should remain:
 
-1. Put the short book-application request in `genesis/seed.md`, generate and
+1. Put the complete current book-application description in `genesis/blueprint.md`, generate and
    review its concise Program with `genesis program`, then explicitly install
    that prose with `genesis program --write`.
 2. Compose the JSKIT/MySQL stack independently, run `genesis realize`, review

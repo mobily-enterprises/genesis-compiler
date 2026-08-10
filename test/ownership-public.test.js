@@ -47,7 +47,7 @@ test("ownership joins with Program while semantic projections remain ownership-f
   const root = await validProject(t);
   const first = await checkProgram({ projectRoot: root });
   assert.equal(first.status, "ok", JSON.stringify(first, null, 2));
-  assert.deepEqual(first.files[0].ownership, {
+  assert.deepEqual(first.files[0].binding, {
     schemaVersion: 1,
     genesisFile: PROGRAM_PATH,
     files: [{ path: IMPLEMENTATION_PATH, role: "primary" }]
@@ -75,7 +75,7 @@ test("ownership records whether a callable module is external or shared", async 
   const externalRoot = await createGitProject(t, files("external"));
   const external = await checkProgram({ projectRoot: externalRoot });
   assert.equal(external.status, "ok", JSON.stringify(external, null, 2));
-  assert.equal(external.files[0].ownership.boundary, "external");
+  assert.equal(external.files[0].binding.boundary, "external");
   assert.equal(external.files[0].provides[0].externallyInvoked, true);
   assert.equal(diagnosticCodes(external).includes(
     "PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS"
@@ -84,7 +84,7 @@ test("ownership records whether a callable module is external or shared", async 
   const sharedRoot = await createGitProject(t, files("shared"));
   const shared = await checkProgram({ projectRoot: sharedRoot });
   assert.equal(shared.status, "invalid");
-  assert.equal(shared.files[0].ownership.boundary, "shared");
+  assert.equal(shared.files[0].binding.boundary, "shared");
   assert.equal(shared.files[0].provides[0].externallyInvoked, false);
   assert.equal(diagnosticCodes(shared).includes(
     "PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS"
@@ -122,7 +122,7 @@ test("new ownership manifests require and preserve reviewed boundary evidence", 
   }, { exports: "./src/greet.js" });
   const checked = await checkProgram({ projectRoot: root });
   assert.equal(checked.status, "ok", JSON.stringify(checked, null, 2));
-  assert.deepEqual(checked.files[0].ownership.boundaryEvidence, evidence);
+  assert.deepEqual(checked.files[0].binding.boundaryEvidence, evidence);
 });
 
 test("ownership v4 canonically preserves the accepted public-surface ledger", () => {
@@ -328,7 +328,7 @@ test("neutral Program has an explicit environment and primary realization", asyn
   });
   const checked = await checkProgram({ projectRoot: root });
   assert.equal(checked.status, "ok", JSON.stringify(checked, null, 2));
-  assert.deepEqual(checked.files[0].ownership, manifest);
+  assert.deepEqual(checked.files[0].binding, manifest);
 });
 
 test("neutral Program requires a realization and explicit primary", async (t) => {
@@ -339,14 +339,14 @@ test("neutral Program requires a realization and explicit primary", async (t) =>
   const missing = await checkProgram({ projectRoot: missingRoot });
   assert.equal(missing.status, "ok");
   assert.equal(missing.program, "ok");
-  assert.equal(missing.realization, "incomplete");
+  assert.equal(missing.machine, "incomplete");
   assert.deepEqual(missing.unboundModules, ["genesis/greeting.md"]);
   assert.equal(diagnosticCodes(missing).includes("REALIZATION_MISSING"), false);
 
   const strict = await checkProgram({ projectRoot: missingRoot, realized: true });
   assert.equal(strict.status, "invalid");
   assert.equal(strict.program, "ok");
-  assert.equal(strict.realization, "incomplete");
+  assert.equal(strict.machine, "incomplete");
   assert.equal(diagnosticCodes(strict).includes("REALIZATION_MISSING"), true);
 
   assert.throws(
@@ -424,7 +424,7 @@ test("ownership accepts an exact framework-fixed auxiliary outside the conventio
 
   const result = await checkProgram({ projectRoot: root });
   assert.equal(result.status, "ok", JSON.stringify(result, null, 2));
-  assert.deepEqual(result.files[0].ownership.files, [
+  assert.deepEqual(result.files[0].binding.files, [
     { path: IMPLEMENTATION_PATH, role: "primary" },
     { path: "vite.shared.mjs", role: "auxiliary" }
   ]);
@@ -442,7 +442,7 @@ test("ownership treats framework route punctuation as a literal exact path", asy
 
   const result = await checkProgram({ projectRoot: root });
   assert.equal(result.status, "ok", JSON.stringify(result, null, 2));
-  assert.equal(result.files[0].ownership.files[1].path, routePath);
+  assert.equal(result.files[0].binding.files[1].path, routePath);
 });
 
 test("ownership rejects traversal, invalid primaries, and symlinks", async (t) => {
@@ -506,7 +506,7 @@ test("target-bound Genesis modules report incomplete ownership without invalidat
   }, { exports: "./src/greet.js" });
   const result = await checkProgram({ projectRoot: root });
   assert.equal(result.status, "ok");
-  assert.equal(result.realization, "incomplete");
+  assert.equal(result.machine, "incomplete");
   assert.deepEqual(result.unboundModules, []);
   assert.equal(
     diagnosticCodes(result).includes("OWNERSHIP_MANIFEST_MISSING"),
@@ -514,7 +514,7 @@ test("target-bound Genesis modules report incomplete ownership without invalidat
   );
   const strict = await checkProgram({ projectRoot: root, realized: true });
   assert.equal(strict.status, "invalid");
-  assert.equal(strict.realization, "incomplete");
+  assert.equal(strict.machine, "incomplete");
   assert.equal(
     diagnosticCodes(strict).includes("OWNERSHIP_MANIFEST_MISSING"),
     true

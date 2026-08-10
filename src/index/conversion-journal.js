@@ -171,7 +171,10 @@ function phaseForAction(action) {
   if (action.kind === 'draft-program') return 'program-drafting';
   if (action.kind === 'validate-program-graph') return 'program-linking';
   if (action.kind === 'align-module') return 'implementation-aligning';
-  if (action.kind === 'record-final-artifacts') return 'finalizing';
+  if (
+    action.kind === 'record-final-artifacts'
+    || action.kind === 'accept-program-authority'
+  ) return 'finalizing';
   return 'existing-modules';
 }
 

@@ -121,7 +121,7 @@ export async function initializeStackFile({
           applied: false,
           stackPath: STACK_PATH,
           changedFiles: [],
-          guidance: 'Select registered components with `genesis stack add <piece...>`. Product behavior belongs in genesis/seed.md and Program.',
+          guidance: 'Select registered components with `genesis stack add <piece...>`. Product behavior belongs in genesis/blueprint.md and Program.',
         };
       }
       throw new GenesisError(
@@ -140,7 +140,7 @@ export async function initializeStackFile({
       applied: write,
       stackPath: STACK_PATH,
       changedFiles: [STACK_PATH],
-      guidance: 'Select registered components with `genesis stack add <piece...>`. Product behavior belongs in genesis/seed.md and Program.',
+      guidance: 'Select registered components with `genesis stack add <piece...>`. Product behavior belongs in genesis/blueprint.md and Program.',
     };
     if (!write) return result;
 

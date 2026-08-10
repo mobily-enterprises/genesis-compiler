@@ -62,9 +62,9 @@ function normalizeRequest(options = {}) {
     || (installFaultInjector !== null && typeof installFaultInjector !== 'function')
     || options.resume === true
     || options.registeredNodeRuntimeRoot !== undefined
-  ) requestInvalid('Realization requires one project, zero or one Program path, and one lifecycle action.');
+  ) requestInvalid('Machine realization requires one project, zero or one Program path, and one lifecycle action.');
   if ((abort || write) && programPaths.length > 0) {
-    requestInvalid('Realization --abort and --write do not accept a Program operand.');
+    requestInvalid('Machine realization --abort and --write do not accept a Program operand.');
   }
   return Object.freeze({
     abort,
@@ -80,7 +80,7 @@ function normalizeRequest(options = {}) {
 async function emit(onEvent, code, message, details = {}) {
   if (!onEvent) return;
   await onEvent(Object.freeze({
-    type: 'genesis.realization',
+    type: 'genesis.machine',
     code,
     message,
     details: Object.freeze({ ...details }),
@@ -120,7 +120,7 @@ function unchangedResult(input) {
     diagnostics: [],
     guidance: input.request.programPaths.length > 0
       ? 'Use genesis sync after changing behavior of an already-realized module.'
-      : 'Edit the living seed and accept its Program update before realizing more behavior.',
+      : 'Edit the complete Blueprint and accept its Program update before realizing more behavior.',
     generation: emptyGeneration(),
   };
 }
@@ -129,7 +129,7 @@ function blockedResult(value) {
   return {
     status: 'blocked',
     mode: MODE,
-    summary: 'The whole-project realization candidate did not pass deterministic validation.',
+    summary: 'The whole-project Machine candidate did not pass deterministic validation.',
     applied: false,
     runId: null,
     phase: 'completed',
@@ -380,7 +380,7 @@ async function readyResult(request, input, attempted, services) {
   if (candidate.installationPlanHash !== attempted.proposal.installationPlanHash) {
     throw new GenesisError(
       'REALIZATION_INSTALL_IDENTITY_MISMATCH',
-      'The displayed realization installation plan differs from the exact ready proposal.',
+      'The displayed Machine installation plan differs from the exact ready proposal.',
     );
   }
   const built = attempted.value;
@@ -394,8 +394,8 @@ async function readyResult(request, input, attempted, services) {
         ? 'Prepared a metadata-only substrate authority migration with no model call.'
         : 'Reused the unchanged metadata-only substrate authority migration with no model call.')
       : (attempted.started
-        ? 'Prepared one complete realization candidate for review.'
-        : 'Reused the unchanged ready realization candidate without a model call.'),
+        ? 'Prepared one complete Machine candidate for review.'
+        : 'Reused the unchanged ready Machine candidate without a model call.'),
     applied: false,
     runId: attempted.proposal.proposalHash,
     phase: 'ready',
@@ -445,7 +445,7 @@ function assertCompletedJournal(journal) {
   if (journal?.status !== 'completed' || journal.nextOperation !== journal.operations.length) {
     throw new GenesisError(
       'REALIZATION_INSTALL_JOURNAL_INVALID',
-      'Realization installation did not reach its completed roll-forward state.',
+      'Machine installation did not reach its completed roll-forward state.',
     );
   }
 }
@@ -461,7 +461,7 @@ async function installReady(request, storeRoot, services) {
       if (journal.planHash !== installation.installationPlanHash) {
         throw new GenesisError(
           'REALIZATION_INSTALL_IDENTITY_MISMATCH',
-          'The realization install journal does not belong to the exact ready proposal.',
+          'The Machine install journal does not belong to the exact ready proposal.',
         );
       }
       journal = await recoverProjectInstall({
@@ -502,7 +502,7 @@ async function installReady(request, storeRoot, services) {
       ) {
         throw new GenesisError(
           'REALIZATION_INSTALL_IDENTITY_MISMATCH',
-          'The realization installation plan changed after becoming ready.',
+          'The Machine installation plan changed after becoming ready.',
         );
       }
       if (candidate.operations.length > 0) {
@@ -527,7 +527,7 @@ async function installReady(request, storeRoot, services) {
     if (installed.operations.length !== 0) {
       throw new GenesisError(
         'REALIZATION_INSTALL_CONCURRENT_CHANGE',
-        'Installed project differs from the exact ready realization candidate.',
+        'Installed project differs from the exact ready Machine candidate.',
         { changedFiles: installed.changedFiles },
       );
     }
@@ -539,8 +539,8 @@ async function installReady(request, storeRoot, services) {
       status: changedFiles.length > 0 ? 'updated' : 'unchanged',
       mode: MODE,
       summary: changedFiles.length > 0
-        ? 'Installed the reviewed whole-project realization candidate.'
-        : 'The reviewed realization candidate was already installed.',
+        ? 'Installed the reviewed whole-project Machine candidate.'
+        : 'The reviewed Machine candidate was already installed.',
       applied: changedFiles.length > 0,
       runId: installation.proposalHash,
       phase: 'completed',
@@ -565,8 +565,8 @@ async function abortProposal(request, storeRoot) {
     status: aborted.discarded ? 'aborted' : 'unchanged',
     mode: MODE,
     summary: aborted.discarded
-      ? 'Discarded the private realization proposal.'
-      : 'There is no private realization proposal to discard.',
+      ? 'Discarded the private Machine proposal.'
+      : 'There is no private Machine proposal to discard.',
     applied: false,
     runId: aborted.proposal?.proposalHash || null,
     phase: 'completed',

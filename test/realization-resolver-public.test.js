@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { inspectRealization } from "../src/index.js";
+import { inspectBinding } from "../src/index.js";
 import { resolveRealizationInput } from "../src/index/resolver.js";
 import {
   GREETING_PROGRAM,
@@ -87,7 +87,7 @@ test("one resolver maps neutral Program, primary, and auxiliary through the same
   assert.equal(auxiliary.pair.programPath, programFile);
 
   assert.deepEqual(
-    await inspectRealization({
+    await inspectBinding({
       inputPath: "config/greeting.json",
       projectRoot: root
     }),
@@ -108,10 +108,10 @@ test("one resolver maps neutral Program, primary, and auxiliary through the same
       primary: "server/greeting.mjs",
       auxiliaries: ["config/greeting.json"],
       targetAdapter: "javascript",
-      realizationPath: ".genesis/ownership/greeting.md.json",
-      realizationSchemaVersion: 3,
+      bindingPath: ".genesis/ownership/greeting.md.json",
+      bindingSchemaVersion: 3,
       implicit: false,
-      manifest: JSON.parse(realization(
+      binding: JSON.parse(realization(
         programFile,
         "server",
         "server/greeting.mjs",
@@ -121,7 +121,7 @@ test("one resolver maps neutral Program, primary, and auxiliary through the same
   );
 });
 
-test("neutral Program without realization and bound unavailable targets fail precisely", async (t) => {
+test("neutral Program without a Machine binding and bound unavailable targets fail precisely", async (t) => {
   const missingRoot = await createGitProject(t, {
     "genesis/greeting.md": NEUTRAL_GREETING_PROGRAM
   });

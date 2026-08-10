@@ -21,17 +21,17 @@ const IMPLEMENTATION_MIRROR_DIRECTORIES = new Set([
 
 const IMPLEMENTATION_FILE_SUFFIX = /\.(?:astro|c|cc|cjs|clj|cljs|coffee|cpp|cs|cshtml|css|cxx|dart|eex|elm|env|ex|exs|fs|fsx|go|gql|graphql|h|handlebars|hbs|heex|hpp|htm|html|ini|java|js|json|jsx|kt|kts|less|lock|lua|mjs|php|pl|pm|proto|py|r|razor|rb|rs|sass|scala|scss|sh|sql|svelte|swift|toml|ts|tsx|vue|wasm|xml|yaml|yml)(?:\.md)?$/u;
 
-export const SEED_PATH = 'genesis/seed.md';
+export const BLUEPRINT_PATH = 'genesis/blueprint.md';
 export const STACK_PATH = 'genesis/stack.md';
 export const TYPES_PATH = 'genesis/types.md';
 
 export const RESERVED_PROGRAM_PATHS = Object.freeze([
   Object.freeze({
     discoverable: false,
-    path: SEED_PATH,
+    path: BLUEPRINT_PATH,
     projectable: false,
     realizable: false,
-    role: 'seed-input',
+    role: 'blueprint-input',
   }),
   Object.freeze({
     discoverable: false,
@@ -79,7 +79,7 @@ export function isOrdinaryProgramModulePath(value) {
 }
 
 /**
- * Seed-first authoring uses semantic Program identities. Existing projects may
+ * Blueprint-first authoring uses semantic Program identities. Existing projects may
  * still contain target-bound compatibility paths, so discovery and parsing do
  * not use this narrower predicate.
  */

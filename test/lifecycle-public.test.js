@@ -249,7 +249,7 @@ test("move preserves schema-v4 public surfaces and rewrites their Program Provid
 
 test("lifecycle operations never treat reserved Program authorities as modules", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/seed.md": "Build a text-formatting library.\n",
+    "genesis/blueprint.md": "Build a text-formatting library.\n",
     "genesis/src/format.js.md": FORMAT_PROGRAM,
     "src/format.js": "export function format(value) { return `[${value}]`; }\n",
     ".genesis/ownership/src/format.js.md.json": ownership({
@@ -260,7 +260,7 @@ test("lifecycle operations never treat reserved Program authorities as modules",
   }, { exports: "./src/format.js" });
 
   for (const destinationProgramPath of [
-    "genesis/seed.md",
+    "genesis/blueprint.md",
     "genesis/stack.md",
     "genesis/types.md"
   ]) {
@@ -275,7 +275,7 @@ test("lifecycle operations never treat reserved Program authorities as modules",
     );
   }
 
-  for (const inputPath of ["genesis/seed.md", "genesis/stack.md"]) {
+  for (const inputPath of ["genesis/blueprint.md", "genesis/stack.md"]) {
     await assert.rejects(
       moveModule({
         destinationProgramPath: "genesis/not-reserved.md",

@@ -46,6 +46,7 @@ import {
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
+import { readProgramReceipt } from './program-receipt.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
   buildRealizationIndex,
@@ -216,6 +217,19 @@ function discoveryRecord(code, message, details) {
   };
 }
 
+function publicPair(pair) {
+  const {
+    realizationPath,
+    realizationSchemaVersion,
+    ...publicFields
+  } = pair;
+  return {
+    ...publicFields,
+    bindingPath: realizationPath,
+    bindingSchemaVersion: realizationSchemaVersion,
+  };
+}
+
 function contextDiscoveryRecord(capsule) {
   return discoveryRecord(
     'CONTEXT_ASSEMBLED',
@@ -233,7 +247,7 @@ function contextDiscoveryRecord(capsule) {
       stackContextFileCount: capsule.technologyStack.contextFiles.length,
       environment: capsule.target.environment,
       targetAdapter: capsule.target.targetAdapter,
-      realizationPath: capsule.target.realizationPath,
+      bindingPath: capsule.target.realizationPath,
     },
   );
 }
@@ -529,7 +543,7 @@ export async function resolveSynchronizationInput(projectRoot, inputPath, operat
         inputPath: selectedPath,
         programPath: pair.programPath,
         environment: pair.environment,
-        realizationPath: pair.realizationPath,
+        bindingPath: pair.realizationPath,
         targetAdapter: pair.target.adapter,
         ...(resolved.implicit ? { missingOwnership: true } : {}),
       },
@@ -693,12 +707,19 @@ async function assembleDiscoveryContext(
   operation,
   compilationHints = [],
 ) {
-  const boundary = allowedBoundary(
-    mode,
-    discovery.pair,
-    operation,
-    discovery.current,
-  );
+  const boundary = discovery.programFrozenByBlueprint
+    ? allowedBoundary(
+      'PROGRAM_TO_IMPLEMENTATION',
+      discovery.pair,
+      operation,
+      discovery.current,
+    )
+    : allowedBoundary(
+      mode,
+      discovery.pair,
+      operation,
+      discovery.current,
+    );
   return {
     boundary,
     ...await assembleContext({
@@ -792,10 +813,13 @@ function validateModeWrites(mode, pair, changedFiles, report, ownedAuxiliaryPath
 }
 
 function resultBase(discovery, report) {
+  const publicMode = discovery.programFrozenByBlueprint
+    ? 'MACHINE_ASSESSMENT'
+    : discovery.mode;
   const result = {
     status: report.status,
-    mode: discovery.mode,
-    pair: discovery.pair,
+    mode: publicMode,
+    pair: publicPair(discovery.pair),
     baselineKind: discovery.baselineKind,
     gitChanges: discovery.gitChanges,
     acceptedChanges: discovery.changes,
@@ -804,9 +828,35 @@ function resultBase(discovery, report) {
     changedFiles: [],
     applied: false,
     checkpointed: false,
-    report,
+    report: publicMode === discovery.mode
+      ? report
+      : { ...report, mode: publicMode },
   };
+  if (publicMode !== discovery.mode) result.detectedMode = discovery.mode;
   if (discovery.baseCommit) result.baseCommit = discovery.baseCommit;
+  return result;
+}
+
+function statusResult(discovery, {
+  diagnostics = [],
+  mode = discovery.mode,
+  reconciled = discovery.mode === 'NO_CHANGE',
+  status = reconciled ? 'synchronized' : 'pending',
+} = {}) {
+  const result = {
+    status,
+    reconciled,
+    mode,
+    pair: publicPair(discovery.pair),
+    baselineKind: discovery.baselineKind,
+    gitChanges: discovery.gitChanges,
+    acceptedChanges: discovery.changes,
+    discovery: discovery.discovery,
+  };
+  if (mode !== discovery.mode) result.detectedMode = discovery.mode;
+  if (diagnostics.length > 0) result.diagnostics = diagnostics;
+  if (discovery.baseCommit) result.baseCommit = discovery.baseCommit;
+  if (discovery.checkpoint.raw) result.checkpoint = discovery.checkpoint.raw;
   return result;
 }
 
@@ -824,6 +874,82 @@ function noChangeReport(mode, verificationPerformed) {
     verificationStillRequired: [],
   };
 }
+
+function blueprintUpdateReport(mode, error = null, reportedDiagnostics = []) {
+  const reason = error === null
+    ? 'The Machine contains product meaning that is absent from the accepted Program.'
+    : `The Machine no longer conforms to the accepted Program: ${error.message}`;
+  const authorityDiagnostic = `BLUEPRINT_UPDATE_REQUIRED: ${reason}`;
+  const retainedDiagnostics = reportedDiagnostics.filter((diagnostic) => (
+    typeof diagnostic === 'string'
+    && diagnostic !== authorityDiagnostic
+  )).slice(0, 4);
+  return {
+    status: 'blocked',
+    mode,
+    summary: 'Update the complete Blueprint before changing Program meaning.',
+    programChanges: [],
+    implementationChanges: [],
+    preservedImplementationDetails: [],
+    sharedDefinitionProposals: [],
+    diagnostics: [
+      authorityDiagnostic,
+      ...retainedDiagnostics,
+      'Update genesis/blueprint.md, run genesis program and accept the complete Program proposal, then synchronize the Machine from that accepted Program.',
+    ],
+    verificationPerformed: [],
+    verificationStillRequired: [],
+  };
+}
+
+function staleBlueprintAuthority(receipt) {
+  if (!receipt.present) return false;
+  return (
+    !receipt.valid
+    || receipt.programCurrent !== true
+    || receipt.blueprintCurrent !== true
+    || receipt.catalogCurrent === false
+  );
+}
+
+function throwStaleBlueprintAuthority(receipt, mode) {
+  throw new GenesisError(
+    'BLUEPRINT_UPDATE_REQUIRED',
+    'Synchronization cannot use a Program that is not the accepted projection of the current Blueprint.',
+    {
+      mode,
+      programReceipt: {
+        path: receipt.path,
+        status: receipt.status,
+        valid: receipt.valid,
+        programCurrent: receipt.programCurrent,
+        blueprintCurrent: receipt.blueprintCurrent,
+        catalogCurrent: receipt.catalogCurrent,
+      },
+      guidance: 'Update genesis/blueprint.md, run genesis program and accept the complete Program proposal, then synchronize the Machine from that accepted Program.',
+    },
+  );
+}
+
+const BLUEPRINT_FROZEN_ASSESSMENT = `
+
+ESTABLISHED BLUEPRINT AUTHORITY
+
+The complete accepted Blueprint and Program are frozen for this turn. This is
+an assessment and possible repair of a Machine-side change, not reverse Program
+authoring.
+
+- If the changed Machine still realizes every current Program requirement and
+  adds no product meaning, preserve all files byte-for-byte and return
+  \`unchanged\`.
+- If the Machine violates the accepted Program because of an implementation
+  defect, repair only the allowed Machine files and return \`updated\`.
+- If the Machine adds or changes product behavior, data, constraints, effects,
+  meaningful failures, or reasons absent from Program, return \`blocked\` with
+  \`BLUEPRINT_UPDATE_REQUIRED\` and name the missing meaning concisely.
+- Never edit Blueprint, Program, or shared types, and never infer a partial
+  Blueprint from this one Machine module.
+`;
 
 async function materializeGeneratedWrite(root, generated) {
   const absolute = path.join(root, generated.relative);
@@ -1111,6 +1237,69 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
     if (!allowBindingChange) {
       await assertSynchronizationBindingRetained(discovery);
     }
+    const programReceipt = await readProgramReceipt(discovery.projectRoot);
+    if (staleBlueprintAuthority(programReceipt)) {
+      throwStaleBlueprintAuthority(programReceipt, discovery.mode);
+    }
+    if (
+      discovery.mode === 'CREATE_PROGRAM'
+      || (
+        !programReceipt.present
+        && [
+          'IMPLEMENTATION_TO_PROGRAM',
+          'RECONCILE_BOTH',
+        ].includes(discovery.mode)
+      )
+    ) {
+      discovery.discovery.push(discoveryRecord(
+        'BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT',
+        'Module synchronization cannot bootstrap or revise the complete application Blueprint safely.',
+        {
+          stage: 'authority',
+          inputPath: normalized.inputPath,
+          mode: discovery.mode,
+          guidance: 'Use genesis convert with the complete application or feature scope so one reviewed plan can create the full Blueprint and complete Program together.',
+        },
+      ));
+      await emitPendingDiscovery();
+      const report = blueprintUpdateReport(discovery.mode);
+      const result = resultBase(discovery, report);
+      await emit(normalized.onEvent, {
+        type: 'complete',
+        status: result.status,
+        changedFiles: [],
+      });
+      return result;
+    }
+    if (discovery.mode === 'RECONCILE_BOTH' && programReceipt.present) {
+      discovery.mode = 'PROGRAM_TO_IMPLEMENTATION';
+      discovery.discovery.push(discoveryRecord(
+        'BLUEPRINT_PROGRAM_AUTHORITY_SELECTED',
+        'Both sides changed, so the accepted Program will be realized without rewriting it from Machine state.',
+        {
+          stage: 'authority',
+          mode: discovery.mode,
+          programReceipt: programReceipt.path,
+        },
+      ));
+      preparedContext = null;
+      preparedMode = null;
+    }
+    if (discovery.mode === 'IMPLEMENTATION_TO_PROGRAM' && programReceipt.present) {
+      discovery.programFrozenByBlueprint = true;
+      preparedContext = null;
+      preparedMode = null;
+      discovery.discovery.push(discoveryRecord(
+        'BLUEPRINT_PROGRAM_AUTHORITY_RETAINED',
+        'The accepted Blueprint and Program are frozen while Machine-only changes are assessed.',
+        {
+          stage: 'authority',
+          mode: discovery.mode,
+          programPath: discovery.pair.programPath,
+          programReceipt: programReceipt.path,
+        },
+      ));
+    }
     if (discovery.mode === 'NO_CHANGE') {
       ({
         capsule: noChangeContext,
@@ -1250,7 +1439,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           },
         });
       }
-      const report = noChangeReport('NO_CHANGE', [
+      const report = noChangeReport(discovery.mode, [
         'Parsed the complete Program and implementation.',
         'Confirmed the exact public surface and callable argument grouping.',
         'Validated private relative module linkage and target syntax.',
@@ -1378,13 +1567,22 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         const rejectedCandidate = retryDiagnostics.length > 0
           ? await currentCandidateInventory(candidate.workspaceRoot, boundary)
           : [];
+        const frozenAuthority = discovery.programFrozenByBlueprint
+          ? {
+            allowedPaths: boundary.allowedPaths,
+            allowedPathPrefixes: boundary.allowedPrefixes,
+            authority: 'Blueprint -> Program -> Machine',
+            instruction: 'Assess Machine conformance and repair implementation defects only within the allowed Machine boundary; never edit Blueprint or Program.',
+          }
+          : null;
         const prompt = synchronizationPrompt(
           capsule,
           compilerAssets,
           discovery.pair.targetKind,
           retryDiagnostics,
           rejectedCandidate,
-        );
+          frozenAuthority,
+        ) + (frozenAuthority ? BLUEPRINT_FROZEN_ASSESSMENT : '');
         try {
           report = await invokeRunner(normalized.runner, {
             artifactDirectory: path.join(synchronizationRun.directory, 'artifacts'),
@@ -1449,7 +1647,16 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
               { changedFiles: writes.changed },
             );
           }
-          return resultBase(discovery, report);
+          return resultBase(
+            discovery,
+            discovery.programFrozenByBlueprint
+              ? blueprintUpdateReport(
+                discovery.mode,
+                null,
+                report.diagnostics,
+              )
+              : report,
+          );
         }
         if (writes.changed.includes('genesis/types.md')) {
           await validateSharedTypeEdits(
@@ -1469,7 +1676,9 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           },
         );
         validateModeWrites(
-          discovery.mode,
+          discovery.programFrozenByBlueprint
+            ? 'PROGRAM_TO_IMPLEMENTATION'
+            : discovery.mode,
           discovery.pair,
           writes.changed,
           report,
@@ -1932,21 +2141,101 @@ export async function status(request) {
       context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
     }
   }
+  const programReceipt = await readProgramReceipt(discovery.projectRoot);
+  if (staleBlueprintAuthority(programReceipt)) {
+    discovery.discovery.push(modeDiscoveryRecord(discovery, 'sync', dependencyChanged));
+    discovery.discovery.push(discoveryRecord(
+      'BLUEPRINT_UPDATE_REQUIRED',
+      'The Program is not the accepted projection of the current Blueprint.',
+      {
+        stage: 'authority',
+        detectedMode: discovery.mode,
+        programReceipt: {
+          path: programReceipt.path,
+          status: programReceipt.status,
+          valid: programReceipt.valid,
+          programCurrent: programReceipt.programCurrent,
+          blueprintCurrent: programReceipt.blueprintCurrent,
+          catalogCurrent: programReceipt.catalogCurrent,
+        },
+        guidance: 'Update genesis/blueprint.md, run genesis program and accept the complete Program proposal, then synchronize the Machine from that accepted Program.',
+      },
+    ));
+    return statusResult(discovery, {
+      diagnostics: [
+        'BLUEPRINT_UPDATE_REQUIRED: the Program is not accepted from the current complete Blueprint.',
+      ],
+      mode: 'BLUEPRINT_UPDATE_REQUIRED',
+      reconciled: false,
+      status: 'blocked',
+    });
+  }
+  if (
+    discovery.mode === 'CREATE_PROGRAM'
+    || (
+      !programReceipt.present
+      && [
+        'IMPLEMENTATION_TO_PROGRAM',
+        'RECONCILE_BOTH',
+      ].includes(discovery.mode)
+    )
+  ) {
+    discovery.discovery.push(modeDiscoveryRecord(discovery, 'sync', dependencyChanged));
+    discovery.discovery.push(discoveryRecord(
+      'BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT',
+      'Module synchronization cannot bootstrap or revise the complete application Blueprint safely.',
+      {
+        stage: 'authority',
+        detectedMode: discovery.mode,
+        guidance: 'Use genesis convert with the complete application or feature scope so one reviewed plan can create the full Blueprint and complete Program together.',
+      },
+    ));
+    return statusResult(discovery, {
+      diagnostics: [
+        'BLUEPRINT_UPDATE_REQUIRED: the complete Blueprint and Program do not authorize Program creation by module synchronization.',
+      ],
+      mode: 'BLUEPRINT_UPDATE_REQUIRED',
+      reconciled: false,
+      status: 'blocked',
+    });
+  }
+  let publicMode = discovery.mode;
+  let authorityRecord = null;
+  if (discovery.mode === 'RECONCILE_BOTH' && programReceipt.present) {
+    discovery.mode = 'PROGRAM_TO_IMPLEMENTATION';
+    publicMode = discovery.mode;
+    context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
+    authorityRecord = discoveryRecord(
+      'BLUEPRINT_PROGRAM_AUTHORITY_SELECTED',
+      'Both sides changed, so status reports the accepted Program as the source for Machine realization.',
+      {
+        stage: 'authority',
+        mode: discovery.mode,
+        programReceipt: programReceipt.path,
+      },
+    );
+  } else if (
+    discovery.mode === 'IMPLEMENTATION_TO_PROGRAM'
+    && programReceipt.present
+  ) {
+    discovery.programFrozenByBlueprint = true;
+    context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
+    publicMode = 'MACHINE_ASSESSMENT';
+    authorityRecord = discoveryRecord(
+      'BLUEPRINT_PROGRAM_AUTHORITY_RETAINED',
+      'Status reports Machine assessment; the accepted Blueprint and Program remain read-only.',
+      {
+        stage: 'authority',
+        detectedMode: discovery.mode,
+        programPath: discovery.pair.programPath,
+        programReceipt: programReceipt.path,
+      },
+    );
+  }
   discovery.discovery.push(contextDiscoveryRecord(context.capsule));
   discovery.discovery.push(modeDiscoveryRecord(discovery, 'sync', dependencyChanged));
-  const result = {
-    status: discovery.mode === 'NO_CHANGE' ? 'synchronized' : 'pending',
-    reconciled: discovery.mode === 'NO_CHANGE',
-    mode: discovery.mode,
-    pair: discovery.pair,
-    baselineKind: discovery.baselineKind,
-    gitChanges: discovery.gitChanges,
-    acceptedChanges: discovery.changes,
-    discovery: discovery.discovery,
-  };
-  if (discovery.baseCommit) result.baseCommit = discovery.baseCommit;
-  if (discovery.checkpoint.raw) result.checkpoint = discovery.checkpoint.raw;
-  return result;
+  if (authorityRecord) discovery.discovery.push(authorityRecord);
+  return statusResult(discovery, { mode: publicMode });
 }
 
 async function directPairsForPath(file, projectRoot, project, technologyStack) {
@@ -2080,11 +2369,11 @@ export async function synchronizeChanged(request) {
   }
   if (unownedImplementations.length > 0) {
     throw new GenesisError(
-      'UNOWNED_IMPLEMENTATION',
-      'Changed implementation files have no established Genesis modules.',
+      'BLUEPRINT_UPDATE_REQUIRED',
+      'Changed Machine files introduce boundaries that are absent from the accepted Blueprint and Program.',
       {
         paths: [...new Set(unownedImplementations)].sort(),
-        guidance: 'Import each intentional standalone module explicitly or use genesis convert.',
+        guidance: 'Use genesis convert with the complete feature scope to propose one reviewed update to the full Blueprint and Program.',
       },
     );
   }

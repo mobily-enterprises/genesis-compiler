@@ -9,10 +9,10 @@ import { readProgramGraph } from '../src/index/graph.js';
 import { inspectProgramAuthoringEligibility } from '../src/index/program-authoring-eligibility.js';
 import { buildProgramReceipt } from '../src/index/program-receipt.js';
 import { loadSemanticDefaultCatalog } from '../src/index/semantic-default-catalog.js';
-import { readSeed } from '../src/index/seed.js';
+import { readBlueprint } from '../src/index/blueprint.js';
 import { stableJson } from '../src/index/utils.js';
 
-const SEED = '# Seed\n\n## Provided\n\nTrack books.\n';
+const BLUEPRINT = '# Blueprint\n\nTrack books.\n';
 const PROGRAM = `# Books page
 
 ## Boundary
@@ -33,7 +33,7 @@ The browser invokes this page at \`/books\`.
 async function project(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'genesis-program-eligibility-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  await put(root, 'genesis/seed.md', SEED);
+  await put(root, 'genesis/blueprint.md', BLUEPRINT);
   return root;
 }
 
@@ -44,13 +44,13 @@ async function put(root, relative, source) {
 }
 
 async function acceptProgram(root) {
-  const [seed, modules, catalog] = await Promise.all([
-    readSeed(root, { required: true, requireProvided: true }),
+  const [blueprint, modules, catalog] = await Promise.all([
+    readBlueprint(root, { required: true, requireDescription: true }),
     readProgramGraph(root),
     loadSemanticDefaultCatalog(installedAssetPath('semanticDefaultCatalog')),
   ]);
   const receipt = buildProgramReceipt({
-    seed,
+    blueprint,
     modules,
     semanticDefaultCatalog: catalog,
   });
@@ -58,7 +58,7 @@ async function acceptProgram(root) {
   return receipt;
 }
 
-test('a seed-only project is one stable initial Program proposal input', async (t) => {
+test('a Blueprint-only project is one stable initial Program proposal input', async (t) => {
   const root = await project(t);
   const before = await fs.readdir(root);
   const first = await inspectProgramAuthoringEligibility({ projectRoot: root });
@@ -68,7 +68,7 @@ test('a seed-only project is one stable initial Program proposal input', async (
   assert.equal(first.mode, 'initial');
   assert.equal(first.eligible, true);
   assert.deepEqual(first.programFiles, []);
-  assert.equal(first.runInputs.seed.source, SEED);
+  assert.equal(first.runInputs.blueprint.source, BLUEPRINT);
   assert.deepEqual(first.runInputs.assets.map(({ id }) => id), [
     'program-author',
     'program-proposal-schema',
@@ -96,12 +96,12 @@ test('an exact accepted Program is unchanged without preparing model inputs', as
   assert.equal(result.runInputs, null);
 });
 
-test('a changed living seed is eligible to update an exact Program even after realization', async (t) => {
+test('a changed living Blueprint is eligible to update an exact Program even after realization', async (t) => {
   const root = await project(t);
   await put(root, 'genesis/books.md', PROGRAM);
   await acceptProgram(root);
   await Promise.all([
-    put(root, 'genesis/seed.md', SEED.replace('Track books.', 'Track books and authors.')),
+    put(root, 'genesis/blueprint.md', BLUEPRINT.replace('Track books.', 'Track books and authors.')),
     put(root, 'src/books.js', 'export const books = [];\n'),
     put(root, '.genesis/ownership/books.md.json', '{}\n'),
   ]);
@@ -109,7 +109,7 @@ test('a changed living seed is eligible to update an exact Program even after re
   const result = await inspectProgramAuthoringEligibility({ projectRoot: root });
   assert.equal(result.status, 'eligible');
   assert.equal(result.mode, 'update');
-  assert.equal(result.receipt.status, 'seed-stale');
+  assert.equal(result.receipt.status, 'blueprint-stale');
   assert.equal(result.receipt.programCurrent, true);
   assert.equal(result.receipt.catalogCurrent, true);
   assert.deepEqual(result.programFiles, ['genesis/books.md']);
@@ -120,7 +120,7 @@ test('a changed living seed is eligible to update an exact Program even after re
   ]);
 });
 
-test('living-seed updates use one canonical ordering for punctuation-heavy Program paths', async (t) => {
+test('living-Blueprint updates use one canonical ordering for punctuation-heavy Program paths', async (t) => {
   const root = await project(t);
   const variants = [
     ['genesis/a-b.md', 'DashPage', '/dash'],
@@ -133,7 +133,7 @@ test('living-seed updates use one canonical ordering for punctuation-heavy Progr
       .replaceAll('/books', route));
   }
   await acceptProgram(root);
-  await put(root, 'genesis/seed.md', SEED.replace('Track books.', 'Track books over time.'));
+  await put(root, 'genesis/blueprint.md', BLUEPRINT.replace('Track books.', 'Track books over time.'));
 
   const result = await inspectProgramAuthoringEligibility({ projectRoot: root });
   assert.equal(result.status, 'eligible');
@@ -190,10 +190,10 @@ test('Program-without-receipt, implementation-first, and stale accepted Program 
 
 test('symbolic project inputs fail before eligibility is returned', async (t) => {
   const root = await project(t);
-  await fs.symlink('genesis/seed.md', path.join(root, 'seed-link.md'));
+  await fs.symlink('genesis/blueprint.md', path.join(root, 'blueprint-link.md'));
   await assert.rejects(
     inspectProgramAuthoringEligibility({ projectRoot: root }),
     (error) => error.code === 'PROGRAM_AUTHORING_PATH_INVALID'
-      && error.details.path === 'seed-link.md',
+      && error.details.path === 'blueprint-link.md',
   );
 });

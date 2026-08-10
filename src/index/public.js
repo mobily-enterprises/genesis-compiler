@@ -1,4 +1,5 @@
 import { readInstalledAsset } from './assets.js';
+import { initializeBlueprintFile } from './blueprint-install.js';
 import { checkProgramTree } from './check.js';
 import { convert } from './convert.js';
 import {
@@ -11,7 +12,6 @@ import { authorProgramProject } from './program-authoring.js';
 import { buildProjection } from './projection.js';
 import { realizeProject as realizeProgramProject } from './simple-realization-project.js';
 import { rebind } from './rebind.js';
-import { initializeSeedFile } from './seed-install.js';
 import { addStackPieces } from './stack-add.js';
 import { listBuiltinStackPieces } from './stack-catalog.js';
 import { resolveRealizationInput } from './resolver.js';
@@ -23,22 +23,22 @@ export function parseProgram(programSource, { programPath = 'genesis/unknown.js.
 }
 
 export function buildProgramProjection({
+  binding,
   parsedProgram,
   programPath,
   programSource,
   resolvedDefaults,
-  realization,
 }) {
   return buildProjection({
     parsedProgram,
     programPath,
     programSource,
     resolvedDefaults,
-    realization,
+    realization: binding,
   });
 }
 
-export async function inspectRealization({ inputPath, projectRoot }) {
+export async function inspectBinding({ inputPath, projectRoot }) {
   const resolved = await resolveRealizationInput({
     inputPath,
     projectRoot,
@@ -52,10 +52,10 @@ export async function inspectRealization({ inputPath, projectRoot }) {
     primary: resolved.pair.implementationPath,
     auxiliaries: resolved.pair.auxiliaryPaths,
     targetAdapter: resolved.pair.target.adapter,
-    realizationPath: resolved.pair.realizationPath,
-    realizationSchemaVersion: resolved.pair.realizationSchemaVersion,
+    bindingPath: resolved.pair.realizationPath,
+    bindingSchemaVersion: resolved.pair.realizationSchemaVersion,
     implicit: resolved.implicit,
-    manifest: resolved.manifest?.value || null,
+    binding: resolved.manifest?.value || null,
   };
 }
 
@@ -89,12 +89,12 @@ export function listStackPieces() {
   return listBuiltinStackPieces();
 }
 
-export function initializeSeed({
+export function initializeBlueprint({
   onEvent,
   projectRoot,
   write = true,
 }) {
-  return initializeSeedFile({
+  return initializeBlueprintFile({
     onEvent,
     projectRoot,
     write,

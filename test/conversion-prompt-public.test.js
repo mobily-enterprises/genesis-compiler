@@ -25,6 +25,9 @@ test("conversion planning keeps unconsumed exported helpers out of Program", asy
   assert.match(prompt, /unconsumed helper for\s+installer, test, or implementation convenience/u);
   assert.match(prompt, /makes that helper private/u);
   assert.match(prompt, /Do not copy\s+it into Program/u);
+  assert.match(prompt, /complete current application Blueprint/u);
+  assert.match(prompt, /not a\s+summary of the selected module/u);
+  assert.match(prompt, /When it is absent, synthesize one full\s+Blueprint/u);
 });
 
 test("conversion planning retains exact generator evidence and known managed repairs", async () => {

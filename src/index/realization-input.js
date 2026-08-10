@@ -16,7 +16,7 @@ import {
   readProgramReceipt,
 } from './program-receipt.js';
 import { gitVisibleFiles } from './process.js';
-import { readSeed } from './seed.js';
+import { readBlueprint } from './blueprint.js';
 import { resolveStackKnowledge } from './stack-knowledge.js';
 import {
   buildStackProjection,
@@ -362,7 +362,7 @@ async function receiptEvidence(projectRoot, state) {
 
 async function assertAuthorityEvidence(projectRoot, snapshot) {
   const expected = [
-    snapshot.seed,
+    snapshot.blueprint,
     snapshot.receipt,
     { path: snapshot.stack.path, contentHash: snapshot.stack.contentHash },
     { path: snapshot.stack.projectionPath, contentHash: snapshot.stack.projectionHash },
@@ -385,7 +385,7 @@ async function assertAuthorityEvidence(projectRoot, snapshot) {
     if (observedHash !== authority.contentHash) {
       throw new GenesisError(
         'REALIZATION_INPUT_CHANGED',
-        'Seed, Program, receipt, stack projection, or ownership changed during realization inspection.',
+        'Blueprint, Program, receipt, stack projection, or ownership changed during realization inspection.',
         {
           path: authority.path,
           expectedHash: authority.contentHash,
@@ -412,7 +412,7 @@ async function assertAuthorityEvidence(projectRoot, snapshot) {
 function identityCore(snapshot) {
   return {
     schemaVersion: REALIZATION_INPUT_SCHEMA_VERSION,
-    seed: { path: snapshot.seed.path, contentHash: snapshot.seed.contentHash },
+    blueprint: { path: snapshot.blueprint.path, contentHash: snapshot.blueprint.contentHash },
     receipt: { path: snapshot.receipt.path, contentHash: snapshot.receipt.contentHash },
     programFiles: snapshot.programFiles.map(({ path: filePath, contentHash }) => ({
       path: filePath,
@@ -491,8 +491,8 @@ export async function inspectRealizationInput({
     });
   }
 
-  const [seed, receiptState, modules, stack] = await Promise.all([
-    readSeed(root, { required: true, requireProvided: true }),
+  const [blueprint, receiptState, modules, stack] = await Promise.all([
+    readBlueprint(root, { required: true, requireDescription: true }),
     readProgramReceipt(root),
     readProgramGraph(root),
     readTechnologyStack(root),
@@ -603,7 +603,7 @@ export async function inspectRealizationInput({
   const resolvedStackEvidence = await stackEvidence(root, stack, knowledge);
   const snapshot = {
     schemaVersion: REALIZATION_INPUT_SCHEMA_VERSION,
-    seed,
+    blueprint,
     receipt,
     programFiles: programFileEvidence(modules),
     stack: resolvedStackEvidence,

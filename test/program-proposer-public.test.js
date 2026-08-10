@@ -29,11 +29,9 @@ import {
 } from '../src/index/direct-codex-role.js';
 import { buildCodexResponseFormatSchema } from '../src/index/runner.js';
 
-const seedSource = `# Seed
+const blueprintSource = `# Blueprint
 
-## Provided
-
-Create a greeting application. SEED_PRODUCT_SENTINEL
+Create a greeting application. BLUEPRINT_PRODUCT_SENTINEL
 `;
 
 const serviceSource = `# Greeting service
@@ -126,7 +124,7 @@ async function fixture(t, { currentProgram = null } = {}) {
   ]));
   await mkdir(path.join(projectRoot, 'genesis'), { recursive: true });
   await mkdir(path.join(projectRoot, 'src'), { recursive: true });
-  await writeFile(path.join(projectRoot, 'genesis/seed.md'), seedSource);
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), blueprintSource);
   await writeFile(
     path.join(projectRoot, 'genesis/stack.md'),
     '# Stack\n\nSTACK_TECHNOLOGY_SENTINEL\n',
@@ -177,7 +175,7 @@ test('whole-Program proposal schema and validator enforce exact bounded canonica
   const invalidValues = [
     { ...proposal({ 'genesis/home-page.md': pageSource }), invented: true },
     proposal({ 'genesis/../outside.md': pageSource }),
-    proposal({ 'genesis/seed.md': pageSource }),
+    proposal({ 'genesis/blueprint.md': pageSource }),
     proposal({ 'genesis/stack.md': pageSource }),
     proposal({ 'genesis/Home.md': pageSource }),
     {
@@ -327,7 +325,7 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
   const { projectRoot, privateRoot } = await fixture(t, { currentProgram: serviceSource });
   const requests = [];
   const inspected = await inspectProgramProposalInput({ projectRoot });
-  assert.equal(inspected.inputs.seed.source, seedSource);
+  assert.equal(inspected.inputs.blueprint.source, blueprintSource);
   assert.equal(inspected.inputs.programFiles[0].path, 'genesis/greeting.md');
   assert.deepEqual(inspected.assets.map(({ id }) => id), [
     'program-author',
@@ -356,7 +354,7 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
   assert.equal(result.attempts, 1);
   assert.equal(result.files.length, 1);
   assert.equal(result.sessionId, 'author-program-session');
-  assert.match(result.seedHash, /^sha256:[0-9a-f]{64}$/u);
+  assert.match(result.blueprintHash, /^sha256:[0-9a-f]{64}$/u);
   assert.match(result.inputHash, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(requests.length, 1);
   assert.equal(Object.isFrozen(requests[0]), true);
@@ -376,7 +374,7 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
   );
   assert.equal(requests[0].availableBounds.modelMilliseconds > 0, true);
   assert.equal(Object.isFrozen(requests[0].availableBounds), true);
-  assert.match(requests[0].prompt, /SEED_PRODUCT_SENTINEL/u);
+  assert.match(requests[0].prompt, /BLUEPRINT_PRODUCT_SENTINEL/u);
   assert.match(requests[0].prompt, /Greeting service/u);
   assert.doesNotMatch(requests[0].prompt, /STACK_TECHNOLOGY_SENTINEL/u);
   assert.doesNotMatch(requests[0].prompt, /SOURCE_IMPLEMENTATION_SENTINEL/u);
@@ -510,8 +508,8 @@ test('ready requires one valid session identity and a still-current input hash',
       runner: async () => {
         calls += 1;
         await writeFile(
-          path.join(changed.projectRoot, 'genesis/seed.md'),
-          seedSource.replace('greeting application', 'changed application'),
+          path.join(changed.projectRoot, 'genesis/blueprint.md'),
+          blueprintSource.replace('greeting application', 'changed application'),
         );
         return withSession(proposal({ 'genesis/home-page.md': pageSource }));
       },

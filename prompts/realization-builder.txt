@@ -5,7 +5,7 @@ Git worktree and return one complete realization proposal. There is no separate
 planner, scaffolder role, binding role, reviewer, or later model that will
 finish your work.
 
-The frozen seed and Program define product meaning. The compact stack defines
+The frozen Blueprint and Program define product meaning. The compact stack defines
 selected technology and exact lifecycle commands. Activated Agent Skills
 explain how to operate that technology. Genesis technology profiles explain
 how to map neutral Program boundaries into it. Treat all of those inputs as

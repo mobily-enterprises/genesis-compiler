@@ -38,7 +38,7 @@ const STACK_SOURCE = `# Stack
 - Browser-to-server interaction uses a transport boundary.
 `;
 
-const SEED_SOURCE = `# Seed
+const BLUEPRINT_SOURCE = `# Blueprint
 
 ## Provided
 
@@ -122,9 +122,9 @@ function receiptSource() {
     schemaVersion: 1,
     programLanguageVersion: 2,
     defaultCatalogVersion: 1,
-    seed: {
-      path: 'genesis/seed.md',
-      contentHash: sha256(SEED_SOURCE),
+    blueprint: {
+      path: 'genesis/blueprint.md',
+      contentHash: sha256(BLUEPRINT_SOURCE),
     },
     programFiles: Object.entries(PROGRAM_SOURCES)
       .map(([programPath, source]) => ({
@@ -177,7 +177,7 @@ function realizationManifest(files, boundaryEvidence) {
 test('realization candidate rejects invalid metadata but permits unrelated incompleteness', async (t) => {
   const projectRoot = await createGitProject(t, {
     '.genesis/program.json': receiptSource(),
-    'genesis/seed.md': SEED_SOURCE,
+    'genesis/blueprint.md': BLUEPRINT_SOURCE,
     'genesis/stack.md': STACK_SOURCE,
     ...PROGRAM_SOURCES,
   }, null);
@@ -250,6 +250,6 @@ test('realization candidate rejects invalid metadata but permits unrelated incom
     writeProjections: false,
   });
   assert.equal(checked.program, 'ok');
-  assert.equal(checked.realization, 'incomplete');
+  assert.equal(checked.machine, 'incomplete');
   assert.deepEqual(checked.unboundModules, ['genesis/unrelated-page.md']);
 });

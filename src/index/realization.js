@@ -150,7 +150,7 @@ export function buildRealizationIndex(modules) {
       primary,
       auxiliaries: auxiliaryPaths,
       targetAdapter: descriptor?.adapter || null,
-      realizationPath: ownershipPathFor(programFile),
+      bindingPath: ownershipPathFor(programFile),
       implicit: Boolean(realization.implicit),
     });
     files.push({
@@ -173,7 +173,7 @@ export function buildRealizationIndex(modules) {
     || left.role.localeCompare(right.role)
   ));
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     modules: records,
     files,
   };

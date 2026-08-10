@@ -2,21 +2,27 @@
 
 ## Start here
 
-Genesis is a Git-aware, Program-first development tool. It turns concise
-product prose into accepted readable Program, then realizes that Program as
-persistent implementation. The shortest useful workflow is:
+Genesis is a Git-aware, Program-first development tool. It turns a living
+Blueprint into accepted readable Program, then realizes that Program as a
+persistent Machine. The shortest useful workflow is:
 
 ```text
-describe the product in genesis/seed.md
+describe the product in genesis/blueprint.md
     → review and install Program prose
     → select the technology stack independently
-    → review and install its realization
-    → grow the living seed for an intended product change
+    → review and install its Machine
+    → grow the living Blueprint for an intended product change
     → review and install the complete replacement Program
     → target-realize the affected Program closure
     → run the project's own behavioral verification
     → commit Program and implementation
 ```
+
+Blueprint owns living product intent. Program owns accepted public behavior.
+Machine is the executable projection of that Program under the selected stack:
+the existing managed source, module bindings, substrate, and native manifests
+viewed as one runnable result. Machine is not a new authored file, receipt,
+index, or competing authority.
 
 The implementation is correct when its observable public behavior satisfies
 the accepted Program prose and named semantic defaults, while its mechanics
@@ -26,7 +32,7 @@ formatting. Genesis deliberately has no universal interpreter for arbitrary
 Program behavior: the selected stack's Verify command and project-owned tests
 exercise specialized workflows. Existing-project synchronization and
 conversion remain compatibility workflows described separately; they are not
-the normal seed-to-Program realization loop.
+the normal Blueprint-to-Program-to-Machine loop.
 
 > **Execution model:** Genesis is a code generator running with the invoking
 > user's authority. Disposable workspaces, bounded candidate writes, direct-child
@@ -46,8 +52,8 @@ Genesis uses several different workers. They are intentionally separate:
 | --- | --- |
 | **You, or your project AI** | Understand the product request, decide whether meaning or implementation should change, edit the appropriate project source, review proposals and diffs, run Genesis, and commit accepted work. |
 | **Genesis controller** | Ordinary deterministic JavaScript. It reads Git and metadata, resolves ownership, chooses a mode, assembles bounded context, validates results, installs files atomically, updates projections, and records private checkpoints. It does not invent behavior. |
-| **A specialist Codex agent** | One pinned role with one narrow job: author one complete Program, build one complete realization, plan conversion, align implementation, or synchronize one module. Program uses `gpt-5.6-sol`; realization uses the ordinary-tool-capable `gpt-5.5`; both use high reasoning. Their built-in runners have shared time/output bounds but no tool-action quota. Established Atomic, conversion, and synchronization roles retain their documented xhigh profile. Stack selection is deterministic and explicit. Program and realization may each repair for at most three turns in one session; neither generation run resumes across commands. |
-| **Native stack tools** | The real generator, package manager, compiler, test runner, browser tool, migration tool, or other executable selected by the stack. The realization builder follows the activated technology Agent Skill and may invoke its normal scaffolder in the disposable candidate. Prepare and Verify run only the argv written in `genesis/stack.md`. |
+| **A specialist Codex agent** | One pinned role with one narrow job: author one complete Program, build one complete Machine, plan conversion, align implementation, or synchronize one module. Program uses `gpt-5.6-sol`; Machine construction uses the ordinary-tool-capable `gpt-5.5`; both use high reasoning. Their built-in runners have shared time/output bounds but no tool-action quota. Established Atomic, conversion, and synchronization roles retain their documented xhigh profile. Stack selection is deterministic and explicit. Program authoring and Machine construction may each repair for at most three turns in one session; neither generation run resumes across commands. |
+| **Native stack tools** | The real generator, package manager, compiler, test runner, browser tool, migration tool, or other executable selected by the stack. The Machine builder follows the activated technology Agent Skill and may invoke its normal scaffolder in the disposable candidate. Prepare and Verify run only the argv written in `genesis/stack.md`. |
 | **Git** | Supplies the accepted comparison base and changed-file evidence. Genesis stores private ready proposals and small install journals in Git metadata, but it never stages or commits the user's branch. |
 
 When this manual says **mechanical** or **deterministic**, Genesis code performs
@@ -73,9 +79,9 @@ The installed prompts divide the AI work:
 | --- | --- |
 | Help a conversational project AI develop the application | `prompts/agent.txt`, printed by `genesis agent-prompt`. Genesis does not run that project AI itself. |
 | Help an AI write Program correctly | `prompts/program-author.txt`, printed by `genesis author-prompt` and also included in conversion's Program-drafting pass. |
-| Turn the living seed into Program | One `AUTHOR_PROGRAM` role uses `prompts/program-author.txt` and returns the complete replacement file set required by `schemas/program-proposal.schema.json`. Program authoring never reads stack or implementation. |
+| Turn the living Blueprint into Program | One `AUTHOR_PROGRAM` role uses `prompts/program-author.txt` and returns the complete replacement file set required by `schemas/program-proposal.schema.json`. Program authoring never reads stack or Machine. |
 | Synchronize, import, compile, or build a rebind candidate | `prompts/atomic-base.txt` plus exactly one target prompt: `prompts/javascript.txt`, `prompts/python.txt`, `prompts/vue.txt`, or `prompts/html.txt`. The controller supplies one bounded snapshot of the private candidate; the default agent has no candidate mount or local tools. |
-| Realize accepted Program | One `REALIZE_PROJECT` role uses `prompts/realization-builder.txt`, the selected technology's standards-compliant Agent Skill, and Genesis's technology profile. It returns only the selected modules' environments, primaries, and public surfaces through `schemas/realization-proposal.schema.json`; Genesis derives the file inventory and ownership bookkeeping. |
+| Realize accepted Program as Machine | One `REALIZE_PROJECT` role uses `prompts/realization-builder.txt`, the selected technology's standards-compliant Agent Skill, and Genesis's technology profile. It returns only the selected modules' environments, primaries, and public surfaces through `schemas/realization-proposal.schema.json`; Genesis derives the file inventory and Machine bindings. |
 | Convert existing implementation | `prompts/conversion-planner.txt`, then `conversion-program.txt` plus the Program-author prompt, followed where necessary by `conversion-implementation.txt`. |
 
 Known technology guidance is not rewritten by AI. Genesis reads the Markdown
@@ -86,7 +92,7 @@ Git-state checks, and applicable project verification before it can be
 installed. The Codex runner requires every specialist to return the installed
 structured result selected for its role. Atomic synchronization, stack,
 conversion, and rebind jobs use `schemas/synchronizer-result.schema.json`;
-Program authoring uses `schemas/program-proposal.schema.json`, and realization
+Program authoring uses `schemas/program-proposal.schema.json`, and Machine construction
 uses `schemas/realization-proposal.schema.json`. A result describes
 the candidate but never overrides what Genesis observes in its files.
 
@@ -95,7 +101,7 @@ the candidate but never overrides what Genesis observes in its files.
 The ordinary sequence is:
 
 1. **Genesis code resolves the target.** It identifies the Program module,
-   realization, environment, exact owned files, Git base, and applicable stack
+   Machine binding, environment, exact owned files, Git base, and applicable stack
    context.
 2. **Genesis code freezes the evidence.** It copies allowed project state into
    a private candidate and records hashes so a concurrent edit cannot be
@@ -110,7 +116,7 @@ The ordinary sequence is:
 5. **Genesis code distrusts the result.** It checks the structured report,
    changed paths, Program grammar and graph, target syntax and public surface,
    ownership, permissions, and current Git/input hashes.
-6. **The same agent may repair a rejected candidate.** Program and realization
+6. **The same agent may repair a rejected candidate.** Program authoring and Machine construction
    each allow at most three turns in that invocation and stop when the same
    canonical failure repeats. Interrupted pre-ready generation starts fresh.
 7. **Genesis code installs atomically.** Only a valid, still-current candidate
@@ -137,7 +143,7 @@ Genesis itself requires:
 - Whatever native tools the selected stack requires. A stack may additionally
   need a package manager, compiler, browser, container runtime, database, or
   environment inputs.
-- `python3` only when a realization uses the installed Python target adapter.
+- `python3` only when a Machine module uses the installed Python target adapter.
 
 From a Genesis source checkout:
 
@@ -169,59 +175,60 @@ Project commands normally run from inside the target Git worktree. Use
 
 | Starting point | Use |
 | --- | --- |
-| Empty Git repository and a product request | `genesis seed init`, `genesis program`, select stack, then `genesis realize` |
-| One deliberately public, self-contained implementation file | `genesis import <file>` |
-| Existing partial or complete source tree | `genesis convert [path...]` |
+| Empty Git repository and a product request | `genesis blueprint init`, `genesis program`, select stack, then `genesis realize` |
+| Existing implementation, from one file to a complete source tree | `genesis convert [path...]` |
 | Established Genesis module | `genesis status`, then `genesis sync` |
 | Program must drive implementation regardless of detected direction | `genesis compile <Program>` |
 | Module must move to another language, runtime, or primary path | `genesis rebind` |
 | Program identity or module lifecycle must change without architectural guessing | `genesis move` or `genesis remove` |
 
-`import` and `convert` preserve existing source. New construction always uses
-the separate seed, Program, stack, and realization transactions.
+`convert` preserves existing source and may bootstrap Blueprint, Program, and
+Machine together from one reviewed plan. New construction uses separate
+Blueprint, Program, stack, and Machine transactions.
 
 ## Tutorial 1: create a new application
 
 A new application is deliberately created in two reviewed transactions:
-product prose becomes Program first; accepted Program becomes implementation
+Blueprint becomes Program first; accepted Program becomes Machine
 later. Technology selection sits between them but cannot change product
 meaning.
 
-### 1. Create the product seed
+### 1. Create the product Blueprint
 
 ```bash
 mkdir warehouse-app
 cd warehouse-app
 git init
-genesis seed init
+genesis blueprint init
 ```
 
 **Who:** Git creates the repository. Genesis controller code writes one fixed
-Markdown skeleton; no AI runs. **What:** `genesis/seed.md` becomes the concise
-human request from which public Program meaning will be proposed. **How:**
-`seed init` atomically writes exactly:
+Markdown skeleton; no AI runs. **What:** `genesis/blueprint.md` becomes the
+complete current high-level product description from which Program meaning is
+proposed. **How:**
+`blueprint init` atomically writes exactly:
 
 ```markdown
-# Seed
-
-## Provided
+# Blueprint
 ```
 
-Describe the product beneath `## Provided`. Ordinary behavior should stay
-short and rely on named semantic defaults rather than repeating universal form,
-error, navigation, or CRUD conventions. For example:
+Write the complete current product description after the title. Use whatever
+plain Markdown sections make it easy to maintain—capabilities, users, data,
+constraints, and experience are common choices. Keep implementation mechanics
+out of it and rely on named semantic defaults rather than repeating universal
+form, error, navigation, or CRUD conventions. For example:
 
 ```markdown
-# Seed
+# Blueprint
 
-## Provided
+## Application
 
 Make a web application for managing Books. A Book has a title, author, and
 publication date. Users can list, view, create, edit, and delete Books.
 ```
 
 Technology words may appear as preferences for the independent stack workflow,
-but Genesis never parses them as stack authority. The seed remains product
+but Genesis never parses them as stack authority. The Blueprint remains product
 authority. Do not put passwords or runtime secret values in it.
 
 ### 2. Propose and install Program
@@ -230,14 +237,14 @@ authority. Do not put passwords or runtime secret values in it.
 genesis program
 ```
 
-**Who:** Genesis code freezes the seed, current accepted Program when present,
+**Who:** Genesis code freezes the Blueprint, current accepted Program when present,
 the authoring policy, proposal schema, and immutable semantic-default catalog.
 One `AUTHOR_PROGRAM` specialist returns the complete replacement Program.
 **What:** the command produces a private reviewable proposal and complete diff,
 but changes no project file. **How:** the role uses `program-author.txt` and
 must return every Program file that should survive, including unchanged files,
 through `program-proposal.schema.json`. It cannot read stack, implementation,
-generator output, ownership, tests, or realization metadata.
+generator output, Machine bindings, tests, or implementation evidence.
 
 Read the proposed modules. They should say only essential public meaning:
 boundaries, public operations or components, semantic data flow, effects,
@@ -284,7 +291,7 @@ session. An unchanged ready proposal is reused with zero model turns and remains
 available to `genesis program --write`. Discard a generating or ready Program
 proposal with `genesis program --abort` while no installation journal exists.
 
-`genesis/seed.md` is living product prose, not a one-use bootstrap file. Edit it
+`genesis/blueprint.md` is living product prose, not a one-use bootstrap file. Edit it
 as the application description grows. If the accepted Program and default
 catalog are still current, the next ordinary `genesis program` call proposes a
 complete replacement and its diff may add, update, or delete Program modules.
@@ -308,7 +315,7 @@ research an unregistered technology.
 Stack Environment declares input names and meaning, never secret values. Supply
 actual values through the process environment or deployment platform.
 
-### 4. Propose and install the realization
+### 4. Propose and install the Machine
 
 ```bash
 genesis realize
@@ -318,7 +325,7 @@ With one eligible neutral module, use
 `genesis realize genesis/books-service.md`. With no operand, Genesis realizes
 the complete unbound Program closure.
 
-**Who:** Genesis freezes seed, accepted Program and defaults, the compact stack,
+**Who:** Genesis freezes Blueprint, accepted Program and defaults, the compact stack,
 activated Agent Skills, Genesis technology profiles, existing ownership, and
 Git-visible source. One `REALIZE_PROJECT` builder works in a disposable private
 Git worktree. **What:** it creates one complete implementation and ownership
@@ -336,7 +343,7 @@ The correctness rule is directional: the implementation is accepted when its
 observable public behavior satisfies the prose and named defaults. It need not
 match another file tree, helper decomposition, algorithm, formatting, or
 reference implementation. Genesis does not turn arbitrary Program prose into a
-global behavioral test or impose a stock CRUD workflow. Realization checks only
+global behavioral test or impose a stock CRUD workflow. Machine validation checks only
 mechanically derivable structure, bindings, complete registered public-surface
 inventory, and the selected stack's Prepare/Verify contract. Specialized
 behavior remains the responsibility of the project's tests and the selected
@@ -351,11 +358,11 @@ genesis check --realized
 
 **Who:** Genesis controller code revalidates every frozen identity and performs
 the small roll-forward install; `--write` starts no AI role. **What:** exact
-bindings, implementation, and realization indexes are installed in a fixed
+bindings, implementation, and the derived binding index are installed in a fixed
 order. **How:** the ready proposal and install plan must still match the current
 project byte for byte; interruption continues only the journaled file install.
 
-There is no realization-generation resume. After an interrupted pre-ready
+There is no Machine-generation resume. After an interrupted pre-ready
 attempt, run `genesis realize` to start fresh; `genesis realize --abort`
 discards a private ready proposal. The proposal command is already non-writing,
 so it has no `--dry-run` form.
@@ -386,7 +393,7 @@ changes `HEAD`, creates a branch, or pushes.
 
 ## Tutorial 2: make an intentional behavior change
 
-Assume realization or conversion created:
+Assume Machine construction or conversion created:
 
 ```text
 genesis/orders.md
@@ -394,9 +401,9 @@ genesis/orders.md
 src/orders.js
 ```
 
-### 1. Grow the living seed and replace Program
+### 1. Grow the living Blueprint and replace Program
 
-Edit `genesis/seed.md` so its application description includes the intended
+Edit `genesis/blueprint.md` so its application description includes the intended
 behavior, public data, effects, failures, constraints, and reasons. Then ask
 Genesis for one complete replacement Program and install only the reviewed
 proposal:
@@ -409,7 +416,7 @@ genesis program --write
 **Who:** You or the conversational project AI edits the living description;
 the one `AUTHOR_PROGRAM` role proposes the complete Program; Genesis code
 validates and installs it. **What:** Program and `genesis/types.md` are an
-accepted, replaceable projection of the exact seed, not the first file to
+accepted, replaceable projection of the exact Blueprint, not the first file to
 hand-edit for an ordinary product change. **How:** the current accepted Program
 is preservation evidence, so the complete review diff can remain small while
 still adding, updating, or deleting any affected module.
@@ -422,7 +429,7 @@ genesis agent-prompt
 
 `genesis author-prompt` prints the Program-language contract used by the
 whole-Program role and compatibility authoring workflows. It is not a reason to
-bypass the living seed with a direct Program edit.
+bypass the living Blueprint with a direct Program edit.
 
 ### 2. Add a new module when the feature needs one
 
@@ -443,7 +450,7 @@ Genesis selects its required unowned provider closure, freezes the existing
 stack, Agent Skills, technology profile, substrate, ownership, and source, and
 asks the one builder to realize only that closure. Existing owned modules remain
 precious. The candidate must pass the same ownership, public-surface, runtime-
-inventory, public-contract, and stack-command checks as a fresh realization.
+inventory, public-contract, and stack-command checks as a fresh Machine.
 
 Tax calculation is a Program module only if it is a genuine external boundary
 or intentionally serves at least two production Program modules. Otherwise it
@@ -557,11 +564,11 @@ and project tests.
 
 ## Tutorial 3: handle an implementation defect
 
-When Program already describes the correct behavior but its realization is
+When Program already describes the correct behavior but its Machine is
 wrong, the desired product result is still code that does what that prose says.
 Ordinary sync selects the direction from accepted and current file state, then
 lets one bounded Atomic turn reconcile the exact owned module. A
-realization-only repair may preserve Program byte-for-byte.
+Machine-only repair must preserve Blueprint and Program byte-for-byte.
 
 Inspect without invoking AI:
 
@@ -573,10 +580,11 @@ Run `sync` to reconcile the owned change. Its structurally valid Program
 candidate may be unchanged or refined, and the controller preserves the exact
 binding and write boundary. Run stack Verify and project tests against the
 result. A defect repair whose
-accepted Program already states the intended result does not require a seed or
-Program change. If investigation instead reveals a genuine intentional product
-change or missing product meaning, update `genesis/seed.md` and install a
-reviewed complete `genesis program` proposal before reconciling; do not
+accepted Program already states the intended result does not require a
+Blueprint or Program change. If investigation instead reveals a genuine
+intentional product change or missing product meaning, stop the Machine-only
+repair, update `genesis/blueprint.md`, and install a reviewed complete
+`genesis program` proposal before reconciling; do not
 hand-patch Program around the repair. Private algorithms, framework
 workarounds, CSS mechanics, and helper decomposition never justify a Program
 diff. A project-wide technology decision belongs in the compact stack, not in
@@ -587,32 +595,10 @@ every Program module.
 Start by creating and resolving a stack that describes the architecture already
 present. Do not use `init`.
 
-### One deliberately public file
-
-Use `import` only when the file can stand as one self-contained public module:
-
-**Who:** You explicitly declare the architectural intent by choosing
-`import`. Genesis code proves the file is closed enough for single-file
-adoption; an atomic agent writes Program. **What:** existing implementation is
-preserved and gains a Program counterpart, shared types when required, and
-realization metadata. **How:** source analysis supplies export and consumer
-evidence; the agent receives `atomic-base.txt` plus the target prompt in
-`CREATE_PROGRAM` mode. The first command is a preview, and `--write` installs
-only a valid candidate.
-
-```bash
-genesis import src/calculate-total.js
-genesis import src/calculate-total.js --write
-```
-
-The first command previews Program, types, realization metadata, and
-projections. That preview candidate is disposable; the `--write` command runs a
-fresh validated import against current inputs and installs its result. Import
-refuses files that are already owned, lie inside another module's private root,
-or depend on scattered unowned local source whose architecture requires a
-broader decision.
-
-### A partial or complete codebase
+Use the same conversion workflow for one deliberately public file, a feature,
+or a complete codebase. Genesis must describe the whole current product in the
+Blueprint before it can accept a new Program module; it never promotes one
+implementation file directly into Program and leaves the Blueprint behind.
 
 ```bash
 genesis convert src/
@@ -632,6 +618,11 @@ and Verify commands guard every installed action. Conversion requires an
 explicit compact registered stack before planning. Missing technology facts
 stop with an actionable diagnostic; conversion never researches or rewrites
 the stack.
+
+Conversion is the explicit adoption exception: reviewed existing
+implementation evidence may establish Blueprint, Program, and Machine
+together. After adoption, intentional product changes use the ordinary
+Blueprint-to-Program-to-Machine flow.
 
 Conversion inventories the selected scope and bounded architectural evidence,
 then saves a reviewable preservation-first plan without changing Program or
@@ -697,15 +688,15 @@ transport, framework, or package system. Use `rebind` for that operation.
 
 **Who:** You or the project AI chooses the new target and environment.
 Genesis code freezes that explicit decision. The ordinary atomic compiler agent
-builds the alternative realization; native stack tools verify it. **What:** a
-module changes realization without changing Program meaning or immediately
+builds the alternative Machine binding; native stack tools verify it. **What:** a
+module changes its Machine binding without changing Program meaning or immediately
 discarding the old implementation. **How:** rebind creates schema-v3 ownership
 for the proposed target in a private workspace, then invokes the normal
 `compile` path with `atomic-base.txt`, the new target prompt, and two explicit
 compatibility hints. The controller checks Program equality, consumers,
 manifests, file boundaries, and stack verification before offering `--write`.
 
-Preview and verify a new realization:
+Preview and verify a new Machine binding:
 
 ```bash
 genesis rebind genesis/catalog-service.md \
@@ -752,7 +743,7 @@ genesis remove genesis/obsolete.md --write
 
 **Who:** Genesis controller code owns private proposals, install journals, and
 machine output. **What:** a reviewed ready proposal can be installed without
-another model call, while interrupted Program or realization generation is
+another model call, while interrupted Program or Machine generation is
 simply restarted. **How:** exact input and plan hashes live beneath the
 repository's private Git directory. `--write` revalidates them and rolls only a
 partially applied file-install journal forward; `--abort` discards a private
@@ -762,8 +753,8 @@ proposal that has not begun installation.
 | --- | --- |
 | Interrupted or rejected one-module `sync`/`compile` | Repeat the exact command against unchanged inputs; Genesis resumes the candidate automatically |
 | Interrupted Program generation | Run `genesis program` again; generation starts fresh |
-| Interrupted realization generation | Run `genesis realize` again; generation starts fresh |
-| Interrupted Program or realization installation | Repeat the matching `--write`; the exact journal rolls forward with zero model turns |
+| Interrupted Machine generation | Run `genesis realize` again; generation starts fresh |
+| Interrupted Program or Machine installation | Repeat the matching `--write`; the exact journal rolls forward with zero model turns |
 | Interrupted conversion | `genesis convert --resume` |
 | Interrupted rebind | `genesis rebind --resume` |
 | Need to discard safe unfinished work | Use the corresponding `--abort` form |
@@ -782,19 +773,19 @@ For live Program-first acceptance, preserve the completed `genesis program
 summary reports `attempts`, `modelTurns`, `repairCount`,
 `firstProposalPassed`, nullable measured `tokenUsage`, informational `activity`,
 `modelMilliseconds`, and `deterministicToolMilliseconds` for that invocation.
-Realization activity includes deduplicated completed tool-result bytes as
+Machine-building activity includes deduplicated completed tool-result bytes as
 telemetry, never as a quota. Ready-proposal reuse,
-accepted unchanged state, write, and abort report zero model work. Realization
+accepted unchanged state, write, and abort report zero model work. Machine construction
 uses the same bounded, non-resumable generation contract.
 
-Compilation hints can pass concise, already-known realization evidence:
+Compilation hints can pass concise, already-known Machine evidence:
 
 ```bash
 genesis sync genesis/stock.md \
   --hint "The native generator created the stock package and registered route."
 ```
 
-Hints cannot override Program, stack, realization metadata, or validation.
+Hints cannot override Program, stack, Machine bindings, or validation.
 They are appropriate for recent generator work; they are not a place to put a
 feature request.
 
@@ -823,15 +814,17 @@ The architectural rule is deliberately strict:
 A single-consumer helper normally belongs to its consumer's private managed
 implementation even when the old JavaScript exported it.
 
-Genesis separates six ideas that concrete compilers often collapse:
+Genesis separates seven ideas that concrete compilers often collapse:
 
+- **Blueprint** is the living, human-readable application intent in
+  `genesis/blueprint.md`.
 - **Program identity** is the stable, technology-independent readable module,
   such as `genesis/catalog-service.md`.
 - **Execution environment** is where the module runs, such as `browser`,
   `server`, `command-line`, or `vibe64-host`.
 - **Public boundary** is how outside consumers use it, such as a library,
   service, command, component, document, or plugin.
-- **Realization binding** records the exact current primary and auxiliary
+- **Machine binding** records the exact current primary and auxiliary
   implementation files.
 - **Target adapter** recognizes and validates the bound primary technology.
 - **Distribution unit** is the native deliverable—an npm package, executable,
@@ -839,7 +832,7 @@ Genesis separates six ideas that concrete compilers often collapse:
   artifact. Genesis currently leaves its mechanics in stack and native
   manifests because current workflows need no second distribution authority.
 
-Architecture chooses a realization during `realize`, conversion, an
+Architecture chooses a Machine binding during `realize`, conversion, an
 explicit move from compatibility naming, or `rebind`. Normal `sync` follows
 that reviewed choice. Native manifests such as `package.json`,
 `pyproject.toml`, `Cargo.toml`, Makefiles, and container files remain native
@@ -861,9 +854,9 @@ src/orders.js                         # Current primary implementation
 src/orders/format.js                  # Private auxiliary implementation
 config/order-policies.js              # Framework-fixed private auxiliary
 
-.genesis/ownership/orders.md.json     # Authoritative realization binding
+.genesis/ownership/orders.md.json     # Authoritative Machine binding
 .genesis/index/orders.md.json         # Deterministic semantic projection
-.genesis/index/realizations.json      # Generated reverse realization index
+.genesis/index/realizations.json      # Generated reverse binding index
 .genesis/stack.json                   # Generated stack projection
 ```
 
@@ -871,16 +864,16 @@ The writers are deliberately constrained:
 
 | Source | Who may change it, and how |
 | --- | --- |
-| `genesis/seed.md` | The user or project AI edits this living application description whenever intentional product meaning changes. `genesis program` reads it but never rewrites it. |
+| `genesis/blueprint.md` | The user or project AI edits this living application description whenever intentional product meaning changes. `genesis program` reads it but never rewrites it. |
 | `genesis/stack.md` | The user selects registered technology components. `genesis stack add` writes the compact component ledger. Optional `### Project` machine facts may appear only under Capabilities, Execution environments, Environment, or Commands; product prose and reusable guidance do not belong here. |
-| Program modules and `genesis/types.md` | In the living-seed workflow, `genesis program --write` installs the reviewed complete projection; the user/project AI does not edit one module first for an ordinary product change. Atomic implementation-to-Program/reconciliation and reviewed import/conversion remain explicit compatibility writers. |
-| Primary and auxiliary implementation | The user/project AI may repair realization directly. Reviewed realization, atomic synchronization, compilation, conversion alignment, or rebind may change it inside an exact candidate write boundary. |
+| Program modules and `genesis/types.md` | `genesis program --write` installs the reviewed complete Blueprint projection; the user/project AI does not edit one module first for an ordinary product change. Reviewed conversion is the implementation-first adoption exception and installs one complete Program. |
+| Primary and auxiliary implementation | The user/project AI may repair Machine directly. Reviewed Machine construction, atomic synchronization, compilation, conversion alignment, or rebind may change it inside an exact candidate write boundary. |
 | Native manifests, migrations, data, tests, and assets | Native generators, the project AI, or ecosystem tools maintain them as direct project source. Genesis reads them as evidence and changes them only when a reviewed workflow explicitly permits it. |
-| `.genesis/ownership/` | Genesis controller code writes it after reviewed realization, import, compile, conversion, move, rebind, or accepted synchronization. Users and project agents do not hand-edit it. |
+| `.genesis/ownership/` | Genesis controller code writes it after reviewed Machine construction, compile, conversion, move, rebind, or accepted synchronization. Users and project agents do not hand-edit it. |
 | `.genesis/index/` and `.genesis/stack.json` | Deterministic Genesis code generates them from authoritative Markdown and ownership. AI never authors them. |
 | Private records below the Git directory | Genesis controller code owns candidates, journals, hashes, and session ids. They are operational recovery state, not project source. |
 
-The version-four realization record explicitly binds the neutral identity and
+The version-four Machine binding explicitly binds the neutral identity and
 the complete accepted public-surface ledger:
 
 ```json
@@ -919,12 +912,12 @@ the complete accepted public-surface ledger:
 ```
 
 Genesis does not infer this architecture repeatedly. It uses the reviewed
-realization metadata. There is exactly one `primary`; every other precious
+Machine binding. There is exactly one `primary`; every other precious
 managed source path has role `auxiliary`. Exact framework-owned paths may sit
 anywhere within the project. The manifest does not copy behavior, hashes,
 private helper names, or Program prose. `publicSurfaces` records only the
 canonical public identities and exact Program Provides already accepted by
-deterministic realization verification. The JSON above shows what Genesis
+deterministic Machine verification. The JSON above shows what Genesis
 materializes; it is not an instruction to maintain the file by hand.
 
 The optional top-level `boundary` records why conversion retained the module.
@@ -942,13 +935,13 @@ justifies it:
 Transport evidence can additionally pair a `transport-client` and
 `transport-server` across execution environments. Both records name the same
 resource and exact Program symbols. URLs, serialization, client libraries, and
-route mechanics remain realization details.
+route mechanics remain Machine details.
 
 Schema versions one and two remain readable and migrate deterministically when
 an accepted operation materializes current metadata. Target-bound Program such
 as `genesis/src/orders.js.md` also remains supported: in the absence of
 metadata, removing the final `.md` is a compatibility shorthand. A neutral
-Program never guesses; without version-three realization metadata it fails
+Program never guesses; without a version-three Machine binding it fails
 with `REALIZATION_MISSING`.
 
 The conventional auxiliary root is mechanical. For `src/orders.js`, it is
@@ -970,7 +963,7 @@ module instead gets its own primary implementation and Program file.
 
 The two generated JSON trees have different roles:
 
-- `.genesis/ownership/` is durable authoritative realization metadata. It is required
+- `.genesis/ownership/` contains durable authoritative Machine bindings. It is required
   for reverse lookup and should be version-controlled with Program and
   implementation.
 - `.genesis/index/` contains deterministic schema-version-three semantic
@@ -979,7 +972,7 @@ The two generated JSON trees have different roles:
   be ignored by Git; `genesis check` rematerializes it.
 
 Exact owned paths are intentionally absent from Program Markdown and its
-semantic projection. Program owns meaning; realization metadata owns private
+semantic projection. Program owns meaning; Machine bindings own private
 file decomposition.
 
 ## Technology context
@@ -988,13 +981,13 @@ Genesis keeps product meaning and technology knowledge in separate layers:
 
 | Layer | Authority |
 | --- | --- |
-| `genesis/seed.md` | The living description of this application and how it should grow. |
-| Ordinary `genesis/*.md` Program | Reviewable technology-neutral public behavior accepted at an exact seed hash. |
+| `genesis/blueprint.md` | The living description of this application and how it should grow. |
+| Ordinary `genesis/*.md` Program | Reviewable technology-neutral public behavior accepted at an exact Blueprint hash. |
 | `genesis/stack.md` | A compact ledger of selected component ids, exact sources, and content hashes, plus narrowly allowed `### Project` machine facts. |
 | Package `skills/<name>/SKILL.md` | Standards-compliant reusable instructions for operating a selected technology. |
 | Genesis `technology-profiles/<name>.md` | Genesis-only mapping from neutral Program boundaries into that technology. |
 
-Application description belongs only in the seed and accepted Program. It is
+Application description belongs only in the Blueprint and accepted Program. It is
 not copied into stack, a technology skill, or a Genesis profile.
 
 ### Compact stack ledger
@@ -1021,7 +1014,7 @@ large manuals are not copied into every project stack.
 
 A project may add only `### Project` machine facts beneath `## Capabilities`,
 `## Execution environments`, `## Environment`, or `## Commands`. Product
-behavior belongs in seed and Program; reusable operating instructions belong
+behavior belongs in Blueprint and Program; reusable operating instructions belong
 in an Agent Skill; Genesis grouping and ownership guidance belongs in a
 technology profile. New compact stacks contain no `## Provided`, `## Seeding`,
 `## Development`, broad `## Context`, or copied component bodies. Existing
@@ -1069,7 +1062,7 @@ Genesis ownership rules and no application-specific description.
 
 Genesis validates the selected package identity, skill name, frontmatter,
 relative references, regular-file boundaries, size limits, and every content
-hash. The complete activated skill resource set is frozen into realization
+hash. The complete activated skill resource set is frozen into Machine proposal
 input identity. An ambient skill directory cannot shadow the selected
 component's exact package skill.
 
@@ -1083,13 +1076,13 @@ boundaries, Provides, Uses, execution environments, ownership, routes, semantic
 defaults, and public surfaces into JSKIT. It does not teach general JSKIT
 operation and is useless to a non-Genesis agent.
 
-The one realization builder receives both sources:
+The one Machine builder receives both sources:
 
 - The Agent Skill says how to operate the technology and use its normal
   scaffolders.
 - The Genesis profile says how this compiler groups Program modules and records
   bindings and public surfaces.
-- Seed and Program alone say what this application must do.
+- Blueprint and Program alone say what this application must do.
 - The compact stack alone selects the technology and its exact lifecycle
   commands.
 
@@ -1109,12 +1102,12 @@ Genesis validates piece grammar, dependency cycles, conflicts, skill/profile
 references, command argv, and structured mechanics before composition. The
 component seed hash binds that exact source. Updating a package skill or
 technology profile changes stack knowledge and therefore invalidates any stale
-ready realization proposal without rewriting the compact ledger.
+ready Machine proposal without rewriting the compact ledger.
 
 ## Program source in brief
 
 **Who:** For intentional product work, the user or project AI grows the living
-seed and one `AUTHOR_PROGRAM` role proposes the complete replacement Program.
+Blueprint and one `AUTHOR_PROGRAM` role proposes the complete replacement Program.
 Conversion's Program drafter can create Program from a reviewed existing-code
 architecture, and atomic implementation-to-Program/reconciliation remains a
 compatibility workflow. **What:** Program is the accepted, replaceable,
@@ -1181,12 +1174,12 @@ commands, values, components, and documents.
 ## Before running project commands
 
 - Project-operating commands require a root inside a Git worktree. It may be
-  the repository root or a nested subtree. `genesis seed init`, `program`, and
+  the repository root or a nested subtree. `genesis blueprint init`, `program`, and
   `realize` also work immediately after `git init`, before the repository has
   its first commit.
   Help, `stack list`, `author-prompt`, and `agent-prompt` are project-free.
-- Program authoring requires a seed but deliberately does not require stack.
-  Realization and established implementation operations require the compact
+- Program authoring requires a Blueprint but deliberately does not require stack.
+  Machine construction and established implementation operations require the compact
   `genesis/stack.md` component ledger. Compatible legacy forms remain readable
   only for migration. Add technology through exact registered piece ids; the
   initial release does not research an unknown component.
@@ -1207,7 +1200,7 @@ commands, values, components, and documents.
 Installed target adapters currently recognize `.js`, `.mjs`, `.py`, `.vue`,
 and `.html` primaries. Compatibility Program suffixes are therefore `.js.md`,
 `.mjs.md`, `.py.md`, `.vue.md`, and `.html.md`. An unknown unbound source type
-is retained source, not an invalid language. A reviewed realization whose
+is retained source, not an invalid language. A reviewed Machine binding whose
 primary has no installed adapter fails precisely with
 `TARGET_ADAPTER_UNAVAILABLE`.
 
@@ -1215,7 +1208,7 @@ primary has no installed adapter fails precisely with
 
 **Who:** Genesis controller code only. **What:** turn any accepted Program or
 implementation path into exactly one established module and caller role.
-**How:** read authoritative realization manifests first, use compatibility
+**How:** read authoritative Machine bindings first, use compatibility
 filename inference only when permitted, build a reverse path index, and refuse
 auxiliary, ambiguous, or unowned inputs before any atomic agent is started.
 
@@ -1225,7 +1218,7 @@ For a neutral Program input such as:
 genesis/orders.md
 ```
 
-Genesis requires the committed version-three realization and resolves:
+Genesis requires the committed version-three Machine binding and resolves:
 
 ```text
 genesis/orders.md
@@ -1238,9 +1231,9 @@ genesis/orders.md
 For compatibility input such as `genesis/src/orders.js.md`, committed metadata
 still wins. Only when it is absent may Genesis derive `src/orders.js` by
 removing the final `.md`. `genesis move` can migrate that identity to a neutral
-path without changing the realization.
+path without changing the Machine binding.
 
-For an implementation input, Genesis reads every valid realization and builds
+For an implementation input, Genesis reads every valid Machine binding and builds
 one deterministic reverse index from its exact file entries:
 
 1. One `primary` claim selects that claim's Genesis module.
@@ -1249,7 +1242,7 @@ one deterministic reverse index from its exact file entries:
    manifest, and tells the caller to synchronize the owner.
 3. Multiple claims fail with `OWNERSHIP_CONFLICT`.
 4. A compatible exact Program counterpart with missing metadata is an
-   incomplete established module whose realization may be materialized.
+   incomplete established module whose Machine binding may be materialized.
 5. An exact fixed-path auxiliary outside the conventional root resolves through
    its manifest in exactly the same way as a conventional auxiliary.
 6. An unclaimed file inside an established module's conventional auxiliary root
@@ -1271,13 +1264,14 @@ genesis/src/orders.js.md
 
 and directs the caller to synchronize that Program module.
 
-Genesis trusts reviewed realization metadata for established modules. It can detect
+Genesis trusts reviewed Machine bindings for established modules. It can detect
 malformed manifests, missing files, and conflicting claims; it cannot deduce
 human architectural intent from an incorrect but internally consistent
-manifest. New architecture therefore enters the project only through reviewed
-`realize`, explicit single-file `import`, reviewed project `convert`, the
-documented target-bound `compile` followed by `move`/`rebind` when needed, or
-explicit `rebind`.
+manifest. New product architecture therefore enters only through a reviewed
+complete Program compiled from Blueprint, or through reviewed project
+conversion when adopting existing source. `realize`, `compile`, and `rebind`
+may then establish or change the corresponding Machine binding without
+inventing product meaning.
 
 ## How Genesis decides which side changed
 
@@ -1297,7 +1291,7 @@ The compared module contains:
 
 ```text
 Program
-realization and selected execution environment
+Machine binding and selected execution environment
 primary implementation
 every owned auxiliary
 reachable Program dependencies and retained inputs
@@ -1315,8 +1309,14 @@ Genesis then selects:
 - `RECONCILE_BOTH` when both semantic and implementation state changed.
 - `NO_CHANGE` when neither side changed.
 
-The selected mode is the direction that must be examined, not a promise that
-the named destination will be rewritten. Ordinary synchronization freezes the
+These are detected mechanical directions, not permission to rewrite either
+authority. `CREATE_PROGRAM` routes to conversion; a current-receipt
+`IMPLEMENTATION_TO_PROGRAM` is exposed as `MACHINE_ASSESSMENT`; and a
+current-receipt `RECONCILE_BOTH` resolves to `PROGRAM_TO_IMPLEMENTATION` because
+accepted Program wins. Missing or stale Blueprint authority blocks.
+
+The selected public mode is the direction that must be examined, not a promise
+that the named destination will be rewritten. Ordinary synchronization freezes the
 selected Program/implementation state, exact binding, stack context, and write
 boundary, then validates the resulting structure. Candidate public identities
 must remain compatible with the accepted binding; changing that architecture
@@ -1331,8 +1331,8 @@ Deletion and renaming are not inferred automatically.
 
 | Situation | Command |
 | --- | --- |
-| Create a new product-request skeleton without AI | `genesis seed init` |
-| Propose Program from seed, review it, then install it | `genesis program`, then `genesis program --write` |
+| Create the minimal Blueprint file without AI | `genesis blueprint init` |
+| Propose Program from Blueprint, review it, then install it | `genesis program`, then `genesis program --write` |
 | Create a new empty stack skeleton without AI | `genesis stack init` |
 | List bundled technology pieces and their dependencies | `genesis stack list` |
 | Mechanically install known stack pieces and dependencies | `genesis stack add <piece...>` |
@@ -1340,7 +1340,7 @@ Deletion and renaming are not inferred automatically.
 | Inspect a module's environment, exact files, and target adapter | `genesis binding <Program-or-owned-file>` |
 | Synchronize an established Program and implementation in the direction selected from their current changes | `genesis sync <Program-or-primary>` |
 | You only want to inspect the required direction | `genesis status <Program-or-primary>` |
-| One closed unowned implementation file is intentionally a new public module | `genesis import <implementation>` and then `--write` |
+| Existing implementation should become part of the product, even when it is one file | `genesis convert <implementation>`, review, then `genesis convert --write` |
 | Program is authoritative for this operation | `genesis compile <Program>` |
 | Rename a Program identity, including migration from compatibility naming | `genesis move <module> <new-Program-path>` |
 | Change a module's environment, target technology, or physical binding | `genesis rebind <module> --target <path> [--environment <id>]`, review, then `--write` |
@@ -1370,9 +1370,9 @@ needs translation; the two agents are not one continuing conversation.
 
 For an ordinary currently supported change, that agent:
 
-1. Reads the living seed, relevant accepted Program, compact stack, and managed
+1. Reads the living Blueprint, relevant accepted Program, compact stack, and managed
    implementation.
-2. Edits `genesis/seed.md` when intended behavior, public data, a public
+2. Edits `genesis/blueprint.md` when intended behavior, public data, a public
    boundary, externally meaningful failure, constraint, or reason changes.
 3. Runs `genesis program`, reviews the complete Program/types diff, and installs
    that exact ready proposal with `genesis program --write`. It does not patch
@@ -1397,7 +1397,7 @@ For an ordinary currently supported change, that agent:
 Genesis never needs a conversational approval response in this loop. The
 controller edits ordinary project files and invokes deterministic CLI
 commands. Initial and subsequent intentional product work both flow from the
-living seed through a reviewed complete Program proposal. New construction is
+living Blueprint through a reviewed complete Program proposal. New construction is
 split further: stack selection is independent, and `realize` produces a
 reviewed implementation whose observable behavior must satisfy Program.
 `convert` separately creates a saved adoption plan that a human or controller
@@ -1427,7 +1427,7 @@ Creates the minimal stack skeleton:
 It creates `genesis/` when necessary, invokes no AI, and never overwrites an
 existing stack. Repeating it against the exact empty ledger converges.
 `--dry-run` reports the file without creating it. Product description remains
-in `genesis/seed.md`; choose registered components explicitly with `stack add`.
+in `genesis/blueprint.md`; choose registered components explicitly with `stack add`.
 
 ---
 
@@ -1477,28 +1477,28 @@ installs the compact stack and projection atomically, and converges when
 
 ---
 
-### `genesis seed init`
+### `genesis blueprint init`
 
 **Who:** Genesis controller code only. **What:** create the minimal
-`genesis/seed.md` request skeleton. **How:** one deterministic guarded write;
+`genesis/blueprint.md` Blueprint skeleton. **How:** one deterministic guarded write;
 no AI, stack selection, or implementation work.
 
 ```bash
-genesis seed init
+genesis blueprint init
 ```
 
-It never overwrites an existing seed. Use `--dry-run` to preview the skeleton.
-The developer or outer project AI supplies concise product meaning beneath
-`## Provided`.
+It never overwrites an existing Blueprint. Use `--dry-run` to preview the skeleton.
+The developer or outer project AI supplies the complete current high-level
+product description after the title, using any useful Markdown sections.
 
 ---
 
 ### `genesis program`
 
 **Who:** deterministic controller code plus one `AUTHOR_PROGRAM` AI role.
-**What:** propose the complete replacement public Program from the living seed
+**What:** propose the complete replacement public Program from the living Blueprint
 without selecting technology or creating code. **How:** the controller freezes
-seed/current-Program/default authority, requires one bounded whole-Program
+Blueprint/current-Program/default authority, requires one bounded whole-Program
 schema return, and validates every module, type, graph edge, dependency cycle,
 and named default.
 
@@ -1525,7 +1525,7 @@ install journal exists. Lifecycle forms accept no path and cannot be combined.
 
 **Who:** deterministic controller code, one `REALIZE_PROJECT` builder, and
 native stack commands. **What:** propose code and exact bindings from accepted
-Program, then install only after review. **How:** Genesis freezes seed, Program,
+Program, then install only after review. **How:** Genesis freezes Blueprint, Program,
 defaults, stack, activated Agent Skills, technology profiles, ownership,
 stack-managed substrate authority, and source. The builder edits one disposable
 private worktree and returns one small proposal: each selected Program path,
@@ -1563,7 +1563,7 @@ into the controller-side input identity, so omitted duplicate metadata cannot
 make a stale proposal current.
 
 The direct runner uses strict typed configuration and disables every recognized
-capability except realization's explicit ordinary shell and unified-execution
+capability except Machine construction's explicit ordinary shell and unified-execution
 tools. That finite tool profile is the best interface the installed Codex CLI
 supports; streamed byte bounds, wall-clock termination, and same-group cleanup
 remain built-in-runner mechanics, not a malicious-code security boundary.
@@ -1582,7 +1582,7 @@ unchanged ready candidate and starts no fresh AI.
 
 Generation is not resumable. After interruption, repeat the ordinary command
 to start one fresh attempt. `realize --abort` discards the current private
-proposal and accepts no Program operand. Realization has no `--dry-run`: its
+proposal and accepts no Program operand. Machine construction has no `--dry-run`: its
 ordinary proposal is already non-writing.
 
 ---
@@ -1626,17 +1626,21 @@ genesis sync src/orders.js
 ```
 
 Compatibility input such as `genesis/src/orders.js.md` remains valid. It
-applies the realization resolution and direction selection described above.
+applies the Machine-binding resolution and direction selection described above.
 An unowned implementation input fails with `UNOWNED_IMPLEMENTATION` and
-identifies `import` and `convert` as the explicit alternatives.
+identifies complete conversion as the adoption path.
 
 For ordinary executable synchronization, Genesis freezes the accepted Program,
 exact binding, applicable stack context, and write boundary before the Atomic
 runner. It rechecks authority, structure, and exact bytes during installation.
-Implementation-first and both-changed modes use the same bounded candidate and
-structural validation. Ordinary sync never manufactures a new binding to make
-changed public identities executable, and it never creates a behavioral oracle
-to guess whether arbitrary behavior is correct.
+With a current Blueprint receipt, an implementation-only change becomes a
+bounded `MACHINE_ASSESSMENT`: the runner may retain a conforming refinement or
+repair a defect, but cannot edit Program. If both Program and Machine changed,
+the accepted Program wins and is realized forward. Missing product meaning,
+stale authority, or a new unowned boundary blocks with
+`BLUEPRINT_UPDATE_REQUIRED`. Ordinary sync never manufactures a new binding to
+make changed public identities executable, and it never creates a behavioral
+oracle to guess whether arbitrary behavior is correct.
 
 A per-module lock covers discovery, generation, installation, verification,
 and checkpointing. Another live synchronization of the same module fails with
@@ -1691,7 +1695,7 @@ context. It stops and tells the developer which registered component or
 Project-only declaration is missing. The Program/implementation pair remains
 untouched until the developer updates the explicit stack and reruns the module.
 
-A controlling agent can add concise, already-known realization evidence:
+A controlling agent can add concise, already-known Machine evidence:
 
 ```bash
 genesis sync genesis/stock.md \
@@ -1700,7 +1704,7 @@ genesis sync genesis/stock.md \
 ```
 
 Hints are ordered, bounded context. They cannot override Program, stack,
-realization metadata, or validation, and they are not architectural authority.
+Machine bindings, or validation, and they are not architectural authority.
 They apply to one-module `sync`, `import`, or `compile`, or to the planning pass
 of `convert`; Genesis refuses them on `sync --changed` and when applying or
 resuming an already reviewed conversion plan.
@@ -1739,12 +1743,12 @@ Successful synchronization:
 - Installs the minimal accepted changes.
 - Preserves unrelated implementation details.
 - Updates the deterministic projection.
-- Updates authoritative realization metadata when required.
+- Updates authoritative Machine bindings when required.
 - Records a private accepted checkpoint.
 - Does not create a Git commit.
 
 `NO_CHANGE` invokes no AI, but it still validates the installed module. It may
-refresh a stale projection, materialize missing compatibility realization metadata, correct a
+refresh a stale projection, materialize a missing compatibility Machine binding, correct a
 provided command's executable bit, and record a checkpoint. Consequently,
 `NO_CHANGE` means no semantic reconciliation is needed; it does not always
 mean that no generated metadata changes.
@@ -1771,7 +1775,7 @@ genesis binding src/orders/format.js
 ```
 
 The result names the selected Program, caller-supplied role, execution
-environment, primary, ordered exact auxiliaries, target adapter, realization
+environment, primary, ordered exact auxiliaries, target adapter, binding
 path and schema, compatibility status, and normalized manifest. An auxiliary
 resolves to its owner for inspection; `sync` still requires the owning module
 rather than treating that private file as an independent Program.
@@ -1825,85 +1829,20 @@ a command failure, so it still exits successfully.
 
 ### `genesis import <implementation>`
 
-**Who:** You make the architectural declaration by choosing `import`; Genesis
-code proves the file is eligible; one atomic synchronizer agent drafts Program.
-**What:** turn one closed, unowned implementation file into a public Genesis
-module without restructuring a wider subsystem. **How:** deterministic source
-and consumer analysis supplies boundary evidence, then `atomic-base.txt` plus
-the file's target prompt runs in `CREATE_PROGRAM` mode. Preview is the default;
-`--write` installs only the validated Program, types, realization, and
-projection.
-
-Explicitly declares that an unowned implementation file should become a new
-Genesis module.
+This compatibility command no longer authors Program from an unowned Machine
+file. A new public module changes product meaning, so Genesis blocks before a
+runner or write and directs the selected scope to the reviewed conversion
+workflow:
 
 ```bash
-genesis import src/calculate-total.js
+genesis convert src/calculate-total.js
+genesis convert --write
 ```
 
-This is intentionally different from `sync`: the command itself is the
-developer's architectural decision that this file is a primary module **and
-that its current exported surface is intentionally public**. `import` does not
-redesign a file whose exports still include private or test-only helpers.
-Minimize that surface first or use project conversion.
-
-“Intentionally public” must eventually be justified by a genuine external
-boundary or two distinct production Program consumers. `import` can establish
-the pair before the rest of that graph exists, but a subsequent
-`genesis check` reports any export that still violates the golden rule.
-
-The input must be an implementation path, not a Program path.
-
-Genesis still verifies that it is suitable for single-file import. It refuses
-when:
-
-- Another module already owns it.
-- It lies inside another module's private auxiliary root.
-- A same-named auxiliary directory already contains files.
-- It depends on scattered, unowned local implementation files.
-- A local or dynamically selected import cannot be resolved unambiguously.
-- A non-relative dependency is neither a runtime built-in nor declared by the
-  nearest package manifest.
-- It imports a symbol not publicly provided by an established Genesis module.
-- Its architecture cannot be understood without deciding ownership for more
-  files.
-
-Declared packages, Node built-ins, and established Genesis modules are valid
-dependencies.
-
-A successful import can create:
-
-```text
-genesis/src/calculate-total.js.md
-genesis/types.md
-.genesis/ownership/src/calculate-total.js.md.json
-.genesis/index/src/calculate-total.js.md.json
-```
-
-Only public complex shapes needed by this module may be added to
-`genesis/types.md`; primitive aliases and private temporary shapes remain
-prose or implementation detail. The existing implementation is an input to
-assimilation and is not edited in `CREATE_PROGRAM` mode.
-
-Import previews by default:
-
-```bash
-genesis import src/calculate-total.js
-```
-
-This preview still invokes the isolated runner and validates its candidate, but
-changes neither the working tree nor private accepted state. The candidate is
-not a saved approval artifact; a later `--write` performs and validates a new
-import run. Rebind and conversion are different: their previewed proposal or
-plan is deliberately saved for exact later application.
-
-Installation is explicit:
-
-```bash
-genesis import src/calculate-total.js --write
-```
-
-For ambiguous or multi-file architecture, use `genesis convert`.
+Conversion may cover only that file when it is genuinely self-contained, but
+its proposal still contains one complete Blueprint and Program. This preserves
+the same authority chain used by every later change instead of creating a
+temporarily stale receipt.
 
 ---
 
@@ -1924,7 +1863,7 @@ genesis compile genesis/orders.md
 ```
 
 The input must be an established Program file. A neutral identity resolves
-through its explicit realization; a compatibility target-bound identity may
+through its explicit Machine binding; a compatibility target-bound identity may
 use its legacy shorthand when no manifest exists.
 
 If the implementation has never existed at the selected baseline, Genesis
@@ -1932,7 +1871,7 @@ generates it from scratch:
 
 ```text
 genesis/orders.md
-    → committed environment and realization
+    → committed environment and Machine binding
     → installed adapter
     → src/orders.js or server/orders.py
     → exact auxiliaries, when private support is useful
@@ -1963,7 +1902,7 @@ the same exact structural candidate boundary in either direction.
 Compilation may update the primary, exact auxiliaries already recorded in
 ownership, and new regular private files below its deterministic auxiliary
 root. It cannot edit Program or `genesis/types.md` in this direction.
-It cannot change the committed realization or execution environment; use
+It cannot change the committed Machine binding or execution environment; use
 `rebind` for that architectural operation.
 
 `compile` writes by default; `--dry-run` previews the complete candidate
@@ -1975,7 +1914,7 @@ without installing or checkpointing it.
 
 **Who:** Genesis code only; the command itself records your explicit rename
 decision. **What:** change Program identity, and when explicitly requested by a
-compatible target-bound destination, move its physical realization too.
+compatible target-bound destination, move its physical Machine implementation too.
 **How:** ownership and source analyzers compute exact Program links, imports,
 package targets, paths, projections, and checkpoints to rewrite. The complete
 preview is validated and installed atomically without a prompt or Codex agent.
@@ -1996,7 +1935,7 @@ primary, auxiliaries, target adapter, package entries, and implementation
 imports remain in place. Moving a compatibility `.js.md`, `.mjs.md`, `.py.md`,
 `.vue.md`, or `.html.md` identity to a neutral name is the deterministic,
 previewable migration path; Genesis adds the previously inferred public
-Boundary and materializes version-three realization metadata.
+Boundary and materializes a version-three Machine binding.
 
 A target-bound destination explicitly requests compatibility filename
 semantics. Genesis then requires the same installed adapter and that adapter's
@@ -2025,7 +1964,7 @@ code freezes and validates that decision; the normal atomic compiler agent
 creates the candidate; native stack tools verify it. **What:** change one
 module's implementation technology or location while preserving Program
 meaning and the old implementation as compatibility evidence. **How:** a
-private schema-v3 realization is compiled through `atomic-base.txt` plus the
+private schema-v3 Machine binding is compiled through `atomic-base.txt` plus the
 new target prompt and explicit migration hints. The controller checks Program
 identity, consumers, manifests, exact files, and stack commands before it
 offers the same candidate for `--write`.
@@ -2045,7 +1984,7 @@ genesis rebind genesis/catalog-service.md \
   --write
 ```
 
-Planning resolves the current Program and realization, validates the requested
+Planning resolves the current Program and Machine binding, validates the requested
 declared environment and target adapter, freezes Program, stack, native
 manifests, dependencies, consumers, owned files, Git branch and base, and
 creates a durable isolated candidate. The candidate receives the existing
@@ -2054,7 +1993,7 @@ not modified. Genesis runs adapter validation, the complete Program graph, and
 the stack's declared Prepare and Verify commands. Compiling is not enough:
 the proposal must preserve public consumers and behavioral contracts.
 
-The proposal records the old and requested realizations, created/retained/
+The proposal records the old and requested Machine bindings, created/retained/
 eventually removable files, affected consumers and native manifests,
 verification evidence, and any compatibility facade required by an existing
 consumer. A Node caller may therefore retain a small JavaScript facade while a
@@ -2062,7 +2001,7 @@ server module moves to Python.
 
 `--write` never generates unseen replacement code. It accepts only the
 unchanged ready proposal matching the same request, revalidates all frozen
-inputs, installs the candidate and version-three realization atomically, runs
+inputs, installs the candidate and version-three Machine binding atomically, runs
 post-installation verification, and preserves recovery material until success.
 The old implementation remains untouched on any planning or validation
 failure.
@@ -2273,7 +2212,7 @@ It invokes the isolated AI planner only when selected adoption candidates need
 an architectural decision. Missing projections, missing ownership, and other
 deterministic repairs do not require AI.
 
-Repeated `--hint` values identify bounded recent realization evidence such as
+Repeated `--hint` values identify bounded recent Machine evidence such as
 the exact native generator or feature family that produced an unowned file
 set. Genesis stores the normalized ordered hints in the reviewed plan and gives
 them to the planner and later module actions. Agents must verify them against
@@ -2287,7 +2226,7 @@ caller selected that Program or its exact target-bound counterpart. Genesis
 inventories every such readable contract with its hash, validity, Boundary,
 public surface, and optional primary. The planner retains its exact identity,
 boundary, and public symbols; application preserves its bytes and binds the
-discovered implementation family through realization metadata. Genesis does
+discovered implementation family through Machine bindings. Genesis does
 not redraft or silently repair it. A mismatch blocks so the developer can
 deliberately correct the Program, implementation, or reviewed architecture.
 The framework does not need to invoke Genesis internally.
@@ -2298,7 +2237,7 @@ The planner must:
   file exactly once.
 - Partition mixed browser, server, command, build, and other runtimes through
   declared execution environments.
-- Propose neutral Program identities and version-three realizations containing
+- Propose neutral Program identities and version-three Machine bindings containing
   one environment, one installed-adapter primary, and exact auxiliaries.
 - Preserve genuine package, command, component, document, and process
   boundaries.
@@ -2434,14 +2373,14 @@ For newly assimilated modules Genesis preserves the mature implementation,
 moves only reviewed files, and exposes exactly the reviewed public surface.
 New or relocated private files normally go below the primary's conventional
 auxiliary root. A reviewed fixed-path auxiliary remains at its exact path and
-is recorded directly in the same version-three realization. During conversion,
+is recorded directly in the same version-three Machine binding. During conversion,
 the reviewed file list is the complete ownership list: Genesis does not sweep an
 entire conventional auxiliary directory into the module. A nested primary may
 therefore coexist below another primary's conventional root without becoming
 its auxiliary. When this narrows an older accepted snapshot, Genesis refreshes
 that private checkpoint only if Program, primary, and every still-owned
 auxiliary are unchanged; unrelated implementation drift remains pending.
-Candidate Program, exports, parameter grouping, realization/environment mappings, affected
+Candidate Program, exports, parameter grouping, Machine/environment mappings, affected
 tests, input states, and Git context are validated before each atomic
 installation.
 
@@ -2523,7 +2462,7 @@ must pass, no conversion gap may remain, and every changed path must be owned
 or written by the journal. Any unrelated input change still blocks.
 
 Code-first initialization is outside this workflow. New construction uses the
-separate Program and realization transactions.
+separate Program and Machine transactions.
 
 ---
 
@@ -2584,9 +2523,9 @@ It checks:
 - Unique `Provides` identities and exact project `Uses` links.
 - Implicit `[Type]` references against `genesis/types.md`.
 - Production, test, type, runtime, and generation dependency edges.
-- Explicit realization and public Boundary for every neutral
+- Explicit Machine binding and public Boundary for every neutral
   implementation-bound Program module, plus compatible target-bound shorthand.
-- Realization schema migration, declared environments, exactly one primary,
+- Machine-binding schema migration, declared environments, exactly one primary,
   installed target-adapter availability, and exact auxiliaries.
 - Missing, symbolic, or non-regular owned files.
 - Multiple ownership claims and orphaned ownership manifests.
@@ -2604,10 +2543,10 @@ It also enforces the golden module rule from the Program graph:
 - Another unjustified public symbol receives
   `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS`.
 
-External boundaries are recognized from reviewed realization evidence, Program
+External boundaries are recognized from reviewed Machine evidence, Program
 kind, commands, components, documents, package descriptors, and the nearest
 package manifest's `exports`, `main`, `module`, and `bin` targets, including
-wildcard export targets. New realization manifests cannot assert
+wildcard export targets. New Machine bindings cannot assert
 `boundary: "external"` without that evidence.
 
 It also regenerates deterministic City/graph projections:
@@ -2619,7 +2558,7 @@ genesis/orders.md
 .genesis/index/realizations.json
 ```
 
-The aggregate realization index provides deterministic reverse lookup by
+The aggregate binding index provides deterministic reverse lookup by
 Program and implementation path. `check` removes projection files whose
 Program source no longer exists. All index files are derived and
 non-authoritative.
@@ -2635,7 +2574,7 @@ non-authoritative.
 
 Those implementation checks occur while synchronizing a selected module.
 `check` may update or remove only generated projection files; it never changes
-Program, implementation, realization metadata, package data, tests, or private accepted
+Blueprint, Program, implementation, Machine bindings, package data, tests, or private accepted
 state.
 
 An invalid check exits with status `2` after reporting all collected
@@ -2693,7 +2632,7 @@ genesis agent-prompt
 It tells that agent which source owns each kind of meaning:
 
 - Features, intended behavior, shared public data, and public composition change
-  the living `genesis/seed.md`, then one reviewed complete `genesis program`
+  the living `genesis/blueprint.md`, then one reviewed complete `genesis program`
   proposal replaces Program and `genesis/types.md` together.
 - Registered technology changes use `genesis stack add`; the compact stack may
   otherwise contain only allowed Project machine facts.
@@ -2704,21 +2643,22 @@ The semantic promotion audit still distinguishes implementation mechanics from
 missing product meaning:
 
 - Leave Program unchanged when it already states the required observable
-  behavior and the repair changes only its realization.
-- Update the living seed and install a complete reviewed Program proposal when
+  behavior and the repair changes only its Machine.
+- Update the living Blueprint and install a complete reviewed Program proposal when
   the repair changes or reveals missing product meaning.
 - Select a registered stack component or add an allowed Project machine fact
   when the repair reveals a project-wide technology decision.
 - Never copy private helpers, algorithms, framework workarounds, CSS mechanics,
   or temporary structures into Program merely because a repair used them.
 
-That classification governs reverse synchronization. For a module with
-registered executable surfaces, direct implementation-first or both-changed
-work freezes the old meaning and the first valid candidate Program separately;
-one exact implementation must pass their union through the accepted public
-binding. After that freeze, repairs are implementation-only and cannot revise
-the candidate Program. Living-seed-to-whole-Program authoring is the normal loop
-for intentional product changes.
+That classification governs reverse synchronization. A current accepted
+Blueprint and Program are frozen while implementation-only changes are
+assessed. A conforming refinement may be checkpointed, a Machine defect may be
+repaired within its exact binding, and an intentional product change blocks
+until the living Blueprint and complete Program have been reviewed. When both
+Program and Machine changed, accepted Program remains authoritative and is
+realized forward. Conversion is the only implementation-first workflow that
+may establish all three authorities together.
 
 For a supported forward change, it then requires synchronization, a second
 unchanged synchronization that converges without another patch, structural
@@ -2745,8 +2685,8 @@ The concise output points to:
 genesis help --verbose
 ```
 
-Verbose help explains every command in approximate workflow order—seed,
-reviewed Program, stack selection, reviewed realization or adoption, ordinary
+Verbose help explains every command in approximate workflow order—Blueprint,
+reviewed Program, stack selection, reviewed Machine or adoption, ordinary
 synchronization and validation, then agent instructions. Lifecycle forms stay
 beside their parent operation. It then provides miniature tutorials for creating and
 changing a new Genesis project and for adopting an existing project.
@@ -2766,17 +2706,17 @@ underlying command.
 
 | Option | Accepted by | Exact effect |
 | --- | --- | --- |
-| `--project-root <path>` | `seed init`, `program`, `realize`, stack operations, `sync`, `status`, `binding`, `import`, `compile`, `move`, `rebind`, `remove`, `convert`, `check` | Uses that explicit project root instead of the current directory. |
+| `--project-root <path>` | `blueprint init`, `program`, `realize`, stack operations, `sync`, `status`, `binding`, `import`, `compile`, `move`, `rebind`, `remove`, `convert`, `check` | Uses that explicit project root instead of the current directory. |
 | `--base <revision>` | `sync`, `status`, `import`, `compile`, `sync --changed` | Resolves the revision to a commit. For one module it replaces private accepted state as the comparison baseline; for `--changed` it selects changed paths from that commit. |
-| `--hint <text>` | One-module `sync`, `import`, `compile`; planning-only `convert` | Appends one ordered bounded realization fact to the atomic compiler or conversion capsule. Repeat it as needed. It is refused for `sync --changed` and for conversion write/resume/abort. |
+| `--hint <text>` | One-module `sync` and `compile`; planning-only `convert` | Appends one ordered bounded Machine fact to the atomic compiler or conversion capsule. Repeat it as needed. It is refused for `sync --changed` and for conversion write/resume/abort. Compatibility import may parse a hint but cannot send it to a Program-authoring runner. |
 | `--target <path>` | New `rebind` proposal or matching `rebind --write` | Selects the requested exact primary implementation; it never changes architecture during ordinary sync. |
 | `--environment <id>` | New `rebind` proposal or matching `rebind --write` | Selects a declared environment, defaulting to the current environment when omitted. |
-| `--dry-run` | `seed init`, `stack init`, `stack add`, `sync`, `import`, `compile`, `move`, `convert` | Prevents the command's normal project installation and accepted checkpointing. Program and realization proposals are already non-writing and therefore do not accept it. |
-| `--write` | `program`, `realize`, `import`, `rebind`, `remove`, `convert` | Installs only an already-ready Program or realization proposal, a single-file import, an unchanged ready rebind proposal, an explicitly previewed removal, or a reviewed conversion plan. |
+| `--dry-run` | `blueprint init`, `stack init`, `stack add`, `sync`, `import`, `compile`, `move`, `convert` | Prevents the command's normal project installation and accepted checkpointing. Program and Machine proposals are already non-writing and therefore do not accept it. |
+| `--write` | `program`, `realize`, `import`, `rebind`, `remove`, `convert` | Installs only an already-ready Program or Machine proposal, an unchanged ready rebind proposal, an explicitly previewed removal, or a reviewed conversion plan. An unowned-file `import` blocks before writing and directs the scope to conversion. |
 | `--json` | Every operational command | Emits one complete result on standard output or one structured failure diagnostic on standard error, with no interleaved progress prose. |
 | `--jsonl` | Every operational command except text-only prompt output | Emits ordered progress records followed by exactly one `genesis.result` record on standard output. A failure emits one `genesis.error` record. It cannot be combined with `--json`. |
 | `--changed` | `sync` only | Selects a Git-diff-driven batch and cannot be combined with a module path. |
-| `--resume` | `convert`, `rebind` | Continues the exact active durable run and candidate session. Program and realization generation deliberately do not support resume. Conversion resumption is a writing operation and cannot be combined with `--dry-run`. |
+| `--resume` | `convert`, `rebind` | Continues the exact active durable run and candidate session. Program and Machine generation deliberately do not support resume. Conversion resumption is a writing operation and cannot be combined with `--dry-run`. |
 | `--abort` | `program`, `realize`, `convert`, `rebind` | Explicitly discards safe unfinished private work without changing the project. |
 | `-h`, `--help` | CLI | Displays help. |
 | `--verbose` | Help only | Expands help with command explanations and miniature tutorials. |
@@ -2787,8 +2727,9 @@ project operation begins.
 
 Options do not silently change who performs the work. In particular,
 `--dry-run` prevents installation; it does not turn an AI-backed operation
-into a cheap deterministic inspection. A dry-run `sync`, `compile`, or
-`import` may still start Codex and native tools. Use
+into a cheap deterministic inspection. A dry-run `sync` or `compile` may still
+start Codex and native tools. Compatibility `import` performs boundary analysis
+and routes adoption to conversion without invoking a model or writing. Use
 `status` or `binding` when only deterministic inspection
 is needed. `--json` and `--jsonl` change presentation, not the underlying
 workers or validation.
@@ -2831,20 +2772,20 @@ history.
 
 | Location | Purpose | Commit it? |
 | --- | --- | --- |
-| `genesis/seed.md` | The living product description. Edit it as the application grows; it remains the input to future complete Program proposals. | Yes. |
-| `genesis/stack.md` | The compact technology-component ledger plus optional `### Project` facts only under Capabilities, Execution environments, Environment, or Commands. Product/app prose belongs in seed, not stack. | Yes. |
+| `genesis/blueprint.md` | The living product description. Edit it as the application grows; it remains the input to future complete Program proposals. | Yes. |
+| `genesis/stack.md` | The compact technology-component ledger plus optional `### Project` facts only under Capabilities, Execution environments, Environment, or Commands. Product/app prose belongs in Blueprint, not stack. | Yes. |
 | Legacy Stack Context files | Compatibility-only project facts referenced by an older expanded stack. New compact stacks use Agent Skills for reusable technology guidance and Genesis profiles for Program mapping. | Yes, while the legacy stack remains. |
 | Other discoverable `genesis/**/*.md` | The accepted readable Program projection, including shared types. Intentional product changes replace it through `genesis program --write`; compatibility conversion and synchronization retain their explicit writers. | Yes. |
 | Target files and exact owned auxiliaries | Precious managed implementation. New private files normally use the conventional auxiliary root; framework-fixed paths may remain elsewhere. | Yes. |
-| `.genesis/ownership/**/*.md.json` | Authoritative versioned realization: stable Program identity, selected environment, exactly one primary, exact auxiliaries, and reviewed boundary evidence. | Yes. |
-| `.genesis/index/**/*.md.json` and `.genesis/index/realizations.json` | Deterministic semantic City projections and aggregate reverse realization index regenerated by `check` or synchronization. | Normally no; they are reproducible cache. |
+| `.genesis/ownership/**/*.md.json` | Authoritative versioned Machine binding: stable Program identity, selected environment, exactly one primary, exact auxiliaries, and reviewed boundary evidence. | Yes. |
+| `.genesis/index/**/*.md.json` and `.genesis/index/realizations.json` | Deterministic semantic City projections and aggregate reverse binding index regenerated by `check` or synchronization. | Normally no; they are reproducible cache. |
 | `.genesis/stack.json` | Deterministic projection of stack source hashes, package-owned skill/profile knowledge, component provenance, execution-environment graph, and Prepare, Develop, and Verify argv. | Normally no; it is reproducible cache. |
 | `.genesis/final-artifacts.json` | Exact reviewed files/directories intentionally retained outside Genesis conversion. | Yes, when used. |
 | `refs/worktree/genesis/state` | Per-worktree accepted snapshots, dependency/context hashes, and module checkpoints. | No; it is a private Git ref and is not ordinary branch or push history. |
 | `<git-dir>/genesis/synchronization/` | Unfinished atomic module candidates, isolated candidate Git metadata, raw Codex events, reports, validation diagnostics, and resumable Codex thread identities. Successful, blocked, or completed dry-run candidates are removed. | No; private operational state. |
-| `<git-common-dir>/genesis/proposals/<project-identity>/` | The one project-scoped current Program-or-realization proposal: frozen input identity, exact candidate manifest, installation-plan identity, and small roll-forward install journal. Model-generation sessions and failed pre-ready attempts are not resumed. | No; private operational state. |
+| `<git-common-dir>/genesis/proposals/<project-identity>/` | The one project-scoped current Program-or-Machine proposal: frozen input identity, exact candidate manifest, installation-plan identity, and small roll-forward install journal. Model-generation sessions and failed pre-ready attempts are not resumed. | No; private operational state. |
 | `<git-dir>/genesis/convert/` | Reviewed conversion plan, phased recovery journal, rejected per-action candidates, accumulated diagnostics, and resumable Codex session identities. | No; private operational and diagnostic state. |
-| `<git-dir>/genesis/rebind/` | Frozen proposal inputs, durable alternative realization, verification evidence, recovery journal, diagnostics, and resumable Codex session identity. | No; private operational and diagnostic state. |
+| `<git-dir>/genesis/rebind/` | Frozen proposal inputs, durable alternative Machine binding, verification evidence, recovery journal, diagnostics, and resumable Codex session identity. | No; private operational and diagnostic state. |
 | `<git-dir>/genesis/locks/` | Per-module process locks. | No; temporary operational state. |
 
 Genesis never changes `HEAD`, stages files, creates a branch commit, or pushes.
@@ -2861,7 +2802,7 @@ three-way baseline without polluting project history.
 An embedding application takes the role played by the CLI and developer in the
 tutorial. Deterministic functions run entirely in Genesis code. AI-backed
 functions use the same installed prompts and isolated Codex runner as the CLI
-unless the caller supplies a replacement runner. Realization accepts only its
+unless the caller supplies a replacement runner. Machine construction accepts only its
 project, optional single Program scope, lifecycle action, event callback, and
 optional builder runner; stack-specific operation comes from activated skills
 and profiles rather than embedding callbacks.
@@ -2881,9 +2822,9 @@ import {
   checkProgram,
   convertProject,
   definePromptRunner,
-  initializeSeed,
+  initializeBlueprint,
   initializeStack,
-  inspectRealization,
+  inspectBinding,
   listStackPieces,
   moveModule,
   parseProgram,
@@ -2905,7 +2846,7 @@ import {
 - `readProgramAuthorPrompt()` returns the installed authoring prompt.
 - `readAgentPrompt()` returns the installed external project-agent workflow.
 - `definePromptRunner(handler)` adapts a framework-owned agent executor to the
-  Program/realization runner callback. Each call receives one frozen handoff
+  Program/Machine runner callback. Each call receives one frozen handoff
   containing absolute workspace/schema/result paths, the complete prompt,
   mode, turn, prior session id, frozen input identity, and advisory
   `availableBounds` containing only the built-in runner's remaining
@@ -2913,8 +2854,8 @@ import {
   turn and returns its structured result plus a stable session id; Genesis
   still validates the result and candidate mechanically. Framework execution
   limits remain framework-owned.
-- `initializeSeed(request)` creates the minimal product-request skeleton
-  deterministically and never overwrites an existing seed.
+- `initializeBlueprint(request)` creates the minimal Blueprint skeleton
+  deterministically and never overwrites an existing Blueprint.
 - `authorProgram(request)` asks one `AUTHOR_PROGRAM` role for the complete
   replacement Program and validates it mechanically. It makes at most three
   same-session turns. Its built-in runner shares eight wall-clock minutes and
@@ -2932,20 +2873,20 @@ import {
   closure; an unknown piece fails explicitly and changes nothing.
 - `realizeProject(request)` asks one `REALIZE_PROJECT` builder to implement the
   selected closure and return only environments, primaries, and public surfaces
-  from the frozen seed, Program, stack, skills, profile, ownership, and source.
+  from the frozen Blueprint, Program, stack, skills, profile, bindings, and source.
   Genesis derives the exact file ownership and transport evidence. It accepts
   zero or one Program path, makes at most three turns, and its built-in runner
   shares the 18-minute and raw-JSONL bounds described above without an action or
   tool-result-content quota. It has no resume control. `write: true` installs
   only the ready proposal; `abort: true` discards it.
-- `inspectRealization(request)` returns the authoritative environment, primary,
-  auxiliaries, adapter, and normalized realization without AI or writes.
+- `inspectBinding(request)` returns the authoritative environment, primary,
+  auxiliaries, adapter, and normalized Machine binding without AI or writes.
 - `synchronizeFile(request)` performs `sync`, `import`, or `compile`;
   library writes default to `true`; `compilationHints` supplies an optional
-  ordered list of bounded realization evidence.
+  ordered list of bounded Machine evidence.
 - `moveModule(request)` explicitly renames an established module and rewrites
   its exact owned paths and references; library writes default to `true`.
-- `rebindModule(request)` plans one durable alternative realization by default;
+- `rebindModule(request)` plans one durable alternative Machine binding by default;
   `write: true` installs only the same unchanged ready proposal,
   `resume: true` continues it, and `abort: true` discards private work.
 - `removeModule(request)` previews exact removal of an unreferenced established
@@ -2960,13 +2901,13 @@ import {
   `compilationHints` may supply ordered bounded evidence only while creating
   that reviewed plan.
 
-Program authoring, realization, synchronization, and conversion accept an
-optional role runner. For Program and realization, callers may pass either the
+Program authoring, Machine construction, synchronization, and conversion accept an
+optional role runner. For Program and Machine construction, callers may pass either the
 existing raw callback or the callback returned by `definePromptRunner()`.
 Tests and embedding applications can replace that boundary; otherwise Genesis
 uses the installed default. A custom callback receives advisory built-in bounds
 but Genesis does not reject its result for elapsed time, reported output bytes,
-or observed action/tool-result telemetry. Realization-specific technology
+or observed action/tool-result telemetry. Machine-specific technology
 knowledge comes only from the exact activated Agent Skill and Genesis technology
 profile frozen into its input identity.
 
@@ -2975,11 +2916,11 @@ profile frozen into its input identity.
 **Who:** Node's test runner and the repository's native test code execute these
 suites; no Genesis compiler agent writes or repairs source during the test
 command. **What:** they distinguish portable public behavior from checks of
-this particular JavaScript realization. **How:** package scripts select the
+this particular JavaScript Machine. **How:** package scripts select the
 public, structural, adapter, implementation, or complete test set shown below.
 
 Genesis separates behavioral parity from checks coupled to this JavaScript
-realization:
+Machine:
 
 ```bash
 npm run test:public
@@ -2994,17 +2935,17 @@ npm test
   checks observable behavior, stable diagnostics, safety, resumption, and
   convergence. It does not prescribe private filenames or helper layout.
 - `test:program-structure` checks deterministic Program, stack, environment,
-  realization, and graph rules.
+  Machine binding, and graph rules.
 - `test:adapters` runs the common installed-target-adapter contract.
 - `test:implementation` exercises internal JavaScript decomposition and
-  hardening. An alternative realization need not reproduce that private
+  hardening. An alternative Machine need not reproduce that private
   structure.
 - `npm test` remains the complete regression gate and runs every suite.
 
 ## Mixed-environment example
 
 **Who:** Initialization, reviewed conversion, or a project architect chooses
-the environments and realization bindings. Atomic module agents merely follow
+the environments and Machine bindings. Atomic module agents merely follow
 those choices. **What:** one Program graph can span browser, server, command,
 or other runtimes without pretending every call is in-process. **How:** stack
 declares permitted environment edges, ownership binds each Program to a target
@@ -3035,7 +2976,7 @@ one exact resource and the participating symbols. The Vue and Python adapters
 realize the mechanics, and a change to their shared semantic type schedules
 both sides.
 
-Rebinding the service from JavaScript to Python changes only its realization,
+Rebinding the service from JavaScript to Python changes only its Machine binding,
 not `genesis/catalog-service.md`. The old implementation is preserved until
 the proposal passes the same public service contract. Ordinary synchronization
 afterward follows Python and cannot silently switch it back.
@@ -3079,7 +3020,7 @@ genesis/index.html.md     → index.html
 
 Adapter details:
 
-- `.mjs` is ESM. A `.js` realization preserves the existing or
+- `.mjs` is ESM. A `.js` Machine module preserves the existing or
   nearest-package
   module system, including CommonJS.
 - JavaScript primaries expose exactly the Program `Provides` surface. Private
@@ -3092,7 +3033,7 @@ Adapter details:
   `python3` analyzer is unavailable, Genesis reports
   `TARGET_ADAPTER_CAPABILITY_UNAVAILABLE`; it does not mislabel the source as
   invalid Python.
-- A command realization has one Program command boundary and a portable
+- A command Machine module has one Program command boundary and a portable
   executable shebang.
 - Vue supports a complete single-file component using `<script setup>` or no
   script. Its provided component name is the reviewed semantic public name,
@@ -3105,7 +3046,7 @@ Adapter details:
 
 There is not yet an installed adapter for C, C++, Rust/WASM, TypeScript,
 Ruby, PHP, or other targets. This does not make those languages invalid.
-Unowned source remains retained source. A reviewed realization that explicitly
+Unowned source remains retained source. A reviewed Machine binding that explicitly
 binds to such a target reports `TARGET_ADAPTER_UNAVAILABLE` until the required
 adapter is installed. Genesis has no `managedExtensions` list and does not make
 every source-looking file a Program module.
@@ -3122,12 +3063,12 @@ Program names a type. A transport may add runtime validation or a schema when
 the selected stack and public contract require it.
 
 Cross-environment Program Uses stay semantic. Stack selects allowed transport,
-while matching realization evidence proves the client/server resource and
+while matching Machine evidence proves the client/server resource and
 symbols. Fetch calls, route paths, serialization, and compatibility glue stay
 out of Program.
 
 `genesis/stack.md` is mandatory compiler context but is neither a Program
-library nor a City node. Its technology choices remain private realization
+library nor a City node. Its technology choices remain private Machine
 context unless Program independently exposes a genuine public module
 relationship. A compact stack resolves package-owned component knowledge and
 only its narrow Project machine facts; it has no broad Context-file extension.
@@ -3137,11 +3078,11 @@ selected environment and applicable bounded technology facts.
 
 Genesis intentionally does not yet add a universal distribution-unit manifest:
 the neutral self-host, JSKIT proof, and Python rebind are expressible with
-stack, realizations, and native manifests. Distribution metadata should be
+stack, Machine bindings, and native manifests. Distribution metadata should be
 introduced only when a concrete delivery operation cannot be represented by
 those existing authorities.
 
 > Genesis changes only an established module selected through explicit
-> realization metadata or documented compatibility shorthand. Ordinary sync
+> Machine bindings or documented compatibility shorthand. Ordinary sync
 > never chooses architecture. When ownership is missing or ambiguous, it
 > refuses rather than deciding that a support file is a public module.

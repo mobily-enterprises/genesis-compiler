@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { prepareProgramCandidate } from '../src/index/program-candidate.js';
 
-const SEED = '# Seed\n\n## Provided\n\nCreate a small books application.\n';
+const BLUEPRINT = '# Blueprint\n\nCreate a small books application.\n';
 
 function page(title, symbol, route, uses = '- Nothing outside this file.') {
   return `# ${title}
@@ -35,7 +35,7 @@ async function fixture(t) {
     fs.mkdir(path.join(projectRoot, 'genesis'), { recursive: true }),
     fs.mkdir(path.join(candidateRoot, 'genesis'), { recursive: true }),
   ]);
-  await fs.writeFile(path.join(projectRoot, 'genesis/seed.md'), SEED);
+  await fs.writeFile(path.join(projectRoot, 'genesis/blueprint.md'), BLUEPRINT);
   t.after(() => fs.rm(parent, { recursive: true, force: true }));
   return { candidateRoot, projectRoot };
 }

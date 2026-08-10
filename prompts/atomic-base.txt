@@ -214,13 +214,10 @@ boundary and remain limited to the intentionally exposed class surface. If
 affecting that decision, return blocked rather than mirroring exports. Add only
 established public complex types.
 
-When `sourceSurfaceEvidence.targetBoundary.reason` is
-`explicit single-file import`, the developer has deliberately declared the
-selected file to be a new public module. Its export entries are marked
-`externallyInvoked` for that reason and belong in Provides even when no
-pre-existing production consumer exposes them. Use supplied project references
-for known local public dependencies. Never turn an unresolved local file or
-another module's private auxiliary into a Program Use.
+Use supplied project references for known local public dependencies. Never turn
+an unresolved local file or another module's private auxiliary into a Program
+Use. An unowned implementation file cannot become product meaning through this
+module-level role; it must enter through a reviewed complete conversion.
 
 CREATE_IMPLEMENTATION
 

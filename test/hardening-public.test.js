@@ -14,11 +14,13 @@ import {
 } from "../src/index.js";
 import {
   GREETING_PROGRAM,
+  acceptFixtureProgramAuthority,
   createGitProject,
   git,
   readContext,
   report,
   writeFiles,
+  writeFixtureProgramReceipt,
   writeWorkspace
 } from "./oracle-helpers.js";
 
@@ -261,7 +263,7 @@ test("a pair mutation during generation prevents every candidate write", async (
   );
 });
 
-test("a shared-types mutation during source assimilation is never overwritten", async (t) => {
+test("source-only import cannot reach shared-type assimilation", async (t) => {
   const initialTypes = `# Project types
 
 ## Uses
@@ -274,59 +276,28 @@ test("a shared-types mutation during source assimilation is never overwritten", 
 
 An existing structured value.
 `;
-  const concurrentTypes = `${initialTypes}\n### \`Concurrent type\`\n\nA separately added type.\n`;
-  const candidateTypes = `${initialTypes}
-### \`Line item\`
-
-A value containing a numeric \`amount\` field.
-`;
-  const amountProgram = `# Amount
-
-Returns an amount from one line item.
-
-## Uses
-
-- Nothing outside this file.
-
-## Provides
-
-### \`amount()\`
-
-#### Parameters
-
-* \`line\`: a [Line item]
-
-#### What it does
-
-It reads the \`amount\` field from \`line\`.
-
-#### Returns
-
-The numeric amount.
-`;
   const root = await createGitProject(t, {
     "genesis/types.md": initialTypes,
     "src/amount.js": "export function amount(line) { return line.amount; }\n"
   }, { exports: "./src/amount.js" });
 
-  await assert.rejects(
-    synchronizeFile({
-      inputPath: "src/amount.js",
-      operation: "import",
-      projectRoot: root,
-      runner: async ({ mode, workspaceRoot }) => {
-        await writeWorkspace(workspaceRoot, "genesis/src/amount.js.md", amountProgram);
-        await writeWorkspace(workspaceRoot, "genesis/types.md", candidateTypes);
-        await writeFiles(root, { "genesis/types.md": concurrentTypes });
-        return report(mode);
-      }
-    }),
-    (error) => typeof error?.code === "string"
-  );
+  let runnerCalled = false;
+  const result = await synchronizeFile({
+    inputPath: "src/amount.js",
+    operation: "import",
+    projectRoot: root,
+    runner: async () => {
+      runnerCalled = true;
+      throw new Error("Source-only import reached Program or shared-type assimilation.");
+    }
+  });
 
+  assert.equal(result.status, "blocked");
+  assert.equal(runnerCalled, false);
+  assert.deepEqual(result.changedFiles, []);
   assert.equal(
     await fs.readFile(path.join(root, "genesis/types.md"), "utf8"),
-    concurrentTypes
+    initialTypes
   );
   await assert.rejects(fs.stat(path.join(root, "genesis/src/amount.js.md")), /ENOENT/u);
 });
@@ -590,6 +561,10 @@ test("an explicit Git base bypasses an accepted dirty pair", async (t) => {
     "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": GREETING_IMPLEMENTATION
   }, { exports: "./src/greet.js" });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with Hello before the name."
+  );
   await synchronizeFile({
     inputPath: "src/greet.js",
     projectRoot: root,
@@ -601,6 +576,10 @@ test("an explicit Git base bypasses an accepted dirty pair", async (t) => {
     "genesis/src/greet.js.md": GREETING_PROGRAM.replace("Hello, ", "Welcome, "),
     "src/greet.js": GREETING_IMPLEMENTATION.replace("Hello, ", "Welcome, ")
   });
+  await writeFixtureProgramReceipt(
+    root,
+    "The application greets a named person with Welcome before the name."
+  );
   await synchronizeFile({
     inputPath: "src/greet.js",
     projectRoot: root,
@@ -620,7 +599,7 @@ test("an explicit Git base bypasses an accepted dirty pair", async (t) => {
     inputPath: "src/greet.js",
     projectRoot: root
   });
-  assert.equal(explicit.mode, "RECONCILE_BOTH");
+  assert.equal(explicit.mode, "PROGRAM_TO_IMPLEMENTATION");
   assert.notEqual(explicit.baselineKind, accepted.baselineKind);
 });
 

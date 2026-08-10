@@ -6,7 +6,7 @@ import { assetUrls } from '../src/index/assets.js';
 import { buildCodexResponseFormatSchema } from '../src/index/runner.js';
 
 // These are the only schemas selected as Codex --output-schema values by the
-// simplified seed -> Program -> realization lifecycle. Synchronization and
+// Blueprint -> Program -> Machine lifecycle. Synchronization and
 // conversion retain their independent contracts, but realization itself is one
 // builder role rather than the retired multi-role pipeline.
 const AI_FACING_SCHEMAS = Object.freeze([

@@ -2,7 +2,7 @@
 
 > This document records the retired target-bound baseline. It is evidence
 > about that tag, not a compatibility promise for the current Program-first
-> interface. `SEED_TO_PROGRAM_REALIZATION_PLAN.md` supersedes it.
+> interface. `BLUEPRINT_TO_PROGRAM_TO_MACHINE_PLAN.md` supersedes it.
 
 This document recorded the public behavior that the language-independent
 migration measured, not the private file structure of that JavaScript

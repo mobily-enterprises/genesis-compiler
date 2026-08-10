@@ -4,13 +4,13 @@ synchronizer.
 
 SOURCE OWNERSHIP
 
-- `genesis/seed.md` is the living application description. For an intentional
-  product change, edit or grow the seed, then use `genesis program` to propose
+- `genesis/blueprint.md` is the living application description. For an intentional
+  product change, edit or grow the Blueprint, then use `genesis program` to propose
   one complete replacement Program and `genesis program --write` to install
   only the reviewed proposal.
-- In the living-seed workflow, Program Markdown below `genesis/`, including
+- In the Blueprint workflow, Program Markdown below `genesis/`, including
   `genesis/types.md`, is the accepted, replaceable projection of one exact
-  seed. It owns precise public behavior, interfaces, shared complex data,
+  Blueprint. It owns precise public behavior, interfaces, shared complex data,
   composition, effects, meaningful failures, constraints, and reasons. Do not
   hand-edit Program first for an ordinary intentional product change.
   Compatibility conversion and implementation-to-Program synchronization
@@ -26,18 +26,20 @@ SOURCE OWNERSHIP
   grouping and binding rules belong in the package-owned technology profile.
   Selected component manifests plus compatible Project machine facts resolve
   the exact Prepare, Develop, and Verify commands.
-- Managed implementation owns algorithms, private helpers and files,
-  optimizations, framework mechanics, styling, and accumulated realization
-  refinements.
+- Machine is the executable projection of accepted Program under the selected
+  stack. It consists of the existing managed source, module bindings, substrate,
+  and native manifests; it is not another authored document, receipt, or
+  authority. Managed source owns algorithms, private helpers and files,
+  optimizations, framework mechanics, styling, and accumulated refinements.
 - Native manifests and generator records remain direct structured source. Edit
   their ecosystem-specific fields when packaging or tooling requires it; do
   not manufacture Program counterparts or a universal Genesis package
   manifest.
 - `.genesis/index/` contains generated projections. `.genesis/ownership/`
-  contains authoritative realization metadata created by reviewed Genesis
+  contains authoritative Machine bindings created by reviewed Genesis
   operations. Other `.genesis/` state is private operational state. Do not
   hand-edit any of it.
-- Realization manifests list the selected execution environment and every exact
+- Machine bindings list the selected execution environment and every exact
   managed implementation path. The
   primary-without-extension directory is the default location for new private
   files, not a compulsory relocation target: framework-fixed private
@@ -45,11 +47,11 @@ SOURCE OWNERSHIP
 
 WORKFLOW
 
-1. Inspect the living seed, relevant accepted Program, compact stack, managed
+1. Inspect the living Blueprint, relevant accepted Program, compact stack, managed
    implementation, public tests, `genesis binding`, and `genesis status` before
    deciding which source owns a requested change.
 2. For a feature, shared public-data change, or other intentional product
-   change, edit `genesis/seed.md`. Run `genesis program`, review the complete
+   change, edit `genesis/blueprint.md`. Run `genesis program`, review the complete
    Program diff, then install that exact ready proposal with
    `genesis program --write`. Do not manually patch one Program module or
    `genesis/types.md` as the first step. Synchronize affected established
@@ -62,11 +64,12 @@ WORKFLOW
 4. After every direct managed-implementation change, compare the repair with
    the current Program before synchronizing:
    - If Program already states the required observable behavior and the repair
-     only corrects its realization, leave Program unchanged.
+     only corrects its Machine, leave Blueprint and Program unchanged.
    - If the repair changes or reveals missing public behavior, data flow,
      public composition, external effects, meaningful failures, constraints, or
-     reasons, update the living seed and install a reviewed complete Program
-     proposal before reconciliation. Do not patch Program around the repair.
+     reasons, stop the Machine-only repair, update the living Blueprint, and
+     install a reviewed complete Program proposal before reconciliation. Do
+     not patch Program around the repair.
    - If the repair reveals a missing registered technology, select it with
      `genesis stack add`. Add a Project declaration only when it is an allowed
      compact machine fact; never put reusable instructions or ownership layout
@@ -77,7 +80,7 @@ WORKFLOW
    - Protocol conformance, status selection, headers, serialization,
      framework integration, resource cleanup, spacing, color, exact
      dimensions, minimum tap-target size, focus styling, responsive layout,
-     and framework-selected accessibility markup remain realization details
+     and framework-selected accessibility markup remain Machine details
      unless they change meaning already stated at a Program boundary. A
      generic framework, lint, build, browser, or conformance-test failure does
      not itself prove that Program is incomplete. Inspectability alone does not
@@ -96,7 +99,7 @@ WORKFLOW
    or `genesis sync --changed` when several tracked inputs changed.
    When a native generator or controlling tool already supplied concise facts
    about one selected change, pass each fact as an ordered `--hint <text>`.
-   Hints cannot override Program, stack, realization metadata, or validation
+   Hints cannot override Program, stack, Machine bindings, or validation
    and are not accepted for a multi-module `--changed` batch. When the generator
    created an unowned multi-file feature, do not ask `sync` to guess ownership
    and do not manually reconstruct every emitted path. Pass its generated
@@ -121,16 +124,17 @@ WORKFLOW
 10. Run `genesis check`, the Prepare and Verify commands declared by the stack,
    and any required runtime or browser verification. Do not guess project
    commands from package manifests or from the implementation.
-11. Do not claim completion while Program, stack, implementation, realization metadata, or
+11. Do not claim completion while Blueprint, Program, stack, Machine bindings, implementation, or
    verification disagree.
 
 NEW PROJECTS
 
-For a new project, keep definition and realization separate:
+For a new project, keep definition and Machine construction separate:
 
-1. Run `genesis seed init`, then put the user's concise product request under
-   `## Provided` in `genesis/seed.md`.
-2. Run `genesis program`. Isolated AI roles turn only that seed and immutable
+1. Run `genesis blueprint init`, then write the complete current high-level
+   product description in `genesis/blueprint.md`, using any useful Markdown
+   sections after the title.
+2. Run `genesis program`. Isolated AI roles turn only that Blueprint and immutable
    semantic defaults into a reviewed, stack-independent Program proposal; they
    do not inspect or create implementation. Review it, then install that exact
    proposal with `genesis program --write`. If generation is interrupted, run
@@ -150,6 +154,11 @@ For a new project, keep definition and realization separate:
    again to start fresh.
 
 Never replace these two review boundaries with one chained command, and never
-bypass the living-seed proposal by directly authoring Program for an ordinary
+bypass the Blueprint proposal by directly authoring Program for an ordinary
 product change. `genesis author-prompt` remains the canonical Program-language
 contract used by the whole-Program role and compatibility authoring workflows.
+
+Conversion is the explicit exception for existing code: it may bootstrap
+Blueprint, Program, and Machine together from one reviewed implementation plan.
+After adoption, intentional product changes return to the ordinary
+Blueprint-to-Program-to-Machine flow.

@@ -1,4 +1,4 @@
-# Simplified Seed-to-Program-to-Realization Plan
+# Blueprint-to-Program-to-Machine Plan
 
 ## Status
 
@@ -12,7 +12,7 @@ tokens. Most work was orchestration churn rather than product creation.
 
 The initial release therefore has these mandatory decisions:
 
-1. `genesis/seed.md` is the living description of the application. It grows and
+1. `genesis/blueprint.md` is the living description of the application. It grows and
    is refined as the application changes.
 2. `genesis/stack.md` remains, but contains technology selection and execution
    facts only. It contains no application description.
@@ -23,7 +23,7 @@ The initial release therefore has these mandatory decisions:
    neutral Program meaning to a selected technology. This layer is
    Genesis-specific and is not an Agent Skill.
 5. Program creation is one whole-Program author/repair loop.
-6. Realization is one whole-closure builder/repair loop.
+6. Machine construction is one whole-closure builder/repair loop.
 7. Interrupted generation is not resumable in the initial release. A later
    invocation abandons the old private attempt and starts again.
 
@@ -35,15 +35,15 @@ malicious code running as the same user.
 ## Goal
 
 ```text
-living application description
-        genesis/seed.md
+living application Blueprint
+      genesis/blueprint.md
                |
                v
      one complete Program proposal
                |
                | explicit acceptance
                v
-  accepted Program at an exact seed hash
+accepted Program at an exact Blueprint hash
                +
   selected technology in genesis/stack.md
                +
@@ -52,21 +52,21 @@ living application description
   Genesis-only technology profiles for mapping Program to it
                |
                v
-   one complete implementation proposal
+      one complete Machine proposal
                |
                | deterministic checks + explicit acceptance
                v
           installed project
 ```
 
-The decisive oracle is living product prose -> accepted Program -> observable
-public behavior. Generated source need not resemble a previous implementation.
+The decisive oracle is Blueprint -> accepted Program -> observable Machine
+behavior. Generated source need not resemble a previous implementation.
 
 ## The five knowledge layers
 
-### 1. Living product brief: `genesis/seed.md`
+### 1. Living product Blueprint: `genesis/blueprint.md`
 
-The seed is the human-readable, current description of the application. It is
+The Blueprint is the human-readable, current description of the application. It is
 not discarded after bootstrap and is not merely provenance.
 
 - The user edits or extends it when product intent changes.
@@ -76,23 +76,23 @@ not discarded after bootstrap and is not merely provenance.
   to the separate stack workflow.
 - It contains no generated source or framework instructions.
 
-The seed is the primary narrative source of product intent. Program is the
-accepted, structured projection of that intent at one exact seed hash.
+The Blueprint is the primary narrative source of product intent. Program is the
+accepted, structured projection of that intent at one exact Blueprint hash.
 
-Changing the seed marks the Program receipt stale. Running `genesis program`
+Changing the Blueprint marks the Program receipt stale. Running `genesis program`
 then proposes a complete updated Program while using the current accepted
 Program to preserve unaffected meaning and produce a small reviewable diff.
 
 ### 2. Neutral product contract: Program
 
 `genesis/*.md` and `genesis/types.md` are the precise, modular, technology-
-neutral contract derived from the living seed.
+neutral contract derived from the living Blueprint.
 
 Program owns named product behavior, data meaning, dependencies, public
 capabilities, and semantic defaults. It does not own framework commands,
 package layouts, database implementation, or file placement.
 
-Program is never silently changed when the seed changes. The complete proposed
+Program is never silently changed when the Blueprint changes. The complete proposed
 Program diff requires explicit human or controlling-application acceptance.
 
 ### 3. Technology selection: `genesis/stack.md`
@@ -111,7 +111,7 @@ manifests answer:
 The stack contains no copied component manuals, application description,
 feature list, page description, domain model, or Program grouping advice. The
 current project-specific `## Provided` application prose moves to
-`genesis/seed.md` and is removed from the stack format. Environment, command,
+`genesis/blueprint.md` and is removed from the stack format. Environment, command,
 skill, and profile facts are resolved from the exact selected component
 manifests into `.genesis/stack.json` instead of expanding hundreds of catalog
 lines into every project's `stack.md`.
@@ -135,7 +135,7 @@ An Agent Skill contains reusable, non-Genesis-specific operating knowledge:
 
 An Agent Skill must not contain:
 
-- The current application's description or seed.
+- The current application's Blueprint.
 - Program module grouping rules.
 - Genesis ownership, binding, or semantic-default rules.
 - A Book-specific or other project-specific design.
@@ -177,7 +177,7 @@ metadata, then the selected `SKILL.md`, and exposes referenced resources only
 when required. This preserves Agent Skills progressive disclosure and avoids
 loading every technology guide into every model call.
 
-Skill directory hashes are frozen with a realization proposal so a changed
+Skill directory hashes are frozen with a Machine proposal so a changed
 skill makes that proposal stale instead of silently changing its meaning.
 
 ### 5. Genesis-only technology mapping: technology profiles
@@ -210,25 +210,25 @@ The existing large JSKIT stack piece is split as follows:
 | Component identity, capabilities, environments, env names, commands | stack piece / `stack.md` projection |
 | Generic JSKIT CLI and lifecycle instructions | `skills/jskit/` |
 | Program grouping, ownership, binding, and surface mapping | `technology-profiles/jskit.md` |
-| Application/product description | `genesis/seed.md` only |
+| Application/product description | `genesis/blueprint.md` only |
 
 ## Core invariants
 
-1. Seed is the living application description and Program records the exact
-   seed hash it formalizes.
+1. Blueprint is the living application description and Program records the exact
+   Blueprint hash it formalizes.
 2. Program remains implementation- and stack-neutral.
 3. Stack remains product-neutral.
 4. Technology operation comes from standards-compliant Agent Skills.
 5. Genesis-specific Program-to-technology mapping comes only from technology
    profiles, never from a reusable skill.
-6. Program and realization each have one model role, one repair loop, and a
+6. Program authoring and Machine construction each have one model role, one repair loop, and a
    hard maximum of three total turns.
 7. There is a hard review stop before Program installation and another before
    implementation installation.
 8. `program --write` and `realize --write` install only an already-ready,
    unchanged proposal and invoke no model.
-9. Program, seed snapshot, stack, selected skill hashes, and selected profile
-   hashes are frozen for realization.
+9. Program, Blueprint snapshot, stack, selected skill hashes, and selected profile
+   hashes are frozen while realizing Machine.
 10. Installed implementation is precious and never treated as disposable
     generator output.
 11. Unchanged operations converge without model calls.
@@ -259,29 +259,29 @@ The existing large JSKIT stack piece is split as follows:
 
 | Artifact | Authority |
 | --- | --- |
-| `genesis/seed.md` | Living application description and primary narrative intent. |
-| `genesis/*.md`, `genesis/types.md` | Accepted structured product contract for an exact seed hash. |
+| `genesis/blueprint.md` | Living application description and primary narrative intent. |
+| `genesis/*.md`, `genesis/types.md` | Accepted structured product contract for an exact Blueprint hash. |
 | `genesis/stack.md` | Compact selected-component ledger and project-specific technology overrides; no product prose. |
 | Versioned package `skills/<name>/SKILL.md` | Standards-compliant reusable technology instructions owned and published by the selected technology. |
 | `technology-profiles/<name>.md` | Genesis-only Program-to-technology mapping. |
-| `.genesis/program.json` | Seed hash, Program hashes, catalog/default versions. |
+| `.genesis/program.json` | Blueprint hash, Program hashes, catalog/default versions. |
 | `.genesis/stack.json` | Deterministic stack, skill, and profile projection. |
 | `.genesis/substrate.json` | Generated exact path-and-kind authority for the selected versioned stack substrate strategy. |
 | `.genesis/ownership/**/*.json` | Accepted Program-to-implementation ownership/bindings. |
-| Managed implementation | Precious installed realization. |
+| Machine | Executable projection over existing managed source, bindings, substrate, and native manifests. |
 | `.git/genesis/**` | Private current proposal, diff, diagnostics, usage, and install journal. |
 
-`genesis/seed.md` and `genesis/stack.md` are reserved non-Program documents.
+`genesis/blueprint.md` and `genesis/stack.md` are reserved non-Program documents.
 
 ## Minimal CLI workflow
 
-### Seed
+### Blueprint
 
 ```text
-genesis seed init
+genesis blueprint init
 ```
 
-This creates a minimal editable seed and invokes no model.
+This creates a minimal editable Blueprint and invokes no model.
 
 The user then keeps this file current as the application grows.
 
@@ -293,7 +293,7 @@ genesis program --abort
 genesis program --write
 ```
 
-- `program` proposes the complete Program for the current seed.
+- `program` proposes the complete Program for the current Blueprint.
 - It may use the current accepted neutral Program to preserve unaffected
   meaning, but never reads stack or implementation.
 - `--write` installs an already-ready unchanged proposal with no model call.
@@ -316,7 +316,7 @@ Registered composition resolves the component's exact Agent Skill and
 technology profile. Unknown technologies are unsupported in the initial
 release rather than triggering another research agent.
 
-### Realization
+### Machine
 
 ```text
 genesis realize
@@ -331,17 +331,17 @@ genesis realize --write
 - `--abort` discards the current private proposal.
 - There is no `realize --resume` in the initial release.
 
-If realization is interrupted, the next invocation starts a fresh proposal
+If realizing Machine is interrupted, the next invocation starts a fresh proposal
 from the accepted real project. It may reuse installed substrate and ownership,
 but never an incomplete model phase.
 
-## Transaction A: living seed to Program
+## Transaction A: Blueprint to Program
 
 ### One whole-Program role
 
 One schema-constrained role receives:
 
-- Exact current seed bytes.
+- Exact current Blueprint bytes.
 - Current accepted Program/types, if present, solely to preserve unaffected
   neutral meaning.
 - Program Markdown syntax and path rules.
@@ -365,24 +365,29 @@ Genesis validates the whole proposed Program once:
 - Types, Uses, Provides, defaults, and links.
 - Unique providers and dependency cycles.
 - Stack neutrality and absence of implementation paths.
-- Program projections and exact seed hash.
+- Program projections and exact Blueprint hash.
 
 The complete deterministic diagnostic returns to the same role/session. The
 budget is three total turns; the same canonical failure twice stops early.
 
-Human review of the complete Program diff decides seed coverage, useful
+Human review of the complete Program diff decides Blueprint coverage, useful
 decomposition, clarity, and whether product meaning was invented or lost.
 
 `program --write` revalidates inputs and installs the Program plus its receipt
 through the small install journal.
 
-## Transaction B: Program to implementation
+## Transaction B: Program to Machine
+
+Machine is the executable projection of accepted Program under the selected
+stack. It is the existing managed source, bindings, substrate, and native
+manifests viewed as one runnable result. It is not a new authored document,
+receipt, index, or competing authority.
 
 ### Frozen builder input
 
-One realization builder receives:
+One Machine builder receives:
 
-- The accepted seed snapshot as product context.
+- The accepted Blueprint snapshot as product context.
 - Accepted Program/types/defaults as the precise behavioral contract.
 - Selected stack facts and commands.
 - The activated standard Agent Skills for selected components.
@@ -395,7 +400,7 @@ One realization builder receives:
 - One deterministic structural, binding, stack-command, or surface-inventory
   diagnostic on repair turns.
 
-Skill and profile content is read-only. Program, seed snapshot, and stack are
+Skill and profile content is read-only. Blueprint, Program, and stack are
 read-only.
 
 ### Native tools and one builder
@@ -420,7 +425,7 @@ or changed unowned ordinary implementation files to one deterministic selected
 Program owner. A selected substrate strategy separately discovers the complete
 set of shared integration containers, native ledgers, and derived projections.
 It attests the exact before/after transition, including protected existing
-records or remainders; additive realization must retain every prior path and
+  records or remainders; additive Machine construction must retain every prior path and
 kind. Every inventory file must match the frozen Git-visible regular file
 identity. No Program owner and substrate manifest may claim the same path, a
 new inventory cannot absorb an unrelated pre-existing file, and dirty paths
@@ -456,7 +461,7 @@ turn may contain as many model/tool cycles as its owner permits.
 - The built-in Program runner uses `gpt-5.6-sol` at high reasoning, disables
   tools, and shares eight wall-clock minutes plus 2 MiB of raw JSONL across its
   responses.
-- The built-in realization runner uses `gpt-5.5` at high reasoning and shares
+- The built-in `REALIZE_PROJECT` runner uses `gpt-5.5` at high reasoning and shares
   eighteen wall-clock minutes and 2 MiB of raw JSONL across its responses.
 - Neither built-in role has a model-started, command/tool, file-change, or
   tool-result-content limit. Action counts and deduplicated completed
@@ -465,7 +470,7 @@ turn may contain as many model/tool cycles as its owner permits.
   only the built-in runner's remaining raw-JSONL/time bounds as advisory
   `availableBounds`, but does not reject a framework result for elapsed time,
   reported output bytes, action counts, or tool-result-byte telemetry.
-- The realization model-visible task view is at most 48 KiB. It contains only
+- The Machine builder's model-visible task view is at most 48 KiB. It contains only
   the selected Program closure, applicable semantic defaults, compact stack
   facts, activated Agent Skill/profile instructions, and relevant existing
   ownership. The controller still binds the proposal to the complete receipt,
@@ -480,7 +485,7 @@ blocked proposal; it never publishes ready state.
 
 Codex's strict typed configuration and finite capability gates are the best
 supported tool-surface approximation: Program disables every recognized local
-capability, while realization enables only ordinary shell and unified execution.
+capability, while realizing Machine enables only ordinary shell and unified execution.
 The streamed counters and process-group termination above are the hard
 controller authority; capability flags are not treated as a security boundary.
 
@@ -522,10 +527,15 @@ model-generation resume.
 
 ## Existing projects and incremental work
 
-- Editing the living seed and accepting a new whole-Program proposal updates
+- Editing the living Blueprint and accepting a new whole-Program proposal updates
   product intent.
+- An established Machine-only fix preserves Blueprint and Program byte-for-byte
+  when accepted Program already states the corrected meaning.
+- If a repair reveals missing public meaning, Machine-only work blocks. Update
+  the complete Blueprint and accept its complete Program projection before
+  continuing; do not patch one Program module around the repair.
 - A new unbound Program module uses targeted `realize`.
-- Targeted realization reuses installed stack, substrate, bindings, and
+- Targeted Machine construction reuses installed stack, substrate, bindings, and
   unrelated implementation.
 - Established bound Program/implementation evolution may continue to use
   `sync` initially; its later lifecycle simplification is separate. Ordinary
@@ -533,10 +543,12 @@ model-generation resume.
   but does not create a separate behavior contract, invocation plan, or generic
   behavioral observations. Stack Verify and project tests own behavioral
   acceptance.
-- Implementation-first adoption remains `convert` initially.
+- Import and conversion may bootstrap Blueprint and Program together from
+  reviewed implementation evidence. After adoption, intentional product changes
+  return to the ordinary Blueprint-to-Program-to-Machine flow.
 - Existing unrelated dirty files are frozen as proposal input and must remain
   byte- and mode-identical; tracked deletions or any attempted overwrite block.
-- Realization rejects deletion of every frozen baseline path. Files created and
+- Machine construction rejects deletion of every frozen baseline path. Files created and
   removed wholly inside the disposable attempt need no ownership record.
 
 For the initial release, ordinary scaffold/support source is still assigned to
@@ -555,7 +567,7 @@ such lifecycle support requires a deliberately reviewed strategy semantic
 change and therefore a new strategy id version.
 
 The first incremental acceptance case starts with the installed Book app, adds
-an About page to the living seed, accepts the resulting small Program diff, and
+an About page to the living Blueprint, accepts the resulting small Program diff, and
 realizes only About's affected closure. The About page file becomes the new
 Program primary. JSKIT's native generator may add one stable placement record
 to `src/placement.js` and regenerate `src/typed-router.d.ts`; the versioned
@@ -563,7 +575,7 @@ JSKIT substrate strategy attests exactly those shared changes while preserving
 Book's existing placement records and route declarations. About never owns the
 router or placement container, Book keeps its original primary and ownership,
 and unrelated files remain byte-identical. Stack selection, native application
-scaffolding, and unrelated Program realization do not rerun.
+scaffolding, and unrelated Machine modules do not rerun.
 
 ## Usage reporting
 
@@ -581,7 +593,7 @@ Defaults:
 
 - Program: at most three structured responses; the built-in runner shares an
   eight-minute/2-MiB boundary and disables tools.
-- Realization: at most three structured responses; the built-in runner shares
+- Machine construction: at most three structured responses; the built-in runner shares
   an eighteen-minute/2-MiB-JSONL boundary.
 - Same canonical failure twice: stop.
 - Write, abort, install recovery, and unchanged checks: zero model turns.
@@ -612,7 +624,7 @@ Gate: one concise, non-contradictory public contract.
 - Fold the narrower review workflow into `jskit` so Genesis activates only one
   JSKIT skill.
 - Create the concise reusable `nodejs` skill in Genesis for standalone command
-  and library realization.
+  and library Machine construction.
 - Validate both skills with the Agent Skills reference validator.
 - Map neutral Node.js command and library boundaries in
   `technology-profiles/nodejs.md`.
@@ -632,16 +644,16 @@ the JSKIT technology profile.
 - Store only a ready proposal, not resumable phase state.
 - Delete obsolete prompts, schemas, roles, diagnostics, and tests.
 
-Gate: the Book seed reaches a reviewable valid Program in at most three turns.
+Gate: the Book Blueprint reaches a reviewable valid Program in at most three turns.
 
-### 4. Collapse realization
+### 4. Collapse Machine construction
 
 - Replace semantic/binding/substrate/map/review model roles with one builder.
-- Feed the builder seed + Program + stack + activated skills + technology
+- Feed the builder Blueprint + Program + stack + activated skills + technology
   profiles.
 - Retain deterministic ownership, public-surface closure, binding, and stack
   Prepare/Verify checks.
-- Make targeted realization reuse existing substrate.
+- Make targeted Machine construction reuse existing substrate.
 
 Gate: a fresh Book app reaches a reviewable valid implementation in at most
 three turns, and a new page is materially cheaper.
@@ -668,14 +680,14 @@ Use one fresh Book project for release/live acceptance. The behavior exercise
 below is acceptance evidence, not policy embedded in the shipped generic
 verifier:
 
-1. Write the living Book seed.
+1. Write the living Book Blueprint.
 2. Generate and accept Program in at most three turns.
 3. Select JSKIT/MySQL; resolve the standard JSKIT skill and Genesis profiles.
 4. Generate, verify, review, and install the Book app in at most three turns.
 5. Record live evidence for list, detail, create, edit, delete, validation,
    pending behavior, recoverable failure, persistence, and absence of sample
    routes.
-6. Extend the seed with one page, accept the Program diff, and target-realize
+6. Extend the Blueprint with one page, accept the Program diff, and target-realize
    only the affected closure.
 7. Prove unchanged convergence with zero model turns.
 8. Prove a hard-killed pre-ready attempt is abandoned and restarted, not
@@ -693,8 +705,8 @@ initial-release gates.
 
 The initial release is complete when:
 
-- Seed is demonstrably the living application description.
-- Program is a reviewable neutral projection at an exact seed hash.
+- Blueprint is demonstrably the living application description.
+- Program is a reviewable neutral projection at an exact Blueprint hash.
 - Stack contains no product description.
 - Every selected model-operated technology resolves an exact
   standards-compliant Agent Skill and Genesis technology profile. Selected
@@ -704,7 +716,7 @@ The initial release is complete when:
   and contains no Genesis- or app-specific mapping.
 - Genesis's `skills/nodejs/SKILL.md` passes the same validator and contains no
   Genesis- or app-specific mapping.
-- Program and realization each use one role and at most three turns.
+- Program authoring and Machine construction each use one role and at most three turns.
 - No generation resume, child-receipt, guardian, or cgroup path remains in the
   initial-release workflow.
 - Ready proposals install with no model call and partial installation cannot

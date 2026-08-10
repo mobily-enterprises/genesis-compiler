@@ -11,6 +11,15 @@ import {
   syncChanged,
   synchronizeFile
 } from "../src/index.js";
+import { installedAssetPath } from "../src/index/assets.js";
+import { readBlueprint } from "../src/index/blueprint.js";
+import { readProgramGraph } from "../src/index/graph.js";
+import {
+  buildProgramReceipt,
+  PROGRAM_RECEIPT_PATH,
+  readProgramReceipt
+} from "../src/index/program-receipt.js";
+import { loadSemanticDefaultCatalog } from "../src/index/semantic-default-catalog.js";
 import { addStackPieces } from "../src/index/stack-add.js";
 import {
   atomicCompilerCodexArguments,
@@ -76,6 +85,35 @@ Use JSKIT's native CLI and managed application conventions.
   });
 }
 
+async function writeFixtureProgramReceipt(root) {
+  const [blueprint, modules, semanticDefaultCatalog] = await Promise.all([
+    readBlueprint(root, { required: true, requireDescription: true }),
+    readProgramGraph(root),
+    loadSemanticDefaultCatalog(installedAssetPath("semanticDefaultCatalog"))
+  ]);
+  const receipt = buildProgramReceipt({
+    blueprint,
+    modules,
+    semanticDefaultCatalog
+  });
+  await writeFiles(root, {
+    [PROGRAM_RECEIPT_PATH]: `${JSON.stringify(receipt, null, 2)}\n`
+  });
+}
+
+async function acceptFixtureProgramAuthority(root, description) {
+  const source = `# Blueprint\n\n${description}\n`;
+  await writeFiles(root, { "genesis/blueprint.md": source });
+  await writeFixtureProgramReceipt(root);
+  await git(root, ["add", "genesis/blueprint.md", PROGRAM_RECEIPT_PATH]);
+  await git(root, [
+    "-c", "user.name=Genesis Oracle",
+    "-c", "user.email=oracle@local",
+    "commit", "--quiet", "-m", "Accept fixture Blueprint and Program"
+  ]);
+  return source;
+}
+
 test("creates a primary target and private auxiliary as one owned module", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
@@ -103,6 +141,10 @@ test("creates a primary target and private auxiliary as one owned module", async
     runner
   });
   assert.equal(result.mode, "CREATE_IMPLEMENTATION");
+  assert.equal(result.pair.bindingPath, ".genesis/ownership/src/greet.js.md.json");
+  assert.equal(result.pair.bindingSchemaVersion, 0);
+  assert.equal(Object.hasOwn(result.pair, "realizationPath"), false);
+  assert.equal(Object.hasOwn(result.pair, "realizationSchemaVersion"), false);
   assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith(".genesis/")), [
     "src/greet.js",
     "src/greet/format.js"
@@ -148,6 +190,10 @@ test("creates a primary target and private auxiliary as one owned module", async
   });
   assert.equal(status.reconciled, true);
   assert.equal(status.mode, "NO_CHANGE");
+  assert.equal(status.pair.bindingPath, ".genesis/ownership/src/greet.js.md.json");
+  assert.equal(status.pair.bindingSchemaVersion, 3);
+  assert.equal(Object.hasOwn(status.pair, "realizationPath"), false);
+  assert.equal(Object.hasOwn(status.pair, "realizationSchemaVersion"), false);
 
   await fs.writeFile(
     realizationIndexPath,
@@ -653,7 +699,7 @@ test("replaces an incompatible private state object without invoking the runner"
   })).reconciled, true);
 });
 
-test("creates Program and shared complex types from source-only input", async (t) => {
+test("routes source-only import through whole-application conversion", async (t) => {
   const implementation = `/**
  * @param {{ unitPrice: number, quantity: number }} item
  */
@@ -661,77 +707,116 @@ export function lineTotal(item) {
   return { subtotal: item.unitPrice * item.quantity };
 }
 `;
-  const program = `# Line total
-
-Calculates one merchandise line total.
-
-## Uses
-
-- Nothing outside this file.
-
-## Provides
-
-### \`lineTotal()\`
-
-#### Parameters
-
-* \`item\`: a [Line item]
-
-#### What it does
-
-It multiplies the \`unitPrice\` and \`quantity\` fields from \`item\`.
-
-#### Returns
-
-A [Line total] whose \`subtotal\` is that product.
-`;
-  const types = `# Project types
-
-## Uses
-
-- Nothing outside this file.
-
-## Provides
-
-### \`Line item\`
-
-A merchandise line containing numeric \`unitPrice\` and \`quantity\` fields.
-
-### \`Line total\`
-
-A calculated line containing numeric \`subtotal\`.
-`;
   const root = await createGitProject(t, {
     "src/line-total.js": implementation
   }, { exports: "./src/line-total.js" });
 
+  let runnerCalled = false;
   const result = await synchronizeFile({
     inputPath: "src/line-total.js",
     operation: "import",
     projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
-      await writeWorkspace(workspaceRoot, "genesis/src/line-total.js.md", program);
-      await writeWorkspace(workspaceRoot, "genesis/types.md", types);
-      return report(mode, "updated", "Created readable Program and shared types.", {
-        programChanges: [
-          "Created genesis/src/line-total.js.md.",
-          "Created the Line item and Line total shared types."
-        ],
-        implementationChanges: []
-      });
+    runner: async () => {
+      runnerCalled = true;
+      throw new Error("A source-only import must not invoke module authoring.");
     }
   });
 
   assert.equal(result.mode, "CREATE_PROGRAM");
-  assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith(".genesis/")), [
-    "genesis/src/line-total.js.md",
-    "genesis/types.md"
-  ]);
-  assert.match(await fs.readFile(path.join(root, "genesis/types.md"), "utf8"), /Line total/u);
-  assert.equal((await statusFile({
+  assert.equal(result.status, "blocked");
+  assert.equal(runnerCalled, false);
+  assert.deepEqual(result.changedFiles, []);
+  assert.match(result.report.diagnostics.join("\n"), /BLUEPRINT_UPDATE_REQUIRED/u);
+  assert.match(
+    result.discovery.find(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
+    ).details.guidance,
+    /genesis convert/u
+  );
+  await assert.rejects(fs.access(path.join(root, "genesis/blueprint.md")), /ENOENT/u);
+  await assert.rejects(fs.access(path.join(root, "genesis/src/line-total.js.md")), /ENOENT/u);
+});
+
+test("current Blueprint authority cannot authorize importing an unowned Machine file", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: "./src/greet.js" });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with Hello before the name and an exclamation mark after it."
+  );
+  await writeFiles(root, {
+    "src/line-total.js":
+      "export function lineTotal(unitPrice, quantity) { return unitPrice * quantity; }\n"
+  });
+  const blueprintBefore = await fs.readFile(
+    path.join(root, "genesis/blueprint.md"),
+    "utf8"
+  );
+  const receiptBefore = await fs.readFile(
+    path.join(root, PROGRAM_RECEIPT_PATH),
+    "utf8"
+  );
+  const programBefore = await fs.readFile(
+    path.join(root, "genesis/src/greet.js.md"),
+    "utf8"
+  );
+  const machineBefore = await fs.readFile(
+    path.join(root, "src/line-total.js"),
+    "utf8"
+  );
+  const authorityBefore = await readProgramReceipt(root);
+  assert.equal(authorityBefore.valid, true);
+  assert.equal(authorityBefore.blueprintCurrent, true);
+  assert.equal(authorityBefore.programCurrent, true);
+
+  let runnerCalled = false;
+  const result = await synchronizeFile({
     inputPath: "src/line-total.js",
-    projectRoot: root
-  })).reconciled, true);
+    operation: "import",
+    projectRoot: root,
+    runner: async () => {
+      runnerCalled = true;
+      throw new Error("Current Blueprint authority must not permit Program creation by import.");
+    }
+  });
+
+  assert.equal(result.mode, "CREATE_PROGRAM");
+  assert.equal(result.status, "blocked");
+  assert.equal(runnerCalled, false);
+  assert.deepEqual(result.changedFiles, []);
+  assert.match(result.report.diagnostics.join("\n"), /BLUEPRINT_UPDATE_REQUIRED/u);
+  assert.match(
+    result.discovery.find(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
+    ).details.guidance,
+    /genesis convert/u
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"),
+    blueprintBefore
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, PROGRAM_RECEIPT_PATH), "utf8"),
+    receiptBefore
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "genesis/src/greet.js.md"), "utf8"),
+    programBefore
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/line-total.js"), "utf8"),
+    machineBefore
+  );
+  await assert.rejects(
+    fs.access(path.join(root, "genesis/src/line-total.js.md")),
+    /ENOENT/u
+  );
+  await assert.rejects(
+    fs.access(path.join(root, ".genesis/ownership/src/line-total.js.md.json")),
+    /ENOENT/u
+  );
 });
 
 test("dependency hashing follows the exact transitive shared-type closure", async (t) => {
@@ -1178,20 +1263,22 @@ A nested record containing a text \`value\` field.
     inputPath: "genesis/src/format-item.js.md",
     projectRoot: root
   });
-  assert.equal(unrelatedStatus.mode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.equal(unrelatedStatus.status, "blocked");
+  assert.equal(unrelatedStatus.mode, "BLUEPRINT_UPDATE_REQUIRED");
+  assert.equal(unrelatedStatus.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
 
   const unrelatedCalls = [];
   const unrelatedBatch = await syncChanged({
     projectRoot: root,
-    runner: async ({ mode }) => {
-      unrelatedCalls.push(mode);
-      return report(mode, "unchanged", "The private refinement changes no Program meaning.");
+    runner: async () => {
+      unrelatedCalls.push("called");
+      throw new Error("Unaccepted reverse synchronization reached the runner.");
     }
   });
-  assert.deepEqual(unrelatedCalls, ["IMPLEMENTATION_TO_PROGRAM"]);
+  assert.deepEqual(unrelatedCalls, []);
   assert.deepEqual(
-    unrelatedBatch.results.map((entry) => entry.mode),
-    ["IMPLEMENTATION_TO_PROGRAM"]
+    unrelatedBatch.results.map((entry) => [entry.mode, entry.status]),
+    [["IMPLEMENTATION_TO_PROGRAM", "blocked"]]
   );
 
   await fs.writeFile(
@@ -1215,20 +1302,22 @@ A nested record containing a text \`value\` field.
     inputPath: "genesis/src/format-item.js.md",
     projectRoot: root
   });
-  assert.equal(relatedStatus.mode, "RECONCILE_BOTH");
+  assert.equal(relatedStatus.status, "blocked");
+  assert.equal(relatedStatus.mode, "BLUEPRINT_UPDATE_REQUIRED");
+  assert.equal(relatedStatus.detectedMode, "RECONCILE_BOTH");
 
   const relatedCalls = [];
   const relatedBatch = await syncChanged({
     projectRoot: root,
-    runner: async ({ mode }) => {
-      relatedCalls.push(mode);
-      return report(mode, "unchanged", "The implementation already realizes the refined type.");
+    runner: async () => {
+      relatedCalls.push("called");
+      throw new Error("Unaccepted reconciliation reached the runner.");
     }
   });
-  assert.deepEqual(relatedCalls, ["RECONCILE_BOTH"]);
+  assert.deepEqual(relatedCalls, []);
   assert.deepEqual(
-    relatedBatch.results.map((entry) => entry.mode),
-    ["RECONCILE_BOTH"]
+    relatedBatch.results.map((entry) => [entry.mode, entry.status]),
+    [["RECONCILE_BOTH", "blocked"]]
   );
 
   await fs.writeFile(
@@ -1249,7 +1338,9 @@ A nested record containing a text \`value\` field.
     inputPath: "genesis/src/format-item.js.md",
     projectRoot: root
   });
-  assert.equal(programStatus.mode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.equal(programStatus.status, "blocked");
+  assert.equal(programStatus.mode, "BLUEPRINT_UPDATE_REQUIRED");
+  assert.equal(programStatus.detectedMode, "RECONCILE_BOTH");
 
   const uncheckpointedRoot = await createGitProject(t, {
     "genesis/src/format-item.js.md": program,
@@ -1270,15 +1361,15 @@ A nested record containing a text \`value\` field.
   const conservativeCalls = [];
   const conservativeBatch = await syncChanged({
     projectRoot: uncheckpointedRoot,
-    runner: async ({ mode }) => {
-      conservativeCalls.push(mode);
-      return report(mode, "unchanged", "The implementation already realizes the type.");
+    runner: async () => {
+      conservativeCalls.push("called");
+      throw new Error("Unaccepted conservative reconciliation reached the runner.");
     }
   });
-  assert.deepEqual(conservativeCalls, ["RECONCILE_BOTH"]);
+  assert.deepEqual(conservativeCalls, []);
   assert.deepEqual(
-    conservativeBatch.results.map((entry) => entry.mode),
-    ["RECONCILE_BOTH"]
+    conservativeBatch.results.map((entry) => [entry.mode, entry.status]),
+    [["RECONCILE_BOTH", "blocked"]]
   );
 });
 
@@ -1309,35 +1400,246 @@ test("NO_CHANGE never checkpoints a pair changed after discovery", async (t) => 
   );
 
   assert.equal(changed, true);
-  assert.equal((await statusFile({
+  const status = await statusFile({
     inputPath: "src/greet.js",
     projectRoot: root
-  })).mode, "IMPLEMENTATION_TO_PROGRAM");
+  });
+  assert.equal(status.status, "blocked");
+  assert.equal(status.mode, "BLUEPRINT_UPDATE_REQUIRED");
+  assert.equal(status.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
 });
 
 test("preserves and checkpoints an implementation-only auxiliary refinement", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
   const root = await createGitProject(t, {
-    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    [programPath]: GREETING_PROGRAM,
     "src/greet.js": 'export { greet } from "./greet/format.js";\n',
     "src/greet/format.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, { exports: "./src/greet.js" });
+  const blueprint = await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with the public greeting behavior."
+  );
   await writeFiles(root, {
     "src/greet/format.js": "// Tuned after profiling.\nexport function greet(name) { return `Hello, ${name}!`; }\n"
   });
+  const assessment = await statusFile({
+    inputPath: "src/greet.js",
+    projectRoot: root
+  });
+  assert.equal(assessment.status, "pending");
+  assert.equal(assessment.mode, "MACHINE_ASSESSMENT");
+  assert.equal(assessment.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.deepEqual(
+    assessment.discovery.find((entry) => entry.code === "CONTEXT_ASSEMBLED")
+      .details.allowedPaths,
+    ["src/greet.js", "src/greet/format.js"]
+  );
+  assert.equal(
+    assessment.discovery.at(-1).code,
+    "BLUEPRINT_PROGRAM_AUTHORITY_RETAINED"
+  );
   let observedContext;
   const result = await synchronizeFile({
     inputPath: "src/greet.js",
     projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
+    runner: async ({ allowedPaths, mode, prompt, workspaceRoot }) => {
+      assert.deepEqual(allowedPaths, ["src/greet.js", "src/greet/format.js"]);
+      assert.match(prompt, /ESTABLISHED BLUEPRINT AUTHORITY/u);
       observedContext = await readContext(workspaceRoot);
       return report(mode, "unchanged", "The refinement preserves Program meaning.");
     }
   });
-  assert.equal(result.mode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.equal(result.mode, "MACHINE_ASSESSMENT");
+  assert.equal(result.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
   assert.equal(observedContext.current.auxiliaryImplementations[0].path, "src/greet/format.js");
   assert.match(observedContext.current.auxiliaryImplementations[0].source, /profiling/u);
   assert.match(await fs.readFile(path.join(root, "src/greet/format.js"), "utf8"), /profiling/u);
+  assert.equal(await fs.readFile(path.join(root, programPath), "utf8"), GREETING_PROGRAM);
+  assert.equal(await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"), blueprint);
   assert.equal((await statusFile({ inputPath: "src/greet.js", projectRoot: root })).reconciled, true);
+});
+
+test("repairs a Machine defect from the frozen accepted Program", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(
+      programPath,
+      [{ path: "src/greet.js", role: "primary" }]
+    ),
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: "./src/greet.js" });
+  const blueprint = await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with Hello before the name and an exclamation mark after it."
+  );
+  await fs.writeFile(
+    path.join(root, "src/greet.js"),
+    "export function greet(name) { return `Helo, ${name}!`; }\n"
+  );
+
+  const result = await synchronizeFile({
+    inputPath: "src/greet.js",
+    projectRoot: root,
+    runner: async ({ allowedPaths, mode, prompt, workspaceRoot }) => {
+      assert.deepEqual(allowedPaths, ["src/greet.js"]);
+      assert.match(prompt, /implementation\s+defect/u);
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function greet(name) { return `Hello, ${name}!`; }\n"
+      );
+      return report(mode, "updated", "Repaired the Machine to realize the accepted Program.");
+    }
+  });
+
+  assert.equal(result.mode, "MACHINE_ASSESSMENT");
+  assert.equal(result.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.equal(result.status, "updated");
+  assert.equal(await fs.readFile(path.join(root, programPath), "utf8"), GREETING_PROGRAM);
+  assert.equal(await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"), blueprint);
+  assert.match(await fs.readFile(path.join(root, "src/greet.js"), "utf8"), /Hello/u);
+  assert.equal((await statusFile({ inputPath: "src/greet.js", projectRoot: root })).reconciled, true);
+});
+
+test("Machine product meaning cannot rewrite an accepted Program around its Blueprint", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: "./src/greet.js" });
+  const blueprint = await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with Hello before the name and an exclamation mark after it."
+  );
+  await fs.writeFile(
+    path.join(root, "src/greet.js"),
+    "export function greet(name) { return `Farewell, ${name}.`; }\n"
+  );
+
+  const result = await synchronizeFile({
+    inputPath: "src/greet.js",
+    projectRoot: root,
+    runner: async ({ allowedPaths, mode, prompt }) => {
+      assert.deepEqual(allowedPaths, ["src/greet.js"]);
+      assert.match(prompt, /BLUEPRINT_UPDATE_REQUIRED/u);
+      return {
+        ...report(mode, "blocked", "The Machine changes the public greeting."),
+        diagnostics: [
+          "BLUEPRINT_UPDATE_REQUIRED: the Machine replaces the accepted greeting behavior."
+        ]
+      };
+    }
+  });
+
+  assert.equal(result.mode, "MACHINE_ASSESSMENT");
+  assert.equal(result.detectedMode, "IMPLEMENTATION_TO_PROGRAM");
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.changedFiles, []);
+  assert.equal(result.applied, false);
+  assert.match(result.report.diagnostics.join("\n"), /BLUEPRINT_UPDATE_REQUIRED/u);
+  assert.equal(await fs.readFile(path.join(root, programPath), "utf8"), GREETING_PROGRAM);
+  assert.equal(await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"), blueprint);
+  assert.match(await fs.readFile(path.join(root, "src/greet.js"), "utf8"), /Farewell/u);
+});
+
+test("a direct Program edit is refused when it is not accepted from Blueprint", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: "./src/greet.js" });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with the accepted public greeting."
+  );
+  await fs.writeFile(
+    path.join(root, programPath),
+    GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+  );
+
+  const authorityStatus = await statusFile({
+    inputPath: programPath,
+    projectRoot: root
+  });
+  assert.equal(authorityStatus.status, "blocked");
+  assert.equal(authorityStatus.mode, "BLUEPRINT_UPDATE_REQUIRED");
+  assert.equal(authorityStatus.detectedMode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.match(authorityStatus.diagnostics.join("\n"), /BLUEPRINT_UPDATE_REQUIRED/u);
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: programPath,
+      operation: "compile",
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("Stale Program authority reached the runner.");
+      }
+    }),
+    (error) => (
+      error.code === "BLUEPRINT_UPDATE_REQUIRED"
+      && error.details?.programReceipt?.programCurrent === false
+      && /genesis program/u.test(error.details?.guidance)
+    )
+  );
+  assert.match(await fs.readFile(path.join(root, "src/greet.js"), "utf8"), /Hello/u);
+});
+
+test("accepted Program wins when both Program and Machine changed", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: "./src/greet.js" });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with Hello before the name."
+  );
+  await synchronizeFile({
+    inputPath: programPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("Initial conformance checkpoint invoked the runner.");
+    }
+  });
+
+  const acceptedProgram = GREETING_PROGRAM.replace("Hello, ", "Welcome, ");
+  const acceptedBlueprint = "# Blueprint\n\nThe application greets a named person with Welcome before the name.\n";
+  await writeFiles(root, {
+    "genesis/blueprint.md": acceptedBlueprint,
+    [programPath]: acceptedProgram,
+    "src/greet.js": "export function greet(name) { return `Farewell, ${name}.`; }\n"
+  });
+  await writeFixtureProgramReceipt(root);
+
+  const forwardStatus = await statusFile({
+    inputPath: programPath,
+    projectRoot: root
+  });
+  assert.equal(forwardStatus.mode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.equal(forwardStatus.discovery.at(-1).code, "BLUEPRINT_PROGRAM_AUTHORITY_SELECTED");
+
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    projectRoot: root,
+    runner: async ({ allowedPaths, mode, workspaceRoot }) => {
+      assert.equal(mode, "PROGRAM_TO_IMPLEMENTATION");
+      assert.deepEqual(allowedPaths, ["src/greet.js"]);
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function greet(name) { return `Welcome, ${name}!`; }\n"
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(result.mode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.equal(result.status, "updated");
+  assert.equal(await fs.readFile(path.join(root, programPath), "utf8"), acceptedProgram);
+  assert.equal(await fs.readFile(path.join(root, "genesis/blueprint.md"), "utf8"), acceptedBlueprint);
+  assert.match(await fs.readFile(path.join(root, "src/greet.js"), "utf8"), /Welcome/u);
 });
 
 test("updates and checkpoints a fixed-path owned auxiliary", async (t) => {
@@ -3414,14 +3716,20 @@ test("works when the explicit project root is a nested Git subtree", async (t) =
   await writeFiles(projectRoot, {
     "src/greet/private.js": "// Preserved nested-root refinement.\nexport function greet(name) { return `Hello, ${name}!`; }\n"
   });
-  await synchronizeFile({
+  const reverseResult = await synchronizeFile({
     inputPath: "src/greet.js",
     projectRoot,
-    runner: async ({ mode }) => report(
-      mode,
-      "unchanged",
-      "The private refinement does not change Program meaning."
-    )
+    runner: async () => {
+      throw new Error("Reverse authoring without accepted Blueprint authority must not run.");
+    }
   });
-  assert.equal((await statusFile({ inputPath: "src/greet.js", projectRoot })).reconciled, true);
+  assert.equal(reverseResult.status, "blocked");
+  assert.match(reverseResult.report.diagnostics.join("\n"), /BLUEPRINT_UPDATE_REQUIRED/u);
+  assert.match(
+    reverseResult.discovery.find(
+      (entry) => entry.code === "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT"
+    ).details.guidance,
+    /genesis convert/u
+  );
+  assert.equal((await statusFile({ inputPath: "src/greet.js", projectRoot })).reconciled, false);
 });

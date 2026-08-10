@@ -556,7 +556,7 @@ function compactionDiagnostic(stack, sections) {
       path: 'genesis/stack.md',
       format: stack.format,
       sections,
-      guidance: 'Move application meaning into genesis/seed.md, move reusable technology operation into an Agent Skill, and move Genesis mapping rules into a technology profile before selecting components.',
+      guidance: 'Move application meaning into genesis/blueprint.md, move reusable technology operation into an Agent Skill, and move Genesis mapping rules into a technology profile before selecting components.',
     },
   );
 }

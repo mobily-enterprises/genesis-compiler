@@ -4,12 +4,38 @@ import test from "node:test";
 import { checkProgram, synchronizeFile } from "../src/index.js";
 import {
   GREETING_PROGRAM,
+  acceptFixtureProgramAuthority,
   createGitProject,
   ownershipManifest,
   readContext,
   report,
   writeFiles
 } from "./oracle-helpers.js";
+
+const CALCULATE_PROGRAM = `# Calculation
+
+Calculates a numeric result.
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`calculate()\`
+
+#### Parameters
+
+* \`value\`: a number
+
+#### What it does
+
+It doubles \`value\`.
+
+#### Returns
+
+The doubled number.
+`;
 
 const EXTENSION_LOADER_PROGRAM = `# Runtime extension loader
 
@@ -58,6 +84,11 @@ test("source assimilation receives package and production-consumer evidence", as
 `,
     "docs/calculation.md": "Preserve exact numeric results.\n",
     "docs/nearby.md": "Round every numeric result.\n",
+    "genesis/src/calculate.js.md": CALCULATE_PROGRAM,
+    ".genesis/ownership/src/calculate.js.md.json": ownershipManifest(
+      "genesis/src/calculate.js.md",
+      [{ path: "src/calculate.js", role: "primary" }]
+    ),
     "src/calculate.js": "export function calculate(value) { return value * 2; }\n",
     "src/first.js": "import { calculate } from './calculate.js';\nexport function first(value) { return calculate(value); }\n",
     "src/second.js": "export { calculate as second } from './calculate.js';\n",
@@ -66,6 +97,14 @@ test("source assimilation receives package and production-consumer evidence", as
     exports: {
       "./*": "./src/*.js"
     }
+  });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application doubles numeric values through its public calculation boundary."
+  );
+  await writeFiles(root, {
+    "src/calculate.js":
+      "// Preserve the reviewed calculation.\nexport function calculate(value) { return value * 2; }\n"
   });
   let capsule = null;
 
@@ -121,6 +160,11 @@ test("source assimilation receives package and production-consumer evidence", as
 
 test("dynamic source loads affect their containing module instead of every possible target", async (t) => {
   const root = await createGitProject(t, {
+    "genesis/src/calculate.js.md": CALCULATE_PROGRAM,
+    ".genesis/ownership/src/calculate.js.md.json": ownershipManifest(
+      "genesis/src/calculate.js.md",
+      [{ path: "src/calculate.js", role: "primary" }]
+    ),
     "src/calculate.js": "export function calculate(value) { return value * 2; }\n",
     "src/literal-consumer.js":
       "export async function calculateLater(value) {\n"
@@ -143,7 +187,13 @@ test("dynamic source loads affect their containing module instead of every possi
       "./opaque-loader": "./src/opaque-loader.js"
     }
   });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application doubles numeric values and loads a selected runtime extension."
+  );
   await writeFiles(root, {
+    "src/calculate.js":
+      "// Preserve the reviewed calculation.\nexport function calculate(value) { return value * 2; }\n",
     "src/opaque-loader.js":
       "// Preserve the selected runtime extension identity.\n"
       + "export function loadExtension(specifier) { return import(specifier); }\n"

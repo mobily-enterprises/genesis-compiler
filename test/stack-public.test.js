@@ -38,7 +38,7 @@ test("check treats stack as optional realization context rather than a Program m
   const missing = await checkProgram({ projectRoot: root });
   assert.equal(missing.status, "ok");
   assert.equal(missing.program, "ok");
-  assert.equal(missing.realization, "incomplete");
+  assert.equal(missing.machine, "incomplete");
   assert.equal(missing.stack, null);
   assert.equal(
     missing.diagnostics.some((entry) => entry.code === "STACK_REQUIRED"),
@@ -48,7 +48,7 @@ test("check treats stack as optional realization context rather than a Program m
   const strict = await checkProgram({ projectRoot: root, realized: true });
   assert.equal(strict.status, "invalid");
   assert.equal(strict.program, "ok");
-  assert.equal(strict.realization, "incomplete");
+  assert.equal(strict.machine, "incomplete");
   assert.equal(
     strict.diagnostics.some((entry) => entry.code === "STACK_REQUIRED"),
     true

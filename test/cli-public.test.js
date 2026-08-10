@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { runCli } from "../src/cli.js";
+import { sha256, stableJson } from "../src/index/utils.js";
 import {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
@@ -81,7 +82,7 @@ test("the executable prints help without requiring a project", async () => {
   assert.doesNotMatch(result.stdout, /genesis realize --resume/u);
   assert.match(result.stdout, /genesis realize --abort/u);
   assert.doesNotMatch(result.stdout, /^\s*genesis init(?:\s|$)/mu);
-  assert.match(result.stdout, /genesis seed init/u);
+  assert.match(result.stdout, /genesis blueprint init/u);
   assert.match(result.stdout, /^\s*genesis program$/mu);
   assert.doesNotMatch(result.stdout, /genesis program --resume/u);
   assert.match(result.stdout, /genesis program --write/u);
@@ -94,6 +95,10 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis check --realized/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
   assert.match(result.stdout, /--hint <text>/u);
+  assert.doesNotMatch(
+    result.stdout,
+    /bounded realization evidence|different explicit realization|Missing realization/u,
+  );
   assert.doesNotMatch(result.stdout, /--registered-node-runtime-root/u);
   assert.match(result.stdout, /--jsonl/u);
   assert.match(result.stdout, /genesis help --verbose/u);
@@ -114,7 +119,7 @@ test("verbose help explains every command and provides miniature tutorials", asy
   });
 
   const commands = [
-    "genesis seed init",
+    "genesis blueprint init",
     "genesis program",
     "genesis program --write",
     "genesis program --abort",
@@ -163,7 +168,7 @@ test("verbose help explains every command and provides miniature tutorials", asy
     previousCommandIndex = commandIndex;
   }
   assert.match(result.stdout, /(?:START|CREATE) A NEW PROJECT/iu);
-  assert.match(result.stdout, /genesis\/seed\.md/u);
+  assert.match(result.stdout, /genesis\/blueprint\.md/u);
   assert.match(result.stdout, /genesis program --write/u);
   assert.match(result.stdout, /stack-independent|select technology independently/iu);
   assert.match(result.stdout, /genesis realize --write/u);
@@ -172,7 +177,7 @@ test("verbose help explains every command and provides miniature tutorials", asy
   assert.match(result.stdout, /observable public behavior/iu);
   assert.match(
     result.stdout,
-    /genesis (?:sync )?genesis\/[a-z0-9./_-]+\.md/iu
+    /genesis (?:realize|sync) genesis\/[a-z0-9./_-]+\.md/iu
   );
   assert.match(result.stdout, /--hint <text>/u);
   assert.match(result.stdout, /ADOPT AN EXISTING PROJECT/iu);
@@ -287,7 +292,7 @@ test("stack init creates its skeleton through the CLI", async (t) => {
     1
   );
   assert.match(human.stdout, /Select registered components with `genesis stack add <piece\.\.\.>`/u);
-  assert.match(human.stdout, /Product behavior belongs in genesis\/seed\.md and Program/u);
+  assert.match(human.stdout, /Product behavior belongs in genesis\/blueprint\.md and Program/u);
 
   await fs.rm(path.join(root, "genesis/stack.md"));
   const jsonl = await executeFile(process.execPath, [
@@ -304,13 +309,13 @@ test("stack init creates its skeleton through the CLI", async (t) => {
   assert.equal(records.at(-1).type, "genesis.result");
 });
 
-test("seed init creates its skeleton once through human, JSON, and JSON-lines output", async (t) => {
+test("blueprint init creates its skeleton once through human, JSON, and JSON-lines output", async (t) => {
   const root = await createGitProject(t);
-  const seedPath = path.join(root, "genesis/seed.md");
+  const blueprintPath = path.join(root, "genesis/blueprint.md");
 
   const preview = await executeFile(process.execPath, [
     executable,
-    "seed",
+    "blueprint",
     "init",
     "--project-root",
     root,
@@ -318,13 +323,13 @@ test("seed init creates its skeleton once through human, JSON, and JSON-lines ou
     "--json"
   ], { encoding: "utf8" });
   const previewValue = JSON.parse(preview.stdout);
-  assert.equal(previewValue.mode, "INITIALIZE_SEED");
+  assert.equal(previewValue.mode, "INITIALIZE_BLUEPRINT");
   assert.equal(previewValue.applied, false);
-  await assert.rejects(fs.access(seedPath), (error) => error.code === "ENOENT");
+  await assert.rejects(fs.access(blueprintPath), (error) => error.code === "ENOENT");
 
   const human = await executeFile(process.execPath, [
     executable,
-    "seed",
+    "blueprint",
     "init",
     "--project-root",
     root
@@ -336,26 +341,26 @@ test("seed init creates its skeleton once through human, JSON, and JSON-lines ou
     }
   });
   assert.equal(human.stderr, "");
-  assert.equal(human.stdout.match(/Created genesis\/seed\.md\./gu)?.length, 1);
-  assert.match(human.stdout, /Describe the product request under ## Provided/u);
-  assert.equal(await fs.readFile(seedPath, "utf8"), "# Seed\n\n## Provided\n");
+  assert.equal(human.stdout.match(/Created genesis\/blueprint\.md\./gu)?.length, 1);
+  assert.match(human.stdout, /Describe the complete current product after the title/u);
+  assert.equal(await fs.readFile(blueprintPath, "utf8"), "# Blueprint\n\n");
 
-  await fs.rm(seedPath);
+  await fs.rm(blueprintPath);
   const json = await executeFile(process.execPath, [
     executable,
-    "seed",
+    "blueprint",
     "init",
     "--project-root",
     root,
     "--json"
   ], { encoding: "utf8" });
   assert.equal(json.stderr, "");
-  assert.equal(JSON.parse(json.stdout).mode, "INITIALIZE_SEED");
+  assert.equal(JSON.parse(json.stdout).mode, "INITIALIZE_BLUEPRINT");
 
-  await fs.rm(seedPath);
+  await fs.rm(blueprintPath);
   const jsonl = await executeFile(process.execPath, [
     executable,
-    "seed",
+    "blueprint",
     "init",
     "--project-root",
     root,
@@ -363,21 +368,34 @@ test("seed init creates its skeleton once through human, JSON, and JSON-lines ou
   ], { encoding: "utf8" });
   assert.equal(jsonl.stderr, "");
   const records = jsonl.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(records.filter(({ code }) => code === "SEED_INITIALIZED").length, 1);
+  assert.equal(records.filter(({ code }) => code === "BLUEPRINT_INITIALIZED").length, 1);
   assert.equal(records.at(-1).type, "genesis.result");
-  assert.equal(records.at(-1).command, "seed");
+  assert.equal(records.at(-1).command, "blueprint");
 
   await assert.rejects(
-    executeFile(process.execPath, [executable, "seed", "unknown"], {
+    executeFile(process.execPath, [executable, "blueprint", "unknown"], {
       encoding: "utf8"
     }),
-    (error) => error.code === 1 && /^CLI_SEED_ACTION_REQUIRED:/u.test(error.stderr)
+    (error) => error.code === 1 && /^CLI_BLUEPRINT_ACTION_REQUIRED:/u.test(error.stderr)
   );
   await assert.rejects(
-    executeFile(process.execPath, [executable, "seed", "init", "--write"], {
+    executeFile(process.execPath, [executable, "blueprint", "init", "--write"], {
       encoding: "utf8"
     }),
     (error) => error.code === 1 && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+  );
+});
+
+test("the retired Seed command is not an alias for Blueprint authority", async () => {
+  await assert.rejects(
+    executeFile(process.execPath, [executable, "seed", "init"], {
+      encoding: "utf8",
+    }),
+    (error) => (
+      error.code === 1
+      && !/BLUEPRINT_INITIALIZED/u.test(error.stdout || "")
+      && !/BLUEPRINT_INITIALIZED/u.test(error.stderr || "")
+    ),
   );
 });
 
@@ -421,7 +439,7 @@ test("retired stack AI workflows cannot run against a compact ledger", async (t)
 test("stack add composes a known dependency closure without invoking Codex", async (t) => {
   const agentDocsNodePath = await createAgentDocsNodePath(t);
   const root = await createGitProject(t, {
-    "genesis/seed.md": "# Seed\n\n## Provided\n\nBuild a web application with JSKIT and MySQL.\n",
+    "genesis/blueprint.md": "# Blueprint\n\nBuild a web application with JSKIT and MySQL.\n",
     "genesis/stack.md": "# Stack\n\n## Components\n"
   });
   const result = await executeFile(process.execPath, [
@@ -495,11 +513,11 @@ test("the executable returns the project-agent workflow prompt", async () => {
     maxBuffer: 2 * 1024 * 1024
   });
   assert.match(result.stdout, /project-development agent/u);
-  assert.match(result.stdout, /genesis seed init/u);
+  assert.match(result.stdout, /genesis blueprint init/u);
   assert.match(result.stdout, /genesis program --write/u);
   assert.match(result.stdout, /genesis realize --write/u);
   assert.match(result.stdout, /implementation defect/u);
-  assert.match(result.stdout, /edit `genesis\/seed\.md`[\s\S]*genesis program --write/u);
+  assert.match(result.stdout, /edit `genesis\/blueprint\.md`[\s\S]*genesis program --write/u);
   assert.match(result.stdout, /accepted, replaceable projection/u);
   assert.match(
     result.stdout,
@@ -566,7 +584,7 @@ test("binding replaces the old read-only realization command", async (t) => {
 test("realize uses the simplified public operation without granting CLI-only AI or executor authority", async (t) => {
   const source = await fs.readFile(new URL("../src/cli.js", import.meta.url), "utf8");
   const executionSource = source.slice(source.indexOf("async function executeCommand"));
-  const commandBody = /case "realize":(?<body>[\s\S]*?)case "seed":/u.exec(executionSource)?.groups?.body;
+  const commandBody = /case "realize":(?<body>[\s\S]*?)case "blueprint":/u.exec(executionSource)?.groups?.body;
   assert.match(commandBody, /realizeProject\(\{/u);
   assert.match(commandBody, /programPaths: inputPath === null \? \[\] : \[inputPath\]/u);
   assert.doesNotMatch(
@@ -596,7 +614,7 @@ test("realize uses the simplified public operation without granting CLI-only AI 
   assert.equal(records.at(-1).result.status, "unchanged");
 });
 
-test("check distinguishes valid prose from complete realization through the CLI", async (t) => {
+test("check distinguishes valid Program from a complete Machine through the CLI", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-cli-program-only-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   await executeFile("git", ["init", "--quiet"], { cwd: root });
@@ -638,7 +656,9 @@ The greeting as text.
   const ordinaryResult = JSON.parse(ordinary.stdout);
   assert.equal(ordinaryResult.status, "ok");
   assert.equal(ordinaryResult.program, "ok");
-  assert.equal(ordinaryResult.realization, "incomplete");
+  assert.equal(ordinaryResult.machine, "incomplete");
+  assert.equal(Object.hasOwn(ordinaryResult, "realization"), false);
+  assert.equal(Object.hasOwn(ordinaryResult, "realizationIndex"), false);
 
   await assert.rejects(
     executeFile(process.execPath, [
@@ -654,7 +674,7 @@ The greeting as text.
       const strict = JSON.parse(error.stdout);
       assert.equal(strict.status, "invalid");
       assert.equal(strict.program, "ok");
-      assert.equal(strict.realization, "incomplete");
+      assert.equal(strict.machine, "incomplete");
       return true;
     }
   );
@@ -968,7 +988,7 @@ test("interactive verbose help uses ANSI presentation without changing its words
   assert.equal(result.stderr, "");
 });
 
-test("sync tells the CLI user to import an unowned implementation explicitly", async (t) => {
+test("sync routes an unowned implementation through complete conversion", async (t) => {
   const root = await createGitProject(t, {
     "src/line-total.js":
       "export function lineTotal(price, quantity) { return price * quantity; }\n"
@@ -988,7 +1008,7 @@ test("sync tells the CLI user to import an unowned implementation explicitly", a
       assert.equal(diagnostic.code, "UNOWNED_IMPLEMENTATION");
       assert.match(
         diagnostic.details.guidance,
-        /genesis import src\/line-total\.js/u
+        /genesis convert src\/line-total\.js/u
       );
       return true;
     }
@@ -1017,7 +1037,23 @@ test("status on a wide module emits no process-listener warning", async (t) => {
 });
 
 test("convert accepts multiple adoption scopes and emits its deterministic plan", async (t) => {
+  const blueprint = "# Blueprint\n\nThe application provides a personalized greeting.\n";
   const root = await createGitProject(t, {
+    ".genesis/program.json": stableJson({
+      schemaVersion: 2,
+      programLanguageVersion: 2,
+      defaultCatalogVersion: 1,
+      blueprint: {
+        path: "genesis/blueprint.md",
+        contentHash: sha256(blueprint),
+      },
+      programFiles: [{
+        path: "genesis/src/greet.js.md",
+        contentHash: sha256(GREETING_PROGRAM),
+      }],
+      defaultReferences: [],
+    }),
+    "genesis/blueprint.md": blueprint,
     "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
   }, {

@@ -57,7 +57,7 @@ const PUBLIC_SURFACE_KINDS = new Set([
   'plugin',
 ]);
 const ENVIRONMENT_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
-const PROVIDE_ID = /^@\/(?!seed\.md#|stack\.md#|types\.md#)[a-z0-9][a-z0-9._/-]*\.md#[a-z0-9-]+$/u;
+const PROVIDE_ID = /^@\/(?!blueprint\.md#|stack\.md#|types\.md#)[a-z0-9][a-z0-9._/-]*\.md#[a-z0-9-]+$/u;
 const BOUNDARY_EVIDENCE_KINDS = new Set([
   'command',
   'component',

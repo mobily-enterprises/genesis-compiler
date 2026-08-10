@@ -41,11 +41,11 @@ import { sha256, stableJson } from '../src/index/utils.js';
 
 const execFile = promisify(execFileCallback);
 
-const SEED_SOURCE = `# Seed
+const BLUEPRINT_SOURCE = `# Blueprint
 
 ## Provided
 
-Create a small greeting web application. SEED_REALIZATION_SENTINEL
+Create a small greeting web application. BLUEPRINT_REALIZATION_SENTINEL
 `;
 
 const SERVICE_SOURCE = `# Greeting service
@@ -198,10 +198,10 @@ async function compactStackSource() {
 
 function receiptSource() {
   return stableJson({
-    schemaVersion: 1,
+    schemaVersion: 2,
     programLanguageVersion: 2,
     defaultCatalogVersion: 1,
-    seed: { path: 'genesis/seed.md', contentHash: sha256(SEED_SOURCE) },
+    blueprint: { path: 'genesis/blueprint.md', contentHash: sha256(BLUEPRINT_SOURCE) },
     programFiles: [
       { path: 'genesis/page.md', contentHash: sha256(PAGE_SOURCE) },
       { path: 'genesis/service.md', contentHash: sha256(SERVICE_SOURCE) },
@@ -225,7 +225,7 @@ async function projectFixture(t, { ownedService = false } = {}) {
     private: true,
     type: 'module',
   }, null, 2)}\n`);
-  await put(projectRoot, 'genesis/seed.md', SEED_SOURCE);
+  await put(projectRoot, 'genesis/blueprint.md', BLUEPRINT_SOURCE);
   await put(projectRoot, 'genesis/page.md', PAGE_SOURCE);
   await put(projectRoot, 'genesis/service.md', SERVICE_SOURCE);
   await put(projectRoot, 'genesis/stack.md', stackSource);
@@ -406,8 +406,8 @@ test('realization input freezes all authority and an unchanged dirty file cannot
     selectedProgramPaths: ['genesis/page.md', 'genesis/service.md'],
   });
   assert.match(input.inputIdentity, /^sha256:[0-9a-f]{64}$/u);
-  assert.equal(input.seed.source, SEED_SOURCE);
-  assert.equal(input.receipt.value.seed.contentHash, sha256(SEED_SOURCE));
+  assert.equal(input.blueprint.source, BLUEPRINT_SOURCE);
+  assert.equal(input.receipt.value.blueprint.contentHash, sha256(BLUEPRINT_SOURCE));
   assert.match(input.semanticDefaultCatalog.source, /"catalogVersion"/u);
   assert.equal(input.stack.projectionSource, stableJson(input.stack.projection));
   assert.equal(input.knowledge.components[0].agentSkill.instructions.includes('native JSKIT'), true);
@@ -645,7 +645,7 @@ test('one REALIZE_PROJECT turn edits the private worktree and returns a controll
       assert.match(request.inputIdentity, /^sha256:[0-9a-f]{64}$/u);
       assert.deepEqual(request.allowedOutputPaths, [request.resultPath]);
       assert.equal(JSON.parse(await readFile(request.outputSchemaPath, 'utf8')).properties.schemaVersion.const, 1);
-      assert.match(request.prompt, /SEED_REALIZATION_SENTINEL/u);
+      assert.match(request.prompt, /BLUEPRINT_REALIZATION_SENTINEL/u);
       assert.doesNotMatch(request.prompt, /AGENT_SKILL_RESOURCE_SENTINEL/u);
       assert.match(request.prompt, /TECHNOLOGY_PROFILE_SENTINEL/u);
       assert.match(request.prompt, /return one complete realization proposal/u);

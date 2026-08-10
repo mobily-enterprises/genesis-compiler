@@ -4,6 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { installedAssetPath } from "../src/index/assets.js";
+import { readBlueprint } from "../src/index/blueprint.js";
+import { readProgramGraph } from "../src/index/graph.js";
+import {
+  buildProgramReceipt,
+  PROGRAM_RECEIPT_PATH,
+} from "../src/index/program-receipt.js";
+import { loadSemanticDefaultCatalog } from "../src/index/semantic-default-catalog.js";
+
 const executeFile = promisify(execFile);
 
 const GREETING_PROGRAM = `# Greeting
@@ -103,6 +112,36 @@ async function createGitProject(t, files = {}, packageManifest = {}) {
   return root;
 }
 
+async function writeFixtureProgramReceipt(root, description) {
+  const blueprintSource = `# Blueprint\n\n${description}\n`;
+  await writeFiles(root, { "genesis/blueprint.md": blueprintSource });
+  const [blueprint, modules, semanticDefaultCatalog] = await Promise.all([
+    readBlueprint(root, { required: true, requireDescription: true }),
+    readProgramGraph(root),
+    loadSemanticDefaultCatalog(installedAssetPath("semanticDefaultCatalog")),
+  ]);
+  const receipt = buildProgramReceipt({
+    blueprint,
+    modules,
+    semanticDefaultCatalog,
+  });
+  await writeFiles(root, {
+    [PROGRAM_RECEIPT_PATH]: `${JSON.stringify(receipt, null, 2)}\n`,
+  });
+  return blueprintSource;
+}
+
+async function acceptFixtureProgramAuthority(root, description) {
+  const blueprintSource = await writeFixtureProgramReceipt(root, description);
+  await git(root, ["add", "genesis/blueprint.md", PROGRAM_RECEIPT_PATH]);
+  await git(root, [
+    "-c", "user.name=Genesis Oracle",
+    "-c", "user.email=oracle@local",
+    "commit", "--quiet", "-m", "Accept fixture Blueprint and Program",
+  ]);
+  return blueprintSource;
+}
+
 function report(
   mode,
   status = "updated",
@@ -149,7 +188,24 @@ function compatibleEvidence(evidence, symbol) {
 
 function completeConversionProposal(proposal, context) {
   const value = structuredClone(proposal);
-  if (value.status !== "ready") return value;
+  if (value.status !== "ready") {
+    if (!Object.hasOwn(value, "blueprint")) value.blueprint = null;
+    return value;
+  }
+  if (!Object.hasOwn(value, "blueprint")) {
+    const capabilities = value.modules.map((module) => {
+      const symbols = module.publicSymbols.map((symbol) => symbol.name).join(", ");
+      return `- ${module.reason} Public capabilities: ${symbols}.`;
+    });
+    value.blueprint = [
+      "# Blueprint",
+      "",
+      "The application provides the complete product capabilities listed below.",
+      "",
+      ...capabilities,
+      ""
+    ].join("\n");
+  }
   const required = new Map(
     (context.requiredExternalBoundaries || []).map((entry) => [entry.path, entry])
   );
@@ -232,6 +288,7 @@ export {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
   STACK_SOURCE,
+  acceptFixtureProgramAuthority,
   completeConversionProposal,
   createGitProject,
   git,
@@ -239,6 +296,7 @@ export {
   readContext,
   report,
   writeConversionProposal,
+  writeFixtureProgramReceipt,
   writeFiles,
   writeWorkspace
 };
