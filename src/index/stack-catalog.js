@@ -92,6 +92,15 @@ export async function listBuiltinStackPieces() {
       description: piece.description,
       requires: piece.requires,
       conflicts: piece.conflicts,
+      agentSkill: piece.agentSkill,
+      technologyProfile: piece.technologyProfile,
+      substrateStrategy: piece.substrateStrategy,
+      capabilities: piece.capabilities.map(({ id, version }) => ({
+        id,
+        version,
+      })),
+      semanticDefaults: piece.semanticDefaults.map(({ id }) => id),
+      boundaryHarness: piece.boundaryHarness.map(({ kind }) => kind),
       sourceHash: piece.sourceHash,
     }));
 }

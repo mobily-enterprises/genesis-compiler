@@ -3,6 +3,11 @@ import path from 'node:path';
 import { asDiagnostic, diagnostic, fail } from './errors.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
+  httpRouteTemplateIsInFamily,
+  normalizeHttpRouteMethod,
+  normalizeHttpRoutePathTemplate,
+} from './public-surface.js';
+import {
   ensureNoSymlink,
   listRegularFiles,
   normalizeRelative,
@@ -30,10 +35,29 @@ const VERSION_THREE_KEYS = [
   'schemaVersion',
 ];
 const VERSION_THREE_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_THREE_KEYS];
+const VERSION_FOUR_KEYS = [
+  'boundaryEvidence',
+  'environment',
+  'files',
+  'programFile',
+  'publicSurfaces',
+  'schemaVersion',
+];
+const VERSION_FOUR_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_FOUR_KEYS];
 const FILE_KEYS = ['path', 'role'];
+const PUBLIC_SURFACE_KEYS = ['identity', 'kind', 'provideIds'];
 const ROLES = new Set(['auxiliary', 'primary']);
 const BOUNDARIES = new Set(['external', 'shared']);
+const PUBLIC_SURFACE_KINDS = new Set([
+  'browser',
+  'command',
+  'document',
+  'http',
+  'package-export',
+  'plugin',
+]);
 const ENVIRONMENT_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+const PROVIDE_ID = /^@\/(?!seed\.md#|stack\.md#|types\.md#)[a-z0-9][a-z0-9._/-]*\.md#[a-z0-9-]+$/u;
 const BOUNDARY_EVIDENCE_KINDS = new Set([
   'command',
   'component',
@@ -95,6 +119,65 @@ function normalizedBoundaryEvidence(value, label = 'Ownership boundary evidence'
     });
   }
   return value.map((entry) => {
+    const hasRouteFamily = exactKeys(
+      entry,
+      ['kind', 'method', 'provideIds', 'reason', 'resource', 'source', 'symbols'],
+    );
+    if (hasRouteFamily) {
+      let method;
+      let source;
+      let resource;
+      try {
+        method = normalizeHttpRouteMethod(entry.method);
+        source = normalizeHttpRoutePathTemplate(entry.source);
+        resource = normalizeHttpRoutePathTemplate(entry.resource);
+      } catch (error) {
+        fail(
+          'OWNERSHIP_BOUNDARY_EVIDENCE_INVALID',
+          `${label} contains malformed route-family mechanics.`,
+          { evidence: entry, cause: error.message },
+        );
+      }
+      const symbols = Array.isArray(entry.symbols)
+        ? [...entry.symbols].sort((left, right) => left.localeCompare(right))
+        : [];
+      const provideIds = Array.isArray(entry.provideIds)
+        ? [...entry.provideIds].sort((left, right) => left.localeCompare(right))
+        : [];
+      if (
+        entry.kind !== 'route'
+        || !httpRouteTemplateIsInFamily(resource, source)
+        || typeof entry.reason !== 'string'
+        || entry.reason.trim().length === 0
+        || symbols.length === 0
+        || symbols.some((symbol) => (
+          typeof symbol !== 'string'
+          || symbol.length === 0
+          || symbol.trim() !== symbol
+        ))
+        || new Set(symbols).size !== symbols.length
+        || provideIds.length === 0
+        || provideIds.some((provideId) => (
+          typeof provideId !== 'string' || !PROVIDE_ID.test(provideId)
+        ))
+        || new Set(provideIds).size !== provideIds.length
+      ) {
+        fail(
+          'OWNERSHIP_BOUNDARY_EVIDENCE_INVALID',
+          `${label} contains a malformed route-family evidence record.`,
+          { evidence: entry },
+        );
+      }
+      return {
+        kind: 'route',
+        source,
+        resource,
+        method,
+        provideIds,
+        symbols,
+        reason: entry.reason,
+      };
+    }
     const hasSymbols = exactKeys(entry, ['kind', 'reason', 'source', 'symbols']);
     const hasResource = exactKeys(entry, ['kind', 'reason', 'resource', 'source']);
     const hasResourceAndSymbols = exactKeys(
@@ -231,16 +314,90 @@ function normalizedEnvironment(value, label = 'Realization environment') {
   return value;
 }
 
+function normalizedPublicSurfaces(value, label = 'Ownership public surfaces') {
+  if (!Array.isArray(value)) {
+    fail('OWNERSHIP_PUBLIC_SURFACE_INVALID', `${label} must be an ordered list.`, {
+      publicSurfaces: value,
+    });
+  }
+  const surfaces = value.map((entry) => {
+    if (
+      !exactKeys(entry, PUBLIC_SURFACE_KEYS)
+      || !PUBLIC_SURFACE_KINDS.has(entry.kind)
+      || typeof entry.identity !== 'string'
+      || !Array.isArray(entry.provideIds)
+      || entry.provideIds.length === 0
+    ) {
+      fail('OWNERSHIP_PUBLIC_SURFACE_INVALID', `${label} contains a malformed surface.`, {
+        surface: entry,
+      });
+    }
+    let identity = entry.identity;
+    try {
+      if (entry.kind === 'browser' || entry.kind === 'document') {
+        identity = normalizeHttpRoutePathTemplate(identity);
+      } else if (entry.kind === 'http') {
+        const match = /^(\S+)\s+(.+)$/u.exec(identity);
+        if (!match) throw new Error('Expected METHOD /path.');
+        identity = `${normalizeHttpRouteMethod(match[1])} ${
+          normalizeHttpRoutePathTemplate(match[2])
+        }`;
+      } else if (
+        !identity
+        || identity !== identity.trim()
+        || /[\u0000-\u001f\u007f]/u.test(identity)
+      ) {
+        throw new Error('Expected one canonical public identity.');
+      }
+    } catch (error) {
+      fail('OWNERSHIP_PUBLIC_SURFACE_INVALID', `${label} contains a malformed identity.`, {
+        surface: entry,
+        cause: error.message,
+      });
+    }
+    const provideIds = [...entry.provideIds].sort();
+    if (
+      provideIds.some((provideId) => (
+        typeof provideId !== 'string' || !PROVIDE_ID.test(provideId)
+      ))
+      || new Set(provideIds).size !== provideIds.length
+    ) {
+      fail('OWNERSHIP_PUBLIC_SURFACE_INVALID', `${label} contains malformed Provide ids.`, {
+        surface: entry,
+      });
+    }
+    return { kind: entry.kind, identity, provideIds };
+  }).sort((left, right) => (
+    left.kind.localeCompare(right.kind)
+    || left.identity.localeCompare(right.identity)
+    || left.provideIds.join('\0').localeCompare(right.provideIds.join('\0'))
+  ));
+  const duplicate = surfaces.find((surface, index) => (
+    index > 0
+    && surface.kind === surfaces[index - 1].kind
+    && surface.identity === surfaces[index - 1].identity
+  ));
+  if (duplicate) {
+    fail('OWNERSHIP_PUBLIC_SURFACE_INVALID', `${label} repeats a public identity.`, {
+      kind: duplicate.kind,
+      identity: duplicate.identity,
+    });
+  }
+  return surfaces;
+}
+
 export function buildOwnershipManifest(
   programPath,
   auxiliaryPaths = [],
-  {
+  options = {},
+) {
+  const {
     boundary = null,
     boundaryEvidence = [],
     environment = 'project',
     primaryPath = null,
-  } = {},
-) {
+  } = options;
+  const hasPublicSurfaces = Object.hasOwn(options, 'publicSurfaces');
   const canonicalProgram = normalizeRelative(programPath);
   const target = targetDetails(canonicalProgram);
   if (!isOrdinaryProgramModulePath(canonicalProgram)) {
@@ -276,6 +433,9 @@ export function buildOwnershipManifest(
     });
   }
   const evidence = normalizedBoundaryEvidence(boundaryEvidence);
+  const publicSurfaces = hasPublicSurfaces
+    ? normalizedPublicSurfaces(options.publicSurfaces)
+    : null;
   if (boundary !== null && evidence.length === 0) {
     fail(
       'OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED',
@@ -284,11 +444,12 @@ export function buildOwnershipManifest(
     );
   }
   return {
-    schemaVersion: 3,
+    schemaVersion: hasPublicSurfaces ? 4 : 3,
     programFile: canonicalProgram,
     environment: selectedEnvironment,
     ...(boundary === null ? {} : { boundary }),
     boundaryEvidence: evidence,
+    ...(hasPublicSurfaces ? { publicSurfaces } : {}),
     files: [
       { path: primary, role: 'primary' },
       ...auxiliaries.map((file) => ({ path: file, role: 'auxiliary' })),
@@ -331,13 +492,17 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
   const versionTwo = exactKeys(value, VERSION_TWO_KEYS) || versionTwoBoundary;
   const versionThreeBoundary = exactKeys(value, VERSION_THREE_KEYS_WITH_BOUNDARY);
   const versionThree = exactKeys(value, VERSION_THREE_KEYS) || versionThreeBoundary;
+  const versionFourBoundary = exactKeys(value, VERSION_FOUR_KEYS_WITH_BOUNDARY);
+  const versionFour = exactKeys(value, VERSION_FOUR_KEYS) || versionFourBoundary;
+  const explicit = versionThree || versionFour;
   if (
-    (!versionOne && !versionTwo && !versionThree)
+    (!versionOne && !versionTwo && !versionThree && !versionFour)
     || (versionOne && value.schemaVersion !== 1)
     || (versionTwo && value.schemaVersion !== 2)
     || (versionThree && value.schemaVersion !== 3)
+    || (versionFour && value.schemaVersion !== 4)
     || (
-      (versionOneBoundary || versionTwoBoundary || versionThreeBoundary)
+      (versionOneBoundary || versionTwoBoundary || versionThreeBoundary || versionFourBoundary)
       && !BOUNDARIES.has(value.boundary)
     )
   ) {
@@ -347,20 +512,26 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       { path: manifestPath },
     );
   }
-  const boundaryEvidence = versionTwo || versionThree
+  const boundaryEvidence = versionTwo || explicit
     ? normalizedBoundaryEvidence(
       value.boundaryEvidence,
       `Ownership boundary evidence in ${manifestPath}`,
     )
     : [];
-  if ((versionTwoBoundary || versionThreeBoundary) && boundaryEvidence.length === 0) {
+  if (
+    (versionTwoBoundary || versionThreeBoundary || versionFourBoundary)
+    && boundaryEvidence.length === 0
+  ) {
     fail(
       'OWNERSHIP_BOUNDARY_EVIDENCE_REQUIRED',
       `Ownership boundary requires evidence: ${manifestPath}`,
       { path: manifestPath, boundary: value.boundary },
     );
   }
-  const declaredProgram = versionThree ? value.programFile : value.genesisFile;
+  const publicSurfaces = versionFour
+    ? normalizedPublicSurfaces(value.publicSurfaces, `Ownership public surfaces in ${manifestPath}`)
+    : null;
+  const declaredProgram = explicit ? value.programFile : value.genesisFile;
   if (typeof declaredProgram !== 'string') {
     fail(
       'OWNERSHIP_MANIFEST_MALFORMED',
@@ -385,7 +556,7 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
   }
   const target = targetDetails(canonicalProgram);
   if (
-    (!versionThree && !target.targetFile)
+    (!explicit && !target.targetFile)
     || !Array.isArray(value.files)
     || value.files.length === 0
   ) {
@@ -422,11 +593,11 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
   const primaries = files.filter((entry) => entry.role === 'primary');
   if (
     primaries.length !== 1
-    || (!versionThree && primaries[0].path !== target.targetFile)
+    || (!explicit && primaries[0].path !== target.targetFile)
   ) {
     fail(
       'OWNERSHIP_PRIMARY_INVALID',
-      versionThree
+      explicit
         ? 'A realization must contain exactly one primary implementation.'
         : `Ownership primary must be the mechanical counterpart ${target.targetFile}.`,
       {
@@ -436,7 +607,7 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       },
     );
   }
-  const environment = versionThree
+  const environment = explicit
     ? normalizedEnvironment(
       value.environment,
       `Realization environment in ${manifestPath}`,
@@ -444,13 +615,14 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
     : 'project';
   return {
     schemaVersion: value.schemaVersion,
-    ...(versionThree
+    ...(explicit
       ? { programFile: canonicalProgram, environment }
       : { genesisFile: canonicalProgram }),
-    ...((versionOneBoundary || versionTwoBoundary || versionThreeBoundary)
+    ...((versionOneBoundary || versionTwoBoundary || versionThreeBoundary || versionFourBoundary)
       ? { boundary: value.boundary }
       : {}),
-    ...((versionTwo || versionThree) ? { boundaryEvidence } : {}),
+    ...((versionTwo || explicit) ? { boundaryEvidence } : {}),
+    ...(versionFour ? { publicSurfaces } : {}),
     files,
   };
 }
@@ -464,7 +636,7 @@ export function migrateOwnershipManifest(
   } = {},
 ) {
   const parsed = parseManifestValue(value, manifestPath, expectedProgramPath);
-  if (parsed.schemaVersion === 3) {
+  if (parsed.schemaVersion === 3 || parsed.schemaVersion === 4) {
     return buildOwnershipManifest(
       parsed.programFile,
       ownershipAuxiliaryPaths(parsed),
@@ -473,6 +645,7 @@ export function migrateOwnershipManifest(
         boundaryEvidence: parsed.boundaryEvidence || [],
         environment: parsed.environment,
         primaryPath: parsed.files.find((entry) => entry.role === 'primary').path,
+        ...(parsed.schemaVersion === 4 ? { publicSurfaces: parsed.publicSurfaces } : {}),
       },
     );
   }
@@ -510,6 +683,14 @@ async function parseManifestFile(projectRoot, manifestPath, expectedProgramPath)
     if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
     throw error;
   }
+  return {
+    manifestPath,
+    source,
+    value: parseOwnershipManifestSource(source, manifestPath, expectedProgramPath),
+  };
+}
+
+export function parseOwnershipManifestSource(source, manifestPath, expectedProgramPath) {
   let value;
   try {
     value = JSON.parse(source);
@@ -520,11 +701,7 @@ async function parseManifestFile(projectRoot, manifestPath, expectedProgramPath)
       { path: manifestPath, cause: error.message },
     );
   }
-  return {
-    manifestPath,
-    source,
-    value: parseManifestValue(value, manifestPath, expectedProgramPath),
-  };
+  return parseManifestValue(value, manifestPath, expectedProgramPath);
 }
 
 export function readModuleOwnership(projectRoot, programPath) {
@@ -560,6 +737,7 @@ export async function prepareOwnershipWrite({
   boundaryEvidence = [],
   discoverConventionalAuxiliaries = true,
   preserveExistingAuxiliaries = true,
+  publicSurfaces = undefined,
 }) {
   const relative = ownershipPathFor(pair.programPath);
   const existing = await readModuleOwnership(projectRoot, pair.programPath);
@@ -596,6 +774,9 @@ export async function prepareOwnershipWrite({
   const selectedEvidence = boundaryEvidence.length > 0
     ? boundaryEvidence
     : existing?.value.boundaryEvidence || [];
+  const selectedPublicSurfaces = publicSurfaces === undefined
+    ? existing?.value.publicSurfaces
+    : publicSurfaces;
   const unchangedLegacyBoundary = existing?.value.schemaVersion === 1
     && Boolean(existing.value.boundary)
     && selectedBoundary === existing.value.boundary
@@ -610,6 +791,7 @@ export async function prepareOwnershipWrite({
       boundaryEvidence: selectedEvidence,
       environment: pair.environment || existing?.value.environment || 'project',
       primaryPath: pair.implementationPath,
+      ...(selectedPublicSurfaces === undefined ? {} : { publicSurfaces: selectedPublicSurfaces }),
     });
   const expectedState = await pathState(path.join(projectRoot, relative));
   let observed = null;

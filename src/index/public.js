@@ -1,20 +1,20 @@
 import { readInstalledAsset } from './assets.js';
 import { checkProgramTree } from './check.js';
 import { convert } from './convert.js';
-import { initialize } from './init.js';
 import {
   moveModule as moveEstablishedModule,
   removeModule as removeEstablishedModule,
 } from './lifecycle.js';
 import { parseProgramSource } from './parser.js';
+import { definePromptRunner as defineGenerationPromptRunner } from './prompt-runner.js';
+import { authorProgramProject } from './program-authoring.js';
 import { buildProjection } from './projection.js';
+import { realizeProject as realizeProgramProject } from './simple-realization-project.js';
 import { rebind } from './rebind.js';
+import { initializeSeedFile } from './seed-install.js';
 import { addStackPieces } from './stack-add.js';
 import { listBuiltinStackPieces } from './stack-catalog.js';
-import { materializeStackIntent } from './stack-intent.js';
-import { resolveTechnologyStack } from './stack-resolution.js';
 import { resolveRealizationInput } from './resolver.js';
-import { seedTechnologyStack } from './stack-seed.js';
 import { initializeStackFile } from './stack-install.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
 
@@ -26,12 +26,14 @@ export function buildProgramProjection({
   parsedProgram,
   programPath,
   programSource,
+  resolvedDefaults,
   realization,
 }) {
   return buildProjection({
     parsedProgram,
     programPath,
     programSource,
+    resolvedDefaults,
     realization,
   });
 }
@@ -65,41 +67,8 @@ export function readAgentPrompt() {
   return readInstalledAsset('agent');
 }
 
-export async function resolveStack({
-  onEvent,
-  projectRoot,
-  runner,
-  write = true,
-}) {
-  const intent = await materializeStackIntent({
-    onEvent,
-    projectRoot,
-    runner,
-    write,
-  });
-  if (intent.selected) {
-    return {
-      status: intent.status,
-      mode: 'RESOLVE_STACK',
-      summary: intent.selection.recipe
-        ? `Selected ${intent.selection.recipe} and mechanically composed its registered stack pieces.`
-        : 'Selected and mechanically composed the required stack pieces.',
-      applied: intent.applied,
-      changedFiles: intent.changedFiles,
-      selection: intent.selection,
-      composition: intent.composition,
-      diff: '',
-      report: intent.selection.report,
-    };
-  }
-  return resolveTechnologyStack({
-    force: true,
-    onEvent,
-    operation: 'resolve',
-    projectRoot,
-    runner,
-    write,
-  });
+export function definePromptRunner(handler) {
+  return defineGenerationPromptRunner(handler);
 }
 
 export function addStack({
@@ -120,6 +89,52 @@ export function listStackPieces() {
   return listBuiltinStackPieces();
 }
 
+export function initializeSeed({
+  onEvent,
+  projectRoot,
+  write = true,
+}) {
+  return initializeSeedFile({
+    onEvent,
+    projectRoot,
+    write,
+  });
+}
+
+export function authorProgram({
+  abort = false,
+  onEvent,
+  projectRoot,
+  runner,
+  write = false,
+}) {
+  return authorProgramProject({
+    abort,
+    onEvent,
+    projectRoot,
+    runner,
+    write,
+  });
+}
+
+export function realizeProject({
+  abort = false,
+  onEvent,
+  programPaths = [],
+  projectRoot,
+  runner,
+  write = false,
+}) {
+  return realizeProgramProject({
+    abort,
+    onEvent,
+    programPaths,
+    projectRoot,
+    runner,
+    write,
+  });
+}
+
 export function initializeStack({
   onEvent,
   projectRoot,
@@ -128,50 +143,6 @@ export function initializeStack({
   return initializeStackFile({
     onEvent,
     projectRoot,
-    write,
-  });
-}
-
-export function seedStack({
-  abort = false,
-  onEvent,
-  pieces = [],
-  projectRoot,
-  resume = false,
-  runner,
-  write = true,
-}) {
-  return seedTechnologyStack({
-    abort,
-    onEvent,
-    pieces,
-    projectRoot,
-    resume,
-    runner,
-    write,
-  });
-}
-
-export function initializeProject({
-  abort = false,
-  initializerRunner,
-  onEvent,
-  projectRoot,
-  resume = false,
-  reviewerRunner,
-  runner,
-  verifier,
-  write = true,
-}) {
-  return initialize({
-    abort,
-    initializerRunner,
-    onEvent,
-    projectRoot,
-    resume,
-    reviewerRunner,
-    runner,
-    verifier,
     write,
   });
 }

@@ -825,11 +825,24 @@ export async function moveModule({
     ...entry,
     source: movedPaths.get(entry.source) || entry.source,
   }));
+  const publicSurfaces = ownership.value.schemaVersion === 4
+    ? ownership.value.publicSurfaces.map((surface) => ({
+      ...surface,
+      provideIds: surface.provideIds.map((provideId) => {
+        const oldPrefix = `@/${pair.programPath.slice('genesis/'.length)}#`;
+        const newPrefix = `@/${destination.slice('genesis/'.length)}#`;
+        return provideId.startsWith(oldPrefix)
+          ? `${newPrefix}${provideId.slice(oldPrefix.length)}`
+          : provideId;
+      }),
+    }))
+    : undefined;
   const newRealization = buildOwnershipManifest(destination, newAuxiliaries, {
     boundary: ownership.value.boundary || null,
     boundaryEvidence,
     environment: pair.environment,
     primaryPath: newPair.implementationPath,
+    ...(publicSurfaces === undefined ? {} : { publicSurfaces }),
   });
   const candidateModules = await validateCandidateProgramGraph({
     projectRoot: root,

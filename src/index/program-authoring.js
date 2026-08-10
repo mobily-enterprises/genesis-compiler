@@ -1,0 +1,393 @@
+import {
+  mkdir,
+  writeFile,
+} from 'node:fs/promises';
+import path from 'node:path';
+
+import { GenesisError } from './errors.js';
+import { gitContext } from './git.js';
+import { inspectProgramAuthoringEligibility } from './program-authoring-eligibility.js';
+import { prepareProgramCandidate } from './program-candidate.js';
+import {
+  installProgramWrites,
+  programInstallPlanHash,
+  readProgramInstallJournal,
+  recoverProgramInstall,
+} from './program-install.js';
+import {
+  inspectProgramProposalInput,
+  proposeProgram,
+} from './program-proposer.js';
+import { readProgramReceipt } from './program-receipt.js';
+import {
+  abortReadyProposal,
+  loadReadyProposalForInstall,
+  readyProposalStoreRoot,
+  withReadyProposalAttempt,
+} from './ready-proposal-store.js';
+import { stableJson } from './utils.js';
+
+const MODE = 'AUTHOR_PROGRAM';
+
+function requestError(message, details = undefined) {
+  throw new GenesisError('PROGRAM_AUTHORING_REQUEST_INVALID', message, details);
+}
+
+function normalizeRequest(options = {}) {
+  const {
+    abort = false,
+    installFaultInjector = null,
+    onEvent = null,
+    projectRoot,
+    runner = null,
+    write = false,
+  } = options;
+  if (
+    typeof projectRoot !== 'string'
+    || !projectRoot
+    || typeof abort !== 'boolean'
+    || typeof write !== 'boolean'
+    || abort && write
+    || (runner !== null && typeof runner !== 'function')
+    || (onEvent !== null && typeof onEvent !== 'function')
+    || (installFaultInjector !== null && typeof installFaultInjector !== 'function')
+    || options.resume === true
+  ) {
+    requestError('Program authoring requires one project root and one valid lifecycle action.');
+  }
+  return Object.freeze({
+    abort,
+    installFaultInjector,
+    onEvent,
+    projectRoot: path.resolve(projectRoot),
+    runner,
+    write,
+  });
+}
+
+async function emit(onEvent, code, message, details = {}) {
+  if (!onEvent) return;
+  await onEvent(Object.freeze({
+    type: 'genesis.program-authoring',
+    code,
+    message,
+    details: Object.freeze({ ...details }),
+  }));
+}
+
+function generation(attempts = 0, usage = null) {
+  return Object.freeze({
+    attempts,
+    modelTurns: usage?.modelTurns ?? attempts,
+    repairCount: Math.max(0, attempts - 1),
+    firstProposalPassed: usage?.firstProposalPassed
+      ?? (attempts === 0 ? null : attempts === 1),
+    tokenUsage: usage?.tokenUsage ?? null,
+    activity: usage?.activity ?? null,
+    modelMilliseconds: usage?.modelMilliseconds ?? 0,
+    deterministicToolMilliseconds: usage?.deterministicToolMilliseconds ?? 0,
+    budget: usage?.budget ?? null,
+  });
+}
+
+function unchangedResult(eligibility) {
+  return {
+    status: 'unchanged',
+    mode: MODE,
+    summary: 'The living seed and accepted Program already match.',
+    applied: false,
+    programFiles: eligibility.programFiles,
+    changedFiles: [],
+    diff: '',
+    diagnostics: [],
+    guidance: 'Edit genesis/seed.md when the product description changes.',
+    generation: generation(),
+  };
+}
+
+function blockedResult(result) {
+  return {
+    status: 'blocked',
+    mode: MODE,
+    summary: 'The complete Program proposal did not pass deterministic validation.',
+    applied: false,
+    programFiles: result.files.map(({ path: programPath }) => programPath),
+    changedFiles: [],
+    diff: '',
+    diagnostics: result.diagnostics,
+    guidance: 'Clarify genesis/seed.md, then run genesis program again for a fresh attempt.',
+    generation: generation(result.attempts, result.usage),
+  };
+}
+
+async function materializeProgram(candidateRoot, files) {
+  for (const file of files) {
+    const absolute = path.join(candidateRoot, ...file.path.split('/'));
+    await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
+    await writeFile(absolute, file.source, { flag: 'wx', mode: 0o600 });
+  }
+  return files.map(({ path: filePath, contentHash }) => ({
+    path: filePath,
+    contentHash,
+    mode: 0o100600,
+  }));
+}
+
+async function proposalResult({
+  projectRoot,
+  inputHash,
+  proposal,
+  generated,
+}) {
+  const observed = await inspectProgramProposalInput({ projectRoot });
+  if (observed.inputHash !== inputHash) {
+    throw new GenesisError(
+      'PROGRAM_PROPOSER_INPUT_CHANGED',
+      'Seed or accepted Program changed before the ready proposal could be shown.',
+      { expectedInputHash: inputHash, observedInputHash: observed.inputHash },
+    );
+  }
+  const candidate = await prepareProgramCandidate({
+    projectRoot,
+    candidateRoot: proposal.candidateRoot,
+    expectedInputHash: inputHash,
+  });
+  if (candidate.installationPlanHash !== proposal.installationPlanHash) {
+    throw new GenesisError(
+      'PROGRAM_INSTALL_IDENTITY_MISMATCH',
+      'The displayed Program installation plan differs from the exact ready proposal.',
+    );
+  }
+  const attempts = generated?.attempts || 0;
+  return {
+    status: 'ready',
+    mode: MODE,
+    summary: attempts === 0
+      ? 'Reused the unchanged ready Program proposal without a model call.'
+      : 'Prepared one complete Program proposal for review.',
+    applied: false,
+    programFiles: candidate.programFiles,
+    changedFiles: candidate.changedFiles,
+    diff: candidate.diff,
+    diagnostics: [],
+    guidance: 'Review the complete Program diff, then run genesis program --write.',
+    generation: generation(attempts, generated?.usage),
+  };
+}
+
+async function propose(request, storeRoot, eligibility) {
+  const inspected = await inspectProgramProposalInput({
+    projectRoot: request.projectRoot,
+  });
+  if (inspected.inputHash !== eligibility.runInputs.inputHash) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_INPUT_CHANGED',
+      'Program inputs changed after eligibility inspection.',
+    );
+  }
+  const attempted = await withReadyProposalAttempt({
+    storeRoot,
+    kind: 'program',
+    inputIdentity: inspected.inputHash,
+  }, async (attempt) => {
+    const generated = await proposeProgram({
+      projectRoot: request.projectRoot,
+      privateRoot: attempt.candidateRoot,
+      expectedInputHash: inspected.inputHash,
+      runner: request.runner,
+      onEvent: request.onEvent,
+    });
+    if (generated.status !== 'ready') return generated;
+    const manifest = await materializeProgram(attempt.candidateRoot, generated.files);
+    const candidate = await prepareProgramCandidate({
+      projectRoot: request.projectRoot,
+      candidateRoot: attempt.candidateRoot,
+      expectedInputHash: inspected.inputHash,
+    });
+    await attempt.markReady(manifest, {
+      installationPlanHash: candidate.installationPlanHash,
+    });
+    return generated;
+  });
+  if (attempted.value?.status === 'blocked') {
+    const result = blockedResult(attempted.value);
+    await emit(request.onEvent, 'PROGRAM_PROPOSAL_BLOCKED', result.summary, {
+      attempts: result.generation.attempts,
+    });
+    return result;
+  }
+  const result = await proposalResult({
+    projectRoot: request.projectRoot,
+    inputHash: inspected.inputHash,
+    proposal: attempted.proposal,
+    generated: attempted.value,
+  });
+  await emit(request.onEvent, 'PROGRAM_PROPOSAL_READY', result.summary, {
+    programFiles: result.programFiles,
+    changedFiles: result.changedFiles,
+    attempts: result.generation.attempts,
+  });
+  return result;
+}
+
+function assertCompletedJournal(journal) {
+  if (
+    journal?.status !== 'completed'
+    || journal.nextOperation !== journal.operations.length
+  ) {
+    throw new GenesisError(
+      'PROGRAM_INSTALL_JOURNAL_INVALID',
+      'Program installation did not reach its completed roll-forward state.',
+    );
+  }
+}
+
+async function installReady(request, storeRoot) {
+  return loadReadyProposalForInstall({
+    storeRoot,
+    kind: 'program',
+  }, async (installation) => {
+    let journal = await readProgramInstallJournal(installation.installJournalPath);
+    let prepared = null;
+    if (journal) {
+      if (programInstallPlanHash(journal.operations) !== installation.installationPlanHash) {
+        throw new GenesisError(
+          'PROGRAM_INSTALL_IDENTITY_MISMATCH',
+          'The Program installation journal does not belong to the exact ready proposal.',
+        );
+      }
+      journal = await recoverProgramInstall({
+        projectRoot: request.projectRoot,
+        journalPath: installation.installJournalPath,
+        runId: installation.proposalHash,
+        inputIdentity: installation.inputIdentity,
+        faultInjector: request.installFaultInjector,
+      });
+    } else {
+      const inspected = await inspectProgramProposalInput({
+        projectRoot: request.projectRoot,
+      });
+      if (inspected.inputHash !== installation.inputIdentity) {
+        throw new GenesisError(
+          'PROGRAM_PROPOSER_INPUT_CHANGED',
+          'The ready Program proposal no longer matches the living seed and accepted Program.',
+          {
+            expectedInputHash: installation.inputIdentity,
+            observedInputHash: inspected.inputHash,
+          },
+        );
+      }
+      prepared = await prepareProgramCandidate({
+        projectRoot: request.projectRoot,
+        candidateRoot: installation.candidateRoot,
+        expectedInputHash: installation.inputIdentity,
+      });
+      if (prepared.installationPlanHash !== installation.installationPlanHash) {
+        throw new GenesisError(
+          'PROGRAM_INSTALL_IDENTITY_MISMATCH',
+          'The Program installation plan changed after the proposal became ready.',
+        );
+      }
+      if (prepared.operations.length > 0) {
+        journal = await installProgramWrites({
+          projectRoot: request.projectRoot,
+          journalPath: installation.installJournalPath,
+          runId: installation.proposalHash,
+          inputIdentity: installation.inputIdentity,
+          operations: prepared.operations,
+          faultInjector: request.installFaultInjector,
+        });
+      }
+    }
+
+    if (journal) assertCompletedJournal(journal);
+    const accepted = await readProgramReceipt(request.projectRoot);
+    if (accepted.status !== 'current') {
+      throw new GenesisError(
+        'PROGRAM_INSTALL_CONCURRENT_CHANGE',
+        'Installed Program did not become the exact current accepted Program.',
+        { status: accepted.status, diagnostics: accepted.diagnostics },
+      );
+    }
+    const verified = await prepareProgramCandidate({
+      projectRoot: request.projectRoot,
+      candidateRoot: installation.candidateRoot,
+    });
+    if (
+      stableJson(accepted.receipt) !== stableJson(verified.receipt)
+      || verified.operations.length !== 0
+    ) {
+      throw new GenesisError(
+        'PROGRAM_INSTALL_CONCURRENT_CHANGE',
+        'Installed Program differs from the exact ready candidate.',
+      );
+    }
+    const changedFiles = journal
+      ? journal.operations.map(({ path: operationPath }) => operationPath)
+      : prepared?.changedFiles || [];
+    await installation.finalize();
+    const result = {
+      status: changedFiles.length > 0 ? 'updated' : 'unchanged',
+      mode: MODE,
+      summary: changedFiles.length > 0
+        ? 'Installed the reviewed complete Program proposal.'
+        : 'The reviewed Program proposal was already installed.',
+      applied: changedFiles.length > 0,
+      programFiles: verified.programFiles,
+      changedFiles,
+      diff: '',
+      diagnostics: [],
+      guidance: 'Select the compact technology stack, then run genesis realize.',
+      generation: generation(),
+    };
+    await emit(request.onEvent, 'PROGRAM_INSTALLED', result.summary, {
+      programFiles: result.programFiles,
+      changedFiles,
+    });
+    return result;
+  });
+}
+
+async function abortProposal(request, storeRoot) {
+  const aborted = await abortReadyProposal({ storeRoot, kind: 'program' });
+  const result = {
+    status: aborted.discarded ? 'aborted' : 'unchanged',
+    mode: MODE,
+    summary: aborted.discarded
+      ? 'Discarded the private Program proposal.'
+      : 'There is no private Program proposal to discard.',
+    applied: false,
+    programFiles: [],
+    changedFiles: [],
+    diff: '',
+    diagnostics: [],
+    guidance: 'Run genesis program to create a fresh proposal from the living seed.',
+    generation: generation(),
+  };
+  await emit(request.onEvent, 'PROGRAM_ABORTED', result.summary);
+  return result;
+}
+
+export async function authorProgramProject(options) {
+  const request = normalizeRequest(options);
+  const context = await gitContext(request.projectRoot);
+  const projectRequest = Object.freeze({
+    ...request,
+    projectRoot: context.projectRoot,
+  });
+  const storeRoot = await readyProposalStoreRoot(context);
+  if (projectRequest.abort) return abortProposal(projectRequest, storeRoot);
+  if (projectRequest.write) return installReady(projectRequest, storeRoot);
+
+  const eligibility = await inspectProgramAuthoringEligibility({
+    projectRoot: projectRequest.projectRoot,
+  });
+  if (eligibility.status === 'unchanged') {
+    const result = unchangedResult(eligibility);
+    await emit(projectRequest.onEvent, 'PROGRAM_UNCHANGED', result.summary, {
+      programFiles: result.programFiles,
+    });
+    return result;
+  }
+  return propose(projectRequest, storeRoot, eligibility);
+}

@@ -1,5 +1,11 @@
 # JSKIT conversion experiment notes
 
+> Historical evidence only. This experiment used the retired code-first
+> initializer and is not a current workflow guide. Modern Genesis starts with
+> `genesis seed init`, authors and explicitly installs Program, selects stack
+> independently, then proposes and explicitly installs realization. The old
+> initializer and its recovery command no longer exist.
+
 This file is the durable handoff for the live JSKIT initialization and
 reverse-Genesis experiment begun on 2026-07-25. Update it at every material
 checkpoint so context compaction cannot erase the experiment state or its
@@ -56,12 +62,8 @@ The live journal is:
 .git/genesis/convert/journal.json
 ```
 
-Resume the complete initialization with:
-
-```bash
-cd /home/merc/Development/current/_old_crap/gentest2
-node /home/merc/Development/current/genesis/bin/genesis.js init --resume
-```
+This legacy initialization can no longer be resumed or managed by the current
+CLI. Its path is retained above only as historical evidence.
 
 The moderate-guidance run was intentionally stopped after it proved the
 mechanism but before it repeated the same missing-context cost across every

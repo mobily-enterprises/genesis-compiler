@@ -11,7 +11,6 @@ realization resolver or explicitly remain a compatibility shorthand.
 - `src/index/sync.js` resolves Program and implementation inputs, selects target
   prompts, discovers conventional auxiliaries, and schedules changed modules.
 - `src/index/lifecycle.js` derives move destinations and target compatibility.
-- `src/index/init.js` compiles assimilated target-bound Program files.
 - `src/index/conversion-apply.js` repeatedly reconstructs pairs and conventional
   auxiliary roots while applying a conversion plan.
 - `src/index/conversion-plan.js` requires a mechanical
@@ -34,16 +33,20 @@ realization resolver or explicitly remain a compatibility shorthand.
 - `src/index/validate.js` uses target derivation while resolving some Program
   references.
 
-## Discovery, initialization, and conversion
+## Discovery, realization, and conversion
 
 - `src/index/conversion-inventory.js` classifies supported-looking files using
   the global extension list.
-- `src/index/initialization-construction.js` tells native construction which
-  target suffixes Genesis can currently assimilate.
-- `src/index/stack-resolution.js` and `src/index/stack-seed.js` expose the same
-  global suffix list to stack agents.
-- Initialization and conversion prompts describe `.js.md`, `.mjs.md`,
-  `.vue.md`, and `.html.md` as the available target forms.
+- `src/index/realization-input.js` freezes neutral Program, stack knowledge,
+  ownership, and source; `src/index/realization-builder.js` creates one
+  complete implementation manifest; and `src/index/realization-candidate.js`
+  validates and materializes its exact bindings without deriving them from a
+  Program filename.
+- The compact registered stack workflow is product-neutral and has no stack
+  selector, resolver, or seeding agent that consumes implementation suffixes.
+- Realization, conversion, and synchronization contracts describe `.js.md`,
+  `.mjs.md`, `.vue.md`, and `.html.md` as installed target forms rather than
+  the only valid implementation languages.
 
 ## Target-specific mechanics
 
@@ -60,8 +63,8 @@ preservation, and Program semantics remain adapter-independent.
 
 ## Environment and package assumptions
 
-- `src/index/stack.js` currently treats `## Environment` as contextual prose,
-  not a set of named execution environments.
+- `src/index/stack.js` rehydrates exact package-owned execution environments
+  and project environment declarations from the compact component ledger.
 - `src/index/context.js` supplies one broad project stack to a compiler
   candidate.
 - `src/index/graph.js` discovers native package exposure relative to the

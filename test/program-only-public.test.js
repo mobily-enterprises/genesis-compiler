@@ -152,7 +152,7 @@ test("a neutral Program is valid before stack, ownership, implementation, or Git
 
   const projectionPath = path.join(root, ".genesis/index/greeting.md.json");
   const projection = JSON.parse(await fs.readFile(projectionPath, "utf8"));
-  assert.equal(projection.schemaVersion, 3);
+  assert.equal(projection.schemaVersion, 4);
   assert.equal(projection.environment, null);
   assert.equal(projection.targetFile, null);
   assert.equal(projection.targetAdapter, null);
@@ -202,7 +202,7 @@ test("Program-only checking accepts a declared external library boundary", async
     path.join(root, ".genesis/index/greeting-library.md.json"),
     "utf8"
   ));
-  assert.equal(projection.schemaVersion, 3);
+  assert.equal(projection.schemaVersion, 4);
   assert.equal(Object.hasOwn(projection, "externalConsumers"), false);
 
   await write(root, "genesis/greeting-library.md", EXTERNAL_LIBRARY_PROGRAM.replace(

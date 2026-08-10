@@ -7,7 +7,11 @@ import {
 } from './stack-composition.js';
 import { GenesisError } from './errors.js';
 import { installStackSource } from './stack-install.js';
-import { readTechnologyStack } from './stack.js';
+import {
+  parseStackSource,
+  readUnresolvedTechnologyStack,
+  STACK_SKELETON_SOURCE,
+} from './stack.js';
 import { normalizeStackPieceId } from './stack-piece.js';
 
 async function emit(onEvent, code, message, details = {}) {
@@ -21,6 +25,7 @@ async function emit(onEvent, code, message, details = {}) {
 }
 
 export async function addStackPieces({
+  packageRoots,
   projectRoot,
   pieces,
   onEvent,
@@ -44,7 +49,8 @@ export async function addStackPieces({
     `Resolving stack pieces: ${requested.join(', ')}.`,
     { requested },
   );
-  const stack = await readTechnologyStack(root);
+  const stack = await readUnresolvedTechnologyStack(root, { required: false })
+    || parseStackSource(STACK_SKELETON_SOURCE);
   const catalog = await readBuiltinStackCatalog();
   const resolution = resolveStackPieces({
     catalog,
@@ -58,9 +64,7 @@ export async function addStackPieces({
       `No premade stack piece exists for: ${resolution.unknown.join(', ')}.`,
       {
         unknown: resolution.unknown,
-        guidance: `Run ${resolution.unknown
-          .map((id) => `\`genesis seed-stack ${id}\``)
-          .join(' and ')} to research and install local pieces.`,
+        guidance: 'Unknown technologies are unsupported in the initial release. Run `genesis stack list` and select a registered stack piece.',
       },
     );
   }
@@ -68,6 +72,7 @@ export async function addStackPieces({
   const composed = addPiecesToComposition(stack, resolution.pieces);
   const installed = await installStackSource({
     projectRoot: root,
+    packageRoots,
     source: composed.source,
     write,
   });
@@ -79,26 +84,41 @@ export async function addStackPieces({
   await emit(
     onEvent,
     'STACK_ADD_COMPLETED',
-    composed.added.length > 0
-      ? `Added stack pieces: ${composed.added.join(', ')}.`
-      : 'Every requested stack piece was already present.',
+    [
+      ...(composed.added.length > 0
+        ? [`Added stack pieces: ${composed.added.join(', ')}.`]
+        : []),
+      ...(composed.refreshed.length > 0
+        ? [`Refreshed stack pieces: ${composed.refreshed.join(', ')}.`]
+        : []),
+    ].join(' ') || 'Every requested stack piece was already present.',
     {
       requested,
       added: composed.added,
+      refreshed: composed.refreshed,
       dependenciesAdded,
       alreadyPresent,
       applied: installed.applied,
     },
   );
+  const ledgerUpdated = (
+    composed.added.length > 0 || composed.refreshed.length > 0
+  );
   return {
-    status: composed.added.length > 0 ? 'updated' : 'unchanged',
+    status: ledgerUpdated ? 'updated' : 'unchanged',
     mode: 'ADD_STACK_PIECES',
-    summary: composed.added.length > 0
-      ? `Composed ${composed.added.length} stack piece${composed.added.length === 1 ? '' : 's'} into genesis/stack.md.`
-      : 'Every requested stack piece is already present.',
+    summary: [
+      ...(composed.added.length > 0
+        ? [`Composed ${composed.added.length} stack piece${composed.added.length === 1 ? '' : 's'} into genesis/stack.md.`]
+        : []),
+      ...(composed.refreshed.length > 0
+        ? [`Refreshed ${composed.refreshed.length} selected component manifest${composed.refreshed.length === 1 ? '' : 's'} in genesis/stack.md.`]
+        : []),
+    ].join(' ') || 'Every requested stack piece is already present.',
     applied: installed.applied,
     requested,
     added: composed.added,
+    refreshed: composed.refreshed,
     dependenciesAdded,
     alreadyPresent,
     components: installed.stack.components.map((component) => component.id),

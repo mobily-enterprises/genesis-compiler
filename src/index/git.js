@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError, fail } from './errors.js';
@@ -77,9 +78,18 @@ function validCheckpointState(value) {
 }
 
 export async function gitContext(projectRoot) {
+  let absoluteRoot;
+  try {
+    absoluteRoot = await realpath(path.resolve(projectRoot));
+  } catch (error) {
+    fail('GIT_REPOSITORY_REQUIRED', `Project root is not inside a Git worktree: ${projectRoot}`, {
+      projectRoot,
+      cause: error?.code || 'unresolvable-project-root',
+    });
+  }
   let repositoryRoot;
   try {
-    repositoryRoot = await runGitText(projectRoot, ['rev-parse', '--show-toplevel'], {
+    repositoryRoot = await runGitText(absoluteRoot, ['rev-parse', '--show-toplevel'], {
       code: 'GIT_REPOSITORY_REQUIRED',
     });
   } catch (error) {
@@ -90,8 +100,7 @@ export async function gitContext(projectRoot) {
     }
     throw error;
   }
-  const absoluteRoot = path.resolve(projectRoot);
-  const absoluteRepository = path.resolve(repositoryRoot);
+  const absoluteRepository = await realpath(path.resolve(repositoryRoot));
   const subtree = toPosix(path.relative(absoluteRepository, absoluteRoot));
   if (subtree === '..' || subtree.startsWith('../') || path.isAbsolute(subtree)) {
     fail('GIT_REPOSITORY_REQUIRED', `Project root is outside its reported Git worktree: ${projectRoot}`, {
@@ -101,7 +110,7 @@ export async function gitContext(projectRoot) {
   }
   let head = null;
   try {
-    head = await runGitText(projectRoot, [
+    head = await runGitText(absoluteRoot, [
       'rev-parse',
       '--verify',
       '--quiet',
@@ -115,9 +124,11 @@ export async function gitContext(projectRoot) {
       || error?.details?.status !== 1
     ) throw error;
   }
-  const branch = await runGitText(projectRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+  const branch = await runGitText(absoluteRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     .catch(() => null);
-  const gitDirectory = await runGitText(projectRoot, ['rev-parse', '--absolute-git-dir']);
+  const gitDirectory = await realpath(path.resolve(
+    await runGitText(absoluteRoot, ['rev-parse', '--absolute-git-dir']),
+  ));
   return {
     repositoryRoot: absoluteRepository,
     projectRoot: absoluteRoot,

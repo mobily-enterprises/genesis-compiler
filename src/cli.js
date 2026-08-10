@@ -2,19 +2,19 @@ import process from "node:process";
 
 import {
   addStack,
+  authorProgram,
   checkProgram,
   convertProject,
-  initializeProject,
+  initializeSeed,
   initializeStack,
   inspectRealization,
   listStackPieces,
   moveModule,
   readAgentPrompt,
   readProgramAuthorPrompt,
+  realizeProject,
   rebindModule,
   removeModule,
-  resolveStack,
-  seedStack,
   statusFile,
   syncChanged,
   synchronizeFile,
@@ -23,7 +23,7 @@ import {
 const USAGE = `Usage:
   genesis <program-or-implementation>
   genesis status <program-or-implementation>
-  genesis realization <program-or-implementation>
+  genesis binding <program-or-implementation>
   genesis import <implementation>
   genesis compile <Program>
   genesis sync <program-or-implementation>
@@ -39,16 +39,16 @@ const USAGE = `Usage:
   genesis rebind --abort
   genesis remove <module>
   genesis remove <module> --write
-  genesis init
-  genesis init --resume
-  genesis init --abort
+  genesis seed init
+  genesis program
+  genesis program --write
+  genesis program --abort
   genesis stack init
   genesis stack list
   genesis stack add <piece...>
-  genesis stack resolve
-  genesis seed-stack [piece...]
-  genesis seed-stack --resume
-  genesis seed-stack --abort
+  genesis realize [Program]
+  genesis realize --write
+  genesis realize --abort
   genesis check
   genesis check --realized
   genesis author-prompt
@@ -61,19 +61,39 @@ Options:
   --target <path>        Select the exact primary implementation for rebind
   --environment <id>     Select a declared execution environment for rebind
   --dry-run              Generate changes without installing them
-  --write                Install import, ready rebind, removal, or reviewed conversion
+  --write                Install a ready Program or realization, import, rebind, removal, or conversion
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
   --realized             Require the complete project to be realized during check
-  --resume               Resume interrupted init, stack research, conversion, or rebind
-  --abort                Discard safe unfinished init, stack, conversion, or rebind work
+  --resume               Resume interrupted conversion or rebind work
+  --abort                Discard safe unfinished Program, realization, conversion, or rebind work
   -h, --help             Show this help
 
 Run \`genesis help --verbose\` for command explanations and examples.
 `;
 
 const VERBOSE_COMMAND_HELP = Object.freeze([
+  {
+    usage: "genesis seed init",
+    description:
+      "Creates only the minimal genesis/seed.md product-request skeleton without AI and never overwrites an existing seed.",
+  },
+  {
+    usage: "genesis program",
+    description:
+      "Turns the living product seed into one complete stack-independent Program proposal with a single bounded author role. The project is not changed until --write.",
+  },
+  {
+    usage: "genesis program --write",
+    description:
+      "Installs only an already-ready Program proposal whose frozen inputs still match. It invokes no fresh AI role.",
+  },
+  {
+    usage: "genesis program --abort",
+    description:
+      "Discards only safe unfinished private Program-authoring work and never removes an installed Program.",
+  },
   {
     usage: "genesis stack init",
     description:
@@ -87,42 +107,22 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis stack add <piece...>",
     description:
-      "Mechanically composes known pieces and their dependency closure into stack.md. Unknown pieces direct you to explicit seed-stack research.",
+      "Mechanically composes known pieces and their dependency closure into stack.md. Unknown technologies are unsupported in the initial release.",
   },
   {
-    usage: "genesis seed-stack [piece...]",
+    usage: "genesis realize [Program]",
     description:
-      "Durably researches technologies, improves stack.md, and preserves proposals for useful reusable pieces that are not yet bundled.",
+      "Creates a durable reviewed realization proposal for every unbound neutral Program module, or for one eligible Program and its required dependency closure. The real project is not changed.",
   },
   {
-    usage: "genesis seed-stack --resume",
+    usage: "genesis realize --write",
     description:
-      "Continues the preserved stack-research workspace and Codex session with any previous diagnostics.",
+      "Installs only the unchanged ready realization proposal and invokes no fresh AI role.",
   },
   {
-    usage: "genesis seed-stack --abort",
+    usage: "genesis realize --abort",
     description:
-      "Discards an unfinished private stack-research run without changing the project stack.",
-  },
-  {
-    usage: "genesis stack resolve",
-    description:
-      "Turns a bare request into registered stack pieces (for example, Make a web app uses the JSKIT + MySQL default), or curates an established stack.",
-  },
-  {
-    usage: "genesis init",
-    description:
-      "Automatically resolves bare stack intent, constructs a native application, independently reviews it, assimilates it into Program modules, verifies it, and checkpoints it.",
-  },
-  {
-    usage: "genesis init --resume",
-    description:
-      "Continues the exact preserved initialization workspace and Codex session instead of starting the application again.",
-  },
-  {
-    usage: "genesis init --abort",
-    description:
-      "Discards an unfinished private initialization run without installing its candidate into the project.",
+      "Discards only safe unfinished private realization work and never removes accepted Program or installed implementation.",
   },
   {
     usage: "genesis import <implementation>",
@@ -187,7 +187,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
       "Recomputes the exact removal set, then installs it only when no Program consumer, source import, or package exposure remains.",
   },
   {
-    usage: "genesis realization <program-or-implementation>",
+    usage: "genesis binding <program-or-implementation>",
     description:
       "Resolves a Program, primary, or auxiliary to its environment, exact owned files, and installed target adapter without AI or writes.",
   },
@@ -241,16 +241,17 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
 const COMMANDS = new Set([
   "agent-prompt",
   "author-prompt",
+  "binding",
   "check",
   "compile",
   "convert",
   "import",
-  "init",
   "move",
-  "realization",
+  "program",
+  "realize",
   "rebind",
   "remove",
-  "seed-stack",
+  "seed",
   "stack",
   "status",
   "sync",
@@ -278,6 +279,12 @@ const OPTIONS_WITH_VALUES = new Set([
   "--hint",
   "--target",
   "--environment",
+]);
+
+// Recognize retired valued options only long enough to return the stable
+// not-applicable diagnostic instead of treating their value as an operand.
+const RETIRED_OPTIONS_WITH_VALUES = new Set([
+  "--registered-node-runtime-root",
 ]);
 
 class CliDiagnostic extends Error {
@@ -313,6 +320,15 @@ function parseArguments(argv) {
     };
   }
 
+  if (args[0] === "realization") {
+    throw argumentDiagnostic(
+      "CLI_UNKNOWN_COMMAND",
+      "Command realization was renamed to binding",
+      "realization",
+      { guidance: "Use genesis binding <program-or-implementation>." },
+    );
+  }
+
   let command = null;
   const inputPaths = [];
   const options = {
@@ -336,6 +352,19 @@ function parseArguments(argv) {
     const argument = args[index];
 
     if (argument.startsWith("-")) {
+      if (RETIRED_OPTIONS_WITH_VALUES.has(argument)) {
+        const value = args[index + 1];
+        if (value === undefined || value.startsWith("-")) {
+          throw argumentDiagnostic(
+            "CLI_MISSING_OPTION_VALUE",
+            `Option ${argument} requires a value`,
+            argument,
+          );
+        }
+        suppliedOptions.add(argument);
+        index += 1;
+        continue;
+      }
       const optionName = OPTION_NAMES.get(argument);
       if (optionName === undefined) {
         throw argumentDiagnostic(
@@ -398,7 +427,7 @@ function parseArguments(argv) {
   }
 
   if (
-    ["convert", "init", "rebind", "seed-stack"].includes(command)
+    ["convert", "rebind"].includes(command)
     && options.resume
     && options.abort
   ) {
@@ -410,8 +439,23 @@ function parseArguments(argv) {
     );
   }
 
+  if (["program", "realize"].includes(command)) {
+    const lifecycleOptions = [
+      ["--write", options.write],
+      ["--abort", options.abort],
+    ].filter(([, selected]) => selected);
+    if (lifecycleOptions.length > 1) {
+      throw argumentDiagnostic(
+        "CLI_CONFLICTING_OPTIONS",
+        `Options ${lifecycleOptions[0][0]} and ${lifecycleOptions[1][0]} cannot be used together for ${command}`,
+        lifecycleOptions[0][0],
+        { conflictingArgument: lifecycleOptions[1][0] },
+      );
+    }
+  }
+
   if (
-    ["convert", "init", "rebind", "seed-stack"].includes(command)
+    ["convert", "rebind"].includes(command)
     && options.abort
     && options.dryRun
   ) {
@@ -492,7 +536,7 @@ function parseArguments(argv) {
         { conflictingArgument: "--changed" },
       );
     }
-  } else if (["compile", "import", "realization", "status", "sync"].includes(command)) {
+  } else if (["binding", "compile", "import", "status", "sync"].includes(command)) {
     if (inputPaths.length === 0) {
       throw argumentDiagnostic(
         "CLI_MISSING_PATH",
@@ -589,15 +633,65 @@ function parseArguments(argv) {
         inputPaths[1],
       );
     }
+  } else if (command === "realize") {
+    if (options.write || options.abort) {
+      if (inputPaths.length > 0) {
+        const lifecycle = options.write ? "write" : "abort";
+        throw argumentDiagnostic(
+          options.abort ? "CLI_PATH_WITH_ABORT" : "CLI_EXTRA_PATH",
+          `Command realize --${lifecycle} does not accept a Program path`,
+          inputPaths[0],
+          { command: `realize --${lifecycle}` },
+        );
+      }
+    } else if (inputPaths.length > 1) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected extra Program path: ${inputPaths[1]}`,
+        inputPaths[1],
+        { firstPath: inputPaths[0] },
+      );
+    }
+  } else if (command === "program") {
+    if (inputPaths.length > 0) {
+      if (options.abort) {
+        throw argumentDiagnostic(
+          "CLI_PATH_WITH_ABORT",
+          "Command program --abort does not accept a path",
+          inputPaths[0],
+        );
+      }
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Command program does not accept a path: ${inputPaths[0]}`,
+        inputPaths[0],
+        { command },
+      );
+    }
+  } else if (command === "seed") {
+    if (inputPaths[0] !== "init") {
+      throw argumentDiagnostic(
+        "CLI_SEED_ACTION_REQUIRED",
+        "Command seed requires the action init",
+        inputPaths[0] ?? "seed",
+      );
+    }
+    if (inputPaths.length > 1) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Unexpected argument for seed init: ${inputPaths[1]}`,
+        inputPaths[1],
+      );
+    }
   } else if (command === "stack") {
-    if (!["add", "init", "list", "resolve"].includes(inputPaths[0])) {
+    if (!["add", "init", "list"].includes(inputPaths[0])) {
       throw argumentDiagnostic(
         "CLI_STACK_ACTION_REQUIRED",
-        "Command stack requires the action init, list, add, or resolve",
+        "Command stack requires the action init, list, or add",
         inputPaths[0] ?? "stack",
       );
     }
-    if (["init", "list", "resolve"].includes(inputPaths[0]) && inputPaths.length > 1) {
+    if (["init", "list"].includes(inputPaths[0]) && inputPaths.length > 1) {
       throw argumentDiagnostic(
         "CLI_EXTRA_PATH",
         `Unexpected argument for stack ${inputPaths[0]}: ${inputPaths[1]}`,
@@ -609,14 +703,6 @@ function parseArguments(argv) {
         "CLI_STACK_PIECE_REQUIRED",
         "Command stack add requires at least one stack piece",
         "add",
-      );
-    }
-  } else if (command === "seed-stack") {
-    if ((options.resume || options.abort) && inputPaths.length > 0) {
-      throw argumentDiagnostic(
-        options.resume ? "CLI_PATH_WITH_RESUME" : "CLI_PATH_WITH_ABORT",
-        `Command seed-stack --${options.resume ? "resume" : "abort"} does not accept piece ids`,
-        inputPaths[0],
       );
     }
   } else if (inputPaths.length > 0) {
@@ -639,6 +725,7 @@ function parseArguments(argv) {
 const COMMAND_OPTIONS = Object.freeze({
   "agent-prompt": ["--json"],
   "author-prompt": ["--json"],
+  binding: ["--project-root", "--json", "--jsonl"],
   check: ["--project-root", "--realized", "--json", "--jsonl"],
   compile: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl"],
   convert: [
@@ -652,8 +739,9 @@ const COMMAND_OPTIONS = Object.freeze({
     "--abort",
   ],
   import: ["--project-root", "--base", "--hint", "--dry-run", "--write", "--json", "--jsonl"],
-  init: ["--project-root", "--dry-run", "--json", "--jsonl", "--resume", "--abort"],
   move: ["--project-root", "--dry-run", "--json", "--jsonl"],
+  program: ["--project-root", "--write", "--json", "--jsonl", "--abort"],
+  realize: ["--project-root", "--write", "--json", "--jsonl", "--abort"],
   rebind: [
     "--project-root",
     "--target",
@@ -665,15 +753,7 @@ const COMMAND_OPTIONS = Object.freeze({
     "--abort",
   ],
   remove: ["--project-root", "--write", "--json", "--jsonl"],
-  realization: ["--project-root", "--json", "--jsonl"],
-  "seed-stack": [
-    "--project-root",
-    "--dry-run",
-    "--json",
-    "--jsonl",
-    "--resume",
-    "--abort",
-  ],
+  seed: ["--project-root", "--dry-run", "--json", "--jsonl"],
   status: ["--project-root", "--base", "--json", "--jsonl"],
   sync: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl", "--changed"],
 });
@@ -801,11 +881,11 @@ function writeVerboseHelp() {
     ),
   );
   writeLine(process.stdout);
-  writeLine(process.stdout, "  1. Create a Git project and an empty stack:");
+  writeLine(process.stdout, "  1. Create a Git project and the product-seed skeleton:");
   for (const line of [
     "mkdir my-app && cd my-app",
     "git init",
-    "genesis stack init",
+    "genesis seed init",
   ]) {
     writeLine(
       process.stdout,
@@ -815,14 +895,12 @@ function writeVerboseHelp() {
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "  2. Describe the requested application under ## Provided in genesis/stack.md.",
-  );
-  writeLine(
-    process.stdout,
-    "     For example, write Make a web app. Genesis selects the registered default and composes it mechanically:",
+    "  2. Describe the requested product under ## Provided in genesis/seed.md, then propose and review its Program:",
   );
   for (const line of [
-    "genesis init",
+    "genesis program",
+    "genesis program --write",
+    "genesis check",
   ]) {
     writeLine(
       process.stdout,
@@ -831,12 +909,49 @@ function writeVerboseHelp() {
   }
   writeLine(
     process.stdout,
-    "     Use genesis stack list and genesis stack add <piece...> when you want to choose pieces explicitly.",
+    "     The first command uses AI to propose reviewed Program prose without writing it. The second installs only that ready proposal and invokes no fresh AI.",
   );
   writeLine(process.stdout);
   writeLine(
     process.stdout,
-    "  3. For an intentional feature, edit its genesis/...md module first, then:",
+    "  3. Select technology independently, before or after Program authoring:",
+  );
+  for (const line of [
+    "genesis stack list",
+    "genesis stack add jskit-mysql",
+  ]) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`     $ ${line}`, TERMINAL_STYLE.example, color),
+    );
+  }
+  writeLine(
+    process.stdout,
+    "     Known pieces and their dependencies are composed mechanically; unknown technologies are unsupported in the initial release.",
+  );
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    "  4. Propose the implementation from accepted prose, review it, then install that exact candidate:",
+  );
+  for (const line of [
+    "genesis realize",
+    "genesis realize --write",
+    "genesis check --realized",
+  ]) {
+    writeLine(
+      process.stdout,
+      styleTerminal(`     $ ${line}`, TERMINAL_STYLE.example, color),
+    );
+  }
+  writeLine(
+    process.stdout,
+    "     One bounded builder works only in the private proposal; deterministic stack commands and checks verify its observable public behavior before installation.",
+  );
+  writeLine(process.stdout);
+  writeLine(
+    process.stdout,
+    "  5. For later behavior changes, edit the established genesis/...md module first, then:",
   );
   for (const line of [
     "genesis status genesis/application.md",
@@ -923,10 +1038,10 @@ function createProgressWriter(json, jsonl) {
 
   const color = terminalColorEnabled(process.stderr);
   return (event) => {
-    // Stack initialization is one atomic action whose final result prints the
-    // same summary. Keep its structured JSONL event while avoiding a duplicate
-    // line in ordinary human output.
-    if (event?.code === "STACK_INITIALIZED") return;
+    // Skeleton initialization is one atomic action whose final result prints
+    // the same summary. Keep structured JSONL events while avoiding duplicate
+    // lines in ordinary human output.
+    if (["SEED_INITIALIZED", "STACK_INITIALIZED"].includes(event?.code)) return;
     writeLine(process.stderr, formatProgress(event, color));
   };
 }
@@ -1091,7 +1206,6 @@ function writeConversionResult(result) {
     `${result.inventory ? "Conversion plan" : "Conversion"}: ${result.status}`,
   );
   if (result.planId) writeLine(process.stdout, `Plan: ${result.planId}`);
-  writeNamedItems("Stack context changes", result.stackResolution?.changedFiles);
   if (result.guidance) writeLine(process.stdout, result.guidance);
   for (const [label, field] of [
     ["Complete modules", "completeModules"],
@@ -1170,7 +1284,7 @@ function writeStatusResult(result) {
   writeLine(process.stdout, `${prefix}: ${result.status}${mode}`);
 }
 
-function writeRealizationResult(result) {
+function writeBindingResult(result) {
   writeLine(process.stdout, `${result.programFile}: ${result.environment.id}`);
   writeLine(process.stdout, `  primary: ${result.primary}`);
   for (const auxiliary of result.auxiliaries) {
@@ -1182,37 +1296,50 @@ function writeRealizationResult(result) {
   );
 }
 
-function writeInitializationResult(result) {
+function writeProjectRealizationResult(result) {
   if (typeof result.diff === "string" && result.diff.length > 0) {
     writeLine(process.stdout, result.diff);
   }
   if (result.summary) writeLine(process.stdout, result.summary);
-  writeNamedItems("Program files", result.programFiles);
-  writeNamedItems("Implementation files", result.implementationFiles);
-  writeNamedItems("Retained files", result.retainedFiles);
-  writeNamedItems("Verification", result.verification);
+  if (result.runId) writeLine(process.stdout, `Run: ${result.runId}`);
+  if (result.phase) writeLine(process.stdout, `Phase: ${result.phase}`);
+  writeNamedItems("Selected Program modules", result.selectedModules);
+  writeNamedItems("Changed files", result.changedFiles);
+  writeDiagnosticItems(result.diagnostics, "  ");
+  if (typeof result.guidance === "string" && result.guidance.length > 0) {
+    writeLine(process.stdout, result.guidance);
+  } else if (Array.isArray(result.guidance)) {
+    writeNamedItems("Next actions", result.guidance);
+  }
+  const disposition = result.applied
+    ? "installed"
+    : result.status === "ready"
+      ? "proposal only"
+      : "not installed";
   writeLine(
     process.stdout,
-    `Initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+    `Realization: ${result.status} (${disposition})`,
   );
 }
 
-function writeStackResolutionResult(result) {
+function writeProgramAuthoringResult(result) {
   if (typeof result.diff === "string" && result.diff.length > 0) {
     writeLine(process.stdout, result.diff);
   }
-  if (result.report?.summary) writeLine(process.stdout, result.report.summary);
-  if (result.selection?.recipe) {
-    writeLine(process.stdout, `Selected stack recipe: ${result.selection.recipe}`);
+  if (result.summary) writeLine(process.stdout, result.summary);
+  if (result.runId) writeLine(process.stdout, `Run: ${result.runId}`);
+  if (result.phase) writeLine(process.stdout, `Phase: ${result.phase}`);
+  writeNamedItems("Program files", result.programFiles);
+  writeNamedItems("Changed files", result.changedFiles);
+  writeDiagnosticItems(result.diagnostics, "  ");
+  if (typeof result.guidance === "string" && result.guidance.length > 0) {
+    writeLine(process.stdout, result.guidance);
+  } else if (Array.isArray(result.guidance)) {
+    writeNamedItems("Next actions", result.guidance);
   }
-  writeNamedItems("Selected stack pieces", result.selection?.pieces);
-  writeNamedItems("Composed stack components", result.composition?.components);
-  writeNamedItems("Unknown technologies", result.selection?.unknown);
-  writeNamedItems("Stack context changes", result.changedFiles);
-  writeDiagnosticItems(result.report?.diagnostics, "  ");
   writeLine(
     process.stdout,
-    `Stack resolution: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+    `Program authoring: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
   );
 }
 
@@ -1235,6 +1362,15 @@ function writeStackInitResult(result) {
   writeLine(
     process.stdout,
     `Stack initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
+  );
+}
+
+function writeSeedInitResult(result) {
+  if (result.summary) writeLine(process.stdout, result.summary);
+  if (result.guidance) writeLine(process.stdout, result.guidance);
+  writeLine(
+    process.stdout,
+    `Seed initialization: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
   );
 }
 
@@ -1278,24 +1414,6 @@ function writeStackListResult(result) {
   );
 }
 
-function writeStackSeedResult(result) {
-  if (result.summary) writeLine(process.stdout, result.summary);
-  writeNamedItems("Stack components", result.components);
-  writeNamedItems("Discovered pieces", result.discovered);
-  writeNamedItems("Contribution proposals", result.contributionProposals);
-  writeNamedItems("Stack files", result.changedFiles);
-  if (result.candidateStack) {
-    writeLine(process.stdout, `Validated stack: ${result.candidateStack}`);
-  }
-  if (result.runDirectory) {
-    writeLine(process.stdout, `Research record: ${result.runDirectory}`);
-  }
-  writeLine(
-    process.stdout,
-    `Stack seeding: ${result.status}${result.applied ? " (installed)" : " (not installed)"}`,
-  );
-}
-
 function writeHumanResult(command, result) {
   if (typeof result === "string") {
     writeText(process.stdout, result);
@@ -1314,8 +1432,11 @@ function writeHumanResult(command, result) {
     case "status":
       writeStatusResult(result);
       break;
-    case "realization":
-      writeRealizationResult(result);
+    case "binding":
+      writeBindingResult(result);
+      break;
+    case "realize":
+      writeProjectRealizationResult(result);
       break;
     case "convert":
       writeConversionResult(result);
@@ -1327,8 +1448,11 @@ function writeHumanResult(command, result) {
     case "rebind":
       writeRebindResult(result);
       break;
-    case "init":
-      writeInitializationResult(result);
+    case "program":
+      writeProgramAuthoringResult(result);
+      break;
+    case "seed":
+      writeSeedInitResult(result);
       break;
     case "stack":
       if (result.mode === "ADD_STACK_PIECES") {
@@ -1337,12 +1461,7 @@ function writeHumanResult(command, result) {
         writeStackInitResult(result);
       } else if (result.mode === "LIST_STACK_PIECES") {
         writeStackListResult(result);
-      } else {
-        writeStackResolutionResult(result);
       }
-      break;
-    case "seed-stack":
-      writeStackSeedResult(result);
       break;
     case "changed":
       writeChangedResult(result);
@@ -1381,6 +1500,9 @@ function writeFailure(diagnostic, json, jsonl = false) {
   const code =
     typeof diagnostic.code === "string" ? `${diagnostic.code}: ` : "";
   writeLine(process.stderr, `${code}${diagnostic.message ?? "The command failed"}`);
+  if (typeof diagnostic.details?.guidance === "string") {
+    writeLine(process.stderr, diagnostic.details.guidance);
+  }
 }
 
 function resultStatus(command, result) {
@@ -1390,7 +1512,6 @@ function resultStatus(command, result) {
 
   if (
     result?.status === "blocked" ||
-    result?.status === "replan-required" ||
     result?.report?.status === "blocked" ||
     (Array.isArray(result?.results) &&
       result.results.some(
@@ -1439,6 +1560,16 @@ async function executeCommand(parsed) {
           write: options.resume || (options.write && !options.dryRun),
         }),
       };
+    case "program":
+      return {
+        outputCommand: command,
+        result: await authorProgram({
+          abort: options.abort,
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          write: options.write,
+        }),
+      };
     case "move":
       return {
         outputCommand: command,
@@ -1472,14 +1603,23 @@ async function executeCommand(parsed) {
           write: options.write,
         }),
       };
-    case "init":
+    case "realize":
       return {
         outputCommand: command,
-        result: await initializeProject({
+        result: await realizeProject({
           abort: options.abort,
           onEvent,
+          programPaths: inputPath === null ? [] : [inputPath],
           projectRoot: options.projectRoot ?? process.cwd(),
-          resume: options.resume,
+          write: options.write,
+        }),
+      };
+    case "seed":
+      return {
+        outputCommand: command,
+        result: await initializeSeed({
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
           write: !options.dryRun,
         }),
       };
@@ -1515,26 +1655,7 @@ async function executeCommand(parsed) {
           }),
         };
       }
-      return {
-        outputCommand: command,
-        result: await resolveStack({
-          onEvent,
-          projectRoot: options.projectRoot ?? process.cwd(),
-          write: !options.dryRun,
-        }),
-      };
-    case "seed-stack":
-      return {
-        outputCommand: command,
-        result: await seedStack({
-          abort: options.abort,
-          onEvent,
-          pieces: inputPaths,
-          projectRoot: options.projectRoot ?? process.cwd(),
-          resume: options.resume,
-          write: !options.dryRun,
-        }),
-      };
+      throw new Error(`Unsupported stack action: ${inputPaths[0]}`);
     case "status":
       return {
         outputCommand: command,
@@ -1544,7 +1665,7 @@ async function executeCommand(parsed) {
           projectRoot: options.projectRoot ?? process.cwd(),
         }),
       };
-    case "realization":
+    case "binding":
       return {
         outputCommand: command,
         result: await inspectRealization({

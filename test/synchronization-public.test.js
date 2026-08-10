@@ -11,6 +11,11 @@ import {
   syncChanged,
   synchronizeFile
 } from "../src/index.js";
+import { addStackPieces } from "../src/index/stack-add.js";
+import {
+  atomicCompilerCodexArguments,
+  atomicCompilerRunnerPolicy
+} from "../src/index/runner.js";
 import {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
@@ -40,6 +45,34 @@ function runHarness(source, { env = process.env } = {}) {
       stderr: Buffer.concat(stderr).toString("utf8"),
       stdout: Buffer.concat(stdout).toString("utf8")
     }));
+  });
+}
+
+const synchronizeStructuralRouteFixture = synchronizeFile;
+
+async function addJskitStack(t, projectRoot) {
+  const packageRoot = await fs.mkdtemp(
+    path.join(os.tmpdir(), "genesis-sync-agent-docs-")
+  );
+  t.after(() => fs.rm(packageRoot, { recursive: true, force: true }));
+  await fs.mkdir(path.join(packageRoot, "skills/jskit"), { recursive: true });
+  await fs.writeFile(path.join(packageRoot, "package.json"), `${JSON.stringify({
+    name: "@jskit-ai/agent-docs",
+    version: "0.1.114"
+  })}\n`);
+  await fs.writeFile(path.join(packageRoot, "skills/jskit/SKILL.md"), `---
+name: jskit
+description: Build, extend, troubleshoot, review, and verify JSKIT applications.
+---
+
+# JSKIT
+
+Use JSKIT's native CLI and managed application conventions.
+`);
+  return addStackPieces({
+    packageRoots: { "@jskit-ai/agent-docs": packageRoot },
+    pieces: ["jskit"],
+    projectRoot
   });
 }
 
@@ -815,6 +848,138 @@ A nested record containing a text \`value\` field.
   );
 });
 
+test("compiler capsule includes only reachable semantic fields, defaults, and stack guidance", async (t) => {
+  const programFile = "genesis/edit-book.md";
+  const root = await createGitProject(t, {
+    [programFile]: `# Edit Book page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`EditBookPage\`
+
+The browser opens this page at \`/books/:bookId/edit\`.
+
+It is a [standard editing form](default:form.edit@1) for [Book].
+`,
+    "genesis/types.md": `# Project types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Book\`
+
+A retained book.
+
+#### Fields
+
+* \`id\` (\`identity\`, \`read-only\`): Stable identity.
+* \`title\` (\`editable\`): Required title.
+
+### \`Unrelated record\`
+
+An unrelated retained value.
+
+#### Fields
+
+* \`secret\` (\`read-only\`): Unrelated secret.
+`,
+    ".genesis/ownership/edit-book.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile,
+      environment: "browser",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "explicit-decision",
+        source: "genesis/stack.md",
+        reason: "The routed edit page is an externally invoked browser boundary."
+      }],
+      files: [{ path: "src/EditBook.vue", role: "primary" }]
+    }, null, 2)}\n`
+  });
+  await fs.rm(path.join(root, "genesis/stack.md"));
+  await addJskitStack(t, root);
+  let capsule;
+  const result = await synchronizeFile({
+    inputPath: programFile,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, prompt, workspaceRoot }) => {
+      capsule = await readContext(workspaceRoot);
+      assert.match(prompt, /resolved `semanticDefaults`/u);
+      assert.match(prompt, /every resolved assertion as a\s+required behavior/u);
+      assert.match(prompt, /exact\s+`selectedFields`, resolved `navigation`, and authored `overrides`/u);
+      assert.match(prompt, /semantic-default assertion by default\s+id and assertion key/u);
+      assert.match(prompt, /cannot add, remove, weaken, or reinterpret canonical default/u);
+      return report(mode, "blocked", "Observed the bounded semantic context.");
+    }
+  });
+
+  assert.equal(result.status, "blocked");
+  assert.equal(capsule.capsuleVersion, 8);
+  const book = capsule.resolvedReferences.find((reference) => (
+    reference.kind === "type" && reference.symbol === "Book"
+  ));
+  assert.deepEqual(book.fields.map(({ access, generated, identity, name }) => ({
+    access,
+    generated,
+    identity,
+    name
+  })), [
+    { access: "read-only", generated: false, identity: true, name: "id" },
+    { access: "editable", generated: false, identity: false, name: "title" }
+  ]);
+  assert.equal(capsule.resolvedReferences.some((reference) => (
+    reference.symbol === "Unrelated record"
+  )), false);
+  assert.deepEqual(
+    capsule.semanticDefaults.references.map(({ id, programPath }) => ({ id, programPath })),
+    [{ id: "form.edit@1", programPath: programFile }]
+  );
+  assert.deepEqual(capsule.semanticDefaults.definitions.map(({ id }) => id), [
+    "form.edit@1",
+    "presentation.pending@1",
+    "presentation.validation@1",
+    "presentation.recoverable-error@1"
+  ]);
+  assert.equal(capsule.semanticDefaults.definitions.every((definition) => (
+    definition.semanticHash.startsWith("sha256:")
+    && Array.isArray(definition.includeClosure)
+    && definition.definition.id === definition.id
+  )), true);
+  assert.deepEqual(capsule.semanticDefaults.guidance.map(({ id }) => id), [
+    "form.edit@1",
+    "presentation.pending@1",
+    "presentation.validation@1",
+    "presentation.recoverable-error@1"
+  ]);
+  assert.deepEqual(
+    capsule.technologyStack.semanticDefaults,
+    capsule.semanticDefaults.guidance
+  );
+  assert.equal(capsule.semanticDefaults.definitions.some(({ id }) => (
+    id === "page.list@1"
+  )), false);
+  assert.equal(capsule.technologyStack.semanticDefaults.some(({ id }) => (
+    id === "page.list@1"
+  )), false);
+  assert.equal(
+    JSON.parse(capsule.compilerAssets.semanticDefaultCatalog).catalogVersion,
+    capsule.semanticDefaults.catalogVersion
+  );
+  assert.match(capsule.compilerAssets.semanticDefaultCatalogSchema, /catalogVersion/u);
+});
+
 test("syncChanged exact-filters type candidates and includes transitive Program consumers", async (t) => {
   const providerProgram = `# Format item
 
@@ -1274,6 +1439,90 @@ test("retries a structurally rejected candidate with the complete diagnostic", a
   });
   assert.equal(attempts, 2);
   assert.equal(result.status, "updated");
+});
+
+test("a transport interruption clears prior validator feedback and never journals host details", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM
+  }, { exports: "./src/greet.js" });
+  let calls = 0;
+  await assert.rejects(synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, onEvent, prompt, workspaceRoot }) => {
+      calls += 1;
+      if (calls === 1) {
+        await writeWorkspace(
+          workspaceRoot,
+          "src/greet.js",
+          "export function farewell(name) { return name; }\n"
+        );
+        return report(mode);
+      }
+      assert.match(prompt, /PAIR_SURFACE_MISMATCH/u);
+      await onEvent({
+        type: "genesis.codex.progress",
+        code: "CODEX_THREAD_STARTED",
+        message: "Compiler session started.",
+        details: { threadId: "compiler-transport-session" }
+      });
+      const error = new Error("model transport failed");
+      error.code = "CODEX_EXEC_FAILED";
+      error.details = {
+        sessionId: "compiler-transport-session",
+        command: "/host/private/codex",
+        args: ["--token", "COMPILER_TRANSPORT_SECRET"],
+        stdout: "COMPILER_STDOUT_SECRET",
+        stderr: "COMPILER_STDERR_SECRET"
+      };
+      throw error;
+    }
+  }), (error) => (
+    error.code === "CODEX_EXEC_FAILED"
+    && error.details.sessionId === "compiler-transport-session"
+  ));
+  assert.equal(calls, 2);
+
+  const synchronizationRoot = path.join(root, ".git/genesis/synchronization");
+  const identities = await fs.readdir(synchronizationRoot);
+  assert.equal(identities.length, 1);
+  const journalSource = await fs.readFile(
+    path.join(synchronizationRoot, identities[0], "synchronization.json"),
+    "utf8"
+  );
+  const journal = JSON.parse(journalSource);
+  assert.equal(journal.diagnosticReplayVersion, 1);
+  assert.deepEqual(journal.diagnostics, []);
+  for (const secret of [
+    "COMPILER_TRANSPORT_SECRET",
+    "COMPILER_STDOUT_SECRET",
+    "COMPILER_STDERR_SECRET",
+    "/host/private/codex"
+  ]) assert.equal(journalSource.includes(secret), false);
+
+  const resumed = await synchronizeFile({
+    inputPath: programPath,
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, prompt, sessionId, workspaceRoot }) => {
+      assert.equal(sessionId, "compiler-transport-session");
+      assert.doesNotMatch(prompt, /PAIR_SURFACE_MISMATCH/u);
+      assert.doesNotMatch(prompt, /COMPILER_(?:TRANSPORT|STDOUT|STDERR)_SECRET/u);
+      assert.match(
+        await fs.readFile(path.join(workspaceRoot, "src/greet.js"), "utf8"),
+        /farewell/u
+      );
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function greet(name) { return `Hello, ${name}!`; }\n"
+      );
+      return report(mode);
+    }
+  });
+  assert.equal(resumed.status, "updated");
 });
 
 test("keeps complete large synchronization state in the workspace sidecar", async (t) => {
@@ -2255,7 +2504,7 @@ The page provides a Settings control that navigates to the
     "vite.config.mjs": "export default {};\n"
   });
 
-  const result = await synchronizeFile({
+  const result = await synchronizeStructuralRouteFixture({
     inputPath: "genesis/home-overview.md",
     projectRoot: root,
     runner: async () => {
@@ -2364,7 +2613,7 @@ After creating a book, the page navigates to \`BookDetailPage\` at
     "src/router.js": "export const routes = ['/books/:bookId', '/books/new'];\n"
   });
 
-  const result = await synchronizeFile({
+  const result = await synchronizeStructuralRouteFixture({
     inputPath: "genesis/book-create.md",
     projectRoot: root,
     runner: async () => {
@@ -2471,7 +2720,7 @@ route outlet.
     "src/typed-router.d.ts": "declare const routes: '/home';\n"
   });
 
-  const result = await synchronizeFile({
+  const result = await synchronizeStructuralRouteFixture({
     inputPath: "genesis/home-route-host.md",
     projectRoot: root,
     runner: async () => {
@@ -2581,7 +2830,7 @@ The Settings control navigates to \`GeneralSettingsPage\` at
   });
 
   await assert.rejects(
-    synchronizeFile({
+    synchronizeStructuralRouteFixture({
       inputPath: "genesis/home-overview.md",
       projectRoot: root,
       runner: async () => {
@@ -2771,554 +3020,140 @@ test("a dry run changes neither files nor private accepted state", async (t) => 
   await assert.rejects(git(root, ["show-ref", "--verify", "refs/worktree/genesis/state"]));
 });
 
-test("a failed default runner leaves no descendant process behind", async (t) => {
-  const root = await createGitProject(t, {
-    "genesis/src/greet.js.md": GREETING_PROGRAM
-  });
-  const childPidPath = path.join(root, "runner-child.pid");
-  const fakeCodex = `#!/usr/bin/env node
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-
-const child = spawn(process.execPath, [
-  "-e",
-  "process.on('SIGTERM', () => {}); process.send?.('ready'); setInterval(() => {}, 1000)",
-  "genesis-oracle-runner-child"
-], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
-
-child.once("message", () => {
-  fs.writeFileSync(process.env.GENESIS_ORACLE_CHILD_PID_PATH, String(child.pid));
-  process.stdout.write(JSON.stringify({
-    type: "thread.started",
-    thread_id: "019f-overflow-oracle"
-  }) + "\\n");
-  process.stdout.write(Buffer.alloc(17 * 1024 * 1024, 120));
-});
-setInterval(() => {}, 1000);
-`;
-  await writeFiles(root, { "fake-bin/codex": fakeCodex });
-  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
-
-  const packageEntry = new URL("../src/index.js", import.meta.url).href;
-  const harnessSource = `
-import { synchronizeFile } from ${JSON.stringify(packageEntry)};
-try {
-  await synchronizeFile({
-    inputPath: "genesis/src/greet.js.md",
-    projectRoot: ${JSON.stringify(root)}
-  });
-  process.stdout.write(JSON.stringify({ code: null }));
-} catch (error) {
-  process.stdout.write(JSON.stringify({ code: error.code }));
-}
-`;
-  let childPid = null;
-  try {
-    const completion = await runHarness(harnessSource, {
-      env: {
-        ...process.env,
-        PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-        GENESIS_ORACLE_CHILD_PID_PATH: childPidPath
-      }
-    });
-    assert.equal(completion.code, 0, completion.stderr);
-    assert.deepEqual(JSON.parse(completion.stdout), { code: "CODEX_EXEC_FAILED" });
-    childPid = Number(await fs.readFile(childPidPath, "utf8"));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.throws(
-      () => process.kill(childPid, 0),
-      (error) => error.code === "ESRCH"
-    );
-  } finally {
-    if (childPid) {
-      try {
-        process.kill(childPid, "SIGKILL");
-      } catch {
-        // The assertion above expects the child to be gone; this is only
-        // best-effort cleanup when that assertion fails.
-      }
-    }
-  }
-});
-
-test("cancelling the default runner leaves no detached descendant", async (t) => {
-  const root = await createGitProject(t, {
-    "genesis/src/greet.js.md": GREETING_PROGRAM
-  });
-  const childPidPath = path.join(root, "cancelled-runner-child.pid");
-  const fakeCodex = `#!/usr/bin/env node
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-
-const child = spawn(process.execPath, [
-  "-e",
-  "process.on('SIGTERM', () => {}); process.send?.('ready'); setInterval(() => {}, 1000)",
-  "genesis-oracle-cancelled-child"
-], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
-
-child.once("message", () => {
-  fs.writeFileSync(process.env.GENESIS_ORACLE_CHILD_PID_PATH, String(child.pid));
-  process.stdout.write(JSON.stringify({
-    type: "thread.started",
-    thread_id: "019f-cancelled-oracle"
-  }) + "\\n");
-});
-setInterval(() => {}, 1000);
-`;
-  await writeFiles(root, { "fake-bin/codex": fakeCodex });
-  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
-
-  const packageEntry = new URL("../src/index.js", import.meta.url).href;
-  const harnessSource = `
-import { synchronizeFile } from ${JSON.stringify(packageEntry)};
-await synchronizeFile({
-  inputPath: "genesis/src/greet.js.md",
-  projectRoot: ${JSON.stringify(root)}
-});
-`;
-  const harness = spawn(process.execPath, ["--input-type=module", "-e", harnessSource], {
-    env: {
-      ...process.env,
-      PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-      GENESIS_ORACLE_CHILD_PID_PATH: childPidPath
-    },
-    stdio: "ignore"
-  });
-  let childPid = null;
-  let completionTimer = null;
-  try {
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      try {
-        childPid = Number(await fs.readFile(childPidPath, "utf8"));
-        break;
-      } catch (error) {
-        if (error?.code !== "ENOENT") {
-          throw error;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-    }
-    assert.ok(Number.isInteger(childPid) && childPid > 0, "fake Codex child did not start");
-
-    const completionPromise = Promise.race([
-      new Promise((resolve) => harness.once("close", (code, signal) => resolve({ code, signal }))),
-      new Promise((_, reject) => {
-        completionTimer = setTimeout(
-          () => reject(new Error("cancelled Genesis process did not exit")),
-          10_000
-        );
-      })
-    ]);
-    harness.kill("SIGINT");
-    const completion = await completionPromise;
-    assert.equal(completion.signal, "SIGINT");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.throws(
-      () => process.kill(childPid, 0),
-      (error) => error.code === "ESRCH"
-    );
-  } finally {
-    if (completionTimer) {
-      clearTimeout(completionTimer);
-    }
-    if (harness.exitCode === null && harness.signalCode === null) {
-      harness.kill("SIGKILL");
-    }
-    if (childPid) {
-      try {
-        process.kill(childPid, "SIGKILL");
-      } catch {
-        // Best-effort cleanup if the assertion above fails.
-      }
-    }
-  }
-});
-
-test("the default runner is pinned and disables unrelated agent orchestration", async (t) => {
-  const root = await createGitProject(t, {
-    "genesis/src/greet.js.md": GREETING_PROGRAM
-  });
-  const argsPath = path.join(root, "runner-args.json");
-  const fakeCodex = `#!/usr/bin/env node
-import fs from "node:fs";
-import path from "node:path";
-
-const args = process.argv.slice(2);
-fs.writeFileSync(process.env.GENESIS_ORACLE_ARGS_PATH, JSON.stringify(args));
-fs.mkdirSync(path.join(process.cwd(), "src"), { recursive: true });
-fs.writeFileSync(path.join(process.cwd(), "src/greet.js"), "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n");
-process.stdout.write(JSON.stringify({ type: "turn.started" }) + "\\n");
-process.stdout.write(JSON.stringify({
-  type: "item.completed",
-  item: { type: "reasoning", text: "Tracing the public greeting data flow." }
-}) + "\\n");
-process.stdout.write(JSON.stringify({
-  type: "item.completed",
-  item: { type: "file_change", changes: [{ path: "src/greet.js" }] }
-}) + "\\n");
-process.stdout.write(JSON.stringify({
-  type: "turn.completed",
-  usage: { input_tokens: 10, output_tokens: 5 }
-}) + "\\n");
-const outputIndex = args.indexOf("--output-last-message");
-const report = {
-  status: "updated",
-  mode: "CREATE_IMPLEMENTATION",
-  summary: "Created the greeting implementation.",
-  programChanges: [],
-  implementationChanges: ["Created src/greet.js."],
-  preservedImplementationDetails: [],
-  sharedDefinitionProposals: [],
-  diagnostics: [],
-  verificationPerformed: [],
-  verificationStillRequired: []
-};
-fs.writeFileSync(args[outputIndex + 1], JSON.stringify(report));
-`;
-  await writeFiles(root, { "fake-bin/codex": fakeCodex });
-  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
-
-  const packageEntry = new URL("../src/index.js", import.meta.url).href;
-  const completion = await runHarness(`
-import { synchronizeFile } from ${JSON.stringify(packageEntry)};
-const events = [];
-const result = await synchronizeFile({
-  inputPath: "genesis/src/greet.js.md",
-  projectRoot: ${JSON.stringify(root)},
-  onEvent: async (event) => events.push(event)
-});
-process.stdout.write(JSON.stringify({
-  status: result.status,
-  progress: events
-    .filter((event) => event.type === "genesis.codex.progress")
-    .map((event) => event.code)
-}));
-`, {
-    env: {
-      ...process.env,
-      PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-      GENESIS_ORACLE_ARGS_PATH: argsPath
-    }
-  });
-  assert.equal(completion.code, 0, completion.stderr);
-  assert.deepEqual(JSON.parse(completion.stdout), {
-    status: "updated",
-    progress: [
-      "CODEX_TURN_STARTED",
-      "CODEX_REASONING_SUMMARY",
-      "CODEX_FILE_CHANGE",
-      "CODEX_TURN_COMPLETED"
-    ]
-  });
-  const args = JSON.parse(await fs.readFile(argsPath, "utf8"));
-  const valuesFor = (name) => args.flatMap((value, index) => (
-    value === name ? [args[index + 1]] : []
+test("the default runner is pinned to the no-tools controller envelope", async (t) => {
+  const compilerArgs = atomicCompilerCodexArguments({ persistent: true, sessionId: null });
+  const valuesForCompiler = (name) => compilerArgs.flatMap((value, index) => (
+    value === name ? [compilerArgs[index + 1]] : []
   ));
-  assert.equal(args[0], "exec");
-  assert.equal(valuesFor("--model")[0], "gpt-5.6-sol");
-  assert.equal(valuesFor("--config").includes('model_reasoning_effort="xhigh"'), true);
-  assert.equal(valuesFor("--config").includes('model_reasoning_summary="detailed"'), true);
-  assert.equal(valuesFor("--config").includes("hide_agent_reasoning=false"), true);
-  assert.equal(valuesFor("--config").includes('web_search="live"'), true);
-  assert.equal(args.includes("--ephemeral"), false);
-  assert.equal(args.includes("--ignore-user-config"), true);
-  assert.equal(args.includes("--ignore-rules"), true);
-  assert.equal(args.includes("--dangerously-bypass-approvals-and-sandbox"), true);
-  assert.equal(args.includes("--output-schema"), true);
-  assert.equal(args.includes("--output-last-message"), true);
-  assert.equal(args.includes("--cd"), true);
-  assert.deepEqual(valuesFor("--sandbox"), []);
-  const reportPath = valuesFor("--output-last-message")[0];
-  assert.equal(path.isAbsolute(reportPath), true);
-  assert.equal(
-    reportPath.includes(
-      `${path.sep}.git${path.sep}genesis${path.sep}synchronization${path.sep}`
-    ),
-    true
-  );
-  await assert.rejects(fs.access(valuesFor("--output-last-message")[0]));
-  assert.deepEqual(valuesFor("--disable").sort(), [
+  assert.equal(valuesForCompiler("--model")[0], "gpt-5.6-sol");
+  assert.equal(valuesForCompiler("--config").includes('web_search="disabled"'), true);
+  assert.equal(compilerArgs.includes("--strict-config"), true);
+  assert.equal(compilerArgs.includes("--ignore-user-config"), true);
+  assert.equal(compilerArgs.includes("--ignore-rules"), true);
+  assert.equal(valuesForCompiler("--output-last-message")[0], "/workspace/report.json");
+  for (const capability of [
     "apps",
-    "goals",
-    "hooks",
-    "memories",
+    "code_mode",
+    "code_mode_host",
     "multi_agent",
-    "remote_plugin"
-  ]);
-  assert.equal(valuesFor("--disable").includes("shell_tool"), false);
-  assert.equal(valuesFor("--disable").includes("web_search"), false);
+    "plugins",
+    "shell_tool",
+    "standalone_web_search",
+    "unified_exec"
+  ]) assert.equal(valuesForCompiler("--disable").includes(capability), true);
+  const policy = atomicCompilerRunnerPolicy();
+  assert.equal(policy.candidateExposure, "controller-envelope-only");
+  assert.equal(policy.modelLocalFileTools, false);
+  assert.equal(policy.modelProcessTools, false);
+  assert.equal(policy.networkTools, false);
 });
 
 test("a failed Codex turn preserves and resumes its exact private candidate", async (t) => {
-  const root = await createGitProject(t, {
+  const resumeRoot = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
   });
-  const invocationPath = path.join(root, "runner-invocations.json");
-  const fakeCodex = `#!/usr/bin/env node
-import fs from "node:fs";
-import path from "node:path";
-
-const invocationPath = process.env.GENESIS_ORACLE_INVOCATION_PATH;
-const prior = fs.existsSync(invocationPath)
-  ? JSON.parse(fs.readFileSync(invocationPath, "utf8"))
-  : [];
-const args = process.argv.slice(2);
-prior.push({ args, workspaceRoot: process.cwd() });
-fs.writeFileSync(invocationPath, JSON.stringify(prior));
-
-const implementationPath = path.join(process.cwd(), "src/greet.js");
-fs.mkdirSync(path.dirname(implementationPath), { recursive: true });
-if (prior.length === 1) {
-  fs.writeFileSync(
-    implementationPath,
-    "export function unfinished(name) { return name; }\\n"
+  const resumeInvocations = [];
+  const resumeRunner = async ({ mode, sessionId, workspaceRoot }) => {
+    resumeInvocations.push({ sessionId, workspaceRoot });
+    if (resumeInvocations.length === 1) {
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function unfinished(name) { return name; }\n"
+      );
+      const error = new Error("The simulated isolated compiler stopped.");
+      error.code = "CODEX_EXEC_FAILED";
+      error.details = { sessionId: "019f-resumable-oracle" };
+      throw error;
+    }
+    assert.equal(sessionId, "019f-resumable-oracle");
+    assert.equal(resumeInvocations[0].workspaceRoot, workspaceRoot);
+    assert.match(await fs.readFile(path.join(workspaceRoot, "src/greet.js"), "utf8"), /unfinished/u);
+    await writeWorkspace(
+      workspaceRoot,
+      "src/greet.js",
+      "export function greet(name) { return `Hello, ${name}!`; }\n"
+    );
+    const result = report(mode);
+    Object.defineProperty(result, "runner", {
+      enumerable: false,
+      value: Object.freeze({ sessionId: "019f-resumable-oracle" })
+    });
+    return result;
+  };
+  let resumeFailure;
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "genesis/src/greet.js.md",
+      operation: "compile",
+      projectRoot: resumeRoot,
+      runner: resumeRunner
+    }),
+    (error) => {
+      resumeFailure = error;
+      return error.code === "CODEX_EXEC_FAILED";
+    }
   );
-  process.stdout.write(JSON.stringify({
-    type: "thread.started",
-    thread_id: "019f-resumable-oracle"
-  }) + "\\n");
-  process.exitCode = 23;
-} else {
-  if (prior.length !== 2) throw new Error("Unexpected third Codex invocation.");
-  if (args[0] !== "exec" || args[1] !== "resume") {
-    throw new Error("The second invocation did not resume.");
-  }
-  if (!args.includes("019f-resumable-oracle")) {
-    throw new Error("The preserved Codex thread was not selected.");
-  }
-  const partial = fs.readFileSync(implementationPath, "utf8");
-  if (!partial.includes("unfinished")) {
-    throw new Error("The preserved candidate workspace was not reused.");
-  }
-  fs.writeFileSync(
-    implementationPath,
-    "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n"
-  );
-  process.stdout.write(JSON.stringify({
-    type: "thread.started",
-    thread_id: "019f-resumable-oracle"
-  }) + "\\n");
-  const outputIndex = args.indexOf("--output-last-message");
-  fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
-    status: "updated",
-    mode: "CREATE_IMPLEMENTATION",
-    summary: "Finished the preserved greeting candidate.",
-    programChanges: [],
-    implementationChanges: ["Created src/greet.js."],
-    preservedImplementationDetails: [],
-    sharedDefinitionProposals: [],
-    diagnostics: [],
-    verificationPerformed: [],
-    verificationStillRequired: []
-  }));
-}
-`;
-  await writeFiles(root, { "fake-bin/codex": fakeCodex });
-  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
-
-  const packageEntry = new URL("../src/index.js", import.meta.url).href;
-  const completion = await runHarness(`
-import fs from "node:fs/promises";
-import { statusFile, synchronizeFile } from ${JSON.stringify(packageEntry)};
-
-const events = [];
-let failure;
-try {
-  await synchronizeFile({
+  assert.equal(resumeFailure.details.sessionId, "019f-resumable-oracle");
+  await fs.access(resumeFailure.details.candidateDirectory);
+  const resumeEvents = [];
+  const resumed = await synchronizeFile({
     inputPath: "genesis/src/greet.js.md",
     operation: "compile",
-    projectRoot: ${JSON.stringify(root)},
-    onEvent: async (event) => events.push(event)
+    projectRoot: resumeRoot,
+    runner: resumeRunner,
+    onEvent: async (event) => resumeEvents.push(event)
   });
-} catch (error) {
-  failure = {
-    code: error.code,
-    candidateDirectory: error.details?.candidateDirectory,
-    guidance: error.details?.guidance,
-    sessionId: error.details?.sessionId
-  };
-}
-let candidatePreserved = false;
-try {
-  await fs.access(failure.candidateDirectory);
-  candidatePreserved = true;
-} catch {}
-
-const result = await synchronizeFile({
-  inputPath: "genesis/src/greet.js.md",
-  operation: "compile",
-  projectRoot: ${JSON.stringify(root)},
-  onEvent: async (event) => events.push(event)
-});
-let candidateRemoved = false;
-try {
-  await fs.access(failure.candidateDirectory);
-} catch {
-  candidateRemoved = true;
-}
-const status = await statusFile({
-  inputPath: "src/greet.js",
-  projectRoot: ${JSON.stringify(root)}
-});
-process.stdout.write(JSON.stringify({
-  candidatePreserved,
-  candidateRemoved,
-  events: events.map((event) => event.code).filter(Boolean),
-  failure,
-  mode: result.mode,
-  reconciled: status.reconciled,
-  status: result.status
-}));
-`, {
-    env: {
-      ...process.env,
-      PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-      GENESIS_ORACLE_INVOCATION_PATH: invocationPath
-    }
-  });
-
-  assert.equal(completion.code, 0, completion.stderr);
-  const observed = JSON.parse(completion.stdout);
-  assert.equal(observed.failure.code, "CODEX_EXEC_FAILED");
-  assert.equal(observed.failure.sessionId, "019f-resumable-oracle");
-  assert.match(observed.failure.guidance, /same synchronization command/u);
-  assert.equal(observed.candidatePreserved, true);
-  assert.equal(observed.candidateRemoved, true);
-  assert.equal(
-    observed.events.includes("SYNCHRONIZATION_CANDIDATE_RESUMED"),
-    true
-  );
-  assert.equal(observed.mode, "CREATE_IMPLEMENTATION");
-  assert.equal(observed.status, "updated");
-  assert.equal(observed.reconciled, true);
-
-  const invocations = JSON.parse(await fs.readFile(invocationPath, "utf8"));
-  assert.equal(invocations.length, 2);
-  assert.equal(invocations[0].args.includes("--ephemeral"), false);
-  assert.equal(invocations[1].args.includes("--ephemeral"), false);
-  assert.equal(invocations[1].args[0], "exec");
-  assert.equal(invocations[1].args[1], "resume");
-  assert.equal(invocations[1].args.includes("019f-resumable-oracle"), true);
-  assert.equal(invocations[1].workspaceRoot, invocations[0].workspaceRoot);
+  assert.equal(resumed.status, "updated");
+  assert.equal(resumeInvocations.length, 2);
+  assert.equal(resumeEvents.some((event) => event.code === "SYNCHRONIZATION_CANDIDATE_RESUMED"), true);
+  await assert.rejects(fs.access(resumeFailure.details.candidateDirectory), /ENOENT/u);
 });
 
 test("an exhausted Codex context rolls into a fresh session without losing the candidate", async (t) => {
-  const root = await createGitProject(t, {
+  const rolloverRoot = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM
   });
-  const invocationPath = path.join(root, "runner-rollovers.json");
-  const fakeCodex = `#!/usr/bin/env node
-import fs from "node:fs";
-import path from "node:path";
-
-const invocationPath = process.env.GENESIS_ORACLE_INVOCATION_PATH;
-const prior = fs.existsSync(invocationPath)
-  ? JSON.parse(fs.readFileSync(invocationPath, "utf8"))
-  : [];
-const args = process.argv.slice(2);
-prior.push({ args, workspaceRoot: process.cwd() });
-fs.writeFileSync(invocationPath, JSON.stringify(prior));
-
-const implementationPath = path.join(process.cwd(), "src/greet.js");
-fs.mkdirSync(path.dirname(implementationPath), { recursive: true });
-if (prior.length === 1) {
-  fs.writeFileSync(
-    implementationPath,
-    "export function unfinished(name) { return name; }\\n"
-  );
-  process.stdout.write(JSON.stringify({
-    type: "thread.started",
-    thread_id: "019f-exhausted-oracle"
-  }) + "\\n");
-  process.stdout.write(JSON.stringify({ type: "turn.started" }) + "\\n");
-  process.stdout.write(JSON.stringify({
-    type: "error",
-    message: "Codex ran out of room in the model's context window. Start a new thread."
-  }) + "\\n");
-  process.stdout.write(JSON.stringify({
-    type: "turn.failed",
-    error: {
-      message: "Codex ran out of room in the model's context window. Start a new thread."
-    }
-  }) + "\\n");
-  process.exitCode = 1;
-} else {
-  if (prior.length !== 2) throw new Error("Unexpected additional Codex invocation.");
-  if (args[0] !== "exec" || args[1] === "resume") {
-    throw new Error("Context rollover did not start a fresh Codex thread.");
-  }
-  if (!fs.readFileSync(implementationPath, "utf8").includes("unfinished")) {
-    throw new Error("Context rollover discarded the candidate workspace.");
-  }
-  fs.writeFileSync(
-    implementationPath,
-    "export function greet(name) { return \\"Hello, \\" + name + \\"!\\"; }\\n"
-  );
-  process.stdout.write(JSON.stringify({
-    type: "thread.started",
-    thread_id: "019f-fresh-oracle"
-  }) + "\\n");
-  const outputIndex = args.indexOf("--output-last-message");
-  fs.writeFileSync(args[outputIndex + 1], JSON.stringify({
-    status: "updated",
-    mode: "CREATE_IMPLEMENTATION",
-    summary: "Completed the preserved candidate in a fresh context.",
-    programChanges: [],
-    implementationChanges: ["Created src/greet.js."],
-    preservedImplementationDetails: [],
-    sharedDefinitionProposals: [],
-    diagnostics: [],
-    verificationPerformed: [],
-    verificationStillRequired: []
-  }));
-}
-`;
-  await writeFiles(root, { "fake-bin/codex": fakeCodex });
-  await fs.chmod(path.join(root, "fake-bin/codex"), 0o755);
-
-  const packageEntry = new URL("../src/index.js", import.meta.url).href;
-  const completion = await runHarness(`
-import { statusFile, synchronizeFile } from ${JSON.stringify(packageEntry)};
-const events = [];
-const result = await synchronizeFile({
-  inputPath: "genesis/src/greet.js.md",
-  operation: "compile",
-  projectRoot: ${JSON.stringify(root)},
-  onEvent: async (event) => events.push(event)
-});
-const status = await statusFile({
-  inputPath: "src/greet.js",
-  projectRoot: ${JSON.stringify(root)}
-});
-process.stdout.write(JSON.stringify({
-  events: events.map((event) => event.code).filter(Boolean),
-  reconciled: status.reconciled,
-  result: result.status
-}));
-`, {
-    env: {
-      ...process.env,
-      PATH: `${path.join(root, "fake-bin")}:${process.env.PATH}`,
-      GENESIS_ORACLE_INVOCATION_PATH: invocationPath
+  const rolloverInvocations = [];
+  const rolloverEvents = [];
+  const rolloverResult = await synchronizeFile({
+    inputPath: "genesis/src/greet.js.md",
+    operation: "compile",
+    projectRoot: rolloverRoot,
+    onEvent: async (event) => rolloverEvents.push(event),
+    runner: async ({ mode, sessionId, workspaceRoot }) => {
+      rolloverInvocations.push({ sessionId, workspaceRoot });
+      if (rolloverInvocations.length === 1) {
+        assert.equal(sessionId, null);
+        await writeWorkspace(
+          workspaceRoot,
+          "src/greet.js",
+          "export function unfinished(name) { return name; }\n"
+        );
+        const error = new Error("Codex exhausted its model context window.");
+        error.code = "CODEX_CONTEXT_EXHAUSTED";
+        error.details = { sessionId: "019f-exhausted-oracle" };
+        throw error;
+      }
+      assert.equal(sessionId, null);
+      assert.equal(workspaceRoot, rolloverInvocations[0].workspaceRoot);
+      assert.match(await fs.readFile(path.join(workspaceRoot, "src/greet.js"), "utf8"), /unfinished/u);
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function greet(name) { return `Hello, ${name}!`; }\n"
+      );
+      const result = report(mode);
+      Object.defineProperty(result, "runner", {
+        enumerable: false,
+        value: Object.freeze({ sessionId: "019f-fresh-oracle" })
+      });
+      return result;
     }
   });
-
-  assert.equal(completion.code, 0, completion.stderr);
-  const observed = JSON.parse(completion.stdout);
-  assert.equal(observed.result, "updated");
-  assert.equal(observed.reconciled, true);
-  assert.equal(
-    observed.events.includes("SYNCHRONIZATION_SESSION_ROLLED_OVER"),
-    true
-  );
-  const invocations = JSON.parse(await fs.readFile(invocationPath, "utf8"));
-  assert.equal(invocations.length, 2);
-  assert.equal(invocations[0].workspaceRoot, invocations[1].workspaceRoot);
-  assert.equal(invocations[0].args[0], "exec");
-  assert.equal(invocations[1].args[0], "exec");
-  assert.notEqual(invocations[1].args[1], "resume");
-  assert.equal(invocations[1].args.includes("019f-exhausted-oracle"), false);
+  assert.equal(rolloverResult.status, "updated");
+  assert.equal(rolloverInvocations.length, 2);
+  assert.equal(rolloverEvents.some((event) => event.code === "SYNCHRONIZATION_SESSION_ROLLED_OVER"), true);
 });
 
 test("changed synchronization context discards a preserved candidate", async (t) => {

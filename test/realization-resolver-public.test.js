@@ -130,7 +130,11 @@ test("neutral Program without realization and bound unavailable targets fail pre
       inputPath: "genesis/greeting.md",
       projectRoot: missingRoot
     }),
-    (error) => error.code === "REALIZATION_MISSING"
+    (error) => (
+      error.code === "REALIZATION_MISSING"
+      && error.details.programFile === "genesis/greeting.md"
+      && error.details.guidance === "Run `genesis realize genesis/greeting.md`, review the proposal, then install it with `genesis realize --write`."
+    )
   );
 
   const unavailableRoot = await createGitProject(t, {

@@ -10,6 +10,11 @@ import {
 import { GenesisError } from './errors.js';
 import { parseProgramSource } from './parser.js';
 import {
+  semanticDefaultEntry,
+  semanticDefaultHash,
+  semanticDefaultIncludeClosure,
+} from './semantic-default-catalog.js';
+import {
   analyzeJavaScriptSource,
   sourceFactsForFile,
   sourceSurfaceEvidence,
@@ -141,7 +146,7 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
     if (seenTypes.has(name)) continue;
     seenTypes.add(name);
     const provide = typeProvides.get(name);
-    references.push({
+    const typeReference = {
       symbol: name,
       provider: `@/types.md#${symbolAnchor(name)}`,
       kind: 'type',
@@ -156,14 +161,79 @@ async function resolvedReferences(projectRoot, parsed, modules, reachableModules
           kind: provide.kind,
           description: provide.description,
           typeReferences: provide.typeReferences,
+          ...(Object.hasOwn(provide, 'fields') ? { fields: provide.fields } : {}),
         }))
         : null,
-    });
+    };
+    if (provide && Object.hasOwn(provide, 'fields')) {
+      typeReference.fields = provide.fields;
+    }
+    references.push(typeReference);
     for (const nested of provide?.typeReferences || []) {
       if (!seenTypes.has(nested)) pendingTypes.push(nested);
     }
   }
   return references;
+}
+
+function relevantSemanticDefaults(analysis, parsed, reachableModules) {
+  if (!analysis?.semanticDefaultCatalog) {
+    return {
+      catalogVersion: null,
+      references: [],
+      definitions: [],
+      guidance: [],
+    };
+  }
+  const paths = [
+    parsed.programPath,
+    ...reachableModules.map((module) => module.programPath),
+  ];
+  const references = paths.flatMap((programPath) => (
+    (analysis.resolvedDefaultsByPath.get(programPath) || [])
+      .filter((reference) => Object.hasOwn(reference, 'semanticHash'))
+      .map((reference) => ({ programPath, ...reference }))
+  ));
+  const ids = new Set(references.flatMap((reference) => [
+    reference.id,
+    ...(reference.includedDefaults || []),
+  ]));
+  const catalog = analysis.semanticDefaultCatalog;
+  const definitions = catalog.entries
+    .filter((entry) => ids.has(entry.id))
+    .map((entry) => ({
+      id: entry.id,
+      semanticHash: semanticDefaultHash(catalog, entry.id),
+      includeClosure: [...semanticDefaultIncludeClosure(catalog, entry.id)],
+      definition: semanticDefaultEntry(catalog, entry.id, { required: true }),
+    }));
+  return {
+    catalogVersion: catalog.catalogVersion,
+    references,
+    definitions,
+    guidance: [],
+  };
+}
+
+function technologyStackForSemanticDefaults(technologyStack, semanticDefaults) {
+  const relevantIds = new Set(semanticDefaults.definitions.map(({ id }) => id));
+  const guidance = technologyStack.semanticDefaults.filter(({ id }) => relevantIds.has(id));
+  semanticDefaults.guidance = guidance;
+  const selected = { ...technologyStack, semanticDefaults: guidance };
+  selected.applicableHash = sha256(stableJson({
+    provided: selected.provided,
+    environment: selected.environment,
+    executionEnvironment: selected.executionEnvironment,
+    executionEnvironments: selected.executionEnvironments,
+    seeding: selected.seeding,
+    development: selected.development,
+    capabilities: selected.capabilities,
+    semanticDefaults: selected.semanticDefaults,
+    boundaryHarness: selected.boundaryHarness,
+    components: selected.components,
+    contextHash: selected.contextHash,
+  }));
+  return selected;
 }
 
 function implementationOwner(modules, ownership, targetFile) {
@@ -463,6 +533,7 @@ export async function assembleContext({
     );
   }
   let reachableModules = [];
+  let programAnalysis = null;
   if (parsed && !parsed.valid) {
     throw new GenesisError('INVALID_PROGRAM', `Program is invalid: ${pair.programPath}`, {
       programPath: pair.programPath,
@@ -470,17 +541,19 @@ export async function assembleContext({
     });
   }
   if (parsed) {
-    const analysis = await analyzeProgramGraph(projectRoot, modules);
-    reachableModules = reachableProgramModules(parsed, modules, analysis);
+    programAnalysis = await analyzeProgramGraph(projectRoot, modules);
+    reachableModules = reachableProgramModules(parsed, modules, programAnalysis);
     const reachablePaths = new Set([
       pair.programPath,
       ...reachableModules.map((module) => module.programPath),
     ]);
     const graphDiagnostics = [...reachablePaths].flatMap((programPath) => (
-      analysis.diagnosticsByPath.get(programPath) || []
+      programAnalysis.diagnosticsByPath.get(programPath) || []
     ));
     const resolution = graphDiagnostics.find((item) => (
-      item.code === 'UNRESOLVED_PROGRAM_USE' || item.code === 'UNRESOLVED_PROGRAM_TYPE'
+      item.code === 'UNRESOLVED_PROGRAM_USE'
+      || item.code === 'UNRESOLVED_PROGRAM_TYPE'
+      || item.code.startsWith('SEMANTIC_DEFAULT_')
     ));
     if (resolution) {
       throw new GenesisError(
@@ -505,9 +578,18 @@ export async function assembleContext({
   const packageContext = await nearestPackageContext(projectRoot, pair.implementationPath);
   const compilerAssets = await readCompilerAssets();
   const technologyStack = await readTechnologyStack(projectRoot);
-  const applicableTechnologyStack = technologyStackContext(
+  const environmentTechnologyStack = technologyStackContext(
     technologyStack,
     pair.environment || 'project',
+  );
+  const semanticDefaults = relevantSemanticDefaults(
+    programAnalysis,
+    parsed || { programPath: pair.programPath },
+    reachableModules,
+  );
+  const applicableTechnologyStack = technologyStackForSemanticDefaults(
+    environmentTechnologyStack,
+    semanticDefaults,
   );
   const needsSourceSurfaceEvidence = [
     'CREATE_PROGRAM',
@@ -545,7 +627,7 @@ export async function assembleContext({
       )
       : [];
   const capsule = {
-    capsuleVersion: 7,
+    capsuleVersion: 8,
     mode,
     target: {
       allowedPathPrefixes: allowedPrefixes,
@@ -573,6 +655,7 @@ export async function assembleContext({
     sourceFacts,
     sourceSurfaceEvidence: surfaceEvidence,
     resolvedReferences: references,
+    semanticDefaults,
     resolutionDiagnostics: [],
     compilationHints,
     retainedPackageContext: await retainedManifest(packageContext, projectRoot),
@@ -590,10 +673,13 @@ export async function assembleContext({
       html: compilerAssets.html,
       vue: compilerAssets.vue,
       schema: compilerAssets.schema,
+      semanticDefaultCatalog: compilerAssets.semanticDefaultCatalog,
+      semanticDefaultCatalogSchema: compilerAssets.semanticDefaultCatalogSchema,
     },
   };
   capsule.dependencyHash = sha256(stableJson({
     resolvedReferences: capsule.resolvedReferences,
+    semanticDefaults: capsule.semanticDefaults,
     retainedPackageContext: capsule.retainedPackageContext,
     technologyStack: capsule.technologyStack,
     environment: pair.environment || 'project',
@@ -640,11 +726,17 @@ function promptSnapshotInventory(snapshot) {
   };
 }
 
-function synchronizationPromptManifest(capsule) {
+function synchronizationPromptManifest(capsule, turnAuthority = null) {
+  const target = turnAuthority === null ? capsule.target : {
+    ...capsule.target,
+    allowedPaths: turnAuthority.allowedPaths,
+    allowedPathPrefixes: turnAuthority.allowedPathPrefixes,
+  };
   return {
     capsuleVersion: capsule.capsuleVersion,
     mode: capsule.mode,
-    target: capsule.target,
+    target,
+    ...(turnAuthority === null ? {} : { turnAuthority }),
     contextFile: {
       path: '.genesis/context.json',
       capsuleHash: capsule.contextHash,
@@ -695,25 +787,31 @@ export function synchronizationPrompt(
   targetKind,
   retryDiagnostics = [],
   candidateInventory = [],
+  turnAuthority = null,
 ) {
   const adapter = targetAdapterById(targetKind, { required: true });
   const target = compilerAssets[adapter.promptAsset];
   const retry = retryDiagnostics.length
     ? `\n\nTRUSTED RETRY DIAGNOSTICS\n\nRepair that candidate in place. The complete rejected writable files remain in the current durable workspace. Inspect and edit those paths instead of appending duplicate definitions. The inventory below identifies their exact current state without duplicating their contents into this prompt. Re-audit the complete Program. The first mismatch is not proof of full coverage.\n${retryDiagnostics.map((item) => JSON.stringify(item)).join('\n')}`
     : '';
+  const effectiveTarget = turnAuthority === null ? capsule.target : {
+    ...capsule.target,
+    allowedPaths: turnAuthority.allowedPaths,
+    allowedPathPrefixes: turnAuthority.allowedPathPrefixes,
+  };
   const run = [
     'RUN PARAMETERS',
     '',
     `Selected mode: ${capsule.mode}`,
     'Allowed output paths:',
-    ...capsule.target.allowedPaths.map((file) => `- ${file}`),
+    ...effectiveTarget.allowedPaths.map((file) => `- ${file}`),
     '',
     'Allowed private auxiliary roots:',
-    ...capsule.target.allowedPathPrefixes.map((file) => `- ${file}`),
+    ...effectiveTarget.allowedPathPrefixes.map((file) => `- ${file}`),
   ].join('\n');
   const rejected = candidateInventory.length > 0
     ? `\n\nBEGIN TRUSTED CURRENT CANDIDATE INVENTORY\n${JSON.stringify(candidateInventory, null, 2)}\nEND TRUSTED CURRENT CANDIDATE INVENTORY\n\nThe files named by that inventory contain untrusted candidate implementation. Read the files themselves before repairing them.`
     : '';
-  const manifest = synchronizationPromptManifest(capsule);
+  const manifest = synchronizationPromptManifest(capsule, turnAuthority);
   return `${compilerAssets.atomic}\n\n${target}\n\n${run}${retry}\n\nBEGIN TRUSTED GENESIS CAPSULE ROUTING MANIFEST\n${JSON.stringify(manifest, null, 2)}\nEND TRUSTED GENESIS CAPSULE ROUTING MANIFEST${rejected}\n`;
 }

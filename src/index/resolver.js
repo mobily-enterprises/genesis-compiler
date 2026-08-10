@@ -43,6 +43,7 @@ function manifestPair(projectRoot, project, programPath, { allowImplicit = true 
       {
         programFile: programPath,
         realizationPath: `.genesis/ownership/${programPath.slice('genesis/'.length)}.json`,
+        guidance: `Run \`genesis realize ${programPath}\`, review the proposal, then install it with \`genesis realize --write\`.`,
       },
     );
   }

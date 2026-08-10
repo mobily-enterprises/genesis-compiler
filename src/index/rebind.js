@@ -52,7 +52,7 @@ import {
   readTechnologyStack,
   STACK_PROJECTION_PATH,
 } from './stack.js';
-import { synchronize } from './sync.js';
+import { compileExplicitRebindCandidate } from './sync.js';
 import {
   targetDescriptor,
 } from './target-adapters.js';
@@ -245,7 +245,7 @@ async function resolveNewRequest({
       },
     );
   }
-  if (resolved.manifest.value.schemaVersion !== 3) {
+  if (![3, 4].includes(resolved.manifest.value.schemaVersion)) {
     fail(
       'REALIZATION_MIGRATION_REQUIRED',
       `Rebinding requires a migrated version-three realization: ${resolved.pair.programPath}`,
@@ -304,6 +304,9 @@ async function resolveNewRequest({
       boundaryEvidence: current.boundaryEvidence || [],
       environment: selectedEnvironment,
       primaryPath: target,
+      ...(current.publicSurfaces === undefined
+        ? {}
+        : { publicSurfaces: current.publicSurfaces }),
     },
   );
   return {
@@ -502,7 +505,7 @@ async function validateCandidate(
   ));
   if (
     !module?.ownership
-    || module.ownership.schemaVersion !== 3
+    || ![3, 4].includes(module.ownership.schemaVersion)
     || module.environment !== run.state.request.environment
     || module.target.targetFile !== run.state.request.targetPath
     || !module.target.targetAdapter
@@ -636,16 +639,14 @@ async function buildProposal(run, context, runner, onEvent) {
     { ...rebindRunDetails(run), request: run.state.request },
   );
   try {
-    const result = await synchronize({
+    const result = await compileExplicitRebindCandidate({
       compilationHints: [
         `This is an explicit architectural rebind from ${run.state.currentRealization.primary} to ${run.state.request.targetPath} in environment ${run.state.request.environment}.`,
         `Keep ${run.state.currentRealization.primary} as a compatibility facade when existing consumers or native manifests still enter through it. The facade must delegate to the requested realization or provide an equivalent bridge; do not leave two unrelated implementations.`,
       ],
       inputPath: run.state.request.programFile,
-      operation: 'compile',
       projectRoot: run.workspaceRoot,
       runner,
-      write: true,
       onEvent,
     });
     if (result.status === 'blocked') {

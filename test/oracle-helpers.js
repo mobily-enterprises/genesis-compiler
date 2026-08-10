@@ -56,17 +56,9 @@ No direct value; the process status is zero.
 
 const STACK_SOURCE = `# Stack
 
-## Provided
+## Components
 
-- Use JavaScript modules running on Node.js.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-- Keep test fixtures dependency-free.
+- \`nodejs\` from \`builtin:nodejs\` at \`sha256:e6c5df3434556b5e462eef8387d2c7f2b5362a26dca1472d8a30bcb7a68f56f2\`
 `;
 
 async function writeFiles(root, files) {
@@ -90,12 +82,14 @@ async function createGitProject(t, files = {}, packageManifest = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-v2-oracle-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   await writeFiles(root, {
-    "package.json": `${JSON.stringify({
-      name: "genesis-oracle-fixture",
-      private: true,
-      type: "module",
-      ...packageManifest
-    }, null, 2)}\n`,
+    ...(packageManifest === null ? {} : {
+      "package.json": `${JSON.stringify({
+        name: "genesis-oracle-fixture",
+        private: true,
+        type: "module",
+        ...packageManifest
+      }, null, 2)}\n`
+    }),
     "genesis/stack.md": STACK_SOURCE,
     ...files
   });

@@ -80,7 +80,7 @@ test("source assimilation receives package and production-consumer evidence", as
   });
 
   assert.equal(result.status, "blocked");
-  assert.equal(capsule.capsuleVersion, 7);
+  assert.equal(capsule.capsuleVersion, 8);
   assert.equal(capsule.technologyStack.path, "genesis/stack.md");
   assert.match(capsule.technologyStack.provided, /JavaScript modules/u);
   assert.match(capsule.technologyStack.environment, /No environment variables/u);

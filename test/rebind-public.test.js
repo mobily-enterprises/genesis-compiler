@@ -6,7 +6,8 @@ import test from "node:test";
 import {
   inspectRealization,
   rebindModule,
-  statusFile
+  statusFile,
+  synchronizeFile
 } from "../src/index.js";
 import {
   GREETING_PROGRAM,
@@ -97,6 +98,32 @@ async function rebindRunner({ mode, workspaceRoot }) {
   );
   return report(mode);
 }
+
+test("ordinary synchronization cannot claim explicit rebind authority", async (t) => {
+  const root = await fixture(t);
+  await fs.writeFile(
+    path.join(root, ".genesis/ownership/greeting.md.json"),
+    realization("src/greeting-next.mjs", ["src/greeting.js"])
+  );
+  let runnerCalled = false;
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "genesis/greeting.md",
+      operation: "compile",
+      projectRoot: root,
+      runner: async () => {
+        runnerCalled = true;
+        throw new Error("An unreviewed rebind reached the compiler.");
+      }
+    }),
+    (error) => (
+      error.code === "SYNCHRONIZATION_BINDING_AUTHORITY_CHANGED"
+      && /rebind/u.test(error.details?.guidance || "")
+    )
+  );
+  assert.equal(runnerCalled, false);
+});
 
 test("rebind previews, verifies, and then installs only the matching proposal", async (t) => {
   const root = await fixture(t);

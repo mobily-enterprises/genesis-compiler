@@ -1,16 +1,32 @@
 import { randomBytes } from 'node:crypto';
 import {
+  access,
   appendFile,
+  chmod,
+  lstat,
+  mkdtemp,
   mkdir,
+  readFile,
   rm,
+  writeFile,
 } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 import { installedAssetPath } from './assets.js';
+import {
+  applyAtomicCandidateOperations,
+  atomicCandidateGatewayInstructions,
+  atomicCandidateGatewayToolNames,
+  captureAtomicCandidateSnapshot,
+  startAtomicCandidateGateway,
+} from './atomic-candidate-gateway.js';
+import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
 import { GenesisError } from './errors.js';
-import { cleanGitEnvironment } from './process.js';
-import { readRegularFileInside } from './utils.js';
+import { runProcess } from './process.js';
+import { redactSensitiveCommandText } from './sensitive-argv.js';
+import { readRegularFileInside, sha256, stableJson } from './utils.js';
 
 const resultKeys = [
   'status',
@@ -25,7 +41,51 @@ const resultKeys = [
   'verificationStillRequired',
 ];
 const MAX_CODEX_OUTPUT_BYTES = 16 * 1024 * 1024;
-
+const PROGRAM_AUTHORING_BWRAP = '/usr/bin/bwrap';
+const ROOT_ASSISTED_SUDO = '/usr/bin/sudo';
+const ROOT_ASSISTED_SETPRIV = '/usr/bin/setpriv';
+const UNPRIVILEGED_BWRAP_LAUNCHER = 'unprivileged-bubblewrap';
+const ROOT_ASSISTED_BWRAP_LAUNCHER = 'root-assisted-bubblewrap';
+const PROGRAM_AUTHORING_SANDBOX_CODE = 'PROGRAM_AUTHORING_SANDBOX_UNAVAILABLE';
+const ATOMIC_COMPILER_SANDBOX_CODE = 'ATOMIC_COMPILER_SANDBOX_UNAVAILABLE';
+const PROGRAM_AUTHORING_DISABLED_CAPABILITIES = Object.freeze([
+  'apps',
+  'auth_elicitation',
+  'browser_use',
+  'browser_use_external',
+  'browser_use_full_cdp_access',
+  'computer_use',
+  'code_mode',
+  'code_mode_buffered_exec',
+  'code_mode_host',
+  'code_mode_only',
+  'deferred_executor',
+  'executor_capability_discovery',
+  'multi_agent',
+  'goals',
+  'hooks',
+  'image_generation',
+  'in_app_browser',
+  'memories',
+  'plugins',
+  'recommended_plugins',
+  'remote_plugin',
+  'skill_search',
+  'standalone_web_search',
+  'shell_snapshot',
+  'shell_tool',
+  'tool_call_mcp_elicitation',
+  'tool_suggest',
+  'unified_exec',
+  'view_image',
+  'workspace_dependencies',
+]);
+const ATOMIC_COMPILER_DISABLED_CAPABILITIES = Object.freeze([
+  ...PROGRAM_AUTHORING_DISABLED_CAPABILITIES,
+  'default_mode_request_user_input',
+  'request_permissions_tool',
+  'skill_mcp_dependency_install',
+]);
 export function validateRunnerReport(value, mode) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new GenesisError('CODEX_RESULT_INVALID', 'Atomic runner returned a non-object report.');
@@ -56,12 +116,12 @@ export function validateRunnerReport(value, mode) {
   return value;
 }
 
-function killGroup(child) {
+function killGroup(child, signal = 'SIGKILL') {
   try {
     if (process.platform !== 'win32' && Number.isInteger(child.pid)) {
-      process.kill(-child.pid, 'SIGKILL');
+      process.kill(-child.pid, signal);
     }
-    else child.kill('SIGKILL');
+    else child.kill(signal);
   } catch (error) {
     if (error?.code !== 'ESRCH') throw error;
   }
@@ -174,7 +234,7 @@ function codexProgressEvent(event, mode) {
     };
   }
   if (item.type === 'command_execution' && event.type === 'item.completed') {
-    const command = boundedProgressText(item.command);
+    const command = boundedProgressText(redactSensitiveCommandText(item.command));
     return {
       type: 'genesis.codex.progress',
       code: 'CODEX_COMMAND_COMPLETED',
@@ -187,42 +247,46 @@ function codexProgressEvent(event, mode) {
   return null;
 }
 
-function codexArguments({
+export function programAuthoringCodexProgressEvent(event, mode) {
+  const progress = codexProgressEvent(event, mode);
+  return [
+    'CODEX_THREAD_STARTED',
+    'CODEX_TURN_STARTED',
+    'CODEX_TURN_COMPLETED',
+  ].includes(progress?.code)
+    ? progress
+    : null;
+}
+
+export function atomicCompilerCodexArguments({
   persistent,
-  reportPath,
   sessionId,
-  workspaceRoot,
 }) {
-  const capabilitiesToDisable = [
-    'apps',
-    'multi_agent',
-    'goals',
-    'hooks',
-    'memories',
-    'remote_plugin',
-  ];
   const options = [
     '--model', 'gpt-5.6-sol',
     '--config', 'model_reasoning_effort="xhigh"',
     '--config', 'model_reasoning_summary="detailed"',
     '--config', 'hide_agent_reasoning=false',
-    '--config', 'web_search="live"',
+    '--config', 'web_search="disabled"',
+    '--config', 'include_apps_instructions=false',
+    '--strict-config',
     '--ignore-user-config',
     '--ignore-rules',
+    '--skip-git-repo-check',
     '--dangerously-bypass-approvals-and-sandbox',
     '--json',
-    '--output-schema', installedAssetPath('schema'),
-    '--output-last-message', reportPath,
+    '--output-schema', '/response-schema/schema.json',
+    '--output-last-message', '/workspace/report.json',
   ];
   if (!persistent && sessionId === null) options.push('--ephemeral');
-  for (const capability of capabilitiesToDisable) {
+  for (const capability of ATOMIC_COMPILER_DISABLED_CAPABILITIES) {
     options.push('--disable', capability);
   }
   if (sessionId === null) {
     return [
       'exec',
       ...options,
-      '--cd', workspaceRoot,
+      '--cd', '/workspace',
       '-',
     ];
   }
@@ -253,6 +317,8 @@ export async function isolatedCodexRunner({
   workspaceRoot,
   prompt,
   mode,
+  allowedPaths = [],
+  allowedPathPrefixes = [],
   onEvent,
   persistent = false,
   sessionId = null,
@@ -265,13 +331,29 @@ export async function isolatedCodexRunner({
   const eventLogPath = artifactDirectory
     ? path.join(artifactRoot, `events-${artifactId}.jsonl`)
     : null;
+  const gatewayAuditPath = artifactDirectory
+    ? path.join(artifactRoot, `candidate-gateway-${artifactId}.json`)
+    : null;
   await mkdir(path.dirname(reportPath), { recursive: true });
-  const args = codexArguments({
-    persistent,
-    reportPath,
-    sessionId,
-    workspaceRoot,
-  });
+  let isolation;
+  try {
+    isolation = await prepareAtomicCompilerIsolation({
+      allowedPaths,
+      allowedPathPrefixes,
+      gatewayAuditPath,
+      persistent,
+      sessionId,
+      workspaceRoot,
+    });
+  } catch (error) {
+    throw runnerFailure(error, {
+      artifactDirectory: artifactDirectory ? artifactRoot : null,
+      eventLogPath,
+      gatewayAuditPath,
+      reportPath: artifactDirectory ? reportPath : null,
+      sessionId,
+    });
+  }
   if (onEvent) {
     await onEvent({
       type: 'genesis.codex',
@@ -285,14 +367,15 @@ export async function isolatedCodexRunner({
   const evidence = () => ({
     artifactDirectory: artifactDirectory ? artifactRoot : null,
     eventLogPath,
+    gatewayAuditPath,
     reportPath: artifactDirectory ? reportPath : null,
     sessionId: observedThreadId,
   });
   try {
     await new Promise((resolve, reject) => {
-      child = spawn('codex', args, {
-        cwd: workspaceRoot,
-        env: cleanGitEnvironment(),
+      child = spawn(isolation.invocation.command, isolation.invocation.args, {
+        cwd: '/',
+        env: {},
         shell: false,
         detached: process.platform !== 'win32',
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -422,9 +505,10 @@ export async function isolatedCodexRunner({
         inputError = error;
         killGroup(child);
       });
-      child.stdin.end(prompt);
+      child.stdin.end(`${prompt}${isolation.promptSuffix}`);
     });
   } catch (error) {
+    await isolation.dispose();
     if (onEvent) {
       await onEvent({
         type: 'genesis.codex',
@@ -437,42 +521,64 @@ export async function isolatedCodexRunner({
   }
   let source;
   try {
-    const reportRoot = artifactDirectory ? artifactRoot : workspaceRoot;
     const content = await readRegularFileInside(
-      reportRoot,
-      path.relative(reportRoot, reportPath),
+      isolation.sandboxRoot,
+      'report.json',
       'CODEX_RESULT_INVALID',
       MAX_CODEX_OUTPUT_BYTES,
     );
     source = content.toString('utf8');
+    if (artifactDirectory) {
+      await writeFile(reportPath, content, { flag: 'wx', mode: 0o600 });
+    }
   } catch (error) {
+    await isolation.dispose();
     if (error instanceof GenesisError) throw runnerFailure(error, evidence());
     throw runnerFailure(new GenesisError(
       'CODEX_RESULT_MISSING',
       'Codex did not produce its final structured report.',
       { cause: error.code },
     ), evidence());
-  } finally {
-    if (!artifactDirectory) {
-      await rm(reportPath, { force: true }).catch(() => {});
-    }
   }
-  let report;
+  let envelope;
   try {
-    report = JSON.parse(source);
+    envelope = JSON.parse(source);
   } catch (error) {
+    await isolation.dispose();
     throw runnerFailure(new GenesisError(
       'CODEX_RESULT_INVALID',
       'Codex final report is malformed JSON.',
       { cause: error.message },
     ), evidence());
   }
+  if (
+    !envelope
+    || typeof envelope !== 'object'
+    || Array.isArray(envelope)
+    || Object.keys(envelope).sort().join('\0') !== 'operations\0report'
+    || !Array.isArray(envelope.operations)
+  ) {
+    await isolation.dispose();
+    throw runnerFailure(new GenesisError(
+      'CODEX_RESULT_INVALID',
+      'Codex final atomic envelope has an invalid field set.',
+    ), evidence());
+  }
   let validated;
   try {
-    validated = validateRunnerReport(report, mode);
+    validated = validateRunnerReport(envelope.report, mode);
+    if (validated.status !== 'updated' && envelope.operations.length > 0) {
+      throw new GenesisError(
+        'CODEX_RESULT_INVALID',
+        'A non-updated atomic compiler report cannot contain candidate operations.',
+      );
+    }
+    await isolation.applyOperations(envelope.operations);
   } catch (error) {
+    await isolation.dispose();
     throw runnerFailure(error, evidence());
   }
+  await isolation.dispose();
   Object.defineProperty(validated, 'runner', {
     configurable: false,
     enumerable: false,
@@ -480,6 +586,8 @@ export async function isolatedCodexRunner({
     value: {
       artifactDirectory: artifactDirectory ? artifactRoot : null,
       eventLogPath,
+      gatewayAuditPath,
+      isolation: 'controller-candidate-envelope-v1',
       reportPath: artifactDirectory ? reportPath : null,
       sessionId: observedThreadId,
     },
@@ -493,6 +601,775 @@ export async function isolatedCodexRunner({
     });
   }
   return validated;
+}
+
+function programAuthoringRuntime() {
+  const prefix = path.dirname(path.dirname(process.execPath));
+  return {
+    prefix,
+    node: '/runtime/node/bin/node',
+    codex: '/runtime/node/lib/node_modules/@openai/codex/bin/codex.js',
+  };
+}
+
+function canonicalSandboxPath(value, label) {
+  if (
+    typeof value !== 'string'
+    || !value
+    || value.includes('\\')
+    || value.includes('\0')
+    || value.startsWith('/')
+    || value.includes('//')
+    || value.includes('/../')
+    || value.includes('/./')
+    || path.posix.normalize(value) !== value
+  ) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      `${label} is not a canonical workspace path.`,
+      { path: value },
+    );
+  }
+  return value;
+}
+
+export { buildCodexResponseFormatSchema } from './codex-response-schema.js';
+
+function responseFormatSchema(source, label) {
+  return Buffer.from(
+    `${JSON.stringify(buildCodexResponseFormatSchema(source, label))}\n`,
+    'utf8',
+  );
+}
+
+function atomicCompilerEnvelopeSchema(reportSchemaSource) {
+  let reportSchema;
+  try {
+    reportSchema = JSON.parse(reportSchemaSource.toString('utf8'));
+  } catch (error) {
+    throw new GenesisError(
+      'CODEX_RESULT_SCHEMA_UNSUPPORTED',
+      'The installed atomic runner report schema is invalid.',
+      { cause: error.message },
+    );
+  }
+  return Buffer.from(`${JSON.stringify({
+    type: 'object',
+    additionalProperties: false,
+    required: ['report', 'operations'],
+    properties: {
+      report: reportSchema,
+      operations: {
+        type: 'array',
+        maxItems: 1_000,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['operation', 'path', 'encoding', 'content', 'executable'],
+          properties: {
+            operation: { type: 'string', enum: ['write', 'delete'] },
+            path: { type: 'string' },
+            encoding: { type: 'string', enum: ['utf8'] },
+            content: { type: 'string' },
+            executable: { type: 'boolean' },
+          },
+        },
+      },
+    },
+  })}\n`, 'utf8');
+}
+
+async function stageResponseFormatSchema(parentDirectory, source, label) {
+  const directory = await mkdtemp(path.join(parentDirectory, 'response-schema-'));
+  try {
+    await writeFile(
+      path.join(directory, 'schema.json'),
+      responseFormatSchema(source, label),
+      { flag: 'wx', mode: 0o400 },
+    );
+    await chmod(directory, 0o500);
+    return directory;
+  } catch (error) {
+    await chmod(directory, 0o700).catch(() => {});
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function optionalReadOnlyBind(args, source, target = source) {
+  try {
+    await access(source);
+    args.push('--ro-bind', source, target);
+  } catch (error) {
+    if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
+  }
+}
+
+function rootAssistedBubblewrapArguments(args) {
+  const separator = args.indexOf('--');
+  if (separator < 0 || typeof process.getuid !== 'function' || typeof process.getgid !== 'function') {
+    throw new GenesisError(
+      PROGRAM_AUTHORING_SANDBOX_CODE,
+      'The root-assisted bubblewrap launcher cannot derive a safe invoking-user boundary.',
+    );
+  }
+  const sandbox = [];
+  for (let index = 0; index < separator; index += 1) {
+    const argument = args[index];
+    if (argument === '--unshare-all') {
+      sandbox.push(
+        '--unshare-ipc',
+        '--unshare-pid',
+        '--unshare-uts',
+        '--unshare-cgroup-try',
+      );
+      continue;
+    }
+    // Root-assisted launch deliberately retains the host network. Model
+    // transport needs it, and this fallback is never selected for a
+    // model-only native-tool policy.
+    if (argument === '--share-net') continue;
+    sandbox.push(argument);
+    if (argument === '--tmpfs' && args[index + 1] === '/tmp') {
+      sandbox.push(args[index + 1], '--chmod', '1777', '/tmp');
+      index += 1;
+    }
+  }
+  return [
+    '-n',
+    PROGRAM_AUTHORING_BWRAP,
+    ...sandbox,
+    '--',
+    ROOT_ASSISTED_SETPRIV,
+    '--reuid', String(process.getuid()),
+    '--regid', String(process.getgid()),
+    '--clear-groups',
+    '--no-new-privs',
+    '--inh-caps=-all',
+    '--ambient-caps=-all',
+    '--bounding-set=-all',
+    '--pdeathsig', 'SIGKILL',
+    ...args.slice(separator + 1),
+  ];
+}
+
+async function sandboxInvocation(capability, args) {
+  if (capability?.launcher === UNPRIVILEGED_BWRAP_LAUNCHER) {
+    return Object.freeze({ command: PROGRAM_AUTHORING_BWRAP, args });
+  }
+  if (capability?.launcher === ROOT_ASSISTED_BWRAP_LAUNCHER) {
+    return Object.freeze({
+      command: ROOT_ASSISTED_SUDO,
+      args: rootAssistedBubblewrapArguments(args),
+    });
+  }
+  throw new GenesisError(
+    PROGRAM_AUTHORING_SANDBOX_CODE,
+    'No validated bubblewrap launcher is available.',
+  );
+}
+
+async function runSandboxProcess(capability, args, options) {
+  const invocation = await sandboxInvocation(capability, args);
+  return runProcess(invocation.command, invocation.args, options);
+}
+
+function bubblewrapProbeArguments() {
+  return [
+    '--die-with-parent',
+    '--unshare-all',
+    '--share-net',
+    '--ro-bind', '/usr', '/usr',
+    '--ro-bind', '/bin', '/bin',
+    '--ro-bind', '/lib', '/lib',
+    '--ro-bind', '/lib64', '/lib64',
+    '--proc', '/proc',
+    '--dev', '/dev',
+    '--', '/usr/bin/true',
+  ];
+}
+
+async function probeBubblewrapLauncher({ code, allowRootAssisted }) {
+  if (process.platform !== 'linux') {
+    return Object.freeze({ available: false, reason: 'unsupported-platform', launcher: null });
+  }
+  try {
+    await access(PROGRAM_AUTHORING_BWRAP);
+  } catch {
+    return Object.freeze({ available: false, reason: 'bubblewrap-missing', launcher: null });
+  }
+  const probeArguments = bubblewrapProbeArguments();
+  try {
+    await runProcess(PROGRAM_AUTHORING_BWRAP, probeArguments, {
+      env: {},
+      timeout: 5_000,
+      maxBytes: 64 * 1024,
+      code,
+    });
+    return Object.freeze({
+      available: true,
+      reason: null,
+      launcher: UNPRIVILEGED_BWRAP_LAUNCHER,
+    });
+  } catch {
+    // Continue only to the exact non-interactive, no-system-mutation fallback.
+  }
+  if (!allowRootAssisted) {
+    return Object.freeze({
+      available: false,
+      reason: 'root-assisted-network-policy-unsupported',
+      launcher: null,
+    });
+  }
+  try {
+    await Promise.all([
+      access(ROOT_ASSISTED_SUDO),
+      access(ROOT_ASSISTED_SETPRIV),
+    ]);
+    const capability = Object.freeze({
+      available: true,
+      reason: null,
+      launcher: ROOT_ASSISTED_BWRAP_LAUNCHER,
+    });
+    await runSandboxProcess(capability, probeArguments, {
+      env: {},
+      timeout: 5_000,
+      maxBytes: 64 * 1024,
+      code,
+    });
+    return capability;
+  } catch {
+    return Object.freeze({ available: false, reason: 'bubblewrap-unusable', launcher: null });
+  }
+}
+
+async function programAuthoringBubblewrapArguments({
+  workspaceRoot,
+  allowedOutputPaths,
+  responseSchemaDirectory = null,
+  roleStateDirectory = null,
+  command,
+  commandArguments = [],
+}) {
+  const root = path.resolve(workspaceRoot);
+  const args = [
+    '--die-with-parent',
+    '--new-session',
+    '--unshare-all',
+    '--share-net',
+    '--clearenv',
+    '--setenv', 'HOME', '/home/genesis',
+    '--setenv', 'CODEX_HOME', '/home/genesis/.codex',
+    '--setenv', 'PATH', '/runtime/node/bin:/usr/bin',
+    '--setenv', 'TMPDIR', '/tmp',
+    '--dir', '/home',
+    '--dir', '/home/genesis',
+    '--dir', '/home/genesis/.codex',
+    '--dir', '/runtime',
+    '--dir', '/etc',
+    '--dir', '/etc/ssl',
+    '--tmpfs', '/tmp',
+    '--proc', '/proc',
+    '--dev', '/dev',
+  ];
+  await optionalReadOnlyBind(args, '/usr');
+  await optionalReadOnlyBind(args, '/bin');
+  await optionalReadOnlyBind(args, '/lib');
+  await optionalReadOnlyBind(args, '/lib64');
+  await optionalReadOnlyBind(args, '/etc/ssl/certs');
+  await optionalReadOnlyBind(args, '/etc/resolv.conf');
+  await optionalReadOnlyBind(args, '/etc/hosts');
+  await optionalReadOnlyBind(args, '/etc/nsswitch.conf');
+  await optionalReadOnlyBind(args, '/etc/passwd');
+  await optionalReadOnlyBind(args, '/etc/group');
+
+  const runtime = programAuthoringRuntime();
+  await optionalReadOnlyBind(args, runtime.prefix, '/runtime/node');
+  if (roleStateDirectory) {
+    args.push('--bind', path.resolve(roleStateDirectory), '/home/genesis/.codex');
+  }
+  if (responseSchemaDirectory) {
+    args.push('--ro-bind', path.resolve(responseSchemaDirectory), '/response-schema');
+  }
+  const authPath = path.join(os.homedir(), '.codex', 'auth.json');
+  await optionalReadOnlyBind(args, authPath, '/home/genesis/.codex/auth.json');
+  args.push('--ro-bind', root, '/workspace');
+  for (const relative of allowedOutputPaths) {
+    const output = canonicalSandboxPath(relative, 'Allowed Program-authoring output');
+    args.push(
+      '--bind',
+      path.join(root, ...output.split('/')),
+      `/workspace/${output}`,
+    );
+  }
+  args.push('--chdir', '/workspace', '--', command, ...commandArguments);
+  return args;
+}
+
+async function prepareProgramAuthoringRoleState(roleStateDirectory, workspaceRoot) {
+  if (typeof roleStateDirectory !== 'string' || !path.isAbsolute(roleStateDirectory)) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      'Persistent Program authoring requires an absolute role-private state directory.',
+    );
+  }
+  const resolved = path.resolve(roleStateDirectory);
+  const broadRoots = new Set(['/', '/home', '/tmp', path.resolve(os.homedir())]);
+  const workspaceRelative = path.relative(path.resolve(workspaceRoot), resolved);
+  if (
+    broadRoots.has(resolved)
+    || workspaceRelative === ''
+    || (!workspaceRelative.startsWith(`..${path.sep}`) && workspaceRelative !== '..')
+  ) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      'The Program-authoring role state directory is not narrowly scoped.',
+    );
+  }
+  await mkdir(resolved, { recursive: true, mode: 0o700 });
+  let cursor = path.parse(resolved).root;
+  for (const segment of resolved.slice(cursor.length).split(path.sep).filter(Boolean)) {
+    cursor = path.join(cursor, segment);
+    const segmentInfo = await lstat(cursor);
+    if (segmentInfo.isSymbolicLink()) {
+      throw new GenesisError(
+        'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+        'The Program-authoring role state directory must not traverse symbolic paths.',
+      );
+    }
+  }
+  const info = await lstat(resolved);
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      'The Program-authoring role state must be a private regular directory.',
+      { kind: info.isSymbolicLink() ? 'symlink' : 'special' },
+    );
+  }
+  return resolved;
+}
+
+/**
+ * A real capability probe, not merely an executable lookup. Linux hosts that
+ * prohibit unprivileged user namespaces therefore fail closed before a model
+ * receives evidence.
+ */
+export async function probeProgramAuthoringSandbox() {
+  return probeBubblewrapLauncher({
+    code: PROGRAM_AUTHORING_SANDBOX_CODE,
+    allowRootAssisted: true,
+  });
+}
+
+export function programAuthoringRunnerPolicy() {
+  return Object.freeze({
+    filesystemSandbox: 'bubblewrap',
+    modelSandbox: 'read-only',
+    webSearch: 'disabled',
+    modelFileTools: false,
+    disabledCapabilities: PROGRAM_AUTHORING_DISABLED_CAPABILITIES,
+  });
+}
+
+async function requireProgramAuthoringSandbox() {
+  const capability = await probeProgramAuthoringSandbox();
+  if (!capability.available) {
+    throw new GenesisError(
+      PROGRAM_AUTHORING_SANDBOX_CODE,
+      'Program authoring requires an operational Linux bubblewrap filesystem sandbox.',
+      { reason: capability.reason },
+    );
+  }
+  return capability;
+}
+
+async function requireAtomicCompilerSandbox() {
+  const capability = await probeBubblewrapLauncher({
+    code: ATOMIC_COMPILER_SANDBOX_CODE,
+    allowRootAssisted: true,
+  });
+  if (!capability.available) {
+    throw new GenesisError(
+      ATOMIC_COMPILER_SANDBOX_CODE,
+      'Atomic compilation requires an operational outer Linux bubblewrap boundary.',
+      { reason: capability.reason },
+    );
+  }
+  return capability;
+}
+
+async function prepareAtomicCompilerRoleState({ workspaceRoot, persistent, sessionId }) {
+  if (
+    typeof persistent !== 'boolean'
+    || (sessionId !== null && (
+      typeof sessionId !== 'string'
+      || !/^[a-zA-Z0-9-]{1,256}$/u.test(sessionId)
+    ))
+  ) {
+    throw new GenesisError(
+      'ATOMIC_RUNNER_REQUEST_INVALID',
+      'Atomic compiler persistence or session identity is invalid.',
+    );
+  }
+  const root = path.resolve(workspaceRoot);
+  const parent = path.dirname(root);
+  const retained = persistent || sessionId !== null;
+  const rootIdentity = sha256(root).replace(/^sha256:/u, '').slice(0, 16);
+  const directory = retained
+    ? path.join(parent, `atomic-codex-${rootIdentity}`)
+    : await mkdtemp(path.join(parent, 'atomic-codex-'));
+  try {
+    await prepareProgramAuthoringRoleState(directory, root);
+    await chmod(directory, 0o700);
+    return Object.freeze({ directory, temporary: !retained });
+  } catch (error) {
+    if (!retained) await rm(directory, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function prepareAtomicCompilerIsolation({
+  allowedPaths,
+  allowedPathPrefixes,
+  gatewayAuditPath,
+  persistent,
+  sessionId,
+  workspaceRoot,
+}) {
+  const capability = await requireAtomicCompilerSandbox();
+  const root = path.resolve(workspaceRoot);
+  const parent = path.dirname(root);
+  let gateway = null;
+  let roleState = null;
+  let sandboxRoot = null;
+  let responseSchemaDirectory = null;
+  let snapshot = null;
+  let gatewayClosed = false;
+  let auditWritten = false;
+  let disposed = false;
+  try {
+    gateway = await startAtomicCandidateGateway({
+      workspaceRoot: root,
+      allowedPaths,
+      allowedPathPrefixes,
+      listen: false,
+    });
+    snapshot = await captureAtomicCandidateSnapshot(gateway);
+    roleState = await prepareAtomicCompilerRoleState({
+      workspaceRoot: root,
+      persistent,
+      sessionId,
+    });
+    sandboxRoot = await mkdtemp(path.join(parent, 'atomic-model-root-'));
+    await chmod(sandboxRoot, 0o700);
+    await writeFile(path.join(sandboxRoot, 'report.json'), '', {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    const strictSchema = await readFile(installedAssetPath('schema'));
+    responseSchemaDirectory = await stageResponseFormatSchema(
+      parent,
+      atomicCompilerEnvelopeSchema(strictSchema),
+      'Atomic runner result schema',
+    );
+    const runtime = programAuthoringRuntime();
+    const commandArguments = [
+      runtime.codex,
+      ...atomicCompilerCodexArguments({
+        persistent,
+        sessionId,
+      }),
+    ];
+    const sandboxArguments = await programAuthoringBubblewrapArguments({
+      workspaceRoot: sandboxRoot,
+      allowedOutputPaths: ['report.json'],
+      responseSchemaDirectory,
+      roleStateDirectory: roleState.directory,
+      command: runtime.node,
+      commandArguments,
+    });
+    const invocation = await sandboxInvocation(capability, sandboxArguments);
+    const closeGateway = async () => {
+      if (!gatewayClosed) {
+        gatewayClosed = true;
+        await gateway.close();
+      }
+      if (gatewayAuditPath && !auditWritten) {
+        auditWritten = true;
+        await writeFile(
+          gatewayAuditPath,
+          stableJson({
+            schemaVersion: 1,
+            boundary: gateway.boundary,
+            operations: gateway.audit,
+          }),
+          { flag: 'wx', mode: 0o600 },
+        );
+      }
+    };
+    const dispose = async () => {
+      if (disposed) return;
+      disposed = true;
+      await closeGateway();
+      if (responseSchemaDirectory) {
+        await chmod(responseSchemaDirectory, 0o700).catch(() => {});
+        await rm(responseSchemaDirectory, { recursive: true, force: true }).catch(() => {});
+      }
+      if (sandboxRoot) {
+        await chmod(sandboxRoot, 0o700).catch(() => {});
+        await rm(sandboxRoot, { recursive: true, force: true }).catch(() => {});
+      }
+      if (roleState?.temporary) {
+        await chmod(roleState.directory, 0o700).catch(() => {});
+        await rm(roleState.directory, { recursive: true, force: true }).catch(() => {});
+      }
+    };
+    return Object.freeze({
+      invocation: Object.freeze(invocation),
+      sandboxRoot,
+      promptSuffix: atomicCandidateGatewayInstructions(snapshot),
+      applyOperations: (operations) => applyAtomicCandidateOperations(gateway, operations),
+      closeGateway,
+      dispose,
+    });
+  } catch (error) {
+    if (gateway && !gatewayClosed) await gateway.close().catch(() => {});
+    if (responseSchemaDirectory) {
+      await chmod(responseSchemaDirectory, 0o700).catch(() => {});
+      await rm(responseSchemaDirectory, { recursive: true, force: true }).catch(() => {});
+    }
+    if (sandboxRoot) await rm(sandboxRoot, { recursive: true, force: true }).catch(() => {});
+    if (roleState?.temporary) {
+      await rm(roleState.directory, { recursive: true, force: true }).catch(() => {});
+    }
+    throw error;
+  }
+}
+
+export function atomicCompilerRunnerPolicy() {
+  return Object.freeze({
+    candidateExposure: 'controller-envelope-only',
+    credentialExposure: 'codex-process-only',
+    filesystemSandbox: 'outer-bubblewrap',
+    modelLocalFileTools: false,
+    modelProcessTools: false,
+    networkTools: false,
+    persistentRoleState: 'candidate-private',
+    controllerOperations: Object.freeze(atomicCandidateGatewayToolNames()),
+    disabledCapabilities: ATOMIC_COMPILER_DISABLED_CAPABILITIES,
+  });
+}
+
+/** Test and diagnostic hook that executes JavaScript inside the exact role sandbox. */
+export async function runProgramAuthoringSandboxProbe({
+  workspaceRoot,
+  allowedOutputPaths,
+  script,
+}) {
+  const capability = await requireProgramAuthoringSandbox();
+  const runtime = programAuthoringRuntime();
+  const args = await programAuthoringBubblewrapArguments({
+    workspaceRoot,
+    allowedOutputPaths,
+    command: runtime.node,
+    commandArguments: ['--input-type=module', '--eval', script],
+  });
+  const result = await runSandboxProcess(capability, args, {
+    env: {},
+    timeout: 10_000,
+    maxBytes: 1024 * 1024,
+    code: 'PROGRAM_AUTHORING_SANDBOX_PROBE_FAILED',
+  });
+  return result.stdout.toString('utf8');
+}
+
+/**
+ * Default Transaction-A model runner. Bubblewrap is the filesystem boundary;
+ * model file/shell/web tools are disabled and the CLI writes only its final
+ * schema-constrained message.
+ */
+export async function isolatedProgramAuthoringCodexRunner({
+  workspaceRoot,
+  prompt,
+  mode,
+  outputSchemaPath,
+  resultPath,
+  allowedOutputPaths,
+  onEvent,
+  persistent = false,
+  sessionId = null,
+  roleStateDirectory = null,
+}) {
+  const capability = await requireProgramAuthoringSandbox();
+  const schema = canonicalSandboxPath(outputSchemaPath, 'Program-authoring output schema');
+  const report = canonicalSandboxPath(resultPath, 'Program-authoring result');
+  if (!allowedOutputPaths.includes(report)) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      'The Program-authoring result is not an allowed output.',
+      { path: report },
+    );
+  }
+  if (
+    typeof persistent !== 'boolean'
+    || (sessionId !== null && (
+      typeof sessionId !== 'string'
+      || !/^[a-zA-Z0-9-]{1,256}$/u.test(sessionId)
+    ))
+  ) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      'Program-authoring persistence or session identity is invalid.',
+    );
+  }
+  let temporaryRoleState = null;
+  const roleState = persistent || sessionId !== null
+    ? await prepareProgramAuthoringRoleState(roleStateDirectory, workspaceRoot)
+    : await (async () => {
+      temporaryRoleState = await mkdtemp(path.join(
+        path.dirname(path.resolve(workspaceRoot)),
+        'program-authoring-codex-',
+      ));
+      await chmod(temporaryRoleState, 0o700);
+      return temporaryRoleState;
+    })();
+  const strictSchema = await readRegularFileInside(
+    workspaceRoot,
+    schema,
+    'CODEX_RESULT_SCHEMA_UNSUPPORTED',
+    MAX_CODEX_OUTPUT_BYTES,
+  );
+  const responseSchemaDirectory = await stageResponseFormatSchema(
+    path.dirname(path.resolve(workspaceRoot)),
+    strictSchema,
+    'Program-authoring result schema',
+  );
+  const runtime = programAuthoringRuntime();
+  const options = [
+    '--model', 'gpt-5.6-sol',
+    '--config', 'model_reasoning_effort="xhigh"',
+    '--config', 'model_reasoning_summary="detailed"',
+    '--config', 'hide_agent_reasoning=false',
+    '--config', 'web_search="disabled"',
+    '--ignore-user-config',
+    '--ignore-rules',
+    '--skip-git-repo-check',
+    '--json',
+    '--output-schema', '/response-schema/schema.json',
+    '--output-last-message', `/workspace/${report}`,
+  ];
+  if (capability.launcher === ROOT_ASSISTED_BWRAP_LAUNCHER) {
+    options.push('--dangerously-bypass-approvals-and-sandbox');
+  } else {
+    options.push('--sandbox', 'read-only');
+  }
+  if (!persistent && sessionId === null) options.push('--ephemeral');
+  for (const capability of PROGRAM_AUTHORING_DISABLED_CAPABILITIES) {
+    options.push('--disable', capability);
+  }
+  const codexArgs = sessionId === null
+    ? [runtime.codex, 'exec', ...options, '--cd', '/workspace', '-']
+    : [runtime.codex, 'exec', 'resume', ...options, sessionId, '-'];
+  const args = await programAuthoringBubblewrapArguments({
+    workspaceRoot,
+    allowedOutputPaths,
+    roleStateDirectory: roleState,
+    responseSchemaDirectory,
+    command: runtime.node,
+    commandArguments: codexArgs,
+  });
+  if (onEvent) {
+    await onEvent({
+      type: 'genesis.program-authoring',
+      code: 'PROGRAM_AUTHORING_ROLE_STARTED',
+      message: `Program-authoring role started for ${mode}.`,
+      details: { mode },
+    });
+  }
+  let result;
+  let observedSessionId = sessionId;
+  try {
+    const execution = await runSandboxProcess(capability, args, {
+      env: {},
+      input: prompt,
+      maxBytes: MAX_CODEX_OUTPUT_BYTES,
+      detached: process.platform !== 'win32',
+      code: 'PROGRAM_AUTHORING_ROLE_FAILED',
+    });
+    for (const line of execution.stdout.toString('utf8').split('\n')) {
+      if (!line.trim()) continue;
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        // Codex owns stdout; non-JSON diagnostic noise is not role output.
+        continue;
+      }
+      if (event?.type === 'thread.started' && typeof event.thread_id === 'string') {
+        observedSessionId = event.thread_id;
+      }
+      const progress = programAuthoringCodexProgressEvent(event, mode);
+      if (onEvent && progress) await onEvent(progress);
+      // Program roles expose only lifecycle and numeric usage events. In
+      // particular, reasoning, file, command, tool, and harmless
+      // capability-unavailable notices are not forwarded; suppression never
+      // enables the corresponding capability.
+    }
+    const source = await readRegularFileInside(
+      workspaceRoot,
+      report,
+      'PROGRAM_AUTHORING_RESULT_INVALID',
+      MAX_CODEX_OUTPUT_BYTES,
+    );
+    result = JSON.parse(source.toString('utf8'));
+  } catch (error) {
+    for (const line of String(error?.details?.stdout || '').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const event = JSON.parse(line);
+        if (event?.type === 'thread.started' && typeof event.thread_id === 'string') {
+          observedSessionId = event.thread_id;
+        }
+      } catch {
+        // Failure output is diagnostic data; only exact Codex JSON events can
+        // recover the durable thread identity.
+      }
+    }
+    if (error instanceof SyntaxError) {
+      throw new GenesisError(
+        'PROGRAM_AUTHORING_RESULT_INVALID',
+        'The Program-authoring role returned malformed JSON.',
+        { cause: error.message, sessionId: observedSessionId },
+      );
+    }
+    if (observedSessionId !== null && error && typeof error === 'object') {
+      error.details = { ...(error.details || {}), sessionId: observedSessionId };
+    }
+    throw error;
+  } finally {
+    await chmod(responseSchemaDirectory, 0o700).catch(() => {});
+    await rm(responseSchemaDirectory, { recursive: true, force: true }).catch(() => {});
+    if (temporaryRoleState) {
+      await rm(temporaryRoleState, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    Object.defineProperty(result, 'runner', {
+      configurable: false,
+      enumerable: false,
+      writable: false,
+      value: Object.freeze({ sessionId: observedSessionId }),
+    });
+  }
+  if (onEvent) {
+    await onEvent({
+      type: 'genesis.program-authoring',
+      code: 'PROGRAM_AUTHORING_ROLE_COMPLETED',
+      message: `Program-authoring role completed for ${mode}.`,
+      details: { mode },
+    });
+  }
+  return result;
 }
 
 export async function invokeRunner(runner, request) {

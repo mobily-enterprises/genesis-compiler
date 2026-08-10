@@ -4,7 +4,7 @@ import { GenesisError } from './errors.js';
 
 const MAX_DIAGNOSTIC_OUTPUT = 16_384;
 
-function boundedDiagnosticOutput(buffer) {
+export function boundedDiagnosticOutput(buffer) {
   const source = buffer.toString('utf8');
   if (source.length <= MAX_DIAGNOSTIC_OUTPUT) return source;
   const marker = '\n... diagnostic output omitted ...\n';
@@ -21,13 +21,15 @@ export function cleanGitEnvironment(overrides = {}) {
   return { ...environment, ...overrides };
 }
 
-export function runProcess(command, args, {
+export async function runProcess(command, args, {
   cwd,
   env = process.env,
   input,
   maxBytes = 32 * 1024 * 1024,
   timeout = 0,
   detached = false,
+  killSignal = 'SIGKILL',
+  onStdoutChunk = null,
   code = 'PROCESS_EXEC_FAILED',
 } = {}) {
   return new Promise((resolve, reject) => {
@@ -47,10 +49,12 @@ export function runProcess(command, args, {
     let settled = false;
     let killError = null;
     let inputError = null;
+    let stdoutObserverError = null;
     const kill = () => {
       try {
-        if (detached && process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
-        else child.kill('SIGKILL');
+        if (detached && process.platform !== 'win32') {
+          process.kill(-child.pid, killSignal);
+        } else child.kill(killSignal);
       } catch (error) {
         if (error?.code !== 'ESRCH') killError = error;
       }
@@ -61,16 +65,31 @@ export function runProcess(command, args, {
         kill();
       }, timeout)
       : null;
-    const collect = (destination) => (chunk) => {
+    const collect = (destination, observer = null) => (chunk) => {
       size += chunk.length;
       if (size > maxBytes && !overflow) {
         overflow = true;
         kill();
         return;
       }
+      if (!overflow && !stdoutObserverError && observer) {
+        try {
+          observer(chunk);
+        } catch (error) {
+          stdoutObserverError = error instanceof GenesisError
+            ? error
+            : new GenesisError(code, `${command} standard-output observation failed.`, {
+              command,
+              args,
+              cause: error instanceof Error ? error.message : String(error),
+            });
+          kill();
+          return;
+        }
+      }
       if (!overflow) destination.push(chunk);
     };
-    child.stdout.on('data', collect(stdout));
+    child.stdout.on('data', collect(stdout, onStdoutChunk));
     child.stderr.on('data', collect(stderr));
     child.on('error', (error) => {
       if (timer) clearTimeout(timer);
@@ -93,8 +112,11 @@ export function runProcess(command, args, {
         stderr: Buffer.concat(stderr),
         overflow,
         timedOut,
+        observedBytes: size,
       };
-      if (killError || inputError) {
+      if (stdoutObserverError) {
+        reject(stdoutObserverError);
+      } else if (killError || inputError) {
         reject(new GenesisError(code, `${command} input or termination failed.`, {
           command,
           args,
@@ -108,6 +130,7 @@ export function runProcess(command, args, {
         signal,
         overflow,
         timedOut,
+        observedBytes: size,
         stdout: boundedDiagnosticOutput(result.stdout),
         stderr: boundedDiagnosticOutput(result.stderr),
       }));

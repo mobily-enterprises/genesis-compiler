@@ -4,24 +4,75 @@ This file records near-term product work that is intentionally outside the
 currently implemented scope. Historical experiment reports remain historical;
 new conclusions belong here.
 
-## Release sequence — do not skip
+## Current release sequence — do not skip
 
-These are the four agreed gates for the first Genesis release, in order:
+The former target-bound-first sequence was superseded on 2026-08-09 by the
+active Program-first realization plan. The current release gate is:
 
-1. Prove that Genesis can regenerate itself from its Program in a disposable
-   project and satisfy its public behavioral contracts.
-2. Prove that Genesis can initialize a genuine JSKIT application and preserve
-   it through successive Program-first and implementation-first
-   synchronizations.
-3. Fix the compiler or Program defects exposed by those two experiments and
-   repeat them until synchronization converges.
-4. Release the concrete target-bound model, including `.js.md -> .js`, before
-   beginning the language-independent work recorded in `neutral-future.todo`.
+1. **Phase 8:** prove that Genesis can author Program and realize a genuine
+   JSKIT application through the separate reviewed transactions, then evolve
+   it through successive Program-first, observable-behavior-verified changes.
+   Executable implementation-first and both-changed synchronization remain
+   structurally bounded recovery/evolution paths. Stack Verify and project
+   tests own their behavioral acceptance; they are not substitutes for the
+   Program-first Phase 8 acceptance claim.
+2. Fix compiler or Program defects exposed by that application experiment and
+   repeat it until realization converges.
+3. Release neutral Program identities with explicit, stable realization
+   bindings and the installed concrete target adapters proven by those tests.
+   Additional adapters and explicit cross-language migration remain later
+   work rather than a reason to destabilize ordinary synchronization.
 
-The neutral/language-independent roadmap is deliberately deferred. Do not let
-it expand the first release or replace these empirical gates.
+Genesis self-hosting is useful future evidence, but it is not Phase 9 and is
+not an initial-release gate. Do not spend initial-release generation time on a
+new self-host run.
 
-### Active self-hosting experiment
+The broader roadmap in `neutral-future.todo` remains useful history and future
+adapter work, but its neutral Program/binding foundation is now active. Do not
+let unproven additional languages replace this empirical application evidence.
+
+### Active Program-first split implementation — 2026-08-09
+
+`SEED_TO_PROGRAM_REALIZATION_PLAN.md` is the active implementation authority.
+New-project construction now has two non-writing review boundaries:
+
+1. `seed init` and `program` turn concise product meaning into accepted prose;
+   `program --write` installs only that ready proposal.
+2. Independent stack selection precedes `realize`; `realize --write` installs
+   only the structurally and mechanically verified ready implementation.
+
+The CLI/library split is implemented in the working tree and remains subject
+to the end-to-end acceptance gates. `realize [Program]`, its durable lifecycle
+forms, and read-only `binding` replace the ambiguous old command surface. The
+one-shot `init` command, public function, private run recovery, and constructor
+and reviewer roles have been removed completely. The README and external agent
+prompt must keep explaining who performs each phase, which prompt or
+deterministic fragment it uses, and that implementation correctness means
+observable agreement with accepted Program/default meaning rather than source
+or tree identity.
+
+### Phase 8 — live application acceptance (current gate)
+
+Re-test a fresh application in the required direction. Begin with a concise
+product request in `genesis/seed.md`; run `program`, review the minimum prose,
+and install only that proposal with `program --write`. Independently compose
+the `jskit-mysql` stack from registered pieces. Then run `realize`, review the
+proposed application against Program/default meaning, and install only that
+proposal with `realize --write`. Compare its observable behavior with the
+concise prose, not with the prior native experiment's file tree. Keep the
+generated project, Program proposal, trusted public-boundary evidence, and any
+stack correction needed; require one small Program-first extension to prove
+that incremental realization converges.
+
+The implementation is right when it does what the accepted prose and named
+defaults say. Source parity, helper layout, and reference-tree identity are not
+acceptance criteria.
+
+### Future work — historical self-hosting evidence
+
+This section records the July 2026 experiment. It is historical evidence, not
+current release acceptance, and it must not be treated as a reason to run
+self-hosting for the initial release.
 
 Started on 2026-07-26 in the preserved disposable repository:
 
@@ -37,8 +88,9 @@ oracles. All 51 files declared by the four ownership manifests are absent,
 while Program, ownership, stack, prompts, schemas, native manifests, tests,
 assets, and other retained inputs remain. The source repository passed
 199/199 tests before the experiment and 201 tests after the lifecycle repair.
-Update this section with every material result so the run survives context
-compaction.
+Those are historical snapshots of that July worktree, not current-suite counts
+or acceptance evidence. Update this section only with historical experiment
+context needed to interpret the preserved run.
 
 Parity in this experiment means equivalent public capabilities, observable
 behavior, effects, failures, and consumer contracts. It explicitly does not
@@ -67,9 +119,10 @@ command resumes automatically; changed context discards the stale run.
 Successful, blocked, and completed dry-run candidates are removed. Public
 simulated-Codex tests prove overflow preservation, signal-cancellation
 preservation, exact workspace/thread resumption, convergence, and stale-context
-invalidation. The complete deterministic suite passes 201 tests. The next
-experiment step is the real clean self-host compilation using this repaired
-runner.
+invalidation. At that point the deterministic suite passed 201 tests; this is
+a historical count, not current evidence. The next step recorded then was a
+real clean self-host compilation. A new self-host attempt is deferred until
+after the initial release and requires a separate future decision.
 
 Second material result: the repaired real compile ran for approximately 101
 minutes, safely beyond the removed one-hour limit. Sol produced `src/index.js`
@@ -138,65 +191,23 @@ primary-only ownership manifest, and one deterministic projection; left the
 JavaScript byte-identical; passed `genesis check` and runtime assertions; and
 immediately reported `NO_CHANGE` through reverse ownership lookup.
 
-## Stack pieces and formal `seed-stack`
+## Compact stack and Agent Skills
 
-Status: implemented; real application re-seeding remains the immediate
-acceptance test.
+Status: implemented; Phase 8 Program-first live-application realization is the
+remaining acceptance test.
 
-Genesis deliberately keeps one fluid authoritative `genesis/stack.md`. Catalog
-pieces are deterministic seeds, not a second immutable file that would erase
-knowledge learned by an application. The composed file has Components,
-Provided, Environment, Seeding, Development, Commands, and optional Context
-sections. Reusable facts live in their component block; application facts live
-in Project. The ledger records origin, initial seed hash, requirements, and
-conflicts.
+`genesis/stack.md` is only the small, reviewable technology component ledger.
+`genesis stack init`, `stack list`, and `stack add` are deterministic and use no
+AI. Hydrated commands, environments, capabilities, and hashes live in the
+generated `.genesis/stack.json` projection rather than expanding the ledger.
+Application meaning belongs only in the living seed and Program.
 
-Implemented:
-
-- strict stack-piece Markdown parsing;
-- deterministic recursive dependency ordering, cycle/conflict checks, legacy
-  migration, composition, and atomic projection installation;
-- built-in `nodejs`, `mysql`, `jskit`, and `jskit-mysql` pieces;
-- `genesis stack add <piece...>` for zero-AI known composition;
-- component/Project-aware stack self-healing without ledger mutation;
-- durable `genesis seed-stack [piece...]` research with native generators,
-  authoritative documentation, a disposable lab, persistent diagnostics and
-  session state, and `--resume`;
-- unknown-piece discovery through validated local piece proposals;
-- durable private contribution proposals that can be reviewed for addition to
-  the built-in Genesis catalog.
-
-The successful JSKIT/Vue/MySQL research result remains preserved verbatim at
-`stacks/incubating/jskit-vue-mysql/stack.md` as evidence for the extracted
-pieces.
-
-### Immediate acceptance work
-
-Re-test seeding a fresh application using the LEGO-like pieces. Begin with a
-small Provided statement, mechanically add `jskit-mysql`, run `seed-stack` so
-the component guidance can be checked against the actual generator, then run
-`init`. Compare the result with the prior successful native experiment. Keep
-the generated project, research record, verification evidence, and any stack
-refinements needed.
-
-### Conservative upgrades — later
-
-Do not overwrite fluid component blocks merely because the built-in catalog
-seed hash changes. A future explicit upgrade operation must three-way reconcile
-the originally installed seed, the current catalog piece, and the project's
-current component block; preserve Project content; show removals and conflicts;
-validate the complete stack; and make no change when provenance or intent is
-ambiguous.
-
-### Compact-surviving research note
-
-The deterministic LEGO assembly is relatively straightforward. The existing
-durable stack resolver already supplies much of the difficult self-healing
-foundation. Unknown-technology research is the larger feature, but the
-experiment we just completed is effectively its manual prototype.
-
-We will continue soon after re-testing seeding of an app using the LEGO-like
-stack pieces.
+During realization, each registered technology resolves one standards-compliant
+Agent Skill plus a Genesis-only technology profile. The initial release uses
+only exact registered local resources; it has no scanning, marketplace,
+research, contribution, or stack-generation workflow. An unknown technology is
+unsupported until its skill, profile, and deterministic stack piece are added
+deliberately to their owning libraries.
 
 ## Very soon: whole-codebase Genesis reconstruction
 

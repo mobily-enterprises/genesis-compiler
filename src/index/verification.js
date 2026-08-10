@@ -18,6 +18,7 @@ export async function executeStackCommands({
   failureCode,
   kinds,
   projectRoot,
+  processRunner = runProcess,
   stack,
 }) {
   const selectedKinds = new Set(kinds);
@@ -26,7 +27,7 @@ export async function executeStackCommands({
     selectedKinds.has(candidate.kind)
   ))) {
     if (commandStarted) await commandStarted(command);
-    const result = await runProcess(command.argv[0], command.argv.slice(1), {
+    const result = await processRunner(command.argv[0], command.argv.slice(1), {
       cwd: projectRoot,
       timeout: 15 * 60 * 1000,
       maxBytes: 32 * 1024 * 1024,

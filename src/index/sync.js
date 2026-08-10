@@ -26,9 +26,11 @@ import { GenesisError, asDiagnostic } from './errors.js';
 import {
   applicableCheckpoint,
   changedGitPaths,
+  gitFileState,
   gitContext,
   gitContextsEqual,
   writeCheckpoint,
+  writeCheckpoints,
 } from './git.js';
 import {
   nearestPackageContext,
@@ -36,7 +38,12 @@ import {
 } from './graph.js';
 import { guardedInstall } from './install.js';
 import { acquirePairLock } from './lock.js';
-import { prepareOwnershipWrite, readModuleOwnership } from './ownership.js';
+import {
+  ownershipPathFor,
+  parseOwnershipManifestSource,
+  prepareOwnershipWrite,
+  readModuleOwnership,
+} from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { readProjectIndex } from './project-index.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
@@ -47,10 +54,6 @@ import {
 } from './realization.js';
 import { resolveRealizationInput } from './resolver.js';
 import { sourceFactsForFile } from './source.js';
-import {
-  resolveTechnologyStack,
-  stackContextIncomplete,
-} from './stack-resolution.js';
 import {
   readTechnologyStack,
   STACK_PATH,
@@ -80,7 +83,47 @@ import {
   toPosix,
 } from './utils.js';
 
-const SYNCHRONIZATION_RUN_STATE_VERSION = 1;
+const SYNCHRONIZATION_RUN_STATE_VERSION = 5;
+
+async function gitAcceptedOwnership(context, programPath) {
+  const manifestPath = ownershipPathFor(programPath);
+  const state = await gitFileState(context, context.head, manifestPath);
+  if (!state.exists) return null;
+  return parseOwnershipManifestSource(
+    Buffer.from(state.content, 'base64').toString('utf8'),
+    manifestPath,
+    programPath,
+  );
+}
+
+async function assertSynchronizationBindingRetained(discovery) {
+  const [currentRecord, accepted] = await Promise.all([
+    readModuleOwnership(discovery.projectRoot, discovery.pair.programPath),
+    gitAcceptedOwnership(discovery.context, discovery.pair.programPath),
+  ]);
+  const current = currentRecord?.value || null;
+  const currentHash = current === null ? null : sha256(stableJson(current));
+  const checkpoint = discovery.checkpoint.module;
+  const checkpointHash = typeof checkpoint?.ownershipHash === 'string'
+    ? checkpoint.ownershipHash
+    : null;
+  const checkpointRequiresBinding = (
+    Number.isSafeInteger(checkpoint?.pair?.realizationSchemaVersion)
+    && checkpoint.pair.realizationSchemaVersion > 0
+  );
+  const bindingChanged = checkpointHash !== null
+    ? currentHash !== checkpointHash
+    : accepted !== null && stableJson(current) !== stableJson(accepted);
+  if (!bindingChanged && (!checkpointRequiresBinding || current !== null)) return;
+  throw new GenesisError(
+    'SYNCHRONIZATION_BINDING_AUTHORITY_CHANGED',
+    'Ordinary synchronization cannot replace or remove the accepted realization binding.',
+    {
+      programPath: discovery.pair.programPath,
+      guidance: 'Restore the accepted ownership manifest or use the explicit rebind workflow.',
+    },
+  );
+}
 
 const repairableCodes = new Set([
   'INVALID_IMPLEMENTATION',
@@ -113,6 +156,7 @@ function validSynchronizationRunState(value, expected) {
     && value.mode === expected.mode
     && value.operation === expected.operation
     && (value.sessionId === null || typeof value.sessionId === 'string')
+    && value.diagnosticReplayVersion === 1
     && Array.isArray(value.diagnostics)
   );
 }
@@ -157,6 +201,7 @@ async function prepareSynchronizationRun(discovery, capsule, operation) {
       schemaVersion: SYNCHRONIZATION_RUN_STATE_VERSION,
       ...expected,
       sessionId: null,
+      diagnosticReplayVersion: 1,
       diagnostics: [],
     },
   };
@@ -859,6 +904,10 @@ async function moduleCheckpoint(
   dependencyHash = null,
   pair = discovery.pair,
 ) {
+  const ownership = await readModuleOwnership(
+    discovery.projectRoot,
+    pair.programPath,
+  );
   return writeCheckpoint(discovery.context, discovery.pair.programPath, {
     head: discovery.context.head,
     branch: discovery.context.branch,
@@ -866,6 +915,9 @@ async function moduleCheckpoint(
     snapshot,
     contextHash: capsuleHash,
     dependencyHash,
+    ownershipHash: ownership === null
+      ? null
+      : sha256(stableJson(ownership.value)),
     runner: { model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' },
     recordedAt: new Date().toISOString(),
   });
@@ -954,17 +1006,18 @@ async function validateAndCheckpointNoChange({
     beforeCheckpoint,
     capsule.contextHash,
     capsule.dependencyHash,
+    discovery.pair,
   );
   return { checkpoint, installed: beforeCheckpoint };
 }
 
-export async function synchronize(request) {
+async function synchronizeRequest(request, { allowBindingChange = false } = {}) {
   const normalized = {
     ...request,
     compilationHints: normalizeCompilationHints(request.compilationHints),
     dependencyCandidate: request.dependencyCandidate === true,
     operation: request.operation || 'sync',
-    dependencyChanged: request.dependencyChanged || false,
+    dependencyChanged: Boolean(request.dependencyChanged),
     write: request.write !== false,
   };
   if (!['sync', 'import', 'compile'].includes(normalized.operation)) {
@@ -973,15 +1026,6 @@ export async function synchronize(request) {
     });
   }
   const initial = await discover(normalized);
-  if (normalized.write) {
-    await resolveTechnologyStack({
-      projectRoot: normalized.projectRoot,
-      operation: normalized.operation,
-      runner: normalized.runner,
-      onEvent: normalized.onEvent,
-      write: true,
-    });
-  }
   const lock = await acquirePairLock(initial.context, initial.pair.programPath);
   let candidate = null;
   let cancellationSignal = null;
@@ -1063,6 +1107,9 @@ export async function synchronize(request) {
         preparedContext = null;
         preparedMode = null;
       }
+    }
+    if (!allowBindingChange) {
+      await assertSynchronizationBindingRetained(discovery);
     }
     if (discovery.mode === 'NO_CHANGE') {
       ({
@@ -1283,14 +1330,18 @@ export async function synchronize(request) {
     let writes;
     let candidateParsed;
     let acceptedAuxiliaryPolicy;
-    const retryDiagnostics = [...synchronizationRun.state.diagnostics];
+    let commandWrite = null;
+    const retryDiagnostics = synchronizationRun.state.diagnosticReplayVersion === 1
+      ? synchronizationRun.state.diagnostics.slice(-1)
+      : [];
     const synchronizationState = () => ({
       schemaVersion: SYNCHRONIZATION_RUN_STATE_VERSION,
       contextHash: capsule.contextHash,
       mode: discovery.mode,
       operation: normalized.operation,
       sessionId,
-      diagnostics: retryDiagnostics.slice(-10),
+      diagnosticReplayVersion: 1,
+      diagnostics: retryDiagnostics.slice(-1),
     });
     await writeSynchronizationRunState(
       synchronizationRun.directory,
@@ -1347,6 +1398,7 @@ export async function synchronize(request) {
             onEvent: runnerEvent,
           });
           sessionId = report.runner?.sessionId || sessionId;
+          retryDiagnostics.length = 0;
           await writeSynchronizationRunState(
             synchronizationRun.directory,
             synchronizationState(),
@@ -1354,11 +1406,7 @@ export async function synchronize(request) {
           break;
         } catch (error) {
           sessionId = error?.details?.sessionId || sessionId;
-          const diagnostic = asDiagnostic(error);
-          if (
-            stableJson(retryDiagnostics.at(-1) || null)
-            !== stableJson(diagnostic)
-          ) retryDiagnostics.push(diagnostic);
+          retryDiagnostics.length = 0;
           if (error?.code === 'CODEX_CONTEXT_EXHAUSTED' && sessionId) {
             const exhaustedSessionId = sessionId;
             sessionId = null;
@@ -1401,30 +1449,7 @@ export async function synchronize(request) {
               { changedFiles: writes.changed },
             );
           }
-          const result = resultBase(discovery, report);
-          if (stackContextIncomplete(report.summary, report.diagnostics)) {
-            const stackResolution = await resolveTechnologyStack({
-              projectRoot: discovery.projectRoot,
-              operation: normalized.operation,
-              runner: normalized.runner,
-              onEvent: normalized.onEvent,
-              reasons: [
-                report.summary,
-                ...(report.diagnostics || []),
-              ].filter(Boolean),
-              force: true,
-              write: normalized.write,
-            });
-            result.stackResolution = {
-              applied: stackResolution.applied,
-              changedFiles: stackResolution.changedFiles,
-              sourceHash: stackResolution.stack.sourceHash,
-            };
-            result.guidance = normalized.write
-              ? 'The durable stack was enriched. Run the same synchronization command again.'
-              : 'Review the proposed stack resolution and rerun without --dry-run to install it.';
-          }
-          return result;
+          return resultBase(discovery, report);
         }
         if (writes.changed.includes('genesis/types.md')) {
           await validateSharedTypeEdits(
@@ -1467,10 +1492,8 @@ export async function synchronize(request) {
         break;
       } catch (error) {
         const diagnostic = asDiagnostic(error);
-        if (
-          stableJson(retryDiagnostics.at(-1) || null)
-          !== stableJson(diagnostic)
-        ) retryDiagnostics.push(diagnostic);
+        retryDiagnostics.length = 0;
+        if (repairableCodes.has(error?.code)) retryDiagnostics.push(diagnostic);
         await writeSynchronizationRunState(
           synchronizationRun.directory,
           synchronizationState(),
@@ -1483,7 +1506,6 @@ export async function synchronize(request) {
         });
       }
     }
-    let commandWrite = null;
     if (
       normalized.operation !== 'import'
       && candidateParsed.provides.some((provide) => provide.kind === 'command')
@@ -1494,14 +1516,13 @@ export async function synchronize(request) {
       );
       const candidateState = await pathState(candidateImplementation);
       if (candidateState.mode !== 0o100755) {
+        await chmod(candidateImplementation, 0o755);
         if (boundary.allowedPaths.includes(discovery.pair.implementationPath)) {
-          await chmod(candidateImplementation, 0o755);
           if (!writes.changed.includes(discovery.pair.implementationPath)) {
             writes.changed.push(discovery.pair.implementationPath);
             writes.changed.sort();
           }
         } else {
-          await chmod(candidateImplementation, 0o755);
           commandWrite = {
             relative: discovery.pair.implementationPath,
             content: await readRegularFileInside(
@@ -1741,6 +1762,143 @@ export async function synchronize(request) {
       if (cancellationSignal) process.kill(process.pid, cancellationSignal);
     }
   }
+}
+
+export async function synchronize(request) {
+  return synchronizeRequest(request);
+}
+
+/**
+ * Compiles an exact binding transition already materialized inside a private
+ * rebind candidate. This internal orchestration seam bypasses only ordinary
+ * synchronization's accepted-binding guard because the owning rebind
+ * transaction validates the complete candidate before exposing a proposal.
+ */
+export async function compileExplicitRebindCandidate({
+  compilationHints,
+  inputPath,
+  onEvent,
+  projectRoot,
+  runner,
+}) {
+  return synchronizeRequest({
+    compilationHints,
+    inputPath,
+    onEvent,
+    operation: 'compile',
+    projectRoot,
+    runner,
+    write: true,
+  }, { allowBindingChange: true });
+}
+
+/**
+ * Records a fully installed whole-realization transaction as the accepted
+ * structural baseline without invoking an implementation role. This function
+ * revalidates each exact pair and dependency capsule before advancing the
+ * private checkpoint ref once for the batch.
+ */
+export async function checkpointVerifiedRealization({ projectRoot, programPaths }) {
+  if (
+    typeof projectRoot !== 'string'
+    || !projectRoot.trim()
+    || !Array.isArray(programPaths)
+    || programPaths.length === 0
+    || programPaths.some((programPath) => !isOrdinaryProgramModulePath(programPath))
+  ) {
+    throw new GenesisError(
+      'REALIZATION_CHECKPOINT_INVALID',
+      'Verified realization checkpointing requires one project root and canonical Program modules.',
+    );
+  }
+  const selected = [...new Set(programPaths)].sort();
+  if (selected.length !== programPaths.length) {
+    throw new GenesisError(
+      'REALIZATION_CHECKPOINT_INVALID',
+      'Verified realization checkpointing cannot repeat a Program module.',
+    );
+  }
+  const prepared = [];
+  let acceptedContext = null;
+  for (const programPath of selected) {
+    const discovery = await discover({
+      projectRoot: path.resolve(projectRoot),
+      inputPath: programPath,
+      operation: 'sync',
+    });
+    if (
+      acceptedContext
+      && !gitContextsEqual(acceptedContext, discovery.context)
+    ) {
+      throw new GenesisError(
+        'CONCURRENT_PROJECT_CHANGE',
+        'The Git identity changed while verified realization checkpoints were prepared.',
+        { programPath },
+      );
+    }
+    acceptedContext ||= discovery.context;
+    await validateCandidateModule(discovery.projectRoot, discovery.pair, {
+      ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
+    });
+    const before = await currentPairSnapshot(discovery.projectRoot, discovery.pair);
+    if (!pairSnapshotsEqual(before, discovery.current)) {
+      throw new GenesisError(
+        'CONCURRENT_PROJECT_CHANGE',
+        'A verified Program/implementation pair changed before checkpoint preparation.',
+        { programPath },
+      );
+    }
+    const boundary = allowedBoundary('NO_CHANGE', discovery.pair, 'sync', before);
+    const { capsule } = await assembleContext({
+      projectRoot: discovery.projectRoot,
+      pair: discovery.pair,
+      mode: 'NO_CHANGE',
+      baseline: before,
+      current: before,
+      allowedPaths: boundary.allowedPaths,
+      allowedPrefixes: boundary.allowedPrefixes,
+    });
+    const after = await currentPairSnapshot(discovery.projectRoot, discovery.pair);
+    if (!pairSnapshotsEqual(before, after)) {
+      throw new GenesisError(
+        'CONCURRENT_PROJECT_CHANGE',
+        'A verified Program/implementation pair changed while its checkpoint was prepared.',
+        { programPath },
+      );
+    }
+    const checkpointOwnership = await readModuleOwnership(
+      discovery.projectRoot,
+      discovery.pair.programPath,
+    );
+    prepared.push({
+      programPath,
+      moduleState: {
+        head: discovery.context.head,
+        branch: discovery.context.branch,
+        pair: discovery.pair,
+        snapshot: after,
+        contextHash: capsule.contextHash,
+        dependencyHash: capsule.dependencyHash,
+        ownershipHash: checkpointOwnership === null
+          ? null
+          : sha256(stableJson(checkpointOwnership.value)),
+        runner: { model: 'gpt-5.6-sol', reasoningEffort: 'xhigh' },
+        recordedAt: new Date().toISOString(),
+      },
+    });
+  }
+  const currentContext = await gitContext(path.resolve(projectRoot));
+  if (!gitContextsEqual(acceptedContext, currentContext)) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      'The Git identity changed before verified realization checkpoint installation.',
+    );
+  }
+  const checkpoint = await writeCheckpoints(acceptedContext, prepared);
+  return Object.freeze({
+    checkpoint,
+    programPaths: Object.freeze(selected),
+  });
 }
 
 export async function status(request) {

@@ -2,12 +2,16 @@
 
 ## Description
 
-JSKIT MySQL runtime setup, environment contracts, CRUD generation, and persistence ownership.
+JSKIT MySQL runtime setup, environment contracts, CRUD generation, and database lifecycle.
 
 ## Requires
 
 - `jskit`
 - `mysql`
+
+## Capabilities
+
+- `capability:mysql-persistence`
 
 ## Execution environments
 
@@ -36,37 +40,90 @@ JSKIT MySQL runtime setup, environment contracts, CRUD generation, and persisten
   in the Project contribution and must be normalized at one shared boundary
   when more than one independent Program primary consumes them.
 
-## Seeding
+## Boundary harness
 
-- Add the JSKIT MySQL database runtime through the native JSKIT package
-  lifecycle rather than installing packages and constructing configuration by
-  hand.
-- Supply explicit disposable connection options when the generator or
-  verification workflow requires them. Never copy those values into retained
-  stack or source.
-- Inspect `.jskit/lock.json`, `knexfile.js`, migration scripts, generated
-  package dependencies, and environment declarations after installation.
-- Database migration is an operational step when the target server is an
-  external prerequisite. It is not automatic Genesis preparation merely
-  because the generated package exposes a migration script.
+### `component`
 
-## Development
+```json genesis-boundary-harness
+{
+  "schemaVersion": 1,
+  "adapter": "jskit-mysql@1",
+  "role": "resource",
+  "invocationKinds": ["browser"],
+  "lifecycle": {
+    "disposable": true,
+    "start": null,
+    "setup": [],
+    "reset": [],
+    "cleanup": []
+  },
+  "resources": [
+    {
+      "kind": "mysql-schema",
+      "id": "database",
+      "strategy": "mysql-schema@1",
+      "connection": {
+        "hostEnvironment": "DB_HOST",
+        "portEnvironment": "DB_PORT",
+        "databaseEnvironment": "DB_NAME",
+        "userEnvironment": "DB_USER",
+        "passwordEnvironment": "DB_PASSWORD",
+        "callerDatabaseDisposable": false
+      },
+      "schemaName": "genesis_{{runId}}",
+      "migrate": {
+        "argv": ["npm", "run", "db:migrate"],
+        "environment": {
+          "inherit": ["DB_HOST", "DB_MIGRATIONS_DIR", "DB_PASSWORD", "DB_PORT", "DB_USER"],
+          "set": { "DB_CLIENT": "mysql2", "DB_NAME": "{{schema}}" }
+        },
+        "idempotent": true
+      }
+    }
+  ],
+  "inventory": { "strategy": "resource-participant@1", "nativeSurfaces": [] }
+}
+```
 
-### Genesis structure
+### `service`
 
-- `knexfile.js` is a Program primary when Knex invokes it directly. Runtime
-  providers and single-consumer connection helpers remain private to their
-  owning JSKIT package or command.
-- A database-environment normalization operation becomes a shared Program
-  primary only when two independent primaries, such as the application command
-  and the Knex tool boundary, call it directly.
-- JSKIT-managed migration files and database lifecycle state are retained
-  artifacts. Persistence behavior belongs in the owning resource package's
-  Program, while Knex, driver, query-builder, and pooling mechanics remain
-  implementation.
-- Use the JSKIT CRUD generator family for persisted resources when its required
-  authentication, account, tenancy, and route policies agree with the
-  application requirements. When they do not, use documented JSKIT package and
-  database-runtime interfaces without imitating generator-managed output, and
-  record the incompatibility in Project guidance. Extend compatible generated
-  resource families through their native field and migration workflows.
+```json genesis-boundary-harness
+{
+  "schemaVersion": 1,
+  "adapter": "jskit-mysql@1",
+  "role": "resource",
+  "invocationKinds": ["http"],
+  "lifecycle": {
+    "disposable": true,
+    "start": null,
+    "setup": [],
+    "reset": [],
+    "cleanup": []
+  },
+  "resources": [
+    {
+      "kind": "mysql-schema",
+      "id": "database",
+      "strategy": "mysql-schema@1",
+      "connection": {
+        "hostEnvironment": "DB_HOST",
+        "portEnvironment": "DB_PORT",
+        "databaseEnvironment": "DB_NAME",
+        "userEnvironment": "DB_USER",
+        "passwordEnvironment": "DB_PASSWORD",
+        "callerDatabaseDisposable": false
+      },
+      "schemaName": "genesis_{{runId}}",
+      "migrate": {
+        "argv": ["npm", "run", "db:migrate"],
+        "environment": {
+          "inherit": ["DB_HOST", "DB_MIGRATIONS_DIR", "DB_PASSWORD", "DB_PORT", "DB_USER"],
+          "set": { "DB_CLIENT": "mysql2", "DB_NAME": "{{schema}}" }
+        },
+        "idempotent": true
+      }
+    }
+  ],
+  "inventory": { "strategy": "resource-participant@1", "nativeSurfaces": [] }
+}
+```

@@ -2,6 +2,9 @@
 
 Date: 2026-07-26
 
+> Historical evidence only. This report describes the retired v0 surface and
+> is not a current release gate or interface contract.
+
 ## Result
 
 The Genesis v0 self-hosting experiment passed the current public release

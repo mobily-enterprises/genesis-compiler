@@ -4,6 +4,7 @@ import { fail } from './errors.js';
 import { buildProjection } from './projection.js';
 import { parseProgramSource } from './parser.js';
 import { isDiscoverableProgramPath } from './program-paths.js';
+import { resolveSemanticDefaults } from './semantic-defaults.js';
 import {
   ensureNoSymlink,
   flattenManifestTargets,
@@ -260,6 +261,7 @@ export async function analyzeProgramGraph(
     externalProgramPaths = [],
     minimumProductionConsumers = new Map(),
     realizationEvidence = true,
+    semanticDefaultCatalog = null,
   } = {},
 ) {
   const explicitExternalPrograms = new Set(externalProgramPaths);
@@ -282,6 +284,36 @@ export async function analyzeProgramGraph(
     module.programPath,
     [...module.parsed.diagnostics],
   ]));
+  let semanticDefaults;
+  try {
+    semanticDefaults = await resolveSemanticDefaults(modules, {
+      catalog: semanticDefaultCatalog,
+    });
+    for (const module of modules) {
+      diagnosticsByPath.get(module.programPath).push(
+        ...(semanticDefaults.diagnosticsByPath.get(module.programPath) || []),
+      );
+    }
+  } catch (error) {
+    if (error?.code !== 'SEMANTIC_DEFAULT_CATALOG_INVALID') throw error;
+    const resolvedByPath = new Map(modules.map((module) => [
+      module.programPath,
+      module.parsed.defaultReferences || [],
+    ]));
+    semanticDefaults = {
+      catalog: null,
+      resolvedByPath,
+      diagnosticsByPath: new Map(),
+    };
+    for (const module of modules) {
+      diagnosticsByPath.get(module.programPath).push({
+        code: 'SEMANTIC_DEFAULT_CATALOG_INVALID',
+        message: error.message,
+        line: 1,
+        details: error.details,
+      });
+    }
+  }
   for (const module of modules) {
     const diagnostics = diagnosticsByPath.get(module.programPath);
     if (module.test) {
@@ -396,7 +428,14 @@ export async function analyzeProgramGraph(
     diagnostics.sort((left, right) => (left.line ?? Number.MAX_SAFE_INTEGER)
       - (right.line ?? Number.MAX_SAFE_INTEGER));
   }
-  return { providers, consumers, diagnosticsByPath, typeNames };
+  return {
+    providers,
+    consumers,
+    diagnosticsByPath,
+    typeNames,
+    semanticDefaultCatalog: semanticDefaults.catalog,
+    resolvedDefaultsByPath: semanticDefaults.resolvedByPath,
+  };
 }
 
 export function reachableProgramModules(parsed, modules, analysis) {

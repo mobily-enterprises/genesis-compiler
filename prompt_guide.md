@@ -63,10 +63,11 @@ These are guidance for an outer AI, such as Vibe64’s conversational developer 
 
 These are the actual instructions given to Genesis’s isolated Codex workers:
 
+- One whole-Program `AUTHOR_PROGRAM` proposal from the living seed.
+- One whole-project `REALIZE_PROJECT` builder using the selected Agent Skills
+  and Genesis technology profiles.
 - Atomic synchronization.
 - Target-specific translation.
-- Stack selection, curation, and research.
-- Native initialization and review.
 - Existing-project conversion.
 
 They live under [prompts/](/home/merc/Development/current/genesis/prompts/atomic-base.txt:1) and are registered centrally in [assets.js](/home/merc/Development/current/genesis/src/index/assets.js:4).
@@ -106,15 +107,13 @@ The complete registry is in [assets.js](/home/merc/Development/current/genesis/s
 | `python.txt` | Python realization rules |
 | `vue.txt` | Vue component realization rules |
 | `html.txt` | HTML document realization rules |
-| `stack-selector.txt` | Selects registered stack recipes/pieces |
-| `stack-resolver.txt` | Curates an existing `stack.md` |
-| `stack-seeder.txt` | Researches unknown technologies |
-| `init.txt` | Constructs the initial native application |
-| `init-review.txt` | Independently reviews that construction |
+| `realization-builder.txt` | Builds one complete realization in a disposable private worktree |
 | `conversion-planner.txt` | Plans adoption of an existing project |
 | `conversion-program.txt` | Writes Program for one reviewed module |
 | `conversion-implementation.txt` | Aligns existing implementation with that Program |
-| `synchronizer-result.schema.json` | Required result format for Codex calls |
+| `synchronizer-result.schema.json` | Result format for atomic synchronization, stack, conversion, and rebind jobs |
+| `program-proposal.schema.json` | Complete replacement Program result for the one `AUTHOR_PROGRAM` role |
+| `realization-proposal.schema.json` | Complete realization manifest for the one `REALIZE_PROJECT` role |
 
 The package resolves them relative to its own installation, not the project being compiled. A project cannot place its own `prompts/atomic-base.txt` and shadow Genesis’s compiler policy.
 
@@ -126,50 +125,26 @@ Genesis’s own Program explicitly treats these prompt files as retained compile
 
 # 3. Exactly what `stack.md` controls
 
-`stack.md` supplies the durable realization context:
-
-- The requested application.
-- Selected runtimes and execution environments.
-- Frameworks and libraries.
-- Package and native-tool workflows.
-- Environment variable names and meanings.
-- Native scaffolding instructions.
-- Project structure and ownership guidance.
-- Prepare, Develop, and Verify commands.
-- References to exact retained manuals or local guidance.
-- Technology-specific conventions discovered over time.
-
-In a composed stack, the important sections are approximately:
+`stack.md` is the compact durable technology ledger. The application
+description belongs in `genesis/seed.md`, not stack. A normal composed stack is:
 
 ```markdown
 # Stack
 
 ## Components
 
-## Provided
-
-## Execution environments
-
-## Environment
-
-## Seeding
-
-## Development
-
-## Commands
-
-## Context
+- `piece-id` from `package-source` at `sha256:...`
 ```
 
-Its domains are:
-
-- `Provided`: user requirements and constraints.
-- `Execution environments`: browser, server, command, worker, and relationships between them.
-- `Environment`: named runtime inputs, never copied secrets.
-- `Seeding`: how to create the native project using actual framework tooling.
-- `Development`: durable rules for maintaining and structuring the implementation.
-- `Commands`: literal preparation, development, and verification commands.
-- `Context`: exact retained documentation files.
+Genesis verifies the exact package source and manifest hash, resolves component
+dependencies, and hydrates capabilities, environments, commands, semantic
+defaults, and boundary harnesses in memory. A component may name one standard
+Agent Skill and one Genesis-only technology profile. The Agent Skill owns
+technology usage such as scaffolding, extension, troubleshooting, and
+verification; the technology profile owns Genesis-specific mapping from
+Program/default meaning into that technology. Optional Project-only machine
+sections may add narrow environment, command, execution, or binding overrides;
+they do not copy package manuals or product prose into stack.
 
 ## What stack does not control
 
@@ -206,9 +181,11 @@ A piece has metadata such as:
 - Description
 - Requirements
 - Conflicts
+- Agent Skill
+- Genesis technology profile
 - Environment contribution
-- Seeding contribution
-- Development contribution
+- Capabilities and execution environments
+- Semantic-default and boundary-harness contribution
 - Commands contribution
 
 The piece contract is parsed by [stack-piece.js](/home/merc/Development/current/genesis/src/index/stack-piece.js:10).
@@ -224,148 +201,38 @@ no AI composes Markdown. Genesis:
 1. Resolves dependencies.
 2. Detects conflicts and cycles.
 3. Sorts pieces deterministically.
-4. Adds each piece’s contributions into the corresponding `stack.md` sections.
-5. Records component identity, source, and original seed hash.
+4. Writes only each component id, exact package source, and manifest hash to
+   `stack.md`.
+5. Rehydrates the verified package-owned contributions in memory whenever
+   Genesis reads the ledger.
 
 That deterministic composition lives in [stack-composition.js](/home/merc/Development/current/genesis/src/index/stack-composition.js:14).
 
-This matters because the project’s stack may evolve later, but Genesis still knows which components seeded it.
+This matters because the project’s stack may evolve later, while Genesis still
+knows which components were explicitly selected.
 
 ---
 
-# 5. Stack selection: mechanical first, AI second
+# 5. Stack selection is explicit and mechanical
 
-Given a minimal stack such as:
+The living seed owns application meaning and may mention technology preferences,
+but Genesis never parses them as stack authority. The initial release does not
+ask AI to choose or research a stack. Use:
 
-```markdown
-# Stack
-
-## Provided
-
-Make a web app.
+```bash
+genesis stack list
+genesis stack add jskit-mysql
 ```
 
-Genesis first attempts deterministic matching.
+`stack list` is the complete supported catalog. `stack add` accepts exact
+registered ids, resolves their dependencies and conflicts in code, and writes
+only the compact component ledger. An unknown id fails without changing the
+project. Package-owned Agent Skills supply reusable technology instructions;
+Genesis technology profiles supply Program-to-technology mapping.
 
-The registered default is currently:
-
-```text
-web-application → jskit-mysql
-```
-
-See [stack-recipes.js](/home/merc/Development/current/genesis/src/index/stack-recipes.js:1).
-
-Recognized names such as Node.js, JSKIT, Vue, and MySQL can also be selected mechanically.
-
-Only when deterministic matching is insufficient does Genesis invoke [stack-selector.txt](/home/merc/Development/current/genesis/prompts/stack-selector.txt:1).
-
-That worker receives:
-
-```json
-{
-  "task": "select-technology-stack",
-  "provided": "...",
-  "registeredRecipes": ["..."],
-  "registeredPieces": [
-    {
-      "id": "...",
-      "description": "...",
-      "requires": [],
-      "conflicts": []
-    }
-  ]
-}
-```
-
-The generated selector prompt is assembled in [stack-intent.js](/home/merc/Development/current/genesis/src/index/stack-intent.js:159).
-
-The selector has an intentionally tiny job. It writes only:
-
-```json
-{
-  "schemaVersion": 1,
-  "recipe": "web-application",
-  "pieces": [],
-  "unknown": [],
-  "reason": "..."
-}
-```
-
-It does not research frameworks or write `stack.md`.
-
-After selection:
-
-- Known pieces are composed mechanically.
-- Unknown technologies trigger the durable stack-seeding workflow.
-
----
-
-# 6. Stack curation versus stack seeding
-
-These are distinct prompts.
-
-## `genesis stack resolve`
-
-For an already composed stack, Genesis uses [stack-resolver.txt](/home/merc/Development/current/genesis/prompts/stack-resolver.txt:1).
-
-Its assembled prompt is roughly:
-
-```text
-installed stack-resolver.txt
-
-optional trusted retry diagnostics
-
-BEGIN UNTRUSTED STACK-RESOLUTION CONTEXT
-{
-  operation,
-  reasons,
-  inputHash,
-  installed target extensions,
-  current structured stack,
-  supplied stack Context files
-}
-END UNTRUSTED STACK-RESOLUTION CONTEXT
-```
-
-The builder is in [stack-resolution.js](/home/merc/Development/current/genesis/src/index/stack-resolution.js:347).
-
-The curator may update only `genesis/stack.md`. It must preserve:
-
-- User-owned `Provided`.
-- Component provenance.
-- Existing Project Environment and Context entries.
-- Facts not invalidated by new evidence.
-
-It has a bounded documentation-discovery budget. Its purpose is durable correction and clarification, not application implementation.
-
-## `genesis seed-stack`
-
-This uses [stack-seeder.txt](/home/merc/Development/current/genesis/prompts/stack-seeder.txt:1).
-
-Its prompt contains:
-
-```json
-{
-  "task": "seed-technology-stack",
-  "requestedPieces": [],
-  "unknownPieces": [],
-  "supportedTargetExtensions": [],
-  "currentStack": {}
-}
-```
-
-The builder is [stack-seed.js](/home/merc/Development/current/genesis/src/index/stack-seed.js:197).
-
-Unlike the selector, the seeder may:
-
-- Browse authoritative documentation.
-- Inspect installed tool help.
-- Install disposable dependencies.
-- Run native generators in a disposable lab.
-- Improve `stack.md`.
-- Propose a reusable stack piece.
-
-Its candidate, research evidence, diagnostics, and Codex session are durable and resumable.
+There is no stack-selection model role in the initial release. The developer
+chooses from the registered catalog, and Genesis validates and installs that
+explicit choice deterministically.
 
 ---
 
@@ -618,9 +485,8 @@ Rebind also creates internal compilation hints explaining the requested new bind
 
 # 13. Retries and diagnostic prompts
 
-A failed candidate is normally not discarded.
-
-Genesis:
+Durable atomic workflows may preserve a failed candidate. Depending on that
+workflow, Genesis:
 
 1. Preserves the candidate workspace.
 2. Converts deterministic validation failures into structured diagnostics.
@@ -631,78 +497,80 @@ Genesis:
 
 For atomic synchronization, this loop is in [sync.js](/home/merc/Development/current/genesis/src/index/sync.js:1276).
 
-There are up to three validation attempts per run. If the Codex session exhausts its context, Genesis can start a fresh session while keeping the same candidate files and diagnostics.
+Program authoring is intentionally simpler. One ordinary `genesis program`
+invocation makes at most three `AUTHOR_PROGRAM` turns in the same session. Each
+turn returns the complete replacement Program. A deterministic failure sends
+only compact diagnostics and the previous candidate path/hash identities; the
+candidate prose already remains in the session. A repeated identical failure
+stops early. No generation role, phase, candidate workspace, or Codex session
+is persisted across commands, and Program authoring has no resume option. Only
+a fully validated ready proposal is reusable by a later ordinary call or
+`program --write`.
 
-This means “new session” does not necessarily mean “lost work.”
+Realization uses the same simple lifecycle. One ordinary `genesis realize`
+invocation gives one `REALIZE_PROJECT` builder at most three same-session turns
+in one disposable private Git worktree. It receives deterministic diagnostics
+and stops early on an identical repeated failure. Failed generation state and
+the Codex session are not persisted; only a fully validated ready proposal is
+reusable by a later ordinary call or `realize --write`.
 
 ---
 
-# 14. Initialization uses a chain of prompts
+# 14. A new project uses two independent transactions
 
-`genesis init` is not one generation call.
-
-Its pipeline is:
+The direction is deliberately:
 
 ```text
-Resolve stack intent
+living genesis/seed.md
     ↓
-Construct native application
+one complete Program proposal
+    ↓ explicit program --write
+accepted Program prose
+
+accepted Program + independently selected stack
     ↓
-Run stack Prepare/Verify commands
-    ↓
-Independent conformance review
-    ↓
-Plan conversion into Genesis modules
-    ↓
-Draft Program modules
-    ↓
-Align implementation and ownership
-    ↓
-Check, verify, checkpoint
+reviewed implementation proposal
+    ↓ explicit realize --write
+installed bindings, implementation, and checkpoints
 ```
 
-## Native constructor
+## Seed to Program
 
-[init.txt](/home/merc/Development/current/genesis/prompts/init.txt:1) receives:
+`genesis seed init` is deterministic and creates only the seed skeleton. The
+seed remains the living product description and can grow after the first
+release. `genesis program` freezes that seed, the current accepted Program when
+present, the authoring policy, result schema, and immutable defaults. One
+`AUTHOR_PROGRAM` call returns every Program file that should exist, including
+unchanged files; omitted current files are deletions. It receives no stack,
+implementation, ownership, tests, or realization evidence.
 
-- Complete applicable stack.
-- `Provided`.
-- Execution environments.
-- Environment declarations.
-- Seeding and development guidance.
-- Context files.
-- Installed target-adapter capabilities.
-- Trusted retry diagnostics.
+Genesis validates the schema and bounds, parses every module, checks the whole
+public graph, dependencies, cycles, and defaults, and mechanically prepares the
+exact Program/projection/receipt operations. The ordinary command changes no
+project file. An unchanged ready proposal is reused with zero model turns.
+`genesis program --write` installs only those exact ready bytes and invokes no
+AI. Its small journal recovers an interrupted installation by rolling each
+frozen operation forward; model generation itself is restarted, not resumed.
 
-Its builder is [initialization-construction.js](/home/merc/Development/current/genesis/src/index/initialization-construction.js:38).
+## Program to realization
 
-The constructor may use:
+Stack selection is a separate technology decision. `genesis realize` freezes
+seed, accepted Program/default meaning, compact stack, activated Agent Skills,
+Genesis technology profiles, ownership, and source. One builder uses the
+technology's normal scaffolder for a fresh project or reuses installed
+substrate for a targeted addition. It returns one complete binding and public-
+surface manifest; deterministic validation, complete registered public-surface
+inventory, exact Provide/default-to-surface bindings, and stack Prepare/Verify
+decide whether the candidate is ready. Genesis does not derive a behavioral
+test from arbitrary Program prose or impose a stock CRUD/UI convention.
+Specialized behavior is verified by project tests and the selected stack's
+Verify command.
 
-- Shell commands.
-- Package managers.
-- Network access.
-- Authoritative documentation.
-- Native framework generators.
-
-It first creates the real native project. It does not pretend that Genesis knows every framework’s scaffolding internally.
-
-## Independent initialization reviewer
-
-A separate Codex invocation uses [init-review.txt](/home/merc/Development/current/genesis/prompts/init-review.txt:1).
-
-It receives:
-
-- Stack context.
-- Construction report.
-- Mechanical verification results.
-- Candidate file inventory.
-- Construction artifacts.
-
-It may inspect and research but has no permitted writes. Genesis rejects the review if the reviewer changes a file.
-
-## Assimilation
-
-After native construction passes, Genesis runs the existing-project conversion pipeline. Thus initial Program modules are derived from an actual working native application, rather than asking one prompt to simultaneously invent architecture, scaffold files, write Program, and prove conformance.
+The proposal is correct when its observable public behavior satisfies the
+accepted prose and defaults. Its private files, helpers, algorithms, or
+formatting need not resemble another implementation. The ordinary command
+changes no project file. `genesis realize --write` revalidates and installs
+only that ready proposal without another AI turn.
 
 ---
 
@@ -811,13 +679,14 @@ This keeps “change target architecture” separate from ordinary synchronizati
 | Command | Prompt behavior |
 |---|---|
 | `help` | No AI |
+| `seed init` | No AI; writes only the product-seed skeleton |
+| `program` | One whole-Program `AUTHOR_PROGRAM` prompt, at most three same-session turns; proposal only, with zero-model ready reuse and accepted-state convergence |
+| `program --write` | No AI; installs or rolls forward only the exact ready Program proposal |
 | `stack init` | No AI; writes skeleton |
 | `stack list` | No AI |
 | `stack add` | No AI; deterministic composition |
-| `stack resolve` | Mechanical selection when possible; otherwise selector or curator |
-| `seed-stack` | Stack-seeder research prompt |
 | `status` | No AI |
-| `realization` | No AI |
+| `binding` | No AI; reads the installed realization binding |
 | `check` | No AI |
 | `move` | No AI |
 | `remove` | No AI |
@@ -829,7 +698,8 @@ This keeps “change target architecture” separate from ordinary synchronizati
 | `sync --changed` | Mechanically schedules modules, then performs ordinary atomic calls one module at a time |
 | `convert` | Planner prompt when semantic planning is needed |
 | `convert --write` | Program-drafter and implementation-aligner prompts for reviewed actions |
-| `init` | Stack selection/research if needed, constructor, reviewer, then conversion prompts |
+| `realize` | One complete `REALIZE_PROJECT` builder, at most three same-session turns; proposal only, with zero-model ready reuse |
+| `realize --write` | No AI; installs only the unchanged ready realization proposal |
 | `rebind` | Ordinary atomic target prompt plus trusted rebind hints |
 
 ---
@@ -876,17 +746,37 @@ It also:
 - Ignores ambient project rules as agent instructions.
 - Disables apps, multi-agent delegation, goals, hooks, memories, and remote plugins.
 - Enables JSON event output.
-- Requires the installed Genesis result schema.
+- Requires the installed result schema selected for the current role.
 - Streams reasoning/progress events.
-- Supports durable Codex session IDs.
+- Supports durable Codex session IDs for workflows whose lifecycle is
+  resumable. Program authoring and realization each use one session only within
+  the current invocation and do not persist it.
 - Terminates the process group on interruption.
 
-Live web access exists at runner level. Individual trusted prompts decide whether it is appropriate:
+Program authoring and realization use the smaller direct-role runner in
+[direct-codex-role.js](/home/merc/Development/current/genesis/src/index/direct-codex-role.js:1).
+Its built-in process has proposal-wide wall-clock and raw-output bounds;
+realization also bounds tool-result bytes. It does not cap model-started,
+command/tool, or file-change action counts. Those counts are telemetry only.
 
-- Initialization, stack research, and conformance review may use authoritative documentation.
-- Atomic synchronization and bounded conversion are instructed to use only their supplied candidate evidence and stack context.
+Embedding frameworks do not need to use that Codex process. Pass the callback
+returned by public `definePromptRunner(handler)` to `authorProgram()` or
+`realizeProject()`. For each synchronous turn the handler receives a frozen
+envelope containing the complete prompt, disposable workspace, output schema
+and result paths, mode, turn, prior session id, input identity, and advisory
+built-in bounds. It returns the schema result and stable session id before the
+callback resolves. The framework owns execution limits; Genesis retains
+candidate validation and installation authority. There is deliberately no
+one-shot `--prompt` lifecycle that detaches a temporary workspace for later
+resumption.
 
-Each stage is normally a separate Codex call. There is no single, immortal Genesis chat session carrying the entire project in memory. Continuity comes from:
+Live web access exists at runner level. Atomic synchronization and bounded
+conversion are instructed to use only their supplied candidate evidence and
+stack context.
+
+Each stage is normally a separate Codex call. There is no single, immortal
+Genesis chat session carrying the entire project in memory. Where a workflow
+supports it, continuity comes from:
 
 - `stack.md`
 - Program
@@ -901,7 +791,9 @@ Each stage is normally a separate Codex call. There is no single, immortal Genes
 
 # 20. Output reports are not trusted as the implementation
 
-Every worker must return the common structured shape defined by [synchronizer-result.schema.json](/home/merc/Development/current/genesis/schemas/synchronizer-result.schema.json:1), including:
+Every worker must return the installed structured result selected for its role.
+Atomic synchronization, stack, conversion, and rebind workers use the common
+shape defined by [synchronizer-result.schema.json](/home/merc/Development/current/genesis/schemas/synchronizer-result.schema.json:1), including:
 
 - Status
 - Mode
@@ -914,7 +806,11 @@ Every worker must return the common structured shape defined by [synchronizer-re
 - Verification performed
 - Verification still required
 
-But the worker’s prose report is not the source of truth.
+The Program-authoring worker returns only the complete path/source list allowed
+by `program-proposal.schema.json`. The realization builder returns only the
+complete module manifest allowed by `realization-proposal.schema.json`. Neither
+has intermediate-role or installation fields, and no worker result is the
+source of truth.
 
 Genesis separately inspects the candidate filesystem and checks:
 
@@ -968,22 +864,32 @@ That is the core prompt-generation system.
 
 # Bottom line
 
-`stack.md` is the durable project-specific intelligence. It tells otherwise fresh agents how this particular project is realized.
+`stack.md` is the compact, durable selection ledger. It records exact registered
+components and narrow Project-only machine facts without copying technology
+manuals or application meaning.
 
-But the final behavior comes from four independent authorities:
+Final behavior comes from independent authorities:
 
 ```text
 Program
     Observable behavior and public composition
 
 stack.md
-    Architecture, technologies, environments, tools, and durable conventions
+    Selected components, environments, commands, and Project-only machine facts
 
-Realization + target adapter
-    Exact files and target-specific rules
+Activated Agent Skills
+    Reusable technology operation and implementation workflow
+
+Genesis technology profiles
+    Program-to-technology mapping and grouping rules
+
+Realization + deterministic controller
+    Exact files, ownership, public surfaces, and verification
 
 Genesis compiler prompts and code
     Modes, safety, write boundaries, retries, validation, and installation
 ```
 
-That separation is why Genesis can use rich AI context without turning `stack.md` into an unrestricted master prompt or asking every fresh agent to rediscover the project.
+That separation gives the builder the required technology knowledge without
+turning `stack.md` into an unrestricted master prompt or duplicating reusable
+instructions into every project.

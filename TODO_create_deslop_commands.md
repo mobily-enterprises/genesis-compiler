@@ -254,18 +254,22 @@ The implementation will need at least:
 
 ## Experiment order
 
-Do not implement deslop before observing the current initialization result.
-The immediate experiment should remain:
+Do not implement deslop before observing the current Program-first realization
+result. The immediate experiment should remain:
 
-1. Run `genesis init` from the short book-application request and composed
-   JSKIT/MySQL stack.
-2. Inspect and run the untouched generated application.
-3. Preserve that raw result as a baseline.
-4. Record concrete implementation-quality findings without repairing them.
-5. Implement the deslop stack contract and commands from this document.
-6. Exercise `--changed` and `--all` against preserved copies or branches of the
+1. Put the short book-application request in `genesis/seed.md`, generate and
+   review its concise Program with `genesis program`, then explicitly install
+   that prose with `genesis program --write`.
+2. Compose the JSKIT/MySQL stack independently, run `genesis realize`, review
+   the implementation proposal, and install only that proposal with
+   `genesis realize --write`.
+3. Inspect and run the untouched realized application.
+4. Preserve that raw result as a baseline.
+5. Record concrete implementation-quality findings without repairing them.
+6. Implement the deslop stack contract and commands from this document.
+7. Exercise `--changed` and `--all` against preserved copies or branches of the
    same raw baseline.
-7. Compare behavior, verification, implementation quality, diff size, and
+8. Compare behavior, verification, implementation quality, diff size, and
    convergence.
 
 This ordering keeps three questions independent:

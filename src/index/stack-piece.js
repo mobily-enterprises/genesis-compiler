@@ -4,23 +4,42 @@ import {
   normalizedMarkdownSection,
   scanMarkdownHeadings,
 } from './markdown.js';
+import {
+  parseStackBoundaryHarnessGuidance,
+  parseStackCapabilities,
+  parseStackSemanticDefaultGuidance,
+} from './stack-capabilities.js';
+import { assertHarnessEnvironmentAuthority } from './boundary-harness.js';
 import { parseStackCommandLines } from './stack-command.js';
+import { normalizeSubstrateStrategyId } from './substrate-strategies.js';
 import { normalizeSource, sha256 } from './utils.js';
 
 export const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export const STACK_PIECE_SECTIONS = Object.freeze([
+  'Capabilities',
   'Execution environments',
   'Environment',
   'Seeding',
   'Development',
+  'Semantic defaults',
+  'Boundary harness',
   'Commands',
 ]);
 export function stackPieceSectionKey(name) {
-  return name === 'Execution environments'
-    ? 'executionEnvironments'
-    : name.toLowerCase();
+  return ({
+    'Boundary harness': 'boundaryHarness',
+    'Execution environments': 'executionEnvironments',
+    'Semantic defaults': 'semanticDefaults',
+  })[name] || name.toLowerCase();
 }
-const METADATA_SECTIONS = new Set(['Description', 'Requires', 'Conflicts']);
+const METADATA_SECTIONS = new Set([
+  'Description',
+  'Requires',
+  'Conflicts',
+  'Agent skill',
+  'Technology profile',
+  'Substrate strategy',
+]);
 const ALLOWED_SECTIONS = new Set([
   ...METADATA_SECTIONS,
   ...STACK_PIECE_SECTIONS,
@@ -29,6 +48,9 @@ const SECTION_ORDER = Object.freeze([
   'Description',
   'Requires',
   'Conflicts',
+  'Agent skill',
+  'Technology profile',
+  'Substrate strategy',
   ...STACK_PIECE_SECTIONS,
 ]);
 
@@ -150,7 +172,7 @@ function pieceSections(source, piecePath) {
       ...markdownSection(lines, headings, heading),
     },
   ]));
-  for (const required of ['Description', 'Requires', 'Seeding', 'Development']) {
+  for (const required of ['Description', 'Requires']) {
     if (!sections.has(required)) {
       pieceDiagnostic(piecePath, `A stack piece requires ## ${required}.`, {
         missingSection: required,
@@ -163,6 +185,62 @@ function pieceSections(source, piecePath) {
     lines,
     sections,
   };
+}
+
+function parseOptionalIdentity(lines, section, piecePath, label) {
+  if (!section) return null;
+  const content = lines.slice(section.start, section.end)
+    .map((line, index) => ({
+      source: line,
+      line: section.start + index + 1,
+    }))
+    .filter((entry) => entry.source.trim());
+  const match = content.length === 1
+    ? content[0].source.match(/^- `([a-z0-9]+(?:-[a-z0-9]+)*)`[ \t]*$/u)
+    : null;
+  if (!match) {
+    pieceDiagnostic(
+      piecePath,
+      `The ## ${label} section must contain exactly one canonical backticked name.`,
+      {
+        section: label,
+        ...(content[0] ? { line: content[0].line } : {}),
+      },
+    );
+  }
+  return match[1];
+}
+
+function parseOptionalSubstrateStrategy(lines, section, piecePath) {
+  if (!section) return null;
+  const content = lines.slice(section.start, section.end)
+    .map((line, index) => ({
+      source: line,
+      line: section.start + index + 1,
+    }))
+    .filter((entry) => entry.source.trim());
+  const match = content.length === 1
+    ? content[0].source.match(/^- `([^`]+)`[ \t]*$/u)
+    : null;
+  if (!match) {
+    pieceDiagnostic(
+      piecePath,
+      'The ## Substrate strategy section must contain exactly one canonical backticked versioned identity.',
+      {
+        section: 'Substrate strategy',
+        ...(content[0] ? { line: content[0].line } : {}),
+      },
+    );
+  }
+  try {
+    return normalizeSubstrateStrategyId(match[1]);
+  } catch (error) {
+    pieceDiagnostic(piecePath, error.message, {
+      section: 'Substrate strategy',
+      strategy: match[1],
+      line: content[0].line,
+    });
+  }
 }
 
 function contribution(sourceLines, headings, section, piecePath) {
@@ -228,6 +306,24 @@ export function parseStackPieceSource(value, {
       piece: parsed.id,
     });
   }
+
+  const agentSkill = parseOptionalIdentity(
+    parsed.lines,
+    parsed.sections.get('Agent skill'),
+    path,
+    'Agent skill',
+  );
+  const technologyProfile = parseOptionalIdentity(
+    parsed.lines,
+    parsed.sections.get('Technology profile'),
+    path,
+    'Technology profile',
+  );
+  const substrateStrategy = parseOptionalSubstrateStrategy(
+    parsed.lines,
+    parsed.sections.get('Substrate strategy'),
+    path,
+  );
   if (conflicts.includes(parsed.id)) {
     pieceDiagnostic(path, 'A stack piece cannot conflict with itself.', {
       piece: parsed.id,
@@ -250,11 +346,6 @@ export function parseStackPieceSource(value, {
       path,
     ),
   ]));
-  for (const required of ['seeding', 'development']) {
-    if (!contributions[required]) {
-      pieceDiagnostic(path, `The ## ${required[0].toUpperCase()}${required.slice(1)} contribution cannot be empty.`);
-    }
-  }
   const commandSection = parsed.sections.get('Commands');
   const commands = commandSection
     ? parseStackCommandLines(
@@ -266,6 +357,54 @@ export function parseStackPieceSource(value, {
       },
     )
     : [];
+  const capabilitiesSection = parsed.sections.get('Capabilities');
+  const capabilities = capabilitiesSection
+    ? parseStackCapabilities(
+      parsed.lines.slice(
+        capabilitiesSection.start,
+        capabilitiesSection.end,
+      ).join('\n'),
+      {
+        path,
+        lineOffset: capabilitiesSection.start,
+        requireCapabilities: true,
+        source: { kind: 'component', component: parsed.id },
+      },
+    )
+    : [];
+  const semanticDefaultsSection = parsed.sections.get('Semantic defaults');
+  const semanticDefaults = semanticDefaultsSection
+    ? parseStackSemanticDefaultGuidance(
+      parsed.lines.slice(
+        semanticDefaultsSection.start,
+        semanticDefaultsSection.end,
+      ).join('\n'),
+      {
+        path,
+        lineOffset: semanticDefaultsSection.start,
+        entryLevel: 3,
+        component: parsed.id,
+        requireGuidance: true,
+      },
+    )
+    : [];
+  const boundaryHarnessSection = parsed.sections.get('Boundary harness');
+  const boundaryHarness = boundaryHarnessSection
+    ? parseStackBoundaryHarnessGuidance(
+      parsed.lines.slice(
+        boundaryHarnessSection.start,
+        boundaryHarnessSection.end,
+      ).join('\n'),
+      {
+        path,
+        lineOffset: boundaryHarnessSection.start,
+        entryLevel: 3,
+        component: parsed.id,
+        requireGuidance: true,
+      },
+    )
+    : [];
+  assertHarnessEnvironmentAuthority(boundaryHarness, contributions.environment);
 
   return {
     id: parsed.id,
@@ -275,7 +414,13 @@ export function parseStackPieceSource(value, {
     origin: source,
     requires,
     conflicts,
+    agentSkill,
+    technologyProfile,
+    substrateStrategy,
     contributions,
     commands,
+    capabilities,
+    semanticDefaults,
+    boundaryHarness,
   };
 }

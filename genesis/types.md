@@ -22,32 +22,122 @@ The following existing codes are part of the public compatibility surface:
 * Program structure and graph: `INVALID_PROGRAM`, `INVALID_PROGRAM_USE`,
   `INVALID_RETURNS_COUNT`, `UNEXPECTED_OPERATION_SECTION`,
   `PROGRAM_BOUNDARY_REQUIRED`, `INVALID_EXTERNAL_CONSUMERS`,
+  `INVALID_TYPE_FIELDS`, `DUPLICATE_TYPE_FIELD`,
+  `INVALID_TYPE_FIELD_TRAITS`,
+  `SEMANTIC_DEFAULT_REFERENCE_INVALID`,
+  `SEMANTIC_DEFAULT_REFERENCE_MISSING`, `SEMANTIC_DEFAULT_UNKNOWN`,
+  `SEMANTIC_DEFAULT_AMBIGUOUS`, `SEMANTIC_DEFAULT_INAPPLICABLE`,
+  `SEMANTIC_DEFAULT_OVERRIDE_INVALID`,
+  `SEMANTIC_DEFAULT_CATALOG_INVALID`,
+  `SEMANTIC_DEFAULT_CATALOG_MISMATCH`,
   `PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS`,
   `PROGRAM_TEST_MODULE_FORBIDDEN`, `TEST_ONLY_PROGRAM_SYMBOL`,
   `UNRESOLVED_PROGRAM_TYPE`, and `INVALID_IMPLEMENTATION`
 * Stack: `STACK_REQUIRED`, `STACK_INVALID`, `STACK_COMMANDS_INVALID`,
   `STACK_CONTEXT_INVALID`, `STACK_CONTEXT_MISSING`, `STACK_ALREADY_EXISTS`,
   `STACK_PIECE_INVALID`, `STACK_COMPOSITION_INVALID`, `STACK_PIECE_UNKNOWN`,
-  `STACK_RECIPE_INVALID`,
-  `STACK_SELECTION_INVALID`, `STACK_SELECTION_BLOCKED`,
-  `STACK_SEED_INVALID`, `STACK_SEED_RUN_REQUIRED`,
+  `STACK_CAPABILITY_INVALID`,
+  `STACK_CAPABILITY_AMBIGUOUS`,
+  `STACK_SEMANTIC_DEFAULT_UNKNOWN`, `STACK_BOUNDARY_HARNESS_INVALID`,
   `STACK_PROVIDED_CHANGED`, `STACK_ENVIRONMENT_CHANGED`, and
   `STACK_CONTEXT_CHANGED`; execution-environment structure and dependency
   directions use `STACK_EXECUTION_ENVIRONMENTS_INVALID` and
   `IMPOSSIBLE_ENVIRONMENT_DEPENDENCY`
-* Initialization: `INIT_ALREADY_ESTABLISHED`, when Program or operational state
-  already establishes Genesis; `INIT_EXISTING_IMPLEMENTATION`, when an
-  installed target adapter recognizes an existing implementation tree;
-  `INIT_ASSIMILATION_EMPTY`, when native construction contains no public module
-  that the reviewed architecture can bind through an installed target adapter;
-  and `INIT_PROGRAM_CHECK_FAILED`, when the assimilated or installed Program,
-  environment graph, or realization graph is invalid; a declared native
-  preparation or verification command that fails uses
-  `INIT_VERIFICATION_FAILED`
+* Seed and accepted Program provenance: `SEED_REQUIRED` identifies an absent
+  `genesis/seed.md`, while `SEED_INVALID` identifies malformed seed syntax or
+  unsafe seed input and `SEED_ALREADY_EXISTS` refuses replacement of any
+  existing non-skeleton seed during mechanical initialization.
+  `PROGRAM_RECEIPT_INVALID` identifies a present
+  `.genesis/program.json` that does not satisfy the accepted-receipt contract,
+  and `PROGRAM_RECEIPT_UNSUPPORTED` identifies a well-formed receipt whose
+  schema or Program-language version this Genesis release cannot interpret.
+  A missing receipt or one made stale by an authoritative Program or seed edit
+  is reported as receipt state rather than invalid Program. A same-id catalog
+  meaning mismatch uses `SEMANTIC_DEFAULT_CATALOG_MISMATCH`.
+* Seed-to-Program authoring: `PROGRAM_AUTHORING_PATH_INVALID`,
+  `PROGRAM_AUTHORING_INPUT_CHANGED`, `PROGRAM_AUTHORING_STATE_INVALID`,
+  `PROGRAM_RECEIPT_REQUIRED`, and `PROGRAM_AUTHORING_REQUIRES_CONVERSION`
+  identify ineligible, independently changed, or implementation-first public
+  state. `PROGRAM_AUTHORING_REQUEST_INVALID` rejects invalid `write`/`abort`
+  lifecycle input. `PROGRAM_PROPOSER_REQUEST_INVALID`,
+  `PROGRAM_PROPOSER_INPUT_INVALID`, and `PROGRAM_PROPOSER_INPUT_CHANGED`
+  protect the one frozen seed/current-Program/asset identity;
+  `PROGRAM_PROPOSER_SESSION_REQUIRED` and `PROGRAM_PROPOSER_SESSION_CHANGED`
+  require all repair turns in one invocation to use the same model session.
+  `PROGRAM_PROPOSAL_INVALID` rejects a malformed, unsafe, oversized, or
+  incomplete whole-Program return. `PROGRAM_PATH_NOT_NEUTRAL` rejects a new
+  proposal path that mirrors a native directory or filename suffix, and
+  `PROGRAM_PROSE_NOT_NEUTRAL` rejects an explicit technology or native
+  implementation prescription. `PROGRAM_CANDIDATE_INVALID` rejects a proposal
+  that fails deterministic Program, graph, cycle, or semantic-default
+  validation; and `PROGRAM_DIAGNOSTICS_TRUNCATED` marks the bounded final
+  diagnostic entry. `READY_PROPOSAL_REQUIRED`, `READY_PROPOSAL_INVALID`,
+  `READY_PROPOSAL_CONFLICT`, `READY_PROPOSAL_CONCURRENT_CHANGE`, and
+  `READY_PROPOSAL_INSTALL_IN_PROGRESS` protect the one project-scoped private
+  Program-or-realization proposal slot. `PROGRAM_INSTALL_REQUIRED`,
+  `PROGRAM_INSTALL_JOURNAL_INVALID`, `PROGRAM_INSTALL_CONFLICT`,
+  `PROGRAM_INSTALL_IDENTITY_MISMATCH`, and
+  `PROGRAM_INSTALL_CONCURRENT_CHANGE` protect exact roll-forward installation.
+* Direct proposal runner: `DIRECT_CODEX_ROLE_INVALID` rejects a malformed or
+  unavailable same-user role invocation, and `DIRECT_CODEX_RESULT_INVALID`
+  rejects a missing, symbolic, oversized, or malformed structured result.
+  `DIRECT_CODEX_BUDGET_EXCEEDED` becomes one blocked proposal diagnostic with
+  exact mode, byte/time budget, limit, and observed counts. Model-started,
+  command/tool, and file-change counts are informational and never trigger that
+  diagnostic. `PROMPT_RUNNER_INVALID` rejects a malformed public framework
+  adapter or completion. The direct helper is shared by the single Program
+  author and realization builder; it adds no durable generation state or
+  security authority.
+* Program realization: `REALIZATION_REQUEST_INVALID` rejects a
+  malformed project, operand, or lifecycle request, including any retired
+  resume or embedded-executor control. `REALIZATION_INPUT_INVALID`,
+  `REALIZATION_INPUT_CHANGED`, `PROGRAM_RECEIPT_REQUIRED`,
+  `STACK_PROJECTION_INVALID`, and `STACK_PROJECTION_STALE` protect the exact
+  frozen seed, accepted Program, stack, skill/profile knowledge, ownership, and
+  Git-visible source. `REALIZATION_BUILDER_REQUEST_INVALID`,
+  `REALIZATION_BUILDER_INPUT_CHANGED`,
+  `REALIZATION_BUILDER_CANDIDATE_STALE`,
+  `REALIZATION_BUILDER_SESSION_REQUIRED`, and
+  `REALIZATION_BUILDER_SESSION_CHANGED` keep all repair turns inside one
+  invocation, one session, and one disposable candidate.
+  `REALIZATION_BUILDER_RESULT_INVALID`,
+  `REALIZATION_BUILDER_ROLE_FAILED`, `REALIZATION_PROPOSAL_INVALID`,
+  `REALIZATION_CANDIDATE_INVALID`, `REALIZATION_VALIDATION_FAILED`, and
+  `REALIZATION_DIAGNOSTICS_TRUNCATED` reject malformed, incomplete, unsafe,
+  stale, or deterministically invalid builder output. Public verification uses
+  `REALIZATION_PUBLIC_CONTRACT_INVALID`, `REALIZATION_PUBLIC_CONTRACT_FAILED`,
+  `REALIZATION_PUBLIC_INVENTORY_UNAVAILABLE`,
+  `REALIZATION_PUBLIC_INVENTORY_INVALID`,
+  `REALIZATION_PUBLIC_INVENTORY_INCOMPLETE`,
+  `REALIZATION_PUBLIC_INVENTORY_AMBIGUOUS`,
+  `REALIZATION_PUBLIC_SURFACE_MISSING`,
+  `REALIZATION_PUBLIC_SURFACE_UNREQUESTED`, and
+  `REALIZATION_PUBLIC_SURFACE_AMBIGUOUS`; the registered JSKIT inventory
+  adapter additionally reports `REALIZATION_JSKIT_INVENTORY_FAILED` when its
+  exact startup or inventory operation fails.
+  `REALIZATION_INSTALL_JOURNAL_INVALID`,
+  `REALIZATION_INSTALL_CONCURRENT_CHANGE`, and
+  `REALIZATION_INSTALL_IDENTITY_MISMATCH` protect installation of the exact
+  ready realization. Generic roll-forward installation additionally uses
+  `PROJECT_INSTALL_REQUIRED`, `PROJECT_INSTALL_JOURNAL_INVALID`,
+  `PROJECT_INSTALL_CONFLICT`, `PROJECT_INSTALL_IDENTITY_MISMATCH`, and
+  `PROJECT_INSTALL_CONCURRENT_CHANGE`.
 * Synchronization and ownership: `GIT_REPOSITORY_REQUIRED`,
   `SYMLINKED_PROJECT_PATH`, `PAIR_BUSY`, `CONCURRENT_PROJECT_CHANGE`,
   `ATOMIC_WRITE_BOUNDARY_VIOLATION`, `CODEX_EXEC_FAILED`,
   `CODEX_CONTEXT_EXHAUSTED`, `COMPILATION_HINTS_INVALID`,
+  `ATOMIC_COMPILER_SANDBOX_UNAVAILABLE` refuses the default compiler before a
+  model turn when its outer Linux filesystem boundary is unavailable;
+  `ATOMIC_RUNNER_REQUEST_INVALID` and `ATOMIC_RUNNER_BOUNDARY_INVALID` reject
+  malformed session or finite write authority; `ATOMIC_RUNNER_WORKSPACE_INVALID`
+  and `ATOMIC_RUNNER_WORKSPACE_CHANGED` reject a symbolic, special, replaced,
+  or otherwise unstable private candidate root;
+  `ATOMIC_RUNNER_GATEWAY_FAILED` rejects a controller inventory or operation
+  result that cannot be proved against that root;
+  `ATOMIC_RUNNER_CONTEXT_TOO_LARGE` fails closed rather than silently omitting
+  candidate evidence from the no-tools model envelope; and
+  `ATOMIC_RUNNER_OPERATIONS_INVALID` rejects malformed, duplicate, oversized,
+  non-canonical, or unsupported controller-applied candidate operations,
   `IMPLEMENTATION_OWNED_AS_AUXILIARY`, `UNOWNED_IMPLEMENTATION`,
   `SINGLE_FILE_CONVERSION_REQUIRED`, `OWNERSHIP_CONFLICT`,
   `OWNERSHIP_BOUNDARY_EVIDENCE_INVALID`,
@@ -69,7 +159,7 @@ The following existing codes are part of the public compatibility surface:
   reviewed route evidence for its consumer boundary uses
   `ROUTE_BINDING_MISSING`
 * Conversion and lifecycle: `CONVERSION_RUN_REQUIRED`,
-  `CONVERSION_PROPOSAL_INVALID`, `CONVERSION_STACK_UPDATE_REQUIRED`,
+  `CONVERSION_PROPOSAL_INVALID`,
   `CONVERSION_PLAN_STALE`, `CONVERSION_PROGRAM_ANCHOR_INVALID`,
   `CONVERSION_PROGRAM_USE_INVALID`, `CONVERSION_PRESERVED_PROGRAM_INVALID`,
   `CONVERSION_HINTS_PLAN_ONLY`,
@@ -83,11 +173,38 @@ The following existing codes are part of the public compatibility surface:
   `CLI_MISSING_OPTION`, `CLI_MISSING_OPTION_VALUE`, `CLI_MISSING_PATH`,
   `CLI_OPTION_NOT_APPLICABLE`, `CLI_PATH_WITH_ABORT`,
   `CLI_PATH_WITH_CHANGED`, `CLI_PATH_WITH_RESUME`,
-  `CLI_STACK_ACTION_REQUIRED`, `CLI_STACK_PIECE_REQUIRED`,
+  `CLI_SEED_ACTION_REQUIRED`, `CLI_STACK_ACTION_REQUIRED`,
+  `CLI_STACK_PIECE_REQUIRED`,
   `CLI_UNKNOWN_COMMAND`, and `CLI_UNKNOWN_OPTION`. These codes identify the
   corresponding invalid argument relationship; their diagnostic details name
   the offending `argument` and, when applicable, the `conflictingArgument`,
   first path, or selected command.
+For semantic fields, `INVALID_TYPE_FIELDS` identifies a misplaced, repeated,
+empty, or malformed Fields section; `DUPLICATE_TYPE_FIELD` identifies the
+repeated name; and `INVALID_TYPE_FIELD_TRAITS` identifies an unknown,
+misordered, or contradictory trait set. For defaults,
+`SEMANTIC_DEFAULT_REFERENCE_INVALID` identifies invalid link grammar, subject
+syntax, or a supplied resolved-default collection whose count, source order,
+authored facts, or collective resolution fields do not match parsed Program;
+`SEMANTIC_DEFAULT_REFERENCE_MISSING` identifies an override or derived record
+with no matching authored reference;
+`SEMANTIC_DEFAULT_UNKNOWN` identifies an id absent from the installed catalog;
+`SEMANTIC_DEFAULT_AMBIGUOUS` identifies competing exclusive entries or a
+non-unique derived destination; `SEMANTIC_DEFAULT_INAPPLICABLE` identifies the
+wrong boundary, Provide kind, subject, or field shape; and
+`SEMANTIC_DEFAULT_OVERRIDE_INVALID` identifies an unavailable slot or invalid
+value. `SEMANTIC_DEFAULT_CATALOG_INVALID` covers schema, duplicate ids, unknown
+includes, cycles, and inconsistent hashes;
+`SEMANTIC_DEFAULT_CATALOG_MISMATCH` means a durable receipt proves different
+meaning for the same immutable id.
+
+For stack authority, capability invalidity identifies malformed ids, versions,
+or provenance and capability ambiguity identifies incompatible facts for one
+identity.
+`STACK_SEMANTIC_DEFAULT_UNKNOWN` rejects guidance for an id absent from the
+installed catalog, while `STACK_BOUNDARY_HARNESS_INVALID` rejects an
+unsupported heading, kind, or malformed contribution. These diagnostics never
+let stack prose redefine Program or catalog meaning.
 
 ### `Genesis progress record`
 
@@ -111,12 +228,9 @@ The established progress codes are:
   `DEPENDENCY_CHANGED`, `MODE_SELECTED`, and
   `SYNCHRONIZATION_CANDIDATE_RESUMED`,
   `SYNCHRONIZATION_SESSION_ROLLED_OVER`
-* Initialization: `INIT_STARTED`, `INIT_RESUMED`, `INIT_ABORTED`,
-  `INIT_CONSTRUCTION_STARTED`, `INIT_CONSTRUCTION_REPAIR`,
-  `INIT_CONSTRUCTION_ACCEPTED`, `INIT_ASSIMILATION_STARTED`,
-  `INIT_ASSIMILATION_REPLANNING`, `INIT_ASSIMILATION_COMPLETED`,
-  `INIT_PREPARATION_COMMAND`, `INIT_VERIFICATION_COMMAND`, and
-  `INIT_COMPLETED`
+* Seed: `SEED_INITIALIZED`
+* Program authoring: `PROGRAM_PROPOSAL_READY`, `PROGRAM_PROPOSAL_BLOCKED`,
+  `PROGRAM_UNCHANGED`, `PROGRAM_INSTALLED`, and `PROGRAM_ABORTED`
 * Conversion: `CONVERSION_DISCOVERED`, `CONVERSION_PLANNING_STARTED`,
   `CONVERSION_PLAN_REPAIR`, `CONVERSION_PLAN_SAVED`,
   `CONVERSION_ACTION_STARTED`, `CONVERSION_ACTION_COMPLETED`,
@@ -125,27 +239,24 @@ The established progress codes are:
   `CONVERSION_MODULE_REPAIR`, `CONVERSION_PARALLEL_DRAFT_STARTED`,
   `CONVERSION_PARALLEL_DRAFT_TYPE_COLLISION`,
   `CONVERSION_PARALLEL_DRAFT_SERIALIZED`,
-  `CONVERSION_OWNERSHIP_RECONCILED`, `CONVERSION_REPLAN_REQUIRED`,
+  `CONVERSION_OWNERSHIP_RECONCILED`,
   `CONVERSION_PREPARATION_COMMAND`, and `CONVERSION_VERIFICATION_COMMAND`
 * Rebinding: `REBIND_STARTED`, `REBIND_RESUMED`,
   `REBIND_CANDIDATE_STARTED`, `REBIND_CANDIDATE_READY`,
   `REBIND_PREPARATION_COMMAND`, `REBIND_VERIFICATION_COMMAND`,
   `REBIND_READY`, `REBIND_INSTALLED`, and `REBIND_ABORTED`
-* Stack: `STACK_INITIALIZED`, `STACK_ADD_STARTED`, `STACK_ADD_COMPLETED`,
-  `STACK_SELECTION_STARTED`, `STACK_INTENT_SELECTED`,
-  `STACK_INTENT_COMPOSED`,
-  `STACK_SEED_STARTED`, `STACK_SEED_REPAIR`, `STACK_SEED_COMPLETED`,
-  `STACK_SEED_ABORTED`, `STACK_RESOLUTION_STARTED`,
-  `STACK_RESOLUTION_REPAIR`, `STACK_RESOLUTION_REVIEWED_CANDIDATE_REUSED`,
-  and `STACK_RESOLUTION_COMPLETED`
+* Stack: `STACK_INITIALIZED`, `STACK_ADD_STARTED`, and `STACK_ADD_COMPLETED`
+* Realization: `REALIZATION_PROPOSAL_READY`,
+  `REALIZATION_PROPOSAL_BLOCKED`, `REALIZATION_UNCHANGED`,
+  `REALIZATION_INSTALLED`, and `REALIZATION_ABORTED`
+
+
 
 ### `Genesis operation mode`
 
-A `Genesis operation mode` is one of `INITIALIZE_STACK`,
-`LIST_STACK_PIECES`, `ADD_STACK_PIECES`, `SELECT_STACK`, `SEED_STACK`,
-`RESOLVE_STACK`,
-`INITIALIZE_PROJECT`, `REVIEW_INITIALIZATION`, `CREATE_PROGRAM`,
-`CREATE_IMPLEMENTATION`, `PROGRAM_TO_IMPLEMENTATION`,
+A `Genesis operation mode` is one of `INITIALIZE_SEED`, `AUTHOR_PROGRAM`, `REALIZE_PROJECT`, `INITIALIZE_STACK`,
+`LIST_STACK_PIECES`, `ADD_STACK_PIECES`,
+`CREATE_PROGRAM`, `CREATE_IMPLEMENTATION`, `PROGRAM_TO_IMPLEMENTATION`,
 `IMPLEMENTATION_TO_PROGRAM`, `RECONCILE_BOTH`, `NO_CHANGE`,
 `CONVERT_PROJECT`, `ABORT_CONVERSION`, `MOVE_MODULE`, `REBIND_MODULE`, or
 `REMOVE_MODULE`.
@@ -163,6 +274,24 @@ its canonical Program, package, platform, or asset identity; and `source`, a
 A `Source location` contains `line`, the one-based source line or nothing when
 the relationship was derived without a single authored line.
 
+### `Source position`
+
+A `Source position` contains one-based `line` and `column` values.
+
+### `Source range`
+
+A `Source range` contains `start` and `end` [Source position] values. The end
+position is exclusive. The containing record supplies the canonical source
+path.
+
+### `Source span`
+
+A `Source span` contains `path`, the canonical project-relative source path;
+`start` and `end` [Source position] values delimiting the exact authored text;
+and `text`, those exact source bytes decoded as UTF-8. The end position is
+exclusive. A span is evidence of the authored clause; it is never an inferred
+replacement for that clause.
+
 ### `Program parameter field`
 
 A `Program parameter field` contains `name`, the exact backticked field name,
@@ -174,6 +303,36 @@ A `Program parameter` contains `name`, the exact positional name or nothing
 for a destructured object; `description`, its complete authored bullet text;
 and `fields`, the ordered list of [Program parameter field] values nested under
 that object argument.
+
+### `Semantic type field`
+
+A `Semantic type field` contains `name`, the exact backticked field name;
+`description`, the complete authored field description; boolean `identity`;
+boolean `generated`; `access`, equal to `editable` or `read-only`; and `source`,
+its [Source location]. The authored trait list uses canonical order: optional
+`identity`, then optional `generated`, then exactly one of `editable` or
+`read-only`. Parsed and projected values do not retain a redundant traits
+array. `generated` requires read-only access. An identity may be editable when
+product meaning permits a caller to supply it, but an editing default still
+excludes identity fields. Default-writable status is derived from editable
+access and is never persisted as another field.
+
+Structured fields are authored only beneath a type Provide in
+`genesis/types.md`, using at most one `#### Fields` section and one non-empty
+top-level bullet per field:
+
+```markdown
+#### Fields
+
+* `id` (`identity`, `read-only`): Stable identity.
+* `title` (`editable`): Required title.
+* `slug` (`generated`, `read-only`): Generated slug.
+```
+
+Names are unique and preserve source order. An absent Fields section remains a
+valid legacy semantic type, but a semantic default whose applicability requires
+structured fields cannot apply to it. Structured fields describe product data,
+not database columns or native storage layout.
 
 ### `Program provide`
 
@@ -187,6 +346,8 @@ A `Program provide` contains:
 * `description`: the complete authored body
 * `typeReferences`: the reachable shared type names
 * `source`: a [Source location]
+* for a type only, optional ordered `fields` of [Semantic type field] values,
+  absent when no Fields section was authored
 * for a function, method, or command only, ordered `parameters` plus the exact
   `behavior` and `returns` text from its three required subsections
 
@@ -197,6 +358,7 @@ A `Projected Program provide` contains:
 * `id`: the stable identity `@/<Program path without genesis/>#<anchor>`
 * `name`, optional `owner`, optional `memberKind`, `kind`, `description`, and
   `source` copied from the [Program provide]
+* for a type only, optional ordered `fields` copied from that provide
 * for a function, method, or command only, `parameters`, `behavior`, and
   `returns` copied from that provide
 
@@ -218,6 +380,207 @@ contains no `/`, and otherwise `runtime`.
 A `Projected type reference` contains `name`; `provider`, always
 `@/types.md#<anchor of name>`; and its [Source location].
 
+### `Semantic default subject`
+
+A `Semantic default subject` contains `name`, the exact shared semantic type;
+`provider`, its canonical `@/types.md#<anchor>` identity; and `source`, the
+[Source range] of the authored type reference. The subject is bound only by the
+immediate plain-text phrase ` for [Type]` following a semantic-default link.
+Other type references in the Provide retain their ordinary meaning and do not
+become the default subject by proximity or uniqueness.
+
+### `Semantic default overrides`
+
+`Semantic default overrides` contains only authored deviations from one named
+default. It may contain ordered `fields`; `afterSave`; and `onCancel`.
+`afterSave` and `onCancel` are either `stay` or the canonical identity of one
+project Provide linked identically from Uses. Absent slots retain catalog
+meaning; they are not emitted as nulls.
+
+Overrides use one section immediately within the same Provide:
+
+```markdown
+#### Overrides for `form.edit@1`
+
+* Fields: `title`, `author`
+* After save: [`BookListPage`](@/book-list-page.md#booklistpage)
+* On cancel: stay
+```
+
+There is at most one override section per referenced id and at most one value
+for each catalog-allowed slot. Fields are non-empty, unique, declared on the
+subject type, and eligible under that default. A navigation destination is
+exactly `stay` or one canonical Program link; natural-language approximation
+does not silently become a machine override.
+
+### `Semantic default reference`
+
+A `Semantic default reference` contains `id`; the authored link `label`;
+`provide`, the stable identity of the enclosing Provide; `subject`, equal to a
+[Semantic default subject] when the catalog entry declares an authored
+semantic-type subject and otherwise explicitly `null`; `source`, its [Source
+range]; and optional [Semantic default overrides]. The only authoritative link
+form is one single-line inline Markdown link whose destination is
+`default:<lowercase-dot-id>@<positive-integer-version>`, for example:
+
+```markdown
+It is a [standard editing form](default:form.edit@1) for [Book].
+```
+
+The destination, not its readable label, supplies identity. It must occur in
+the narrowest enclosing Provide body. Links in code spans or fenced code are
+inert. Reference-style, multiline, titled, escaped, query-bearing, or
+fragment-bearing variants do not declare defaults. A default-like malformed
+link is diagnosed rather than ignored. The same id cannot occur twice on one
+Provide, and two entries in the same catalog exclusive group on one Provide
+are ambiguous.
+
+### `Semantic default entry`
+
+A `Semantic default entry` contains exactly:
+
+* immutable `id` and readable `title`
+* `exclusiveGroup`, a stable group identity or `null`
+* `appliesTo`, containing ordered `boundaryKinds`, ordered `provideKinds`,
+  `subject`, equal to `semantic-type`, `inherited`, or `none`;
+  `requiresStructuredFields`; and non-negative `minimumFields`,
+  `minimumIdentityFields`, and `minimumEditableFields`
+* ordered `includes` of other immutable semantic-default ids
+* `fieldSelection`, either `null` or `mode`, equal to `all-declared` or
+  `default-writable`, plus boolean `excludeIdentity`
+* `navigation`, either `null` or `afterSave` and `onCancel`, both equal to
+  `unique-used-detail-if-present`
+* ordered `overrideSlots`, drawn only from `fields`, `afterSave`, and `onCancel`
+* ordered `assertions`, each containing a stable entry-local `key` and concise
+  technology-independent product-semantic `text`
+
+Applicability and include expansion are deterministic. Includes must exist and
+form an acyclic graph; repeated includes, override slots, or assertion keys are
+invalid. Applicability lists are non-empty and contain no duplicates, and every
+entry has at least one assertion. A resolved entry's `semanticHash` is a
+`sha256:` hash of its recursively canonicalized own fields and complete ordered
+include closure. Changing meaning under an existing id is forbidden; changed
+meaning receives a new versioned id and requires an explicit Program edit.
+`semantic-type` requires the adjacent authored subject, `inherited` receives
+the including entry's subject during include expansion, and `none` has no
+subject. Minimums are checked against declared structured fields rather than
+native schema.
+
+### `Semantic default catalog`
+
+A `Semantic default catalog` contains exactly `schemaVersion`, equal to `1`;
+positive integer `catalogVersion`; and ordered [Semantic default entry] values.
+The installed catalog version one defines `form.create@1`, `form.edit@1`,
+`page.list@1`, `page.detail@1`, `confirmation.destructive@1`,
+`presentation.pending@1`, `presentation.validation@1`, and
+`presentation.recoverable-error@1`.
+
+The create form selects editable non-generated fields; an editable identity may
+participate. The edit form requires an identity and selects all and only
+editable fields other than identity, generated, and read-only fields. Both
+require at least one selected field and apply only to a component or
+document boundary and Provide. Form semantics include loading where applicable,
+validation of stated invariants, one pending submission, and recoverable-error
+presentation through their named included defaults. Default save and cancel
+navigation selects the one Used `page.detail@1` Provide for the same subject
+when exactly one exists; none adds no destination assertion, while several are
+ambiguous unless explicitly overridden. List and detail defaults expose only
+declared semantic fields. Destructive confirmation preserves the subject on
+cancel and removes it once on confirmation. None of these defaults invents
+persistence, authentication, tenancy, native routes, database shape, or
+framework layout.
+
+The catalog is an installed Genesis asset and is independent of every stack.
+Its entries are portable product semantics. A stack may explain how selected
+technology realizes an entry, but cannot add to, remove from, override, or
+reinterpret its assertions, applicability, field selection, navigation, or
+include closure.
+
+### `Resolved semantic default`
+
+A `Resolved semantic default` contains every field of its authored [Semantic
+default reference], with absent subject normalized to explicit `null`; the
+entry `semanticHash`; `includedDefaults`, ordered immutable ids;
+`selectedFields`, ordered exact semantic field names; optional `navigation`
+containing resolved `afterSave` and `onCancel` destinations; and ordered
+`assertions`, each retaining the catalog id, assertion key, and text that
+supplied it. Field selection operates on declared semantic fields only:
+“all fields” never means native database columns. Explicit overrides replace
+only their named allowed slots.
+
+The resolution contains only deterministic consequences of Program and the
+immutable catalog. It contains no technology, UI toolkit mechanics, storage
+schema, authentication, routing implementation, or other stack-derived product
+meaning.
+
+### `Projected semantic default reference`
+
+A `Projected semantic default reference` contains `id`, `label`, `provide`,
+`subject`, `source`, and optional `overrides` copied from the authored
+reference. After graph resolution it additionally contains `semanticHash`,
+ordered `includedDefaults`, ordered `selectedFields`, optional resolved
+`navigation`, and ordered `assertions` copied from its [Resolved semantic
+default]. Those resolution fields are collectively present after graph
+resolution and collectively absent from a direct local projection that has not
+received resolved defaults. It is deterministic derived data, not additional
+authority.
+
+### `Accepted Program file`
+
+An `Accepted Program file` contains `path`, one canonical `genesis/*.md` path,
+and `contentHash`, equal to `sha256:` followed by the SHA-256 hash of that
+file's exact accepted bytes. Records are ordered by path.
+
+### `Accepted Program default reference`
+
+An `Accepted Program default reference` contains `programFile`; `provide`;
+`id`; `semanticHash`; `subject`, containing only `name` and `provider` or
+explicitly `null`; and the exact [Source range] of the accepted link. It copies
+identity and integrity evidence already present in Program and catalog, never
+behavioral prose. `programFile` supplies the range's source path.
+
+### `Accepted Program receipt`
+
+An `Accepted Program receipt` is the generated `.genesis/program.json`
+schema-version-one record. It contains exactly:
+
+* `schemaVersion`: the number `1`
+* `programLanguageVersion`: the number `2`
+* `defaultCatalogVersion`: the positive catalog version used for acceptance,
+  initially `1`
+* `seed`: `path`, always `genesis/seed.md`, and `contentHash` of its exact
+  accepted bytes
+* ordered [Accepted Program file] `programFiles`
+* ordered [Accepted Program default reference] `defaultReferences`
+
+The receipt proves accepted seed provenance, Program identity, and default
+identity. It contains no product behavior absent from Program and no technology
+or realization choice. It is generated and never edited. Its absence never
+invalidates hand-authored or cloned Program. An authoritative Program edit
+makes only its Program provenance stale; a seed edit makes seed provenance
+stale. Neither grants the old seed authority to rewrite Program.
+
+### `Accepted Program receipt state`
+
+An `Accepted Program receipt state` contains `path`; `status`, equal to
+`absent`, `current`, `program-stale`, `seed-stale`,
+`program-and-seed-stale`, `catalog-mismatch`, or `invalid`; `present`; `valid`;
+`programCurrent`; `seedCurrent`; `catalogCurrent`; the parsed [Accepted Program
+receipt] or `null`; and ordered diagnostics. Missing receipt is valid absence,
+not invalid Program: `present` is false, `valid` is true, the receipt is null,
+and the three current-state fields are null. A malformed present receipt has
+`valid` false, a null receipt, null current-state fields, and
+`PROGRAM_RECEIPT_INVALID`. A valid present receipt has boolean current-state
+fields. `status` reports the corresponding state; catalog mismatch takes
+precedence over stale hashes, and combined Program/seed staleness is explicit.
+Program or seed staleness is reported without mutation.
+`catalogCurrent` becomes false only when a referenced immutable id's current
+semantic hash differs; adding unrelated catalog entries does not stale the
+receipt. Stale Program or seed provenance does not invalidate authoritative
+Program. Malformed receipt metadata and catalog mismatch make the overall
+project check invalid while leaving its separate semantic `program` status
+unchanged.
+
 ### `Parsed Program`
 
 A `Parsed Program` contains `source`, the normalized complete source;
@@ -225,15 +588,18 @@ A `Parsed Program` contains `source`, the normalized complete source;
 `boundaryKind`, the explicit or compatibility-inferred public boundary;
 `externalConsumers`, the parsed plain-text external-consumer sentence for a
 library or `null` when none is declared;
-ordered `uses`, `provides`, and `typeReferences`; ordered `diagnostics`; and
-`valid`, which is true exactly when diagnostics is empty.
+ordered `uses`, `provides`, `typeReferences`, and `defaultReferences`; ordered
+`diagnostics`; and `valid`, which is true exactly when diagnostics is empty.
+Structured type Fields, compact semantic-default links, and exact override
+sections constitute Program-language version two. A version-one Program that
+uses none of them remains a valid version-two subset without migration.
 
 ### `Program projection`
 
-A `Program projection` is the deterministic schema-version-3 City record for
+A `Program projection` is the deterministic schema-version-4 City record for
 one Program file. It contains exactly:
 
-* `schemaVersion`: the number `3`
+* `schemaVersion`: the number `4`
 * `programFile`: the canonical project-relative Program path
 * `boundaryKind`: the Program's technology-independent public boundary
 * `environment`: the realization's execution-environment identity, or `null`
@@ -249,6 +615,8 @@ one Program file. It contains exactly:
   Program source
 * `title` and `preamble`
 * `typeReferences`: ordered [Projected type reference] values
+* `defaultReferences`: ordered [Projected semantic default reference] values,
+  including an empty list when Program names no defaults
 * `provides`: ordered [Projected Program provide] values
 * `uses`: ordered [Projected Program use] values
 * `diagnostics`: ordered local [Program diagnostic] values
@@ -266,9 +634,12 @@ identities without changing the supplied Program text.
 
 A `Projection request` contains `programPath`; either `programSource` or an
 already parsed `parsedProgram`; and may contain both when the parsed value came
-from exactly that source. It may contain the module's [Ownership manifest] so
-the projection records its explicit environment, primary, and installed target
-adapter without reading project state.
+from exactly that source. It may contain ordered `resolvedDefaults`, each
+matching one parsed default reference exactly, so graph-aware callers include
+the collective resolution facts; without them a direct local projection keeps
+only authored reference facts. It may contain the module's [Ownership manifest]
+so the projection records its explicit environment, primary, and installed
+target adapter without reading project state.
 
 ### `Atomic runner request`
 
@@ -284,7 +655,52 @@ session.
 
 An `Atomic runner` is an operation that accepts an [Atomic runner request], may
 write only within its supplied candidate boundary, and returns a
-[Synchronizer report]. It never writes the real project directly.
+[Synchronizer report]. It never writes the real project directly. The default
+runner does not mount `workspaceRoot` into the model namespace. Controller code
+supplies a bounded complete regular-file snapshot, disables every
+model-controlled local file/process/code/application/plugin/browser/network
+capability, validates one schema-constrained ordered operation envelope as a
+whole, and only then applies authorized candidate-relative UTF-8 changes. Its
+outer Linux sandbox contains only runtime/model transport, candidate-private
+role state and authentication, the response schema, and one report file. A
+custom injected runner retains this public contract but is not silently granted
+the default runner's isolation guarantee. It is trusted in-process replacement
+code and must settle every subprocess it starts before resolving; Genesis
+cannot fence an arbitrary raw spawn hidden inside the callback.
+
+### `Prompt runner handoff`
+
+A `Prompt runner handoff` is the frozen value supplied by
+`definePromptRunner()` to a framework handler. Its core fields are absolute
+`workspaceRoot`, `outputSchemaPath`, and `resultPath`; complete `prompt`;
+`mode`, equal to `AUTHOR_PROGRAM` or `REALIZE_PROJECT`; positive `turn`;
+nullable prior `sessionId`; and the exact frozen `inputIdentity`. It also
+contains absolute `allowedOutputPaths` and frozen `availableBounds` for
+exactly `jsonlBytes` and `modelMilliseconds`. Those bounds describe the
+remaining built-in-runner hard allowance and are advisory to an injected
+framework, which owns its own execution policy. Tool-result bytes are
+informational telemetry, not an available bound.
+
+### `Prompt runner completion`
+
+A `Prompt runner completion` contains exactly `result`, the JSON-shaped value
+required by the supplied output schema; `sessionId`, one stable non-empty
+framework session identity used again on a repair turn; and optional `usage`, a
+JSON-shaped token-usage observation. The adapter reports supplied usage as a
+normal completed-turn event and returns the result to the controller. Usage,
+elapsed time, reported output bytes, and action counts never give the framework
+acceptance authority.
+
+### `Prompt runner`
+
+A `Prompt runner` is either the existing raw Program/realization runner
+callback or the callback returned by `definePromptRunner(handler)`. A handler
+must finish its agent turn and settle subprocesses before resolving; this is a
+synchronous handoff, not a resumable CLI lifecycle. During realization it may
+edit only the disposable `workspaceRoot`; Program returns prose through the
+structured result. Genesis subsequently validates the returned schema,
+candidate bytes, frozen input identity, and installation plan exactly as it
+does for the built-in runner.
 
 ### `Stack command`
 
@@ -295,21 +711,169 @@ in `genesis/stack.md`; and, in a composed stack, `component`, equal to the
 contributing piece id or `project`. Its deterministic projection omits `line`
 and `component`.
 
+### `Stack capability source`
+
+A `Stack capability source` contains `kind`, equal to `component` or `project`;
+`component`, the exact installed piece id when kind is `component` and absent
+otherwise; `decisionId`, equal to `sha256:` plus the SHA-256 hash of the
+canonical capability line when kind is `project` and absent otherwise; and
+`line`, the one-based capability line in `genesis/stack.md`. It identifies exact
+component or reviewed Project authority rather than merely similar free-form
+prose.
+
+### `Stack capability`
+
+A `Stack capability` contains `id`; `kind`; `subject`; `version`, an exact
+SemVer value or `null`; and its [Stack capability source]. Its canonical id is
+exactly one of `capability:<lowercase-dot-or-hyphen-id>`,
+`platform:<lowercase-dot-or-hyphen-id>`, or
+`technology:<lowercase-dot-or-hyphen-id>`; `kind` is the prefix and `subject`
+is the suffix.
+
+Capabilities are authored beneath a stack piece or Project `## Capabilities`
+contribution, one per bullet:
+
+```markdown
+- `technology:jskit`
+- `platform:web`
+- `platform:browser`
+- `capability:web-application`
+- `technology:nodejs` version `22.14.0`
+```
+
+These are exact facts of the selected stack. A component ledger proves its own
+component identity, but free-form Provided, Environment, Development, Context,
+or seed prose proves no capability, platform, technology, or version. Generic
+pieces must not claim a runtime version they do not actually select.
+
 ### `Stack component`
 
 A `Stack component` contains `id`, its canonical lowercase piece identity;
 `source`, the catalog or local proposal identity from which it was first
 installed; `seedHash`, the SHA-256 hash of that original piece; ordered
-`requires` and `conflicts` piece ids; and the one-based ledger `line` when
-parsed from `genesis/stack.md`. The component ledger records provenance and
-dependency closure. It does not make the installed contribution immutable.
+`requires` and `conflicts` piece ids; optional `substrateStrategy`, one
+versioned strategy identity; and the one-based ledger `line` when parsed from
+`genesis/stack.md`. The component ledger records provenance and dependency
+closure. It does not make the installed contribution immutable.
+
+### `Stack substrate selection`
+
+A `Stack substrate selection` contains exactly `component`, the one selected
+stack component, and `strategy`, one lowercase versioned identity ending in a
+positive `@<version>`. At most one component may select project-wide substrate
+authority. The identity names deterministic controller code; it is neither
+model guidance nor public extension API in the initial release. Its version
+must change whenever inventory discovery or transition-validation semantics
+change.
+
+### `Substrate manifest`
+
+A `Substrate manifest` is generated authority at
+`.genesis/substrate.json` conforming to `Stack-managed substrate manifest
+schema`. It contains exactly `schemaVersion`, equal to `1`; the selected
+versioned `strategy`; and an ASCII-sorted complete list of unique files. Each
+file contains only one safe implementation `path` and structural `kind`, equal
+to `container`, `ledger`, or `projection`. It contains no Program ownership,
+record hashes, generator receipt, product behavior, or model judgment.
+
+### `Substrate inventory`
+
+A `Substrate inventory` is the complete controller-side observation returned
+by the selected strategy for one exact project tree. It contains its strategy,
+`complete` equal to true, an exact inventory hash, and sorted unique files.
+Each file contains its path, kind, and full content hash. A container may also
+contain sorted stable records with ids and hashes plus a hash of everything
+outside those records. Ledgers and projections remain whole-file identities
+unless their strategy supplies a narrower fail-closed representation. Every
+inventoried path must be a Git-visible regular file matching the captured hash
+and mode. Ordinary Program implementation, route-page source, and arbitrary
+lock-managed targets are outside substrate unless the strategy explicitly and
+narrowly classifies them as a shared integration seam.
+
+### `Substrate transition`
+
+A `Substrate transition` is controller evidence for one exact before/after
+candidate pair. It binds the versioned strategy, additive-realization
+operation, selected Program paths, stack-projection hash, old and new inventory
+hashes, exact changed substrate paths, and next [Substrate manifest]. The
+strategy must attest exactly the observed changes within the union of the old
+and new inventories. Additive realization retains every old path and kind,
+cannot adopt an unregistered pre-existing path, and preserves every unrelated
+stable record or remainder required by the strategy. No substrate path may be
+Program-owned, no Program primary may enter substrate, and no dirty inventoried
+or proposed path may be overwritten.
 
 ### `Stack contribution block`
 
 A `Stack contribution block` contains `content`, the normalized Markdown
 beneath one component or Project heading, and `line`, the one-based heading
-line. Blocks are grouped by `executionEnvironments`, `environment`, `seeding`,
-`development`, `commands`, and `context`.
+line. Blocks are grouped by `capabilities`, `executionEnvironments`,
+`environment`, `seeding`, `development`, `semanticDefaults`,
+`boundaryHarness`, `commands`, and `context`.
+
+A version-two stack piece uses canonical section order Description, Requires,
+Conflicts, optional Capabilities, Execution environments, Environment,
+Seeding, Development, optional Semantic defaults, optional Boundary harness,
+and Commands. Semantic-default and boundary-harness entries use third-level
+headings in a piece and fourth-level headings beneath the contributing
+component in a composed stack. Mechanical composition orders the top-level
+sections as Components, Provided, Capabilities, Execution environments,
+Environment, Seeding, Development, Semantic defaults, Boundary harness,
+Commands, and Context; omitted groups contribute nothing.
+
+Capabilities and Semantic defaults constitute stack-piece language version two.
+Structured Boundary harness entries constitute version three. Earlier pieces
+without a Boundary harness remain valid subsets; prose-only harness entries do
+not, because executable lifecycle authority must be mechanically unambiguous.
+
+### `Stack semantic-default guidance`
+
+`Stack semantic-default guidance` contains `id`, one exact id from the
+installed [Semantic default catalog]; `content`, the normalized realization
+guidance beneath that id's heading; `line`; and `component`, equal to the
+contributing piece id or `project`. It explains technology-specific realization
+of portable default semantics. It is neither a semantic-default entry nor
+Program authority and cannot redefine product behavior.
+
+### `Stack boundary-harness guidance`
+
+`Stack boundary-harness guidance` contains `kind`, equal to `command`,
+`component`, `document`, `library`, `plugin`, or `service`; normalized technology-specific
+`content`; parsed schema-version-one `mechanics` with a content-derived
+`mechanicsHash`; `line`; and contributing `component` or `project`. `content`
+is exactly one fenced `json genesis-boundary-harness` object. The mechanics name
+one versioned adapter; `role`, equal to `primary` or `resource`; one invocation
+kind; disposable lifecycle; zero or more exact resources; and exhaustive
+inventory strategy. A primary owns the public host.
+A resource contribution cannot start one and is mechanically merged into the
+one compatible primary before stack-owned public verification. They explain
+only mechanical invocation of a public boundary; they create no Program
+boundary, behavior, expected value, or assertion.
+
+A `document` harness normally preserves document invocation. The registered
+JSKIT web document primary is the narrow exception: its exact adapter declares
+browser invocation for the accepted document locator while the Program
+boundary remains `document`. This adapter-specific projection does not license
+another stack to reinterpret documents or bypass missing harness capability.
+
+Lifecycle start names exact argv, inherited Environment input names, reviewed
+non-secret constants or Genesis workspace/host/port/base-URL tokens, a
+Genesis-allocated loopback listener, and bounded HTTP readiness. Setup, reset,
+and cleanup are exact idempotent argv without a shell; cleanup always runs.
+`nativeSurfaces` permits only reviewed stack-native operational boundaries; an
+HTTP identity is the exact uppercase method, one space, and normalized route
+template, such as `GET /api/health`. The inventory strategy must
+enumerate actual native framework registries rather than infer completeness
+from source filenames.
+
+A `mysql-schema` resource using `mysql-schema@1` names only declared host,
+port, database, account, and credential Environment inputs; requires
+`callerDatabaseDisposable` false; derives `genesis_{{runId}}`; and supplies one
+exact idempotent migration argv whose database input is `{{schema}}`. Its
+trusted adapter creates or resets only that unpredictable schema, never the
+caller's named database, retains it across the ordered verification batch, and
+drops it during guaranteed cleanup. Secret input values are neither recorded
+nor passed in process argv or public transcripts.
 
 ### `Execution environment dependency`
 
@@ -340,25 +904,184 @@ environment in-process.
 ### `Stack piece summary`
 
 A `Stack piece summary` contains `id`; a concise `description`; ordered
-`requires` and `conflicts`; and `sourceHash`, the SHA-256 hash of the bundled
-piece Markdown. It contains no project-specific stack state.
+`requires` and `conflicts`; ordered `capabilities`, each containing only the
+declared capability `id` and exact `version` or `null`; ordered
+`semanticDefaults` catalog ids; ordered `boundaryHarness` kinds; optional
+`substrateStrategy`; and `sourceHash`, the SHA-256 hash of the bundled piece
+Markdown. It contains no project-specific stack state or composed-stack
+provenance.
 
-### `Stack recipe`
+### `Seed initialization request`
 
-A `Stack recipe` contains a stable lowercase `id`, a concise `description`,
-and one or more registered stack-piece ids. A recipe is only a named selection
-default; it contributes no Markdown itself. The ordinary deterministic
-dependency resolver expands and orders its pieces.
+A `Seed initialization request` contains `projectRoot`, the explicit root
+inside a Git worktree, including an unborn repository with no HEAD; optional
+`onEvent` receiving [Genesis progress record] values; and optional `write`,
+defaulting to true.
 
-### `Stack intent selection`
+### `Seed initialization result`
 
-A `Stack intent selection` contains `method`, equal to
-`registered-default`, `registered-alias`, or `ai-selection`; optional
-registered `recipe`; ordered registered `pieces`; ordered canonically named
-`unknown` technologies; the complete mechanically requested piece ids; and a
-concise `reason`. An AI-produced private selection record has schema version
-one and may contain only `recipe`, `pieces`, `unknown`, and `reason`. It has no
-authority to compose or edit stack guidance.
+A `Seed initialization result` contains `status`, `mode`, `summary`,
+`applied`, `seedPath`, ordered `changedFiles`, and next-step `guidance`. The
+updated result names only `genesis/seed.md`; an unchanged result reports that
+the exact empty skeleton already exists.
+
+### `Whole Program proposal`
+
+A `Whole Program proposal` is the only structured `AUTHOR_PROGRAM` return. It
+contains exactly `schemaVersion`, equal to `1`, and `files`, a non-empty list of
+one to 64 objects containing exactly `path` and `source`. The list is the
+complete replacement Program, including every unchanged file that must remain;
+omitted current Program files are intentional deletions. Paths are unique,
+ASCII-sorted, canonical discoverable lowercase Markdown paths below `genesis/`,
+and may not name reserved seed or stack inputs. Each source is normalized
+non-empty UTF-8 no larger than 64 KiB, and the complete proposal is no larger
+than 1 MiB. The AI supplies no status, intermediate-role metadata, target,
+stack choice, implementation path, or write instruction.
+
+Genesis adds each file's content hash and the complete proposal hash, then
+materializes the bytes privately and applies the ordinary Program parser,
+public graph, dependency-cycle, and immutable semantic-default validators. The
+structured return is therefore a candidate, not acceptance authority.
+
+### `Program generation summary`
+
+A `Program generation summary` contains exactly the measurements reported by
+the current `authorProgram()` invocation:
+
+* `attempts`: nonnegative whole-Program proposal attempts
+* `modelTurns`: measured model turns, equal to the attempt count for the
+  default proposer
+* `repairCount`: `max(0, attempts - 1)`
+* `firstProposalPassed`: `null` when no model was called, `true` for one
+  successful first proposal, and `false` after any repair turn
+* `tokenUsage`: `null` when no completed turn supplied measurable usage;
+  otherwise nonnegative `measuredTurns`, `inputTokens`, `cachedInputTokens`,
+  `outputTokens`, and `reasoningOutputTokens`
+* `activity`: `null` without a generated proposal; otherwise informational
+  nonnegative `modelStartedActions`, `commandToolActions`, and
+  `fileChangeActions` observations, which have no limits and never block
+* `modelMilliseconds`: nonnegative measured model-call time
+* `deterministicToolMilliseconds`: nonnegative measured proposer time outside
+  model calls
+* `budget`: `null` when no model was called; otherwise exact `limits` and
+  `observed` counts for the built-in runner's proposal-wide wall-clock and raw
+  JSONL bounds
+
+Ready-proposal reuse, accepted unchanged state, `write`, and `abort` all report
+zero attempts and model turns, zero repair and timings, a null first-proposal
+value, and null token usage. A freshly generated ready or blocked result reports
+only the work performed in that invocation; generation history is not persisted
+as a resumable Program run. The default author uses `gpt-5.6-sol` at high
+reasoning with local tools disabled; all repair turns share eight wall-clock
+minutes and 2 MiB of raw JSONL. It has no action-count guard. Exhaustion of a
+built-in bound is one ordinary blocked diagnostic. A custom runner owns its
+execution limits and its reported counts remain informational.
+
+### `Program authoring request`
+
+A `Program authoring request` contains the explicit `projectRoot`; optional
+`onEvent` receiving [Genesis progress record] values; optional [Prompt runner];
+and optional `abort` and `write` booleans defaulting to false. The lifecycle
+booleans are mutually exclusive. Ordinary invocation proposes without
+installing. `write` loads and installs the current ready Program proposal
+without invoking AI; `abort` discards a generating or ready Program proposal
+only when no installation journal exists. There is no `resume` field. Program
+and realization share one project-scoped private proposal slot and lock, so a
+current proposal of the other kind conflicts instead of being replaced.
+
+### `Program authoring result`
+
+A `Program authoring result` contains `status`, mode `AUTHOR_PROGRAM`, a concise
+`summary`, boolean `applied`, ordered proposed or installed `programFiles`,
+ordered `changedFiles`, readable candidate `diff`, ordered diagnostics,
+lifecycle `guidance`, and a [Program generation summary]. It contains no run
+id, role, phase, model session, or event-log path.
+
+`ready` has `applied` false, shows the complete private candidate diff, and may
+represent either fresh generation or zero-model reuse. `updated` has `applied`
+true after exact roll-forward installation and an empty diff. `blocked` has
+`applied` false and reports bounded deterministic proposal diagnostics.
+`aborted` has `applied` false after discarding private proposal state.
+`unchanged` has `applied` false, no changed files or diff, and no model call;
+it describes either already accepted seed/Program convergence, an absent
+proposal on abort, or a ready proposal that was already installed exactly.
+
+### `Whole realization proposal`
+
+A `Whole realization proposal` is the only structured `REALIZE_PROJECT`
+return. It contains exactly `schemaVersion`, equal to `1`, and `modules`.
+Each module contains exactly its canonical `programPath`, one registered
+`environment`, one `primary`, and complete sorted public `surfaces`.
+Each surface contains a supported kind, stable identity, and sorted exact
+accepted Program Provide ids. The AI supplies no source bytes, installation
+instruction, auxiliary inventory, boundary evidence, lifecycle state, or
+intermediate-role artifact. Genesis observes candidate files and hashes
+independently, derives required transport boundary evidence from exact
+cross-environment Uses and one unique provider HTTP surface, and assigns
+remaining added or changed unowned ordinary implementation files to one
+deterministic selected Program owner (`server`, then `command-line`, then
+`build`, then ASCII Program path). A separately selected [Substrate transition]
+accounts only for exact stack-managed shared containers, ledgers, and
+projections. That controller-enriched manifest, rather than model bookkeeping,
+is written to ownership metadata. Its derived auxiliary inventory shares the
+frozen 20,000-file project limit. Unchanged pre-existing unowned files remain
+unowned.
+
+### `Realization generation summary`
+
+A `Realization generation summary` contains `modelTurns`, `repairCount`,
+`firstProposalPassed`, nullable measured `tokenUsage`, informational `activity`
+counts for `modelStartedActions`, `commandToolActions`, `fileChangeActions`, and
+deduplicated completed `toolResultBytes`, plus `modelMilliseconds`,
+`deterministicToolMilliseconds`, and nullable `budget` with exact built-in
+proposal-wide byte/time limits and observed counts. A fresh builder
+uses at most three model turns; the second identical canonical failure stops
+early. Ready-proposal reuse, accepted unchanged state, `write`, and `abort`
+report zero model turns and repair count, null first-proposal and token-usage
+values, and zero timings. Generation history and model sessions are not
+persisted. The default `gpt-5.5` high-reasoning turns share 18 wall-clock
+minutes and 2 MiB of raw JSONL. They have no model-started, command/tool,
+file-change, or tool-result-content quota; those observations are informational
+only. The initial model-visible task
+view is capped at 48 KiB while the controller-side input identity still binds
+the complete receipt, stack projection, knowledge, ownership, and Git-visible
+tree. A repair receives only the remaining built-in allowance; exhaustion is
+one ordinary blocked diagnostic. A custom runner owns its time and output
+policy, and Genesis never rejects its result for elapsed time or reported
+byte/action observations.
+
+### `Project realization request`
+
+A `Project realization request` contains explicit `projectRoot`; optional
+`programPaths`, equal to an empty list for every unbound module or one
+canonical neutral Program path for targeted realization; optional `onEvent`
+receiving [Genesis progress record] values; an optional replacement [Prompt
+runner] for the single builder; and optional `abort` and `write` booleans
+defaulting to false. The lifecycle booleans are mutually exclusive and accept
+  no Program operand. There is no `resume`, runtime-root,
+role, phase, or candidate-recovery field. Program and realization share one
+project-scoped private ready-proposal slot and lock.
+
+### `Project realization result`
+
+A `Project realization result` contains `status`, mode `REALIZE_PROJECT`,
+a concise `summary`, boolean `applied`, nullable private proposal `runId`,
+current `phase`, ordered `selectedModules`, ordered `changedFiles`,
+readable candidate `diff`, ordered diagnostics, lifecycle `guidance`, and a
+[Realization generation summary].
+
+`ready` has `applied` false and presents a complete private implementation
+diff for either fresh generation or zero-model reuse. `updated` has
+`applied` true after exact roll-forward installation. `blocked` has
+`applied` false and bounded deterministic diagnostics; no failed generation
+session is resumable. `aborted` discards the current private proposal.
+`unchanged` reports already-realized Program or an absent proposal on abort
+without invoking a model. `write` installs implementation, exact ownership
+manifests, the exact [Substrate manifest] when selected, and the complete
+realization index only after current input and plan identities still match. A
+proven legacy-auxiliary substrate migration is a zero-model, metadata-only
+`ready` result with `selectedModules` empty; its diff contains only ownership,
+substrate-manifest, and realization-index metadata.
 
 ### `Stack initialization request`
 
@@ -379,17 +1102,21 @@ A `Parsed stack` contains its path; complete normalized source; `plain`,
 legacy `structured`, or `composed` format; exact Provided, Environment,
 Seeding, Development, and legacy Decided text; whether Environment was
 explicitly supplied; source and Provided hashes; ordered [Execution
-environment] and [Stack component] values; contribution maps whose values are
-[Stack contribution block] values; ordered [Stack command] values; ordered
-[Stack context reference] values; resolved [Stack context file] values; and a
-context hash derived from the referenced identities and contents.
+environment], [Stack component], and [Stack capability] values; contribution
+maps whose values are [Stack contribution block] values; ordered [Stack
+semantic-default guidance] and [Stack boundary-harness guidance] values;
+an optional [Stack substrate selection];
+ordered [Stack command] values; ordered [Stack context reference] values;
+resolved [Stack context file] values; and a context hash derived from the
+referenced identities and contents.
 
-Genesis may mechanically replace plain or legacy structured input with the
-composed form. It preserves Provided exactly and preserves supplied Project
-Environment and Context entries. Installed component facts and application
-facts can then improve independently beneath component or Project blocks while
-the ledger retains seed provenance. Atomic module agents never mutate stack
-context themselves.
+Genesis may read legacy expanded stack input for compatibility, but current
+composition writes the compact exact component ledger and rehydrates verified
+package-owned facts in memory. Atomic module agents never mutate stack context
+themselves. The exact empty `# Stack` / `## Components` ledger is valid
+zero-authority input. Missing stack is likewise permitted to `stack add`, which
+begins from that synthetic empty input. Product request prose belongs in the
+living `genesis/seed.md`, never in stack.
 
 ### `Stack add request`
 
@@ -403,49 +1130,9 @@ true.
 A `Stack add result` contains `status`, `mode`, `summary`, `applied`, ordered
 `requested` and installed `components`, plus ordered `changedFiles`. A
 deterministic known-piece result additionally contains `added`,
-`dependenciesAdded` and `alreadyPresent`. An unknown piece produces a
-diagnostic instead of a result.
-
-### `Stack seeding request`
-
-A `Stack seeding request` contains `projectRoot`, the explicit project root
-inside a Git worktree; optional `pieces`, defaulting to an empty list so the
-existing stack itself is strengthened; optional `onEvent` receiving [Genesis
-progress record] values; optional `runner`, defaulting to the isolated
-persistent Codex runner; optional `resume`, defaulting to false; optional
-`abort`, defaulting to false; and optional `write`, defaulting to true. A
-resumed or aborted request contains no piece ids, and `resume` and `abort`
-cannot both be true.
-
-### `Stack seeding result`
-
-A `Stack seeding result` contains `status`, `mode`, `summary`, `applied`,
-ordered `requested`, installed `components`, locally `discovered` piece ids,
-private `contributionProposals`, the private validated `candidateStack`,
-ordered `changedFiles`, `runId`, `runDirectory`, and the final [Synchronizer
-report]. The private run retains the full research evidence even when the stack
-itself is installed. An aborted result instead identifies the discarded run,
-reports no installation, and contains an empty `changedFiles` list.
-
-### `Stack resolution request`
-
-A `Stack resolution request` contains `projectRoot`, the explicit project root
-inside a Git worktree; optional `onEvent` receiving [Genesis progress record]
-values; optional `runner`, defaulting to the isolated Codex runner; and
-optional `write`, defaulting to true.
-
-### `Stack resolution result`
-
-A `Stack resolution result` contains `status`, `mode`, `applied`, ordered
-`changedFiles`, and candidate `diff`. An intent-first result contains [Stack
-intent selection] and its mechanical [Stack add result] or [Stack seeding
-result]. A curation result instead contains the resolved [Parsed stack] and
-[Synchronizer report], and identifies the preserved private candidate when it
-was not installed. That validated private candidate is the exact pending
-reviewed resolution: a later writing request revalidates its input, Git,
-contract, and content identities and installs it without another AI turn. A
-successful installed result changes only
-`genesis/stack.md` and, when stale, [Stack projection].
+`dependenciesAdded`, and `alreadyPresent`. An unknown piece produces a
+diagnostic instead of a result. A missing stack may be created as the same
+deterministic composition; stack initialization is not a prerequisite.
 
 ### `Stack context reference`
 
@@ -464,57 +1151,36 @@ symbol, a type, or a Uses edge.
 
 ### `Stack projection`
 
-A `Stack projection` contains `schemaVersion`, equal to `3`; `stackPath`, equal
-to `genesis/stack.md`; the stack `sourceHash` and `providedHash`; ordered
-projected [Stack command] values; and ordered [Execution environment] values
-with their structural identities, kinds, applicable components, permitted
-dependencies, constraints, and source locations. A composed stack additionally
-contains ordered components with `id`, `source`, `seedHash`, `requires`,
-`conflicts`, and the source line of each contributed section. It contains no
-command or technology decision absent from `genesis/stack.md`, no runtime
-Environment values or Context contents, and no copied secret or inferred
-meaning.
-
-### `Initialization verifier`
-
-An `Initialization verifier` is an operation that receives a disposable copy
-of the durable candidate, its [Parsed stack], and an
-optional progress operation. It verifies the complete initial application
-without changing the real project and returns an ordered list of verification
-records. The default verifier copies the candidate, executes only its declared
-`prepare` and `verify` argv without a shell, and never interprets the chosen
-technology. Each record contains `kind`, `label`, `argv`, status, and bounded
-output evidence.
-
-### `Initialization request`
-
-An `Initialization request` contains `projectRoot`, the explicit new-project
-root inside a Git worktree; optional `abort`, defaulting to false; optional
-`initializerRunner`, an [Atomic runner] used only for native project
-construction and defaulting to `runner`; optional `reviewerRunner`, an
-independent [Atomic runner] used only for read-only construction conformance
-review and defaulting to `runner`; optional `runner`, the common [Atomic runner]
-used for whole-project assimilation and as the fallback for either specialized
-runner; optional `verifier`, an [Initialization verifier]; optional `onEvent`
-receiving [Genesis progress record] values; optional `resume`, defaulting to
-false; and optional `write`, defaulting to true. When all runners are omitted,
-every AI phase uses the isolated Codex runner.
-
-### `Initialization result`
-
-Every `Initialization result` contains `status`, `mode`, `summary`, `applied`,
-`changedFiles`, and its private `runId`. A successful result also contains
-`stackPath`; ordered `programFiles`, `implementationFiles`, and
-`retainedFiles`; the complete candidate `diff`; the construction and
-independent-review [Synchronizer report] values; the assimilation result;
-ordered native `verification` records; and ordered
-`assimilationVerification` records. A blocked result preserves the private run
-and identifies its directory, candidate workspace, resume command, and abort
-command; a thrown initialization failure carries the same recovery details.
-An aborted result identifies the discarded run and contains no changed file.
-`implementationFiles` is derived from explicit realization inventories after
-assimilation. Native source not claimed by a reviewed realization appears in
-`retainedFiles`, whether or not its suffix resembles a programming language.
+A current compact-ledger `Stack projection` contains `schemaVersion`, equal to
+`6`, or `7` when one [Stack substrate selection] is present; `stackPath`, equal
+to `genesis/stack.md`; the stack `sourceHash` and
+`providedHash`; ordered
+projected [Stack command] values; ordered [Stack capability] values; and ordered
+[Execution environment] values with their structural identities, kinds,
+applicable components, permitted dependencies, constraints, and source
+locations. It also contains ordered `semanticDefaults` records with `id`,
+`component`, and `line`, and ordered `boundaryHarness` records with `kind`,
+`component`, and `line`; neither record copies guidance prose. A composed or
+compact stack additionally contains ordered components with `id`, `source`,
+`seedHash`, `manifestHash`, `requires`, `conflicts`, `agentSkill`,
+`technologyProfile`, and optional `substrateStrategy`. For a component selecting model-operated technology,
+`agentSkill` freezes its exact package name and version, directory and SKILL.md
+paths, SKILL.md hash, complete bounded skill-directory manifest and hash;
+`technologyProfile` freezes its exact package name and version, path, and
+content hash. The projection also contains their collective `knowledgeHash`.
+Schema version seven additionally contains top-level `substrate`, the exact
+[Stack substrate selection]. Instructions, resource contents, package roots,
+and absolute paths are omitted.
+Legacy expanded schema-version-five projections remain readable but are not
+accepted as current authority for new realization. Legacy expanded components
+also retain the source line of each copied contribution. For a compact ledger,
+commands, capabilities, environments, semantic-default identities, and
+boundary-harness identities are hydrated from exact package-owned component
+manifests rather than copied into `genesis/stack.md`. The projection contains no
+runtime Environment values or Context contents and no copied secret or inferred
+product meaning.
+Semantic-default and boundary-harness guidance remains realization guidance:
+the projection cannot turn it into product semantics or a Program expectation.
 
 ### `Source exported-symbol evidence`
 
@@ -586,10 +1252,10 @@ A `Synchronization result` contains `status`; selected `mode`; resolved
 `pair`; `baselineKind`; optional `baseCommit`; Git and accepted-state change
 summaries; ordered `discovery`; candidate `diff`; `changedFiles`; `applied`;
 `checkpointed`; optional `checkpoint`; and the [Synchronizer report]. A blocked
-result caused by missing technology context may additionally contain
-`stackResolution` and rerun `guidance`: its selected module remains unchanged,
-but a writing operation may have centrally enriched `genesis/stack.md`. A
-dry-run result changes no real project file.
+result caused by missing technology context leaves the selected module and
+stack unchanged and identifies the exact registered component or Project-only
+declaration the developer must supply. A dry-run result changes no real project
+file.
 
 ### `Changed synchronization request`
 
@@ -811,8 +1477,8 @@ than Program text.
 
 ### `Conversion result`
 
-A `Conversion result` contains `status`, equal to `completed`, `blocked`,
-`aborted`, or `replan-required`;
+A `Conversion result` contains `status`, equal to `completed`, `blocked`, or
+`aborted`;
 the consumed `planId`; ordered per-action `results`; completed verification
 evidence; final convergence counts and input identity; and a summarized private
 journal containing its status and completed action identities. A blocked result
@@ -820,10 +1486,9 @@ identifies the action that could not produce an acceptable candidate without
 installing that candidate. Rejected or interrupted AI actions retain a private
 candidate directory, accumulated diagnostics, attempt count, and resumable
 runner-session identity until the action succeeds or the conversion is
-explicitly abandoned. `replan-required` means an action identified missing
-project-wide technology context, Genesis centrally enriched
-`genesis/stack.md`, and the reviewed plan must be rebuilt rather than silently
-changing architecture during application. An aborted result identifies the
+explicitly abandoned. Missing project-wide technology context blocks without
+changing the explicit stack; the developer must update it and create a fresh
+plan. An aborted result identifies the
 discarded private plan and run and contains no project changed paths. A
 completed journal whose plan identity differs from the current untouched plan
 does not prevent that current plan from being aborted.
@@ -836,11 +1501,18 @@ A `Boundary evidence` contains `kind`, one of `package-export`, `command`,
 `explicit-decision`; `source`, the
 exact project path, transport resource, or reviewed decision identity
 supporting it; optional `resource`, used only by `route` evidence to name the
-exact public route realized by that evidence; optional `symbols`, the exact
+exact public route template realized by that evidence; optional `method`, used
+only with `route` evidence to retain its fixed uppercase HTTP method; optional
+ordered `provideIds`, used with route-family evidence to retain the exact
+canonical Program Provide ids realized by that method and template; optional
+`symbols`, the exact
 provided symbols it justifies or, for `transport-client`, the exact local used
 symbols it binds; and `reason`, a concise explanation. Route evidence that
 binds one Program module's route navigation to another Program module contains
-both `resource` and the provided symbol. A transport-client and
+both `resource` and the provided symbol. Route-family evidence additionally
+contains `method` and non-empty `provideIds`; one record is retained for each
+exact accepted method-and-template operation and names only the canonical
+Program Provide ids and corresponding symbols it realizes. A transport-client and
 transport-server pair uses the same `source` identity and names the
 corresponding consumer and provider symbols. Program-contract evidence names
 an exact authoritative existing Program file and only symbols it already
@@ -948,21 +1620,28 @@ apply.
 ### `Ownership manifest`
 
 An `Ownership manifest` is the authoritative realization binding stored in the
-existing `.genesis/ownership/` tree. It contains `schemaVersion`, equal to `3`
-for every new or rewritten manifest and possibly `1` or `2` only when reading
-legacy state; `programFile`, the stable Program module path; `environment`, a
-stable lowercase project-local execution-environment identity; an optional
+existing `.genesis/ownership/` tree. Whole-project realization writes
+`schemaVersion` `4`; current compatibility producers may write version `3`,
+while versions `1` and `2` are read only as legacy state. It contains
+`programFile`, the stable Program module path; `environment`, a stable
+lowercase project-local execution-environment identity; an optional
 `boundary`, equal to `external` or `shared`; ordered `boundaryEvidence` in
-versions `2` and `3`, required when `boundary` is present; and ordered `files` of
-[Ownership file] values.
+versions `2`, `3`, and `4`, required when `boundary` is present; and ordered
+`files` of [Ownership file] values. Version `4` additionally requires ordered
+`publicSurfaces`. Each public surface contains exactly its `kind`, canonical
+`identity`, and sorted nonempty exact Program `provideIds`; public identities
+cannot repeat within one manifest.
 `external` records a reviewed process, package, framework, component, document,
 deployment, or comparable independently entered boundary. `shared` records a
 module intentionally consumed by several production Program modules.
-Version-one and version-two manifests remain readable for deterministic
-migration. Their target-bound `genesisFile` and mechanical primary normalize to
-the version-three Program path, explicit primary, and default `project`
-environment. A legacy bare boundary requires reviewed evidence before it can be
-rewritten.
+Version-one, version-two, and version-three manifests remain readable for
+deterministic migration and established-project compatibility. Their
+target-bound `genesisFile` and mechanical primary normalize to the current
+Program path, explicit primary, and default `project` environment. A legacy
+bare boundary requires reviewed evidence before it can be rewritten. A
+version-three manifest has no durable public-surface ledger; the simple
+realization controller writes version four, including an empty ledger when a
+module intentionally exposes no public surface.
 
 It contains exactly one explicit primary; a neutral Program path never implies
 that primary. Each auxiliary is an exact precious managed implementation path.
@@ -972,7 +1651,11 @@ additional flag. Retained native manifests, structured data, assets, secrets,
 runtime state, and deterministic build output are not made precious auxiliaries
 merely because they are near a module. During conversion, the reviewed ordered
 file list is complete and does not implicitly claim other files below the
-conventional auxiliary directory.
+conventional auxiliary directory. A path in the current [Substrate manifest]
+cannot also appear in ownership. When a selected strategy first proves that an
+existing substrate seam is only a legacy auxiliary, a metadata-only migration
+removes that exact auxiliary claim before installing substrate authority; a
+legacy primary can never migrate this way.
 
 ### `Realization index`
 
@@ -997,7 +1680,8 @@ discarded and regenerated byte-identically.
 A `Program file check` contains `programPath`; ordered structural and graph
 `diagnostics`; `projectionPath`; `projectionCurrent`; `projectionUpdated`;
 `ownershipPath`, null only for shared semantic types; `ownership`, a matching
-[Ownership manifest] or null; public Uses; and implicit type references. Each
+[Ownership manifest] or null; public Uses; implicit type references; and
+ordered resolved semantic-default references. Each
 projected provide additionally contains `productionConsumers`, the sorted
 distinct production Program paths; `testConsumers`, the sorted distinct
 Program-test paths; and `externallyInvoked`, true when Program declares a
@@ -1013,11 +1697,15 @@ A `Program check result` contains `status`, equal to `ok` when Program and every
 present stack or ownership artifact are valid and, when requested, realization
 is complete, and otherwise `invalid`; `program`, equal to `ok` or `invalid` for
 semantic Program validity; `realization`, equal to `complete`, `incomplete`, or
-`invalid`; ordered `unboundModules`; `stack`,
-containing the stack path, format, Provided hash, source hash, projected
-[Stack command] values, the context hash, resolved Context-file labels, paths,
-and source hashes, and stack-projection status or null when no stack exists or
-the stack could not be read; ordered `files` of [Program file check];
+`invalid`; ordered `unboundModules`; `programReceipt`, an [Accepted Program
+receipt state]; `stack`, null when no stack exists or it could not be read and
+otherwise containing the stack path, format, Provided hash, source hash,
+projected [Stack command] and [Stack capability] values, the context hash,
+resolved Context-file labels, paths, and source hashes, and stack-projection
+status; `substrate`, null before substrate inspection and otherwise containing
+the selected strategy and component, manifest path, exact inventory hash, and
+whether a legacy metadata migration is required; ordered `files` of [Program
+file check];
 project-wide stack and ownership `diagnostics`; `realizationIndex`, containing
 the path, current-state flag, and update flag for the deterministic aggregate
 Program-to-file and file-to-Program lookup, or null when no authoritative
@@ -1033,8 +1721,9 @@ A `Vibe64 package descriptor` contains exactly:
 * `packageId`: `genesis-compiler`
 * `version`: `0.1.0`
 * `kind`: `runtime`
-* `description`: exactly `Owns Program parsing, projection, Git-aware
-  synchronization and conversion, and the standalone genesis CLI.`
+* `description`: exactly `Owns Program authoring and realization, parsing and
+  projection, Git-aware synchronization and conversion, and the standalone
+  genesis CLI.`
 * `dependsOn`: an empty list
 * `capabilities`: an object whose `provides` is the one-item list
   `library.genesis` and whose `requires` is an empty list
@@ -1044,7 +1733,7 @@ A `Vibe64 package descriptor` contains exactly:
   * `apiSummary`: an object containing:
     * `surfaces`: in order:
       * an object containing `subpath` equal to `.` and `summary` exactly
-        `Exposes extraction-ready Program parsing, indexing, synchronization, and conversion APIs.`
+        `Exposes extraction-ready Program parsing, indexing, authoring, realization, synchronization, and conversion APIs.`
       * an object containing `subpath` equal to `./cli` and `summary` exactly
         `Exposes the standalone Genesis command-line entrypoint.`
     * `containerTokens`: an object whose `server` and `client` are empty lists
@@ -1052,8 +1741,9 @@ A `Vibe64 package descriptor` contains exactly:
     `scaffoldMode` is `manual`, and whose `lane` is `default`
 * `mutations`: an object containing:
   * `dependencies`: an object whose `runtime` maps `@babel/parser` to
-    `^7.29.3`, `@vue/compiler-dom` to `^3.5.34`, and `@vue/compiler-sfc` to
-    `^3.5.34`, and whose `dev` is empty
+    `^7.29.3`, `@jskit-ai/agent-docs` to exact version `0.1.114`,
+    `@vue/compiler-dom` to `^3.5.34`, `@vue/compiler-sfc` to `^3.5.34`, and
+    `yaml` to `^2.9.0`, and whose `dev` is empty
   * `packageJson`: an object containing an empty `scripts` object
   * `procfile`: an empty object
   * `files`: an empty list

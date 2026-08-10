@@ -2,6 +2,11 @@
 
 Status: completed evidence record for branch `genesis-next`.
 
+> Historical record: this report predates the simplified compact-stack and
+> Agent Skills architecture. Current behavior is defined by README.md,
+> genesis/library.md, genesis/types.md, and
+> SEED_TO_PROGRAM_REALIZATION_PLAN.md.
+
 This report records the implementation and experiments required by
 `neutral-future.todo`. It judges parity by public behavior and contracts, not by
 private file layout or byte-for-byte source identity.

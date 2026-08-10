@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import {
+  chmod,
   lstat,
   mkdir,
   open,
   realpath,
   readdir,
+  rm,
+  rmdir,
   stat,
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -63,6 +66,36 @@ export function stableObject(value) {
 
 export function stableJson(value) {
   return `${JSON.stringify(stableObject(value), null, 2)}\n`;
+}
+
+/**
+ * Removes one already-resolved private transaction tree after making its
+ * read-only evidence directories owner-removable. Symbolic links and special
+ * entries are unlinked as entries and are never traversed.
+ */
+export async function removePrivateTree(root) {
+  let info;
+  try {
+    info = await lstat(root);
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return;
+    throw error;
+  }
+  if (!info.isDirectory() || info.isSymbolicLink()) {
+    await rm(root, { force: true });
+    return;
+  }
+  await chmod(root, 0o700);
+  const entries = await readdir(root, { withFileTypes: true });
+  for (const entry of entries) {
+    const child = path.join(root, entry.name);
+    if (entry.isDirectory() && !entry.isSymbolicLink()) {
+      await removePrivateTree(child);
+    } else {
+      await rm(child, { force: true });
+    }
+  }
+  await rmdir(root);
 }
 
 export function symbolAnchor(symbol) {

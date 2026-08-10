@@ -1,0 +1,4 @@
+interface:
+  display_name: "Node.js"
+  short_description: "Build and maintain Node.js packages"
+  default_prompt: "Use $nodejs to build or maintain this Node.js package."

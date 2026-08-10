@@ -14,7 +14,7 @@ const descriptor = deepFreeze({
   version: "0.1.0",
   kind: "runtime",
   description:
-    "Owns Program parsing, projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    "Owns Program authoring and realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
   dependsOn: [],
   capabilities: {
     provides: ["library.genesis"],
@@ -34,7 +34,7 @@ const descriptor = deepFreeze({
         {
           subpath: ".",
           summary:
-            "Exposes extraction-ready Program parsing, indexing, synchronization, and conversion APIs.",
+            "Exposes extraction-ready Program parsing, indexing, authoring, realization, synchronization, and conversion APIs.",
         },
         {
           subpath: "./cli",
@@ -56,8 +56,10 @@ const descriptor = deepFreeze({
     dependencies: {
       runtime: {
         "@babel/parser": "^7.29.3",
+        "@jskit-ai/agent-docs": "0.1.114",
         "@vue/compiler-dom": "^3.5.34",
         "@vue/compiler-sfc": "^3.5.34",
+        "yaml": "^2.9.0",
       },
       dev: {},
     },

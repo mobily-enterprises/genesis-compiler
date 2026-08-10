@@ -1,0 +1,499 @@
+import assert from 'node:assert/strict';
+import {
+  access,
+  readFile,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+
+import { authorProgramProject } from '../src/index/program-authoring.js';
+import { gitContext } from '../src/index/git.js';
+import { readProgramReceipt } from '../src/index/program-receipt.js';
+import {
+  loadReadyProposal,
+  readyProposalStoreRoot,
+  withReadyProposalAttempt,
+} from '../src/index/ready-proposal-store.js';
+import { sha256, stableJson } from '../src/index/utils.js';
+import { createGitProject } from './oracle-helpers.js';
+
+const INITIAL_SEED = `# Seed
+
+## Provided
+
+Create a small greeting application.
+`;
+
+const UPDATED_SEED = `# Seed
+
+## Provided
+
+Create a small book catalogue application that lists books.
+`;
+
+const ADDITIVE_SEED = `${INITIAL_SEED.trimEnd()}
+
+Also expose a public About page at \`/about\` that says this application greets people.
+`;
+
+const GREETING_PROGRAM = `# Greeting service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`greet()\`
+
+#### Parameters
+
+* \`name\`: Name to greet.
+
+#### What it does
+
+It returns a greeting for \`name\`.
+
+#### Returns
+
+The greeting text.
+`;
+
+const BOOKS_PROGRAM = `# Books service
+
+## Boundary
+
+\`service\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`listBooks()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It returns the current book catalogue.
+
+#### Returns
+
+The books in the catalogue.
+`;
+
+const ABOUT_PROGRAM = `# About page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`AboutPage\`
+
+The browser invokes this page at \`/about\`.
+
+It says this application greets people.
+`;
+
+const INVALID_PROGRAM = `# Invalid module
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`invalid()\`
+
+This intentionally has no Boundary section.
+`;
+
+function proposal(files) {
+  return {
+    schemaVersion: 1,
+    files: Object.entries(files).map(([filePath, source]) => ({
+      path: filePath,
+      source,
+    })),
+  };
+}
+
+function withSession(value, sessionId = 'single-program-author-session') {
+  Object.defineProperty(value, 'runner', {
+    configurable: false,
+    enumerable: false,
+    writable: false,
+    value: Object.freeze({ sessionId }),
+  });
+  return value;
+}
+
+function queuedRunner(values, calls, sessionId = 'single-program-author-session') {
+  const queue = [...values];
+  return async (request) => {
+    calls.push(request);
+    assert.equal(request.mode, 'AUTHOR_PROGRAM');
+    assert.equal(request.persistent, true);
+    const value = queue.shift();
+    assert.ok(value, 'The single Program author was called more often than expected.');
+    await request.onEvent({
+      type: 'genesis.codex.progress',
+      code: 'CODEX_TURN_COMPLETED',
+      message: 'Codex completed its candidate turn.',
+      details: {
+        mode: 'AUTHOR_PROGRAM',
+        usage: {
+          input_tokens: 11,
+          cached_input_tokens: 3,
+          output_tokens: 5,
+          reasoning_output_tokens: 2,
+        },
+      },
+    });
+    return withSession(structuredClone(value), sessionId);
+  };
+}
+
+async function fixture(t) {
+  return createGitProject(t, {
+    'genesis/seed.md': INITIAL_SEED,
+    'genesis/stack.md': '# Stack\n\n## Components\n\nSTACK_TECHNOLOGY_SENTINEL\n',
+  });
+}
+
+async function missing(file) {
+  await assert.rejects(access(file), { code: 'ENOENT' });
+}
+
+test('one complete Program proposal stays private, is reused without AI, and installs on write', async (t) => {
+  const projectRoot = await fixture(t);
+  const calls = [];
+  const runner = queuedRunner([
+    proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+  ], calls);
+
+  const ready = await authorProgramProject({ projectRoot, runner });
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.applied, false);
+  assert.equal(ready.generation.attempts, 1);
+  assert.equal(ready.generation.modelTurns, 1);
+  assert.deepEqual(ready.generation.tokenUsage, {
+    measuredTurns: 1,
+    inputTokens: 11,
+    cachedInputTokens: 3,
+    outputTokens: 5,
+    reasoningOutputTokens: 2,
+  });
+  assert.equal(ready.generation.firstProposalPassed, true);
+  assert.ok(ready.generation.modelMilliseconds >= 0);
+  assert.ok(ready.generation.deterministicToolMilliseconds >= 0);
+  assert.deepEqual(ready.programFiles, ['genesis/greeting.md']);
+  assert.deepEqual(ready.changedFiles, [
+    'genesis/greeting.md',
+    '.genesis/index/greeting.md.json',
+    '.genesis/program.json',
+  ]);
+  assert.match(ready.diff, /\+\+\+ b\/genesis\/greeting\.md/u);
+  await missing(path.join(projectRoot, 'genesis/greeting.md'));
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(calls[0].prompt, /STACK_TECHNOLOGY_SENTINEL/u);
+  assert.doesNotMatch(calls[0].prompt, /genesis-oracle-fixture/u);
+
+  const reused = await authorProgramProject({
+    projectRoot,
+    runner: async () => assert.fail('A matching ready proposal must not call the model.'),
+  });
+  assert.equal(reused.status, 'ready');
+  assert.equal(reused.generation.attempts, 0);
+  assert.equal(reused.generation.modelTurns, 0);
+  assert.equal(reused.generation.tokenUsage, null);
+  assert.deepEqual(reused.changedFiles, ready.changedFiles);
+
+  const installed = await authorProgramProject({ projectRoot, write: true });
+  assert.equal(installed.status, 'updated');
+  assert.equal(installed.applied, true);
+  assert.deepEqual(installed.programFiles, ['genesis/greeting.md']);
+  assert.equal(await readFile(path.join(projectRoot, 'genesis/greeting.md'), 'utf8'), GREETING_PROGRAM);
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'current');
+
+  const unchanged = await authorProgramProject({
+    projectRoot,
+    runner: async () => assert.fail('A current living seed and Program require no model call.'),
+  });
+  assert.equal(unchanged.status, 'unchanged');
+  assert.equal(unchanged.generation.attempts, 0);
+  assert.equal(unchanged.generation.modelTurns, 0);
+  assert.deepEqual(unchanged.changedFiles, []);
+});
+
+test('a changed living seed replaces the complete Program and removes obsolete files', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+    ], []),
+  });
+  await authorProgramProject({ projectRoot, write: true });
+  await writeFile(path.join(projectRoot, 'genesis/seed.md'), UPDATED_SEED);
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'seed-stale');
+
+  const calls = [];
+  const ready = await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/books.md': BOOKS_PROGRAM }),
+    ], calls, 'living-seed-update-session'),
+  });
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.generation.attempts, 1);
+  assert.deepEqual(ready.programFiles, ['genesis/books.md']);
+  assert.deepEqual(ready.changedFiles, [
+    'genesis/books.md',
+    'genesis/greeting.md',
+    '.genesis/index/books.md.json',
+    '.genesis/index/greeting.md.json',
+    '.genesis/program.json',
+  ]);
+  assert.match(calls[0].prompt, /CURRENT ACCEPTED PROGRAM/u);
+  assert.match(calls[0].prompt, /Greeting service/u);
+
+  const installed = await authorProgramProject({ projectRoot, write: true });
+  assert.equal(installed.status, 'updated');
+  assert.equal(await readFile(path.join(projectRoot, 'genesis/books.md'), 'utf8'), BOOKS_PROGRAM);
+  await missing(path.join(projectRoot, 'genesis/greeting.md'));
+  await missing(path.join(projectRoot, '.genesis/index/greeting.md.json'));
+  const receipt = await readProgramReceipt(projectRoot);
+  assert.equal(receipt.status, 'current');
+  assert.deepEqual(receipt.receipt.programFiles.map(({ path: filePath }) => filePath), [
+    'genesis/books.md',
+  ]);
+});
+
+test('an independently additive seed requirement preserves every accepted Program byte', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+    ], []),
+  });
+  await authorProgramProject({ projectRoot, write: true });
+  const acceptedBytes = await readFile(path.join(projectRoot, 'genesis/greeting.md'));
+
+  await writeFile(path.join(projectRoot, 'genesis/seed.md'), ADDITIVE_SEED);
+  const calls = [];
+  const ready = await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({
+        'genesis/about-page.md': ABOUT_PROGRAM,
+        'genesis/greeting.md': GREETING_PROGRAM,
+      }),
+    ], calls, 'independent-addition-session'),
+  });
+
+  assert.equal(ready.status, 'ready');
+  assert.deepEqual(ready.programFiles, [
+    'genesis/about-page.md',
+    'genesis/greeting.md',
+  ]);
+  assert.deepEqual(ready.changedFiles, [
+    'genesis/about-page.md',
+    '.genesis/index/about-page.md.json',
+    '.genesis/program.json',
+  ]);
+  assert.doesNotMatch(ready.diff, /genesis\/greeting\.md/u);
+  assert.match(calls[0].prompt, /BYTE-PRESERVATION BASELINE/u);
+  assert.match(calls[0].prompt, /copy every existing file byte-for-byte/u);
+  assert.match(calls[0].prompt, /do not add reciprocal Uses, navigation, discoverability/u);
+  assert.match(calls[0].prompt, /Also expose a public About page/u);
+
+  const installed = await authorProgramProject({ projectRoot, write: true });
+  assert.equal(installed.status, 'updated');
+  assert.deepEqual(
+    await readFile(path.join(projectRoot, 'genesis/greeting.md')),
+    acceptedBytes,
+  );
+  assert.equal(
+    await readFile(path.join(projectRoot, 'genesis/about-page.md'), 'utf8'),
+    ABOUT_PROGRAM,
+  );
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'current');
+});
+
+test('deterministic rejection is bounded and its completed private attempt is discarded', async (t) => {
+  const projectRoot = await fixture(t);
+  const calls = [];
+  const blocked = await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/invalid.md': INVALID_PROGRAM }),
+      proposal({ 'genesis/invalid.md': INVALID_PROGRAM }),
+    ], calls, 'bounded-repair-session'),
+  });
+  assert.equal(blocked.status, 'blocked');
+  assert.equal(blocked.generation.attempts, 2);
+  assert.equal(blocked.generation.repairCount, 1);
+  assert.ok(blocked.diagnostics.some(({ code }) => code === 'PROGRAM_BOUNDARY_REQUIRED'));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].sessionId, 'bounded-repair-session');
+  assert.match(calls[1].prompt, /DETERMINISTIC DIAGNOSTICS/u);
+  assert.match(calls[1].prompt, /Copy every unaffected accepted file/u);
+  assert.match(calls[1].prompt, /does not authorize cleanup, rewording, reciprocal Uses, navigation/u);
+  assert.doesNotMatch(calls[1].prompt, /# Invalid module/u);
+  await missing(path.join(projectRoot, 'genesis/invalid.md'));
+  const storeRoot = await readyProposalStoreRoot(await gitContext(projectRoot));
+  await missing(path.join(storeRoot, 'current'));
+
+  const aborted = await authorProgramProject({ projectRoot, abort: true });
+  assert.equal(aborted.status, 'unchanged');
+  assert.equal(aborted.applied, false);
+});
+
+test('an interrupted Program install rolls forward on write without another model call', async (t) => {
+  const projectRoot = await fixture(t);
+  const calls = [];
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+    ], calls),
+  });
+
+  let interrupted = false;
+  await assert.rejects(
+    authorProgramProject({
+      projectRoot,
+      write: true,
+      installFaultInjector: async ({ point }) => {
+        if (!interrupted && point === 'operation-applied') {
+          interrupted = true;
+          throw new Error('TEST_INSTALL_INTERRUPTION');
+        }
+      },
+    }),
+    /TEST_INSTALL_INTERRUPTION/u,
+  );
+  assert.equal(interrupted, true);
+
+  const recovered = await authorProgramProject({
+    projectRoot,
+    write: true,
+    runner: async () => assert.fail('Install recovery must not call the Program author.'),
+  });
+  assert.equal(recovered.status, 'updated');
+  assert.equal(recovered.applied, true);
+  assert.equal(calls.length, 1);
+  assert.equal(await readFile(path.join(projectRoot, 'genesis/greeting.md'), 'utf8'), GREETING_PROGRAM);
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'current');
+});
+
+test('write rejects a ready proposal after its living seed changes', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+    ], []),
+  });
+  await writeFile(path.join(projectRoot, 'genesis/seed.md'), UPDATED_SEED);
+
+  await assert.rejects(
+    authorProgramProject({ projectRoot, write: true }),
+    (error) => error.code === 'PROGRAM_PROPOSER_INPUT_CHANGED',
+  );
+  await missing(path.join(projectRoot, 'genesis/greeting.md'));
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'absent');
+});
+
+test('write rejects a valid journal whose effects exceed the exact ready proposal', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+    ], []),
+  });
+  await assert.rejects(
+    authorProgramProject({
+      projectRoot,
+      write: true,
+      installFaultInjector: async ({ point }) => {
+        if (point === 'journal-created') throw new Error('TEST_JOURNAL_CREATED');
+      },
+    }),
+    /TEST_JOURNAL_CREATED/u,
+  );
+
+  const storeRoot = await readyProposalStoreRoot(await gitContext(projectRoot));
+  const journalPath = path.join(storeRoot, 'current/install/journal.json');
+  const journal = JSON.parse(await readFile(journalPath, 'utf8'));
+  const content = 'not part of the Program proposal\n';
+  journal.operations.push({
+    index: journal.operations.length,
+    action: 'write',
+    path: 'unrelated.txt',
+    before: { exists: false, hash: null, mode: null },
+    after: { exists: true, hash: sha256(content), mode: 0o100644 },
+    contentBase64: Buffer.from(content).toString('base64'),
+  });
+  await writeFile(journalPath, stableJson(journal));
+
+  await assert.rejects(
+    authorProgramProject({ projectRoot, write: true }),
+    (error) => error.code === 'PROGRAM_INSTALL_IDENTITY_MISMATCH',
+  );
+  await missing(path.join(projectRoot, 'unrelated.txt'));
+});
+
+test('Program abort never discards a ready realization proposal', async (t) => {
+  const projectRoot = await fixture(t);
+  const storeRoot = await readyProposalStoreRoot(await gitContext(projectRoot));
+  const inputIdentity = sha256('ready realization authority');
+  const created = await withReadyProposalAttempt({
+    storeRoot,
+    kind: 'realization',
+    inputIdentity,
+  }, async (attempt) => {
+    const content = 'realization candidate\n';
+    const candidatePath = path.join(attempt.candidateRoot, 'candidate.txt');
+    await writeFile(candidatePath, content);
+    const candidateInfo = await stat(candidatePath);
+    await attempt.markReady([
+      {
+        path: 'candidate.txt',
+        contentHash: sha256(content),
+        mode: candidateInfo.mode & 0o177777,
+      },
+    ], { installationPlanHash: sha256('realization install plan') });
+  });
+
+  await assert.rejects(
+    authorProgramProject({ projectRoot, abort: true }),
+    (error) => error.code === 'READY_PROPOSAL_CONFLICT'
+      && error.details.observedKind === 'realization',
+  );
+  const preserved = await loadReadyProposal({
+    storeRoot,
+    kind: 'realization',
+    inputIdentity,
+  });
+  assert.equal(preserved.proposalHash, created.proposal.proposalHash);
+});

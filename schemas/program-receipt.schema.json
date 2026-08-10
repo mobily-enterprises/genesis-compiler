@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mobily-enterprises.github.io/genesis/schemas/program-receipt.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "programLanguageVersion",
+    "defaultCatalogVersion",
+    "seed",
+    "programFiles",
+    "defaultReferences"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "programLanguageVersion": {
+      "const": 2
+    },
+    "defaultCatalogVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "seed": {
+      "$ref": "#/$defs/seed"
+    },
+    "programFiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/programFile"
+      },
+      "minItems": 1
+    },
+    "defaultReferences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/defaultReference"
+      }
+    }
+  },
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "line",
+        "column"
+      ],
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "sourceRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/position"
+        },
+        "end": {
+          "$ref": "#/$defs/position"
+        }
+      }
+    },
+    "seed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "contentHash"
+      ],
+      "properties": {
+        "path": {
+          "const": "genesis/seed.md"
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash"
+        }
+      }
+    },
+    "programFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "contentHash"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^genesis/(?!seed\\.md$|stack\\.md$).+\\.md$"
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash"
+        }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "provider"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^@/types\\.md#[^#\\s]+$"
+        }
+      }
+    },
+    "defaultReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "programFile",
+        "provide",
+        "id",
+        "semanticHash",
+        "subject",
+        "source"
+      ],
+      "properties": {
+        "programFile": {
+          "type": "string",
+          "pattern": "^genesis/(?!seed\\.md$|stack\\.md$|types\\.md$).+\\.md$"
+        },
+        "provide": {
+          "type": "string",
+          "pattern": "^@/[^#]+\\.md#[^#\\s]+$"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+@[1-9][0-9]*$"
+        },
+        "semanticHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "subject": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/subject"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/sourceRange"
+        }
+      }
+    }
+  }
+}

@@ -9,10 +9,13 @@ import {
 import { guardedInstall } from './install.js';
 import { acquirePairLock } from './lock.js';
 import { currentPairSnapshot } from './snapshot.js';
+import { resolveStackKnowledge } from './stack-knowledge.js';
 import {
   buildStackProjection,
-  parseStackSource,
   readTechnologyStack,
+  readUnresolvedTechnologyStack,
+  resolveTechnologyStackSource,
+  LEGACY_STACK_SKELETON_SOURCE,
   STACK_PATH,
   STACK_PROJECTION_PATH,
   STACK_SKELETON_SOURCE,
@@ -54,6 +57,33 @@ async function currentText(projectRoot, relative) {
   }
 }
 
+async function projectionKnowledge(stack, packageRoots) {
+  if (stack.format !== 'ledger' || stack.catalogResolved !== true) return null;
+  return resolveStackKnowledge(stack, { packageRoots });
+}
+
+function stackProjectionSource(stack, knowledge) {
+  return stableJson(buildStackProjection(
+    stack,
+    knowledge === null ? {} : { knowledge },
+  ));
+}
+
+async function assertKnowledgeCurrent(expected, stack, packageRoots) {
+  const observed = await projectionKnowledge(stack, packageRoots);
+  if ((observed?.knowledgeHash || null) !== (expected?.knowledgeHash || null)) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      'Selected Agent Skill or technology-profile knowledge changed while the stack update was prepared.',
+      {
+        expectedKnowledgeHash: expected?.knowledgeHash || null,
+        observedKnowledgeHash: observed?.knowledgeHash || null,
+      },
+    );
+  }
+  return observed;
+}
+
 async function assertGitCurrent(expected, projectRoot) {
   const observed = await gitContext(projectRoot);
   if (!gitContextsEqual(expected, observed)) {
@@ -80,7 +110,9 @@ export async function initializeStackFile({
       if (
         !expectedState.symlink
         && !expectedState.special
-        && await currentText(root, STACK_PATH) === STACK_SKELETON_SOURCE
+          && [STACK_SKELETON_SOURCE, LEGACY_STACK_SKELETON_SOURCE].includes(
+            await currentText(root, STACK_PATH),
+          )
       ) {
         return {
           status: 'unchanged',
@@ -89,7 +121,7 @@ export async function initializeStackFile({
           applied: false,
           stackPath: STACK_PATH,
           changedFiles: [],
-          guidance: 'Describe the application under ## Provided, then run `genesis init`; use `genesis stack add <piece...>` only to choose registered pieces explicitly.',
+          guidance: 'Select registered components with `genesis stack add <piece...>`. Product behavior belongs in genesis/seed.md and Program.',
         };
       }
       throw new GenesisError(
@@ -108,7 +140,7 @@ export async function initializeStackFile({
       applied: write,
       stackPath: STACK_PATH,
       changedFiles: [STACK_PATH],
-      guidance: 'Describe the application under ## Provided, then run `genesis init`; use `genesis stack add <piece...>` only to choose registered pieces explicitly.',
+      guidance: 'Select registered components with `genesis stack add <piece...>`. Product behavior belongs in genesis/seed.md and Program.',
     };
     if (!write) return result;
 
@@ -157,6 +189,7 @@ export async function initializeStackFile({
 }
 
 export async function installStackSource({
+  packageRoots,
   projectRoot,
   source,
   write = true,
@@ -166,14 +199,17 @@ export async function installStackSource({
   const lock = await acquirePairLock(context, STACK_WRITE_LOCK);
   try {
     await lock.assertOwned();
-    const original = await readTechnologyStack(root);
+    const original = await readUnresolvedTechnologyStack(root, {
+      required: false,
+    });
     const expectedStackState = await pathState(path.join(root, STACK_PATH));
     const expectedProjectionState = await pathState(
       path.join(root, STACK_PROJECTION_PATH),
     );
-    const candidate = parseStackSource(source);
-    const stackChanged = candidate.source !== original.source;
-    const projectionContent = stableJson(buildStackProjection(candidate));
+    const candidate = await resolveTechnologyStackSource(source);
+    const stackChanged = candidate.source !== original?.source;
+    const knowledge = await projectionKnowledge(candidate, packageRoots);
+    const projectionContent = stackProjectionSource(candidate, knowledge);
     const projectionChanged = (
       await currentText(root, STACK_PROJECTION_PATH)
     ) !== projectionContent;
@@ -187,6 +223,7 @@ export async function installStackSource({
         status: stackChanged ? 'updated' : 'unchanged',
         applied: false,
         stack: candidate,
+        knowledge,
         changedFiles,
       };
     }
@@ -221,6 +258,7 @@ export async function installStackSource({
       preflight: async () => {
         await lock.assertOwned();
         await assertGitCurrent(context, root);
+        await assertKnowledgeCurrent(knowledge, candidate, packageRoots);
         const currentStack = await pathState(path.join(root, STACK_PATH));
         if (!statesEqual(expectedStackState, currentStack)) {
           throw new GenesisError(
@@ -233,13 +271,30 @@ export async function installStackSource({
       finalize: async () => {
         await lock.assertOwned();
         await assertGitCurrent(context, root);
-        return readTechnologyStack(root);
+        const installedStack = await readTechnologyStack(root);
+        const installedKnowledge = await assertKnowledgeCurrent(
+          knowledge,
+          installedStack,
+          packageRoots,
+        );
+        if (
+          await currentText(root, STACK_PROJECTION_PATH)
+          !== stackProjectionSource(installedStack, installedKnowledge)
+        ) {
+          throw new GenesisError(
+            'CONCURRENT_PROJECT_CHANGE',
+            `${STACK_PROJECTION_PATH} does not freeze the installed stack knowledge.`,
+            { path: STACK_PROJECTION_PATH },
+          );
+        }
+        return { installedStack };
       },
     });
     return {
       status: stackChanged ? 'updated' : 'unchanged',
       applied: true,
       stack: await readTechnologyStack(root),
+      knowledge,
       changedFiles,
     };
   } finally {

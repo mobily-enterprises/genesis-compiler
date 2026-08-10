@@ -2,7 +2,7 @@
   "name": "genesis-compiler",
   "version": "0.1.0",
   "type": "module",
-  "description": "Keeps readable Program modules and their managed implementations synchronized.",
+  "description": "Turns a living product seed into reviewable Program and realizes it with selected technology skills.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"
@@ -28,19 +28,24 @@
     "package.descriptor.mjs",
     "prompts",
     "schemas",
+    "semantic-defaults",
+    "skills",
     "src",
-    "stacks/pieces"
+    "stacks/pieces",
+    "technology-profiles"
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:public": "node --test test/cli-public.test.js test/descriptor-public.test.js test/hardening-public.test.js test/init-public.test.js test/lifecycle-contract.test.js test/program-public.test.js test/rebind-public.test.js test/single-file-resolution-public.test.js test/source-evidence-public.test.js test/synchronization-public.test.js",
+    "test:public": "node --test test/*-public.test.js test/lifecycle-contract.test.js",
     "test:program-structure": "node --test test/program-public.test.js test/execution-environments-public.test.js test/ownership-public.test.js test/realization-resolver-public.test.js test/stack-public.test.js",
     "test:adapters": "node --test test/target-adapter-public.test.js",
     "test:implementation": "node --test test/checkpoint-public.test.js test/conversion-public.test.js test/execution-environments-public.test.js test/lifecycle-public.test.js test/ownership-public.test.js test/realization-resolver-public.test.js test/stack-piece-public.test.js test/stack-public.test.js test/target-adapter-public.test.js"
   },
   "dependencies": {
     "@babel/parser": "^7.29.3",
+    "@jskit-ai/agent-docs": "0.1.114",
     "@vue/compiler-dom": "^3.5.34",
-    "@vue/compiler-sfc": "^3.5.34"
+    "@vue/compiler-sfc": "^3.5.34",
+    "yaml": "^2.9.0"
   }
 }

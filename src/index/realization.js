@@ -39,6 +39,9 @@ export function realizationIdentity(programPath, value) {
     environment: realizationEnvironment(value),
     ...(value?.boundary === undefined ? {} : { boundary: value.boundary }),
     boundaryEvidence: [...(value?.boundaryEvidence || [])],
+    ...(value?.publicSurfaces === undefined
+      ? {}
+      : { publicSurfaces: structuredClone(value.publicSurfaces) }),
     files: [
       ...(primary ? [{ path: primary, role: 'primary' }] : []),
       ...realizationAuxiliaries(value).map((file) => ({

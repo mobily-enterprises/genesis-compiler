@@ -125,6 +125,45 @@ test("new ownership manifests require and preserve reviewed boundary evidence", 
   assert.deepEqual(checked.files[0].ownership.boundaryEvidence, evidence);
 });
 
+test("ownership v4 canonically preserves the accepted public-surface ledger", () => {
+  const programPath = "genesis/books.md";
+  const publicSurfaces = [{
+    kind: "http",
+    identity: "GET /api/books",
+    provideIds: ["@/books.md#listbooks"]
+  }, {
+    kind: "browser",
+    identity: "/books",
+    provideIds: ["@/books.md#bookspage"]
+  }];
+  const manifest = buildOwnershipManifest(programPath, [], {
+    boundaryEvidence: [],
+    environment: "browser",
+    primaryPath: "src/pages/books.vue",
+    publicSurfaces
+  });
+  assert.deepEqual(manifest, {
+    schemaVersion: 4,
+    programFile: programPath,
+    environment: "browser",
+    boundaryEvidence: [],
+    publicSurfaces: [publicSurfaces[1], publicSurfaces[0]],
+    files: [{ path: "src/pages/books.vue", role: "primary" }]
+  });
+  assert.deepEqual(migrateOwnershipManifest(manifest, {
+    expectedProgramPath: programPath
+  }), manifest);
+
+  assert.throws(
+    () => buildOwnershipManifest(programPath, [], {
+      environment: "browser",
+      primaryPath: "src/pages/books.vue",
+      publicSurfaces: [publicSurfaces[1], publicSurfaces[1]]
+    }),
+    (error) => error.code === "OWNERSHIP_PUBLIC_SURFACE_INVALID"
+  );
+});
+
 test("route evidence preserves its exact public resource", () => {
   const programPath = "genesis/settings.md";
   const evidence = [{
@@ -156,6 +195,51 @@ test("route evidence preserves its exact public resource", () => {
     }),
     (error) => error.code === "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID"
   );
+});
+
+test("route-family ownership round-trips exact methods, templates, and canonical Provides", () => {
+  const programPath = "genesis/books-service.md";
+  const route = {
+    kind: "route",
+    source: "/api/books",
+    resource: "/api/books/:bookId",
+    method: "PATCH",
+    provideIds: ["@/books-service.md#updatebook"],
+    symbols: ["updateBook()"],
+    reason: "Materializes the reviewed update route operation."
+  };
+  const manifest = buildOwnershipManifest(programPath, [], {
+    boundary: "external",
+    boundaryEvidence: [route],
+    environment: "server",
+    primaryPath: "src/server/books.js"
+  });
+  assert.deepEqual(manifest.boundaryEvidence, [route]);
+  assert.deepEqual(migrateOwnershipManifest(manifest, {
+    expectedProgramPath: programPath
+  }), manifest);
+  assert.deepEqual(migrateOwnershipManifest(structuredClone(manifest), {
+    expectedProgramPath: programPath
+  }), manifest);
+
+  for (const mutate of [
+    (evidence) => { evidence.method = "patch"; },
+    (evidence) => { evidence.resource = "/api/books/:bookId?"; },
+    (evidence) => { evidence.resource = "/api/debug"; },
+    (evidence) => { evidence.provideIds = ["books-service#updatebook"]; }
+  ]) {
+    const malformed = structuredClone(route);
+    mutate(malformed);
+    assert.throws(
+      () => buildOwnershipManifest(programPath, [], {
+        boundary: "external",
+        boundaryEvidence: [malformed],
+        environment: "server",
+        primaryPath: "src/server/books.js"
+      }),
+      (error) => error.code === "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID"
+    );
+  }
 });
 
 test("transport evidence treats callable Markdown punctuation as presentation", () => {

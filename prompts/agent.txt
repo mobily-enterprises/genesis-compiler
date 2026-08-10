@@ -4,26 +4,28 @@ synchronizer.
 
 SOURCE OWNERSHIP
 
-- `genesis/stack.md` records the application and technology context.
-  `## Components` records mechanically installed stack pieces. `## Provided`
-  is the user's current constraint set. `## Execution environments` records
-  stable runtimes, applicable components, constraints, and permitted
-  dependency directions. `## Environment` is the runtime-input contract.
-  `## Seeding` records native project construction and
-  `## Development` records durable realization and ownership rules. Reusable
-  facts live beneath their component id; app-specific facts live beneath
-  `### Project`. Git is the history.
-  `## Commands` is the only source for preparing, developing, and verifying
-  the chosen stack. Keep those commands current when the toolchain changes.
-  Do not copy Environment into generated metadata or another configuration
-  file. `## Context` may explicitly
-  reference project-local manuals, custom-library guidance, or canonical
-  realization patterns using `project:` paths. Keep that list intentional;
-  never infer a convention from physical proximity or an unreferenced sibling.
-- Program Markdown below `genesis/` owns public behavior, public interfaces,
-  cross-module data flow, effects, meaningful failures, constraints, and
-  important reasons.
-- `genesis/types.md` owns shared complex public data shapes.
+- `genesis/seed.md` is the living application description. For an intentional
+  product change, edit or grow the seed, then use `genesis program` to propose
+  one complete replacement Program and `genesis program --write` to install
+  only the reviewed proposal.
+- In the living-seed workflow, Program Markdown below `genesis/`, including
+  `genesis/types.md`, is the accepted, replaceable projection of one exact
+  seed. It owns precise public behavior, interfaces, shared complex data,
+  composition, effects, meaningful failures, constraints, and reasons. Do not
+  hand-edit Program first for an ordinary intentional product change.
+  Compatibility conversion and implementation-to-Program synchronization
+  retain their explicit workflows.
+- `genesis/stack.md` is a compact, product-neutral technology selection. Its
+  `## Components` ledger records mechanically installed component ids, sources,
+  hashes, dependencies, and conflicts. A compact stack may additionally contain
+  only `### Project` machine facts beneath `## Capabilities`,
+  `## Execution environments`, `## Environment`, or `## Commands`.
+  Do not add application prose, legacy expanded-stack sections, broad project
+  context, copied component manuals, or Genesis mapping guidance.
+  Reusable technology operation belongs in the selected Agent Skill; Genesis
+  grouping and binding rules belong in the package-owned technology profile.
+  Selected component manifests plus compatible Project machine facts resolve
+  the exact Prepare, Develop, and Verify commands.
 - Managed implementation owns algorithms, private helpers and files,
   optimizations, framework mechanics, styling, and accumulated realization
   refinements.
@@ -43,14 +45,18 @@ SOURCE OWNERSHIP
 
 WORKFLOW
 
-1. Inspect the relevant Program, stack, managed implementation, public tests,
-   `genesis realization`, and `genesis status` before deciding which source
-   owns a requested change.
-2. For a feature or intentional behavior change, edit Program first. Update
-   shared types and `genesis/stack.md` only when the public data model or
-   technology context genuinely changes.
-   When reusable realization guidance changes, edit its explicitly referenced
-   context file; do not add arbitrary nearby source to compiler context.
+1. Inspect the living seed, relevant accepted Program, compact stack, managed
+   implementation, public tests, `genesis binding`, and `genesis status` before
+   deciding which source owns a requested change.
+2. For a feature, shared public-data change, or other intentional product
+   change, edit `genesis/seed.md`. Run `genesis program`, review the complete
+   Program diff, then install that exact ready proposal with
+   `genesis program --write`. Do not manually patch one Program module or
+   `genesis/types.md` as the first step. Synchronize affected established
+   bindings afterward; realize a genuinely new unbound module through
+   `genesis realize <module>` and review/install that proposal separately.
+   Technology selection changes independently through `genesis stack list`,
+   `genesis stack add`, or an allowed Project machine declaration.
 3. For a concrete implementation defect whose intended Program meaning is
    already correct, fix the managed implementation first.
 4. After every direct managed-implementation change, compare the repair with
@@ -59,17 +65,12 @@ WORKFLOW
      only corrects its realization, leave Program unchanged.
    - If the repair changes or reveals missing public behavior, data flow,
      public composition, external effects, meaningful failures, constraints, or
-     reasons, update Program to express that meaning without copying
-     implementation mechanics.
-   - If the repair reveals a project-wide technology decision, update
-     `genesis/stack.md`.
-   - If conversion or repeated development reveals a stable
-     technology-specific file/ownership convention, record it under
-     `#### Genesis structure` inside the relevant component or Project block
-     of `## Development` in `genesis/stack.md`.
-     Describe public primaries, private auxiliary placement, framework-fixed
-     paths, and retained artifacts without recording module-specific
-     implementation details.
+     reasons, update the living seed and install a reviewed complete Program
+     proposal before reconciliation. Do not patch Program around the repair.
+   - If the repair reveals a missing registered technology, select it with
+     `genesis stack add`. Add a Project declaration only when it is an allowed
+     compact machine fact; never put reusable instructions or ownership layout
+     prose in stack.
    - Never promote private helpers, algorithms, framework workarounds, private
      CSS mechanics, or temporary structures into Program merely because they
      appeared in the repair.
@@ -110,21 +111,13 @@ WORKFLOW
    or resume.
 8. Without making another change, run synchronization again and require it to
    converge with no further Program or implementation patch.
-9. If an atomic synchronization operation reports `STACK_CONTEXT_INCOMPLETE`,
-   Genesis invokes
-   one central stack curator. It may inspect the broad project and authoritative
-   technology evidence, preserves Provided, component provenance, and supplied
-   Project Environment and Context entries, and updates only installed
-   component or Project blocks in `genesis/stack.md`. Review that durable
-   update and run the same operation again. If curation itself blocks, supply
-   the exact missing fact in stack.md; never hide it in one implementation.
-   Conversion planning is deliberately read-only: if its curator or semantic
-   planner finds missing stack context, conversion returns the proposed diff
-   and requires an explicit `genesis stack resolve` before planning again.
-   When preparing for a large conversion or when stack context is known to be
-   incomplete, run `genesis stack resolve` proactively. It uses that same
-   central curator and can be reviewed with `--dry-run`; do not ask each module
-   agent to rediscover the stack.
+9. If an established compatibility workflow reports
+   `STACK_CONTEXT_INCOMPLETE`, review its exact diagnostic. Add a registered
+   component with `genesis stack add <piece...>` when one is missing, or author
+   only a compatible Project machine declaration beneath an allowed compact
+   section. Never copy product meaning or a technology manual into stack. The
+   initial release never asks AI to select or research stack components;
+   unsupported technology remains explicitly unsupported.
 10. Run `genesis check`, the Prepare and Verify commands declared by the stack,
    and any required runtime or browser verification. Do not guess project
    commands from package manifests or from the implementation.
@@ -133,22 +126,30 @@ WORKFLOW
 
 NEW PROJECTS
 
-For a new project, obtain or write `genesis/stack.md` first. It may be as small
-as a user statement such as “Make a web app”. `genesis init` first matches
-registered technology aliases and recipes and composes their dependency
-closure mechanically. The current otherwise-unconstrained web default is
-JSKIT plus MySQL. Ambiguous prose may use a bounded selector that returns ids
-only; a genuinely unknown named technology enters durable research before the
-resulting validated piece is composed. Use `genesis stack add <piece...>` when
-you want to choose known pieces explicitly, or `genesis seed-stack <piece...>`
-to request explicit research. Initialization then uses the real native
-generator or construction workflow selected by the stack, verifies and
-independently reviews the working implementation, assimilates it into the
-smallest public Program architecture, and installs it only when the whole
-minimum application succeeds. Resume a preserved failed or dry-run candidate
-with `genesis init --resume`; discard it explicitly with
-`genesis init --abort`.
+For a new project, keep definition and realization separate:
 
-Use `genesis author-prompt` whenever you write or substantially restructure a
-Program module. Its canonical structure and public-symbol golden rule are
-normative.
+1. Run `genesis seed init`, then put the user's concise product request under
+   `## Provided` in `genesis/seed.md`.
+2. Run `genesis program`. Isolated AI roles turn only that seed and immutable
+   semantic defaults into a reviewed, stack-independent Program proposal; they
+   do not inspect or create implementation. Review it, then install that exact
+   proposal with `genesis program --write`. If generation is interrupted, run
+   `genesis program` again to start fresh; discard safe unfinished work with
+   `genesis program --abort`.
+3. Select technology independently. Use `genesis stack list`, then
+   `genesis stack add <piece...>` to compose registered pieces and their
+   dependencies mechanically. For the current web stack, add `jskit-mysql`.
+   The initial release does not guess or research an unknown technology.
+4. Run `genesis realize`. It uses the accepted Program as behavioral authority,
+   the compact stack ledger to activate exact Agent Skills and Genesis
+   technology profiles, and one `REALIZE_PROJECT` builder in a disposable
+   private worktree. One generation has at most three turns and stops with a
+   reviewable private proposal. Install that exact ready proposal with
+   `genesis realize --write` or discard it with `genesis realize --abort`.
+   Interrupted generation is not resumable; run ordinary `genesis realize`
+   again to start fresh.
+
+Never replace these two review boundaries with one chained command, and never
+bypass the living-seed proposal by directly authoring Program for an ordinary
+product change. `genesis author-prompt` remains the canonical Program-language
+contract used by the whole-Program role and compatibility authoring workflows.

@@ -1,16 +1,20 @@
-# Target-bound version-zero contract
+# Historical target-bound version-zero contract
 
-This document freezes the behavior that the language-independent implementation
-must preserve. It describes public behavior, not the private file structure of
-the current JavaScript implementation.
+> This document records the retired target-bound baseline. It is evidence
+> about that tag, not a compatibility promise for the current Program-first
+> interface. `SEED_TO_PROGRAM_REALIZATION_PLAN.md` supersedes it.
+
+This document recorded the public behavior that the language-independent
+migration measured, not the private file structure of that JavaScript
+implementation.
 
 The baseline is the local tag `genesis-target-bound-v0-baseline`. Its complete
-test suite, public-only test suite, and deterministic Program check must pass
-before and after each migration milestone.
+test suite, public-only test suite, and deterministic Program check were the
+evidence used around those historical migration milestones.
 
 ## Public library
 
-The tagged target-bound baseline exports exactly these seventeen operations:
+The tagged target-bound baseline exported exactly these seventeen operations:
 
 - `addStack`
 - `buildProgramProjection`
@@ -31,11 +35,8 @@ The tagged target-bound baseline exports exactly these seventeen operations:
 - `synchronizeFile`
 
 The `./cli` package subpath exposes the standalone command-line entry point.
-The neutral migration intentionally adds `inspectRealization` and
-`rebindModule`, bringing the current root surface to nineteen operations.
-Those additions are Program changes, not facts retroactively attributed to the
-tagged baseline. Removing or silently changing one of the seventeen baseline
-operations is not permitted.
+Later migrations changed this surface. The list remains here only to make
+historical results reproducible; it does not prescribe current exports.
 
 ## Command boundaries
 

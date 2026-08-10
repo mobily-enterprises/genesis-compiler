@@ -5,12 +5,8 @@ const packageRoot = new URL('../../', import.meta.url);
 
 export const assetUrls = {
   programAuthor: new URL('prompts/program-author.txt', packageRoot),
+  realizationBuilder: new URL('prompts/realization-builder.txt', packageRoot),
   agent: new URL('prompts/agent.txt', packageRoot),
-  initializer: new URL('prompts/init.txt', packageRoot),
-  initializationReviewer: new URL('prompts/init-review.txt', packageRoot),
-  stackSelector: new URL('prompts/stack-selector.txt', packageRoot),
-  stackResolver: new URL('prompts/stack-resolver.txt', packageRoot),
-  stackSeeder: new URL('prompts/stack-seeder.txt', packageRoot),
   conversionPlanner: new URL('prompts/conversion-planner.txt', packageRoot),
   conversionProgram: new URL('prompts/conversion-program.txt', packageRoot),
   conversionImplementation: new URL('prompts/conversion-implementation.txt', packageRoot),
@@ -20,10 +16,21 @@ export const assetUrls = {
   html: new URL('prompts/html.txt', packageRoot),
   vue: new URL('prompts/vue.txt', packageRoot),
   schema: new URL('schemas/synchronizer-result.schema.json', packageRoot),
+  semanticDefaultCatalog: new URL('semantic-defaults/catalog.v1.json', packageRoot),
+  semanticDefaultCatalogSchema: new URL('schemas/semantic-default-catalog.schema.json', packageRoot),
+  programReceiptSchema: new URL('schemas/program-receipt.schema.json', packageRoot),
+  programProposalSchema: new URL('schemas/program-proposal.schema.json', packageRoot),
+  realizationProposalSchema: new URL('schemas/realization-proposal.schema.json', packageRoot),
+  boundaryHarnessSchema: new URL('schemas/boundary-harness.schema.json', packageRoot),
+  substrateSchema: new URL('schemas/substrate.schema.json', packageRoot),
   nodejsStackPiece: new URL('stacks/pieces/nodejs.md', packageRoot),
   mysqlStackPiece: new URL('stacks/pieces/mysql.md', packageRoot),
   jskitStackPiece: new URL('stacks/pieces/jskit.md', packageRoot),
   jskitMysqlStackPiece: new URL('stacks/pieces/jskit-mysql.md', packageRoot),
+  nodejsAgentSkill: new URL('skills/nodejs/SKILL.md', packageRoot),
+  nodejsAgentMetadata: new URL('skills/nodejs/agents/openai.yaml', packageRoot),
+  nodejsTechnologyProfile: new URL('technology-profiles/nodejs.md', packageRoot),
+  jskitTechnologyProfile: new URL('technology-profiles/jskit.md', packageRoot),
 };
 
 export function installedAssetPath(name) {
@@ -35,13 +42,33 @@ export async function readInstalledAsset(name) {
 }
 
 export async function readCompilerAssets() {
-  const [atomic, javascript, python, html, vue, schema] = await Promise.all([
+  const [
+    atomic,
+    javascript,
+    python,
+    html,
+    vue,
+    schema,
+    semanticDefaultCatalog,
+    semanticDefaultCatalogSchema,
+  ] = await Promise.all([
     readInstalledAsset('atomic'),
     readInstalledAsset('javascript'),
     readInstalledAsset('python'),
     readInstalledAsset('html'),
     readInstalledAsset('vue'),
     readInstalledAsset('schema'),
+    readInstalledAsset('semanticDefaultCatalog'),
+    readInstalledAsset('semanticDefaultCatalogSchema'),
   ]);
-  return { atomic, javascript, python, html, vue, schema };
+  return {
+    atomic,
+    javascript,
+    python,
+    html,
+    vue,
+    schema,
+    semanticDefaultCatalog,
+    semanticDefaultCatalogSchema,
+  };
 }

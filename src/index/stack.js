@@ -1,9 +1,22 @@
 import path from 'node:path';
 
+import { assertHarnessEnvironmentAuthority } from './boundary-harness.js';
 import { GenesisError } from './errors.js';
 import { scanMarkdownHeadings } from './markdown.js';
+import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
+import {
+  assertUnambiguousStackCapabilities,
+  parseStackBoundaryHarnessGuidance,
+  parseStackCapabilities,
+  parseStackSemanticDefaultGuidance,
+} from './stack-capabilities.js';
 import { parseComposedStackSource } from './stack-composition.js';
+import { buildStackKnowledgeProjection } from './stack-knowledge.js';
+import {
+  STACK_PIECE_SECTIONS,
+  stackPieceSectionKey,
+} from './stack-piece.js';
 import {
   executionEnvironment,
   parseExecutionEnvironments,
@@ -23,11 +36,35 @@ export { STACK_PATH } from './program-paths.js';
 export const STACK_PROJECTION_PATH = '.genesis/stack.json';
 export const STACK_SKELETON_SOURCE = `# Stack
 
+## Components
+`;
+export const LEGACY_STACK_SKELETON_SOURCE = `# Stack
+
 ## Provided
 `;
 const MAXIMUM_CONTEXT_FILES = 32;
 const MAXIMUM_CONTEXT_FILE_BYTES = 512 * 1024;
 const MAXIMUM_CONTEXT_BYTES = 4 * 1024 * 1024;
+const BINDING_PROGRAM_PATH = /^genesis\/(?!seed\.md$|stack\.md$|types\.md$|\.)[a-z0-9][a-z0-9._/-]*\.md$/u;
+const BINDING_ENVIRONMENT_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+const COMMAND_EXPOSURE_ID = /^[a-z0-9][a-z0-9._-]*$/u;
+
+export function stackSubstrateSelection(stack) {
+  const selected = (stack?.components || [])
+    .filter(({ substrateStrategy }) => substrateStrategy !== null && substrateStrategy !== undefined)
+    .map(({ id, substrateStrategy }) => ({
+      component: id,
+      strategy: substrateStrategy,
+    }));
+  if (selected.length > 1) {
+    throw new GenesisError(
+      'STACK_SUBSTRATE_STRATEGY_CONFLICT',
+      'A stack may select only one project-wide substrate strategy.',
+      { selections: selected },
+    );
+  }
+  return selected[0] || null;
+}
 
 function headingLines(source) {
   const scanned = scanMarkdownHeadings(source);
@@ -41,6 +78,143 @@ function headingLines(source) {
 
 function normalizedSection(lines) {
   return lines.join('\n').trim();
+}
+
+function bindingGuidanceInvalid(message, details = {}) {
+  throw new GenesisError('STACK_BINDING_GUIDANCE_INVALID', message, {
+    path: STACK_PATH,
+    ...details,
+  });
+}
+
+function canonicalBindingPrimary(value, line) {
+  let normalized;
+  try {
+    normalized = normalizeRelative(value);
+  } catch {
+    bindingGuidanceInvalid(
+      'An exact Project binding directive requires one safe canonical native primary path.',
+      { line, primary: value },
+    );
+  }
+  if (
+    !normalized
+    || normalized !== value
+    || value.includes('\\')
+    || value.includes('\0')
+    || ['.git', '.genesis', 'genesis'].includes(value.split('/')[0])
+  ) {
+    bindingGuidanceInvalid(
+      'An exact Project binding directive requires one safe canonical native primary path.',
+      { line, primary: value },
+    );
+  }
+  return normalized;
+}
+
+/**
+ * Project-specific placement becomes binding authority only through this
+ * deliberately narrow canonical sentence. Other Development prose remains
+ * architectural guidance and cannot accidentally freeze a private layout.
+ */
+function parseProjectBindingDirectives(content, lineOffset = 0) {
+  if (!content) return [];
+  const lines = content.split('\n');
+  const fencedLines = new Set();
+  let fence = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (fence !== null) {
+      fencedLines.add(index);
+      const closing = lines[index].match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/u)?.[1] || null;
+      if (closing && closing[0] === fence.marker && closing.length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    const opening = lines[index].match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/u);
+    if (opening && (opening[1][0] !== '`' || !opening[2].includes('`'))) {
+      fencedLines.add(index);
+      fence = { marker: opening[1][0], length: opening[1].length };
+    }
+  }
+  const directives = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (fencedLines.has(index)) continue;
+    if (!/^- Bind(?:\s|`)/u.test(lines[index])) continue;
+    const parts = [lines[index].trim()];
+    let end = index + 1;
+    while (
+      end < lines.length
+      && !fencedLines.has(end)
+      && /^[ \t]+\S/u.test(lines[end])
+    ) {
+      parts.push(lines[end].trim());
+      end += 1;
+    }
+    const source = parts.join(' ').replace(/\s+/gu, ' ');
+    const line = lineOffset + index;
+    const match = source.match(
+      /^- Bind `([^`]+)` in `([^`]+)` with primary `([^`]+)` and expose it as `([^`]+)` through `package\.json#bin`\.$/u,
+    );
+    if (!match) {
+      bindingGuidanceInvalid(
+        'An exact Project binding directive must use `- Bind `genesis/module.md` in `environment` with primary `path` and expose it as `command` through `package.json#bin`.`.',
+        { line, observed: source },
+      );
+    }
+    const [, programPath, environment, primaryValue, identity] = match;
+    if (!BINDING_PROGRAM_PATH.test(programPath)) {
+      bindingGuidanceInvalid(
+        'An exact Project binding directive must name one canonical ordinary Program module.',
+        { line, programPath },
+      );
+    }
+    if (!BINDING_ENVIRONMENT_ID.test(environment)) {
+      bindingGuidanceInvalid(
+        'An exact Project binding directive must name one canonical execution environment.',
+        { line, environment },
+      );
+    }
+    if (!COMMAND_EXPOSURE_ID.test(identity)) {
+      bindingGuidanceInvalid(
+        'A package.json#bin binding directive must name one canonical command exposure.',
+        { line, identity },
+      );
+    }
+    directives.push({
+      programPath,
+      environment,
+      primary: canonicalBindingPrimary(primaryValue, line),
+      exposure: { kind: 'command', identity },
+      mechanism: 'package.json#bin',
+      source: { component: 'project', section: 'Development', line },
+    });
+    index = end - 1;
+  }
+  const byProgram = new Map();
+  const byPrimary = new Map();
+  const byExposure = new Map();
+  for (const directive of directives) {
+    const conflicts = [
+      ['Program module', byProgram, directive.programPath],
+      ['native primary', byPrimary, directive.primary],
+      ['command exposure', byExposure, directive.exposure.identity],
+    ];
+    for (const [label, index, key] of conflicts) {
+      const previous = index.get(key);
+      if (previous) {
+        bindingGuidanceInvalid(
+          `Exact Project binding directives ambiguously repeat one ${label}.`,
+          {
+            [label === 'Program module' ? 'programPath' : label === 'native primary' ? 'primary' : 'identity']: key,
+            lines: [previous.source.line, directive.source.line],
+          },
+        );
+      }
+      index.set(key, directive);
+    }
+  }
+  return directives;
 }
 
 function plainProvided(source) {
@@ -303,7 +477,7 @@ async function resolveContextFiles(projectRoot, references) {
 }
 
 function selectedComponentIds(stack, environmentId) {
-  if (stack.format !== 'composed' || environmentId === null) {
+  if (!['composed', 'ledger'].includes(stack.format) || environmentId === null) {
     return new Set((stack.components || []).map((component) => component.id));
   }
   const environment = executionEnvironment(stack, environmentId);
@@ -342,7 +516,7 @@ function selectedComponentIds(stack, environmentId) {
 }
 
 function selectedBlockText(stack, section, componentIds) {
-  if (stack.format !== 'composed') {
+  if (!['composed', 'ledger'].includes(stack.format)) {
     return section === 'development'
       ? stack.development || stack.decided
       : stack[section] || '';
@@ -354,6 +528,19 @@ function selectedBlockText(stack, section, componentIds) {
     .map(([, block]) => block.content)
     .filter(Boolean)
     .join('\n\n');
+}
+
+function selectedCapabilityFacts(stack, componentIds) {
+  return (stack.capabilities || []).filter((capability) => (
+    capability.source.kind === 'project'
+    || componentIds.has(capability.source.component)
+  ));
+}
+
+function selectedGuidance(entries, componentIds) {
+  return (entries || []).filter((entry) => (
+    entry.component === 'project' || componentIds.has(entry.component)
+  ));
 }
 
 export function technologyStackContext(stack, environmentId = null) {
@@ -385,15 +572,27 @@ export function technologyStackContext(stack, environmentId = null) {
     seeding: selectedBlockText(stack, 'seeding', componentIds),
     development: selectedBlockText(stack, 'development', componentIds),
     decided: selectedBlockText(stack, 'decided', componentIds),
+    capabilities: selectedCapabilityFacts(stack, componentIds),
+    semanticDefaults: selectedGuidance(stack.semanticDefaults, componentIds),
+    boundaryHarness: selectedGuidance(stack.boundaryHarness, componentIds),
     components: (stack.components || [])
       .filter((component) => componentIds.has(component.id))
       .map((component) => ({
       id: component.id,
       source: component.source,
       seedHash: component.seedHash,
+      manifestHash: component.manifestHash || component.seedHash,
       requires: component.requires,
       conflicts: component.conflicts,
+      agentSkill: component.agentSkill || null,
+      technologyProfile: component.technologyProfile || null,
+      ...(component.substrateStrategy
+        ? { substrateStrategy: component.substrateStrategy }
+        : {}),
     })),
+    ...((stack.substrate || stackSubstrateSelection(stack)) === null
+      ? {}
+      : { substrate: stack.substrate || stackSubstrateSelection(stack) }),
     contextFiles,
     sourceHash: stack.sourceHash,
     contextHash: sha256(stableJson(contextFiles.map((file) => ({
@@ -410,22 +609,83 @@ export function technologyStackContext(stack, environmentId = null) {
     executionEnvironments: context.executionEnvironments,
     seeding: context.seeding,
     development: context.development,
+    capabilities: context.capabilities,
+    semanticDefaults: context.semanticDefaults,
+    boundaryHarness: context.boundaryHarness,
     components: context.components,
     contextHash: context.contextHash,
   }));
   return context;
 }
 
-export function buildStackProjection(stack) {
+function projectedKnowledgeByComponent(stack, knowledge) {
+  if (knowledge === null) return null;
+  const projected = buildStackKnowledgeProjection(knowledge);
+  const entries = new Map(projected.components.map((component) => [
+    component.component,
+    component,
+  ]));
+  if (entries.size !== projected.components.length) {
+    throw new GenesisError(
+      'STACK_PROJECTION_INVALID',
+      'Resolved stack knowledge contains a duplicate component identity.',
+    );
+  }
+  for (const component of stack.components || []) {
+    const entry = entries.get(component.id);
+    if (
+      !entry
+      || (entry.agentSkill?.name || null) !== (component.agentSkill || null)
+      || (entry.technologyProfile?.name || null) !== (component.technologyProfile || null)
+    ) {
+      throw new GenesisError(
+        'STACK_PROJECTION_INVALID',
+        `Resolved stack knowledge does not match component ${component.id}.`,
+        { component: component.id },
+      );
+    }
+    entries.delete(component.id);
+  }
+  if (entries.size > 0) {
+    throw new GenesisError(
+      'STACK_PROJECTION_INVALID',
+      'Resolved stack knowledge contains components outside the selected stack.',
+      { components: [...entries.keys()].sort() },
+    );
+  }
+  return {
+    knowledgeHash: projected.knowledgeHash,
+    components: new Map(projected.components.map((component) => [
+      component.component,
+      component,
+    ])),
+  };
+}
+
+export function buildStackProjection(stack, { knowledge = null } = {}) {
+  const projectedKnowledge = projectedKnowledgeByComponent(stack, knowledge);
+  const substrate = stack.substrate || stackSubstrateSelection(stack);
   const projection = {
-    schemaVersion: 3,
+    schemaVersion: substrate === null
+      ? (projectedKnowledge === null ? 5 : 6)
+      : 7,
     stackPath: STACK_PATH,
     sourceHash: stack.sourceHash,
     providedHash: stack.providedHash,
+    ...(projectedKnowledge === null
+      ? {}
+      : { knowledgeHash: projectedKnowledge.knowledgeHash }),
     commands: stack.commands.map(({ kind, label, argv }) => ({
       kind,
       label,
       argv,
+    })),
+    capabilities: (stack.capabilities || []).map((capability) => ({
+      id: capability.id,
+      kind: capability.kind,
+      subject: capability.subject,
+      version: capability.version,
+      source: capability.source,
     })),
     executionEnvironments: stack.executionEnvironments.map((environment) => ({
       id: environment.id,
@@ -437,24 +697,70 @@ export function buildStackProjection(stack) {
       source: environment.source,
       ...(environment.implicit ? { implicit: true } : {}),
     })),
+    semanticDefaults: (stack.semanticDefaults || []).map((entry) => ({
+      id: entry.id,
+      component: entry.component,
+      line: entry.line,
+    })),
+    boundaryHarness: (stack.boundaryHarness || []).map((entry) => ({
+      kind: entry.kind,
+      component: entry.component,
+      line: entry.line,
+    })),
+    ...(substrate === null ? {} : { substrate }),
   };
-  if (stack.format === 'composed') {
-    projection.components = stack.components.map((component) => ({
-      id: component.id,
-      source: component.source,
-      seedHash: component.seedHash,
-      requires: component.requires,
-      conflicts: component.conflicts,
-      sections: Object.fromEntries(
-        Object.entries(stack.componentBlocks)
-          .flatMap(([section, blocks]) => {
-            const block = blocks.get(component.id);
-            return block ? [[section, { line: block.line }]] : [];
-          }),
-      ),
-    }));
+  if (['composed', 'ledger'].includes(stack.format)) {
+    projection.components = stack.components.map((component) => {
+      const componentKnowledge = projectedKnowledge?.components.get(component.id) || null;
+      return {
+        id: component.id,
+        source: component.source,
+        seedHash: component.seedHash,
+        manifestHash: component.manifestHash || component.seedHash,
+        requires: component.requires,
+        conflicts: component.conflicts,
+        agentSkill: componentKnowledge
+          ? componentKnowledge.agentSkill
+          : component.agentSkill || null,
+        technologyProfile: componentKnowledge
+          ? componentKnowledge.technologyProfile
+          : component.technologyProfile || null,
+        ...(component.substrateStrategy
+          ? { substrateStrategy: component.substrateStrategy }
+          : {}),
+        ...(stack.format === 'composed'
+          ? {
+            sections: Object.fromEntries(
+              Object.entries(stack.componentBlocks)
+                .flatMap(([section, blocks]) => {
+                  const block = blocks.get(component.id);
+                  return block ? [[section, { line: block.line }]] : [];
+                }),
+            ),
+          }
+          : {}),
+      };
+    });
   }
   return projection;
+}
+
+function parsedContributionFacts(blocks, parser, { entryLevel = null } = {}) {
+  return [...blocks].flatMap(([component, block]) => parser(
+    block.content,
+    {
+      path: STACK_PATH,
+      lineOffset: (block.contentLine ?? block.line + 1) - 1,
+      ...(entryLevel === null ? {} : { entryLevel }),
+      ...(parser === parseStackCapabilities
+        ? {
+          source: component === 'project'
+            ? { kind: 'project' }
+            : { kind: 'component', component },
+        }
+        : { component }),
+    },
+  ));
 }
 
 function composedStack(value) {
@@ -462,8 +768,56 @@ function composedStack(value) {
   if (!composed) return null;
   const lines = composed.source.split('\n');
   const commands = composed.sections.get('Commands');
-  const context = composed.sections.get('Context');
   const environment = composed.sections.get('Environment');
+  if (composed.layout === 'compact') {
+    const capabilities = assertUnambiguousStackCapabilities(
+      parsedContributionFacts(
+        composed.blocks.capabilities,
+        parseStackCapabilities,
+      ),
+    );
+    const environmentContent = environment
+      ? normalizedSection(lines.slice(environment.start, environment.end))
+      : '';
+    return {
+      path: STACK_PATH,
+      format: 'ledger',
+      source: composed.source,
+      provided: '',
+      environment: environmentContent,
+      environmentDeclared: environment !== undefined,
+      executionEnvironments: parseExecutionEnvironments({
+        composed: true,
+        componentBlocks: composed.blocks.executionEnvironments,
+        components: composed.components.map((component) => component.id),
+      }),
+      seeding: '',
+      development: '',
+      decided: '',
+      components: composed.components,
+      componentBlocks: composed.blocks,
+      capabilities,
+      semanticDefaults: [],
+      boundaryHarness: [],
+      substrate: null,
+      bindingDirectives: [],
+      commands: commands
+        ? parseStackCommandLines(
+          lines.slice(commands.start, commands.end),
+          {
+            path: STACK_PATH,
+            lineOffset: commands.start,
+            allowComponentHeadings: true,
+          },
+        )
+        : [],
+      contextReferences: [],
+      providedHash: sha256(''),
+      sourceHash: sha256(composed.source),
+      catalogResolved: false,
+    };
+  }
+  const context = composed.sections.get('Context');
   const executionEnvironments = parseExecutionEnvironments({
     composed: true,
     componentBlocks: composed.blocks.executionEnvironments,
@@ -471,15 +825,38 @@ function composedStack(value) {
   });
   const seeding = composed.sections.get('Seeding');
   const development = composed.sections.get('Development');
+  const capabilities = assertUnambiguousStackCapabilities(
+    parsedContributionFacts(
+      composed.blocks.capabilities,
+      parseStackCapabilities,
+    ),
+  );
+  const semanticDefaults = parsedContributionFacts(
+    composed.blocks.semanticDefaults,
+    parseStackSemanticDefaultGuidance,
+    { entryLevel: 4 },
+  );
+  const boundaryHarness = parsedContributionFacts(
+    composed.blocks.boundaryHarness,
+    parseStackBoundaryHarnessGuidance,
+    { entryLevel: 4 },
+  );
+  const projectDevelopment = composed.blocks.development.get('project') || null;
+  const bindingDirectives = parseProjectBindingDirectives(
+    projectDevelopment?.content || '',
+    projectDevelopment?.contentLine || 0,
+  );
+  const environmentContent = normalizedSection(lines.slice(
+    environment.start,
+    environment.end,
+  ));
+  assertHarnessEnvironmentAuthority(boundaryHarness, environmentContent);
   return {
     path: STACK_PATH,
     format: 'composed',
     source: composed.source,
     provided: composed.provided,
-    environment: normalizedSection(lines.slice(
-      environment.start,
-      environment.end,
-    )),
+    environment: environmentContent,
     environmentDeclared: true,
     executionEnvironments,
     seeding: normalizedSection(lines.slice(seeding.start, seeding.end)),
@@ -493,6 +870,11 @@ function composedStack(value) {
     )),
     components: composed.components,
     componentBlocks: composed.blocks,
+    capabilities,
+    semanticDefaults,
+    boundaryHarness,
+    substrate: stackSubstrateSelection({ components: composed.components }),
+    bindingDirectives,
     commands: parseStackCommandLines(
       lines.slice(commands.start, commands.end),
       {
@@ -510,7 +892,138 @@ function composedStack(value) {
       : [],
     providedHash: sha256(composed.provided),
     sourceHash: sha256(composed.source),
+    catalogResolved: true,
   };
+}
+
+function manifestMismatch(component, piece, field, expected, actual) {
+  throw new GenesisError(
+    'STACK_COMPONENT_MANIFEST_MISMATCH',
+    `Selected component ${component.id} does not match its package-owned manifest.`,
+    {
+      path: STACK_PATH,
+      component: component.id,
+      manifest: piece?.origin || null,
+      field,
+      expected,
+      actual,
+    },
+  );
+}
+
+function resolvedComponentPieces(stack, catalog) {
+  return stack.components.map((component) => {
+    const piece = catalog.get(component.id);
+    if (!piece) {
+      throw new GenesisError(
+        'STACK_COMPONENT_MANIFEST_MISSING',
+        `Selected component ${component.id} has no installed package-owned manifest.`,
+        {
+          path: STACK_PATH,
+          component: component.id,
+          source: component.source,
+        },
+      );
+    }
+    const checks = [
+      ['source', piece.origin, component.source],
+      ['manifestHash', piece.sourceHash, component.seedHash],
+      ['requires', piece.requires, component.requires],
+      ['conflicts', piece.conflicts, component.conflicts],
+    ];
+    for (const [field, expected, actual] of checks) {
+      if (stableJson(expected) !== stableJson(actual)) {
+        manifestMismatch(component, piece, field, expected, actual);
+      }
+    }
+    return piece;
+  });
+}
+
+function resolvedComponentBlocks(stack, pieces) {
+  const keys = [
+    ...STACK_PIECE_SECTIONS.map(stackPieceSectionKey),
+    'context',
+  ];
+  const blocks = Object.fromEntries(keys.map((key) => [key, new Map()]));
+  for (const piece of pieces) {
+    for (const name of STACK_PIECE_SECTIONS) {
+      const key = stackPieceSectionKey(name);
+      const content = piece.contributions[key];
+      if (!content) continue;
+      blocks[key].set(piece.id, { content, line: 1 });
+    }
+  }
+  for (const key of keys) {
+    const project = stack.componentBlocks[key]?.get('project');
+    if (project?.content) blocks[key].set('project', { ...project });
+  }
+  return blocks;
+}
+
+export function resolveStackCatalog(stack, catalog) {
+  if (stack.format !== 'ledger' || stack.catalogResolved) return stack;
+  const pieces = resolvedComponentPieces(stack, catalog);
+  const componentBlocks = resolvedComponentBlocks(stack, pieces);
+  const components = stack.components.map((component, index) => ({
+    ...component,
+    manifestHash: component.seedHash,
+    agentSkill: pieces[index].agentSkill,
+    technologyProfile: pieces[index].technologyProfile,
+    substrateStrategy: pieces[index].substrateStrategy,
+  }));
+  const capabilities = assertUnambiguousStackCapabilities([
+    ...pieces.flatMap((piece) => piece.capabilities),
+    ...stack.capabilities,
+  ]);
+  const boundaryHarness = pieces.flatMap((piece) => piece.boundaryHarness);
+  const environment = [...componentBlocks.environment.values()]
+    .map((block) => block.content)
+    .filter(Boolean)
+    .join('\n\n');
+  assertHarnessEnvironmentAuthority(boundaryHarness, environment);
+  return {
+    ...stack,
+    environment,
+    environmentDeclared: true,
+    executionEnvironments: parseExecutionEnvironments({
+      composed: true,
+      componentBlocks: componentBlocks.executionEnvironments,
+      components: components.map((component) => component.id),
+    }),
+    seeding: [...componentBlocks.seeding.values()]
+      .map((block) => block.content)
+      .filter(Boolean)
+      .join('\n\n'),
+    development: [...componentBlocks.development.values()]
+      .map((block) => block.content)
+      .filter(Boolean)
+      .join('\n\n'),
+    decided: [...componentBlocks.development.values()]
+      .map((block) => block.content)
+      .filter(Boolean)
+      .join('\n\n'),
+    components,
+    componentBlocks,
+    capabilities,
+    semanticDefaults: pieces.flatMap((piece) => piece.semanticDefaults),
+    boundaryHarness,
+    substrate: stackSubstrateSelection({ components }),
+    commands: [
+      ...pieces.flatMap((piece) => piece.commands.map((command) => ({
+        ...command,
+        component: piece.id,
+      }))),
+      ...stack.commands,
+    ],
+    catalogResolved: true,
+  };
+}
+
+export async function resolveTechnologyStackSource(value) {
+  const stack = parseStackSource(value);
+  if (stack.format !== 'ledger') return stack;
+  return resolveStackCatalog(stack, await readBuiltinStackCatalog());
 }
 
 export function parseStackSource(value) {
@@ -540,6 +1053,11 @@ export function parseStackSource(value) {
       decided: '',
       components: [],
       componentBlocks: {},
+      capabilities: [],
+      semanticDefaults: [],
+      boundaryHarness: [],
+      substrate: null,
+      bindingDirectives: [],
       commands: [],
       contextReferences: [],
       providedHash: sha256(provided),
@@ -631,7 +1149,17 @@ export function parseStackSource(value) {
   const decided = decidedHeading === null
     ? ''
     : normalizedSection(lines.slice(decidedStart));
-  if (!provided) {
+  const bindingDirectives = decidedHeading === null
+    ? []
+    : parseProjectBindingDirectives(
+      lines.slice(decidedStart).join('\n'),
+      decidedStart + 1,
+    );
+  if (
+    !provided
+    && source !== STACK_SKELETON_SOURCE
+    && source !== LEGACY_STACK_SKELETON_SOURCE
+  ) {
     throw new GenesisError(
       'STACK_INVALID',
       `${STACK_PATH} must state at least one user-provided requirement under ## Provided.`,
@@ -654,6 +1182,11 @@ export function parseStackSource(value) {
     decided,
     components: [],
     componentBlocks: {},
+    capabilities: [],
+    semanticDefaults: [],
+    boundaryHarness: [],
+    substrate: null,
+    bindingDirectives,
     commands: parseStackCommands(lines, decidedStart),
     contextReferences: parseContextReferences(lines, decidedStart),
     providedHash: sha256(provided),
@@ -662,7 +1195,7 @@ export function parseStackSource(value) {
 }
 
 export function stackDecidedSection(stack, name) {
-  if (stack.format === 'composed') {
+  if (['composed', 'ledger'].includes(stack.format)) {
     const matches = [];
     for (const block of stack.componentBlocks.development.values()) {
       const { headings, lines } = scanMarkdownHeadings(block.content);
@@ -704,16 +1237,10 @@ export function stackDecidedSection(stack, name) {
   return normalizedSection(lines.slice(section.start, section.end)) || null;
 }
 
-export function technologyStackNeedsResolution(stack) {
-  if (stack.format === 'plain') return true;
-  if (stack.format !== 'composed') return false;
-  return (
-    !stack.seeding.trim()
-    || !stack.development.trim()
-  );
-}
-
-export async function readTechnologyStack(projectRoot, { required = true } = {}) {
+async function readTechnologyStackFile(projectRoot, {
+  required = true,
+  resolveCatalog = true,
+} = {}) {
   const state = await pathState(path.join(projectRoot, STACK_PATH));
   if (!state.exists) {
     if (!required) return null;
@@ -722,7 +1249,7 @@ export async function readTechnologyStack(projectRoot, { required = true } = {})
       `Genesis requires ${STACK_PATH}. The user or project agent must provide it before compilation.`,
       {
         path: STACK_PATH,
-        guidance: `Create ${STACK_PATH} with the application and technology context. Genesis does not choose it through an interactive wizard.`,
+        guidance: `Create ${STACK_PATH} with the selected component ledger, or run genesis stack add <piece...>. Application meaning belongs in genesis/seed.md.`,
       },
     );
   }
@@ -736,7 +1263,9 @@ export async function readTechnologyStack(projectRoot, { required = true } = {})
   const source = (
     await readRegularFileInside(projectRoot, STACK_PATH, 'STACK_INVALID', 1024 * 1024)
   ).toString('utf8');
-  const stack = parseStackSource(source);
+  const stack = resolveCatalog
+    ? await resolveTechnologyStackSource(source)
+    : parseStackSource(source);
   const contextFiles = await resolveContextFiles(
     projectRoot,
     stack.contextReferences,
@@ -750,6 +1279,20 @@ export async function readTechnologyStack(projectRoot, { required = true } = {})
       sourceHash: file.sourceHash,
     })))),
   };
+}
+
+export function readUnresolvedTechnologyStack(
+  projectRoot,
+  { required = true } = {},
+) {
+  return readTechnologyStackFile(projectRoot, {
+    required,
+    resolveCatalog: false,
+  });
+}
+
+export function readTechnologyStack(projectRoot, { required = true } = {}) {
+  return readTechnologyStackFile(projectRoot, { required });
 }
 
 export function assertSuppliedStackUnchanged(previous, current, {
@@ -768,8 +1311,8 @@ export function assertSuppliedStackUnchanged(previous, current, {
       },
     );
   }
-  if (before.format === 'composed') {
-    if (after.format !== 'composed') {
+  if (['composed', 'ledger'].includes(before.format)) {
+    if (!['composed', 'ledger'].includes(after.format)) {
       throw new GenesisError(
         'STACK_COMPONENTS_CHANGED',
         'Genesis must preserve the composed stack and its component ledger.',
@@ -818,10 +1361,10 @@ export function assertSuppliedStackUnchanged(previous, current, {
       );
     }
   }
-  const beforeEnvironment = before.format === 'composed'
+  const beforeEnvironment = ['composed', 'ledger'].includes(before.format)
     ? before.componentBlocks.environment.get('project')?.content || ''
     : before.environment;
-  const afterEnvironment = after.format === 'composed'
+  const afterEnvironment = ['composed', 'ledger'].includes(after.format)
     ? after.componentBlocks.environment.get('project')?.content || ''
     : after.environment;
   if (

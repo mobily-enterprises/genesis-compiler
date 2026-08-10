@@ -47,10 +47,6 @@ import { discoverConversion } from './conversion-inventory.js';
 import { GenesisError } from './errors.js';
 import { changedGitPaths, gitContext } from './git.js';
 import { status as synchronizationStatus } from './sync.js';
-import {
-  resolveTechnologyStack,
-  stackContextIncomplete,
-} from './stack-resolution.js';
 import { readTechnologyStack, STACK_PATH, STACK_PROJECTION_PATH } from './stack.js';
 import {
   normalizeCompilationHints,
@@ -761,7 +757,7 @@ async function executeReviewedPlan({
         actualInputHash: discovery.inputHash,
         active: journal.active,
         changedInputs,
-        guidance: 'Synchronize intentional module repairs before resuming. Genesis accepts them only after every completed module is reconciled, the Program check passes, and no unowned or unrelated input changed.',
+        guidance: 'A direct implementation-first repair cannot be reconciled while reverse synchronization is unsupported. Restore the exact journal-expected input before resuming. If that repair is required, preserve it separately and restart adoption from a clean pre-conversion state; this active conversion cannot accept it as a reconciled change. Genesis accepts a supported Program-first repair only after every completed module is reconciled, the Program check passes, and no unowned or unrelated input changed.',
       },
     );
   }
@@ -976,41 +972,6 @@ async function executeReviewedPlan({
     }
     results.push({ id: action.id, kind: action.kind, ...result });
     if (result.status === 'blocked') {
-      if (stackContextIncomplete(result.report?.summary, result.report?.diagnostics)) {
-        const reasons = [
-          result.report?.summary,
-          ...(result.report?.diagnostics || []),
-        ].filter(Boolean);
-        const stackResolution = await resolveTechnologyStack({
-          projectRoot: root,
-          operation: 'convert',
-          runner,
-          onEvent,
-          reasons,
-          force: true,
-          write: true,
-        });
-        await emit(onEvent, {
-          type: 'genesis.conversion',
-          code: 'CONVERSION_REPLAN_REQUIRED',
-          message: 'The stack was enriched with missing technology context; conversion must be replanned against it.',
-          details: {
-            planId: plan.planId,
-            changedFiles: stackResolution.changedFiles,
-          },
-        });
-        return {
-          status: 'replan-required',
-          planId: plan.planId,
-          results,
-          stackResolution: {
-            changedFiles: stackResolution.changedFiles,
-            sourceHash: stackResolution.stack.sourceHash,
-          },
-          guidance: 'Review genesis/stack.md, then run genesis convert again to create a new plan.',
-          journal,
-        };
-      }
       return {
         status: 'blocked',
         planId: plan.planId,
@@ -1079,52 +1040,13 @@ async function executeReviewedPlan({
   }
   let checked = await checkProgramTree({ projectRoot: root });
   if (checked.status !== 'ok') {
-    const reasons = programCheckDiagnostics(checked).filter((diagnostic) => (
-      STACK_REPAIRABLE_PROGRAM_DIAGNOSTICS.has(diagnostic.code)
-    ));
     const reviewedStackState = (plan.inputStates || []).find(
       (entry) => entry.path === STACK_PATH,
     )?.state || null;
     const currentStackState = await pathState(path.join(root, STACK_PATH));
-    let stackCurated = reviewedStackState !== null
+    const stackChanged = reviewedStackState !== null
       && !statesEqual(reviewedStackState, currentStackState);
-    if (reasons.length > 0 && !stackCurated) {
-      const stackResolution = await resolveTechnologyStack({
-        projectRoot: root,
-        operation: 'convert',
-        runner,
-        onEvent,
-        reasons,
-        force: true,
-        write: true,
-      });
-      if (stackResolution.changedFiles.includes(STACK_PATH)) {
-        stackCurated = true;
-        technologyStack = stackResolution.stack;
-        currentDiscovery = await discoverConversion({
-          projectRoot: root,
-          scopeDefinitions: plan.scopes,
-          gitContext: context,
-          stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
-        });
-        journal = await refreshConversionJournalInput(
-          context,
-          journal,
-          currentDiscovery,
-        );
-        await emit(onEvent, {
-          type: 'genesis.conversion',
-          code: 'CONVERSION_STACK_REPAIRED',
-          message: 'The stack was enriched from an execution-environment diagnostic; Genesis is rechecking the complete Program.',
-          details: {
-            changedFiles: stackResolution.changedFiles,
-            diagnostics: reasons,
-          },
-        });
-        checked = await checkProgramTree({ projectRoot: root });
-      }
-    }
-    if (checked.status !== 'ok' && stackCurated) {
+    if (checked.status !== 'ok' && stackChanged) {
       const repairDiagnostics = programCheckDiagnostics(checked).filter(
         (diagnostic) => (
           STACK_REPAIRABLE_PROGRAM_DIAGNOSTICS.has(diagnostic.code)
@@ -1162,7 +1084,7 @@ async function executeReviewedPlan({
         await emit(onEvent, {
           type: 'genesis.conversion',
           code: 'CONVERSION_PROGRAM_REPAIR_STARTED',
-          message: `Reopened the adopted module whose Program contradicts the curated stack: ${programPath}.`,
+          message: `Reopened the adopted module whose Program contradicts the explicitly changed stack: ${programPath}.`,
           details: {
             action: action.id,
             diagnostics,
@@ -1201,7 +1123,7 @@ async function executeReviewedPlan({
         if (repaired.status === 'blocked') {
           throw new GenesisError(
             'CONVERSION_PROGRAM_REPAIR_BLOCKED',
-            `Program repair was blocked after stack curation: ${programPath}.`,
+            `Program repair was blocked after the explicit stack change: ${programPath}.`,
             {
               programPath,
               diagnostics,
@@ -1230,7 +1152,7 @@ async function executeReviewedPlan({
         await emit(onEvent, {
           type: 'genesis.conversion',
           code: 'CONVERSION_PROGRAM_REPAIRED',
-          message: `Reconciled the adopted Program with the curated stack: ${programPath}.`,
+          message: `Reconciled the adopted Program with the explicitly changed stack: ${programPath}.`,
           details: {
             action: action.id,
             changedPaths: repaired.changedPaths,
@@ -1367,28 +1289,17 @@ export async function convert({
       },
     );
   }
-  let technologyStack = await readTechnologyStack(root);
-  if (!write && !resume) {
-    const stackResolution = await resolveTechnologyStack({
-      projectRoot: root,
-      operation: 'convert',
-      runner,
-      onEvent,
-      write: false,
-    });
-    if (stackResolution.changedFiles.includes(STACK_PATH)) {
-      throw new GenesisError(
-        'CONVERSION_STACK_UPDATE_REQUIRED',
-        'Conversion planning discovered missing technology context without changing the project.',
-        {
-          candidateDirectory: stackResolution.candidateDirectory,
-          changedFiles: stackResolution.changedFiles,
-          diff: stackResolution.diff,
-          guidance: 'Run genesis stack resolve, review the stack change, then run genesis convert again.',
-        },
-      );
-    }
-    technologyStack = stackResolution.stack;
+  const technologyStack = await readTechnologyStack(root);
+  if (technologyStack.format !== 'ledger' || technologyStack.catalogResolved !== true) {
+    throw new GenesisError(
+      'STACK_COMPACTION_REQUIRED',
+      'Conversion requires an explicit compact registered stack ledger.',
+      {
+        path: technologyStack.path,
+        format: technologyStack.format,
+        guidance: 'Run `genesis stack list`, then select registered technology with `genesis stack add <piece...>`.',
+      },
+    );
   }
   let stackContextPaths = technologyStack.contextFiles.map((file) => file.path);
   if (resume && paths.length > 0) {
@@ -1445,39 +1356,6 @@ export async function convert({
       runner,
       onEvent,
     }));
-    if (stackContextIncomplete(
-      proposal?.summary,
-      proposal?.diagnostics,
-      plannerReport?.summary,
-      plannerReport?.diagnostics,
-    )) {
-      const reasons = [
-        proposal?.summary,
-        ...(proposal?.diagnostics || []),
-        plannerReport?.summary,
-        ...(plannerReport?.diagnostics || []),
-      ].filter(Boolean);
-      const stackResolution = await resolveTechnologyStack({
-        projectRoot: root,
-        operation: 'convert',
-        runner,
-        onEvent,
-        reasons: [...normalizedHints, ...reasons],
-        force: true,
-        write: false,
-      });
-      throw new GenesisError(
-        'CONVERSION_STACK_UPDATE_REQUIRED',
-        'Semantic planning identified missing technology context without changing the project.',
-        {
-          candidateDirectory: stackResolution.candidateDirectory,
-          changedFiles: stackResolution.changedFiles,
-          diff: stackResolution.diff,
-          reasons,
-          guidance: 'Run genesis stack resolve, review the stack change, then run genesis convert again.',
-        },
-      );
-    }
   }
   const plan = buildConversionPlan({
     compilationHints: normalizedHints,

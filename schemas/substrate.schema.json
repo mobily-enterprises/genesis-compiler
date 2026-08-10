@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://genesis.invalid/schemas/substrate.schema.json",
+  "title": "Genesis stack-managed substrate manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "strategy", "files"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "strategy": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*@[1-9][0-9]*$"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "kind": { "enum": ["container", "ledger", "projection"] }
+        }
+      }
+    }
+  }
+}

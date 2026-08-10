@@ -5,10 +5,13 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  authorProgram,
   buildProgramProjection,
   checkProgram,
+  definePromptRunner,
   parseProgram,
   readProgramAuthorPrompt,
+  realizeProject,
   synchronizeFile
 } from "../src/index.js";
 import {
@@ -19,14 +22,20 @@ import {
   writeFiles
 } from "./oracle-helpers.js";
 
-test("exports only the nineteen public library operations", async () => {
+test("the public Program facade has no generation-resume control", () => {
+  assert.doesNotMatch(String(authorProgram), /\bresume\b/u);
+});
+
+test("exports only the twenty public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
     "addStack",
+    "authorProgram",
     "buildProgramProjection",
     "checkProgram",
     "convertProject",
-    "initializeProject",
+    "definePromptRunner",
+    "initializeSeed",
     "initializeStack",
     "inspectRealization",
     "listStackPieces",
@@ -34,14 +43,28 @@ test("exports only the nineteen public library operations", async () => {
     "parseProgram",
     "readAgentPrompt",
     "readProgramAuthorPrompt",
+    "realizeProject",
     "rebindModule",
     "removeModule",
-    "resolveStack",
-    "seedStack",
     "statusFile",
     "syncChanged",
     "synchronizeFile"
   ]);
+});
+
+test("the public realization facade exposes only the simplified builder lifecycle", async () => {
+  const source = String(realizeProject);
+  assert.doesNotMatch(
+    source,
+    /\bregisteredNodeRuntimeRoot\b|\bresume\b/u,
+  );
+  await assert.rejects(
+    realizeProject({
+      projectRoot: ".",
+      runner: "not-a-runner",
+    }),
+    (error) => error.code === "REALIZATION_REQUEST_INVALID",
+  );
 });
 
 test("Program declares the stable language-independent diagnostic surface", async () => {
@@ -66,12 +89,28 @@ test("Program declares the stable language-independent diagnostic surface", asyn
     "TARGET_ADAPTER_CAPABILITY_UNAVAILABLE",
     "TRANSPORT_BINDING_MISSING",
     "CONVERSION_HINTS_PLAN_ONLY",
+    "SEED_ALREADY_EXISTS",
     "CLI_CONFLICTING_OPTIONS",
     "CLI_MISSING_OPTION",
     "CLI_MISSING_PATH",
     "CLI_OPTION_NOT_APPLICABLE",
     "CLI_PATH_WITH_ABORT",
-    "CLI_UNKNOWN_OPTION"
+    "CLI_SEED_ACTION_REQUIRED",
+    "CLI_UNKNOWN_OPTION",
+    "PROGRAM_AUTHORING_REQUIRES_CONVERSION",
+    "PROGRAM_PATH_NOT_NEUTRAL",
+    "PROGRAM_PROSE_NOT_NEUTRAL",
+    "PROGRAM_INSTALL_CONCURRENT_CHANGE",
+    "DIRECT_CODEX_ROLE_INVALID",
+    "DIRECT_CODEX_RESULT_INVALID",
+    "REALIZATION_INPUT_INVALID",
+    "REALIZATION_BUILDER_REQUEST_INVALID",
+    "REALIZATION_PROPOSAL_INVALID",
+    "REALIZATION_PUBLIC_CONTRACT_FAILED",
+    "REALIZATION_PUBLIC_INVENTORY_INVALID",
+    "REALIZATION_PUBLIC_SURFACE_UNREQUESTED",
+    "REALIZATION_JSKIT_INVENTORY_FAILED",
+    "PROJECT_INSTALL_JOURNAL_INVALID"
   ]) {
     assert.equal(types.includes(`\`${code}\``), true, code);
   }
@@ -498,7 +537,7 @@ test("ignores headings and type syntax inside an info-string code fence", () => 
   assert.equal(carriageReturns.source, GREETING_PROGRAM);
 });
 
-test("builds a deterministic schema-version-3 City projection", () => {
+test("builds a deterministic schema-version-4 City projection", () => {
   const first = buildProgramProjection({
     programPath: "genesis/src/greet.js.md",
     programSource: GREETING_PROGRAM
@@ -508,7 +547,8 @@ test("builds a deterministic schema-version-3 City projection", () => {
     programSource: GREETING_PROGRAM
   });
   assert.deepEqual(first, second);
-  assert.equal(first.schemaVersion, 3);
+  assert.equal(first.schemaVersion, 4);
+  assert.deepEqual(first.defaultReferences, []);
   assert.equal(first.boundaryKind, "library");
   assert.equal(first.targetAdapter, "javascript");
   assert.equal(first.targetFile, "src/greet.js");
@@ -580,6 +620,18 @@ No direct value.
 
 test("the packaged author prompt states the golden rule and canonical format", async () => {
   const prompt = await readProgramAuthorPrompt();
+  assert.match(prompt, /Write the shortest complete Program/u);
+  assert.match(prompt, /short Program plus immutable versioned semantic defaults/u);
+  assert.match(
+    prompt,
+    /do not receive or choose a technology stack, execution environment, target\s+language/u
+  );
+  assert.match(prompt, /\[standard editing form\]\(default:form\.edit@1\) for \[Book\]/u);
+  assert.match(
+    prompt,
+    /Do not expand that page with generic pending, validation, recoverable-error,\s+save, cancel, navigation, or all-fields prose/u
+  );
+  assert.match(prompt, /CONVERSION \/ ADOPTION SUPPLEMENT — NOT SEED-FIRST AUTHORING/u);
   assert.match(prompt, /at least two distinct production Program\s+modules/u);
   assert.match(prompt, /External consumers: <one plain-text\s+sentence>/u);
   assert.match(prompt, /Tests never count as consumers/u);
@@ -591,10 +643,9 @@ test("the packaged author prompt states the golden rule and canonical format", a
   assert.match(prompt, /command uses its reviewed semantic public name/u);
   assert.match(prompt, /Do not\s+derive or alter that identity from the current implementation filename/u);
   assert.doesNotMatch(prompt, /command beneath `bin\/` uses its filename stem/u);
-  assert.match(
-    prompt,
-    /- \[`App`\]\(@\/src\/App\.vue\.md#app\), the root application component\./u
-  );
+  assert.match(prompt, /- \[`BookListPage`\]\(@\/book-list-page\.md#booklistpage\)/u);
+  assert.doesNotMatch(prompt, /\[`App`\]\(@\/src\/App\.vue\.md#app\)/u);
+  assert.match(prompt, /Never use\s+native directory mirrors/u);
   assert.match(prompt, /- The exported class \[`Name`\]\(#class-name\)\./u);
   assert.match(prompt, /### `constructor\(\)`/u);
   assert.match(prompt, /### `static create\(\)`/u);
@@ -609,6 +660,11 @@ test("the public prompt reader observes packaged prompt updates in one process",
   await Promise.all([
     fs.cp(path.join(packageRoot, "src"), path.join(copyRoot, "src"), { recursive: true }),
     fs.cp(path.join(packageRoot, "prompts"), path.join(copyRoot, "prompts"), { recursive: true }),
+    fs.cp(
+      path.join(packageRoot, "semantic-defaults"),
+      path.join(copyRoot, "semantic-defaults"),
+      { recursive: true }
+    ),
     fs.copyFile(path.join(packageRoot, "package.json"), path.join(copyRoot, "package.json"))
   ]);
   const copiedLibrary = await import(pathToFileURL(path.join(copyRoot, "src/index.js")).href);

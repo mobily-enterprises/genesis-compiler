@@ -19,16 +19,24 @@ import {
   buildRealizationIndex,
   REALIZATION_INDEX_PATH,
 } from './realization.js';
+import { captureGitVisibleProjectState } from './realization-input.js';
 import { matchingTransportBoundaryEvidence } from './ownership.js';
 import {
   isOrdinaryProgramModulePath,
   isProjectableProgramPath,
 } from './program-paths.js';
+import { readProgramReceipt } from './program-receipt.js';
+import { resolveStackKnowledge } from './stack-knowledge.js';
 import {
   buildStackProjection,
   readTechnologyStack,
   STACK_PROJECTION_PATH,
 } from './stack.js';
+import {
+  assertSubstrateInventoryProjectState,
+  assertSubstrateOwnershipPartition,
+  inspectSubstrate,
+} from './substrate.js';
 import {
   ensureNoSymlink,
   exists,
@@ -80,9 +88,15 @@ async function projectionStatus(projectRoot, module, { write = true } = {}) {
   };
 }
 
-async function stackProjectionStatus(projectRoot, stack, { write = true } = {}) {
+async function stackProjectionStatus(projectRoot, stack, {
+  knowledge = null,
+  write = true,
+} = {}) {
   await ensureNoSymlink(projectRoot, STACK_PROJECTION_PATH);
-  const expected = stableJson(buildStackProjection(stack));
+  const expected = stableJson(buildStackProjection(
+    stack,
+    knowledge === null ? {} : { knowledge },
+  ));
   let current = false;
   try {
     current = (
@@ -217,7 +231,10 @@ export async function checkSemanticProgramTree({
   writeProjections = true,
 }) {
   const absoluteRoot = path.resolve(projectRoot);
-  const project = await readSemanticProjectIndex(absoluteRoot);
+  const [project, programReceipt] = await Promise.all([
+    readSemanticProjectIndex(absoluteRoot),
+    readProgramReceipt(absoluteRoot),
+  ]);
   const files = [];
   for (const module of project.modules) {
     files.push({
@@ -228,6 +245,7 @@ export async function checkSemanticProgramTree({
       ownership: null,
       uses: module.projection.uses,
       typeReferences: module.projection.typeReferences,
+      defaultReferences: module.projection.defaultReferences || [],
       provides: module.projection.provides.map((provide) => {
         const analyzed = project.program.providers.get(provide.id);
         return {
@@ -242,9 +260,11 @@ export async function checkSemanticProgramTree({
   const program = files.every((file) => file.diagnostics.length === 0)
     ? 'ok'
     : 'invalid';
+  const metadataValid = programReceipt.valid
+    && programReceipt.catalogCurrent !== false;
   for (const file of files) {
     Object.assign(file, await projectionStatus(absoluteRoot, file.module, {
-      write: writeProjections && program === 'ok',
+      write: writeProjections && program === 'ok' && metadataValid,
     }));
     delete file.module;
   }
@@ -261,34 +281,40 @@ export async function checkSemanticProgramTree({
   const orphanedProjectionPaths = await orphanedProjectionStatus(
     absoluteRoot,
     new Set(project.modules.map((module) => module.programPath)),
-    { remove: writeProjections && program === 'ok' },
+    { remove: writeProjections && program === 'ok' && metadataValid },
   );
   return {
-    status: program,
+    status: program === 'ok' && metadataValid ? 'ok' : 'invalid',
     program,
     realization: hasRealizableModules ? 'incomplete' : 'complete',
     unboundModules,
+    programReceipt,
     stack: null,
     files,
     realizationIndex: null,
-    diagnostics: [],
-    removedProjectionPaths: writeProjections && program === 'ok'
+    diagnostics: [...programReceipt.diagnostics],
+    removedProjectionPaths: writeProjections && program === 'ok' && metadataValid
       ? orphanedProjectionPaths
       : [],
-    orphanedProjectionPaths: writeProjections && program === 'ok'
+    orphanedProjectionPaths: writeProjections && program === 'ok' && metadataValid
       ? []
       : orphanedProjectionPaths,
   };
 }
 
 export async function checkProgramTree({
+  capturedProjectFiles = null,
   projectRoot,
   ignoredPaths = new Set(),
+  packageRoots,
   requireRealized = true,
+  substrateStrategies = null,
   writeProjections = true,
 }) {
   const absoluteRoot = path.resolve(projectRoot);
+  const programReceipt = await readProgramReceipt(absoluteRoot);
   let stack = null;
+  let stackKnowledge = null;
   let stackProjection = null;
   const stackDiagnostics = [];
   try {
@@ -296,12 +322,50 @@ export async function checkProgramTree({
   } catch (error) {
     stackDiagnostics.push(asDiagnostic(error));
   }
+  if (stack?.format === 'ledger' && stack.catalogResolved === true) {
+    try {
+      stackKnowledge = await resolveStackKnowledge(stack, { packageRoots });
+    } catch (error) {
+      stackDiagnostics.push(asDiagnostic(error));
+    }
+  }
   const project = await readProjectIndex(absoluteRoot, {
     ignoredPaths,
     reportMissing: requireRealized,
   });
   const { modules } = project;
   const realizedModules = modules.filter((module) => module.ownership);
+  let substrate = null;
+  const substrateDiagnostics = [];
+  if (stack) {
+    try {
+      substrate = await inspectSubstrate({
+        operation: 'check',
+        projectRoot: absoluteRoot,
+        stack,
+        substrateStrategies,
+      });
+      if (substrate.inventory?.files.length > 0) {
+        const projectFiles = capturedProjectFiles === null
+          ? (await captureGitVisibleProjectState(absoluteRoot)).files
+          : capturedProjectFiles;
+        await assertSubstrateInventoryProjectState({
+          inventory: substrate.inventory,
+          projectFiles,
+          projectRoot: absoluteRoot,
+        });
+      }
+      assertSubstrateOwnershipPartition(
+        substrate,
+        [...project.ownership.manifests.entries()].map(([programPath, entry]) => ({
+          programPath,
+          value: entry.value,
+        })),
+      );
+    } catch (error) {
+      substrateDiagnostics.push(asDiagnostic(error));
+    }
+  }
   let realizationIndex = null;
   const analysis = project.program;
   const architectureDiagnostics = new Map();
@@ -430,6 +494,7 @@ export async function checkProgramTree({
   const realizationMetadataInvalid = (
     project.ownership.diagnostics.some((entry) => !incompleteCodes.has(entry.code))
     || stackDiagnostics.some((entry) => !incompleteCodes.has(entry.code))
+    || substrateDiagnostics.some((entry) => !incompleteCodes.has(entry.code))
     || architectureInvalid
   );
   const hasRealizableModules = modules.some((module) => (
@@ -441,6 +506,9 @@ export async function checkProgramTree({
   const missingRequiredStack = stackDiagnostics.some((entry) => (
     entry.code === 'STACK_REQUIRED'
   ));
+  const missingSubstrateAuthority = substrate?.selection !== null
+    && substrate?.manifest === null
+    && realizedModules.length > 0;
   const realization = realizationMetadataInvalid
     ? 'invalid'
     : (
@@ -448,16 +516,34 @@ export async function checkProgramTree({
       || missingRealizationMetadata
       || (hasRealizableModules && !stack)
       || missingRequiredStack
+      || missingSubstrateAuthority
     )
       ? 'incomplete'
       : 'complete';
-  const generatedStateValid = program === 'ok' && !realizationMetadataInvalid;
+  const generatedStateValid = program === 'ok'
+    && !realizationMetadataInvalid
+    && programReceipt.valid
+    && programReceipt.catalogCurrent !== false;
   const updateGeneratedState = writeProjections && generatedStateValid;
   const staleGeneratedPaths = [];
-  if (stack) {
+  if (
+    stack
+    && (
+      stack.format !== 'ledger'
+      || stack.catalogResolved !== true
+      || stackKnowledge !== null
+    )
+  ) {
     stackProjection = await stackProjectionStatus(absoluteRoot, stack, {
+      knowledge: stackKnowledge,
       write: updateGeneratedState,
     });
+  } else if (stack) {
+    stackProjection = {
+      projectionPath: STACK_PROJECTION_PATH,
+      projectionCurrent: false,
+      projectionUpdated: false,
+    };
   } else {
     const state = await pathState(path.join(absoluteRoot, STACK_PROJECTION_PATH));
     if (state.exists) {
@@ -514,6 +600,7 @@ export async function checkProgramTree({
       ownership: module.ownership,
       uses: module.projection.uses,
       typeReferences: module.projection.typeReferences,
+      defaultReferences: module.projection.defaultReferences || [],
       provides,
     });
   }
@@ -530,11 +617,14 @@ export async function checkProgramTree({
     status: (
       program === 'ok'
       && !realizationMetadataInvalid
+      && programReceipt.valid
+      && programReceipt.catalogCurrent !== false
       && (!requireRealized || realization === 'complete')
     ) ? 'ok' : 'invalid',
     program,
     realization,
     unboundModules,
+    programReceipt,
     stack: stack
       ? {
         path: stack.path,
@@ -552,13 +642,31 @@ export async function checkProgramTree({
           label,
           argv,
         })),
+        capabilities: stack.capabilities.map((capability) => ({
+          id: capability.id,
+          kind: capability.kind,
+          subject: capability.subject,
+          version: capability.version,
+          source: capability.source,
+        })),
         ...stackProjection,
       }
       : null,
+    substrate: substrate === null
+      ? null
+      : {
+        strategy: substrate.selection?.strategy || null,
+        component: substrate.selection?.component || null,
+        manifestPath: substrate.manifest?.path || null,
+        inventoryHash: substrate.inventory?.inventoryHash || null,
+        migrationRequired: missingSubstrateAuthority,
+      },
     files,
     realizationIndex,
     diagnostics: [
+      ...programReceipt.diagnostics,
       ...stackDiagnostics,
+      ...substrateDiagnostics,
       ...project.ownership.diagnostics.filter((entry) => (
         !files.some((file) => file.diagnostics.includes(entry))
       )),

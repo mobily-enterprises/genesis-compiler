@@ -8,13 +8,13 @@ import {
   convertProject,
   inspectRealization,
   parseProgram,
-  resolveStack,
   statusFile,
   synchronizeFile
 } from "../src/index.js";
 import {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
+  STACK_SOURCE,
   createGitProject,
   git,
   ownershipManifest,
@@ -500,36 +500,20 @@ The created book.
 
 async function sourceOnlyProject(t) {
   return createGitProject(t, {
-    "genesis/stack.md": `# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
+    "genesis/stack.md": `${STACK_SOURCE}
 ## Environment
+
+### Project
 
 - No environment variables were supplied.
 
-## Decided
+## Commands
 
-- Keep test fixtures dependency-free.
-
-### Genesis structure
-
-- This is the complete technology-specific conversion contract.
-- Treat \`src/api.js\` as the package boundary and its single-consumer helper
-  as private implementation owned by that boundary.
-
-### Commands
+### Project
 
 - Prepare \`dependencies\`: \`node\` \`-e\` \`process.stdout.write("prepared")\`
 - Verify \`tests\`: \`node\` \`test/api.test.js\`
-
-### Context
-
-- [Conversion conventions](project:docs/conversion.md)
 `,
-    "docs/conversion.md": "Preserve mature implementation behavior and formatting.\n",
     "src/api.js": [
       "import { helper } from './helper.js';",
       "export function run(value) { return helper(value); }",
@@ -1092,9 +1076,8 @@ function convertingRunner(calls) {
       assert.match(prompt, /One proposed module represents one public-boundary kind/u);
       assert.match(prompt, /framework descriptor with a `plugin` boundary that registers the service/u);
       assert.doesNotMatch(prompt, /classify the complete capability in that\s+runtime environment/u);
-      assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
-      assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
-      assert.match(prompt, /complete technology-specific conversion contract/u);
+      assert.match(prompt, /technology:nodejs/u);
+      assert.doesNotMatch(prompt, /complete technology-specific conversion contract/u);
       assert.match(prompt, /Do not search the network, the host filesystem/u);
       assert.match(prompt, /Do not locate, install, or run Genesis/u);
       await writeConversionProposal(workspaceRoot, readyProposal());
@@ -1108,9 +1091,8 @@ function convertingRunner(calls) {
     ));
     assert.match(prompt, /BEGIN UNTRUSTED CONVERSION CAPSULE/u);
     assert.match(prompt, /"technologyStack"/u);
-    assert.match(prompt, /Use JavaScript modules running on Node\.js/u);
-    assert.match(prompt, /Preserve mature implementation behavior and formatting/u);
-    assert.match(prompt, /complete technology-specific conversion contract/u);
+    assert.match(prompt, /technology:nodejs/u);
+    assert.doesNotMatch(prompt, /complete technology-specific conversion contract/u);
     assert.match(prompt, /Do not search the network, host filesystem/u);
     assert.match(prompt, /Do not locate, install, or run Genesis/u);
     assert.match(prompt, /"path": "src\/api\.js"/u);
@@ -1760,28 +1742,12 @@ test("conversion abort ignores a completed journal for an earlier plan", async (
   );
 });
 
-test("a stack-owned Vue component may remain private to its sole production boundary", async (t) => {
+test("a single-consumer Vue component may remain private to its production boundary", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/stack.md": `# Stack
+    "genesis/stack.md": `${STACK_SOURCE}
+## Commands
 
-## Provided
-
-- Use a Vue application with one public package entrypoint.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-- Keep the existing package entrypoint.
-
-### Genesis structure
-
-- Treat \`src/main.js\` as the public package boundary and keep
-  \`src/App.vue\` as its exact private root-component implementation.
-
-### Commands
+### Project
 
 - Verify \`syntax\`: \`node\` \`--check\` \`src/main.js\`
 `,
@@ -2344,110 +2310,6 @@ test("an implementation anchor reports its invalid Program counterpart without i
   assert.equal(
     result.anchorDiagnostics[0].details.genesisFile,
     "genesis/src/broken.js.md"
-  );
-});
-
-test("conversion previews missing stack context and requires explicit resolution", async (t) => {
-  const root = await sourceOnlyProject(t);
-  const originalStack = "# Stack\n\nUse JavaScript modules running on Node.js.\n";
-  await writeWorkspace(
-    root,
-    "genesis/stack.md",
-    originalStack
-  );
-  const calls = [];
-  const runner = async ({ mode, prompt, workspaceRoot }) => {
-    if (mode === "RESOLVE_STACK") {
-      calls.push("stack");
-      assert.match(prompt, /TECHNOLOGY STACK CURATOR/u);
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/stack.md",
-        `# Stack
-
-## Provided
-
-Use JavaScript modules running on Node.js.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-- Preserve the existing Node.js package architecture.
-
-### Genesis structure
-
-- Treat \`src/api.js\` as the public package boundary and its
-  single-consumer helper as exact private implementation.
-
-### Commands
-
-- Prepare \`dependencies\`: \`node\` \`-e\` \`process.stdout.write("prepared")\`
-- Verify \`tests\`: \`node\` \`test/api.test.js\`
-`
-      );
-      return report(mode, "updated", "Resolved the Node.js stack.");
-    }
-    calls.push("plan");
-    const context = JSON.parse(await fs.readFile(
-      path.join(workspaceRoot, ".genesis/context.json"),
-      "utf8"
-    ));
-    assert.deepEqual(
-      context.technologyStack.components.map(({ id }) => id),
-      ["nodejs"]
-    );
-    assert.match(
-      context.technologyStack.development,
-      /A JavaScript export used only by one production module or by\s+tests remains private implementation/u
-    );
-    await writeConversionProposal(workspaceRoot, readyProposal());
-    return report(mode, "updated", "Planned the API module.", {
-      implementationChanges: []
-    });
-  };
-
-  await assert.rejects(
-    convertProject({
-      paths: ["src"],
-      projectRoot: root,
-      runner
-    }),
-    (error) => (
-      error.code === "CONVERSION_STACK_UPDATE_REQUIRED"
-      && /genesis stack resolve/u.test(error.details.guidance)
-    )
-  );
-  assert.deepEqual(calls, ["stack"]);
-  assert.equal(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    originalStack
-  );
-
-  const composed = await resolveStack({ projectRoot: root, runner });
-  assert.equal(composed.selection.method, "registered-alias");
-  assert.deepEqual(calls, ["stack"]);
-  assert.deepEqual(
-    parseStackSource(
-      await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
-    ).components.map(({ id }) => id),
-    ["nodejs"]
-  );
-
-  const result = await convertProject({
-    paths: ["src"],
-    projectRoot: root,
-    runner
-  });
-  assert.equal(result.status, "planned");
-  assert.deepEqual(calls, ["stack", "plan"]);
-  assert.deepEqual(
-    parseStackSource(
-      await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
-    ).components.map(({ id }) => id),
-    ["nodejs"]
   );
 });
 
@@ -3051,112 +2913,6 @@ test("an evidence-limited planner can return one valid blocked plan without repa
   assert.equal(calls, 1);
 });
 
-test("planner-discovered stack gaps require explicit curation before replanning", async (t) => {
-  const root = await sourceOnlyProject(t);
-  const originalStack = await fs.readFile(
-    path.join(root, "genesis/stack.md"),
-    "utf8"
-  );
-  const calls = [];
-  let plannerCalls = 0;
-  const runner = async ({ mode, prompt, workspaceRoot }) => {
-    if (mode === "RESOLVE_STACK") {
-      calls.push("stack");
-      assert.match(prompt, /STACK_CONTEXT_INCOMPLETE/u);
-      const current = await fs.readFile(
-        path.join(workspaceRoot, "genesis/stack.md"),
-        "utf8"
-      );
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/stack.md",
-        current.replace(
-          "### Genesis structure\n",
-          "### Genesis structure\n\n- Keep root-level framework support files at their exact required paths.\n"
-        )
-      );
-      return report(mode, "updated", "Added the missing fixed-path rule.");
-    }
-    plannerCalls += 1;
-    calls.push(`plan-${plannerCalls}`);
-    if (plannerCalls === 1) {
-      const blockedProposal = {
-        schemaVersion: 1,
-        status: "blocked",
-        summary: "STACK_CONTEXT_INCOMPLETE: fixed support placement is unknown.",
-        modules: [],
-        finalArtifacts: [],
-        diagnostics: [
-          "STACK_CONTEXT_INCOMPLETE: state whether root support files may move."
-        ]
-      };
-      await writeConversionProposal(workspaceRoot, blockedProposal);
-      return report(mode, "blocked", blockedProposal.summary, {
-        diagnostics: blockedProposal.diagnostics,
-        implementationChanges: []
-      });
-    }
-    assert.match(prompt, /Keep root-level framework support files/u);
-    await writeConversionProposal(workspaceRoot, readyProposal());
-    return report(mode, "updated", "Planned with resolved stack context.", {
-      implementationChanges: []
-    });
-  };
-
-  await assert.rejects(
-    convertProject({
-      paths: ["src"],
-      projectRoot: root,
-      runner
-    }),
-    (error) => error.code === "CONVERSION_STACK_UPDATE_REQUIRED"
-  );
-  assert.deepEqual(calls, ["plan-1", "stack"]);
-  assert.equal(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    originalStack
-  );
-
-  const gitDirectory = (await git(root, [
-    "rev-parse",
-    "--absolute-git-dir"
-  ])).trim();
-  const pendingPath = path.join(
-    gitDirectory,
-    "genesis/stack-resolution/pending.json"
-  );
-  await fs.access(pendingPath);
-  const resolutionEvents = [];
-  await resolveStack({
-    onEvent: (event) => resolutionEvents.push(event),
-    projectRoot: root,
-    runner: async () => {
-      throw new Error("The reviewed stack candidate should install without another AI turn.");
-    }
-  });
-  assert.equal(
-    resolutionEvents.some((event) => (
-      event.code === "STACK_RESOLUTION_REVIEWED_CANDIDATE_REUSED"
-    )),
-    true
-  );
-  await assert.rejects(
-    fs.access(pendingPath),
-    (error) => error.code === "ENOENT"
-  );
-  const result = await convertProject({
-    paths: ["src"],
-    projectRoot: root,
-    runner
-  });
-  assert.equal(result.status, "planned");
-  assert.deepEqual(calls, ["plan-1", "stack", "plan-2"]);
-  assert.match(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    /exact required paths/u
-  );
-});
-
 test("conversion rejects duplicate source ownership in the semantic plan", async (t) => {
   const root = await sourceOnlyProject(t);
   const invalid = readyProposal();
@@ -3384,7 +3140,7 @@ test("conversion maps Vue default imports to a shared component Program identity
   );
 });
 
-test("conversion preserves one explicit generator-owned structured-value bundle", async (t) => {
+test("conversion rejects project-authored generator grouping prose before model work", async (t) => {
   const root = await createGitProject(t, {
     "genesis/stack.md": `# Stack
 
@@ -3392,521 +3148,33 @@ test("conversion preserves one explicit generator-owned structured-value bundle"
 
 - Use JavaScript modules running on Node.js.
 
-## Environment
-
-- No environment variables were supplied.
-
 ## Decided
 
-- Keep generator lifecycle records coherent.
-
-### Genesis structure
-
-- Treat the exact \`CREATE_FIELDS\` and \`EDIT_FIELDS\` exports in
-  \`src/form-fields.js\` as one indivisible generator-owned structured-value
-  lifecycle bundle. The create and edit Program modules consume different
-  values from that one generated file.
+- Treat CREATE_FIELDS and EDIT_FIELDS as one generator-owned bundle.
 `,
-    "src/alpha.js": [
-      "import { CREATE_FIELDS } from './form-fields.js';",
-      "export function alpha() { return CREATE_FIELDS; }",
-      ""
-    ].join("\n"),
-    "src/beta.js": [
-      "import { EDIT_FIELDS } from './form-fields.js';",
-      "export function beta() { return EDIT_FIELDS; }",
-      ""
-    ].join("\n"),
     "src/form-fields.js": [
       "export const CREATE_FIELDS = [{ name: 'title' }];",
       "export const EDIT_FIELDS = [{ name: 'title' }, { name: 'author' }];",
       ""
     ].join("\n")
-  }, {
-    exports: {
-      "./alpha": "./src/alpha.js",
-      "./beta": "./src/beta.js"
-    }
   });
-  const packageEvidence = (name) => ({
-    kind: "package-export",
-    source: "package.json",
-    symbols: [name],
-    reason: `The package manifest exposes ${name}.`
-  });
-  const externalModule = (name) => {
-    const evidence = packageEvidence(name);
-    return {
-      genesisFile: `genesis/${name}.md`,
-      primary: `src/${name}.js`,
-      environment: "project",
-      publicBoundary: "library",
-      boundary: "external",
-      boundaryEvidence: [evidence],
-      files: [{
-        source: `src/${name}.js`,
-        target: `src/${name}.js`,
-        role: "primary"
-      }],
-      publicSymbols: [{
-        name,
-        kind: "function",
-        reason: `The package exposes ${name}.`,
-        evidence: [evidence]
-      }],
-      implementationChanges: [],
-      testMigrations: [],
-      reason: `${name} is an independent package boundary.`
-    };
-  };
-  const createConsumer = {
-    kind: "production-consumers",
-    source: "src/alpha.js",
-    symbols: ["CREATE_FIELDS"],
-    reason: "The alpha Program directly consumes the create fields."
-  };
-  const editConsumer = {
-    kind: "production-consumers",
-    source: "src/beta.js",
-    symbols: ["EDIT_FIELDS"],
-    reason: "The beta Program directly consumes the edit fields."
-  };
-  const stackDecision = {
-    kind: "explicit-decision",
-    source: "genesis/stack.md",
-    symbols: ["CREATE_FIELDS", "EDIT_FIELDS"],
-    reason: "The stack declares the exact generated values one indivisible lifecycle bundle."
-  };
-  const proposal = {
-    schemaVersion: 3,
-    status: "ready",
-    summary: "Keep one cohesive generator-owned value bundle shared by two modules.",
-    modules: [
-      externalModule("alpha"),
-      externalModule("beta"),
-      {
-        genesisFile: "genesis/form-fields.md",
-        primary: "src/form-fields.js",
-        environment: "project",
-        publicBoundary: "library",
-        boundary: "shared",
-        boundaryEvidence: [createConsumer, editConsumer, stackDecision],
-        files: [{
-          source: "src/form-fields.js",
-          target: "src/form-fields.js",
-          role: "primary"
-        }],
-        publicSymbols: [
-          {
-            name: "CREATE_FIELDS",
-            kind: "value",
-            reason: "The create module consumes this generated field definition.",
-            evidence: [createConsumer, stackDecision]
-          },
-          {
-            name: "EDIT_FIELDS",
-            kind: "value",
-            reason: "The edit module consumes this generated field definition.",
-            evidence: [editConsumer, stackDecision]
-          }
-        ],
-        implementationChanges: [],
-        testMigrations: [],
-        reason: "The stack keeps these generated lifecycle values together."
+  let runnerCalls = 0;
+  await assert.rejects(
+    convertProject({
+      paths: ["src"],
+      projectRoot: root,
+      runner: async () => {
+        runnerCalls += 1;
+        throw new Error("runner must remain unreachable");
       }
-    ],
-    finalArtifacts: [],
-    anchorExpansion: [],
-    unrelatedPaths: [],
-    diagnostics: []
-  };
-
-  const context = await gitContext(root);
-  const technologyStack = await readTechnologyStack(root);
-  const discovery = await discoverConversion({
-    projectRoot: root,
-    paths: ["src"],
-    gitContext: context,
-    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
-  });
-  assert.deepEqual(
-    discovery.source.edges
-      .filter((edge) => edge.to === "src/form-fields.js")
-      .map(({ from, names }) => ({ from, names })),
-    [
-      { from: "src/alpha.js", names: ["CREATE_FIELDS"] },
-      { from: "src/beta.js", names: ["EDIT_FIELDS"] }
-    ]
-  );
-
-  const result = await convertProject({
-    paths: ["src"],
-    projectRoot: root,
-    runner: async ({ mode, workspaceRoot }) => {
-      await writeWorkspace(
-        workspaceRoot,
-        ".genesis/conversion-proposal.json",
-        `${JSON.stringify(proposal, null, 2)}\n`
-      );
-      return report(mode, "updated", proposal.summary, {
-        implementationChanges: []
-      });
-    }
-  });
-  assert.equal(result.status, "planned");
-  assert.equal(
-    result.semanticProposal.modules.find(
-      (module) => module.primary === "src/form-fields.js"
-    ).publicSymbols.length,
-    2
-  );
-
-  const exactStackSource = await fs.readFile(
-    path.join(root, "genesis/stack.md"),
-    "utf8"
-  );
-  const ordinaryValueSource = await fs.readFile(
-    path.join(root, "src/form-fields.js"),
-    "utf8"
-  );
-  const assertStackDeclarationRejected = async (stackSource, sourceFacts) => {
-    await writeWorkspace(root, "genesis/stack.md", stackSource);
-    const rejectedTechnologyStack = await readTechnologyStack(root);
-    assert.throws(
-      () => validateConversionProposal(proposal, sourceFacts, {
-        technologyStack: rejectedTechnologyStack
-      }),
-      (error) => (
-        error.code === "CONVERSION_PROPOSAL_INVALID"
-        && /not used directly by two Program modules/u.test(error.message)
-        && error.details.violations.length === 2
-      )
-    );
-  };
-  await assertStackDeclarationRejected(`# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Decided
-
-- Do not treat the exact CREATE_FIELDS and EDIT_FIELDS exports in
-  src/form-fields.js as one indivisible generated structured-value bundle.
-`, discovery);
-  await assertStackDeclarationRejected(`# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Decided
-
-- Treat the exact CREATE_FIELDS and EDIT_FIELDS exports in
-  src/form-fields.js.backup as one indivisible generated structured-value
-  bundle.
-`, discovery);
-  const genericStackSource = `# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-### Genesis structure
-
-- A \`crud-ui-generator crud\` form-fields target bearing separate generated
-  create and edit contract markers may remain one coherent generated Program
-  module when the create and edit Programs already name their respective
-  values under Uses. Apply the consumer rule at the module boundary and do not
-  require every co-located value to be imported by both routes.
-`;
-  const markedValueSource = `${ordinaryValueSource}
-// jskit:crud-ui-form-fields:new
-// jskit:crud-ui-form-fields:new
-// jskit:crud-ui-form-fields:edit
-`;
-  await writeWorkspace(root, "genesis/stack.md", genericStackSource);
-  await writeWorkspace(root, "src/form-fields.js", markedValueSource);
-  const genericTechnologyStack = await readTechnologyStack(root);
-  const genericDiscovery = await discoverConversion({
-    projectRoot: root,
-    paths: ["src"],
-    gitContext: context,
-    stackContextPaths: []
-  });
-  assert.deepEqual(
-    genericDiscovery.source.files.find(
-      (file) => file.path === "src/form-fields.js"
-    ).generatedValueBundleMarkers,
-    [
-      "// jskit:crud-ui-form-fields:new",
-      "// jskit:crud-ui-form-fields:edit"
-    ]
-  );
-  assert.doesNotThrow(() => validateConversionProposal(
-    proposal,
-    genericDiscovery,
-    { technologyStack: genericTechnologyStack }
-  ));
-
-  await writeWorkspace(root, "src/form-fields.js", ordinaryValueSource);
-  const unmarkedDiscovery = await discoverConversion({
-    projectRoot: root,
-    paths: ["src"],
-    gitContext: context,
-    stackContextPaths: []
-  });
-  assert.throws(
-    () => validateConversionProposal(proposal, unmarkedDiscovery, {
-      technologyStack: genericTechnologyStack
     }),
     (error) => (
-      error.code === "CONVERSION_PROPOSAL_INVALID"
-      && /not used directly by two Program modules/u.test(error.message)
-      && error.details.violations.length === 2
+      error.code === "STACK_COMPACTION_REQUIRED"
+      && /explicit compact registered stack ledger/u.test(error.message)
     )
   );
-
-  await writeWorkspace(root, "src/form-fields.js", markedValueSource);
-  await writeWorkspace(root, "genesis/stack.md", `# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-### Genesis structure
-
-- A crud-ui-generator form-fields file may keep generated create and edit
-  values together when convenient.
-`);
-  const nearTechnologyStack = await readTechnologyStack(root);
-  const nearWordingDiscovery = await discoverConversion({
-    projectRoot: root,
-    paths: ["src"],
-    gitContext: context,
-    stackContextPaths: []
-  });
-  assert.throws(
-    () => validateConversionProposal(proposal, nearWordingDiscovery, {
-      technologyStack: nearTechnologyStack
-    }),
-    (error) => (
-      error.code === "CONVERSION_PROPOSAL_INVALID"
-      && /not used directly by two Program modules/u.test(error.message)
-      && error.details.violations.length === 2
-    )
-  );
-  await assertStackDeclarationRejected(`# Stack
-
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Decided
-
-- A crud-ui-generator crud form-fields target bearing separate generated
-  create and edit markers may remain one coherent generated Program module is
-  a rule this project rejects. Do not apply the consumer rule at the module
-  boundary.
-`, nearWordingDiscovery);
-  await writeWorkspace(root, "genesis/stack.md", exactStackSource);
-  await writeWorkspace(root, "src/form-fields.js", ordinaryValueSource);
-
-  const incompleteDecisionProposal = structuredClone(proposal);
-  incompleteDecisionProposal.modules[2].boundaryEvidence.find(
-    (evidence) => evidence.kind === "explicit-decision"
-  ).symbols = ["CREATE_FIELDS"];
-  assert.throws(
-    () => validateConversionProposal(
-      incompleteDecisionProposal,
-      discovery,
-      { technologyStack }
-    ),
-    (error) => (
-      error.code === "CONVERSION_PROPOSAL_INVALID"
-      && /Public-symbol evidence does not identify that symbol/u.test(
-        error.message
-      )
-      && error.details.primary === "src/form-fields.js"
-      && error.details.symbol === "EDIT_FIELDS"
-    )
-  );
-
-  const consumerProgram = (name, field) => `# ${name}
-
-## Boundary
-
-\`library\`
-
-## Uses
-
-- [\`${field}\`](@/form-fields.md#${field.toLowerCase().replaceAll("_", "-")})
-
-## Provides
-
-### \`${name}()\`
-
-#### Parameters
-
-No parameters.
-
-#### What it does
-
-It returns the configured fields from \`${field}\`.
-
-#### Returns
-
-The configured fields.
-`;
-  await writeWorkspace(
-    root,
-    "genesis/alpha.md",
-    consumerProgram("alpha", "CREATE_FIELDS")
-  );
-  await writeWorkspace(
-    root,
-    "genesis/beta.md",
-    consumerProgram("beta", "EDIT_FIELDS")
-  );
-  await writeWorkspace(root, "genesis/form-fields.md", `# Form fields
-
-## Boundary
-
-\`library\`
-
-## Uses
-
-- Nothing outside this file.
-
-## Provides
-
-### \`CREATE_FIELDS\`
-
-The ordered fields used by alpha.
-
-### \`EDIT_FIELDS\`
-
-The ordered fields used by beta.
-`);
-  let linked;
-  try {
-    linked = await validateCompletePlannedProgramGraph(
-      root,
-      result,
-      technologyStack
-    );
-  } catch (error) {
-    assert.fail(`${error.code}: ${JSON.stringify(error.details, null, 2)}`);
-  }
-  assert.equal(linked.modules, 3);
-  assert.equal(linked.providers, 4);
-
-  const realization = ({
-    boundary,
-    boundaryEvidence,
-    programFile,
-    primary
-  }) => `${JSON.stringify({
-    schemaVersion: 3,
-    programFile,
-    environment: "project",
-    boundary,
-    boundaryEvidence,
-    files: [{ path: primary, role: "primary" }]
-  }, null, 2)}\n`;
-  await writeWorkspace(
-    root,
-    ".genesis/ownership/alpha.md.json",
-    realization({
-      programFile: "genesis/alpha.md",
-      primary: "src/alpha.js",
-      boundary: "external",
-      boundaryEvidence: [packageEvidence("alpha")]
-    })
-  );
-  await writeWorkspace(
-    root,
-    ".genesis/ownership/beta.md.json",
-    realization({
-      programFile: "genesis/beta.md",
-      primary: "src/beta.js",
-      boundary: "external",
-      boundaryEvidence: [packageEvidence("beta")]
-    })
-  );
-  await writeWorkspace(
-    root,
-    ".genesis/ownership/form-fields.md.json",
-    realization({
-      programFile: "genesis/form-fields.md",
-      primary: "src/form-fields.js",
-      boundary: "shared",
-      boundaryEvidence: [createConsumer, editConsumer, stackDecision]
-    })
-  );
-  const ordinaryCheck = await checkProgramTree({
-    projectRoot: root,
-    writeProjections: false
-  });
-  assert.equal(
-    ordinaryCheck.status,
-    "ok",
-    JSON.stringify(ordinaryCheck.files.flatMap((file) => file.diagnostics), null, 2)
-  );
-  await writeWorkspace(root, "genesis/stack.md", genericStackSource);
-  await writeWorkspace(root, "src/form-fields.js", markedValueSource);
-  const genericOrdinaryCheck = await checkProgramTree({
-    projectRoot: root,
-    writeProjections: false
-  });
-  assert.equal(genericOrdinaryCheck.status, "ok");
-  await writeWorkspace(root, "src/form-fields.js", ordinaryValueSource);
-  const missingMarkerCheck = await checkProgramTree({
-    projectRoot: root,
-    writeProjections: false
-  });
-  assert.equal(missingMarkerCheck.status, "invalid");
-  assert.equal(
-    missingMarkerCheck.files.find(
-      (file) => file.programPath === "genesis/form-fields.md"
-    ).diagnostics.filter(
-      (entry) => entry.code === "PROGRAM_SYMBOL_HAS_TOO_FEW_PRODUCTION_CONSUMERS"
-    ).length,
-    2
-  );
-  await writeWorkspace(root, "genesis/stack.md", exactStackSource);
-
-  const callableProposal = structuredClone(proposal);
-  for (const symbol of callableProposal.modules[2].publicSymbols) {
-    symbol.kind = "function";
-  }
-  callableProposal.modules[2].implementationChanges = [
-    "Convert both exported field definitions to callables while preserving their results."
-  ];
-  assert.throws(
-    () => validateConversionProposal(callableProposal, discovery, {
-      technologyStack
-    }),
-    (error) => (
-      error.code === "CONVERSION_PROPOSAL_INVALID"
-      && /not used directly by two Program modules/u.test(error.message)
-      && error.details.violations.length === 2
-    )
-  );
+  assert.equal(runnerCalls, 0);
 });
-
 test("transitive reachability does not promote a single-consumer helper", async (t) => {
   const root = await createGitProject(t, {
     "src/alpha.js": [
@@ -5056,6 +4324,10 @@ test("concurrent shared-type writers are regenerated serially without overwritin
   const events = [];
   let active = 0;
   let maximumActive = 0;
+  let releaseConcurrentDrafts;
+  const concurrentDrafts = new Promise((resolve) => {
+    releaseConcurrentDrafts = resolve;
+  });
   const drafts = new Map();
   const runner = async ({ mode, prompt, workspaceRoot }) => {
     if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
@@ -5074,7 +4346,20 @@ test("concurrent shared-type writers are regenerated serially without overwritin
     drafts.set(name, (drafts.get(name) || 0) + 1);
     active += 1;
     maximumActive = Math.max(maximumActive, active);
-    await new Promise((resolve) => setTimeout(resolve, name === "alpha" ? 40 : 5));
+    if (active === 2) releaseConcurrentDrafts();
+    let concurrencyTimeout;
+    try {
+      await Promise.race([
+        concurrentDrafts,
+        new Promise((_, reject) => {
+          concurrencyTimeout = setTimeout(() => {
+            reject(new Error("Program drafts did not enter the runner concurrently."));
+          }, 5000);
+        })
+      ]);
+    } finally {
+      clearTimeout(concurrencyTimeout);
+    }
     await writeWorkspace(
       workspaceRoot,
       context.module.genesisFile,
@@ -5299,7 +4584,7 @@ test("an interrupted conversion resumes without repeating an accepted module", a
   ]);
 });
 
-test("verification-failure resume accepts only a separately synchronized implementation repair", async (t) => {
+test("verification-failure resume accepts a structurally reconciled repair once stack Verify passes", async (t) => {
   const root = await sourceOnlyProject(t);
   await fs.writeFile(
     path.join(root, "genesis/stack.md"),
@@ -5375,22 +4660,18 @@ test("verification-failure resume accepts only a separately synchronized impleme
     runner
   });
   assert.equal(synchronized.mode, "IMPLEMENTATION_TO_PROGRAM");
-  assert.equal(synchronized.changedFiles.includes("genesis/src/api.js.md"), false);
+  assert.equal(synchronized.status, "unchanged");
+  assert.equal(synchronized.checkpointed, true);
 
-  const events = [];
   const resumed = await convertProject({
     projectRoot: root,
     resume: true,
-    runner,
-    onEvent: (event) => events.push(event)
+    runner
   });
   assert.equal(resumed.status, "completed");
-  assert.equal(
-    events.some((event) => (
-      event.code === "CONVERSION_RECONCILED_INPUT_ACCEPTED"
-      && event.details.changedInputs.includes("src/api/helper.js")
-    )),
-    true
+  await assert.rejects(
+    fs.stat(path.join(root, "verification-side-effect.txt")),
+    /ENOENT/u
   );
 });
 
@@ -6110,21 +5391,10 @@ test("conversion can retain an unknown-source project without inventing a module
 
 test("a sparse implementation anchor adopts its generator-authored Program family without touching unrelated work", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/stack.md": `# Stack
+    "genesis/stack.md": `${STACK_SOURCE}
+## Commands
 
-## Provided
-
-- Use JavaScript modules running on Node.js.
-
-## Environment
-
-- No environment variables were supplied.
-
-## Decided
-
-- Native generators may emit Program and implementation together.
-
-### Commands
+### Project
 
 - Verify \`catalog\`: \`node\` \`test/catalog.test.js\`
 `,

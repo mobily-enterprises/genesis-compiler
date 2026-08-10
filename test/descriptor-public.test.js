@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import test from "node:test";
 
 import descriptor from "../package.descriptor.mjs";
+import { assetUrls } from "../src/index/assets.js";
 
 test("the external Vibe64 descriptor has the exact public package shape", () => {
   assert.deepEqual(descriptor, {
@@ -9,7 +11,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
     packageId: "genesis-compiler",
     version: "0.1.0",
     kind: "runtime",
-    description: "Owns Program parsing, projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    description: "Owns Program authoring and realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
     dependsOn: [],
     capabilities: {
       provides: ["library.genesis"],
@@ -24,7 +26,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
         surfaces: [
           {
             subpath: ".",
-            summary: "Exposes extraction-ready Program parsing, indexing, synchronization, and conversion APIs."
+            summary: "Exposes extraction-ready Program parsing, indexing, authoring, realization, synchronization, and conversion APIs."
           },
           {
             subpath: "./cli",
@@ -46,8 +48,10 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
       dependencies: {
         runtime: {
           "@babel/parser": "^7.29.3",
+          "@jskit-ai/agent-docs": "0.1.114",
           "@vue/compiler-dom": "^3.5.34",
-          "@vue/compiler-sfc": "^3.5.34"
+          "@vue/compiler-sfc": "^3.5.34",
+          "yaml": "^2.9.0"
         },
         dev: {}
       },
@@ -62,4 +66,139 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
   assert.equal(Object.isFrozen(descriptor.metadata.apiSummary.surfaces), true);
   assert.equal(Object.isFrozen(descriptor.metadata.apiSummary.surfaces[0]), true);
   assert.equal(Object.isFrozen(descriptor.mutations.dependencies.runtime), true);
+});
+
+test("the npm package includes the simplified lifecycle authorities once", async () => {
+  const manifest = JSON.parse(await fs.readFile(
+    new URL("../package.json", import.meta.url),
+    "utf8",
+  ));
+  assert.equal(
+    manifest.description,
+    "Turns a living product seed into reviewable Program and realizes it with selected technology skills.",
+  );
+  assert.deepEqual(manifest.exports, {
+    ".": "./src/index.js",
+    "./cli": "./src/cli.js",
+  });
+  assert.equal(manifest.dependencies["@jskit-ai/agent-docs"], "0.1.114");
+  for (const directory of [
+    ".genesis/ownership",
+    "prompts",
+    "schemas",
+    "skills",
+    "src",
+    "technology-profiles",
+  ]) {
+    assert.equal(
+      manifest.files.filter((entry) => entry === directory).length,
+      1,
+      directory,
+    );
+  }
+});
+
+test("the retired behavioral-oracle modules and assets are not distributed", async () => {
+  const source = await fs.readFile(
+    new URL("../src/index/sync.js", import.meta.url),
+    "utf8",
+  );
+  const retired = [
+    "behavioral-verification-report.js",
+    "boundary-executor.js",
+    "execution-map.js",
+    "legacy-realization-bindings.js",
+    "realization-binding-plan.js",
+    "realization-verification.js",
+    "semantic-brief.js",
+    "semantic-default-binding.js",
+    "semantic-verification-evidence.js",
+    "semantic-verification.js",
+    "synchronization-conformance.js",
+  ];
+  const installedModules = await fs.readdir(
+    new URL("../src/index/", import.meta.url),
+  );
+  for (const dependency of retired) {
+    assert.equal(installedModules.includes(dependency), false, dependency);
+    assert.equal(source.includes(dependency), false, dependency);
+  }
+  for (const name of [
+    "semanticBrief",
+    "executionMap",
+    "conformanceReviewer",
+    "semanticBriefSchema",
+    "executionMapSchema",
+    "behavioralVerificationReportSchema",
+  ]) {
+    assert.equal(Object.hasOwn(assetUrls, name), false, name);
+  }
+  assert.equal(source.includes("inspectSynchronizationConformance"), false);
+  assert.equal(source.includes("verifySynchronizationCandidate"), false);
+});
+
+test("the package registers its complete Node.js skill and profile assets", () => {
+  for (const [name, suffix] of [
+    ["nodejsAgentSkill", "/skills/nodejs/SKILL.md"],
+    ["nodejsAgentMetadata", "/skills/nodejs/agents/openai.yaml"],
+    ["nodejsTechnologyProfile", "/technology-profiles/nodejs.md"],
+  ]) {
+    assert.ok(assetUrls[name] instanceof URL, name);
+    assert.equal(assetUrls[name].pathname.endsWith(suffix), true, name);
+    assert.equal(
+      Object.values(assetUrls).filter((value) => value.href === assetUrls[name].href).length,
+      1,
+      name,
+    );
+  }
+});
+
+test("the package registers its stack-managed substrate authority schema", async () => {
+  assert.ok(assetUrls.substrateSchema instanceof URL);
+  assert.equal(
+    assetUrls.substrateSchema.pathname.endsWith("/schemas/substrate.schema.json"),
+    true,
+  );
+  assert.equal(
+    Object.values(assetUrls)
+      .filter((value) => value.href === assetUrls.substrateSchema.href).length,
+    1,
+  );
+  const schema = JSON.parse(await fs.readFile(assetUrls.substrateSchema, "utf8"));
+  assert.equal(schema.properties.schemaVersion.const, 1);
+  assert.deepEqual(schema.properties.files.items.properties.kind.enum, [
+    "container",
+    "ledger",
+    "projection",
+  ]);
+});
+
+test("the README teaches the living-seed and compact-stack contract", async () => {
+  const readme = await fs.readFile(new URL("../README.md", import.meta.url), "utf8");
+  assert.match(
+    readme,
+    /grow the living seed for an intended product change[\s\S]*review and install the complete replacement Program/u,
+  );
+  assert.match(
+    readme,
+    /Program and `genesis\/types\.md` are an[\s\S]*accepted, replaceable projection of the exact seed/u,
+  );
+  assert.doesNotMatch(readme, /^### 1\. Change Program first$/mu);
+  assert.match(
+    readme,
+    /only `### Project` machine facts beneath `## Capabilities`,[\s\S]*`## Commands`/u,
+  );
+  assert.match(readme, /New compact stacks contain no `## Provided`/u);
+  assert.match(
+    readme,
+    /support `PROGRAM_TO_IMPLEMENTATION`,[\s\S]*`IMPLEMENTATION_TO_PROGRAM`,[\s\S]*`RECONCILE_BOTH`, and `NO_CHANGE`/u,
+  );
+  assert.doesNotMatch(readme, /reverse\/reconciliation sync is not currently supported/u);
+  for (const reference of [
+    "skills/jskit/references/app-operations.md",
+    "skills/jskit/references/crud-operations.md",
+    "skills/jskit/references/ui-operations.md",
+  ]) {
+    assert.equal(readme.includes(reference), true, reference);
+  }
 });

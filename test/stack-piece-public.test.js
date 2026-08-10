@@ -1,33 +1,51 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import {
   addStack,
   initializeStack,
-  listStackPieces,
-  resolveStack,
-  seedStack
+  listStackPieces
 } from "../src/index.js";
 import {
   parseStackSource,
+  readTechnologyStack,
   technologyStackContext
 } from "../src/index/stack.js";
 import {
   addStackPieces
 } from "../src/index/stack-add.js";
 import {
-  materializeStackIntent
-} from "../src/index/stack-intent.js";
-import {
   parseStackPieceSource
 } from "../src/index/stack-piece.js";
 import {
-  createGitProject,
-  report,
-  writeWorkspace
+  createGitProject
 } from "./oracle-helpers.js";
+
+async function addRegisteredStack(t, options) {
+  const packageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "genesis-stack-skill-"));
+  t.after(() => fs.rm(packageRoot, { recursive: true, force: true }));
+  await fs.mkdir(path.join(packageRoot, "skills/jskit"), { recursive: true });
+  await fs.writeFile(path.join(packageRoot, "package.json"), `${JSON.stringify({
+    name: "@jskit-ai/agent-docs",
+    version: "0.1.114"
+  })}\n`);
+  await fs.writeFile(path.join(packageRoot, "skills/jskit/SKILL.md"), `---
+name: jskit
+description: Build, extend, troubleshoot, review, and verify JSKIT applications.
+---
+
+# JSKIT
+
+Use JSKIT's native CLI and managed application conventions.
+`);
+  return addStackPieces({
+    ...options,
+    packageRoots: { "@jskit-ai/agent-docs": packageRoot }
+  });
+}
 
 test("the built-in stack catalog resolves the JSKIT MySQL dependency closure", async () => {
   const catalog = await listStackPieces();
@@ -44,6 +62,22 @@ test("the built-in stack catalog resolves the JSKIT MySQL dependency closure", a
     assert.match(piece.description, /\S/u);
     assert.match(piece.sourceHash, /^sha256:[0-9a-f]{64}$/u);
   }
+  const jskit = catalog.find(({ id }) => id === "jskit");
+  const nodejs = catalog.find(({ id }) => id === "nodejs");
+  assert.equal(nodejs.agentSkill, "nodejs");
+  assert.equal(nodejs.technologyProfile, "nodejs");
+  assert.equal(jskit.agentSkill, "jskit");
+  assert.equal(jskit.technologyProfile, "jskit");
+  assert.deepEqual(jskit.semanticDefaults, [
+    "form.create@1",
+    "form.edit@1",
+    "page.list@1",
+    "page.detail@1",
+    "confirmation.destructive@1",
+    "presentation.pending@1",
+    "presentation.validation@1",
+    "presentation.recoverable-error@1"
+  ]);
 });
 
 test("stack init creates only the empty deterministic skeleton", async (t) => {
@@ -63,11 +97,11 @@ test("stack init creates only the empty deterministic skeleton", async (t) => {
 
   const created = await initializeStack({ projectRoot: root });
   assert.equal(created.applied, true);
-  assert.match(created.guidance, /then run `genesis init`/u);
-  assert.match(created.guidance, /stack add <piece\.\.\.>.*explicitly/u);
+  assert.match(created.guidance, /stack add <piece\.\.\.>/u);
+  assert.match(created.guidance, /Product behavior belongs in genesis\/seed\.md and Program/u);
   assert.equal(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    "# Stack\n\n## Provided\n"
+    "# Stack\n\n## Components\n"
   );
 
   const repeated = await initializeStack({ projectRoot: root });
@@ -84,7 +118,215 @@ test("stack init creates only the empty deterministic skeleton", async (t) => {
   );
 });
 
+test("stack add writes only a compact ledger and resolves package manifest facts", async (t) => {
+  const root = await createGitProject(t);
+  await fs.rm(path.join(root, "genesis/stack.md"));
+
+  await addRegisteredStack(t, { pieces: ["jskit-mysql"], projectRoot: root });
+  const source = await fs.readFile(path.join(root, "genesis/stack.md"), "utf8");
+  assert.match(source, /^# Stack\n\n## Components$/mu);
+  assert.doesNotMatch(
+    source,
+    /^## (?:Provided|Seeding|Development|Semantic defaults|Boundary harness|Context)$/mu
+  );
+
+  const stack = await readTechnologyStack(root);
+  assert.equal(stack.format, "ledger");
+  assert.deepEqual(stack.components.map(({ id }) => id), [
+    "nodejs",
+    "jskit",
+    "mysql",
+    "jskit-mysql"
+  ]);
+  const jskit = stack.components.find(({ id }) => id === "jskit");
+  assert.equal(jskit.agentSkill, "jskit");
+  assert.equal(jskit.technologyProfile, "jskit");
+  assert.equal(stack.commands.some(({ label }) => label === "production build"), true);
+  assert.equal(stack.boundaryHarness.some(({ component }) => component === "jskit"), true);
+
+  const projection = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/stack.json"),
+    "utf8"
+  ));
+  assert.equal(projection.schemaVersion, 7);
+  assert.deepEqual(projection.substrate, {
+    component: "jskit",
+    strategy: "jskit-substrate@1"
+  });
+  const projectedJskit = projection.components.find(({ id }) => id === "jskit");
+  assert.equal(projectedJskit.agentSkill.name, "jskit");
+  assert.equal(projectedJskit.agentSkill.packageVersion, "0.1.114");
+  assert.match(projectedJskit.agentSkill.directoryHash, /^sha256:[0-9a-f]{64}$/u);
+  assert.equal(projectedJskit.technologyProfile.name, "jskit");
+
+  const replacement = `${jskit.seedHash.slice(0, -1)}${
+    jskit.seedHash.endsWith("0") ? "1" : "0"
+  }`;
+  await fs.writeFile(
+    path.join(root, "genesis/stack.md"),
+    source.replace(jskit.seedHash, replacement)
+  );
+  await assert.rejects(
+    readTechnologyStack(root),
+    (error) => (
+      error.code === "STACK_COMPONENT_MANIFEST_MISMATCH"
+      && error.details.field === "manifestHash"
+    )
+  );
+});
+
+test("stack add refreshes every selected manifest and resolves newly required dependencies", async (t) => {
+  const catalog = await listStackPieces();
+  const currentJskit = catalog.find(({ id }) => id === "jskit");
+  const staleHash = `${currentJskit.sourceHash.slice(0, -1)}${
+    currentJskit.sourceHash.endsWith("0") ? "1" : "0"
+  }`;
+  const projectCommand = "- Verify `project check`: `node` `--check` `src/local.js`";
+  const root = await createGitProject(t, {
+    "genesis/stack.md": `# Stack
+
+## Components
+
+- \`jskit\` from \`builtin:old-jskit\` at \`${staleHash}\`; conflicts \`old-runtime\`
+
+## Commands
+
+### Project
+
+${projectCommand}
+`
+  });
+  const events = [];
+
+  const refreshed = await addRegisteredStack(t, {
+    onEvent: async (event) => events.push(event),
+    pieces: ["jskit"],
+    projectRoot: root
+  });
+
+  assert.equal(refreshed.status, "updated");
+  assert.equal(refreshed.applied, true);
+  assert.deepEqual(refreshed.requested, ["jskit"]);
+  assert.deepEqual(refreshed.added, ["nodejs"]);
+  assert.deepEqual(refreshed.refreshed, ["jskit"]);
+  assert.deepEqual(refreshed.dependenciesAdded, ["nodejs"]);
+  assert.deepEqual(refreshed.alreadyPresent, ["jskit"]);
+  assert.deepEqual(refreshed.changedFiles, [
+    "genesis/stack.md",
+    ".genesis/stack.json"
+  ]);
+  assert.match(refreshed.summary, /Composed 1 stack piece/u);
+  assert.match(refreshed.summary, /Refreshed 1 selected component manifest/u);
+  assert.deepEqual(
+    events.at(-1).details.refreshed,
+    ["jskit"]
+  );
+
+  const source = await fs.readFile(path.join(root, "genesis/stack.md"), "utf8");
+  const installed = parseStackSource(source);
+  assert.deepEqual(installed.components.map(({ id }) => id), [
+    "nodejs",
+    "jskit"
+  ]);
+  const installedJskit = installed.components.find(({ id }) => id === "jskit");
+  assert.deepEqual(
+    {
+      source: installedJskit.source,
+      seedHash: installedJskit.seedHash,
+      requires: installedJskit.requires,
+      conflicts: installedJskit.conflicts
+    },
+    {
+      source: "builtin:jskit",
+      seedHash: currentJskit.sourceHash,
+      requires: currentJskit.requires,
+      conflicts: currentJskit.conflicts
+    }
+  );
+  assert.equal(source.includes(projectCommand), true);
+  await readTechnologyStack(root);
+
+  const repeated = await addRegisteredStack(t, {
+    pieces: ["jskit"],
+    projectRoot: root
+  });
+  assert.equal(repeated.status, "unchanged");
+  assert.deepEqual(repeated.added, []);
+  assert.deepEqual(repeated.refreshed, []);
+  assert.deepEqual(repeated.changedFiles, []);
+});
+
+test("compact stacks allow only narrow Project technology overrides", async () => {
+  const nodejs = (await listStackPieces()).find(({ id }) => id === "nodejs");
+  const ledger = `# Stack
+
+## Components
+
+- \`nodejs\` from \`builtin:nodejs\` at \`${nodejs.sourceHash}\`
+`;
+  const projectOverride = parseStackSource(`${ledger}
+## Commands
+
+### Project
+
+- Verify \`smoke\`: \`npm\` \`test\`
+`);
+  assert.equal(projectOverride.format, "ledger");
+  assert.deepEqual(projectOverride.commands.map(({ label }) => label), ["smoke"]);
+
+  assert.throws(
+    () => parseStackSource(`${ledger}
+## Context
+
+### Project
+
+- [Product notes](project:docs/product.md)
+`),
+    (error) => error.code === "STACK_COMPOSITION_INVALID"
+  );
+  assert.throws(
+    () => parseStackSource(`${ledger}
+## Environment
+
+### \`nodejs\`
+
+- Copy component prose here.
+`),
+    (error) => (
+      error.code === "STACK_COMPOSITION_INVALID"
+      && /package-owned component manifest/u.test(error.message)
+    )
+  );
+});
+
 test("stack pieces reject malformed metadata and preserve free-form guidance", () => {
+  const manifest = parseStackPieceSource(`# Stack piece: compact-runtime
+
+## Description
+
+A compact package-owned component manifest.
+
+## Requires
+
+- Nothing.
+
+## Agent skill
+
+- \`compact-runtime\`
+
+## Technology profile
+
+- \`compact-runtime\`
+
+## Capabilities
+
+- \`technology:compact-runtime\`
+`);
+  assert.equal(manifest.agentSkill, "compact-runtime");
+  assert.equal(manifest.technologyProfile, "compact-runtime");
+  assert.equal(manifest.contributions.seeding, "");
+  assert.equal(manifest.contributions.development, "");
+
   const piece = parseStackPieceSource(`# Stack piece: example
 
 ## Description
@@ -212,29 +454,262 @@ A badly nested example.
   );
 });
 
-test("stack add mechanically migrates a legacy stack and installs dependencies once", async (t) => {
+test("stack-piece v2 facts and guidance are strict and remain non-semantic", () => {
+  const piece = parseStackPieceSource(`# Stack piece: example
+
+## Description
+
+An example browser runtime.
+
+## Requires
+
+- Nothing.
+
+## Capabilities
+
+- \`technology:example\` version \`1.2.3\`
+- \`platform:browser\`
+
+## Seeding
+
+- Use the native generator.
+
+## Development
+
+- Keep private helpers private.
+
+## Semantic defaults
+
+### \`form.edit@1\`
+
+- Render the accepted fields through the native form controls.
+
+## Boundary harness
+
+### \`component\`
+
+\`\`\`json genesis-boundary-harness
+{
+  "schemaVersion": 1,
+  "adapter": "fixture-browser@1",
+  "role": "primary",
+  "invocationKinds": ["browser"],
+  "lifecycle": {
+    "disposable": true,
+    "start": {
+      "argv": ["node", "fixture-server.js"],
+      "environment": { "inherit": [], "set": { "PORT": "{{port}}" } },
+      "listener": {
+        "host": "127.0.0.1",
+        "port": "ephemeral",
+        "portEnvironment": "PORT",
+        "baseUrl": "http://{{host}}:{{port}}"
+      },
+      "readiness": {
+        "kind": "http",
+        "method": "GET",
+        "path": "/health",
+        "statuses": [200],
+        "intervalMs": 100,
+        "timeoutMs": 1000
+      }
+    },
+    "setup": [],
+    "reset": [],
+    "cleanup": []
+  },
+  "resources": [],
+  "inventory": { "strategy": "fixture-router@1", "nativeSurfaces": [] }
+}
+\`\`\`
+`, { expectedId: "example", path: "test:example" });
+
+  assert.deepEqual(
+    piece.capabilities.map(({ id, version }) => ({ id, version })),
+    [
+      { id: "technology:example", version: "1.2.3" },
+      { id: "platform:browser", version: null }
+    ]
+  );
+  assert.deepEqual(piece.semanticDefaults.map(({ id }) => id), ["form.edit@1"]);
+  assert.deepEqual(piece.boundaryHarness.map(({ kind }) => kind), ["component"]);
+  assert.match(piece.semanticDefaults[0].content, /native form controls/u);
+
+  assert.throws(
+    () => parseStackPieceSource(`# Stack piece: invalid-version
+
+## Description
+
+An invalid version.
+
+## Requires
+
+- Nothing.
+
+## Capabilities
+
+- \`technology:example\` version \`v1\`
+
+## Seeding
+
+- Seed it.
+
+## Development
+
+- Develop it.
+`),
+    (error) => error.code === "STACK_CAPABILITY_INVALID"
+  );
+  assert.throws(
+    () => parseStackPieceSource(`# Stack piece: unknown-default
+
+## Description
+
+Unknown default guidance.
+
+## Requires
+
+- Nothing.
+
+## Seeding
+
+- Seed it.
+
+## Development
+
+- Develop it.
+
+## Semantic defaults
+
+### \`form.unknown@1\`
+
+- Guess what it means.
+`),
+    (error) => error.code === "STACK_SEMANTIC_DEFAULT_UNKNOWN"
+  );
+  assert.throws(
+    () => parseStackPieceSource(`# Stack piece: invalid-harness
+
+## Description
+
+Invalid harness guidance.
+
+## Requires
+
+- Nothing.
+
+## Seeding
+
+- Seed it.
+
+## Development
+
+- Develop it.
+
+## Boundary harness
+
+### \`repository\`
+
+- Inspect private storage.
+`),
+    (error) => error.code === "STACK_BOUNDARY_HARNESS_INVALID"
+  );
+});
+
+test("stack add composes registered pieces from an absent stack or exact skeleton", async (t) => {
+  const absent = await createGitProject(t);
+  await fs.rm(path.join(absent, "genesis/stack.md"));
+  const installed = await addRegisteredStack(t, {
+    pieces: ["jskit-mysql"],
+    projectRoot: absent
+  });
+  assert.equal(installed.applied, true);
+  const absentStack = parseStackSource(await fs.readFile(
+    path.join(absent, "genesis/stack.md"),
+    "utf8"
+  ));
+  assert.equal(absentStack.provided, "");
+  assert.deepEqual(absentStack.components.map(({ id }) => id), [
+    "nodejs",
+    "jskit",
+    "mysql",
+    "jskit-mysql"
+  ]);
+
+  const skeleton = await createGitProject(t, {
+    "genesis/stack.md": "# Stack\n\n## Components\n"
+  });
+  const skeletonResult = await addStack({
+    pieces: ["nodejs"],
+    projectRoot: skeleton
+  });
+  assert.equal(skeletonResult.applied, true);
+  assert.equal(
+    parseStackSource(await fs.readFile(
+      path.join(skeleton, "genesis/stack.md"),
+      "utf8"
+    )).provided,
+    ""
+  );
+  const nodeStack = await readTechnologyStack(skeleton);
+  assert.deepEqual(
+    nodeStack.executionEnvironments.map(({ id, kind, components, dependencies }) => ({
+      id,
+      kind,
+      components,
+      dependencies
+    })),
+    [
+      {
+        id: "command-line",
+        kind: "command-line",
+        components: ["nodejs"],
+        dependencies: [{ environment: "node-library", mode: "in-process" }]
+      },
+      {
+        id: "node-library",
+        kind: "library-host",
+        components: ["nodejs"],
+        dependencies: []
+      },
+      {
+        id: "project",
+        kind: "project",
+        components: ["nodejs"],
+        dependencies: []
+      }
+    ]
+  );
+});
+
+test("stack add preserves compact Project overrides and installs dependencies once", async (t) => {
   const root = await createGitProject(t, {
-    "genesis/stack.md": `# Stack
+    "genesis/seed.md": `# Seed
 
 ## Provided
 
-- Build a JSKIT application with MySQL.
+Build a JSKIT application with MySQL.
+`,
+    ".genesis/program.json": "{obsolete malformed receipt",
+    "genesis/stack.md": `# Stack
+
+## Components
 
 ## Environment
 
+### Project
+
 - \`PROJECT_ONLY\` is supplied by the host.
 
-## Decided
+## Commands
 
-- Retain this project-specific decision.
-
-### Commands
+### Project
 
 - Verify \`project check\`: \`node\` \`--check\` \`src/local.js\`
 `
   });
 
-  const preview = await addStack({
+  const preview = await addRegisteredStack(t, {
     pieces: ["jskit-mysql"],
     projectRoot: root,
     write: false
@@ -252,23 +727,23 @@ test("stack add mechanically migrates a legacy stack and installs dependencies o
     ".genesis/stack.json"
   ]);
 
-  const installed = await addStack({
+  const installed = await addRegisteredStack(t, {
     pieces: ["jskit-mysql"],
     projectRoot: root
   });
   assert.equal(installed.applied, true);
+  assert.equal(Object.hasOwn(installed, "constraintEvaluations"), false);
   const source = await fs.readFile(path.join(root, "genesis/stack.md"), "utf8");
-  const stack = parseStackSource(source);
-  assert.equal(stack.format, "composed");
+  const stack = await readTechnologyStack(root);
+  assert.equal(stack.format, "ledger");
   assert.deepEqual(stack.components.map(({ id }) => id), [
     "nodejs",
     "jskit",
     "mysql",
     "jskit-mysql"
   ]);
-  assert.match(stack.provided, /Build a JSKIT application with MySQL/u);
+  assert.equal(stack.provided, "");
   assert.match(stack.environment, /PROJECT_ONLY/u);
-  assert.match(stack.development, /Retain this project-specific decision/u);
   assert.deepEqual(
     stack.executionEnvironments.map((environment) => ({
       id: environment.id,
@@ -300,6 +775,20 @@ test("stack add mechanically migrates a legacy stack and installs dependencies o
         kind: "command-line",
         owner: "project",
         components: ["nodejs", "jskit", "mysql", "jskit-mysql"],
+        dependencies: [{ environment: "node-library", mode: "in-process" }]
+      },
+      {
+        id: "node-library",
+        kind: "library-host",
+        owner: "nodejs",
+        components: ["nodejs"],
+        dependencies: []
+      },
+      {
+        id: "project",
+        kind: "project",
+        owner: "nodejs",
+        components: ["nodejs"],
         dependencies: []
       },
       {
@@ -329,18 +818,57 @@ test("stack add mechanically migrates a legacy stack and installs dependencies o
     stack.commands.some(({ label }) => label === "project check"),
     true
   );
+  assert.deepEqual(stack.capabilities.map(({ id }) => id), [
+    "technology:nodejs",
+    "technology:jskit",
+    "platform:web",
+    "platform:browser",
+    "capability:web-application",
+    "technology:mysql",
+    "capability:relational-database",
+    "capability:mysql-persistence"
+  ]);
+  assert.deepEqual(
+    stack.semanticDefaults.map(({ id, component }) => ({ id, component })),
+    [
+      "form.create@1",
+      "form.edit@1",
+      "page.list@1",
+      "page.detail@1",
+      "confirmation.destructive@1",
+      "presentation.pending@1",
+      "presentation.validation@1",
+      "presentation.recoverable-error@1"
+    ].map((id) => ({ id, component: "jskit" }))
+  );
+  assert.equal(
+    stack.boundaryHarness.some(({ kind, component }) => (
+      kind === "component" && component === "jskit"
+    )),
+    true
+  );
 
   const projection = JSON.parse(await fs.readFile(
     path.join(root, ".genesis/stack.json"),
     "utf8"
   ));
-  assert.equal(projection.schemaVersion, 3);
+  assert.equal(projection.schemaVersion, 7);
+  assert.equal(projection.substrate.strategy, "jskit-substrate@1");
   assert.deepEqual(
     projection.components.map(({ id }) => id),
     stack.components.map(({ id }) => id)
   );
+  assert.equal(projection.semanticDefaults.length, 8);
+  assert.equal(
+    projection.semanticDefaults.some((entry) => Object.hasOwn(entry, "content")),
+    false
+  );
+  assert.equal(
+    projection.boundaryHarness.some((entry) => Object.hasOwn(entry, "content")),
+    false
+  );
 
-  const repeated = await addStack({
+  const repeated = await addRegisteredStack(t, {
     pieces: ["jskit-mysql"],
     projectRoot: root
   });
@@ -363,613 +891,13 @@ test("stack add refuses an unknown piece without partially changing the stack", 
     }),
     (error) => (
       error.code === "STACK_PIECE_UNKNOWN"
-      && /seed-stack unknown-framework/u.test(error.details.guidance)
+      && /unsupported in the initial release/u.test(error.details.guidance)
+      && /genesis stack list/u.test(error.details.guidance)
+      && !/seed-stack/u.test(error.details.guidance)
     )
   );
   assert.equal(
     await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
     before
   );
-});
-
-test("minimal web intent selects and mechanically composes the registered default without AI", async (t) => {
-  const provided = "Make a web app.";
-  const root = await createGitProject(t, {
-    "genesis/stack.md": `# Stack
-
-## Provided
-
-${provided}
-`
-  });
-  let calls = 0;
-  const result = await resolveStack({
-    projectRoot: root,
-    runner: async () => {
-      calls += 1;
-      throw new Error("The registered web default must not invoke AI.");
-    }
-  });
-
-  assert.equal(calls, 0);
-  assert.equal(result.mode, "RESOLVE_STACK");
-  assert.equal(result.selection.method, "registered-default");
-  assert.equal(result.selection.recipe, "web-application");
-  const stack = parseStackSource(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
-  );
-  assert.equal(stack.provided, provided);
-  assert.deepEqual(
-    stack.components.map(({ id }) => id),
-    ["nodejs", "jskit", "mysql", "jskit-mysql"]
-  );
-
-  const converged = await materializeStackIntent({
-    projectRoot: root,
-    runner: async () => {
-      throw new Error("Established Components must not be reinterpreted.");
-    }
-  });
-  assert.equal(converged.selected, false);
-  assert.deepEqual(converged.changedFiles, []);
-});
-
-test("minimal web intent dry-run previews the complete recipe without changing the stack", async (t) => {
-  const source = `# Stack
-
-## Provided
-
-Make a web app.
-`;
-  const root = await createGitProject(t, {
-    "genesis/stack.md": source
-  });
-  const result = await resolveStack({
-    projectRoot: root,
-    write: false,
-    runner: async () => {
-      throw new Error("The registered web default must not invoke AI.");
-    }
-  });
-
-  assert.equal(result.applied, false);
-  assert.equal(result.selection.recipe, "web-application");
-  assert.deepEqual(result.composition.components, [
-    "nodejs",
-    "jskit",
-    "mysql",
-    "jskit-mysql"
-  ]);
-  assert.equal(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    source
-  );
-});
-
-test("explicit registered technologies are matched and composed without AI", async (t) => {
-  const root = await createGitProject(t, {
-    "genesis/stack.md": `# Stack
-
-## Provided
-
-Use JSKIT and MySQL.
-`
-  });
-  const result = await materializeStackIntent({
-    projectRoot: root,
-    runner: async () => {
-      throw new Error("Known registered technologies must not invoke AI.");
-    }
-  });
-
-  assert.equal(result.selection.method, "registered-alias");
-  assert.deepEqual(result.selection.requested, ["jskit-mysql"]);
-  assert.deepEqual(result.composition.components, [
-    "nodejs",
-    "jskit",
-    "mysql",
-    "jskit-mysql"
-  ]);
-});
-
-test("mixed web intent never hides an explicitly named unknown technology behind the default", async (t) => {
-  const source = `# Stack
-
-## Provided
-
-Make a Laravel web app with MySQL.
-`;
-  const root = await createGitProject(t, {
-    "genesis/stack.md": source
-  });
-  let calls = 0;
-
-  await assert.rejects(
-    materializeStackIntent({
-      projectRoot: root,
-      runner: async ({ mode }) => {
-        calls += 1;
-        assert.equal(mode, "SELECT_STACK");
-        return report(
-          mode,
-          "blocked",
-          "The named unregistered technology must enter explicit selection."
-        );
-      }
-    }),
-    (error) => error.code === "STACK_SELECTION_BLOCKED"
-  );
-  assert.equal(calls, 1);
-  assert.equal(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    source
-  );
-});
-
-test("stack selection rejects invalid ids and concurrent Provided changes", async (t) => {
-  const invalidRoot = await createGitProject(t, {
-    "genesis/stack.md": "# Stack\n\n## Provided\n\nBuild with Example Runtime.\n"
-  });
-  await assert.rejects(
-    materializeStackIntent({
-      projectRoot: invalidRoot,
-      runner: async ({ mode, workspaceRoot }) => {
-        assert.equal(mode, "SELECT_STACK");
-        await writeWorkspace(
-          workspaceRoot,
-          "stack-selection.json",
-          `${JSON.stringify({
-            schemaVersion: 1,
-            recipe: null,
-            pieces: [],
-            unknown: ["nodejs"],
-            reason: "Incorrectly classified a registered piece."
-          }, null, 2)}\n`
-        );
-        return report(mode, "updated", "Selected an invalid record.");
-      }
-    }),
-    (error) => error.code === "STACK_SELECTION_INVALID"
-  );
-
-  const concurrentSource = "# Stack\n\n## Provided\n\nBuild with Other Runtime.\n";
-  const concurrentRoot = await createGitProject(t, {
-    "genesis/stack.md": concurrentSource
-  });
-  await assert.rejects(
-    materializeStackIntent({
-      projectRoot: concurrentRoot,
-      runner: async ({ mode, workspaceRoot }) => {
-        assert.equal(mode, "SELECT_STACK");
-        await writeWorkspace(
-          workspaceRoot,
-          "stack-selection.json",
-          `${JSON.stringify({
-            schemaVersion: 1,
-            recipe: null,
-            pieces: ["nodejs"],
-            unknown: [],
-            reason: "Selected a registered command-line runtime."
-          }, null, 2)}\n`
-        );
-        await fs.appendFile(
-          path.join(concurrentRoot, "genesis/stack.md"),
-          "\nA concurrent product decision.\n"
-        );
-        return report(mode, "updated", "Selected one registered runtime.");
-      }
-    }),
-    (error) => error.code === "CONCURRENT_PROJECT_CHANGE"
-  );
-  assert.match(
-    await fs.readFile(path.join(concurrentRoot, "genesis/stack.md"), "utf8"),
-    /A concurrent product decision/u
-  );
-});
-
-test("ambiguous intent lets AI select ids but only durable seeding writes unknown guidance", async (t) => {
-  const root = await createGitProject(t, {
-    "genesis/stack.md": `# Stack
-
-## Provided
-
-Build the service with Example Runtime.
-`
-  });
-  const modes = [];
-  const result = await materializeStackIntent({
-    projectRoot: root,
-    runner: async ({ allowedPaths, mode, prompt, workspaceRoot }) => {
-      modes.push(mode);
-      if (mode === "SELECT_STACK") {
-        assert.deepEqual(allowedPaths, ["stack-selection.json"]);
-        assert.match(prompt, /"registeredRecipes"/u);
-        await writeWorkspace(
-          workspaceRoot,
-          "stack-selection.json",
-          `${JSON.stringify({
-            schemaVersion: 1,
-            recipe: null,
-            pieces: [],
-            unknown: ["example-runtime"],
-            reason: "The request explicitly names an unregistered runtime."
-          }, null, 2)}\n`
-        );
-        return report(mode, "updated", "Selected one unknown runtime.");
-      }
-      assert.equal(mode, "SEED_STACK");
-      await writeWorkspace(
-        workspaceRoot,
-        "stack-proposals/example-runtime.md",
-        `# Stack piece: example-runtime
-
-## Description
-
-An example runtime used to prove intent-driven discovery.
-
-## Requires
-
-- Nothing.
-
-## Seeding
-
-- Use the runtime's documented native generator.
-
-## Development
-
-### Genesis structure
-
-- Commands are public boundaries and single-consumer helpers remain private.
-
-## Commands
-
-- Verify \`syntax\`: \`example-runtime\` \`verify\`
-`
-      );
-      return report(mode, "updated", "Researched the selected runtime.");
-    }
-  });
-
-  assert.deepEqual(modes, ["SELECT_STACK", "SEED_STACK"]);
-  assert.equal(result.selected, true);
-  assert.deepEqual(result.selection.unknown, ["example-runtime"]);
-  assert.deepEqual(
-    parseStackSource(
-      await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
-    ).components.map(({ id }) => id),
-    ["example-runtime"]
-  );
-});
-
-test("seed-stack performs durable unknown-piece discovery and preserves a contribution proposal", async (t) => {
-  const root = await createGitProject(t);
-  let calls = 0;
-  const result = await seedStack({
-    pieces: ["example-runtime"],
-    projectRoot: root,
-    runner: async ({ allowedPathPrefixes, mode, prompt, workspaceRoot }) => {
-      calls += 1;
-      assert.equal(mode, "SEED_STACK");
-      assert.deepEqual(allowedPathPrefixes, [
-        "stack-proposals/",
-        ".genesis-seed-lab/"
-      ]);
-      assert.match(prompt, /"unknownPieces": \[\s*"example-runtime"/u);
-      await writeWorkspace(
-        workspaceRoot,
-        "stack-proposals/example-runtime.md",
-        `# Stack piece: example-runtime
-
-## Description
-
-An example runtime used to prove unknown-piece discovery.
-
-## Requires
-
-- Nothing.
-
-## Environment
-
-- \`EXAMPLE_PORT\` optionally selects the listener port.
-
-## Seeding
-
-- Use the runtime's native project generator and retain its lockfile.
-
-## Development
-
-### Genesis structure
-
-- Executable commands are Program primaries; single-consumer helpers remain private.
-
-## Commands
-
-- Verify \`syntax\`: \`node\` \`--check\` \`src/index.js\`
-`
-      );
-      await writeWorkspace(
-        workspaceRoot,
-        ".genesis-seed-lab/evidence.txt",
-        "native generator inspected\n"
-      );
-      return report(mode, "updated", "Researched the example runtime.");
-    }
-  });
-
-  assert.equal(calls, 1);
-  assert.equal(result.mode, "SEED_STACK");
-  assert.equal(result.applied, true);
-  assert.deepEqual(result.discovered, ["example-runtime"]);
-  assert.equal(result.contributionProposals.length, 1);
-  assert.match(result.candidateStack, /stack\.md$/u);
-  assert.match(
-    await fs.readFile(result.candidateStack, "utf8"),
-    /### `example-runtime`/u
-  );
-  assert.match(
-    await fs.readFile(result.contributionProposals[0], "utf8"),
-    /^# Stack piece: example-runtime$/mu
-  );
-  const stack = parseStackSource(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8")
-  );
-  assert.deepEqual(stack.components.map(({ id }) => id), ["example-runtime"]);
-  assert.match(stack.development, /single-consumer helpers remain private/u);
-  await assert.rejects(
-    fs.access(path.join(root, ".genesis-seed-lab")),
-    (error) => error.code === "ENOENT"
-  );
-});
-
-test("stack seeding rejects proposals that replace known catalog pieces", async (t) => {
-  const root = await createGitProject(t);
-  let calls = 0;
-  await assert.rejects(
-    seedStack({
-      pieces: ["unknown-runtime"],
-      projectRoot: root,
-      runner: async ({ mode, workspaceRoot }) => {
-        calls += 1;
-        const proposal = (id) => `# Stack piece: ${id}
-
-## Description
-
-A proposed native runtime.
-
-## Requires
-
-- Nothing.
-
-## Seeding
-
-- Use the native scaffolder.
-
-## Development
-
-### Genesis structure
-
-- Commands are public boundaries and helpers remain private.
-`;
-        await writeWorkspace(
-          workspaceRoot,
-          "stack-proposals/unknown-runtime.md",
-          proposal("unknown-runtime")
-        );
-        await writeWorkspace(
-          workspaceRoot,
-          "stack-proposals/nodejs.md",
-          proposal("nodejs")
-        );
-        return report(mode, "updated", "Proposed stack pieces.");
-      }
-    }),
-    (error) => (
-      error.code === "STACK_SEED_INVALID"
-      && error.details.piece === "nodejs"
-    )
-  );
-  assert.equal(calls, 3);
-});
-
-test("stack seeding gives an invalid candidate a real diagnostic repair turn", async (t) => {
-  const root = await createGitProject(t);
-  let calls = 0;
-  const result = await seedStack({
-    pieces: ["jskit"],
-    projectRoot: root,
-    runner: async ({ mode, prompt, workspaceRoot }) => {
-      calls += 1;
-      const stackPath = path.join(workspaceRoot, "genesis/stack.md");
-      const source = await fs.readFile(stackPath, "utf8");
-      if (calls === 1) {
-        await fs.writeFile(
-          stackPath,
-          source.replace(
-            "- Prepare `dependencies`: `npm` `ci`",
-            "- Synchronize `dependencies`: `npm` `ci`"
-          ),
-          "utf8"
-        );
-      } else {
-        assert.match(prompt, /STACK_COMMANDS_INVALID/u);
-        assert.match(prompt, /Synchronize `dependencies`/u);
-        await fs.writeFile(
-          stackPath,
-          source.replace(
-            "- Synchronize `dependencies`: `npm` `ci`",
-            "- Prepare `dependencies`: `npm` `ci`"
-          ),
-          "utf8"
-        );
-      }
-      return report(mode, "updated", "Repaired stack command grammar.");
-    }
-  });
-
-  assert.equal(calls, 2);
-  assert.equal(result.status, "updated");
-  assert.match(
-    await fs.readFile(path.join(root, "genesis/stack.md"), "utf8"),
-    /- Prepare `dependencies`: `npm` `ci`/u
-  );
-});
-
-test("seed-stack resumes the preserved research workspace after interruption", async (t) => {
-  const root = await createGitProject(t);
-  const proposal = `# Stack piece: resumable-runtime
-
-## Description
-
-A runtime whose research can resume.
-
-## Requires
-
-- Nothing.
-
-## Seeding
-
-- Use the native scaffolder.
-
-## Development
-
-### Genesis structure
-
-- Commands are public boundaries and their helpers are private.
-`;
-  let firstWorkspace;
-  await assert.rejects(
-    seedStack({
-      pieces: ["resumable-runtime"],
-      projectRoot: root,
-      runner: async ({ workspaceRoot }) => {
-        firstWorkspace = workspaceRoot;
-        await writeWorkspace(
-          workspaceRoot,
-          "stack-proposals/resumable-runtime.md",
-          proposal
-        );
-        throw new Error("simulated runner interruption");
-      }
-    }),
-    /simulated runner interruption/u
-  );
-  await fs.access(path.join(firstWorkspace, "stack-proposals/resumable-runtime.md"));
-
-  let resumedWorkspace;
-  const resumed = await seedStack({
-    projectRoot: root,
-    resume: true,
-    runner: async ({ mode, prompt, workspaceRoot }) => {
-      resumedWorkspace = workspaceRoot;
-      assert.match(prompt, /simulated runner interruption/u);
-      assert.equal(
-        await fs.readFile(
-          path.join(workspaceRoot, "stack-proposals/resumable-runtime.md"),
-          "utf8"
-        ),
-        proposal
-      );
-      return report(mode, "updated", "Continued preserved stack research.");
-    }
-  });
-  assert.equal(resumedWorkspace, firstWorkspace);
-  assert.equal(resumed.applied, true);
-  assert.deepEqual(resumed.discovered, ["resumable-runtime"]);
-});
-
-test("seed-stack abort discards an interrupted private research run", async (t) => {
-  const root = await createGitProject(t);
-  let interruptedWorkspace;
-  await assert.rejects(
-    seedStack({
-      pieces: ["abandoned-runtime"],
-      projectRoot: root,
-      runner: async ({ workspaceRoot }) => {
-        interruptedWorkspace = workspaceRoot;
-        await writeWorkspace(
-          workspaceRoot,
-          ".genesis-seed-lab/evidence.txt",
-          "incomplete research\n"
-        );
-        throw new Error("simulated abandoned research");
-      }
-    }),
-    /simulated abandoned research/u
-  );
-  await fs.access(interruptedWorkspace);
-
-  const aborted = await seedStack({
-    abort: true,
-    projectRoot: root
-  });
-  assert.equal(aborted.status, "aborted");
-  assert.equal(aborted.applied, false);
-  await assert.rejects(
-    fs.access(interruptedWorkspace),
-    (error) => error.code === "ENOENT"
-  );
-  await assert.rejects(
-    seedStack({
-      projectRoot: root,
-      resume: true
-    }),
-    (error) => error.code === "STACK_SEED_RUN_REQUIRED"
-  );
-});
-
-test("stack curation refines component and Project blocks without changing the ledger", async (t) => {
-  const root = await createGitProject(t);
-  await addStack({
-    pieces: ["jskit"],
-    projectRoot: root
-  });
-  const before = await fs.readFile(path.join(root, "genesis/stack.md"), "utf8");
-  const ledger = parseStackSource(before).components;
-
-  const result = await resolveStack({
-    projectRoot: root,
-    runner: async ({ mode, prompt, workspaceRoot }) => {
-      assert.match(prompt, /Refine the block belonging to the installed component/u);
-      const current = await fs.readFile(
-        path.join(workspaceRoot, "genesis/stack.md"),
-        "utf8"
-      );
-      const refined = current
-        .replace(
-          "## Seeding\n\n### `nodejs`",
-          "## Seeding\n\n### Project\n\n- This application keeps its generated shell.\n\n### `nodejs`"
-        )
-        .replace(
-          "- Apply the minimum-public-surface rule.",
-          "- Apply the minimum-public-surface rule.\n- Prefer the framework's installed agent documentation before remote discovery."
-        );
-      await writeWorkspace(
-        workspaceRoot,
-        "genesis/stack.md",
-        refined
-      );
-      return report(mode, "updated", "Refined reusable and project stack facts.");
-    }
-  });
-
-  assert.equal(result.applied, true);
-  const after = result.stack;
-  assert.deepEqual(
-    after.components.map(({ id, source, seedHash, requires, conflicts }) => ({
-      id,
-      source,
-      seedHash,
-      requires,
-      conflicts
-    })),
-    ledger.map(({ id, source, seedHash, requires, conflicts }) => ({
-      id,
-      source,
-      seedHash,
-      requires,
-      conflicts
-    }))
-  );
-  assert.match(after.seeding, /This application keeps its generated shell/u);
-  assert.match(after.development, /installed agent documentation/u);
 });

@@ -1,5 +1,6 @@
 import { diagnostic } from './errors.js';
-import { normalizeSource } from './utils.js';
+import { parseTypeFields } from './type-fields.js';
+import { normalizeSource, symbolAnchor } from './utils.js';
 
 function scanLines(source) {
   const lines = source.split('\n');
@@ -543,7 +544,8 @@ function parseProvides(
   const providesEnd = sectionEnd(headings, providesHeading, lines.length, 2);
   const provides = [];
   const identities = new Map();
-  const addProvide = (provide) => {
+  const claimedFieldsHeadings = new Set();
+  const addProvide = (provide, range) => {
     const key = provide.owner
       ? `${provide.owner}\0${provide.memberKind || ''}\0${provide.name}`
       : `\0${provide.name}`;
@@ -557,6 +559,7 @@ function parseProvides(
         { name: provide.name, owner: provide.owner || undefined, firstLine: identities.get(key) },
       ));
     } else identities.set(key, provide.source.line);
+    Object.defineProperty(provide, '_range', { value: range, enumerable: false });
     provides.push(provide);
   };
 
@@ -602,7 +605,7 @@ function parseProvides(
         classEnd,
       ),
       source: { line: declaration.line },
-    });
+    }, { start: classHeading.index + 1, end: classEnd });
     const memberHeadings = headings.filter((heading) => (
       heading.level === 3 && heading.index > classHeading.index && heading.index < classEnd
     ));
@@ -644,7 +647,7 @@ function parseProvides(
           memberEnd,
         ),
         source: { line: memberHeading.line },
-      });
+      }, { start: memberHeading.index + 1, end: memberEnd });
     }
     if (constructors !== 1) {
       pushDiagnostic(diagnostics, diagnostic(
@@ -686,12 +689,374 @@ function parseProvides(
       ),
       source: { line: heading.line },
     };
+    const fieldsHeadings = headings.filter((candidate) => (
+      candidate.level === 4
+      && candidate.text === 'Fields'
+      && candidate.index > heading.index
+      && candidate.index < end
+    ));
+    if (kind === 'type') {
+      for (const fieldsHeading of fieldsHeadings) claimedFieldsHeadings.add(fieldsHeading.index);
+    }
+    if (kind === 'type' && fieldsHeadings.length > 1) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'INVALID_TYPE_FIELDS',
+        `${name} permits at most one Fields section; observed ${fieldsHeadings.length}.`,
+        fieldsHeadings[1].line,
+        { type: name, requiredMaximum: 1, observed: fieldsHeadings.length },
+      ));
+    } else if (kind === 'type' && fieldsHeadings.length === 1) {
+      const fieldsHeading = fieldsHeadings[0];
+      const fieldsEnd = sectionEnd(headings, fieldsHeading, end, 4);
+      const parsedFields = parseTypeFields({
+        lines,
+        start: fieldsHeading.index + 1,
+        end: Math.min(fieldsEnd, end),
+      });
+      provide.fields = parsedFields.fields;
+      for (const fieldError of parsedFields.diagnostics) {
+        pushDiagnostic(diagnostics, diagnostic(
+          fieldError.code,
+          fieldError.message,
+          fieldError.line,
+          fieldError.details,
+        ));
+      }
+    }
     if (kind === 'function' || kind === 'command') {
       Object.assign(provide, operationParts(lines, headings, heading, end, diagnostics));
     }
-    addProvide(provide);
+    addProvide(provide, { start: heading.index + 1, end });
+  }
+  for (const fieldsHeading of headings.filter((heading) => (
+    heading.level === 4 && heading.text === 'Fields'
+  ))) {
+    if (claimedFieldsHeadings.has(fieldsHeading.index)) continue;
+    pushDiagnostic(diagnostics, diagnostic(
+      'INVALID_TYPE_FIELDS',
+      'Fields may appear only within a type provided by genesis/types.md.',
+      fieldsHeading.line,
+      { programPath },
+    ));
   }
   return provides;
+}
+
+const SEMANTIC_DEFAULT_ID = '[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+@[1-9][0-9]*';
+const SEMANTIC_DEFAULT_LINK = new RegExp(
+  `(?<!\\\\)\\[([^\\]\\n]+)\\]\\(default:(${SEMANTIC_DEFAULT_ID})\\)`,
+  'gu',
+);
+
+function maskInlineCodeLine(line, inlineState) {
+  const masked = line.split('');
+  const blank = (from, to) => {
+    for (let index = from; index < to; index += 1) masked[index] = ' ';
+  };
+  let start = 0;
+  if (inlineState.run) {
+    const close = line.indexOf('`'.repeat(inlineState.run));
+    if (close === -1) {
+      blank(0, line.length);
+      return masked.join('');
+    }
+    const end = close + inlineState.run;
+    blank(0, end);
+    start = end;
+    inlineState.run = 0;
+  }
+  for (let index = start; index < line.length;) {
+    if (line[index] !== '`') {
+      index += 1;
+      continue;
+    }
+    let run = 1;
+    while (line[index + run] === '`') run += 1;
+    const delimiter = '`'.repeat(run);
+    const close = line.indexOf(delimiter, index + run);
+    if (close === -1) {
+      blank(index, line.length);
+      inlineState.run = run;
+      break;
+    }
+    const end = close + run;
+    blank(index, end);
+    index = end;
+  }
+  return masked.join('');
+}
+
+function maskOrdinaryMarkdownLinks(line) {
+  const masked = line.split('');
+  const links = /(?<!\\)\[[^\]\n]+\]\(([^)\n]*)\)/gu;
+  let match;
+  while ((match = links.exec(line))) {
+    if (match[1].trimStart().startsWith('default:')) continue;
+    for (let index = match.index; index < match.index + match[0].length; index += 1) {
+      masked[index] = ' ';
+    }
+  }
+  return masked.join('');
+}
+
+function provideIdentity(programPath, provide) {
+  return `@/${programPath.replace(/^genesis\//, '')}#${symbolAnchor(
+    provide.kind === 'class' ? `class-${provide.name}` : provide.name,
+  )}`;
+}
+
+function sourceRange(line, start, end) {
+  return {
+    start: { line, column: start + 1 },
+    end: { line, column: end + 1 },
+  };
+}
+
+function narrowestProvide(provides, lineIndex) {
+  return provides
+    .filter((provide) => (
+      provide._range.start <= lineIndex && lineIndex < provide._range.end
+    ))
+    .sort((left, right) => (
+      (left._range.end - left._range.start) - (right._range.end - right._range.start)
+    ))[0] || null;
+}
+
+function canonicalProjectProvider(provider) {
+  const match = provider.match(/^@\/([^#]+\.md)#([^#/\s]+)$/u);
+  return Boolean(
+    match
+    && !match[1].includes('\\')
+    && !match[1].split('/').some((part) => part === '' || part === '.' || part === '..')
+  );
+}
+
+function parseOverrideNavigation(source, uses) {
+  if (source === 'stay') return { valid: true, value: 'stay' };
+  const match = source.match(/^\[`([^`\n]+)`\]\((@\/[^()\s]+)\)$/u);
+  if (!match || !canonicalProjectProvider(match[2])) return { valid: false };
+  const matchingUse = uses.some((use) => (
+    use.symbol === match[1] && use.provider === match[2]
+  ));
+  return matchingUse
+    ? { valid: true, value: match[2] }
+    : { valid: false, symbol: match[1], provider: match[2] };
+}
+
+function parseOverrides({
+  lines,
+  headings,
+  provides,
+  references,
+  uses,
+  programPath,
+  diagnostics,
+}) {
+  const blocks = new Map();
+  const overrideHeadings = headings.filter((heading) => (
+    heading.level === 4 && heading.text.startsWith('Overrides for')
+  ));
+  for (const heading of overrideHeadings) {
+    const match = heading.text.match(new RegExp(
+      `^Overrides for ${'`'}(${SEMANTIC_DEFAULT_ID})${'`'}$`,
+      'u',
+    ));
+    const provide = narrowestProvide(provides, heading.index);
+    if (!match || !provide) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+        'A semantic-default override must use the exact heading Overrides for `id` within one Provide.',
+        heading.line,
+        { observed: heading.text },
+      ));
+      continue;
+    }
+    const id = match[1];
+    const provideId = provideIdentity(programPath, provide);
+    const reference = references.find((candidate) => (
+      candidate.id === id && candidate.provide === provideId
+    ));
+    if (!reference) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'SEMANTIC_DEFAULT_REFERENCE_MISSING',
+        `Override ${id} has no matching semantic-default reference in this Provide.`,
+        heading.line,
+        { id, provide: provideId },
+      ));
+    }
+    const blockKey = `${provideId}\0${id}`;
+    if (blocks.has(blockKey)) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+        `Override ${id} occurs more than once in this Provide.`,
+        heading.line,
+        { id, provide: provideId, firstLine: blocks.get(blockKey) },
+      ));
+      continue;
+    }
+    blocks.set(blockKey, heading.line);
+    const scopeEnd = provide._range.end;
+    const end = Math.min(sectionEnd(headings, heading, scopeEnd, 4), scopeEnd);
+    const entries = lines
+      .slice(heading.index + 1, end)
+      .map((text, offset) => ({ text, line: heading.index + offset + 2 }))
+      .filter((entry) => entry.text.trim() !== '');
+    const overrides = {};
+    const slots = new Map();
+    if (entries.length === 0) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+        `Override ${id} must contain at least one canonical slot.`,
+        heading.line,
+        { id },
+      ));
+    }
+    for (const entry of entries) {
+      const slot = entry.text.match(/^\* (Fields|After save|On cancel): (.+)$/u);
+      if (!slot) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+          'Override entries must be Fields, After save, or On cancel canonical bullets.',
+          entry.line,
+          { id, observed: entry.text.trim() },
+        ));
+        continue;
+      }
+      const [, label, valueSource] = slot;
+      if (slots.has(label)) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+          `Override slot ${label} occurs more than once.`,
+          entry.line,
+          { id, slot: label, firstLine: slots.get(label) },
+        ));
+        continue;
+      }
+      slots.set(label, entry.line);
+      if (label === 'Fields') {
+        const fieldMatch = valueSource.match(/^`([^`\n]+)`(?:, `([^`\n]+)`)*$/u);
+        const fields = [...valueSource.matchAll(/`([^`\n]+)`/gu)].map((item) => item[1]);
+        const canonical = fields.map((field) => `\`${field}\``).join(', ');
+        if (!fieldMatch || canonical !== valueSource || new Set(fields).size !== fields.length) {
+          pushDiagnostic(diagnostics, diagnostic(
+            'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+            'Fields must be a non-empty unique comma-separated list of backticked field names.',
+            entry.line,
+            { id, slot: 'fields', observed: valueSource },
+          ));
+        } else overrides.fields = fields;
+        continue;
+      }
+      const navigation = parseOverrideNavigation(valueSource, uses);
+      if (!navigation.valid) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'SEMANTIC_DEFAULT_OVERRIDE_INVALID',
+          `${label} must be stay or one project-provider link listed identically in Uses.`,
+          entry.line,
+          { id, slot: label, observed: valueSource },
+        ));
+      } else if (label === 'After save') overrides.afterSave = navigation.value;
+      else overrides.onCancel = navigation.value;
+    }
+    if (reference && Object.keys(overrides).length > 0) reference.overrides = overrides;
+  }
+}
+
+function parseDefaultReferences({
+  lines,
+  headings,
+  fenced,
+  provides,
+  uses,
+  programPath,
+  diagnostics,
+}) {
+  const references = [];
+  const identities = new Map();
+  const inlineState = { run: 0 };
+  for (let index = 0; index < lines.length; index += 1) {
+    if (fenced[index]) {
+      inlineState.run = 0;
+      continue;
+    }
+    const visible = maskInlineCodeLine(lines[index], inlineState);
+    const consumed = new Array(visible.length).fill(false);
+    SEMANTIC_DEFAULT_LINK.lastIndex = 0;
+    let match;
+    while ((match = SEMANTIC_DEFAULT_LINK.exec(visible))) {
+      const [linkText, label, id] = match;
+      const start = match.index;
+      const end = start + linkText.length;
+      for (let cursor = start; cursor < end; cursor += 1) consumed[cursor] = true;
+      const provide = narrowestProvide(provides, index);
+      if (!provide) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'SEMANTIC_DEFAULT_REFERENCE_INVALID',
+          `Semantic default ${id} must occur within one provided symbol.`,
+          index + 1,
+          { id },
+        ));
+        continue;
+      }
+      const reference = {
+        id,
+        label,
+        provide: provideIdentity(programPath, provide),
+        subject: null,
+        source: sourceRange(index + 1, start, end),
+      };
+      const suffix = visible.slice(end);
+      const subjectMatch = suffix.match(/^ for \[([^\]`\n]+)\](?![([])/u);
+      if (subjectMatch && subjectMatch[1] === subjectMatch[1].trim()) {
+        const name = subjectMatch[1];
+        const subjectStart = end + ' for '.length;
+        const subjectEnd = subjectStart + subjectMatch[0].slice(' for '.length).length;
+        reference.subject = {
+          name,
+          provider: `@/types.md#${symbolAnchor(name)}`,
+          source: sourceRange(index + 1, subjectStart, subjectEnd),
+        };
+      } else if (suffix.startsWith(' for ')) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'SEMANTIC_DEFAULT_REFERENCE_INVALID',
+          `Semantic default ${id} has malformed adjacent subject syntax.`,
+          index + 1,
+          { id },
+        ));
+      }
+      const key = `${reference.provide}\0${id}`;
+      if (identities.has(key)) {
+        pushDiagnostic(diagnostics, diagnostic(
+          'SEMANTIC_DEFAULT_REFERENCE_INVALID',
+          `Semantic default ${id} occurs more than once in this Provide.`,
+          index + 1,
+          { id, provide: reference.provide, firstLine: identities.get(key) },
+        ));
+      } else identities.set(key, index + 1);
+      references.push(reference);
+    }
+    const remainder = maskOrdinaryMarkdownLinks(visible.split('').map((character, cursor) => (
+      consumed[cursor] ? ' ' : character
+    )).join(''));
+    if (remainder.includes('default:')) {
+      pushDiagnostic(diagnostics, diagnostic(
+        'SEMANTIC_DEFAULT_REFERENCE_INVALID',
+        'A default-like reference does not use the canonical single-line inline link grammar.',
+        index + 1,
+        { observed: lines[index].trim() },
+      ));
+    }
+  }
+  parseOverrides({
+    lines,
+    headings,
+    provides,
+    references,
+    uses,
+    programPath,
+    diagnostics,
+  });
+  return references;
 }
 
 export function parseProgramSource(programSource, { programPath = 'genesis/unknown.js.md' } = {}) {
@@ -747,6 +1112,15 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       boundaryKind,
       diagnostics,
     );
+    const defaultReferences = parseDefaultReferences({
+      lines,
+      headings,
+      fenced,
+      provides,
+      uses,
+      programPath,
+      diagnostics,
+    });
     if (boundaryKind === 'command') {
       const commands = provides.filter((provide) => provide.kind === 'command');
       if (commands.length !== 1 || provides.length !== 1) {
@@ -826,6 +1200,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       uses,
       provides,
       typeReferences,
+      defaultReferences,
       diagnostics,
       valid: diagnostics.length === 0,
     };
@@ -845,6 +1220,7 @@ export function parseProgramSource(programSource, { programPath = 'genesis/unkno
       uses: [],
       provides: [],
       typeReferences: [],
+      defaultReferences: [],
       diagnostics,
       valid: false,
     };

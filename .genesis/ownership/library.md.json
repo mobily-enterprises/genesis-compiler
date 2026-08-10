@@ -14,7 +14,19 @@
       "role": "primary"
     },
     {
+      "path": "src/index/agent-skills.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/assets.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/atomic-candidate-gateway.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/boundary-harness.js",
       "role": "auxiliary"
     },
     {
@@ -23,6 +35,10 @@
     },
     {
       "path": "src/index/check.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/codex-response-schema.js",
       "role": "auxiliary"
     },
     {
@@ -54,6 +70,10 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/direct-codex-role.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/errors.js",
       "role": "auxiliary"
     },
@@ -70,27 +90,11 @@
       "role": "auxiliary"
     },
     {
-      "path": "src/index/init.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/initialization-assimilation.js",
+      "path": "src/index/jskit-substrate.js",
       "role": "auxiliary"
     },
     {
       "path": "src/index/initialization-candidate.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/initialization-constants.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/initialization-construction.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/initialization-run.js",
       "role": "auxiliary"
     },
     {
@@ -122,7 +126,27 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/private-run-lock.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/process.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/program-authoring-eligibility.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/program-authoring.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/program-candidate.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/program-install.js",
       "role": "auxiliary"
     },
     {
@@ -130,11 +154,31 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/program-proposer.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/program-receipt.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/project-index.js",
       "role": "auxiliary"
     },
     {
+      "path": "src/index/project-install.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/projection.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/prompt-runner.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/public-surface.js",
       "role": "auxiliary"
     },
     {
@@ -143,6 +187,22 @@
     },
     {
       "path": "src/index/python.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/ready-proposal-store.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/realization-builder.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/realization-candidate.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/realization-input.js",
       "role": "auxiliary"
     },
     {
@@ -166,6 +226,38 @@
       "role": "auxiliary"
     },
     {
+      "path": "src/index/seed-install.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/seed.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/semantic-default-catalog.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/semantic-defaults.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/sensitive-argv.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/simple-jskit-inventory.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/simple-public-verification.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/simple-realization-project.js",
+      "role": "auxiliary"
+    },
+    {
       "path": "src/index/snapshot.js",
       "role": "auxiliary"
     },
@@ -175,6 +267,10 @@
     },
     {
       "path": "src/index/stack-add.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/stack-capabilities.js",
       "role": "auxiliary"
     },
     {
@@ -194,7 +290,7 @@
       "role": "auxiliary"
     },
     {
-      "path": "src/index/stack-intent.js",
+      "path": "src/index/stack-knowledge.js",
       "role": "auxiliary"
     },
     {
@@ -202,23 +298,15 @@
       "role": "auxiliary"
     },
     {
-      "path": "src/index/stack-recipes.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/stack-resolution.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/stack-seed-run.js",
-      "role": "auxiliary"
-    },
-    {
-      "path": "src/index/stack-seed.js",
-      "role": "auxiliary"
-    },
-    {
       "path": "src/index/stack.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/substrate-strategies.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/substrate.js",
       "role": "auxiliary"
     },
     {
@@ -227,6 +315,14 @@
     },
     {
       "path": "src/index/target-adapters.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/technology-profiles.js",
+      "role": "auxiliary"
+    },
+    {
+      "path": "src/index/type-fields.js",
       "role": "auxiliary"
     },
     {

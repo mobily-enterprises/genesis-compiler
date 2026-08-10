@@ -28,12 +28,7 @@
         "IMPLEMENTATION_TO_PROGRAM",
         "RECONCILE_BOTH",
         "NO_CHANGE",
-        "CONVERT_PROJECT",
-        "INITIALIZE_PROJECT",
-        "REVIEW_INITIALIZATION",
-        "SELECT_STACK",
-        "RESOLVE_STACK",
-        "SEED_STACK"
+        "CONVERT_PROJECT"
       ]
     },
     "summary": { "type": "string" },

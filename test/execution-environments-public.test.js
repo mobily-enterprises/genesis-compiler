@@ -340,6 +340,130 @@ test("atomic compiler context includes only the selected environment and its dir
   assert.notEqual(browser.applicableHash, server.applicableHash);
 });
 
+test("atomic compiler context filters capability, default, and harness guidance by environment", () => {
+  const hash = `sha256:${"0".repeat(64)}`;
+  const stack = parseStackSource(`# Stack
+
+## Components
+
+- \`browser-tech\` from \`test:browser\` at \`${hash}\`
+
+- \`worker-tech\` from \`test:worker\` at \`${hash}\`
+
+## Provided
+
+## Capabilities
+
+### \`browser-tech\`
+
+- \`platform:browser\`
+
+### \`worker-tech\`
+
+- \`platform:worker\`
+
+## Execution environments
+
+### \`browser-tech\`
+
+#### \`browser\`
+
+- Kind: \`browser\`.
+- Components: \`browser-tech\`.
+
+### \`worker-tech\`
+
+#### \`worker\`
+
+- Kind: \`worker\`.
+- Components: \`worker-tech\`.
+
+## Environment
+
+## Seeding
+
+### \`browser-tech\`
+
+- Seed the browser.
+
+### \`worker-tech\`
+
+- Seed the worker.
+
+## Development
+
+### \`browser-tech\`
+
+- Develop the browser.
+
+### \`worker-tech\`
+
+- Develop the worker.
+
+## Semantic defaults
+
+### \`browser-tech\`
+
+#### \`page.detail@1\`
+
+- Render it through the browser component.
+
+## Boundary harness
+
+### \`worker-tech\`
+
+#### \`service\`
+
+\`\`\`json genesis-boundary-harness
+{
+  "schemaVersion": 1,
+  "adapter": "fixture-http@1",
+  "role": "primary",
+  "invocationKinds": ["http"],
+  "lifecycle": {
+    "disposable": true,
+    "start": {
+      "argv": ["node", "worker.js"],
+      "environment": { "inherit": [], "set": { "PORT": "{{port}}" } },
+      "listener": {
+        "host": "127.0.0.1",
+        "port": "ephemeral",
+        "portEnvironment": "PORT",
+        "baseUrl": "http://{{host}}:{{port}}"
+      },
+      "readiness": {
+        "kind": "http",
+        "method": "GET",
+        "path": "/health",
+        "statuses": [200],
+        "intervalMs": 100,
+        "timeoutMs": 1000
+      }
+    },
+    "setup": [],
+    "reset": [],
+    "cleanup": []
+  },
+  "resources": [],
+  "inventory": { "strategy": "fixture-router@1", "nativeSurfaces": [] }
+}
+\`\`\`
+
+## Commands
+`);
+
+  const browser = technologyStackContext(stack, "browser");
+  assert.deepEqual(browser.capabilities.map(({ id }) => id), ["platform:browser"]);
+  assert.deepEqual(browser.semanticDefaults.map(({ id }) => id), ["page.detail@1"]);
+  assert.deepEqual(browser.boundaryHarness, []);
+
+  const worker = technologyStackContext(stack, "worker");
+  assert.deepEqual(worker.capabilities.map(({ id }) => id), ["platform:worker"]);
+  assert.deepEqual(worker.semanticDefaults, []);
+  assert.deepEqual(worker.boundaryHarness.map(({ kind }) => kind), ["service"]);
+  assert.notEqual(browser.applicableHash, worker.applicableHash);
+});
+
 test("check validates Program dependencies through environment permissions", async (t) => {
   const files = {
     "genesis/stack.md": FULL_STACK,
@@ -383,7 +507,7 @@ test("check validates Program dependencies through environment permissions", asy
     path.join(accepted, ".genesis/stack.json"),
     "utf8"
   ));
-  assert.equal(projection.schemaVersion, 3);
+  assert.equal(projection.schemaVersion, 5);
 });
 
 test("check rejects missing or mismatched cross-environment transport evidence", async (t) => {

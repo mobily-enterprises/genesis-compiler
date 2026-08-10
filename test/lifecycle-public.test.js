@@ -204,6 +204,49 @@ test("move deterministically neutralizes Program identity without moving impleme
   assert.deepEqual((await checkProgram({ projectRoot: root })).diagnostics, []);
 });
 
+test("move preserves schema-v4 public surfaces and rewrites their Program Provide ids", async (t) => {
+  const sourceProgram = "genesis/src/format.js.md";
+  const destinationProgram = "genesis/text-formatting.md";
+  const publicSurfaces = [{
+    kind: "http",
+    identity: "GET /format",
+    provideIds: ["@/src/format.js.md#format"]
+  }];
+  const root = await createGitProject(t, {
+    [sourceProgram]: FORMAT_PROGRAM,
+    "src/format.js": "export function format(value) { return `[${value}]`; }\n",
+    ".genesis/ownership/src/format.js.md.json": `${JSON.stringify({
+      schemaVersion: 4,
+      programFile: sourceProgram,
+      environment: "project",
+      boundary: "external",
+      boundaryEvidence: packageEvidence("src/format.js", ["format"]),
+      publicSurfaces,
+      files: [{ path: "src/format.js", role: "primary" }]
+    }, null, 2)}\n`
+  }, {
+    exports: "./src/format.js"
+  });
+
+  const moved = await moveModule({
+    destinationProgramPath: destinationProgram,
+    inputPath: sourceProgram,
+    projectRoot: root
+  });
+  assert.equal(moved.applied, true);
+  const ownershipAfter = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/text-formatting.md.json"),
+    "utf8"
+  ));
+  assert.equal(ownershipAfter.schemaVersion, 4);
+  assert.deepEqual(ownershipAfter.publicSurfaces, [{
+    kind: "http",
+    identity: "GET /format",
+    provideIds: ["@/text-formatting.md#format"]
+  }]);
+  assert.deepEqual((await checkProgram({ projectRoot: root })).diagnostics, []);
+});
+
 test("lifecycle operations never treat reserved Program authorities as modules", async (t) => {
   const root = await createGitProject(t, {
     "genesis/seed.md": "Build a text-formatting library.\n",
