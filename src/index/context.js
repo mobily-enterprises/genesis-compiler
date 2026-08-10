@@ -396,6 +396,7 @@ async function candidateInputPaths({
     importer: pair.implementationPath,
     imported,
   }));
+  const inspectedSources = new Set([pair.implementationPath]);
   if (pair.targetKind !== 'javascript') {
     const primarySource = stateText(current.implementation);
     if (primarySource !== null) {
@@ -417,6 +418,7 @@ async function candidateInputPaths({
   }
   for (const [file, state] of Object.entries(current.auxiliaries || {})) {
     if (!/\.(?:cjs|js|mjs)$/.test(file)) continue;
+    inspectedSources.add(file);
     const source = stateText(state);
     if (source === null) continue;
     const analysis = analyzeJavaScriptSource(source, file);
@@ -424,7 +426,22 @@ async function candidateInputPaths({
       observedImports.push({ importer: file, imported });
     }
   }
-  for (const { importer, imported } of observedImports) {
+  const enqueueImports = async (file) => {
+    if (inspectedSources.has(file) || !/\.(?:cjs|js|mjs)$/.test(file)) return;
+    inspectedSources.add(file);
+    const source = (await readRegularFileInside(
+      projectRoot,
+      file,
+      'INVALID_IMPLEMENTATION',
+      16 * 1024 * 1024,
+    )).toString('utf8');
+    const analysis = analyzeJavaScriptSource(source, file);
+    for (const imported of analysis.imports) {
+      observedImports.push({ importer: file, imported });
+    }
+  };
+  for (let index = 0; index < observedImports.length; index += 1) {
+    const { importer, imported } = observedImports[index];
     const target = await resolveRelativeInput(
       projectRoot,
       importer,
@@ -432,8 +449,12 @@ async function candidateInputPaths({
     );
     if (!target) continue;
     paths.add(target);
+    await enqueueImports(target);
     const owner = implementationOwner(modules, ownership, target);
-    if (owner) await addModuleInputs(projectRoot, owner, paths, ownership);
+    if (owner) {
+      await addModuleInputs(projectRoot, owner, paths, ownership);
+      for (const candidate of paths) await enqueueImports(candidate);
+    }
   }
   return [...paths].sort();
 }
@@ -723,6 +744,125 @@ function promptSnapshotInventory(snapshot) {
       path: entry.path,
       ...promptSourceInventory(entry.source, entry.mode),
     })),
+  };
+}
+
+function modelSource(value, mode, { includeSource = false } = {}) {
+  const inventory = promptSourceInventory(value, mode);
+  return {
+    ...inventory,
+    ...(includeSource && value !== null ? { source: value } : {}),
+  };
+}
+
+function modelSnapshot(snapshot, { includeProgram = false } = {}) {
+  return {
+    program: modelSource(snapshot.program, null, { includeSource: includeProgram }),
+    implementation: modelSource(snapshot.implementation),
+    auxiliaryImplementations: snapshot.auxiliaryImplementations.map((entry) => ({
+      path: entry.path,
+      ...modelSource(entry.source, entry.mode),
+    })),
+  };
+}
+
+function compactParsedProgram(parsed) {
+  if (!parsed) return null;
+  return {
+    programPath: parsed.programPath,
+    title: parsed.title || null,
+    boundaryKind: parsed.boundaryKind || null,
+    valid: parsed.valid,
+    diagnostics: parsed.diagnostics,
+    uses: parsed.uses.map((use) => ({
+      symbol: use.symbol,
+      provider: use.provider,
+    })),
+    provides: parsed.provides.map((provide) => ({
+      id: provide.id || null,
+      name: provide.name,
+      kind: provide.kind,
+      owner: provide.owner || null,
+      memberKind: provide.memberKind || null,
+    })),
+    typeReferences: (parsed.typeReferences || []).map((reference) => (
+      typeof reference === 'string' ? reference : reference.name
+    )),
+    defaultReferences: (parsed.defaultReferences || []).map((reference) => (
+      typeof reference === 'string' ? reference : reference.id
+    )),
+  };
+}
+
+function compactResolvedReference(reference) {
+  const { content, description, ...retained } = reference;
+  return {
+    ...retained,
+    ...(typeof content === 'string' && content.length > 0
+      ? {
+        contentBytes: Buffer.byteLength(content, 'utf8'),
+        contentHash: reference.contentHash || sha256(content),
+        contentInstruction: reference.targetFile
+          ? `Read ${reference.targetFile} with candidate_read when its exact contents are needed.`
+          : 'The exact retained asset is controller-validated but is not duplicated into this bounded capsule.',
+      }
+      : {}),
+    ...(typeof description === 'string' && description.length > 0
+      ? {
+        descriptionBytes: Buffer.byteLength(description, 'utf8'),
+        descriptionHash: sha256(description),
+        descriptionInstruction: reference.programPath
+          ? `Read ${reference.programPath} with candidate_read when the complete definition is needed.`
+          : 'The complete external or asset definition is not duplicated into this bounded capsule.',
+      }
+      : {}),
+  };
+}
+
+function compilerAssetInventory(assets) {
+  return Object.fromEntries(Object.entries(assets).map(([id, source]) => [id, {
+    bytes: Buffer.byteLength(source, 'utf8'),
+    contentHash: sha256(source),
+  }]));
+}
+
+/**
+ * Produces the bounded document exposed to the isolated compiler. The full
+ * capsule remains controller authority and identity; large candidate source is
+ * read on demand through the exact read-only candidate gateway.
+ */
+export function synchronizationModelCapsule(capsule) {
+  const includePreviousProgram = [
+    'IMPLEMENTATION_TO_PROGRAM',
+    'RECONCILE_BOTH',
+  ].includes(capsule.mode);
+  return {
+    capsuleVersion: capsule.capsuleVersion,
+    mode: capsule.mode,
+    target: capsule.target,
+    previous: modelSnapshot(capsule.previous, {
+      includeProgram: includePreviousProgram,
+    }),
+    current: modelSnapshot(capsule.current, { includeProgram: true }),
+    parsedProgram: compactParsedProgram(capsule.parsedProgram),
+    sourceFacts: capsule.sourceFacts,
+    sourceSurfaceEvidence: capsule.sourceSurfaceEvidence,
+    resolvedReferences: capsule.resolvedReferences.map(compactResolvedReference),
+    semanticDefaults: capsule.semanticDefaults,
+    resolutionDiagnostics: capsule.resolutionDiagnostics,
+    compilationHints: capsule.compilationHints,
+    retainedPackageContext: capsule.retainedPackageContext,
+    technologyStack: capsule.technologyStack,
+    runnerProfile: capsule.runnerProfile,
+    sharedTypes: capsule.sharedTypes,
+    compilerAssets: compilerAssetInventory(capsule.compilerAssets),
+    dependencyHash: capsule.dependencyHash,
+    contextHash: capsule.contextHash,
+    candidateReadContract: {
+      instruction: 'Use candidate_read for the complete current content of any available candidate path required by this turn.',
+      previousImplementation: 'Previous implementation content is represented by exact inventory only; preserve current compatible implementation unless Program requires a change.',
+      resolvedDefinitions: 'A compact resolved-reference record names its exact provider; read a supplied provider Program or asset path only when its complete definition is required.',
+    },
   };
 }
 

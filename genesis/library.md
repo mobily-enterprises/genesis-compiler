@@ -14,6 +14,7 @@ External consumers: Applications and tools outside this Program graph import the
 
 - [`spawn()`](package:npm/node:child_process#spawn)
 - [`Program authoring prompt`](asset:prompts/program-author.txt)
+- [`Blueprint reconciliation prompt`](asset:prompts/blueprint-reconciler.txt)
 - [`Realization builder prompt`](asset:prompts/realization-builder.txt)
 - [`Atomic synchronizer prompt`](asset:prompts/atomic-base.txt)
 - [`JavaScript target instructions`](asset:prompts/javascript.txt)
@@ -28,6 +29,7 @@ External consumers: Applications and tools outside this Program graph import the
 - [`Semantic-default catalog schema`](asset:schemas/semantic-default-catalog.schema.json)
 - [`Accepted Program receipt schema`](asset:schemas/program-receipt.schema.json)
 - [`Whole Program proposal schema`](asset:schemas/program-proposal.schema.json)
+- [`Whole Blueprint proposal schema`](asset:schemas/blueprint-proposal.schema.json)
 - [`Whole realization proposal schema`](asset:schemas/realization-proposal.schema.json)
 - [`Structured boundary-harness schema`](asset:schemas/boundary-harness.schema.json)
 - [`Stack-managed substrate manifest schema`](asset:schemas/substrate.schema.json)
@@ -364,17 +366,24 @@ A [Blueprint initialization result].
    native manifest, Machine binding, test, or other project-source
    evidence.
 4. It invokes one `AUTHOR_PROGRAM` role to return one [Whole Program proposal]:
-   the complete replacement set, including every unchanged Program file that
-   must survive. It has no intermediate AI-role artifacts. Paths are unique,
-   canonical, safe, and ASCII-sorted.
-5. Genesis validates the returned schema and size limits, materializes it only
-   in private storage, parses every module, resolves Uses and named semantic
-   defaults, and rejects invalid public graphs or dependency cycles. A
-   repairable failure sends compact deterministic diagnostics and the previous
-   candidate identities back through the same session. The role must return
-   the complete corrected set each time. One ordinary invocation makes at most
+   a bounded operation envelope against the frozen accepted Program. Ordinary
+   and Blueprint-only authoring uses incremental operations, so omitted files
+   retain their exact accepted bytes; an empty initial baseline permits only
+   complete writes. When `updateProject()` explicitly resolves concurrent
+   Blueprint and Program changes from Blueprint, the proposal instead uses
+   replacement and supplies a complete write for every final Program file.
+   It has no intermediate AI-role artifacts. Operation paths are canonical,
+   safe, and ASCII-sorted.
+5. Genesis validates the returned schema, operations, exact replacement
+   matches, and size limits, then applies the envelope to the frozen accepted
+   baseline only in private storage. It parses every resulting module, resolves
+   Uses and named semantic defaults, and rejects invalid public graphs or
+   dependency cycles. A repairable failure sends compact deterministic
+   diagnostics and the previous candidate identities back through the same
+   session. The role must return the complete corrected envelope each time. One ordinary invocation makes at most
    three `gpt-5.6-sol` high-reasoning model turns and stops early when the same
-   deterministic failure repeats. The built-in runner shares eight wall-clock
+   deterministic failure repeats. Each Program file is bounded to 256 KiB and
+   the complete proposal to 1 MiB. The built-in runner shares fifteen wall-clock
    minutes and 2 MiB of raw JSONL with tools disabled. It has no action-count
    guard. Exhaustion of a built-in bound returns one blocked diagnostic; a
    custom runner owns its execution limits.
@@ -408,6 +417,80 @@ A [Blueprint initialization result].
 #### Returns
 
 A [Program authoring result].
+
+### `updateProject()`
+
+#### Parameters
+
+* a [Project authority update request] object containing:
+  * `projectRoot`: the explicit project root
+  * `resolveFrom`: optional `blueprint` or `program`, accepted only when both
+    authorities changed after their last acceptance
+  * `runner`: an optional [Prompt runner]
+  * `onEvent`: an optional progress receiver
+  * `write`: whether to install an already-ready proposal, defaulting to false
+  * `abort`: whether to discard the current safe proposal, defaulting to false
+
+#### What it does
+
+1. It reconciles only Blueprint and Program authority and never reads Machine,
+   Stack, ownership, substrate, or implementation as product evidence. One
+   invocation performs one proposal, installation, abort, or no-op and stops.
+2. With current authority it converges without a model. A Blueprint-only change
+   reuses incremental whole-Program authoring with Blueprint as the winner. A
+   Program-only change asks one bounded role, using only the complete current
+   Program, for one full canonical Blueprint. If both changed, an ordinary call
+   returns a conflict without a model or write; the caller must explicitly
+   choose `blueprint` or `program`. Choosing Blueprint uses a replacement
+   envelope that discards the losing Program and completely writes every final
+   Program file. It never merges the authorities or chooses a winner.
+3. The chosen direction is persisted in the private ready proposal. Proposal
+   generation changes no public file. A later `write` revalidates exact frozen
+   input and candidate identities and installs only that reviewed direction
+   through the crash-durable project journal. Program-winning installation
+   writes only `genesis/blueprint.md` and `.genesis/program.json` while
+   preserving every Program byte; Blueprint-winning installation writes only
+   the complete Program, deterministic Program projections, and receipt.
+4. `abort` discards only a safe unfinished authority proposal. Every completed
+   result states that Machine was not updated and directs the caller to request
+   the next transition separately.
+
+#### Returns
+
+A [Project authority update result].
+
+### `nextProject()`
+
+#### Parameters
+
+* a [Next project request] object containing:
+  * `projectRoot`: the explicit project root
+  * `resolveFrom`: optional `blueprint` or `program`, accepted only for the
+    current simultaneous Blueprint/Program conflict
+  * `runner`: an optional [Prompt runner]
+  * `onEvent`: an optional progress receiver
+
+#### What it does
+
+1. It runs the same read-only whole-project inspection exposed by
+   `checkProgram()`, selects its one current structured operation, executes at
+   most that operation, and stops. It stores no workflow plan or state token;
+   every call recomputes current authority and recovery state.
+2. It can initialize Blueprint; propose, install, resume, or abort an existing
+   conversion transaction; propose, install, or abort Program, Blueprint
+   reconciliation, or Machine construction; list Stack choices; synchronize
+   one exact bound module; or repair generated projections explicitly. Each
+   dispatch is a closed exact argument vector. It never chains proposal and
+   installation or Program and Machine work in one call.
+3. A simultaneous Blueprint/Program conflict executes nothing until
+   `resolveFrom` selects one of the exact choices returned by inspection.
+   Supplying that choice in any other state is invalid. A completed project
+   returns unchanged without invoking a model or writing.
+
+#### Returns
+
+A [Next project result] containing the inspected workflow, the one executed
+transition when present, and the underlying operation result.
 
 ### `realizeProject()`
 
@@ -688,7 +771,7 @@ A [Stack add result].
 1. It resolves the input to one Program/implementation pair and requires an
    explicit project root inside a Git worktree plus `genesis/stack.md` as
    bounded technology context. It uses one Machine-binding resolver for Program,
-   primary, and auxiliary inputs. A version-three Machine binding records the
+   primary, and auxiliary inputs. A version-five Machine binding records the
    stable Program path, execution-environment identity, one explicit primary,
    and exact private auxiliaries. Legacy target-bound names remain shorthand
    only when reviewed binding metadata is absent. For any implementation
@@ -900,17 +983,25 @@ A [Stack add result].
    has no model-visible endpoint or token.
 
    The model returns a strict envelope containing one [Synchronizer report]
-   and an ordered operation list. Each operation contains exactly `operation`,
-   equal to `write` or `delete`; canonical candidate-relative `path`;
-   `encoding`, exactly `utf8`; complete `content`; and `executable`. Delete
-   operations require empty content and `executable` false. Before applying any
-   operation, the controller validates the complete list for schema, size,
-   unique paths, canonical paths, reserved controller paths, and the exact
-   frozen write boundary. It then applies only regular UTF-8 file writes or
-   regular-file deletions without following symbolic links. An opaque existing
-   file cannot be replaced or deleted. A blocked or unchanged report must have
-   no operations. The model cannot directly mutate the candidate, and an
-   envelope rejected during whole-list validation applies nothing.
+   and an ordered operation list. A complete `write` supplies a canonical
+   candidate-relative path, UTF-8 content, and intended executable state; a
+   `delete` names one regular file; and an exact `replace` supplies a path,
+   non-empty prior text, and replacement text. Replacements apply in list order
+   only to an existing readable UTF-8 file, and each prior text must occur
+   exactly once in that file's state at that point. Before mutating a file, the
+   controller validates every replacement for that file against its prospective
+   result. A missing or ambiguous match, a missing or opaque target, or a target
+   outside the exact frozen write boundary rejects the operation without
+   changing that file. Exact replacement preserves the file's existing mode.
+
+   Before applying any operation, the controller validates the complete list
+   for schema, size, canonical paths, reserved controller paths, and the exact
+   frozen write boundary. It then applies only authorized regular UTF-8 writes,
+   exact replacements, or regular-file deletions without following symbolic
+   links. An opaque existing file cannot be changed or deleted. A blocked or
+   unchanged report must have no operations. The model cannot directly mutate
+   the candidate, and an envelope rejected during whole-list validation applies
+   nothing.
 
    Without a supplied runner, Genesis feeds the prompt through standard input
    and invokes Codex inside that outer namespace with these arguments for the
@@ -1295,7 +1386,7 @@ recovery fail with a stable diagnostic code and structured evidence.
    shorthand. Any other destination is a neutral Program identity.
 2. For a neutral destination, it preserves the exact primary, auxiliaries,
    environment, target adapter, package entries, and implementation imports;
-   materializes an explicit schema-version-three Machine binding at the new
+   materializes an explicit schema-version-five Machine binding at the new
    identity; and adds the source module's inferred public Boundary to Program
    when legacy target-bound shorthand was its only declaration. This is the
    deterministic target-bound-to-neutral migration: it changes identity, not
@@ -1354,7 +1445,7 @@ whether the operation was installed.
    established Machine binding's environment, primary, or target adapter.
    Ordinary synchronization never calls it. A new request resolves the
    established module through authoritative ownership, requires a
-   schema-version-three Machine binding, validates the requested declared
+   schema-version-five Machine binding, validates the requested declared
    environment and installed adapter, and refuses a target claimed by another
    module. A private auxiliary identifies its owner but cannot itself be the
    architectural subject.
@@ -1933,7 +2024,7 @@ A [Status result] with `reconciled` true exactly when the selected mode is
    an unrelated diagnostic, a completed owner, or a partly installed action.
    Alignment uses `Conversion implementation instructions` to
    reconcile implementation independently with the fixed Program. Each accepted module
-   installs a schema-version-three Machine binding containing its neutral Program
+   installs a schema-version-five Machine binding containing its neutral Program
    path, selected execution environment, explicit primary, and exact private
    auxiliaries. This
    pass preserves the mature implementation, moves only reviewed files,
@@ -2100,6 +2191,8 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
   * `projectRoot`: the explicit root whose `genesis/` tree is checked
   * `realized`: optional boolean, defaulting to `false`, that requires complete
     valid Machine state for the whole public project when true
+  * `write`: optional boolean, defaulting to `false`, that explicitly repairs
+    deterministic projections and indexes after validation
 
 #### What it does
 
@@ -2157,8 +2250,8 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    defaults guidance, Boundary harness guidance, and Commands. Guidance may
    explain native Machine behavior or boundary observation of a known default; an
    unknown identity or malformed guidance block is invalid, while its prose is
-   never read as product-semantic authority. It writes
-   a byte-stable schema-version-six [Stack projection] for a compact ledger,
+   never read as product-semantic authority. Its deterministic projection is a
+   byte-stable schema-version-six [Stack projection] for a compact ledger,
    or schema version seven when the stack selects one [Stack substrate
    selection], freezing exact selected skill-directory, technology-profile,
    and substrate-strategy identities without runtime Environment values,
@@ -2183,15 +2276,22 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    receipt.
 6. It inspects ownership manifests that exist under `.genesis/ownership/`.
    Target-bound modules may retain the compatible mechanical shorthand;
-   neutral modules require an explicit schema-version-three environment and
-   primary. It reports malformed manifests, missing or symbolic owned files,
+   neutral modules require an explicit environment and primary. Version-five
+   bindings retain one selective semantic input revision derived from the
+   module, its transitive Program dependencies, referenced assets and types,
+   resolved defaults, and relevant Stack authority, plus the exact content hash
+   and mode of every exclusively Program-owned Machine file. Version-one
+   through version-four bindings remain readable but are reported unproven
+   until an explicit verified synchronization upgrades them. It reports
+   malformed manifests, missing or symbolic owned files,
    unavailable target adapters, conflicting primaries, undeclared
    environments, and multiple ownership claims. A neutral module with no
    manifest is listed in `unboundModules`; any missing required Machine-binding
    metadata makes `machine` incomplete without making valid Program invalid.
-   The aggregate [Machine binding index] is written only when at least one
-   authoritative binding exists. Program-only checking never creates ownership
-   or an empty binding index.
+   A missing binding is incomplete, an input-revision mismatch is outdated, an
+   owned-file hash or mode mismatch is modified, matching v5 evidence is
+   current, and legacy evidence is unproven. Shared substrate files are
+   inspected separately and never enter a module binding.
 7. For bound modules it checks cross-environment Uses against stack dependency
    directions and reviewed transport evidence. An impossible direct
    interaction receives `IMPOSSIBLE_ENVIRONMENT_DEPENDENCY`; missing or
@@ -2207,19 +2307,26 @@ failures, and incomplete convergence fail with stable diagnostic evidence.
    `.genesis/index/`, and appends `.json`. It creates no projection for Blueprint or
    stack. An unbound ordinary neutral module's schema-version-four projection
    retains `targetFile`, `targetAdapter`, and `environment` with null values.
-   Genesis writes or
-   removes byte-stable projections only after validation, refuses symbolic
-   projection paths, and never lets an AI write `.genesis/index/`.
-10. With `realized` true, every non-type Program module in the whole public
-   project must have an authoritative Machine binding, a usable target adapter,
-   and all declared implementation files. There is no public module-scoped
-   strict check.
+   A normal check reports whether byte-stable projections and the aggregate
+   binding index are current. With explicit `write`, Genesis writes or removes
+   them only after validation, refuses symbolic projection paths, and never lets
+   an AI write `.genesis/index/`.
+10. It derives ordered Blueprint, Program, and Machine layer status, ordered
+    remaining steps, one structured `genesis next` action when work can proceed,
+    and two explicit choices only for a simultaneous authority conflict. Ready,
+    stale, generating, and partially installed proposal or conversion state is
+    inspected without creating directories or locks. Generated-state repair is
+    ordered before Machine construction or synchronization.
+11. With `realized` true, every non-type Program module in the whole public
+    project must have a current proven Machine binding, a usable target adapter,
+    and all declared implementation files, and the derived workflow must be
+    complete. There is no public module-scoped strict check.
 
 #### Returns
 
 A [Program check result]. A normal check succeeds when Program and every
 present stack or Machine-binding artifact are valid even when Machine is
 incomplete. A strict realized check fails until the entire Machine is complete.
-Checking may update or remove generated projection files
-but never changes Program, implementation, package data, tests, or accepted
+Checking is read-only unless `write` is explicitly true. Generated-state repair
+never changes Program, implementation, package data, tests, or accepted
 synchronization state and never invokes AI.

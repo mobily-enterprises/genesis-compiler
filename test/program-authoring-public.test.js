@@ -120,13 +120,18 @@ const INVALID_PROGRAM = `# Invalid module
 This intentionally has no Boundary section.
 `;
 
-function proposal(files) {
+function proposal(files, { deletes = [] } = {}) {
   return {
-    schemaVersion: 1,
-    files: Object.entries(files).map(([filePath, source]) => ({
-      path: filePath,
-      source,
-    })),
+    schemaVersion: 2,
+    strategy: 'incremental',
+    operations: [
+      ...Object.entries(files).map(([filePath, source]) => ({
+        action: 'write',
+        path: filePath,
+        source,
+      })),
+      ...deletes.map((filePath) => ({ action: 'delete', path: filePath })),
+    ].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0),
   };
 }
 
@@ -254,7 +259,10 @@ test('a changed living Blueprint replaces the complete Program and removes obsol
   const ready = await authorProgramProject({
     projectRoot,
     runner: queuedRunner([
-      proposal({ 'genesis/books.md': BOOKS_PROGRAM }),
+      proposal(
+        { 'genesis/books.md': BOOKS_PROGRAM },
+        { deletes: ['genesis/greeting.md'] },
+      ),
     ], calls, 'living-blueprint-update-session'),
   });
   assert.equal(ready.status, 'ready');
@@ -298,10 +306,7 @@ test('an independently additive Blueprint requirement preserves every accepted P
   const ready = await authorProgramProject({
     projectRoot,
     runner: queuedRunner([
-      proposal({
-        'genesis/about-page.md': ABOUT_PROGRAM,
-        'genesis/greeting.md': GREETING_PROGRAM,
-      }),
+      proposal({ 'genesis/about-page.md': ABOUT_PROGRAM }),
     ], calls, 'independent-addition-session'),
   });
 
@@ -317,7 +322,7 @@ test('an independently additive Blueprint requirement preserves every accepted P
   ]);
   assert.doesNotMatch(ready.diff, /genesis\/greeting\.md/u);
   assert.match(calls[0].prompt, /BYTE-PRESERVATION BASELINE/u);
-  assert.match(calls[0].prompt, /copy every existing file byte-for-byte/u);
+  assert.match(calls[0].prompt, /Omitted accepted files are preserved byte-for-byte/u);
   assert.match(calls[0].prompt, /do not add reciprocal Uses, navigation, discoverability/u);
   assert.match(calls[0].prompt, /Also expose a public About page/u);
 
@@ -351,8 +356,8 @@ test('deterministic rejection is bounded and its completed private attempt is di
   assert.equal(calls.length, 2);
   assert.equal(calls[1].sessionId, 'bounded-repair-session');
   assert.match(calls[1].prompt, /DETERMINISTIC DIAGNOSTICS/u);
-  assert.match(calls[1].prompt, /Copy every unaffected accepted file/u);
-  assert.match(calls[1].prompt, /does not authorize cleanup, rewording, reciprocal Uses, navigation/u);
+  assert.match(calls[1].prompt, /Omitted accepted files remain byte-identical/u);
+  assert.match(calls[1].prompt, /smallest unique exact replacement/u);
   assert.doesNotMatch(calls[1].prompt, /# Invalid module/u);
   await missing(path.join(projectRoot, 'genesis/invalid.md'));
   const storeRoot = await readyProposalStoreRoot(await gitContext(projectRoot));

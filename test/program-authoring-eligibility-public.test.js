@@ -188,6 +188,31 @@ test('Program-without-receipt, implementation-first, and stale accepted Program 
   });
 });
 
+test('only the explicit Blueprint-winner lifecycle may author through simultaneous divergence', async (t) => {
+  const root = await project(t);
+  await put(root, 'genesis/books.md', PROGRAM);
+  await acceptProgram(root);
+  await Promise.all([
+    put(root, 'genesis/blueprint.md', BLUEPRINT.replace('Track books.', 'Track books and authors.')),
+    put(root, 'genesis/books.md', PROGRAM.replace('/books', '/library')),
+  ]);
+
+  await assert.rejects(
+    inspectProgramAuthoringEligibility({ projectRoot: root }),
+    (error) => error.code === 'PROGRAM_AUTHORING_STATE_INVALID'
+      && error.details.receipt.status === 'program-and-blueprint-stale',
+  );
+  const explicit = await inspectProgramAuthoringEligibility({
+    authority: 'blueprint',
+    projectRoot: root,
+  });
+  assert.equal(explicit.status, 'eligible');
+  assert.equal(explicit.mode, 'update');
+  assert.equal(explicit.authority, 'blueprint');
+  assert.equal(explicit.receipt.status, 'program-and-blueprint-stale');
+  assert.equal(explicit.runInputs.programFiles[0].source.includes('/library'), true);
+});
+
 test('symbolic project inputs fail before eligibility is returned', async (t) => {
   const root = await project(t);
   await fs.symlink('genesis/blueprint.md', path.join(root, 'blueprint-link.md'));

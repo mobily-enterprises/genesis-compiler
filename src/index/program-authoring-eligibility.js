@@ -19,7 +19,7 @@ import {
   stableJson,
 } from './utils.js';
 
-export const PROGRAM_AUTHORING_ELIGIBILITY_SCHEMA_VERSION = 3;
+export const PROGRAM_AUTHORING_ELIGIBILITY_SCHEMA_VERSION = 4;
 
 const SOURCE_LIKE = /\.(?:asm|bash|c|cc|cjs|clj|cljs|cpp|cs|css|cxx|dart|ex|exs|erl|fs|fsx|go|groovy|h|hpp|hrl|hs|java|jl|jsx|kt|kts|less|lua|m|mm|ml|php|r|rb|rs|s|sass|scala|scss|sh|sol|sql|swift|ts|tsx|zig|zsh)$/iu;
 const ASSET = /\.(?:avif|bmp|csv|gif|ico|jpe?g|mp3|mp4|ogg|otf|pdf|png|svg|ttf|wasm|webm|webp|woff2?)$/iu;
@@ -174,8 +174,15 @@ function unchanged(captured) {
  * update, or already converged. Existing implementation is irrelevant to an
  * update whose accepted Program and default catalog are still exact.
  */
-export async function inspectProgramAuthoringEligibility({ projectRoot } = {}) {
-  if (typeof projectRoot !== 'string' || !projectRoot) {
+export async function inspectProgramAuthoringEligibility({
+  authority = 'preserve',
+  projectRoot,
+} = {}) {
+  if (
+    typeof projectRoot !== 'string'
+    || !projectRoot
+    || !['preserve', 'blueprint'].includes(authority)
+  ) {
     throw new GenesisError(
       'PROGRAM_AUTHORING_REQUEST_INVALID',
       'Program authoring eligibility requires projectRoot.',
@@ -197,11 +204,15 @@ export async function inspectProgramAuthoringEligibility({ projectRoot } = {}) {
   const receipt = second.receipt;
   if (receipt.present) {
     if (receipt.status === 'current') return unchanged(second);
-    if (!(
-      receipt.status === 'blueprint-stale'
+    const ordinaryUpdate = authority === 'preserve'
+      && receipt.status === 'blueprint-stale'
       && receipt.programCurrent === true
-      && receipt.catalogCurrent === true
-    )) staleAcceptedProgram(second);
+      && receipt.catalogCurrent === true;
+    const blueprintWins = authority === 'blueprint'
+      && ['blueprint-stale', 'program-and-blueprint-stale'].includes(receipt.status)
+      && receipt.blueprintCurrent === false
+      && receipt.catalogCurrent === true;
+    if (!ordinaryUpdate && !blueprintWins) staleAcceptedProgram(second);
   } else if (selectedInventory.programFiles.length > 0) {
     throw new GenesisError(
       'PROGRAM_RECEIPT_REQUIRED',
@@ -232,11 +243,16 @@ export async function inspectProgramAuthoringEligibility({ projectRoot } = {}) {
     }
   }
 
-  const proposalInput = await inspectProgramProposalInput({ projectRoot: root });
+  if (authority === 'blueprint' && !receipt.present) staleAcceptedProgram(second);
+  const proposalInput = await inspectProgramProposalInput({
+    authority,
+    projectRoot: root,
+  });
   const finalCapture = await capture(root);
   finalCapture.projectRoot = root;
   if (
     stableJson(second) !== stableJson(finalCapture)
+    || proposalInput.authority !== authority
     || !sameProposalInputs(finalCapture, proposalInput)
   ) {
     throw new GenesisError(
@@ -249,6 +265,7 @@ export async function inspectProgramAuthoringEligibility({ projectRoot } = {}) {
     schemaVersion: PROGRAM_AUTHORING_ELIGIBILITY_SCHEMA_VERSION,
     status: 'eligible',
     mode,
+    authority,
     eligible: true,
     project: { projectRoot: root },
     receipt,

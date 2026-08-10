@@ -416,11 +416,7 @@ test("syncChanged propagates shared types, retained assets, and package context"
       return report(mode, "unchanged", "The module remains package-compatible.");
     }
   });
-  assert.deepEqual(packageCalls.sort(), [
-    "genesis/src/asset-consumer.js.md",
-    "genesis/src/package-consumer.js.md",
-    "genesis/src/type-consumer.js.md"
-  ]);
+  assert.deepEqual(packageCalls, ["genesis/src/package-consumer.js.md"]);
   assert.equal(packageResult.results.length, 3);
   assert.deepEqual(packageResult.skippedPaths, []);
 });

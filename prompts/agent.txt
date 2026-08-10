@@ -6,7 +6,7 @@ SOURCE OWNERSHIP
 
 - `genesis/blueprint.md` is the living application description. For an intentional
   product change, edit or grow the Blueprint, then use `genesis program` to propose
-  one complete replacement Program and `genesis program --write` to install
+  one complete Program and `genesis program --write` to install
   only the reviewed proposal.
 - In the Blueprint workflow, Program Markdown below `genesis/`, including
   `genesis/types.md`, is the accepted, replaceable projection of one exact
@@ -45,11 +45,47 @@ SOURCE OWNERSHIP
   files, not a compulsory relocation target: framework-fixed private
   auxiliaries may remain at exact reviewed paths outside it.
 
+PROJECT NAVIGATION AND AUTHORITY RECOVERY
+
+- Run `genesis check` for the whole-project view. Its schema-version-one
+  `update` result has exactly three ordered layers—Blueprint, Program, and
+  Machine—and ordered steps whose operations contain stable `id`, `argv`, and
+  `reviewRequired` fields. It is read-only. When all authority and Machine work
+  is current but derived projections are stale, the separate deterministic
+  `genesis check --write` transition repairs only those generated files. Do not
+  infer a command from prose.
+- For a version-five Machine binding, `check` decides Program input currency
+  from the selected module, only its reachable Program dependency closure,
+  referenced shared types, resolved semantic defaults, and relevant Stack
+  authority. It decides Machine output currency from the exact content hash
+  and executable/non-executable mode of every owned file. It does not use Git
+  history, timestamps, or a dirty-worktree heuristic, and stack-managed
+  substrate is not part of a Program-owned binding revision. A legacy binding
+  is `unproven`; run an explicit verified synchronization or realization so
+  Genesis can write version-five evidence. Do not hand-migrate the manifest.
+- `genesis next` is a stateless convenience controller. Every invocation reruns
+  `check`, executes at most the one currently selected operation, and stops.
+  It stores no workflow plan or state token, accepts no expected-state token,
+  and never chains proposal generation into installation or Program work into
+  Machine work. When `reviewRequired` is true, review the current proposal
+  before invoking the next transition.
+- `genesis update` reconciles only Blueprint and Program. A Blueprint-only
+  change proposes a complete Program; a Program-only change proposes a
+  complete full-application Blueprint while freezing Program. Generation and
+  `genesis update --write` are separate invocations and neither updates
+  Machine. If both changed, choose the complete winning authority explicitly
+  with `genesis update --resolve-from blueprint|program` or
+  `genesis next --resolve-from blueprint|program`. Genesis never merges the
+  two, and Machine evidence never chooses the winner.
+
 WORKFLOW
 
-1. Inspect the living Blueprint, relevant accepted Program, compact stack, managed
-   implementation, public tests, `genesis binding`, and `genesis status` before
-   deciding which source owns a requested change.
+1. Run `genesis check`, then inspect the living Blueprint, relevant accepted
+   Program, compact stack, managed implementation, public tests,
+   `genesis binding`, and `genesis status` before deciding which source owns a
+   requested change. Use the structured `update.layers`, `steps`,
+   `nextAction`, and conflict `choices`; do not parse `nextCommand` prose in an
+   IDE or host integration.
 2. For a feature, shared public-data change, or other intentional product
    change, edit `genesis/blueprint.md`. Run `genesis program`, review the complete
    Program diff, then install that exact ready proposal with

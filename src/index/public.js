@@ -6,6 +6,7 @@ import {
   moveModule as moveEstablishedModule,
   removeModule as removeEstablishedModule,
 } from './lifecycle.js';
+import { nextProject as advanceProject } from './next.js';
 import { parseProgramSource } from './parser.js';
 import { definePromptRunner as defineGenerationPromptRunner } from './prompt-runner.js';
 import { authorProgramProject } from './program-authoring.js';
@@ -17,6 +18,7 @@ import { listBuiltinStackPieces } from './stack-catalog.js';
 import { resolveRealizationInput } from './resolver.js';
 import { initializeStackFile } from './stack-install.js';
 import { status, synchronize, synchronizeChanged } from './sync.js';
+import { updateProject as updateProjectAuthority } from './update.js';
 
 export function parseProgram(programSource, { programPath = 'genesis/unknown.js.md' } = {}) {
   return parseProgramSource(programSource, { programPath });
@@ -185,10 +187,48 @@ export function statusFile({ base, inputPath, projectRoot }) {
   return status({ base, inputPath, projectRoot });
 }
 
-export function checkProgram({ projectRoot, realized = false }) {
+export function checkProgram({
+  projectRoot,
+  realized = false,
+  write = false,
+}) {
   return checkProgramTree({
     projectRoot,
+    requireConverged: realized,
     requireRealized: realized,
+    writeProjections: write,
+  });
+}
+
+export function nextProject({
+  onEvent,
+  projectRoot,
+  resolveFrom = null,
+  runner,
+}) {
+  return advanceProject({
+    onEvent,
+    projectRoot,
+    resolveFrom,
+    runner,
+  });
+}
+
+export function updateProject({
+  abort = false,
+  onEvent,
+  projectRoot,
+  resolveFrom = null,
+  runner,
+  write = false,
+}) {
+  return updateProjectAuthority({
+    abort,
+    onEvent,
+    projectRoot,
+    resolveFrom,
+    runner,
+    write,
   });
 }
 

@@ -1,32 +1,64 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mobily-enterprises.github.io/genesis/schemas/program-proposal.schema.json",
-  "title": "Complete neutral Program proposal",
+  "title": "Neutral Program operation proposal",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "files"],
+  "required": ["schemaVersion", "strategy", "operations"],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
-    "files": {
+    "schemaVersion": { "type": "integer", "const": 2 },
+    "strategy": {
+      "type": "string",
+      "enum": ["incremental", "replacement"]
+    },
+    "operations": {
       "type": "array",
-      "minItems": 1,
-      "maxItems": 64,
+      "maxItems": 128,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["path", "source"],
-        "properties": {
-          "path": {
-            "type": "string",
-            "maxLength": 240,
-            "pattern": "^genesis/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.md$"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "path", "before", "after"],
+            "properties": {
+              "action": { "type": "string", "const": "replace" },
+              "path": {
+                "type": "string",
+                "maxLength": 240,
+                "pattern": "^genesis/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.md$"
+              },
+              "before": { "type": "string", "minLength": 1, "maxLength": 262144 },
+              "after": { "type": "string", "maxLength": 262144 }
+            }
           },
-          "source": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 65536
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "path", "source"],
+            "properties": {
+              "action": { "type": "string", "const": "write" },
+              "path": {
+                "type": "string",
+                "maxLength": 240,
+                "pattern": "^genesis/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.md$"
+              },
+              "source": { "type": "string", "minLength": 1, "maxLength": 262144 }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "path"],
+            "properties": {
+              "action": { "type": "string", "const": "delete" },
+              "path": {
+                "type": "string",
+                "maxLength": 240,
+                "pattern": "^genesis/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.md$"
+              }
+            }
           }
-        }
+        ]
       }
     }
   }

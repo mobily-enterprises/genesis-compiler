@@ -11,7 +11,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
     packageId: "genesis-compiler",
     version: "0.1.0",
     kind: "runtime",
-    description: "Owns Blueprint-to-Program compilation and Program-to-Machine realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    description: "Owns Blueprint-to-Program compilation and Program-to-Machine realization, deterministic project checking, Blueprint/Program reconciliation, structured update and stateless one-step navigation, Git-aware synchronization and conversion, and the standalone genesis CLI.",
     dependsOn: [],
     capabilities: {
       provides: ["library.genesis"],
@@ -26,11 +26,11 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
         surfaces: [
           {
             subpath: ".",
-            summary: "Exposes extraction-ready Blueprint, Program, Machine binding, synchronization, and conversion APIs."
+            summary: "Exposes deterministic project checking, Blueprint/Program reconciliation, structured update and stateless one-step navigation APIs alongside Program, Machine binding, synchronization, and conversion."
           },
           {
             subpath: "./cli",
-            summary: "Exposes the standalone Genesis command-line entrypoint."
+            summary: "Exposes command-line checking, update, and stateless one-step next workflows through the standalone Genesis entrypoint."
           }
         ],
         containerTokens: {
@@ -177,7 +177,7 @@ test("the README teaches the living-Blueprint and compact-stack contract", async
   const readme = await fs.readFile(new URL("../README.md", import.meta.url), "utf8");
   assert.match(
     readme,
-    /grow the living Blueprint for an intended product change[\s\S]*review and install the complete replacement Program/iu,
+    /grow the living Blueprint for an intended product change[\s\S]*review and install the complete Program/iu,
   );
   assert.match(
     readme,
@@ -201,4 +201,27 @@ test("the README teaches the living-Blueprint and compact-stack contract", async
   ]) {
     assert.equal(readme.includes(reference), true, reference);
   }
+});
+
+test("the public docs teach stateless one-step navigation and exact v5 currency", async () => {
+  const [readme, agentPrompt, plan] = await Promise.all([
+    fs.readFile(new URL("../README.md", import.meta.url), "utf8"),
+    fs.readFile(new URL("../prompts/agent.txt", import.meta.url), "utf8"),
+    fs.readFile(
+      new URL("../BLUEPRINT_TO_PROGRAM_TO_MACHINE_PLAN.md", import.meta.url),
+      "utf8",
+    ),
+  ]);
+
+  assert.match(readme, /`genesis next` reruns that inspection and executes exactly one/iu);
+  assert.match(readme, /no stored workflow plan, state token,[\s\S]*automatic chaining/iu);
+  assert.match(readme, /`repair-generated-state`[\s\S]*`\["genesis", "check", "--write"\]`/u);
+  assert.match(readme, /`programRevision` is deliberately selective[\s\S]*reachable Program dependency closure[\s\S]*Substrate/iu);
+  assert.match(readme, /missing binding is `unbound`[\s\S]*Machine[\s\S]*`incomplete`[\s\S]*legacy binding[\s\S]*`unproven`/iu);
+  assert.match(readme, /substrate status is independently `current`,[\s\S]*`migration-required`, or `invalid`/iu);
+  assert.match(agentPrompt, /`genesis next` is a stateless convenience controller[\s\S]*executes at most the one currently selected operation/iu);
+  assert.match(agentPrompt, /`genesis update --resolve-from blueprint\|program`[\s\S]*never merges/iu);
+  assert.match(plan, /`next` stores no plan or state token[\s\S]*executes at most one operation/iu);
+  assert.match(plan, /Version-five Program input identity[\s\S]*reachable Program dependency closure[\s\S]*excludes[\s\S]*substrate/iu);
+  assert.match(readme, /no `--expect-state`/u);
 });

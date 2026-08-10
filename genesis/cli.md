@@ -23,6 +23,8 @@ External consumers: Applications outside this Program graph may import the distr
 - [`removeModule()`](@/library.md#removemodule)
 - [`initializeBlueprint()`](@/library.md#initializeblueprint)
 - [`authorProgram()`](@/library.md#authorprogram)
+- [`updateProject()`](@/library.md#updateproject)
+- [`nextProject()`](@/library.md#nextproject)
 - [`initializeStack()`](@/library.md#initializestack)
 - [`listStackPieces()`](@/library.md#liststackpieces)
 - [`addStack()`](@/library.md#addstack)
@@ -49,10 +51,12 @@ External consumers: Applications outside this Program graph may import the distr
    `rebind <module> --target <implementation> [--environment <id>]`, its
    matching `--write` form, `rebind --resume`, and `rebind --abort`;
    `remove <module>` and `remove <module> --write`; `blueprint init`; `program`,
-   `program --write`, and `program --abort`; `stack init`; `stack
+   `program --write`, and `program --abort`; `update`, `update --write`, and
+   `update --abort`; `next`; `stack init`; `stack
    list`; `stack add <piece...>`; `realize [Program]`,
    `realize --write`, and `realize --abort`;
-   `check` and `check --realized`; `author-prompt`; `agent-prompt`; and the supported options. The
+   `check`, `check --write`, and `check --realized`; `author-prompt`;
+   `agent-prompt`; and the supported options. The
    concise usage points to `genesis help --verbose`. When `--verbose`
    accompanies `help`, `--help`, or `-h`, it instead explains the purpose and
    material behavior of every command in approximate workflow order: Blueprint
@@ -71,7 +75,7 @@ External consumers: Applications outside this Program graph may import the distr
 2. It recognizes `--project-root <path>`, defaulting to the current directory;
    `--base <revision>`; repeatable `--hint <text>` for one-module
    synchronization, import, compilation, or a new conversion proposal;
-   `--target <path>`;
+   `--target <path>`; `--resolve-from <blueprint|program>`;
    `--environment <id>`; `--dry-run`;
    `--write`; `--json`; `--jsonl`;
    `--changed`; `--realized`; `--resume`; and `--abort`. JSON and JSON-lines output are
@@ -84,11 +88,15 @@ External consumers: Applications outside this Program graph may import the distr
    module; and `convert` accepts any number
    of adoption selections: directories are scopes and files are sparse
    architectural anchors, except that `--resume` and `--abort` accept none.
-   Blueprint init, Program authoring, and stack init and list accept no following
-   arguments; stack add requires at least one registered piece. Program
+   Blueprint init, Program authoring, authority update, next, and stack init and
+   list accept no following arguments; stack add requires at least one registered piece. Program
    `--write` and `--abort` are
    mutually exclusive, accept no operand, and accept no options
-   other than `--project-root`, `--json`, and `--jsonl`. Program proposal is
+   other than `--project-root`, `--json`, and `--jsonl`. Update has the same
+   separate proposal, write, and abort lifecycle; `--resolve-from` is accepted
+   only by an ordinary update or next call while both authorities are currently
+   changed. Next accepts no write, abort, resume, dry-run, path, base, hint, or
+   architecture option. Program proposal is
    already non-writing, so `--dry-run` is inapplicable. Ordinary `realize`
    accepts zero or one Program operand. Machine `--write` and `--abort` are
    mutually exclusive, accept no operand, and accept no options other than
@@ -153,9 +161,11 @@ External consumers: Applications outside this Program graph may import the distr
    run; `remove` calls
    `removeModule()` and previews unless `--write` is present; a writing removal
    recomputes and validates its exact deletion set rather than trusting stale
-   output from an earlier preview; `check` calls `checkProgram()` for semantic
-   validity and any metadata that exists, while `check --realized` requires the
-   whole public project to have complete valid Machine; `blueprint init` calls
+   output from an earlier preview; `check` calls `checkProgram()` read-only for
+   semantic validity, three-layer status, ordered steps, and one structured next
+   action, `check --write` performs only the reported deterministic generated-
+   state repair, and `check --realized` requires the whole public project to
+   have complete current Machine; `blueprint init` calls
    `initializeBlueprint()` and writes unless `--dry-run` is present; `program`
    calls `authorProgram()`: its ordinary form creates a reviewed proposal
    without changing the project, an interrupted generation starts fresh on the
@@ -165,6 +175,11 @@ External consumers: Applications outside this Program graph may import the distr
    authoring assets, but neither reads nor selects stack and never creates
    implementation. Program installation writes only accepted Program prose,
    optional shared types, deterministic Program projections, and its receipt;
+   `update` calls `updateProject()` to propose one full Program from changed
+   Blueprint or one full Blueprint from changed Program, never merges a
+   simultaneous conflict, and installs or aborts only in a later invocation;
+   `next` calls `nextProject()` to recompute status, perform exactly one current
+   transition, and stop, using `--resolve-from` only for the current conflict;
    `stack
    init` calls `initializeStack()`; `stack list` calls `listStackPieces()` and makes
    its returned list the `pieces` of a result whose `mode` is exactly
@@ -193,8 +208,9 @@ External consumers: Applications outside this Program graph may import the distr
    arguments.
 4. In ordinary output mode, it writes discovery, authoring, Machine construction, verification,
    and Codex lifecycle progress to standard error; candidate diffs, summaries,
-   diagnostics, skipped counts, Program-check results, and final status to
-   standard output. Program authoring and Machine construction print their candidate
+   diagnostics, skipped counts, Program-check results, three ordered layer
+   states, exact next command or conflict choices, and final status to standard
+   output. Program authoring and Machine construction print their candidate
    diff, summary, run and phase when present, Program paths, changed paths,
    diagnostics, guidance, and whether anything was installed; Machine construction
    prints its exact selected Program modules. Blueprint and stack initialization each print their created path

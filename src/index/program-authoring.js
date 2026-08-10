@@ -28,6 +28,7 @@ import {
 import { stableJson } from './utils.js';
 
 const MODE = 'AUTHOR_PROGRAM';
+const PROPOSAL_KINDS = new Set(['program', 'update-from-blueprint']);
 
 function requestError(message, details = undefined) {
   throw new GenesisError('PROGRAM_AUTHORING_REQUEST_INVALID', message, details);
@@ -36,9 +37,11 @@ function requestError(message, details = undefined) {
 function normalizeRequest(options = {}) {
   const {
     abort = false,
+    authority = 'preserve',
     installFaultInjector = null,
     onEvent = null,
     projectRoot,
+    proposalKind = 'program',
     runner = null,
     write = false,
   } = options;
@@ -48,6 +51,9 @@ function normalizeRequest(options = {}) {
     || typeof abort !== 'boolean'
     || typeof write !== 'boolean'
     || abort && write
+    || !['preserve', 'blueprint'].includes(authority)
+    || !PROPOSAL_KINDS.has(proposalKind)
+    || (proposalKind === 'program') !== (authority === 'preserve')
     || (runner !== null && typeof runner !== 'function')
     || (onEvent !== null && typeof onEvent !== 'function')
     || (installFaultInjector !== null && typeof installFaultInjector !== 'function')
@@ -57,9 +63,11 @@ function normalizeRequest(options = {}) {
   }
   return Object.freeze({
     abort,
+    authority,
     installFaultInjector,
     onEvent,
     projectRoot: path.resolve(projectRoot),
+    proposalKind,
     runner,
     write,
   });
@@ -134,12 +142,13 @@ async function materializeProgram(candidateRoot, files) {
 }
 
 async function proposalResult({
+  authority,
   projectRoot,
   inputHash,
   proposal,
   generated,
 }) {
-  const observed = await inspectProgramProposalInput({ projectRoot });
+  const observed = await inspectProgramProposalInput({ authority, projectRoot });
   if (observed.inputHash !== inputHash) {
     throw new GenesisError(
       'PROGRAM_PROPOSER_INPUT_CHANGED',
@@ -150,6 +159,7 @@ async function proposalResult({
   const candidate = await prepareProgramCandidate({
     projectRoot,
     candidateRoot: proposal.candidateRoot,
+    authority,
     expectedInputHash: inputHash,
   });
   if (candidate.installationPlanHash !== proposal.installationPlanHash) {
@@ -177,6 +187,7 @@ async function proposalResult({
 
 async function propose(request, storeRoot, eligibility) {
   const inspected = await inspectProgramProposalInput({
+    authority: request.authority,
     projectRoot: request.projectRoot,
   });
   if (inspected.inputHash !== eligibility.runInputs.inputHash) {
@@ -187,12 +198,13 @@ async function propose(request, storeRoot, eligibility) {
   }
   const attempted = await withReadyProposalAttempt({
     storeRoot,
-    kind: 'program',
+    kind: request.proposalKind,
     inputIdentity: inspected.inputHash,
   }, async (attempt) => {
     const generated = await proposeProgram({
       projectRoot: request.projectRoot,
       privateRoot: attempt.candidateRoot,
+      authority: request.authority,
       expectedInputHash: inspected.inputHash,
       runner: request.runner,
       onEvent: request.onEvent,
@@ -202,6 +214,7 @@ async function propose(request, storeRoot, eligibility) {
     const candidate = await prepareProgramCandidate({
       projectRoot: request.projectRoot,
       candidateRoot: attempt.candidateRoot,
+      authority: request.authority,
       expectedInputHash: inspected.inputHash,
     });
     await attempt.markReady(manifest, {
@@ -218,6 +231,7 @@ async function propose(request, storeRoot, eligibility) {
   }
   const result = await proposalResult({
     projectRoot: request.projectRoot,
+    authority: request.authority,
     inputHash: inspected.inputHash,
     proposal: attempted.proposal,
     generated: attempted.value,
@@ -245,7 +259,7 @@ function assertCompletedJournal(journal) {
 async function installReady(request, storeRoot) {
   return loadReadyProposalForInstall({
     storeRoot,
-    kind: 'program',
+    kind: request.proposalKind,
   }, async (installation) => {
     let journal = await readProgramInstallJournal(installation.installJournalPath);
     let prepared = null;
@@ -265,6 +279,7 @@ async function installReady(request, storeRoot) {
       });
     } else {
       const inspected = await inspectProgramProposalInput({
+        authority: request.authority,
         projectRoot: request.projectRoot,
       });
       if (inspected.inputHash !== installation.inputIdentity) {
@@ -280,6 +295,7 @@ async function installReady(request, storeRoot) {
       prepared = await prepareProgramCandidate({
         projectRoot: request.projectRoot,
         candidateRoot: installation.candidateRoot,
+        authority: request.authority,
         expectedInputHash: installation.inputIdentity,
       });
       if (prepared.installationPlanHash !== installation.installationPlanHash) {
@@ -312,6 +328,7 @@ async function installReady(request, storeRoot) {
     const verified = await prepareProgramCandidate({
       projectRoot: request.projectRoot,
       candidateRoot: installation.candidateRoot,
+      authority: request.authority,
     });
     if (
       stableJson(accepted.receipt) !== stableJson(verified.receipt)
@@ -349,7 +366,10 @@ async function installReady(request, storeRoot) {
 }
 
 async function abortProposal(request, storeRoot) {
-  const aborted = await abortReadyProposal({ storeRoot, kind: 'program' });
+  const aborted = await abortReadyProposal({
+    storeRoot,
+    kind: request.proposalKind,
+  });
   const result = {
     status: aborted.discarded ? 'aborted' : 'unchanged',
     mode: MODE,
@@ -380,6 +400,7 @@ export async function authorProgramProject(options) {
   if (projectRequest.write) return installReady(projectRequest, storeRoot);
 
   const eligibility = await inspectProgramAuthoringEligibility({
+    authority: projectRequest.authority,
     projectRoot: projectRequest.projectRoot,
   });
   if (eligibility.status === 'unchanged') {

@@ -11,6 +11,7 @@ import { buildCodexResponseFormatSchema } from '../src/index/runner.js';
 // builder role rather than the retired multi-role pipeline.
 const AI_FACING_SCHEMAS = Object.freeze([
   ['AUTHOR_PROGRAM', 'programProposalSchema'],
+  ['RECONCILE_BLUEPRINT_FROM_PROGRAM', 'blueprintProposalSchema'],
   ['REALIZE_PROJECT', 'realizationProposalSchema'],
 ]);
 
@@ -39,8 +40,10 @@ const REMOVED_RESPONSE_KEYWORDS = new Set([
   'uniqueItems',
 ]);
 
-test('the simplified Program and realization assets are registered exactly once', () => {
+test('the simplified Blueprint, Program, and realization assets are registered exactly once', () => {
   for (const [asset, suffix] of [
+    ['blueprintReconciler', '/prompts/blueprint-reconciler.txt'],
+    ['blueprintProposalSchema', '/schemas/blueprint-proposal.schema.json'],
     ['programAuthor', '/prompts/program-author.txt'],
     ['programProposalSchema', '/schemas/program-proposal.schema.json'],
     ['realizationBuilder', '/prompts/realization-builder.txt'],
@@ -110,9 +113,9 @@ function auditResponseSchema(node, location, observations) {
   }
 }
 
-test('Program and realization each expose one Codex result schema', async () => {
-  assert.equal(AI_FACING_SCHEMAS.length, 2);
-  assert.equal(new Set(AI_FACING_SCHEMAS.map(([, asset]) => asset)).size, 2);
+test('Blueprint, Program, and realization each expose one Codex result schema', async () => {
+  assert.equal(AI_FACING_SCHEMAS.length, 3);
+  assert.equal(new Set(AI_FACING_SCHEMAS.map(([, asset]) => asset)).size, 3);
 
   const projectedByMode = new Map();
   const observations = { schemaValuedAdditionalProperties: [] };

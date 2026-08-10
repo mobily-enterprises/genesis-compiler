@@ -79,6 +79,17 @@ The following existing codes are part of the public compatibility surface:
   `PROGRAM_INSTALL_JOURNAL_INVALID`, `PROGRAM_INSTALL_CONFLICT`,
   `PROGRAM_INSTALL_IDENTITY_MISMATCH`, and
   `PROGRAM_INSTALL_CONCURRENT_CHANGE` protect exact roll-forward installation.
+* Authority update and navigation: `UPDATE_REQUEST_INVALID`,
+  `UPDATE_AUTHORITY_INVALID`, `BLUEPRINT_PROGRAM_CONFLICT`,
+  `UPDATE_WRITE_BOUNDARY_INVALID`, and the Blueprint proposal and install
+  diagnostics protect explicit no-merge reconciliation. `NEXT_REQUEST_INVALID`
+  rejects a conflict choice outside the current conflict and
+  `NEXT_STATE_INVALID` rejects any operation outside the closed action
+  vocabulary returned by check.
+* Machine provenance: `MACHINE_PROVENANCE_INVALID` rejects malformed semantic
+  input or owned-file evidence, `OWNERSHIP_PROVENANCE_INVALID` rejects an
+  incomplete version-five binding, and `SUBSTRATE_OWNERSHIP_OVERLAP` prevents a
+  shared substrate path from becoming Program-owned.
 * Direct proposal runner: `DIRECT_CODEX_ROLE_INVALID` rejects a malformed or
   unavailable same-user role invocation, and `DIRECT_CODEX_RESULT_INVALID`
   rejects a missing, symbolic, oversized, or malformed structured result.
@@ -942,20 +953,38 @@ the exact empty skeleton already exists.
 ### `Whole Program proposal`
 
 A `Whole Program proposal` is the only structured `AUTHOR_PROGRAM` return. It
-contains exactly `schemaVersion`, equal to `1`, and `files`, a non-empty list of
-one to 64 objects containing exactly `path` and `source`. The list is the
-complete replacement Program, including every unchanged file that must remain;
-omitted current Program files are intentional deletions. Paths are unique,
-ASCII-sorted, canonical discoverable lowercase Markdown paths below `genesis/`,
-and may not name reserved Blueprint or stack inputs. Each source is normalized
-non-empty UTF-8 no larger than 64 KiB, and the complete proposal is no larger
-than 1 MiB. The AI supplies no status, intermediate-role metadata, target,
-stack choice, implementation path, or write instruction.
+contains exactly `schemaVersion`, equal to `2`; `strategy`, equal to
+`incremental` or `replacement`; and ordered `operations`. Each operation is
+exactly one of:
 
-Genesis adds each file's content hash and the complete proposal hash, then
-materializes the bytes privately and applies the ordinary Program parser,
-public graph, dependency-cycle, and immutable semantic-default validators. The
-structured return is therefore a candidate, not acceptance authority.
+* `replace`, containing `path`, a non-empty exact `before` segment, and its
+  replacement `after` segment
+* `write`, containing `path` and the complete `source` of a new file
+* `delete`, containing only the removed file's `path`
+
+For `incremental`, omitted accepted files retain their exact bytes. An existing
+file changes only through one or more smallest exact replacements, ordered for
+that path, whose `before` text occurs exactly once in the prospective file at
+that point. `write` is valid only for a new file and `delete` only for a removed
+file. An empty initial baseline therefore contains only writes. For
+`replacement`, permitted only when Blueprint explicitly wins a simultaneous
+authority conflict, the accepted Program is discarded and operations contain
+one complete write for every final Program file.
+
+Operations are ASCII-sorted by path, with replacements for one path retaining
+their application order. Paths are canonical discoverable lowercase Markdown
+paths below `genesis/` and may not name reserved Blueprint or stack inputs. The
+resulting Program contains one to 64 files; every resulting source is normalized
+non-empty UTF-8 no larger than 256 KiB, and the complete envelope is no larger
+than 1 MiB. The AI supplies no status, intermediate-role metadata, target,
+stack choice, implementation path, or project-installation choice.
+
+Genesis validates every operation against the frozen accepted baseline and
+assembles the resulting complete Program privately before applying the ordinary
+Program parser, public graph, dependency-cycle, and immutable semantic-default
+validators. Incremental omissions are byte-preserving; replacement requires the
+complete final set. The structured return is therefore a candidate, not
+acceptance authority.
 
 ### `Program generation summary`
 
@@ -986,7 +1015,7 @@ zero attempts and model turns, zero repair and timings, a null first-proposal
 value, and null token usage. A freshly generated ready or blocked result reports
 only the work performed in that invocation; generation history is not persisted
 as a resumable Program run. The default author uses `gpt-5.6-sol` at high
-reasoning with local tools disabled; all repair turns share eight wall-clock
+reasoning with local tools disabled; all repair turns share fifteen wall-clock
 minutes and 2 MiB of raw JSONL. It has no action-count guard. Exhaustion of a
 built-in bound is one ordinary blocked diagnostic. A custom runner owns its
 execution limits and its reported counts remain informational.
@@ -1019,6 +1048,63 @@ true after exact roll-forward installation and an empty diff. `blocked` has
 `unchanged` has `applied` false, no changed files or diff, and no model call;
 it describes either already accepted Blueprint/Program convergence, an absent
 proposal on abort, or a ready proposal that was already installed exactly.
+
+### `Project action`
+
+A `Project action` contains stable `id`, exact ordered command `argv`, and
+`reviewRequired`. An authority-choice action additionally contains its explicit
+`direction`. Arguments are data for direct process invocation and never a shell
+command string.
+
+### `Project update state`
+
+A `Project update state` is the deterministic read-only workflow projection.
+It contains `schemaVersion` `1`; `outcome`, equal to `done`, `command`,
+`decision`, or `blocked`; ordered Blueprint, Program, and Machine `layers`;
+ordered `steps`, each with an order, layer, and [Project action]; optional
+`nextAction`, whose argv is exactly `genesis next` and which embeds the one
+underlying operation; optional readable `nextCommand`; and `choices`. Choices
+exist only when Blueprint and Program both changed and contain exact stateless
+`genesis next --resolve-from blueprint` and `genesis next --resolve-from
+program` actions. It is derived on every check and stores no workflow state.
+
+The Machine layer contains ordered per-module binding facts. Each binding has
+summary `status`; explicit `inputStatus` and `outputStatus` when proven; Program
+and binding paths; and available provenance. A missing binding is `unbound`, a
+legacy binding is `unproven`, a semantic input mismatch is `outdated`, an exact
+owned-file hash or mode mismatch is `modified`, malformed evidence is
+`invalid`, and matching v5 evidence is `current`.
+
+### `Project authority update request`
+
+A `Project authority update request` contains `projectRoot`; optional
+`resolveFrom`, equal to `blueprint` or `program`; optional [Prompt runner] and
+progress receiver; and mutually exclusive `write` and `abort`, defaulting to
+false. Resolution is accepted only for simultaneous Blueprint and Program
+staleness. There is no merge or resume field.
+
+### `Project authority update result`
+
+A `Project authority update result` contains status, mode `UPDATE_PROJECT`,
+selected `direction`, summary, application state, Blueprint and Program paths,
+exact changed files and diff, diagnostics, guidance, Machine status
+`not-updated`, ordered [Project action] values, optional next action, and
+generation summary. A conflict is blocked with two explicit proposal choices
+and no model call or write. Ready and installed results preserve the selected
+direction across the private proposal and guarded journal.
+
+### `Next project request`
+
+A `Next project request` contains `projectRoot`, optional conflict-only
+`resolveFrom`, optional [Prompt runner], and optional progress receiver. It has
+no write, resume, abort, dry-run, plan, or state-token field.
+
+### `Next project result`
+
+A `Next project result` contains status, mode `NEXT_PROJECT`, the complete
+current [Project update state], nullable executed `transition`, and nullable
+underlying operation `result`. One invocation executes at most the transition
+selected by the fresh update state and never chains a subsequent step.
 
 ### `Whole Machine proposal`
 
@@ -1635,15 +1721,19 @@ generated information, not a second authority.
 ### `Program check request`
 
 A `Program check request` contains `projectRoot`, the explicit root whose
-`genesis/` tree and `.genesis/index/` projection tree are checked, and optional
-`realized`, defaulting to false. When true, every non-type Program module in the
-whole public project must have a valid Machine binding and existing owned
-implementation.
+`genesis/` tree and `.genesis/index/` projection tree are checked; optional
+`realized`, defaulting to false; and optional `write`, defaulting to false.
+Ordinary checking is read-only. `write` explicitly repairs only deterministic
+projections and indexes. With `realized`, every non-type Program module must
+have a current proven Machine binding and existing owned implementation and the
+whole derived workflow must be complete.
 
 ### `Ownership file`
 
 An `Ownership file` contains an exact normalized project-relative `path` and a
-`role`, equal to `primary` or `auxiliary`. The path is always interpreted as a
+`role`, equal to `primary` or `auxiliary`. In a version-five [Machine binding]
+it additionally contains exact `contentHash` and full regular-file `mode`.
+The path is always interpreted as a
 literal filename, never as a glob or pattern. Canonical framework filename
 syntax such as the dynamic-route segment `[bookId]` is therefore valid; path
 normalization, traversal, symbolic-link, and managed-tree protections still
@@ -1652,28 +1742,33 @@ apply.
 ### `Machine binding`
 
 A `Machine binding` is the authoritative ownership manifest stored in the
-existing `.genesis/ownership/` tree. Whole-project Machine construction writes
-`schemaVersion` `4`; current compatibility producers may write version `3`,
-while versions `1` and `2` are read only as legacy state. It contains
+existing `.genesis/ownership/` tree. Current Machine construction,
+synchronization, conversion, move, and rebind producers write `schemaVersion`
+`5`; versions `1` through `4` remain readable legacy state. It contains
 `programFile`, the stable Program module path; `environment`, a stable
 lowercase project-local execution-environment identity; an optional
 `boundary`, equal to `external` or `shared`; ordered `boundaryEvidence` in
-versions `2`, `3`, and `4`, required when `boundary` is present; and ordered
-`files` of [Ownership file] values. Version `4` additionally requires ordered
-`publicSurfaces`. Each public surface contains exactly its `kind`, canonical
+versions `2` through `5`, required when `boundary` is present; and ordered
+`files` of [Ownership file] values. Versions `4` and `5` additionally require
+ordered `publicSurfaces`. Each public surface contains exactly its `kind`, canonical
 `identity`, and sorted nonempty exact Program `provideIds`; public identities
 cannot repeat within one manifest.
 `external` records a reviewed process, package, framework, component, document,
 deployment, or comparable independently entered boundary. `shared` records a
 module intentionally consumed by several production Program modules.
-Version-one, version-two, and version-three manifests remain readable for
+Version-one through version-four manifests remain readable for
 deterministic migration and established-project compatibility. Their
 target-bound `genesisFile` and mechanical primary normalize to the current
 Program path, explicit primary, and default `project` environment. A legacy
 bare boundary requires reviewed evidence before it can be rewritten. A
-version-three manifest has no durable public-surface ledger; the Machine
-controller writes version four, including an empty ledger when a
-module intentionally exposes no public surface.
+version-three manifest has no durable public-surface ledger. Version five adds
+`programRevision`, a canonical per-module semantic input hash derived from the
+selected Program module, its transitive Program dependency closure, referenced
+assets and shared types, resolved semantic defaults, its environment, and
+relevant Stack authority. Every version-five file entry records exact content
+hash and full regular mode. This distinguishes outdated inputs from modified
+owned outputs without consulting Git. An explicit verified no-change
+synchronization can upgrade a legacy binding once and then converges.
 
 It contains exactly one explicit primary; a neutral Program path never implies
 that primary. Each auxiliary is an exact precious managed implementation path.
@@ -1730,7 +1825,7 @@ present stack or Machine-binding artifact are valid and, when requested, Machine
 is complete, and otherwise `invalid`; `program`, equal to `ok` or `invalid` for
 semantic Program validity; `machine`, equal to `complete`, `incomplete`, or
 `invalid`; ordered `unboundModules`; `programReceipt`, an [Accepted Program
-receipt state]; `stack`, null when no stack exists or it could not be read and
+receipt state]; `update`, the [Project update state]; `stack`, null when no stack exists or it could not be read and
 otherwise containing the stack path, format, Provided hash, source hash,
 projected [Stack command] and [Stack capability] values, the context hash,
 resolved Context-file labels, paths, and source hashes, and stack-projection
@@ -1743,7 +1838,8 @@ the path, current-state flag, and update flag for the deterministic aggregate
 Program-to-file and file-to-Program lookup, or null when no authoritative
 Machine binding exists; and ordered
 `removedProjectionPaths` for orphaned generated projections removed during the
-check.
+explicit writing check. `projectionUpdated`, binding-index `updated`, and
+removed paths remain false or empty during ordinary read-only inspection.
 
 ### `Vibe64 package descriptor`
 
@@ -1754,8 +1850,10 @@ A `Vibe64 package descriptor` contains exactly:
 * `version`: `0.1.0`
 * `kind`: `runtime`
 * `description`: exactly `Owns Blueprint-to-Program compilation and
-  Program-to-Machine realization, parsing and projection, Git-aware
-  synchronization and conversion, and the standalone genesis CLI.`
+  Program-to-Machine realization, deterministic project checking,
+  Blueprint/Program reconciliation, structured update and stateless one-step
+  navigation, Git-aware synchronization and conversion, and the standalone
+  genesis CLI.`
 * `dependsOn`: an empty list
 * `capabilities`: an object whose `provides` is the one-item list
   `library.genesis` and whose `requires` is an empty list
@@ -1765,9 +1863,13 @@ A `Vibe64 package descriptor` contains exactly:
   * `apiSummary`: an object containing:
     * `surfaces`: in order:
       * an object containing `subpath` equal to `.` and `summary` exactly
-        `Exposes extraction-ready Blueprint, Program, Machine binding, synchronization, and conversion APIs.`
+        `Exposes deterministic project checking, Blueprint/Program
+        reconciliation, structured update and stateless one-step navigation
+        APIs alongside Program, Machine binding, synchronization, and
+        conversion.`
       * an object containing `subpath` equal to `./cli` and `summary` exactly
-        `Exposes the standalone Genesis command-line entrypoint.`
+        `Exposes command-line checking, update, and stateless one-step next
+        workflows through the standalone Genesis entrypoint.`
     * `containerTokens`: an object whose `server` and `client` are empty lists
   * `jskit`: an object whose `scaffoldShape` is `library-v1`, whose
     `scaffoldMode` is `manual`, and whose `lane` is `default`

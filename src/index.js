@@ -10,6 +10,7 @@ export {
   inspectBinding,
   listStackPieces,
   moveModule,
+  nextProject,
   parseProgram,
   readAgentPrompt,
   readProgramAuthorPrompt,
@@ -19,4 +20,5 @@ export {
   statusFile,
   syncChanged,
   synchronizeFile,
+  updateProject,
 } from './index/public.js';

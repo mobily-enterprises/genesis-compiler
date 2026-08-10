@@ -149,19 +149,23 @@ test("creates a primary target and private auxiliary as one owned module", async
     "src/greet.js",
     "src/greet/format.js"
   ]);
-  assert.deepEqual(JSON.parse(await fs.readFile(
+  const createdOwnership = JSON.parse(await fs.readFile(
     path.join(root, ".genesis/ownership/src/greet.js.md.json"),
     "utf8"
-  )), {
-    boundaryEvidence: [],
-    environment: "project",
-    files: [
-      { path: "src/greet.js", role: "primary" },
-      { path: "src/greet/format.js", role: "auxiliary" }
-    ],
-    programFile: "genesis/src/greet.js.md",
-    schemaVersion: 3
-  });
+  ));
+  assert.equal(createdOwnership.schemaVersion, 5);
+  assert.match(createdOwnership.programRevision, /^sha256:[0-9a-f]{64}$/u);
+  assert.deepEqual(createdOwnership.files.map(({ path: file, role }) => ({
+    path: file,
+    role
+  })), [
+    { path: "src/greet.js", role: "primary" },
+    { path: "src/greet/format.js", role: "auxiliary" }
+  ]);
+  for (const file of createdOwnership.files) {
+    assert.match(file.contentHash, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(file.mode, 0o100644);
+  }
   const realizationIndexPath = path.join(
     root,
     ".genesis/index/realizations.json"
@@ -191,7 +195,7 @@ test("creates a primary target and private auxiliary as one owned module", async
   assert.equal(status.reconciled, true);
   assert.equal(status.mode, "NO_CHANGE");
   assert.equal(status.pair.bindingPath, ".genesis/ownership/src/greet.js.md.json");
-  assert.equal(status.pair.bindingSchemaVersion, 3);
+  assert.equal(status.pair.bindingSchemaVersion, 5);
   assert.equal(Object.hasOwn(status.pair, "realizationPath"), false);
   assert.equal(Object.hasOwn(status.pair, "realizationSchemaVersion"), false);
 
@@ -225,6 +229,308 @@ test("creates a primary target and private auxiliary as one owned module", async
         role: "auxiliary"
       }
     ]
+  );
+});
+
+test("the private candidate follows transitive relative source imports without claiming them", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    "src/greet.js": 'export { greet } from "./greet/public.js";\n',
+    "src/greet/public.js": 'export { greet } from "./private.js";\n',
+    "src/greet/private.js": "export function greet(name) { return `Hello, ${name}!`; }\n",
+    ".genesis/ownership/src/greet.js.md.json": ownershipManifest(programPath, [
+      { path: "src/greet.js", role: "primary" },
+      { path: "src/greet/public.js", role: "auxiliary" }
+    ])
+  }, { exports: "./src/greet.js" });
+  await writeFiles(root, {
+    [programPath]: GREETING_PROGRAM.replace("Hello, ", "Welcome, ")
+  });
+
+  let observed = false;
+  const result = await synchronizeFile({
+    inputPath: programPath,
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      observed = true;
+      assert.equal(
+        await fs.readFile(path.join(workspaceRoot, "src/greet/private.js"), "utf8"),
+        "export function greet(name) { return `Hello, ${name}!`; }\n"
+      );
+      return report(mode, "blocked", "Review fixture", {
+        implementationChanges: []
+      });
+    }
+  });
+  assert.equal(observed, true);
+  assert.equal(result.status, "blocked");
+  assert.equal(
+    JSON.parse(await fs.readFile(
+      path.join(root, ".genesis/ownership/src/greet.js.md.json"),
+      "utf8"
+    )).files.some(({ path: file }) => file === "src/greet/private.js"),
+    false
+  );
+});
+
+test("safe legacy ownership upgrades to v5 once and then converges", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const ownershipPath = ".genesis/ownership/src/greet.js.md.json";
+  const files = [{ path: implementationPath, role: "primary" }];
+  const fixtures = [{
+    name: "v1",
+    manifest: { schemaVersion: 1, genesisFile: programPath, files }
+  }, {
+    name: "v1 accepted boundary",
+    expectedBoundary: "external",
+    manifest: {
+      schemaVersion: 1,
+      genesisFile: programPath,
+      boundary: "external",
+      files
+    }
+  }, {
+    name: "v3",
+    manifest: {
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "project",
+      boundaryEvidence: [],
+      files
+    }
+  }, {
+    name: "v4",
+    manifest: {
+      schemaVersion: 4,
+      programFile: programPath,
+      environment: "project",
+      boundaryEvidence: [],
+      publicSurfaces: [],
+      files
+    }
+  }];
+
+  for (const fixture of fixtures) {
+    await t.test(fixture.name, async (subtest) => {
+      const root = await createGitProject(subtest, {
+        [programPath]: GREETING_PROGRAM,
+        [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n",
+        [ownershipPath]: `${JSON.stringify(fixture.manifest, null, 2)}\n`
+      }, { exports: `./${implementationPath}` });
+      const first = await synchronizeFile({
+        inputPath: implementationPath,
+        projectRoot: root,
+        runner: async () => {
+          throw new Error("a safe ownership-only upgrade must not invoke the runner");
+        }
+      });
+      assert.equal(first.mode, "NO_CHANGE");
+      assert.equal(first.changedFiles.includes(ownershipPath), true);
+      const upgraded = JSON.parse(await fs.readFile(path.join(root, ownershipPath), "utf8"));
+      assert.equal(upgraded.schemaVersion, 5);
+      assert.match(upgraded.programRevision, /^sha256:[0-9a-f]{64}$/u);
+      assert.match(upgraded.files[0].contentHash, /^sha256:[0-9a-f]{64}$/u);
+      assert.equal(upgraded.files[0].mode, 0o100644);
+      assert.equal(upgraded.boundary, fixture.expectedBoundary);
+      assert.deepEqual(upgraded.boundaryEvidence, fixture.expectedBoundary
+        ? [{
+          kind: "legacy-binding",
+          source: ownershipPath,
+          reason: "Preserved exact accepted schema-v1 boundary during provenance migration."
+        }]
+        : []);
+
+      const second = await synchronizeFile({
+        inputPath: implementationPath,
+        projectRoot: root,
+        runner: async () => {
+          throw new Error("a proven binding must converge without the runner");
+        }
+      });
+      assert.equal(second.mode, "NO_CHANGE");
+      assert.equal(second.changedFiles.includes(ownershipPath), false);
+    });
+  }
+});
+
+test("legacy catch-all auxiliaries migrate atomically to a strong path-local owner", async (t) => {
+  const listProgram = `# Item list
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`listPage()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It returns the configured item filters.
+
+#### Returns
+
+The item filters.
+`;
+  const serviceProgram = `# Item service
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`service()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It returns the service identity.
+
+#### Returns
+
+The service identity.
+`;
+  const listPath = "genesis/src/pages/items/index.js.md";
+  const servicePath = "genesis/src/service.js.md";
+  const listBinding = ".genesis/ownership/src/pages/items/index.js.md.json";
+  const serviceBinding = ".genesis/ownership/src/service.js.md.json";
+  const helperPath = "src/pages/items/filters.js";
+  const root = await createGitProject(t, {
+    [listPath]: listProgram,
+    [servicePath]: serviceProgram,
+    "src/pages/items/index.js": [
+      "import { filters } from './filters.js';",
+      "export function listPage() { return filters; }",
+      ""
+    ].join("\n"),
+    [helperPath]: "export const filters = Object.freeze({});\n",
+    "src/service.js": "export function service() { return 'items'; }\n",
+    [listBinding]: ownershipManifest(listPath, [
+      { path: "src/pages/items/index.js", role: "primary" }
+    ]),
+    [serviceBinding]: ownershipManifest(servicePath, [
+      { path: "src/service.js", role: "primary" },
+      { path: helperPath, role: "auxiliary" }
+    ])
+  }, {
+    exports: {
+      "./list": "./src/pages/items/index.js",
+      "./service": "./src/service.js"
+    }
+  });
+
+  const migrated = await synchronizeFile({
+    inputPath: listPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("a path-local ownership migration must not invoke the runner");
+    }
+  });
+  assert.equal(migrated.mode, "NO_CHANGE");
+  assert.deepEqual(migrated.migratedAuxiliaries, [{
+    from: servicePath,
+    path: helperPath,
+    to: listPath
+  }]);
+  const [listOwnership, serviceOwnership] = await Promise.all([
+    fs.readFile(path.join(root, listBinding), "utf8").then(JSON.parse),
+    fs.readFile(path.join(root, serviceBinding), "utf8").then(JSON.parse)
+  ]);
+  assert.equal(listOwnership.schemaVersion, 5);
+  assert.equal(serviceOwnership.schemaVersion, 5);
+  assert.equal(
+    listOwnership.files.some(({ path: file }) => file === helperPath),
+    true
+  );
+  assert.equal(
+    serviceOwnership.files.some(({ path: file }) => file === helperPath),
+    false
+  );
+
+  const converged = await synchronizeFile({
+    inputPath: listPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("the migrated ownership must converge without the runner");
+    }
+  });
+  assert.equal(converged.mode, "NO_CHANGE");
+  assert.deepEqual(converged.migratedAuxiliaries, undefined);
+});
+
+test("v5 provenance ignores a legacy dependency-changed scheduling hint", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: `./${implementationPath}` });
+
+  const captured = await synchronizeFile({
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("initial no-change provenance capture must not invoke the runner");
+    }
+  });
+  assert.equal(captured.mode, "NO_CHANGE");
+
+  const converged = await synchronizeFile({
+    dependencyChanged: true,
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("a legacy scheduling hint must not override proven v5 inputs");
+    }
+  });
+  assert.equal(converged.mode, "NO_CHANGE");
+  assert.equal(converged.status, "unchanged");
+  assert.equal(
+    converged.discovery.find(({ code }) => code === "MODE_SELECTED").details.dependencyChanged,
+    false
+  );
+});
+
+test("v5 provenance requires an explicit operation before deleting an accepted Machine primary", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: `./${implementationPath}` });
+
+  await synchronizeFile({
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("initial provenance capture must not invoke the runner");
+    }
+  });
+  await fs.rm(path.join(root, implementationPath));
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: programPath,
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("an implicit deletion must not invoke the runner");
+      }
+    }),
+    (error) => {
+      assert.equal(error.code, "EXPLICIT_DELETION_REQUIRED");
+      assert.equal(error.details.side, "implementation");
+      return true;
+    }
   );
 });
 
@@ -479,11 +785,19 @@ test("clean generation replaces only absent legacy auxiliary ownership", async (
     path.join(root, ".genesis/ownership/src/greet.js.md.json"),
     "utf8"
   ));
-  assert.deepEqual(ownership.files, [
+  assert.equal(ownership.schemaVersion, 5);
+  assert.deepEqual(ownership.files.map(({ path: file, role }) => ({
+    path: file,
+    role
+  })), [
     { path: "src/greet.js", role: "primary" },
     { path: "legacy/retained.js", role: "auxiliary" },
     { path: "src/greet/render.js", role: "auxiliary" }
   ]);
+  assert.equal(ownership.files.every((file) => (
+    /^sha256:[0-9a-f]{64}$/u.test(file.contentHash)
+    && file.mode === 0o100644
+  )), true);
   assert.equal(
     (await import(`${pathToFileURL(path.join(root, "src/greet.js")).href}?clean=1`))
       .greet("Ada"),
@@ -2442,20 +2756,37 @@ The page saves a greeting through \`saveGreeting()\` when its form is submitted.
 `;
   const evidence = (kind) => [{
     kind,
-    source: "POST /api/greeting/:recordId/notes",
+    source: "/api/greeting/:recordId/notes",
     symbols: ["saveGreeting"],
     reason: "The fixture realizes the reviewed greeting transport."
   }];
-  const realization = (programFile, environment, primary, boundaryEvidence) => (
+  const realization = (
+    programFile,
+    environment,
+    primary,
+    boundaryEvidence,
+    publicSurfaces
+  ) => (
     `${JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: 4,
       programFile,
       environment,
       boundary: "external",
       boundaryEvidence,
+      publicSurfaces,
       files: [{ path: primary, role: "primary" }]
     }, null, 2)}\n`
   );
+  const serviceSurfaces = [{
+    kind: "http",
+    identity: "POST /api/greeting/:recordId/notes",
+    provideIds: ["@/greeting-service.md#savegreeting"]
+  }];
+  const pageSurfaces = [{
+    kind: "browser",
+    identity: "/greeting/:recordId",
+    provideIds: ["@/greeting-page.md#greetingpage"]
+  }];
   const root = await createGitProject(t, {
     "genesis/stack.md": stack,
     "genesis/greeting-service.md": serviceProgram,
@@ -2464,13 +2795,15 @@ The page saves a greeting through \`saveGreeting()\` when its form is submitted.
       "genesis/greeting-service.md",
       "server",
       "server/greeting.js",
-      evidence("transport-server")
+      evidence("transport-server"),
+      serviceSurfaces
     ),
     ".genesis/ownership/greeting-page.md.json": realization(
       "genesis/greeting-page.md",
       "browser",
       "src/greeting.vue",
-      evidence("transport-client")
+      evidence("transport-client"),
+      pageSurfaces
     ),
     "server/greeting.js": [
       "const routeSuffix = '/notes';",
@@ -2510,13 +2843,15 @@ The page saves a greeting through \`saveGreeting()\` when its form is submitted.
       "genesis/greeting-service.md",
       "server",
       "server/greeting.js",
-      evidence("transport-server")
+      evidence("transport-server"),
+      serviceSurfaces
     ),
     ".genesis/ownership/greeting-page.md.json": realization(
       "genesis/greeting-page.md",
       "browser",
       "src/greeting.vue",
-      evidence("transport-client")
+      evidence("transport-client"),
+      pageSurfaces
     ),
     "server/greeting.js": [
       "const routeSuffix = '/notes';",
@@ -2545,7 +2880,7 @@ The page saves a greeting through \`saveGreeting()\` when its form is submitted.
     (error) => (
       error.code === "TRANSPORT_BINDING_MISSING"
       && error.details.resource === "POST /api/greeting/:recordId/notes"
-      && error.details.consumerFile === null
+      && error.details.consumerFile === "src/greeting.vue"
       && error.details.providerFile === null
     )
   );
@@ -3322,7 +3657,7 @@ test("a dry run changes neither files nor private accepted state", async (t) => 
   await assert.rejects(git(root, ["show-ref", "--verify", "refs/worktree/genesis/state"]));
 });
 
-test("the default runner is pinned to the no-tools controller envelope", async (t) => {
+test("the default runner is pinned to the read-only candidate gateway and controller envelope", async (t) => {
   const compilerArgs = atomicCompilerCodexArguments({ persistent: true, sessionId: null });
   const valuesForCompiler = (name) => compilerArgs.flatMap((value, index) => (
     value === name ? [compilerArgs[index + 1]] : []
@@ -3336,18 +3671,36 @@ test("the default runner is pinned to the no-tools controller envelope", async (
   for (const capability of [
     "apps",
     "code_mode",
-    "code_mode_host",
     "multi_agent",
     "plugins",
     "shell_tool",
     "standalone_web_search",
     "unified_exec"
   ]) assert.equal(valuesForCompiler("--disable").includes(capability), true);
+  assert.equal(valuesForCompiler("--disable").includes("code_mode_host"), false);
   const policy = atomicCompilerRunnerPolicy();
-  assert.equal(policy.candidateExposure, "controller-envelope-only");
+  assert.equal(policy.candidateExposure, "controller-read-gateway-and-envelope");
   assert.equal(policy.modelLocalFileTools, false);
   assert.equal(policy.modelProcessTools, false);
   assert.equal(policy.networkTools, false);
+
+  const gatewayArgs = atomicCompilerCodexArguments({
+    candidateGateway: { url: 'http://127.0.0.1:43123/mcp' },
+    persistent: true,
+    sessionId: null,
+  });
+  const gatewayConfigurations = gatewayArgs.flatMap((value, index) => (
+    value === "--config" ? [gatewayArgs[index + 1]] : []
+  ));
+  assert.equal(
+    gatewayConfigurations.includes('mcp_servers.genesis_candidate.url="http://127.0.0.1:43123/mcp"'),
+    true,
+  );
+  assert.equal(
+    gatewayConfigurations.includes('mcp_servers.genesis_candidate.bearer_token_env_var="GENESIS_CANDIDATE_TOKEN"'),
+    true,
+  );
+  assert.equal(gatewayArgs.some((value) => value.includes('token-value')), false);
 });
 
 test("a failed Codex turn preserves and resumes its exact private candidate", async (t) => {
@@ -3456,6 +3809,76 @@ test("an exhausted Codex context rolls into a fresh session without losing the c
   assert.equal(rolloverResult.status, "updated");
   assert.equal(rolloverInvocations.length, 2);
   assert.equal(rolloverEvents.some((event) => event.code === "SYNCHRONIZATION_SESSION_ROLLED_OVER"), true);
+});
+
+test("a missing persisted Codex rollout starts one fresh session without losing the candidate", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM
+  });
+  const invocations = [];
+  const runner = async ({ mode, sessionId, workspaceRoot }) => {
+    invocations.push({ sessionId, workspaceRoot });
+    if (invocations.length === 1) {
+      await writeWorkspace(
+        workspaceRoot,
+        "src/greet.js",
+        "export function unfinished(name) { return name; }\n"
+      );
+      const error = new Error("The simulated isolated compiler stopped before retaining its rollout.");
+      error.code = "CODEX_EXEC_FAILED";
+      error.details = { sessionId: "019f-missing-rollout-oracle" };
+      throw error;
+    }
+    if (invocations.length === 2) {
+      assert.equal(sessionId, "019f-missing-rollout-oracle");
+      const error = new Error("Codex could not resume the unavailable rollout.");
+      error.code = "CODEX_EXEC_FAILED";
+      error.details = {
+        sessionId,
+        stderr: `Error: thread/resume failed: no rollout found for thread id ${sessionId}\n`
+      };
+      throw error;
+    }
+    assert.equal(sessionId, null);
+    assert.equal(workspaceRoot, invocations[0].workspaceRoot);
+    assert.match(await fs.readFile(path.join(workspaceRoot, "src/greet.js"), "utf8"), /unfinished/u);
+    await writeWorkspace(
+      workspaceRoot,
+      "src/greet.js",
+      "export function greet(name) { return `Hello, ${name}!`; }\n"
+    );
+    return report(mode);
+  };
+  let firstFailure;
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "genesis/src/greet.js.md",
+      operation: "compile",
+      projectRoot: root,
+      runner
+    }),
+    (error) => {
+      firstFailure = error;
+      return error.code === "CODEX_EXEC_FAILED";
+    }
+  );
+  const events = [];
+  const resumed = await synchronizeFile({
+    inputPath: "genesis/src/greet.js.md",
+    operation: "compile",
+    projectRoot: root,
+    runner,
+    onEvent: async (event) => events.push(event)
+  });
+  assert.equal(resumed.status, "updated");
+  assert.equal(invocations.length, 3);
+  assert.equal(invocations[0].workspaceRoot, invocations[1].workspaceRoot);
+  assert.equal(invocations[1].workspaceRoot, invocations[2].workspaceRoot);
+  assert.equal(events.some((event) => (
+    event.code === "SYNCHRONIZATION_SESSION_ROLLED_OVER"
+    && event.details?.reason === "session-unavailable"
+  )), true);
+  await assert.rejects(fs.access(firstFailure.details.candidateDirectory), /ENOENT/u);
 });
 
 test("changed synchronization context discards a preserved candidate", async (t) => {
@@ -3611,6 +4034,38 @@ test("commands become executable and then converge without another runner", asyn
     projectRoot: root,
     runner: async () => { throw new Error("Converged synchronization invoked a runner."); }
   });
+  assert.equal(second.status, "unchanged");
+});
+
+test("NO_CHANGE records the normalized command mode in a v5 binding", async (t) => {
+  const ownershipPath = ".genesis/ownership/bin/example.js.md.json";
+  const root = await createGitProject(t, {
+    "genesis/bin/example.js.md": COMMAND_PROGRAM,
+    "bin/example.js": "#!/usr/bin/env node\nprocess.exitCode = 0;\n"
+  }, { bin: { example: "./bin/example.js" } });
+
+  const first = await synchronizeFile({
+    inputPath: "genesis/bin/example.js.md",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("NO_CHANGE command normalization must not invoke a runner.");
+    }
+  });
+
+  assert.equal(first.mode, "NO_CHANGE");
+  assert.notEqual((await fs.stat(path.join(root, "bin/example.js"))).mode & 0o111, 0);
+  const ownership = JSON.parse(await fs.readFile(path.join(root, ownershipPath), "utf8"));
+  assert.equal(ownership.schemaVersion, 5);
+  assert.equal(ownership.files.find(({ role }) => role === "primary").mode, 0o100755);
+
+  const second = await synchronizeFile({
+    inputPath: "bin/example.js",
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("A normalized v5 command binding must not invoke a runner.");
+    }
+  });
+  assert.equal(second.mode, "NO_CHANGE");
   assert.equal(second.status, "unchanged");
 });
 

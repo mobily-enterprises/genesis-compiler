@@ -13,8 +13,8 @@ import {
 import {
   PROGRAM_PROPOSAL_MAX_FILE_BYTES,
   inspectProgramProposalInput,
+  validateCompleteProgramProposal,
   validateMaterializedProgramCandidate,
-  validateProgramProposal,
 } from './program-proposer.js';
 import { buildProjection } from './projection.js';
 import {
@@ -91,7 +91,7 @@ async function candidateProposal(candidateRoot) {
     }
     files.push({ path: entry.path, source });
   }
-  return validateProgramProposal({ schemaVersion: 1, files });
+  return validateCompleteProgramProposal(files, { checkNeutrality: false });
 }
 
 async function currentProgramFiles(projectRoot) {
@@ -166,6 +166,7 @@ async function existingDelete(projectRoot, relative) {
  * Program/projection/receipt promotion without writing the project.
  */
 export async function prepareProgramCandidate({
+  authority = 'preserve',
   candidateRoot,
   expectedInputHash = null,
   projectRoot,
@@ -181,9 +182,15 @@ export async function prepareProgramCandidate({
   ) {
     invalid('Program candidate expectedInputHash must be a SHA-256 identity.');
   }
+  if (!['preserve', 'blueprint'].includes(authority)) {
+    invalid('Program candidate authority must be preserve or blueprint.');
+  }
   const assertExpectedInput = async () => {
     if (expectedInputHash === null) return;
-    const observed = await inspectProgramProposalInput({ projectRoot: project });
+    const observed = await inspectProgramProposalInput({
+      authority,
+      projectRoot: project,
+    });
     if (observed.inputHash !== expectedInputHash) {
       throw new GenesisError(
         'PROGRAM_PROPOSER_INPUT_CHANGED',

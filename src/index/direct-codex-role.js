@@ -13,7 +13,7 @@ import { runProcess } from './process.js';
 
 const SESSION_ID = /^[a-zA-Z0-9-]{1,256}$/u;
 const LINUX_SETPRIV = '/usr/bin/setpriv';
-export const DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS = 8 * 60 * 1000;
+export const DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS = 15 * 60 * 1000;
 export const DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS = 18 * 60 * 1000;
 export const DIRECT_CODEX_MAX_JSONL_BYTES = 2 * 1024 * 1024;
 

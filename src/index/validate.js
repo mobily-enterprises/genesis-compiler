@@ -6,6 +6,7 @@ import { parse as parseVueTemplate } from '@vue/compiler-dom';
 import { GenesisError, fail } from './errors.js';
 import {
   nearestPackageContext,
+  provideIdentity,
   reachableProgramModules,
 } from './graph.js';
 import {
@@ -219,6 +220,7 @@ export async function realizationContainsResource(
   candidateRoot,
   ownership,
   resource,
+  { allowImplicitHttpMethod = false } = {},
 ) {
   const http = String(resource).match(
     /^(CONNECT|DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT|TRACE)\s+(\/\S+)$/u,
@@ -292,7 +294,10 @@ export async function realizationContainsResource(
     });
   }
   if (!http) return null;
-  if (!sources.some(({ literals }) => literals.includes(http[1]))) return null;
+  if (
+    !allowImplicitHttpMethod
+    && !sources.some(({ literals }) => literals.includes(http[1]))
+  ) return null;
   for (const entry of sources) {
     if (entry.literals.some(pathMatches)) return entry.path;
   }
@@ -374,9 +379,26 @@ async function externallyBoundServiceSymbols({
       )
     ));
     for (const entry of evidence) {
+      const matches = matchingTransportBoundaryEvidence({
+        consumer: {
+          boundaryEvidence: [{
+            kind: 'transport-client',
+            source: entry.source,
+            symbols: [provide.name],
+          }],
+        },
+        consumerSymbol: provide.name,
+        provider: ownership,
+        providerProvideId: provideIdentity(pair.programPath, provide),
+        providerSymbol: provide.name,
+      });
       if (
         entry.source
-        && await realizationContainsResource(candidateRoot, ownership, entry.source)
+        && await realizationContainsResource(
+          candidateRoot,
+          ownership,
+          matches.length === 1 ? matches[0].resource : entry.source,
+        )
       ) {
         bound.add(symbol);
         break;
@@ -414,6 +436,7 @@ async function transportInteractionBinding({
     consumer: consumerOwnership,
     consumerSymbol: use.symbol,
     provider: providerOwnership,
+    providerProvideId: use.provider,
     providerSymbol: provider.provide.name,
   });
   if (matches.length !== 1) {
@@ -436,6 +459,7 @@ async function transportInteractionBinding({
     candidateRoot,
     consumerOwnership,
     resource,
+    { allowImplicitHttpMethod: true },
   );
   const providerFile = await realizationContainsResource(
     candidateRoot,

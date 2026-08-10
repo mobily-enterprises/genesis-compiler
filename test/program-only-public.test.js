@@ -151,6 +151,15 @@ test("a neutral Program is valid before stack, ownership, implementation, or Git
   assert.deepEqual(first.files[0].diagnostics, []);
 
   const projectionPath = path.join(root, ".genesis/index/greeting.md.json");
+  assert.equal(first.files[0].projectionCurrent, false);
+  assert.equal(first.files[0].projectionUpdated, false);
+  await assert.rejects(
+    fs.access(projectionPath),
+    (error) => error.code === "ENOENT"
+  );
+
+  const repaired = await checkProgram({ projectRoot: root, write: true });
+  assert.equal(repaired.files[0].projectionUpdated, true);
   const projection = JSON.parse(await fs.readFile(projectionPath, "utf8"));
   assert.equal(projection.schemaVersion, 4);
   assert.equal(projection.environment, null);
@@ -231,7 +240,19 @@ test("Blueprint prose is not Program and stale reserved projections are removed"
     "genesis/greeting.md",
   ]);
   assert.deepEqual(result.unboundModules, ["genesis/greeting.md"]);
-  assert.deepEqual(result.removedProjectionPaths, [
+  assert.deepEqual(result.removedProjectionPaths, []);
+  assert.deepEqual(result.orphanedProjectionPaths, [
+    ".genesis/index/blueprint.md.json",
+    ".genesis/index/stack.md.json",
+    ".genesis/stack.json",
+  ]);
+  assert.equal(
+    await fs.readFile(path.join(root, ".genesis/index/blueprint.md.json"), "utf8"),
+    "{\"stale\":true}\n"
+  );
+
+  const repaired = await checkProgram({ projectRoot: root, write: true });
+  assert.deepEqual(repaired.removedProjectionPaths, [
     ".genesis/index/blueprint.md.json",
     ".genesis/index/stack.md.json",
     ".genesis/stack.json",

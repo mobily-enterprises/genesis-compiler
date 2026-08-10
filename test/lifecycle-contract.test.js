@@ -124,7 +124,10 @@ test("the public lifecycle can neutralize a Program identity without moving impl
     "utf8"
   ));
   assert.equal(binding.programFile, destinationProgram);
-  assert.deepEqual(binding.files, [{ path: primary, role: "primary" }]);
+  assert.deepEqual(binding.files.map(({ path: filePath, role }) => ({
+    path: filePath,
+    role
+  })), [{ path: primary, role: "primary" }]);
   await assert.rejects(
     fs.access(path.join(root, sourceProgram)),
     (error) => error.code === "ENOENT"

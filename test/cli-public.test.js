@@ -12,7 +12,9 @@ import { sha256, stableJson } from "../src/index/utils.js";
 import {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
-  createGitProject
+  createGitProject,
+  writeFixtureProgramReceipt,
+  writeFiles
 } from "./oracle-helpers.js";
 
 const executeFile = promisify(execFile);
@@ -87,11 +89,16 @@ test("the executable prints help without requiring a project", async () => {
   assert.doesNotMatch(result.stdout, /genesis program --resume/u);
   assert.match(result.stdout, /genesis program --write/u);
   assert.match(result.stdout, /genesis program --abort/u);
+  assert.match(result.stdout, /^\s*genesis update$/mu);
+  assert.match(result.stdout, /genesis update --resolve-from <blueprint\|program>/u);
+  assert.match(result.stdout, /^\s*genesis next$/mu);
+  assert.match(result.stdout, /genesis next --resolve-from <blueprint\|program>/u);
   assert.match(result.stdout, /genesis stack init/u);
   assert.match(result.stdout, /genesis stack list/u);
   assert.match(result.stdout, /genesis stack add <piece\.\.\.>/u);
   assert.doesNotMatch(result.stdout, /genesis stack resolve/u);
   assert.doesNotMatch(result.stdout, /genesis seed-stack/u);
+  assert.match(result.stdout, /genesis check --write/u);
   assert.match(result.stdout, /genesis check --realized/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
   assert.match(result.stdout, /--hint <text>/u);
@@ -123,6 +130,12 @@ test("verbose help explains every command and provides miniature tutorials", asy
     "genesis program",
     "genesis program --write",
     "genesis program --abort",
+    "genesis update",
+    "genesis update --resolve-from <blueprint|program>",
+    "genesis update --write",
+    "genesis update --abort",
+    "genesis next",
+    "genesis next --resolve-from <blueprint|program>",
     "genesis stack init",
     "genesis stack list",
     "genesis stack add <piece...>",
@@ -148,6 +161,7 @@ test("verbose help explains every command and provides miniature tutorials", asy
     "genesis compile <Program>",
     "genesis sync --changed",
     "genesis check",
+    "genesis check --write",
     "genesis check --realized",
     "genesis author-prompt",
     "genesis agent-prompt"
@@ -383,6 +397,131 @@ test("blueprint init creates its skeleton once through human, JSON, and JSON-lin
       encoding: "utf8"
     }),
     (error) => error.code === 1 && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+  );
+});
+
+test("next executes one transition while check stays read-only until explicit repair", async (t) => {
+  const nextRoot = await createGitProject(t);
+  const next = await executeFile(process.execPath, [
+    executable,
+    "next",
+    "--project-root",
+    nextRoot,
+    "--json"
+  ], { encoding: "utf8" });
+  const nextValue = JSON.parse(next.stdout);
+  assert.equal(nextValue.mode, "NEXT_PROJECT");
+  assert.equal(nextValue.transition.id, "initialize-blueprint");
+  assert.equal(
+    await fs.readFile(path.join(nextRoot, "genesis/blueprint.md"), "utf8"),
+    "# Blueprint\n\n"
+  );
+  await assert.rejects(
+    fs.access(path.join(nextRoot, ".genesis/program.json")),
+    (error) => error.code === "ENOENT"
+  );
+
+  const checkRoot = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM
+  }, { exports: "./src/greet.js" });
+  const projectionPath = path.join(
+    checkRoot,
+    ".genesis/index/src/greet.js.md.json"
+  );
+  const readOnly = await executeFile(process.execPath, [
+    executable,
+    "check",
+    "--project-root",
+    checkRoot,
+    "--json"
+  ], { encoding: "utf8" });
+  assert.equal(JSON.parse(readOnly.stdout).files[0].projectionUpdated, false);
+  await assert.rejects(fs.access(projectionPath), (error) => error.code === "ENOENT");
+
+  const repaired = await executeFile(process.execPath, [
+    executable,
+    "check",
+    "--write",
+    "--project-root",
+    checkRoot,
+    "--json"
+  ], { encoding: "utf8" });
+  assert.equal(JSON.parse(repaired.stdout).files[0].projectionUpdated, true);
+  await fs.access(projectionPath);
+});
+
+test("human check and update output expose exact structured review boundaries", async (t) => {
+  const blueprintOnly = await createGitProject(t, {
+    "genesis/blueprint.md": "# Blueprint\n\nProvide a greeting.\n"
+  });
+  const checked = await executeFile(process.execPath, [
+    executable,
+    "check",
+    "--project-root",
+    blueprintOnly
+  ], { encoding: "utf8" });
+  assert.match(checked.stdout, /Program structure: ok/u);
+  assert.match(checked.stdout, /Machine structure: complete/u);
+  assert.match(checked.stdout, /Program state: missing/u);
+  assert.match(checked.stdout, /genesis program --write \(review required\)/u);
+  assert.match(checked.stdout, /Next command: genesis next/u);
+
+  const conflict = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM
+  }, { exports: "./src/greet.js" });
+  await writeFixtureProgramReceipt(conflict, "Provide a greeting.");
+  await writeFiles(conflict, {
+    "genesis/blueprint.md": "# Blueprint\n\nProvide a warm greeting.\n",
+    "genesis/src/greet.js.md": GREETING_PROGRAM.replace("greeting", "warm greeting")
+  });
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "update",
+      "--project-root",
+      conflict
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 2
+      && /Choice: genesis update --resolve-from blueprint/u.test(error.stdout)
+      && /Choice: genesis update --resolve-from program/u.test(error.stdout)
+    )
+  );
+});
+
+test("resolve-from is bounded to update and a current next conflict", async (t) => {
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "check",
+      "--resolve-from",
+      "blueprint"
+    ], { encoding: "utf8" }),
+    (error) => error.code === 1 && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+  );
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "next",
+      "--resolve-from",
+      "neither"
+    ], { encoding: "utf8" }),
+    (error) => error.code === 1 && /^CLI_INVALID_OPTION_VALUE:/u.test(error.stderr)
+  );
+
+  const root = await createGitProject(t, {
+    "genesis/blueprint.md": "# Blueprint\n\nProvide a greeting.\n"
+  });
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "next",
+      "--resolve-from",
+      "program",
+      "--project-root",
+      root
+    ], { encoding: "utf8" }),
+    (error) => error.code === 1 && /^NEXT_REQUEST_INVALID:/u.test(error.stderr)
   );
 });
 

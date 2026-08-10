@@ -21,6 +21,7 @@ import {
   readRegularFileInside,
   sha256,
   stableJson,
+  stateIdentity,
   statesEqual,
   toPosix,
 } from './utils.js';
@@ -31,6 +32,7 @@ const GENERATED_CANDIDATE_EXACT_PATHS = new Set([
 ]);
 const GENERATED_CANDIDATE_PREFIXES = [
   '.genesis/index/',
+  '.genesis/ownership/',
   '.genesis/report-',
 ];
 
@@ -95,8 +97,16 @@ async function walk(root, relative = '', output = new Map()) {
   return output;
 }
 
-function candidateContextHash(context) {
-  return sha256(stableJson(context));
+async function candidateInputIdentity(projectRoot, inputPaths) {
+  const paths = [...new Set(inputPaths.map(normalizeRelative))].sort();
+  return Promise.all(paths.map(async (relative) => ({
+    path: relative,
+    state: stateIdentity(await pathState(path.join(projectRoot, relative), false)),
+  })));
+}
+
+function candidateContextHash(context, inputIdentity) {
+  return sha256(stableJson({ context, inputIdentity }));
 }
 
 function candidateGitOptions(candidate) {
@@ -172,9 +182,17 @@ export async function createCandidate(
   inputPaths,
   { persistentDirectory = null } = {},
 ) {
-  const contextHash = candidateContextHash(context);
+  const normalizedInputPaths = [...new Set(inputPaths.map(normalizeRelative))].sort();
+  const inputIdentity = await candidateInputIdentity(projectRoot, normalizedInputPaths);
+  const contextHash = candidateContextHash(context, inputIdentity);
   if (persistentDirectory) {
-    const existing = await loadPersistentCandidate(persistentDirectory, contextHash);
+    let existing;
+    try {
+      existing = await loadPersistentCandidate(persistentDirectory, contextHash);
+    } catch (error) {
+      if (error?.code !== 'CONVERSION_CANDIDATE_STALE') throw error;
+      existing = null;
+    }
     if (existing) return existing;
     await rm(persistentDirectory, { recursive: true, force: true });
     await mkdir(persistentDirectory, { recursive: true, mode: 0o700 });
@@ -198,8 +216,18 @@ export async function createCandidate(
     },
   };
   try {
-    for (const relative of [...new Set(inputPaths)].sort()) {
+    for (const relative of normalizedInputPaths) {
       await copyRequiredFile(projectRoot, workspaceRoot, relative);
+    }
+    const observedInputIdentity = await candidateInputIdentity(
+      projectRoot,
+      normalizedInputPaths,
+    );
+    if (stableJson(observedInputIdentity) !== stableJson(inputIdentity)) {
+      throw new GenesisError(
+        'CONCURRENT_PROJECT_CHANGE',
+        'A candidate input changed while its private workspace was created.',
+      );
     }
     await mkdir(path.join(workspaceRoot, '.genesis'), { recursive: true });
     await writeFile(

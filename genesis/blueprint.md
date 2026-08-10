@@ -2,62 +2,58 @@
 
 ## Purpose
 
-Genesis turns a readable description of a software product into a reviewable,
-maintainable application without making implementation details the source of
-product truth. It serves both people working at a terminal and development
-tools that need stable structured results.
+Genesis is a project compiler and stewardship tool that turns a living high-level product description into a precise, readable public Program and realizes that Program as a persistent managed Machine. It supports both new products and adoption of established projects while preserving mature implementation work, making architecture explicit, and keeping product meaning separate from technology mechanics.
 
-## Authority model
+Genesis can be used interactively through a command-line interface or embedded through its public library. It provides readable progress, diffs, diagnostics, and recovery guidance for people, together with stable structured results for automation.
 
-Every project has one living Blueprint containing the complete current
-high-level product description. Genesis compiles that Blueprint into one
-complete Program: precise, readable, stack-independent modules describing the
-product's public behavior, data, constraints, composition, and meaningful
-failures. Genesis then realizes the accepted Program with an independently
-selected Stack as the Machine: executable source, bindings, shared substrate,
-and native project records.
+## Authority and review
 
-Product meaning flows from Blueprint to Program to Machine. A Machine-only
-repair leaves Blueprint and Program unchanged when their meaning already
-covers the intended result. If a Machine change reveals new or changed product
-meaning, Genesis requires the complete Blueprint and Program to be updated
-before reconciling the Machine. Existing-project conversion may bootstrap a
-reviewed Blueprint, Program, and Machine together; after adoption, Blueprint
-is the sole narrative product authority.
+The Blueprint is the complete high-level statement of the product. The Program is the complete technology-independent contract compiled from it: public modules, boundaries, dependencies, information concepts, operations, behavior, constraints, meaningful failures, and user-visible reasons. Explicitly named, versioned semantic defaults may add portable product behavior, but never infer persistence, authentication, routing, layout, or other unstated meaning.
+
+The Stack is an independent declaration of available technology, execution environments, dependency directions, preparation, verification, and realization guidance. It may explain how to implement Program meaning but cannot create, remove, or reinterpret that meaning. The Machine is the reviewed realization of the Program under the selected Stack; implementation, tests, generated records, and conventions never become hidden product authority.
+
+Blueprint and Program may evolve from either direction, but Genesis never merges conflicting edits or silently chooses a winner. A one-sided change can produce a complete replacement proposal for the other authority. If both changed, the user must explicitly select which complete authority wins. Reconciliation is reviewable and non-writing, and installation accepts only the unchanged reviewed proposal. Updating either authored layer does not implicitly update the Machine.
+
+Program authoring reads the complete Blueprint but no Stack or implementation evidence. It proposes one complete Program without selecting technology or creating implementation. The ordinary and initial path returns a bounded incremental operation envelope against the accepted baseline, which is empty for a new project: omitted accepted files remain byte-identical, an existing file changes through ordered exact replacements, and complete writes or deletions add or remove files. An initial envelope therefore consists only of complete writes. When the user explicitly chooses Blueprint over a concurrently changed Program, the envelope instead uses replacement to discard the losing Program and supplies complete writes for every final file. Genesis—not the model—assembles and validates the resulting complete Program before review. Machine construction is separate: it reads accepted product authority and the explicit Stack, creates a complete candidate diff, and installs nothing until that exact candidate is reviewed and accepted. Installation does not invoke an authoring model, and safe unfinished proposals may be abandoned.
 
 ## Product workflows
 
-People can create or edit the Blueprint, review and accept a complete Program
-proposal, select registered Stack components independently, review and install
-a Machine proposal, and verify that the whole project remains current. Later
-changes preserve unrelated accepted Program and Machine state.
+For a new product, Genesis can initialize the minimal Blueprint, author and review the whole Program, compose an explicit Stack from a validated catalog, and construct a reviewed Machine for all unbound modules or one eligible module with its required dependencies. A project navigator continually recomputes Blueprint, Program, and Machine status, reports the ordered remaining work and one exact next action, and performs at most that single transition per invocation. It never combines proposal, approval, and downstream realization into one opaque action.
 
-Genesis can inspect bindings, synchronize an established Program module and
-its Machine files, move or remove an established module safely, rebind a
-module to a different explicit target, and adopt an existing or partial
-codebase through one reviewed conversion plan. Conversion discovers the full
-selected scope, preserves unrelated source, and creates complete authority
-rather than pretending a partial description is the whole product.
+Existing products enter through conversion rather than being inferred one file at a time. Conversion inventories the selected scope and its evidence-backed related closure, distinguishes public boundaries from private helpers, preserves authoritative existing Program contracts, and classifies meaningful implementation, tests, retained artifacts, and unresolved gaps. It proposes a complete current Blueprint, Program, module bindings, and adoption plan for review. Sparse anchors may identify a related generated or native feature without requiring every output to be listed.
 
-## Review and safety
+A reviewed conversion plan is applied through recoverable actions. Completed work is not repeated, rejected candidates remain available for repair, and interrupted work can continue only when its reviewed inputs remain valid. Final success requires the adopted scope to be fully classified, semantically current, safely managed, and verified. Missing or contradictory technology context blocks planning or execution and asks the developer to make an explicit supported Stack selection; Genesis never silently researches or invents one.
 
-AI work occurs only in private proposals. The public project changes only when
-the user explicitly installs the exact reviewed candidate. Genesis freezes the
-relevant authority for each proposal, applies deterministic validation and
-stack-native verification, detects concurrent changes, preserves ownership and
-shared substrate boundaries, and supports safe retry, abort, and recovery.
-Repeated operations converge without another model call when nothing changed.
+## Synchronization and module lifecycle
 
-Program stays readable and implementation-independent. Stack knowledge may
-explain how to realize Program but cannot redefine product meaning. Machine
-bindings identify the exact files implementing each Program module, while
-shared framework-maintained ledgers and projections remain separate substrate
-authority.
+Each realized Program module has one stable public identity and an explicit Machine binding describing its execution environment, primary implementation, private implementation family, and public surfaces. A neutral Program identity never guesses its target, and a private implementation artifact always resolves through its established module rather than becoming a new public module accidentally.
 
-## Interfaces
+Synchronization compares Program, implementation, relevant dependencies, Stack context, and accepted state to select one direction: create a missing side, realize Program changes, assess implementation changes, reconcile concurrent changes, or confirm no change. Changed-project synchronization expands this across affected providers and consumers in deterministic dependency order and stops when an unresolved boundary would make later work unsafe.
 
-The standalone command line provides human output plus JSON and JSON-lines for
-controllers. The public library exposes the same Blueprint, Program, Machine,
-Stack, lifecycle, synchronization, and conversion operations for other tools.
-Vibe64 can invoke these operations through the public package boundary without
-receiving hidden filesystem or model authority.
+Accepted product authority is directional. Program changes may be realized into the Machine. When only implementation changes, Genesis assesses whether the Machine still conforms to the accepted Program; it may retain or repair implementation mechanics, but it cannot infer new product meaning or rewrite Blueprint or Program from source. Any genuinely new behavior, effect, failure, constraint, dependency, or reason must first be added to the Blueprint and reconciled into the complete Program. Missing or stale authority blocks reverse synchronization and directs the project to reconciliation or conversion.
+
+Module lifecycle operations preserve these guarantees. A module can be moved while updating exact public and implementation references and retaining its Machine relationship when appropriate. Rebinding is the sole reviewed workflow for intentionally changing an established environment or implementation target, and it preserves compatibility entrypoints unless later removal is separately proven safe. Removal is previewed and permitted only after no Program consumer, statically resolvable implementation or test reference, or public exposure remains. Unmanaged files are never deleted as collateral.
+
+## Validation, safety, and recovery
+
+Genesis validates the complete Program graph, public boundaries, shared semantic types, named defaults, dependency cycles, Stack consistency, execution-environment relationships, unique module bindings, and correspondence between declared and observed public Machine surfaces. Program validity remains distinct from Machine completeness: a product may have a valid Program with unrealized modules, while strict realized validation requires every public module to have current, proven implementation. Generated projections and lookup data are deterministic and non-authoritative and are repaired only through an explicit generated-state action.
+
+All project-changing work requires a version-controlled project and protects symbolic paths, reserved authority, dirty implementation, existing managed modules, and unrelated files. Model-assisted work occurs in private disposable candidates with frozen inputs and narrowly limited write scope. Genesis validates the complete candidate, imports and dependencies, public surfaces, exact changed paths, and applicable Stack verification before installation. Model prose cannot override observed files, commands, public surfaces, or deterministic diagnostics.
+
+Atomic synchronization roles do not receive a candidate filesystem mount or a general-purpose local tool. They may inspect only a bounded controller-produced candidate snapshot through a read-only gateway, while the controller alone applies and validates the returned operation envelope. For small changes to existing readable files, the envelope supports ordered exact replacements whose non-empty prior text must match once; it also supports complete writes and authorized deletions. The controller validates every replacement before mutating that file, preserves its existing mode, and rejects missing, ambiguous, opaque, or out-of-bound targets. This keeps enough source and dependency context available for correct implementation work without granting the model an unbounded read or write channel or requiring a whole large file to be retransmitted for a small edit.
+
+Reviewed installations recheck every relevant input and the exact plan before writing. Concurrent edits, stale proposals, ambiguous evidence, changed authority or Stack, conflicting bindings, and mismatched candidate content block rather than being overwritten. Multi-file installation is guarded and recoverable: interrupted work advances only when each item still matches its known before or after state, while ordinary failed installation restores displaced content and reports anything it cannot safely recover. Accepted synchronization state remains private and does not alter normal project history.
+
+Invalid candidates, incomplete evidence, unavailable realization support, failed verification, interrupted model work, and exhausted bounded runs produce actionable blocked results rather than partial acceptance. Diagnostics provide stable machine-readable identities, readable explanations, structured evidence, and guidance where recovery requires a user decision. Read-only status, binding inspection, and whole-project checking invoke no AI and change nothing; previews and dry runs expose candidates without accepting them.
+
+## User experience and outcomes
+
+The command-line interface presents the lifecycle in workflow order: establish product authority, propose and install Program, select Stack, construct or adopt Machine, inspect and validate state, synchronize changes, and safely move, rebind, or remove modules. Concise help supports routine use, while expanded guidance and examples explain review boundaries and recovery paths.
+
+The public library and command-line package expose deterministic project checking, explicit Blueprint/Program reconciliation, and stateless one-step navigation. Checking reports ordered Blueprint, Program, and Machine status together with the exact next operation; one-step navigation recomputes that state, performs at most the selected transition, and stops. Simultaneous Blueprint and Program edits require an explicit winner and are never merged automatically.
+
+The Vibe64-facing package descriptor advertises the same public contract: Blueprint/Program reconciliation, structured update and navigation APIs, and command-line checking, update, and one-step next workflows are visible at the package boundary rather than hidden behind generic compiler wording.
+
+Ordinary output separates progress from final diffs, diagnostics, state, and next actions. Automation can request one structured final result or an ordered progress stream followed by exactly one result or error. Completed and unchanged work succeeds; semantically blocked or incomplete work is distinguishable from malformed input, an unsafe environment, or execution failure.
+
+Across every interface, Genesis keeps the same promise: accepted product prose and named defaults direct the Machine, explicit Stack selections constrain its mechanics, existing implementation remains precious, and no unreviewed inference silently changes product authority or architecture.

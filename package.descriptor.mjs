@@ -14,7 +14,7 @@ const descriptor = deepFreeze({
   version: "0.1.0",
   kind: "runtime",
   description:
-    "Owns Blueprint-to-Program compilation and Program-to-Machine realization, parsing and projection, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    "Owns Blueprint-to-Program compilation and Program-to-Machine realization, deterministic project checking, Blueprint/Program reconciliation, structured update and stateless one-step navigation, Git-aware synchronization and conversion, and the standalone genesis CLI.",
   dependsOn: [],
   capabilities: {
     provides: ["library.genesis"],
@@ -34,11 +34,11 @@ const descriptor = deepFreeze({
         {
           subpath: ".",
           summary:
-            "Exposes extraction-ready Blueprint, Program, Machine binding, synchronization, and conversion APIs.",
+            "Exposes deterministic project checking, Blueprint/Program reconciliation, structured update and stateless one-step navigation APIs alongside Program, Machine binding, synchronization, and conversion.",
         },
         {
           subpath: "./cli",
-          summary: "Exposes the standalone Genesis command-line entrypoint.",
+          summary: "Exposes command-line checking, update, and stateless one-step next workflows through the standalone Genesis entrypoint.",
         },
       ],
       containerTokens: {

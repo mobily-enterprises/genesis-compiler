@@ -6,7 +6,8 @@ import test from "node:test";
 import {
   checkProgram,
   moveModule,
-  removeModule
+  removeModule,
+  synchronizeFile
 } from "../src/index.js";
 import {
   applicableCheckpoint,
@@ -180,13 +181,19 @@ test("move deterministically neutralizes Program identity without moving impleme
     path.join(root, ".genesis/ownership/text-formatting.md.json"),
     "utf8"
   ));
-  assert.equal(realization.schemaVersion, 3);
+  assert.equal(realization.schemaVersion, 5);
+  assert.match(realization.programRevision, /^sha256:[a-f0-9]{64}$/);
   assert.equal(realization.programFile, "genesis/text-formatting.md");
   assert.equal(realization.environment, "project");
-  assert.deepEqual(realization.files, [{
+  assert.deepEqual(realization.files.map(({ path: filePath, role }) => ({
+    path: filePath,
+    role
+  })), [{
     path: "src/format.js",
     role: "primary"
   }]);
+  assert.match(realization.files[0].contentHash, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(realization.files[0].mode, 0o100644);
   const reverse = JSON.parse(await fs.readFile(
     path.join(root, ".genesis/index/realizations.json"),
     "utf8"
@@ -238,12 +245,111 @@ test("move preserves schema-v4 public surfaces and rewrites their Program Provid
     path.join(root, ".genesis/ownership/text-formatting.md.json"),
     "utf8"
   ));
-  assert.equal(ownershipAfter.schemaVersion, 4);
+  assert.equal(ownershipAfter.schemaVersion, 5);
+  assert.match(ownershipAfter.programRevision, /^sha256:[a-f0-9]{64}$/);
+  assert.match(ownershipAfter.files[0].contentHash, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(ownershipAfter.files[0].mode, 0o100644);
   assert.deepEqual(ownershipAfter.publicSurfaces, [{
     kind: "http",
     identity: "GET /format",
     provideIds: ["@/text-formatting.md#format"]
   }]);
+  assert.deepEqual((await checkProgram({ projectRoot: root })).diagnostics, []);
+});
+
+test("move preserves an accepted schema-v1 boundary as canonical audit evidence", async (t) => {
+  const sourceProgram = "genesis/src/format.js.md";
+  const destinationProgram = "genesis/text-formatting.md";
+  const root = await createGitProject(t, {
+    [sourceProgram]: FORMAT_PROGRAM,
+    "src/format.js": "export function format(value) { return `[${value}]`; }\n",
+    ".genesis/ownership/src/format.js.md.json": `${JSON.stringify({
+      schemaVersion: 1,
+      genesisFile: sourceProgram,
+      boundary: "external",
+      files: [{ path: "src/format.js", role: "primary" }]
+    }, null, 2)}\n`
+  }, {
+    exports: "./src/format.js"
+  });
+
+  const moved = await moveModule({
+    destinationProgramPath: destinationProgram,
+    inputPath: sourceProgram,
+    projectRoot: root
+  });
+  assert.equal(moved.applied, true);
+  const ownershipAfter = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/text-formatting.md.json"),
+    "utf8"
+  ));
+  assert.equal(ownershipAfter.schemaVersion, 5);
+  assert.equal(ownershipAfter.boundary, "external");
+  assert.deepEqual(ownershipAfter.boundaryEvidence, [{
+    kind: "legacy-binding",
+    source: ".genesis/ownership/text-formatting.md.json",
+    reason: "Preserved exact accepted schema-v1 boundary during provenance migration."
+  }]);
+});
+
+test("move refreshes every dependent version-five Machine binding", async (t) => {
+  const sourceProgram = "genesis/src/format.js.md";
+  const destinationProgram = "genesis/text-formatting.md";
+  const consumerProgram = "genesis/src/report.js.md";
+  const root = await createGitProject(t, {
+    [sourceProgram]: FORMAT_PROGRAM,
+    [consumerProgram]: REPORT_PROGRAM,
+    "src/format.js": "export function format(value) { return `[${value}]`; }\n",
+    "src/report.js": [
+      "import { format } from './format.js';",
+      "export function report(value) { return format(value); }",
+      ""
+    ].join("\n"),
+    ".genesis/ownership/src/format.js.md.json": ownership({
+      boundaryEvidence: packageEvidence("src/format.js", ["format"]),
+      genesisFile: sourceProgram,
+      files: [{ path: "src/format.js", role: "primary" }]
+    }),
+    ".genesis/ownership/src/report.js.md.json": ownership({
+      boundaryEvidence: packageEvidence("src/report.js", ["report"]),
+      genesisFile: consumerProgram,
+      files: [{ path: "src/report.js", role: "primary" }]
+    })
+  }, {
+    exports: {
+      "./format": "./src/format.js",
+      "./report": "./src/report.js"
+    }
+  });
+  for (const programPath of [sourceProgram, consumerProgram]) {
+    await synchronizeFile({
+      inputPath: programPath,
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("provenance migration must not invoke the runner");
+      }
+    });
+  }
+  const consumerBindingPath = ".genesis/ownership/src/report.js.md.json";
+  const before = JSON.parse(await fs.readFile(
+    path.join(root, consumerBindingPath),
+    "utf8"
+  ));
+  assert.equal(before.schemaVersion, 5);
+
+  const moved = await moveModule({
+    destinationProgramPath: destinationProgram,
+    inputPath: sourceProgram,
+    projectRoot: root
+  });
+  assert.equal(moved.applied, true);
+  assert.equal(moved.changedFiles.includes(consumerBindingPath), true);
+  const after = JSON.parse(await fs.readFile(
+    path.join(root, consumerBindingPath),
+    "utf8"
+  ));
+  assert.equal(after.schemaVersion, 5);
+  assert.notEqual(after.programRevision, before.programRevision);
   assert.deepEqual((await checkProgram({ projectRoot: root })).diagnostics, []);
 });
 
@@ -396,13 +502,37 @@ test("move relocates one module and its exact references as one atomic lifecycle
     path.join(root, ".genesis/ownership/lib/text.js.md.json"),
     "utf8"
   ));
-  assert.equal(movedOwnership.schemaVersion, 3);
+  assert.equal(movedOwnership.schemaVersion, 5);
+  assert.match(movedOwnership.programRevision, /^sha256:[a-f0-9]{64}$/);
   assert.equal(movedOwnership.programFile, "genesis/lib/text.js.md");
   assert.equal(movedOwnership.environment, "project");
-  assert.deepEqual(movedOwnership.files, [
+  assert.deepEqual(movedOwnership.files.map(({ path: filePath, role }) => ({
+    path: filePath,
+    role
+  })), [
     { path: "lib/text.js", role: "primary" },
     { path: "lib/text/format-value.js", role: "auxiliary" }
   ]);
+  for (const file of movedOwnership.files) {
+    assert.match(file.contentHash, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(file.mode, 0o100644);
+  }
+  const reportOwnership = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/src/report.js.md.json"),
+    "utf8"
+  ));
+  assert.equal(reportOwnership.schemaVersion, 5);
+  assert.match(reportOwnership.programRevision, /^sha256:[a-f0-9]{64}$/);
+  assert.deepEqual(reportOwnership.files.map(({ path: filePath, role, mode }) => ({
+    path: filePath,
+    role,
+    mode
+  })), [{
+    path: "src/report.js",
+    role: "primary",
+    mode: 0o100644
+  }]);
+  assert.match(reportOwnership.files[0].contentHash, /^sha256:[a-f0-9]{64}$/);
   for (const removed of [
     "genesis/src/format.js.md",
     "src/format.js",
@@ -483,7 +613,7 @@ test("remove previews by default and deletes only exact owned state when written
       ]
     })
   });
-  await checkProgram({ projectRoot: root });
+  await checkProgram({ projectRoot: root, write: true });
   const accepted = await writeAcceptedCheckpoint(root, "src/solo.js");
 
   const preview = await removeModule({

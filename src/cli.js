@@ -10,6 +10,7 @@ import {
   inspectBinding,
   listStackPieces,
   moveModule,
+  nextProject,
   readAgentPrompt,
   readProgramAuthorPrompt,
   realizeProject,
@@ -18,6 +19,7 @@ import {
   statusFile,
   syncChanged,
   synchronizeFile,
+  updateProject,
 } from "./index.js";
 
 const USAGE = `Usage:
@@ -43,6 +45,12 @@ const USAGE = `Usage:
   genesis program
   genesis program --write
   genesis program --abort
+  genesis update
+  genesis update --resolve-from <blueprint|program>
+  genesis update --write
+  genesis update --abort
+  genesis next
+  genesis next --resolve-from <blueprint|program>
   genesis stack init
   genesis stack list
   genesis stack add <piece...>
@@ -50,6 +58,7 @@ const USAGE = `Usage:
   genesis realize --write
   genesis realize --abort
   genesis check
+  genesis check --write
   genesis check --realized
   genesis author-prompt
   genesis agent-prompt
@@ -60,8 +69,9 @@ Options:
   --hint <text>          Add ordered Machine evidence for one module or conversion plan
   --target <path>        Select the exact primary implementation for rebind
   --environment <id>     Select a declared execution environment for rebind
+  --resolve-from <layer> Resolve a Blueprint/Program conflict from blueprint or program
   --dry-run              Generate changes without installing them
-  --write                Install a ready Program or Machine, rebind, removal, or conversion
+  --write                Install reviewed Program, authority, Machine, or conversion work, or repair derived check state
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
   --changed              Synchronize all changed modules
@@ -93,6 +103,36 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
     usage: "genesis program --abort",
     description:
       "Discards only safe unfinished private Program-authoring work and never removes an installed Program.",
+  },
+  {
+    usage: "genesis update",
+    description:
+      "Reconciles the complete Blueprint and Program in the one mechanically determined direction and prepares a reviewed proposal without updating Machine.",
+  },
+  {
+    usage: "genesis update --resolve-from <blueprint|program>",
+    description:
+      "Resolves only a simultaneous Blueprint/Program conflict by explicitly choosing the complete winning authority. Genesis never merges the two sides.",
+  },
+  {
+    usage: "genesis update --write",
+    description:
+      "Installs only the unchanged reviewed authority-update proposal and stops before any Machine transition.",
+  },
+  {
+    usage: "genesis update --abort",
+    description:
+      "Discards only the current private authority-update proposal without changing Blueprint, Program, or Machine.",
+  },
+  {
+    usage: "genesis next",
+    description:
+      "Recomputes the current Blueprint, Program, and Machine state, executes exactly one current transition, then stops.",
+  },
+  {
+    usage: "genesis next --resolve-from <blueprint|program>",
+    description:
+      "Executes exactly one explicitly selected proposal transition when Blueprint and Program both changed; it is rejected in every other state.",
   },
   {
     usage: "genesis stack init",
@@ -219,7 +259,12 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis check",
     description:
-      "Deterministically validates semantic Program and any stack or Machine bindings that exist. An incomplete Machine is reported without invalidating Program.",
+      "Read-only deterministic validation of semantic Program and any stack or Machine bindings that exist. An incomplete Machine is reported without invalidating Program.",
+  },
+  {
+    usage: "genesis check --write",
+    description:
+      "Repairs only deterministic generated projections and indexes, then stops without changing Blueprint, Program, or Machine source.",
   },
   {
     usage: "genesis check --realized",
@@ -247,6 +292,7 @@ const COMMANDS = new Set([
   "convert",
   "import",
   "move",
+  "next",
   "program",
   "realize",
   "rebind",
@@ -255,6 +301,7 @@ const COMMANDS = new Set([
   "stack",
   "status",
   "sync",
+  "update",
 ]);
 
 const OPTION_NAMES = new Map([
@@ -263,6 +310,7 @@ const OPTION_NAMES = new Map([
   ["--hint", "compilationHints"],
   ["--target", "targetPath"],
   ["--environment", "environment"],
+  ["--resolve-from", "resolveFrom"],
   ["--dry-run", "dryRun"],
   ["--write", "write"],
   ["--json", "json"],
@@ -279,6 +327,7 @@ const OPTIONS_WITH_VALUES = new Set([
   "--hint",
   "--target",
   "--environment",
+  "--resolve-from",
 ]);
 
 // Recognize retired valued options only long enough to return the stable
@@ -342,6 +391,7 @@ function parseArguments(argv) {
     jsonl: false,
     projectRoot: undefined,
     realized: false,
+    resolveFrom: undefined,
     resume: false,
     targetPath: undefined,
     write: false,
@@ -439,7 +489,7 @@ function parseArguments(argv) {
     );
   }
 
-  if (["program", "realize"].includes(command)) {
+  if (["program", "realize", "update"].includes(command)) {
     const lifecycleOptions = [
       ["--write", options.write],
       ["--abort", options.abort],
@@ -507,7 +557,7 @@ function parseArguments(argv) {
     );
   }
 
-  const applicable = applicableOptions(command, inputPaths[0]);
+  const applicable = applicableOptions(command, inputPaths[0], options);
   for (const option of suppliedOptions) {
     if (!applicable.has(option)) {
       throw argumentDiagnostic(
@@ -517,6 +567,18 @@ function parseArguments(argv) {
         { command },
       );
     }
+  }
+
+  if (
+    options.resolveFrom !== undefined
+    && !["blueprint", "program"].includes(options.resolveFrom)
+  ) {
+    throw argumentDiagnostic(
+      "CLI_INVALID_OPTION_VALUE",
+      "Option --resolve-from must be blueprint or program",
+      options.resolveFrom,
+      { option: "--resolve-from" },
+    );
   }
 
   if (command === "sync" && options.changed) {
@@ -668,6 +730,22 @@ function parseArguments(argv) {
         { command },
       );
     }
+  } else if (command === "update") {
+    if (inputPaths.length > 0) {
+      if (options.abort) {
+        throw argumentDiagnostic(
+          "CLI_PATH_WITH_ABORT",
+          "Command update --abort does not accept a path",
+          inputPaths[0],
+        );
+      }
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Command update does not accept a path: ${inputPaths[0]}`,
+        inputPaths[0],
+        { command },
+      );
+    }
   } else if (command === "blueprint") {
     if (inputPaths[0] !== "init") {
       throw argumentDiagnostic(
@@ -723,10 +801,10 @@ function parseArguments(argv) {
 }
 
 const COMMAND_OPTIONS = Object.freeze({
-  "agent-prompt": ["--json"],
-  "author-prompt": ["--json"],
+  "agent-prompt": ["--json", "--jsonl"],
+  "author-prompt": ["--json", "--jsonl"],
   binding: ["--project-root", "--json", "--jsonl"],
-  check: ["--project-root", "--realized", "--json", "--jsonl"],
+  check: ["--project-root", "--realized", "--write", "--json", "--jsonl"],
   compile: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl"],
   convert: [
     "--project-root",
@@ -740,6 +818,7 @@ const COMMAND_OPTIONS = Object.freeze({
   ],
   import: ["--project-root", "--base", "--hint", "--dry-run", "--write", "--json", "--jsonl"],
   move: ["--project-root", "--dry-run", "--json", "--jsonl"],
+  next: ["--project-root", "--resolve-from", "--json", "--jsonl"],
   program: ["--project-root", "--write", "--json", "--jsonl", "--abort"],
   realize: ["--project-root", "--write", "--json", "--jsonl", "--abort"],
   rebind: [
@@ -756,9 +835,10 @@ const COMMAND_OPTIONS = Object.freeze({
   blueprint: ["--project-root", "--dry-run", "--json", "--jsonl"],
   status: ["--project-root", "--base", "--json", "--jsonl"],
   sync: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl", "--changed"],
+  update: ["--project-root", "--resolve-from", "--write", "--json", "--jsonl", "--abort"],
 });
 
-function applicableOptions(command, action = null) {
+function applicableOptions(command, action = null, options = {}) {
   if (command === "stack") {
     return new Set(
       action === "list"
@@ -766,7 +846,18 @@ function applicableOptions(command, action = null) {
         : ["--project-root", "--dry-run", "--json", "--jsonl"],
     );
   }
-  return new Set(COMMAND_OPTIONS[command] ?? []);
+
+  const applicable = new Set(COMMAND_OPTIONS[command] ?? []);
+  if (command === "update" && (options.write || options.abort)) {
+    applicable.delete("--resolve-from");
+  }
+  if (
+    command === "convert"
+    && (options.write || options.resume || options.abort)
+  ) {
+    applicable.delete("--hint");
+  }
+  return applicable;
 }
 
 function toDiagnostic(error) {
@@ -1165,6 +1256,39 @@ function writeChangedResult(result) {
   writeLine(process.stdout, `Changed synchronization: ${result.status}`);
 }
 
+function writeProjectUpdateState(update) {
+  if (update === null || typeof update !== "object") return;
+  const layers = Array.isArray(update.layers) ? update.layers : [];
+  for (const layer of layers) {
+    if (typeof layer?.layer !== "string" || typeof layer?.status !== "string") {
+      continue;
+    }
+    const label = `${layer.layer[0].toUpperCase()}${layer.layer.slice(1)}`;
+    writeLine(process.stdout, `${label} state: ${layer.status}`);
+  }
+  const steps = Array.isArray(update.steps) ? update.steps : [];
+  if (steps.length > 0) {
+    writeLine(process.stdout, "Ordered steps:");
+    for (const value of steps) {
+      const argv = value?.operation?.argv;
+      const description = Array.isArray(argv)
+        ? argv.join(" ")
+        : value?.operation?.id || "blocked";
+      const review = value?.operation?.reviewRequired ? " (review required)" : "";
+      writeLine(process.stdout, `  ${value.order}. ${description}${review}`);
+    }
+  }
+  if (update.nextCommand) {
+    writeLine(process.stdout, `Next command: ${update.nextCommand}`);
+  }
+  const choices = Array.isArray(update.choices) ? update.choices : [];
+  for (const choice of choices) {
+    if (Array.isArray(choice?.argv)) {
+      writeLine(process.stdout, `Choice: ${choice.argv.join(" ")}`);
+    }
+  }
+}
+
 function writeProgramCheckResult(result) {
   const files = Array.isArray(result.files) ? result.files : [];
   for (const file of files) {
@@ -1183,16 +1307,57 @@ function writeProgramCheckResult(result) {
     writeDiagnosticItems(diagnostics, "  ");
   }
 
+  const diagnostics = Array.isArray(result.diagnostics)
+    ? result.diagnostics
+    : [];
+  if (diagnostics.length > 0) {
+    writeLine(process.stdout, "Diagnostics:");
+    writeDiagnosticItems(diagnostics, "  ");
+  }
+
   const removed = Array.isArray(result.removedProjectionPaths)
     ? result.removedProjectionPaths
     : [];
   if (removed.length > 0) {
     writeNamedItems("Removed projection paths", removed);
   }
-  if (result.program) writeLine(process.stdout, `Semantic Program: ${result.program}`);
-  if (result.machine) writeLine(process.stdout, `Machine: ${result.machine}`);
+  if (result.program) writeLine(process.stdout, `Program structure: ${result.program}`);
+  if (result.machine) writeLine(process.stdout, `Machine structure: ${result.machine}`);
+  writeProjectUpdateState(result.update);
   writeNamedItems("Unbound modules", result.unboundModules);
   writeLine(process.stdout, `Program check: ${result.status}`);
+}
+
+function writeAuthorityUpdateResult(result) {
+  if (typeof result.diff === "string" && result.diff.length > 0) {
+    writeLine(process.stdout, result.diff);
+  }
+  if (result.summary) writeLine(process.stdout, result.summary);
+  if (result.direction) writeLine(process.stdout, `Authority: ${result.direction}`);
+  writeNamedItems("Changed files", result.changedFiles);
+  writeDiagnosticItems(result.diagnostics, "  ");
+  for (const action of Array.isArray(result.actions) ? result.actions : []) {
+    if (Array.isArray(action?.argv)) {
+      writeLine(process.stdout, `Choice: ${action.argv.join(" ")}`);
+    }
+  }
+  if (result.guidance) writeLine(process.stdout, result.guidance);
+  writeLine(
+    process.stdout,
+    `Authority update: ${result.status}${result.applied ? " (installed)" : ""}`,
+  );
+}
+
+function writeNextResult(result) {
+  const transition = result.transition;
+  if (transition === null || typeof transition !== "object") {
+    writeProjectUpdateState(result.update);
+    writeLine(process.stdout, `Next: ${result.status}`);
+    return;
+  }
+  writeLine(process.stdout, `Executed one transition: ${transition.id}`);
+  const command = Array.isArray(transition.argv) ? transition.argv[1] : null;
+  writeHumanResult(command, result.result);
 }
 
 function writeConversionResult(result) {
@@ -1282,6 +1447,13 @@ function writeStatusResult(result) {
   const pair = formatPair(result.pair);
   const prefix = pair === null ? "Pair" : pair;
   const mode = typeof result.mode === "string" ? ` (${result.mode})` : "";
+  const diagnostics = Array.isArray(result.diagnostics)
+    ? result.diagnostics
+    : [];
+  if (diagnostics.length > 0) {
+    writeLine(process.stdout, "Diagnostics:");
+    writeDiagnosticItems(diagnostics, "  ");
+  }
   writeLine(process.stdout, `${prefix}: ${result.status}${mode}`);
 }
 
@@ -1346,6 +1518,7 @@ function writeProgramAuthoringResult(result) {
 
 function writeStackAddResult(result) {
   if (result.summary) writeLine(process.stdout, result.summary);
+  writeNamedItems("Requested stack pieces", result.requested);
   writeNamedItems("Added stack pieces", result.added);
   writeNamedItems("Dependency pieces", result.dependenciesAdded);
   writeNamedItems("Already present", result.alreadyPresent);
@@ -1392,17 +1565,17 @@ function writeStackListResult(result) {
       process.stdout,
       `  ${styleTerminal("requires:", TERMINAL_STYLE.muted, color)} ${requires}`,
     );
-    if (piece.conflicts.length > 0) {
-      const conflicts = piece.conflicts
-        .map((conflict) =>
-          styleTerminal(conflict, TERMINAL_STYLE.conflict, color),
-        )
-        .join(", ");
-      writeLine(
-        process.stdout,
-        `  ${styleTerminal("conflicts:", TERMINAL_STYLE.muted, color)} ${conflicts}`,
-      );
-    }
+    const conflicts = piece.conflicts.length > 0
+      ? piece.conflicts
+          .map((conflict) =>
+            styleTerminal(conflict, TERMINAL_STYLE.conflict, color),
+          )
+          .join(", ")
+      : styleTerminal("nothing", TERMINAL_STYLE.muted, color);
+    writeLine(
+      process.stdout,
+      `  ${styleTerminal("conflicts:", TERMINAL_STYLE.muted, color)} ${conflicts}`,
+    );
     if (index < result.pieces.length - 1) {
       writeLine(process.stdout);
     }
@@ -1451,6 +1624,12 @@ function writeHumanResult(command, result) {
       break;
     case "program":
       writeProgramAuthoringResult(result);
+      break;
+    case "update":
+      writeAuthorityUpdateResult(result);
+      break;
+    case "next":
+      writeNextResult(result);
       break;
     case "blueprint":
       writeBlueprintInitResult(result);
@@ -1512,6 +1691,21 @@ function resultStatus(command, result) {
   }
 
   if (
+    command === "next"
+    && result?.transition !== null
+    && typeof result?.transition === "object"
+    && result?.result !== undefined
+  ) {
+    const nestedCommand = Array.isArray(result.transition.argv)
+      ? result.transition.argv[1]
+      : null;
+    const nestedStatus = resultStatus(nestedCommand, result.result);
+    if (nestedStatus !== 0) {
+      return nestedStatus;
+    }
+  }
+
+  if (
     result?.status === "blocked" ||
     result?.report?.status === "blocked" ||
     (Array.isArray(result?.results) &&
@@ -1546,6 +1740,31 @@ async function executeCommand(parsed) {
         result: await checkProgram({
           projectRoot: options.projectRoot ?? process.cwd(),
           realized: options.realized,
+          write: options.write,
+        }),
+      };
+    case "next":
+      return {
+        outputCommand: command,
+        result: await nextProject({
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          ...(options.resolveFrom === undefined
+            ? {}
+            : { resolveFrom: options.resolveFrom }),
+        }),
+      };
+    case "update":
+      return {
+        outputCommand: command,
+        result: await updateProject({
+          abort: options.abort,
+          onEvent,
+          projectRoot: options.projectRoot ?? process.cwd(),
+          ...(options.resolveFrom === undefined
+            ? {}
+            : { resolveFrom: options.resolveFrom }),
+          write: options.write,
         }),
       };
     case "convert":

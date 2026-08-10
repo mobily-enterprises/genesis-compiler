@@ -16,6 +16,9 @@ import {
 } from './initialization-tree.js';
 import {
   buildOwnershipManifest,
+  captureOwnershipFileProvenance,
+  expectedProgramRevisionAtRoot,
+  legacyBindingBoundaryEvidence,
   ownershipPathFor,
 } from './ownership.js';
 import { projectInstallPlanHash } from './project-install.js';
@@ -465,7 +468,35 @@ function assertSurfaceProvides(manifest, project) {
   }
 }
 
-async function migrateLegacySubstrateOwnership(candidateRoot, input, substrate) {
+async function realizationProvenance(candidateRoot, project, stack, {
+  auxiliaries,
+  environment,
+  primary,
+  programPath,
+}) {
+  return {
+    programRevision: await expectedProgramRevisionAtRoot({
+      analysis: project.program,
+      environment,
+      modules: project.modules,
+      programPath,
+      projectRoot: candidateRoot,
+      stack,
+    }),
+    fileProvenance: await captureOwnershipFileProvenance(
+      candidateRoot,
+      [primary, ...auxiliaries],
+    ),
+  };
+}
+
+async function migrateLegacySubstrateOwnership(
+  candidateRoot,
+  input,
+  substrate,
+  project,
+  stack,
+) {
   if (!substrate || substrate.legacyOwnership.length === 0) return;
   const pathsByProgram = new Map();
   for (const { path: filePath, programPath } of substrate.legacyOwnership) {
@@ -479,14 +510,26 @@ async function migrateLegacySubstrateOwnership(candidateRoot, input, substrate) 
     const auxiliaries = entry.value.files
       .filter(({ role, path: filePath }) => role === 'auxiliary' && !removed.has(filePath))
       .map(({ path: filePath }) => filePath);
+    const provenance = await realizationProvenance(candidateRoot, project, stack, {
+      auxiliaries,
+      environment: entry.value.environment,
+      primary,
+      programPath: entry.programPath,
+    });
+    const boundaryEvidence = entry.value.boundary
+      && entry.value.schemaVersion === 1
+      && (entry.value.boundaryEvidence || []).length === 0
+      ? legacyBindingBoundaryEvidence(entry.programPath)
+      : entry.value.boundaryEvidence || [];
     const migrated = buildOwnershipManifest(entry.programPath, auxiliaries, {
       boundary: entry.value.boundary || null,
-      boundaryEvidence: entry.value.boundaryEvidence || [],
+      boundaryEvidence,
       environment: entry.value.environment,
       primaryPath: primary,
-      ...(entry.value.schemaVersion === 4
+      ...([4, 5].includes(entry.value.schemaVersion)
         ? { publicSurfaces: entry.value.publicSurfaces }
         : {}),
+      ...provenance,
     });
     const absolute = path.join(candidateRoot, ...entry.path.split('/'));
     await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
@@ -495,13 +538,30 @@ async function migrateLegacySubstrateOwnership(candidateRoot, input, substrate) 
 }
 
 async function writeCandidateMetadata(candidateRoot, manifest, input) {
-  await migrateLegacySubstrateOwnership(candidateRoot, input, manifest.substrate);
+  const [initialProject, stack] = await Promise.all([
+    readProjectIndex(candidateRoot, { reportMissing: false }),
+    readTechnologyStack(candidateRoot),
+  ]);
+  await migrateLegacySubstrateOwnership(
+    candidateRoot,
+    input,
+    manifest.substrate,
+    initialProject,
+    stack,
+  );
   for (const module of manifest.modules) {
+    const provenance = await realizationProvenance(
+      candidateRoot,
+      initialProject,
+      stack,
+      module,
+    );
     const ownership = buildOwnershipManifest(module.programPath, module.auxiliaries, {
       boundaryEvidence: module.boundaryEvidence,
       environment: module.environment,
       primaryPath: module.primary,
       publicSurfaces: module.surfaces,
+      ...provenance,
     });
     const relative = ownershipPathFor(module.programPath);
     const absolute = path.join(candidateRoot, ...relative.split('/'));
@@ -685,6 +745,34 @@ async function readBundle(candidateRoot) {
   ) invalid('Ready realization proposal evidence has an invalid identity.');
   value.manifest = normalizeManifest(value.manifest, value.input);
   return value;
+}
+
+/**
+ * Reads only the frozen Machine proposal identity and original Program
+ * selection needed to recompute proposal currency. It performs no candidate
+ * preparation, verification command, or write.
+ */
+export async function inspectReadyRealizationProposalInput({ storeRoot } = {}) {
+  if (
+    typeof storeRoot !== 'string'
+    || !path.isAbsolute(storeRoot)
+    || path.resolve(storeRoot) !== storeRoot
+  ) {
+    invalid('Ready realization input inspection requires one absolute proposal-store root.');
+  }
+  const bundle = await readBundle(path.join(storeRoot, 'current', 'candidate'));
+  const programPaths = bundle.input?.request?.programPaths;
+  if (
+    !Array.isArray(programPaths)
+    || programPaths.length > 1
+    || programPaths.some((programPath) => typeof programPath !== 'string' || !programPath)
+  ) {
+    invalid('Ready realization input has no valid original Program selection.');
+  }
+  return deepFreeze({
+    inputIdentity: bundle.inputIdentity,
+    programPaths: [...programPaths],
+  });
 }
 
 async function operationFor(projectRoot, candidateRoot, filePath, before, after) {

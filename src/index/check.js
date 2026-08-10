@@ -9,6 +9,9 @@ import {
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
+import { readBlueprint } from './blueprint.js';
+import { inspectBlueprintProposalInput } from './blueprint-proposer.js';
+import { inspectConversionState } from './conversion-state.js';
 import { readProjectIndex, readSemanticProjectIndex } from './project-index.js';
 import { asDiagnostic, diagnostic } from './errors.js';
 import {
@@ -19,13 +22,26 @@ import {
   buildRealizationIndex,
   REALIZATION_INDEX_PATH,
 } from './realization.js';
-import { captureGitVisibleProjectState } from './realization-input.js';
+import {
+  captureGitVisibleProjectState,
+  inspectRealizationProposalInput,
+} from './realization-input.js';
+import { gitContext } from './git.js';
+import {
+  bindingProvenance,
+  expectedProgramRevisionAtRoot,
+} from './machine-provenance.js';
 import { matchingTransportBoundaryEvidence } from './ownership.js';
 import {
   isOrdinaryProgramModulePath,
   isProjectableProgramPath,
 } from './program-paths.js';
 import { readProgramReceipt } from './program-receipt.js';
+import { inspectProgramProposalInput } from './program-proposer.js';
+import {
+  inspectReadyProposalState,
+  readyProposalStoreRoot,
+} from './ready-proposal-store.js';
 import { resolveStackKnowledge } from './stack-knowledge.js';
 import {
   buildStackProjection,
@@ -37,6 +53,7 @@ import {
   assertSubstrateOwnershipPartition,
   inspectSubstrate,
 } from './substrate.js';
+import { buildProjectUpdateState } from './update-state.js';
 import {
   ensureNoSymlink,
   exists,
@@ -45,6 +62,261 @@ import {
   readRegularFileInside,
   stableJson,
 } from './utils.js';
+
+async function inspectBlueprintForUpdate(projectRoot) {
+  try {
+    const blueprint = await readBlueprint(projectRoot, {
+      required: false,
+      requireDescription: false,
+    });
+    if (blueprint === null) return { status: 'missing' };
+    return {
+      status: blueprint.description ? 'valid' : 'empty',
+      contentHash: blueprint.contentHash,
+    };
+  } catch (error) {
+    return {
+      status: 'invalid',
+      diagnostic: asDiagnostic(error),
+    };
+  }
+}
+
+async function currentReadyInputIdentity({
+  packageRoots,
+  projectRoot,
+  state,
+  storeRoot,
+  substrateStrategies,
+}) {
+  if (state.kind === 'program') {
+    return (await inspectProgramProposalInput({ projectRoot })).inputHash;
+  }
+  if (state.kind === 'update' && state.direction === 'blueprint') {
+    return (await inspectProgramProposalInput({
+      authority: 'blueprint',
+      projectRoot,
+    })).inputHash;
+  }
+  if (state.kind === 'update' && state.direction === 'program') {
+    return (await inspectBlueprintProposalInput({ projectRoot })).inputHash;
+  }
+  if (state.kind === 'machine') {
+    const { inspectReadyRealizationProposalInput } = await import(
+      './realization-candidate.js'
+    );
+    const frozen = await inspectReadyRealizationProposalInput({ storeRoot });
+    if (frozen.inputIdentity !== state.inputIdentity) return null;
+    return (await inspectRealizationProposalInput({
+      packageRoots,
+      programPaths: frozen.programPaths,
+      projectRoot,
+      substrateStrategies,
+    })).inputIdentity;
+  }
+  return null;
+}
+
+async function inspectReadyProposalForUpdate(projectRoot, {
+  packageRoots,
+  substrateStrategies,
+} = {}) {
+  try {
+    const context = await gitContext(projectRoot);
+    const storeRoot = await readyProposalStoreRoot(context);
+    const state = await inspectReadyProposalState({ storeRoot });
+    if (state.status === 'absent') return { ...state, currency: 'absent' };
+    if (state.status === 'generating') return { ...state, currency: 'generating' };
+    if (state.installInProgress) return { ...state, currency: 'installing' };
+    try {
+      const currentInputIdentity = await currentReadyInputIdentity({
+        packageRoots,
+        projectRoot,
+        state,
+        storeRoot,
+        substrateStrategies,
+      });
+      return {
+        ...state,
+        currency: currentInputIdentity === state.inputIdentity ? 'current' : 'stale',
+      };
+    } catch (error) {
+      return {
+        ...state,
+        currency: 'stale',
+        diagnostic: asDiagnostic(error),
+      };
+    }
+  } catch (error) {
+    if (error?.code === 'GIT_REPOSITORY_REQUIRED') {
+      return {
+        status: 'absent',
+        kind: null,
+        direction: null,
+        installInProgress: false,
+        inputIdentity: null,
+        proposalHash: null,
+        currency: 'absent',
+      };
+    }
+    return {
+      status: 'invalid',
+      kind: 'invalid',
+      direction: null,
+      installInProgress: false,
+      inputIdentity: null,
+      proposalHash: null,
+      currency: 'invalid',
+      diagnostic: asDiagnostic(error),
+    };
+  }
+}
+
+function stackStatusForUpdate({
+  hasRealizableModules,
+  stack,
+  stackDiagnostics,
+}) {
+  if (stackDiagnostics.some(({ code }) => code !== 'STACK_REQUIRED')) {
+    return { status: 'invalid' };
+  }
+  if (stack === null) {
+    return { status: hasRealizableModules ? 'missing' : 'not-required' };
+  }
+  return {
+    status: 'ready',
+    contextHash: stack.contextHash,
+    sourceHash: stack.sourceHash,
+  };
+}
+
+function substrateStatusForUpdate({
+  missingSubstrateAuthority,
+  substrate,
+  substrateDiagnostics,
+}) {
+  if (substrateDiagnostics.length > 0) return { status: 'invalid' };
+  if (missingSubstrateAuthority) return { status: 'migration-required' };
+  return {
+    status: 'current',
+    component: substrate?.selection?.component || null,
+    inventoryHash: substrate?.inventory?.inventoryHash || null,
+    strategy: substrate?.selection?.strategy || null,
+  };
+}
+
+async function machineBindingsForUpdate({
+  analysis,
+  modules,
+  ownershipDiagnosticsByProgram,
+  projectRoot,
+  stack,
+}) {
+  const bindings = [];
+  for (const module of modules) {
+    if (!isOrdinaryProgramModulePath(module.programPath)) continue;
+    const dependencies = [...new Set(module.parsed.uses
+      .map((use) => analysis.providers.get(use.provider)?.module?.programPath)
+      .filter((programPath) => (
+        typeof programPath === 'string'
+        && programPath !== module.programPath
+        && isOrdinaryProgramModulePath(programPath)
+      )))].sort((left, right) => left.localeCompare(right));
+    const base = {
+      programPath: module.programPath,
+      bindingPath: module.ownershipPath,
+      dependencies,
+    };
+    if (!module.ownership) {
+      const ownershipDiagnostics = ownershipDiagnosticsByProgram?.get(
+        module.programPath,
+      ) || [];
+      if (ownershipDiagnostics.length > 0) {
+        bindings.push({
+          ...base,
+          status: 'invalid',
+          diagnostics: ownershipDiagnostics,
+        });
+        continue;
+      }
+      bindings.push({ ...base, status: 'unbound' });
+      continue;
+    }
+    let provenance;
+    try {
+      provenance = bindingProvenance(module.ownership);
+    } catch (error) {
+      bindings.push({
+        ...base,
+        status: 'invalid',
+        diagnostic: asDiagnostic(error),
+      });
+      continue;
+    }
+    if (provenance.status !== 'proven') {
+      bindings.push({
+        ...base,
+        status: 'unproven',
+        schemaVersion: module.ownership.schemaVersion,
+      });
+      continue;
+    }
+    let expectedRevision;
+    try {
+      expectedRevision = await expectedProgramRevisionAtRoot({
+        analysis,
+        environment: module.environment,
+        modules,
+        programPath: module.programPath,
+        projectRoot,
+        stack,
+      });
+    } catch (error) {
+      bindings.push({
+        ...base,
+        status: 'invalid',
+        schemaVersion: module.ownership.schemaVersion,
+        diagnostic: asDiagnostic(error),
+      });
+      continue;
+    }
+    const files = [];
+    let filesCurrent = true;
+    for (const file of provenance.files) {
+      const observed = await pathState(path.join(projectRoot, file.path), false);
+      const current = (
+        observed.exists
+        && !observed.symlink
+        && !observed.special
+        && observed.hash === file.contentHash
+        && observed.mode === file.mode
+      );
+      if (!current) filesCurrent = false;
+      files.push({
+        path: file.path,
+        role: file.role,
+        status: current ? 'current' : 'modified',
+      });
+    }
+    const programCurrent = provenance.programRevision === expectedRevision;
+    bindings.push({
+      ...base,
+      status: !filesCurrent
+        ? 'modified'
+        : programCurrent
+          ? 'current'
+          : 'outdated',
+      schemaVersion: module.ownership.schemaVersion,
+      files,
+      inputStatus: programCurrent ? 'current' : 'outdated',
+      outputStatus: filesCurrent ? 'current' : 'modified',
+      programCurrent,
+    });
+  }
+  return bindings.sort((left, right) => (
+    left.programPath.localeCompare(right.programPath)
+  ));
+}
 
 export function projectionPathFor(programPath) {
   return `.genesis/index/${programPath.replace(/^genesis\//, '')}.json`;
@@ -306,13 +578,22 @@ export async function checkProgramTree({
   capturedProjectFiles = null,
   projectRoot,
   ignoredPaths = new Set(),
+  requireConverged = false,
   packageRoots,
   requireRealized = true,
   substrateStrategies = null,
   writeProjections = true,
 }) {
   const absoluteRoot = path.resolve(projectRoot);
-  const programReceipt = await readProgramReceipt(absoluteRoot);
+  const [programReceipt, blueprintUpdate, conversionUpdate, readyUpdate] = await Promise.all([
+    readProgramReceipt(absoluteRoot),
+    inspectBlueprintForUpdate(absoluteRoot),
+    inspectConversionState({ projectRoot: absoluteRoot }),
+    inspectReadyProposalForUpdate(absoluteRoot, {
+      packageRoots,
+      substrateStrategies,
+    }),
+  ]);
   let stack = null;
   let stackKnowledge = null;
   let stackProjection = null;
@@ -433,6 +714,7 @@ export async function checkProgramTree({
               consumer: module.ownership,
               consumerSymbol: use.symbol,
               provider: provider.ownership,
+              providerProvideId: use.provider,
               providerSymbol: provided.provide.name,
             });
             if (matches.length !== 1) {
@@ -613,6 +895,42 @@ export async function checkProgramTree({
     ...staleGeneratedPaths,
     ...orphanedProjectionPaths,
   ].sort();
+  const generatedStateCurrent = (
+    generatedProjectionPaths.length === 0
+    && files.every(({ projectionCurrent }) => projectionCurrent)
+    && (stackProjection === null || stackProjection.projectionCurrent)
+    && (realizationIndex === null || realizationIndex.current)
+  );
+  const machineBindings = await machineBindingsForUpdate({
+    analysis,
+    modules,
+    ownershipDiagnosticsByProgram: project.ownership.diagnosticsByProgram,
+    projectRoot: absoluteRoot,
+    stack,
+  });
+  const update = buildProjectUpdateState({
+    blueprint: blueprintUpdate,
+    conversion: conversionUpdate,
+    generated: { status: generatedStateCurrent ? 'current' : 'stale' },
+    machine: { status: realization },
+    machineBindings,
+    program: {
+      present: modules.length > 0,
+      status: program,
+    },
+    ready: readyUpdate,
+    receipt: programReceipt,
+    stack: stackStatusForUpdate({
+      hasRealizableModules,
+      stack,
+      stackDiagnostics,
+    }),
+    substrate: substrateStatusForUpdate({
+      missingSubstrateAuthority,
+      substrate,
+      substrateDiagnostics,
+    }),
+  });
   return {
     status: (
       program === 'ok'
@@ -620,11 +938,13 @@ export async function checkProgramTree({
       && programReceipt.valid
       && programReceipt.catalogCurrent !== false
       && (!requireRealized || realization === 'complete')
+      && (!requireConverged || update.outcome === 'done')
     ) ? 'ok' : 'invalid',
     program,
     machine: realization,
     unboundModules,
     programReceipt,
+    update,
     stack: stack
       ? {
         path: stack.path,

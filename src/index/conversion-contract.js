@@ -335,6 +335,7 @@ export function validateDraftProgramUses({
           consumer: module,
           consumerSymbol: use.symbol,
           provider: providerModule,
+          providerProvideId: use.provider,
           providerSymbol: provider.symbol,
         });
         if (matches.length === 1) continue;

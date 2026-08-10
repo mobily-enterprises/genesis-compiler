@@ -78,8 +78,10 @@ async function acceptedFixture(t, {
 `,
   });
   const programRunner = async () => withSession({
-    schemaVersion: 1,
-    files: [{
+    schemaVersion: 2,
+    strategy: 'incremental',
+    operations: [{
+      action: 'write',
       path: 'genesis/greeting.md',
       source: bypassAuthoringNeutrality ? PROGRAM : programSource,
     }],
@@ -205,7 +207,20 @@ test('one whole realization stays private, reuses ready state, installs, and con
     path.join(root, '.genesis/ownership/greeting.md.json'),
     'utf8',
   ));
-  assert.equal(installedOwnership.schemaVersion, 4);
+  assert.equal(installedOwnership.schemaVersion, 5);
+  assert.match(installedOwnership.programRevision, /^sha256:[0-9a-f]{64}$/u);
+  assert.deepEqual(installedOwnership.files.find(({ path: filePath }) => (
+    filePath === 'src/greet.mjs'
+  )), {
+    path: 'src/greet.mjs',
+    role: 'primary',
+    contentHash: sha256(await readFile(path.join(root, 'src/greet.mjs'))),
+    mode: 0o100755,
+  });
+  for (const file of installedOwnership.files) {
+    assert.match(file.contentHash, /^sha256:[0-9a-f]{64}$/u);
+    assert.ok(file.mode === 0o100644 || file.mode === 0o100755);
+  }
   assert.deepEqual(installedOwnership.publicSurfaces, [{
     kind: 'command',
     identity: 'greet',

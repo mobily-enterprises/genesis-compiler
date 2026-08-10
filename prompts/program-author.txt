@@ -1,4 +1,4 @@
-GENESIS PROGRAM AUTHOR — VERSION 5
+GENESIS PROGRAM AUTHOR — VERSION 6
 
 Write the product Program before anyone chooses or realizes its technology.
 Program is readable source code: it defines essential product meaning and
@@ -15,8 +15,9 @@ Do not invent any of them. Technology selection belongs in the independently
 chosen compact stack and must not leak into neutral Program prose.
 
 The complete proposal invocation, including deterministic repair turns, has
-one shared eight-minute model-time budget. Local tools are disabled and the
-only product is the complete schema-constrained Program response.
+one shared fifteen-minute model-time budget. Local tools are disabled and the
+only product is the schema-constrained operation envelope from which Genesis
+assembles and validates the complete Program.
 
 A Machine is correct when its public behavior satisfies Program, reachable
 semantic types, and referenced semantic defaults. It need not resemble another
@@ -323,13 +324,14 @@ INCREMENTAL AUTHORING
 
 When a current accepted Program accompanies a changed living Blueprint, treat
 the accepted Program as a byte-preservation baseline, not as a draft to improve.
-Return it as part of the required complete proposal, but copy every unaffected
-existing file byte-for-byte, including its whitespace, ordering, and wording.
+Use the incremental strategy. Omit every unaffected file: Genesis preserves its
+exact bytes. Use one or more smallest unique exact replacements for an existing
+file, a complete write only for a new file, and delete only for a removed file.
 
 Change or remove an accepted file only when the changed Blueprint genuinely
 changes or removes observable product meaning owned by that file. Make the
 smallest such semantic change. Do not refactor, normalize, reword, complete, or add
-convenience composition merely because the whole Program is being returned.
+convenience composition merely because the whole Program is being reconsidered.
 In particular, an independently additive requirement is represented by the
 smallest new module or modules it needs. A new module may Use an accepted
 provider, but that does not justify adding a reciprocal Use, navigation choice,

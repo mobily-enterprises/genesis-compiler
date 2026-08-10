@@ -4,12 +4,20 @@ import path from "node:path";
 import test from "node:test";
 
 import { checkProgram, synchronizeFile } from "../src/index.js";
+import { analyzeProgramGraph, readProgramGraph } from "../src/index/graph.js";
 import {
+  assertOwnershipFilesOutsideSubstrate,
+  bindingProvenance,
   buildOwnershipManifest,
+  expectedProgramRevision,
   matchingTransportBoundaryEvidence,
   migrateOwnershipManifest,
-  ownershipPathFor
+  ownershipPathFor,
+  parseOwnershipManifestSource,
+  preferredAuxiliaryOwner
 } from "../src/index/ownership.js";
+import { parseStackSource } from "../src/index/stack.js";
+import { sha256 } from "../src/index/utils.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
@@ -43,9 +51,34 @@ function diagnosticCodes(result) {
   ].map((entry) => entry.code);
 }
 
+test("path-local auxiliary ownership prefers the nearest unique or index primary", () => {
+  const modules = [
+    { programPath: "genesis/list.md", primary: "src/pages/books/index.vue" },
+    { programPath: "genesis/create.md", primary: "src/pages/books/new.vue" },
+    { programPath: "genesis/service.md", primary: "packages/books/server.js" },
+    { programPath: "genesis/greet.md", primary: "src/greet.js" }
+  ];
+  assert.equal(
+    preferredAuxiliaryOwner(modules, "src/pages/books/listFilters.js"),
+    "genesis/list.md"
+  );
+  assert.equal(
+    preferredAuxiliaryOwner(modules, "packages/books/actions.js"),
+    "genesis/service.md"
+  );
+  assert.equal(
+    preferredAuxiliaryOwner(modules, "src/components/books/Form.vue"),
+    null
+  );
+  assert.equal(
+    preferredAuxiliaryOwner(modules, "src/greet/format.js"),
+    "genesis/greet.md"
+  );
+});
+
 test("ownership joins with Program while semantic projections remain ownership-free", async (t) => {
   const root = await validProject(t);
-  const first = await checkProgram({ projectRoot: root });
+  const first = await checkProgram({ projectRoot: root, write: true });
   assert.equal(first.status, "ok", JSON.stringify(first, null, 2));
   assert.deepEqual(first.files[0].binding, {
     schemaVersion: 1,
@@ -162,6 +195,261 @@ test("ownership v4 canonically preserves the accepted public-surface ledger", ()
     }),
     (error) => error.code === "OWNERSHIP_PUBLIC_SURFACE_INVALID"
   );
+});
+
+test("ownership v5 binds an exact Program revision and post-state Machine files", () => {
+  const programRevision = `sha256:${"1".repeat(64)}`;
+  const contentHash = `sha256:${"2".repeat(64)}`;
+  const manifest = buildOwnershipManifest(PROGRAM_PATH, [], {
+    primaryPath: IMPLEMENTATION_PATH,
+    publicSurfaces: [],
+    programRevision,
+    fileProvenance: [{
+      path: IMPLEMENTATION_PATH,
+      contentHash,
+      mode: 0o100755
+    }]
+  });
+  assert.deepEqual(manifest, {
+    schemaVersion: 5,
+    programFile: PROGRAM_PATH,
+    environment: "project",
+    programRevision,
+    boundaryEvidence: [],
+    publicSurfaces: [],
+    files: [{
+      path: IMPLEMENTATION_PATH,
+      role: "primary",
+      contentHash,
+      mode: 0o100755
+    }]
+  });
+  assert.deepEqual(
+    bindingProvenance(parseOwnershipManifestSource(
+      `${JSON.stringify(manifest)}\n`,
+      OWNERSHIP_PATH,
+      PROGRAM_PATH
+    )),
+    {
+      status: "proven",
+      programRevision,
+      files: [{
+        path: IMPLEMENTATION_PATH,
+        role: "primary",
+        contentHash,
+        mode: 0o100755
+      }]
+    }
+  );
+  assert.deepEqual(bindingProvenance(buildOwnershipManifest(PROGRAM_PATH)), {
+    status: "unproven",
+    programRevision: null,
+    files: [{
+      path: IMPLEMENTATION_PATH,
+      role: "primary",
+      contentHash: null,
+      mode: null
+    }]
+  });
+  assert.throws(
+    () => buildOwnershipManifest(PROGRAM_PATH, [], {
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "legacy-binding",
+        source: ".genesis/ownership/another-module.md.json",
+        reason: "Preserved exact accepted schema-v1 boundary during provenance migration."
+      }],
+      primaryPath: IMPLEMENTATION_PATH
+    }),
+    (error) => error.code === "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID"
+  );
+});
+
+test("Program ownership refuses stack-managed substrate paths", async (t) => {
+  const root = await createGitProject(t, {
+    ".genesis/substrate.json": `${JSON.stringify({
+      schemaVersion: 1,
+      strategy: "jskit-substrate@1",
+      files: [{ path: "src/router.json", kind: "container" }]
+    }, null, 2)}\n`
+  });
+  await assert.rejects(
+    assertOwnershipFilesOutsideSubstrate(root, ["src/router.json"]),
+    (error) => (
+      error.code === "SUBSTRATE_OWNERSHIP_OVERLAP"
+      && error.details.path === "src/router.json"
+    )
+  );
+  const clean = await createGitProject(t);
+  await assert.doesNotReject(
+    assertOwnershipFilesOutsideSubstrate(clean, [IMPLEMENTATION_PATH])
+  );
+});
+
+test("Program ownership refuses the selected live substrate inventory without a manifest", async (t) => {
+  const source = '{"routes":[]}\n';
+  const root = await createGitProject(t, {
+    "src/router.json": source
+  });
+  const strategy = {
+    id: "test-substrate@1",
+    async inspect() {
+      return {
+        strategy: "test-substrate@1",
+        complete: true,
+        files: [{
+          path: "src/router.json",
+          kind: "projection",
+          contentHash: sha256(source)
+        }]
+      };
+    },
+    async validateTransition() {
+      assert.fail("ownership exclusion does not validate a transition");
+    }
+  };
+  await assert.rejects(
+    assertOwnershipFilesOutsideSubstrate(root, ["src/router.json"], {
+      stack: {
+        substrate: {
+          component: "test",
+          strategy: "test-substrate@1"
+        }
+      },
+      substrateStrategies: [strategy]
+    }),
+    (error) => error.code === "SUBSTRATE_OWNERSHIP_OVERLAP"
+      && error.details.path === "src/router.json"
+      && error.details.strategy === "test-substrate@1"
+  );
+});
+
+test("per-module Program revisions follow referenced types but ignore unrelated Program", async (t) => {
+  const selectedPath = "genesis/format-item.md";
+  const selected = `# Format item
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`formatItem()\`
+
+#### Parameters
+
+* \`item\`: a [Line item]
+
+#### What it does
+
+It returns the item name.
+
+#### Returns
+
+The item name.
+`;
+  const types = `# Types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Line item\`
+
+A line containing an [Item name].
+
+### \`Item name\`
+
+A text item name.
+
+### \`Unrelated record\`
+
+An unrelated text value.
+`;
+  const about = `# About
+
+## Boundary
+
+\`document\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`About\`
+
+The public About document.
+`;
+  const root = await createGitProject(t, {
+    [selectedPath]: selected,
+    "genesis/types.md": types,
+    "genesis/about.md": about
+  });
+  const revision = async ({ environment = "project", stack = null } = {}) => {
+    const modules = await readProgramGraph(root);
+    const analysis = await analyzeProgramGraph(root, modules, {
+      realizationEvidence: false
+    });
+    return expectedProgramRevision({
+      analysis,
+      environment,
+      modules,
+      programPath: selectedPath,
+      stack
+    });
+  };
+  const initial = await revision();
+  assert.notEqual(await revision({ environment: "server" }), initial);
+  const stackSource = `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Execution environments
+
+### \`project\`
+
+- Kind: \`project\`.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep the fixture dependency-free.
+`;
+  const firstStackRevision = await revision({ stack: parseStackSource(stackSource) });
+  const changedStackRevision = await revision({
+    stack: parseStackSource(stackSource.replace("Node.js", "another runtime"))
+  });
+  assert.notEqual(changedStackRevision, firstStackRevision);
+  const changedDecisionRevision = await revision({
+    stack: parseStackSource(stackSource.replace(
+      "Keep the fixture dependency-free.",
+      "Use the reviewed runtime integration."
+    ))
+  });
+  assert.notEqual(changedDecisionRevision, firstStackRevision);
+  await fs.writeFile(path.join(root, "genesis/about.md"), about.replace(
+    "public About document",
+    "public product About document"
+  ));
+  assert.equal(await revision(), initial);
+  await fs.writeFile(path.join(root, "genesis/types.md"), types.replace(
+    "A text item name.",
+    "A normalized text item name."
+  ));
+  assert.notEqual(await revision(), initial);
 });
 
 test("route evidence preserves its exact public resource", () => {

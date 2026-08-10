@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 
 import {
   abortReadyProposal,
+  inspectReadyProposalKind,
+  inspectReadyProposalState,
   loadReadyProposal,
   loadReadyProposalForInstall,
   readyProposalStoreRoot,
@@ -55,6 +57,19 @@ async function writeCandidate(candidateRoot, files) {
   return manifest.sort((left, right) => (
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0
   ));
+}
+
+async function treePaths(root, relative = '') {
+  const directory = relative ? path.join(root, ...relative.split('/')) : root;
+  const entries = (await fs.readdir(directory, { withFileTypes: true }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const result = [];
+  for (const entry of entries) {
+    const entryPath = relative ? `${relative}/${entry.name}` : entry.name;
+    result.push(entry.isDirectory() ? `${entryPath}/` : entryPath);
+    if (entry.isDirectory()) result.push(...await treePaths(root, entryPath));
+  }
+  return result;
 }
 
 async function createReady(t, overrides = {}) {
@@ -164,6 +179,99 @@ test('one ready proposal persists canonical identities and an exact candidate ma
   });
   assert.equal(lockObserved, proposalHash);
   await assert.rejects(fs.access(path.join(storeRoot, 'lifecycle.lock')), { code: 'ENOENT' });
+});
+
+test('read-only lifecycle inspection exposes only normalized current ready identity', async (t) => {
+  await t.test('absent inspection creates no store path', async (subtest) => {
+    const parent = await fixture(subtest, 'genesis-ready-read-only-absent-');
+    const storeRoot = path.join(parent, 'never-created');
+    assert.deepEqual(await inspectReadyProposalState({ storeRoot }), {
+      status: 'absent',
+      kind: null,
+      direction: null,
+      installInProgress: false,
+      inputIdentity: null,
+      proposalHash: null,
+    });
+    assert.equal(await inspectReadyProposalKind({ storeRoot }), null);
+    await assert.rejects(fs.access(storeRoot), { code: 'ENOENT' });
+  });
+
+  for (const [kind, expected, inputIdentity] of [
+    ['program', { kind: 'program', direction: null }, PROGRAM_INPUT],
+    ['realization', { kind: 'machine', direction: null }, REALIZATION_INPUT],
+    ['update-from-blueprint', { kind: 'update', direction: 'blueprint' }, PROGRAM_INPUT],
+    ['update-from-program', { kind: 'update', direction: 'program' }, PROGRAM_INPUT],
+  ]) {
+    await t.test(kind, async (subtest) => {
+      const { result, storeRoot } = await createReady(subtest, { kind, inputIdentity });
+      const before = await treePaths(storeRoot);
+      const state = await inspectReadyProposalState({ storeRoot });
+      assert.deepEqual(state, {
+        status: 'ready',
+        ...expected,
+        installInProgress: false,
+        inputIdentity,
+        proposalHash: result.proposal.proposalHash,
+      });
+      assert.equal(Object.isFrozen(state), true);
+      assert.deepEqual(await inspectReadyProposalKind({ storeRoot }), expected);
+      assert.deepEqual(await treePaths(storeRoot), before);
+      await assert.rejects(fs.access(path.join(storeRoot, 'lifecycle.lock')), { code: 'ENOENT' });
+    });
+  }
+
+  await t.test('generating is not an install action', async (subtest) => {
+    const storeRoot = await fixture(subtest);
+    await writeGeneratingProposal(storeRoot);
+    const before = await treePaths(storeRoot);
+    assert.deepEqual(await inspectReadyProposalState({ storeRoot }), {
+      status: 'generating',
+      kind: 'program',
+      direction: null,
+      installInProgress: false,
+      inputIdentity: PROGRAM_INPUT,
+      proposalHash: null,
+    });
+    await assert.rejects(
+      inspectReadyProposalKind({ storeRoot }),
+      (error) => error?.code === 'READY_PROPOSAL_REQUIRED',
+    );
+    assert.deepEqual(await treePaths(storeRoot), before);
+    await assert.rejects(fs.access(path.join(storeRoot, 'lifecycle.lock')), { code: 'ENOENT' });
+  });
+
+  await t.test('install journal presence is classified without reading or changing it', async (subtest) => {
+    const { result, storeRoot } = await createReady(subtest, { kind: 'update-from-program' });
+    const journal = path.join(storeRoot, 'current', 'install', 'journal.json');
+    await fs.mkdir(path.dirname(journal), { recursive: true });
+    await fs.writeFile(journal, 'JOURNAL_SENTINEL\n');
+    const before = await treePaths(storeRoot);
+    assert.deepEqual(await inspectReadyProposalState({ storeRoot }), {
+      status: 'ready',
+      kind: 'update',
+      direction: 'program',
+      installInProgress: true,
+      inputIdentity: PROGRAM_INPUT,
+      proposalHash: result.proposal.proposalHash,
+    });
+    assert.equal(await fs.readFile(journal, 'utf8'), 'JOURNAL_SENTINEL\n');
+    assert.deepEqual(await treePaths(storeRoot), before);
+    await assert.rejects(fs.access(path.join(storeRoot, 'lifecycle.lock')), { code: 'ENOENT' });
+  });
+
+  await t.test('candidate bytes are revalidated', async (subtest) => {
+    const { storeRoot } = await createReady(subtest, { kind: 'update-from-program' });
+    await fs.writeFile(
+      path.join(storeRoot, 'current', 'candidate', 'genesis', 'books.md'),
+      '# Replaced behind review\n',
+    );
+    await assert.rejects(
+      inspectReadyProposalState({ storeRoot }),
+      (error) => error?.code === 'READY_PROPOSAL_INVALID' && /candidate bytes/u.test(error.message),
+    );
+    await assert.rejects(fs.access(path.join(storeRoot, 'lifecycle.lock')), { code: 'ENOENT' });
+  });
 });
 
 test('an unchanged ordinary start reuses a ready proposal without invoking generation', async (t) => {

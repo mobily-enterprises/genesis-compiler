@@ -26,7 +26,7 @@ test("the public Program facade has no generation-resume control", () => {
   assert.doesNotMatch(String(authorProgram), /\bresume\b/u);
 });
 
-test("exports only the twenty public library operations", async () => {
+test("exports only the twenty-two public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
     "addStack",
@@ -40,6 +40,7 @@ test("exports only the twenty public library operations", async () => {
     "inspectBinding",
     "listStackPieces",
     "moveModule",
+    "nextProject",
     "parseProgram",
     "readAgentPrompt",
     "readProgramAuthorPrompt",
@@ -48,7 +49,8 @@ test("exports only the twenty public library operations", async () => {
     "removeModule",
     "statusFile",
     "syncChanged",
-    "synchronizeFile"
+    "synchronizeFile",
+    "updateProject"
   ]);
 });
 

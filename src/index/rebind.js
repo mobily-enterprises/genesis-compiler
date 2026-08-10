@@ -27,6 +27,7 @@ import { acquirePairLock } from './lock.js';
 import {
   buildOwnershipManifest,
   ownershipPathFor,
+  readModuleOwnership,
 } from './ownership.js';
 import { readProjectIndex } from './project-index.js';
 import {
@@ -146,7 +147,7 @@ function realizationSummary(programFile, value) {
   };
 }
 
-function checkpointState(context, pair, snapshot) {
+function checkpointState(context, pair, snapshot, ownershipHash) {
   return {
     head: context.head,
     branch: context.branch,
@@ -154,6 +155,7 @@ function checkpointState(context, pair, snapshot) {
     snapshot,
     contextHash: null,
     dependencyHash: null,
+    ownershipHash,
     runner: {
       model: 'gpt-5.6-sol',
       reasoningEffort: 'xhigh',
@@ -245,7 +247,7 @@ async function resolveNewRequest({
       },
     );
   }
-  if (![3, 4].includes(resolved.manifest.value.schemaVersion)) {
+  if (![3, 4, 5].includes(resolved.manifest.value.schemaVersion)) {
     fail(
       'REALIZATION_MIGRATION_REQUIRED',
       `Rebinding requires a migrated version-three realization: ${resolved.pair.programPath}`,
@@ -479,6 +481,25 @@ function assertCandidateBoundary(run, changed, realized) {
   }
 }
 
+async function discardGeneratedRebindState(run) {
+  await Promise.all([
+    rm(path.join(run.workspaceRoot, '.genesis/index'), {
+      recursive: true,
+      force: true,
+    }),
+    rm(path.join(run.workspaceRoot, STACK_PROJECTION_PATH), { force: true }),
+  ]);
+  await runGit(run.workspaceRoot, [
+    'rm',
+    '-r',
+    '--cached',
+    '--ignore-unmatch',
+    '--',
+    ':(literal).genesis/index',
+    `:(literal)${STACK_PROJECTION_PATH}`,
+  ]);
+}
+
 async function validateCandidate(
   run,
   context,
@@ -505,7 +526,7 @@ async function validateCandidate(
   ));
   if (
     !module?.ownership
-    || ![3, 4].includes(module.ownership.schemaVersion)
+    || ![3, 4, 5].includes(module.ownership.schemaVersion)
     || module.environment !== run.state.request.environment
     || module.target.targetFile !== run.state.request.targetPath
     || !module.target.targetAdapter
@@ -538,6 +559,9 @@ async function validateCandidate(
       { oldPrimary, requestedPrimary: realized.primary },
     );
   }
+  const verification = await runVerification(run, onEvent);
+  await discardGeneratedRebindState(run);
+  const diff = await candidateDiff(run.workspaceRoot, run.state.baselineCommit);
   const initial = stateMap(run.state.inputStates);
   const current = await gitVisibleFileStates(run.workspaceRoot);
   const changes = compareFileStates(initial, current);
@@ -558,8 +582,6 @@ async function validateCandidate(
       { programFile: run.state.request.programFile },
     );
   }
-  const verification = await runVerification(run, onEvent);
-  const diff = await candidateDiff(run.workspaceRoot, run.state.baselineCommit);
   const createdFiles = changes.changed.filter((file) => !initial.get(file)?.exists);
   const changedFiles = changes.changed.filter((file) => initial.get(file)?.exists);
   const oldFiles = [
@@ -619,7 +641,7 @@ async function validateCandidate(
     proposalId: sha256(stableJson(proposalCore)),
     ...proposalCore,
     candidateHash: sha256(stableJson({
-      changedFiles: changes.changed.map((file) => ({
+      changedFiles: [...changes.changed].sort().map((file) => ({
         path: file,
         state: stateIdentity(current.get(file)),
       })),
@@ -726,11 +748,11 @@ async function buildProposal(run, context, runner, onEvent) {
 
 async function candidateState(run) {
   const initial = stateMap(run.state.inputStates);
+  const diff = await candidateDiff(run.workspaceRoot, run.state.baselineCommit);
   const current = await gitVisibleFileStates(run.workspaceRoot);
   const changes = compareFileStates(initial, current);
-  const diff = await candidateDiff(run.workspaceRoot, run.state.baselineCommit);
   const hash = sha256(stableJson({
-    changedFiles: changes.changed.map((file) => ({
+    changedFiles: [...changes.changed].sort().map((file) => ({
       path: file,
       state: stateIdentity(current.get(file)),
     })),
@@ -799,6 +821,7 @@ async function installProposal(run, context, lock, onEvent) {
       const checked = await checkProgramTree({
         projectRoot: context.projectRoot,
         ignoredPaths: new Set(transientPaths),
+        writeProjections: false,
       });
       if (checked.status !== 'ok') {
         fail(
@@ -831,9 +854,25 @@ async function installProposal(run, context, lock, onEvent) {
         context.projectRoot,
         resolved.pair,
       );
+      const ownership = await readModuleOwnership(
+        context.projectRoot,
+        resolved.pair.programPath,
+      );
+      if (ownership === null) {
+        fail(
+          'REBIND_CANDIDATE_INVALID',
+          'The installed rebind is missing its authoritative Machine binding.',
+          { programPath: resolved.pair.programPath },
+        );
+      }
       await writeCheckpoints(context, [{
         programPath: resolved.pair.programPath,
-        moduleState: checkpointState(context, resolved.pair, snapshot),
+        moduleState: checkpointState(
+          context,
+          resolved.pair,
+          snapshot,
+          sha256(stableJson(ownership.value)),
+        ),
       }]);
     },
   });

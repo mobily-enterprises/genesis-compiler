@@ -485,7 +485,7 @@ test("check validates Program dependencies through environment permissions", asy
     "client/greeting.js": `export async function displayGreeting(name) { await fetch("${TRANSPORT_RESOURCE}?name=" + encodeURIComponent(name)); }\n`
   };
   const accepted = await createGitProject(t, files);
-  assert.equal((await checkProgram({ projectRoot: accepted })).status, "ok");
+  assert.equal((await checkProgram({ projectRoot: accepted, write: true })).status, "ok");
 
   const blocked = await createGitProject(t, {
     ...files,

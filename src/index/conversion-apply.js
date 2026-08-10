@@ -799,13 +799,42 @@ function plannedProviderAuxiliaryPaths(plan) {
   );
 }
 
+function otherDraftProgramPaths(plan, module) {
+  const modules = plan.semanticProposal?.modules || [];
+  const byPath = new Map(modules.map((candidate) => [
+    candidate.genesisFile,
+    candidate,
+  ]));
+  const required = new Set();
+  const pending = [module.genesisFile];
+  while (pending.length > 0) {
+    const currentPath = pending.pop();
+    const current = byPath.get(currentPath);
+    if (!current) continue;
+    for (const dependency of moduleDependencies(current, modules, plan)) {
+      if (required.has(dependency)) continue;
+      required.add(dependency);
+      pending.push(dependency);
+    }
+  }
+  return new Set(modules
+    .filter((candidate) => (
+      candidate.genesisFile !== module.genesisFile
+      && candidate.programDisposition !== 'preserve'
+      && !required.has(candidate.genesisFile)
+    ))
+    .map((candidate) => candidate.genesisFile));
+}
+
 async function modulePromptInputPaths(discovery, plan, module) {
+  const independentDrafts = otherDraftProgramPaths(plan, module);
   const values = new Set([
     ...module.files.flatMap((file) => [file.source, file.target]),
     ...module.testMigrations.map((migration) => migration.path),
     'genesis/types.md',
   ]);
   for (const file of discovery.inspectedPaths) {
+    if (independentDrafts.has(file)) continue;
     if (
       file.endsWith('package.json')
       || isDiscoverableProgramPath(file)
@@ -813,15 +842,13 @@ async function modulePromptInputPaths(discovery, plan, module) {
       values.add(file);
     }
   }
-  for (const candidate of plan.semanticProposal?.modules || []) {
-    values.add(candidate.genesisFile);
-  }
   return [...values].sort();
 }
 
 async function moduleCandidateInputPaths(discovery, plan, module) {
+  const independentDrafts = otherDraftProgramPaths(plan, module);
   return [...new Set([
-    ...discovery.inspectedPaths,
+    ...discovery.inspectedPaths.filter((file) => !independentDrafts.has(file)),
     ...await modulePromptInputPaths(discovery, plan, module),
   ])].sort();
 }

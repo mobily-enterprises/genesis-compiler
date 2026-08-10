@@ -2,7 +2,7 @@
 
 ## Status
 
-This document is the authoritative initial-release plan for Program-first
+This document is the authoritative initial-release plan for Blueprint-authoritative
 project creation in Genesis. It supersedes the earlier multi-role,
 transition-by-transition recovery design.
 
@@ -26,6 +26,13 @@ The initial release therefore has these mandatory decisions:
 6. Machine construction is one whole-closure builder/repair loop.
 7. Interrupted generation is not resumable in the initial release. A later
    invocation abandons the old private attempt and starts again.
+8. `genesis check` derives one structured Blueprint -> Program -> Machine state;
+   `genesis next` recomputes it and performs exactly one transition.
+9. Blueprint/Program divergence never invokes a merge. Simultaneous divergence
+   requires an explicit complete winner, and Machine is never resolution
+   authority.
+10. Machine binding currency comes from version-five semantic-input and exact
+    owned-file provenance, not Git history or dirty-worktree inference.
 
 Genesis is a code generator used by a trusted developer with that developer's
 permissions. Its controls protect review boundaries, the real project, and
@@ -240,6 +247,21 @@ The existing large JSKIT stack piece is split as follows:
     native ledgers, and derived projections, never ordinary product source.
 15. A substrate strategy version changes whenever its inventory or transition
     semantics change.
+16. Proposal generation and reviewed installation are always separate
+    invocations. No operation chains Program work into Machine work.
+17. `check` is read-only. Derived projection repair is the explicit
+    `check --write` transition.
+18. `next` stores no plan or state token and accepts no expected-state token;
+    every call re-derives current facts and executes at most one operation.
+19. When only Program changed, recovery freezes that complete valid Program and
+    proposes one full Blueprint. When only Blueprint changed, it proposes one
+    complete Program. When both changed, only explicit `blueprint` or `program`
+    selection may proceed; neither path merges.
+20. Version-five Program input identity includes the selected module, its
+    reachable Program dependency closure, referenced shared types, resolved
+    defaults, selected environment, and relevant Stack authority. It excludes
+    unrelated Program and stack-managed substrate. Machine output identity is
+    the exact hash and regular-file mode of every owned file.
 
 ## Deliberate initial-release non-goals
 
@@ -254,6 +276,10 @@ The existing large JSKIT stack piece is split as follows:
   Genesis-specific skill syntax.
 - Genesis self-hosting as a release gate.
 - Three complete expensive Book runs as a release gate.
+- A stored navigator plan, state/expected-state token, automatic transition
+  chaining, or Blueprint/Program merge engine.
+- Git history, timestamps, or dirty-worktree state as proof that a Machine
+  binding is current.
 
 ## Public artifacts
 
@@ -267,9 +293,9 @@ The existing large JSKIT stack piece is split as follows:
 | `.genesis/program.json` | Blueprint hash, Program hashes, catalog/default versions. |
 | `.genesis/stack.json` | Deterministic stack, skill, and profile projection. |
 | `.genesis/substrate.json` | Generated exact path-and-kind authority for the selected versioned stack substrate strategy. |
-| `.genesis/ownership/**/*.json` | Accepted Program-to-implementation ownership/bindings. |
+| `.genesis/ownership/**/*.json` | Accepted Program-to-implementation ownership/bindings; version five binds the selective Program revision and exact owned-file hash/mode evidence. |
 | Machine | Executable projection over existing managed source, bindings, substrate, and native manifests. |
-| `.git/genesis/**` | Private current proposal, diff, diagnostics, usage, and install journal. |
+| `.git/genesis/**` | Private current Program, authority-update, or Machine proposal, exact candidate/proposal identity, diff, diagnostics, usage, and install journal. Read-only inspection never creates it. |
 
 `genesis/blueprint.md` and `genesis/stack.md` are reserved non-Program documents.
 
@@ -304,6 +330,56 @@ If generation is interrupted before ready, the next `program` invocation moves
 the abandoned private attempt aside and starts from turn one. A ready proposal
 may be installed later with `--write`; retaining a complete ready proposal is
 not phase resume.
+
+### Blueprint/Program authority reconciliation
+
+```text
+genesis update
+genesis update --resolve-from blueprint|program
+genesis update --abort
+genesis update --write
+```
+
+- Current authority returns unchanged.
+- Blueprint-only divergence infers Blueprint and proposes a complete Program.
+- Program-only divergence infers Program, freezes the complete valid Program,
+  and proposes a complete full-application Blueprint from Program alone.
+- Simultaneous divergence performs no model call or write until the caller
+  explicitly selects `blueprint` or `program`. Genesis never merges, and
+  Machine never influences the choice.
+- Generation and installation are separate. `--write` installs only the exact
+  reviewed current proposal and stops before Machine; `--abort` only discards
+  safe private update work.
+
+### Whole-project state and one-step navigation
+
+```text
+genesis check
+genesis check --write
+genesis next
+genesis next --resolve-from blueprint|program
+```
+
+`check` invokes no model and is read-only by default. Its schema-version-one
+`update` result contains exactly three ordered layers (Blueprint, Program,
+Machine), an outcome of `done`, `command`, `decision`, or `blocked`, and
+ordered steps. Every operation exposes stable `id`, full argv, and
+`reviewRequired`; conflicts expose two structured choices and no default.
+`check --write` is only the deterministic `repair-generated-state` operation
+for stale projections and indexes.
+
+For each Machine module, version-five evidence distinguishes Program input
+`current`/`outdated` from Machine output `current`/`modified`; missing evidence
+is incomplete, legacy evidence is unproven, and invalid evidence blocks. The
+Machine layer also reports substrate status. These facts are content-derived,
+not Git-derived. Legacy bindings migrate only through an explicit verified
+synchronization or realization that validates and records exact version-five
+evidence.
+
+`next` reruns `check`, executes at most its one selected operation, and stops.
+It neither stores nor consumes a workflow plan/state token, never chains
+generation into installation, and never continues from Program into Machine.
+Its `--resolve-from` form is accepted only for a current simultaneous conflict.
 
 ### Stack
 
@@ -459,7 +535,7 @@ deterministic repair limit. They are not a tool-action quota: one framework
 turn may contain as many model/tool cycles as its owner permits.
 
 - The built-in Program runner uses `gpt-5.6-sol` at high reasoning, disables
-  tools, and shares eight wall-clock minutes plus 2 MiB of raw JSONL across its
+  tools, and shares fifteen minutes of model time plus 2 MiB of raw JSONL across its
   responses.
 - The built-in `REALIZE_PROJECT` runner uses `gpt-5.5` at high reasoning and shares
   eighteen wall-clock minutes and 2 MiB of raw JSONL across its responses.
@@ -525,10 +601,21 @@ small fsynced journal records exact staged writes and deletions so the next
 attempts a general rollback. This is project-integrity recovery, not
 model-generation resume.
 
+This does not turn navigation into recovery state. `next` always recomputes
+current public facts, and each proposal installer independently revalidates its
+frozen input, candidate manifest, proposal identity, and journal. A generating
+or invalid private proposal blocks navigation; a stale ready proposal is
+discarded as one separate transition; an install journal resumes only its exact
+install.
+
 ## Existing projects and incremental work
 
 - Editing the living Blueprint and accepting a new whole-Program proposal updates
   product intent.
+- Direct Program divergence cannot silently become accepted meaning. If only
+  Program changed, `update` proposes the corresponding complete Blueprint for
+  review while freezing Program. If Blueprint also changed, the user must
+  select one complete winner explicitly; there is no merge and no Machine vote.
 - An established Machine-only fix preserves Blueprint and Program byte-for-byte
   when accepted Program already states the corrected meaning.
 - If a repair reveals missing public meaning, Machine-only work blocks. Update
@@ -591,8 +678,8 @@ Every proposal reports:
 
 Defaults:
 
-- Program: at most three structured responses; the built-in runner shares an
-  eight-minute/2-MiB boundary and disables tools.
+- Program: at most three structured responses; the built-in runner shares a
+  fifteen-minute/2-MiB boundary and disables tools.
 - Machine construction: at most three structured responses; the built-in runner shares
   an eighteen-minute/2-MiB-JSONL boundary.
 - Same canonical failure twice: stop.
@@ -717,6 +804,16 @@ The initial release is complete when:
 - Genesis's `skills/nodejs/SKILL.md` passes the same validator and contains no
   Genesis- or app-specific mapping.
 - Program authoring and Machine construction each use one role and at most three turns.
+- `check` exposes ordered Blueprint, Program, Machine, per-binding, and
+  substrate state without Git provenance; `check --write` is the sole explicit
+  derived-projection repair.
+- `next` re-derives state and executes exactly one transition with no stored
+  plan, expected-state token, or chaining.
+- Blueprint/Program conflicts require an explicit complete winner, never merge,
+  and every generated proposal stops for separate review before installation.
+- Version-five bindings prove selective Program/Stack/default input currency
+  and exact owned Machine file hash/mode output currency; legacy bindings are
+  unproven until explicit verified migration.
 - No generation resume, child-receipt, guardian, or cgroup path remains in the
   initial-release workflow.
 - Ready proposals install with no model call and partial installation cannot

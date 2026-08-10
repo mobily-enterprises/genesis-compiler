@@ -350,11 +350,14 @@ test("an existing mechanical Program counterpart repairs missing ownership", asy
     result.discovery.some((entry) => entry.code === "INCOMPLETE_MODULE_RESOLVED"),
     true
   );
+  const ownership = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/src/greet.js.md.json"),
+    "utf8"
+  ));
+  assert.equal(ownership.schemaVersion, 5);
+  assert.match(ownership.programRevision, /^sha256:[0-9a-f]{64}$/u);
   assert.deepEqual(
-    JSON.parse(await fs.readFile(
-      path.join(root, ".genesis/ownership/src/greet.js.md.json"),
-      "utf8"
-    )).files,
+    ownership.files.map(({ path: filePath, role }) => ({ path: filePath, role })),
     [{ path: "src/greet.js", role: "primary" }]
   );
 });

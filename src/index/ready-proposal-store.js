@@ -30,7 +30,12 @@ export const MAX_READY_CANDIDATE_ENTRIES = 20_000;
 
 const SCHEMA_VERSION = 1;
 const HASH = /^sha256:[0-9a-f]{64}$/u;
-const KINDS = new Set(['program', 'realization']);
+const KINDS = new Set([
+  'program',
+  'realization',
+  'update-from-blueprint',
+  'update-from-program',
+]);
 const STORE_LOCK_NAME = 'lifecycle.lock';
 const PROPOSAL_FILE = 'proposal.json';
 const INSTALL_JOURNAL = 'install/journal.json';
@@ -206,7 +211,7 @@ export async function readyProposalStoreRoot(context) {
   return path.join(commonGitDirectory, 'genesis', 'proposals', projectIdentity);
 }
 
-async function storeCoordinates(storeRootValue) {
+function rawStoreCoordinates(storeRootValue) {
   if (
     typeof storeRootValue !== 'string'
     || !path.isAbsolute(storeRootValue)
@@ -217,19 +222,25 @@ async function storeCoordinates(storeRootValue) {
       storeRoot: storeRootValue,
     });
   }
-  await mkdir(storeRootValue, { recursive: true, mode: 0o700 });
-  await directoryInfo(storeRootValue, 'Ready-proposal store root');
   const currentRoot = path.join(storeRootValue, 'current');
   return Object.freeze({
     storeRoot: storeRootValue,
     currentRoot,
     candidateRoot: path.join(currentRoot, 'candidate'),
     proposalPath: path.join(currentRoot, PROPOSAL_FILE),
+    installRoot: path.join(currentRoot, 'install'),
     installJournalPath: path.join(currentRoot, ...INSTALL_JOURNAL.split('/')),
     lockPath: path.join(storeRootValue, STORE_LOCK_NAME),
     abandonedRoot: path.join(storeRootValue, 'abandoned'),
     garbageRoot: path.join(storeRootValue, 'garbage'),
   });
+}
+
+async function storeCoordinates(storeRootValue) {
+  const coordinates = rawStoreCoordinates(storeRootValue);
+  await mkdir(storeRootValue, { recursive: true, mode: 0o700 });
+  await directoryInfo(storeRootValue, 'Ready-proposal store root');
+  return coordinates;
 }
 
 async function syncDirectory(directory) {
@@ -830,6 +841,234 @@ export async function loadReadyProposalForInstall(options, operation) {
     await lock.assertOwned();
     return value;
   });
+}
+
+/**
+ * Returns the one current proposal identity without selecting a lifecycle
+ * kind. Controllers use this only to continue an already-reviewed update
+ * direction across --write, --abort, or journal recovery.
+ */
+export async function inspectCurrentReadyProposal({ storeRoot } = {}) {
+  return withStoreLock(storeRoot, async (coordinates) => {
+    if (!await currentDirectory(coordinates)) return null;
+    const proposal = await readProposal(coordinates);
+    if (proposal.status === 'ready') {
+      await assertCandidateManifest(coordinates, proposal.candidateManifest);
+    }
+    return proposalRecord(coordinates, proposal);
+  });
+}
+
+function publicProposalIdentity(kind) {
+  if (kind === 'program') return { kind: 'program', direction: null };
+  if (kind === 'realization') return { kind: 'machine', direction: null };
+  if (kind === 'update-from-blueprint') {
+    return { kind: 'update', direction: 'blueprint' };
+  }
+  if (kind === 'update-from-program') {
+    return { kind: 'update', direction: 'program' };
+  }
+  invalid('A ready proposal has no public lifecycle identity.', { kind });
+}
+
+function statFingerprint(info) {
+  return Object.freeze({
+    dev: String(info.dev),
+    ino: String(info.ino),
+    mode: String(info.mode),
+    nlink: String(info.nlink),
+    size: String(info.size),
+    mtimeNs: String(info.mtimeNs),
+    ctimeNs: String(info.ctimeNs),
+  });
+}
+
+async function readOnlyFingerprint(target, label, type, { missing = false } = {}) {
+  let info;
+  try {
+    info = await lstat(target, { bigint: true });
+  } catch (error) {
+    if (missing && (error?.code === 'ENOENT' || error?.code === 'ENOTDIR')) return null;
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      invalid(`${label} is missing.`, { path: target });
+    }
+    throw error;
+  }
+  const validType = type === 'directory' ? info.isDirectory() : info.isFile();
+  if (info.isSymbolicLink() || !validType) {
+    invalid(`${label} must be a real non-symbolic ${type}.`, { path: target });
+  }
+  let resolved;
+  try {
+    resolved = await realpath(target);
+  } catch (error) {
+    invalid(`${label} changed while it was inspected.`, {
+      path: target,
+      cause: error?.code || error?.message || String(error),
+    });
+  }
+  if (resolved !== target) {
+    invalid(`${label} may not traverse symbolic paths.`, { path: target, resolved });
+  }
+  return statFingerprint(info);
+}
+
+async function readOnlyJournalState(coordinates) {
+  const install = await readOnlyFingerprint(
+    coordinates.installRoot,
+    'Ready-proposal install root',
+    'directory',
+    { missing: true },
+  );
+  if (install === null) {
+    return Object.freeze({ install: null, journal: null, present: false });
+  }
+  const journal = await readOnlyFingerprint(
+    coordinates.installJournalPath,
+    'Ready-proposal install journal',
+    'file',
+    { missing: true },
+  );
+  return Object.freeze({ install, journal, present: journal !== null });
+}
+
+function assertReadOnlySnapshot(before, after) {
+  if (stableJson(before) !== stableJson(after)) {
+    conflict('Ready-proposal state changed during read-only inspection.');
+  }
+}
+
+function absentProposalState() {
+  return Object.freeze({
+    status: 'absent',
+    kind: null,
+    direction: null,
+    installInProgress: false,
+    inputIdentity: null,
+    proposalHash: null,
+  });
+}
+
+/**
+ * Takes a strictly read-only snapshot for status/navigation. It never creates
+ * the proposal store or its lock. Invalid or changing state fails closed;
+ * callers can therefore distinguish absence, generation, and a reviewed
+ * candidate without granting install authority.
+ */
+export async function inspectReadyProposalState({ storeRoot } = {}) {
+  const coordinates = rawStoreCoordinates(storeRoot);
+  const storeBefore = await readOnlyFingerprint(
+    coordinates.storeRoot,
+    'Ready-proposal store root',
+    'directory',
+    { missing: true },
+  );
+  if (storeBefore === null) {
+    const storeAfter = await readOnlyFingerprint(
+      coordinates.storeRoot,
+      'Ready-proposal store root',
+      'directory',
+      { missing: true },
+    );
+    assertReadOnlySnapshot(storeBefore, storeAfter);
+    return absentProposalState();
+  }
+
+  const currentBefore = await readOnlyFingerprint(
+    coordinates.currentRoot,
+    'Current ready-proposal root',
+    'directory',
+    { missing: true },
+  );
+  if (currentBefore === null) {
+    const after = {
+      store: await readOnlyFingerprint(
+        coordinates.storeRoot,
+        'Ready-proposal store root',
+        'directory',
+      ),
+      current: await readOnlyFingerprint(
+        coordinates.currentRoot,
+        'Current ready-proposal root',
+        'directory',
+        { missing: true },
+      ),
+    };
+    assertReadOnlySnapshot({ store: storeBefore, current: null }, after);
+    return absentProposalState();
+  }
+
+  const before = {
+    store: storeBefore,
+    current: currentBefore,
+    candidate: await readOnlyFingerprint(
+      coordinates.candidateRoot,
+      'Ready candidate root',
+      'directory',
+    ),
+    proposalFile: await readOnlyFingerprint(
+      coordinates.proposalPath,
+      'Ready proposal state',
+      'file',
+    ),
+    journal: await readOnlyJournalState(coordinates),
+  };
+  const proposal = await readProposal(coordinates);
+  if (proposal.status === 'ready') {
+    await assertCandidateManifest(coordinates, proposal.candidateManifest);
+  }
+  const observedAgain = await readProposal(coordinates);
+  if (stableJson(proposal) !== stableJson(observedAgain)) {
+    conflict('Ready-proposal state changed during read-only inspection.');
+  }
+  if (proposal.status === 'ready') {
+    await assertCandidateManifest(coordinates, proposal.candidateManifest);
+  }
+  const after = {
+    store: await readOnlyFingerprint(
+      coordinates.storeRoot,
+      'Ready-proposal store root',
+      'directory',
+    ),
+    current: await readOnlyFingerprint(
+      coordinates.currentRoot,
+      'Current ready-proposal root',
+      'directory',
+    ),
+    candidate: await readOnlyFingerprint(
+      coordinates.candidateRoot,
+      'Ready candidate root',
+      'directory',
+    ),
+    proposalFile: await readOnlyFingerprint(
+      coordinates.proposalPath,
+      'Ready proposal state',
+      'file',
+    ),
+    journal: await readOnlyJournalState(coordinates),
+  };
+  assertReadOnlySnapshot(before, after);
+  const identity = publicProposalIdentity(proposal.kind);
+  return Object.freeze({
+    status: proposal.status,
+    ...identity,
+    installInProgress: after.journal.present,
+    inputIdentity: proposal.inputIdentity,
+    proposalHash: proposal.status === 'ready' ? proposal.proposalHash : null,
+  });
+}
+
+/** Compatibility projection for controllers that only act on ready state. */
+export async function inspectReadyProposalKind({ storeRoot } = {}) {
+  const state = await inspectReadyProposalState({ storeRoot });
+  if (state.status === 'absent') return null;
+  if (state.status !== 'ready') {
+    required('The current proposal is still generating.', {
+      kind: state.kind,
+      direction: state.direction,
+    });
+  }
+  return Object.freeze({ kind: state.kind, direction: state.direction });
 }
 
 /** Discards a valid generating or ready current proposal before install. */

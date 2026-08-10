@@ -18,7 +18,10 @@ import { GenesisError } from './errors.js';
 import { assertEnvironmentDependency } from './execution-environments.js';
 import { gitContext } from './git.js';
 import { provideIdentity } from './graph.js';
-import { buildOwnershipManifest } from './ownership.js';
+import {
+  buildOwnershipManifest,
+  preferredAuxiliaryOwner,
+} from './ownership.js';
 import { parseProgramSource } from './parser.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
@@ -279,7 +282,7 @@ function realizationRecords(modules, input) {
       boundaryEvidence: entry.value.boundaryEvidence || [],
       environment: entry.value.environment,
       programPath: entry.programPath,
-      publicSurfaces: entry.value.schemaVersion === 4
+      publicSurfaces: [4, 5].includes(entry.value.schemaVersion)
         ? entry.value.publicSurfaces
         : null,
       selected: false,
@@ -479,9 +482,19 @@ function controllerOwnedModules(modules, auxiliaryPaths, input) {
     });
   }
   const anchor = auxiliaryAnchor(modules);
+  const owners = new Map(modules.map(({ programPath }) => [programPath, []]));
+  const candidates = modules.map(({ primary, programPath }) => ({
+    primary,
+    programPath,
+  }));
+  for (const auxiliaryPath of auxiliaryPaths) {
+    const owner = preferredAuxiliaryOwner(candidates, auxiliaryPath)
+      || anchor.programPath;
+    owners.get(owner).push(auxiliaryPath);
+  }
   const transportEvidence = derivedTransportEvidence(modules, input);
   return modules.map((module) => {
-    const auxiliaries = module.programPath === anchor.programPath ? auxiliaryPaths : [];
+    const auxiliaries = owners.get(module.programPath).sort(compareText);
     let boundaryEvidence;
     try {
       boundaryEvidence = buildOwnershipManifest(module.programPath, auxiliaries, {

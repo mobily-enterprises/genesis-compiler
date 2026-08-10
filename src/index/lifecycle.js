@@ -12,10 +12,14 @@ import {
   analyzeProgramGraph,
   manifestExposesTarget,
   provideIdentity,
+  reachableProgramModules,
 } from './graph.js';
 import { guardedInstall } from './install.js';
 import {
+  assertOwnershipFilesOutsideSubstrate,
   buildOwnershipManifest,
+  expectedProgramRevisionAtRoot,
+  legacyBindingBoundaryEvidence,
   ownershipAuxiliaryPaths,
   ownershipPathFor,
 } from './ownership.js';
@@ -30,6 +34,7 @@ import {
 } from './realization.js';
 import { gitVisibleFiles } from './process.js';
 import { currentPairSnapshot } from './snapshot.js';
+import { readTechnologyStack } from './stack.js';
 import { sourceFactsForFile } from './source.js';
 import { resolveSynchronizationInput } from './sync.js';
 import { targetAdapterOperation } from './target-adapters.js';
@@ -160,7 +165,30 @@ async function validateCandidateProgramGraph({
       { diagnostics },
     );
   }
-  return modules;
+  return { analysis, modules };
+}
+
+async function plannedOwnershipFileProvenance(projectRoot, files, writes) {
+  const values = [];
+  for (const file of [...files].sort()) {
+    const planned = writes.get(file);
+    if (planned) {
+      values.push({
+        path: file,
+        contentHash: sha256(planned.content),
+        mode: (planned.mode & 0o111) === 0 ? 0o100644 : 0o100755,
+      });
+      continue;
+    }
+    const state = await pathState(path.join(projectRoot, file));
+    if (!state.exists || state.symlink || state.special) {
+      fail('OWNERSHIP_FILE_MISSING', `Moved ownership has no exact Machine file: ${file}`, {
+        path: file,
+      });
+    }
+    values.push({ path: file, contentHash: state.hash, mode: state.mode });
+  }
+  return values;
 }
 
 function pathWithoutSuffix(specifier) {
@@ -757,7 +785,7 @@ export async function moveModule({
       implementationPath: target.targetFile,
       auxiliaryRoot: target.auxiliaryRoot,
       realizationPath: ownershipPathFor(destination),
-      realizationSchemaVersion: 3,
+      realizationSchemaVersion: 5,
       targetKind: target.targetKind,
       target: {
         ...pair.target,
@@ -769,7 +797,7 @@ export async function moveModule({
       ...pair,
       programPath: destination,
       realizationPath: ownershipPathFor(destination),
-      realizationSchemaVersion: 3,
+      realizationSchemaVersion: 5,
     };
   if (
     targetBound
@@ -821,11 +849,21 @@ export async function moveModule({
         : movedSource,
     );
   }
-  const boundaryEvidence = (ownership.value.boundaryEvidence || []).map((entry) => ({
+  let boundaryEvidence = (ownership.value.boundaryEvidence || []).map((entry) => ({
     ...entry,
-    source: movedPaths.get(entry.source) || entry.source,
+    source: entry.kind === 'legacy-binding'
+      && entry.source === ownershipPathFor(pair.programPath)
+      ? ownershipPathFor(destination)
+      : movedPaths.get(entry.source) || entry.source,
   }));
-  const publicSurfaces = ownership.value.schemaVersion === 4
+  if (
+    ownership.value.schemaVersion === 1
+    && ownership.value.boundary
+    && boundaryEvidence.length === 0
+  ) {
+    boundaryEvidence = legacyBindingBoundaryEvidence(destination);
+  }
+  const publicSurfaces = [4, 5].includes(ownership.value.schemaVersion)
     ? ownership.value.publicSurfaces.map((surface) => ({
       ...surface,
       provideIds: surface.provideIds.map((provideId) => {
@@ -844,7 +882,7 @@ export async function moveModule({
     primaryPath: newPair.implementationPath,
     ...(publicSurfaces === undefined ? {} : { publicSurfaces }),
   });
-  const candidateModules = await validateCandidateProgramGraph({
+  const candidateProgram = await validateCandidateProgramGraph({
     projectRoot: root,
     project,
     oldProgramPath: pair.programPath,
@@ -852,6 +890,7 @@ export async function moveModule({
     newRealization,
     sources: programSources,
   });
+  const { analysis: candidateAnalysis, modules: candidateModules } = candidateProgram;
   const implementation = movedPaths.size > 0
     ? await implementationRewrites({
       context,
@@ -918,17 +957,120 @@ export async function moveModule({
       );
     }
   }
+  await assertOwnershipFilesOutsideSubstrate(root, [
+    newPair.implementationPath,
+    ...newAuxiliaries,
+  ]);
+  const stack = await readTechnologyStack(root, { required: false });
+  const finalRealization = buildOwnershipManifest(destination, newAuxiliaries, {
+    boundary: ownership.value.boundary || null,
+    boundaryEvidence,
+    environment: pair.environment,
+    primaryPath: newPair.implementationPath,
+    publicSurfaces: publicSurfaces || [],
+    programRevision: await expectedProgramRevisionAtRoot({
+      analysis: candidateAnalysis,
+      environment: pair.environment,
+      modules: candidateModules,
+      programPath: destination,
+      projectRoot: root,
+      stack,
+    }),
+    fileProvenance: await plannedOwnershipFileProvenance(
+      root,
+      [newPair.implementationPath, ...newAuxiliaries],
+      written,
+    ),
+  });
   await addWrite(
     ownershipPathFor(destination),
-    stableJson(newRealization),
+    stableJson(finalRealization),
   );
+
+  const affectedPrograms = new Set();
+  for (const candidate of candidateModules) {
+    if (candidate.programPath === destination) continue;
+    const existing = project.modules.find((item) => (
+      item.programPath === candidate.programPath
+    ));
+    if (existing && candidate.source !== existing.source) {
+      affectedPrograms.add(candidate.programPath);
+    }
+    if (
+      project.ownership.manifests.has(candidate.programPath)
+      && reachableProgramModules(
+        candidate.parsed,
+        candidateModules,
+        candidateAnalysis,
+      ).some((dependency) => dependency.programPath === destination)
+    ) {
+      affectedPrograms.add(candidate.programPath);
+    }
+  }
+  for (const [relative, value] of implementation) {
+    for (const claimedPath of [relative, value.sourcePath]) {
+      for (const claim of project.ownership.claims.get(claimedPath) || []) {
+        if (claim.programFile !== pair.programPath) {
+          affectedPrograms.add(claim.programFile);
+        }
+      }
+    }
+  }
+
+  const refreshedOwnership = new Map([[destination, finalRealization]]);
+  for (const programPath of [...affectedPrograms].sort()) {
+    const existing = project.ownership.manifests.get(programPath)?.value;
+    if (!existing) continue;
+    const primary = existing.files.find(({ role }) => role === 'primary')?.path;
+    const auxiliaries = existing.files
+      .filter(({ role }) => role === 'auxiliary')
+      .map(({ path: file }) => file)
+      .sort();
+    let evidence = (existing.boundaryEvidence || []).map((entry) => ({
+      ...entry,
+      source: movedPaths.get(entry.source) || entry.source,
+    }));
+    if (
+      existing.schemaVersion === 1
+      && existing.boundary
+      && evidence.length === 0
+    ) {
+      evidence = legacyBindingBoundaryEvidence(programPath);
+    }
+    const ownedFiles = [primary, ...auxiliaries];
+    await assertOwnershipFilesOutsideSubstrate(root, ownedFiles);
+    const refreshed = buildOwnershipManifest(programPath, auxiliaries, {
+      boundary: existing.boundary || null,
+      boundaryEvidence: evidence,
+      environment: existing.environment || 'project',
+      primaryPath: primary,
+      publicSurfaces: [4, 5].includes(existing.schemaVersion)
+        ? existing.publicSurfaces
+        : [],
+      programRevision: await expectedProgramRevisionAtRoot({
+        analysis: candidateAnalysis,
+        environment: existing.environment || 'project',
+        modules: candidateModules,
+        programPath,
+        projectRoot: root,
+        stack,
+      }),
+      fileProvenance: await plannedOwnershipFileProvenance(
+        root,
+        ownedFiles,
+        written,
+      ),
+    });
+    await addWrite(ownershipPathFor(programPath), stableJson(refreshed));
+    refreshedOwnership.set(programPath, refreshed);
+  }
   await addWrite(
     REALIZATION_INDEX_PATH,
     stableJson(buildRealizationIndex(candidateModules.map((candidate) => ({
       ...candidate,
-      ownership: candidate.programPath === destination
-        ? newRealization
-        : project.ownership.manifests.get(candidate.programPath)?.value || null,
+      ownership: refreshedOwnership.get(candidate.programPath)
+        || project.ownership.manifests.get(candidate.programPath)?.value
+        || null,
     })))),
   );
 

@@ -221,7 +221,7 @@ function exactArguments(value, required, optional = []) {
     && keys.every((key) => allowed.has(key));
 }
 
-async function openRegularFile(root, relative) {
+async function openRegularFile(root, relative, override = null) {
   const absolute = path.join(root, ...relative.split('/'));
   const handle = await open(
     absolute,
@@ -234,12 +234,14 @@ async function openRegularFile(root, relative) {
         code: 'NOT_REGULAR_FILE',
       });
     }
-    if (info.size > MAX_FILE_BYTES) {
+    if (override === null && info.size > MAX_FILE_BYTES) {
       throw Object.assign(new Error('Candidate file exceeds the gateway limit.'), {
         code: 'FILE_TOO_LARGE',
       });
     }
-    const content = await handle.readFile();
+    const content = override === null
+      ? await handle.readFile()
+      : Buffer.from(override, 'utf8');
     const decoder = new TextDecoder('utf-8', { fatal: true });
     return { content: decoder.decode(content), bytes: content.length };
   } finally {
@@ -352,15 +354,18 @@ function sendJson(response, status, value) {
 }
 
 /**
- * A controller-owned finite candidate interface. The secure default runner
- * calls it in-process; the optional stateless HTTP MCP transport exists for
- * controller integration tests and is never mounted in the model namespace.
+ * A controller-owned finite candidate interface. The controller uses the full
+ * in-process surface. The isolated compiler may receive the same endpoint in
+ * read-only mode, exposing only list/read while every mutation remains a
+ * schema-constrained controller operation after the model turn.
  */
 export async function startAtomicCandidateGateway({
   workspaceRoot,
   allowedPaths = [],
   allowedPathPrefixes = [],
   listen = true,
+  modelReadOnly = false,
+  readOverrides = {},
 }) {
   const root = path.resolve(workspaceRoot);
   const rootInfo = await lstat(root);
@@ -373,6 +378,29 @@ export async function startAtomicCandidateGateway({
   const rootRealPath = await realpath(root);
   const rootIdentity = Object.freeze({ dev: rootInfo.dev, ino: rootInfo.ino });
   const boundary = normalizeBoundary(allowedPaths, allowedPathPrefixes);
+  if (
+    typeof modelReadOnly !== 'boolean'
+    || !readOverrides
+    || typeof readOverrides !== 'object'
+    || Array.isArray(readOverrides)
+  ) {
+    throw new GenesisError(
+      'ATOMIC_RUNNER_CONTEXT_INVALID',
+      'Atomic candidate model access must use one bounded read configuration.',
+    );
+  }
+  const overrides = new Map();
+  for (const [relative, source] of Object.entries(readOverrides)) {
+    const parsed = canonicalCandidatePath(relative);
+    if (!parsed.ok || typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > MAX_FILE_BYTES) {
+      throw new GenesisError(
+        'ATOMIC_RUNNER_CONTEXT_INVALID',
+        'Atomic candidate read overrides must be bounded canonical UTF-8 files.',
+        { reason: parsed.code || 'CONTENT_INVALID' },
+      );
+    }
+    overrides.set(parsed.path, source);
+  }
   const token = randomBytes(32).toString('base64url');
   const audit = [];
   let operationQueue = Promise.resolve();
@@ -432,7 +460,11 @@ export async function startAtomicCandidateGateway({
       }
       try {
         await ensureSafeParents(root, parsed.path, false);
-        const result = await openRegularFile(root, parsed.path);
+        const result = await openRegularFile(
+          root,
+          parsed.path,
+          overrides.get(parsed.path) ?? null,
+        );
         record(name, 'ok', parsed);
         return safeToolResult({
           ok: true,
@@ -579,7 +611,9 @@ export async function startAtomicCandidateGateway({
               : SUPPORTED_PROTOCOL_VERSION,
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: 'genesis-atomic-candidate', version: '1.0.0' },
-            instructions: 'Use only the four candidate tools. Absolute paths, parent traversal, host files, shell commands, network access, Git internals, and controller paths are unavailable.',
+            instructions: modelReadOnly
+              ? 'Use only candidate_list and candidate_read. Candidate writes, absolute paths, parent traversal, host files, shell commands, network access, Git internals, and controller paths are unavailable.'
+              : 'Use only the four candidate tools. Absolute paths, parent traversal, host files, shell commands, network access, Git internals, and controller paths are unavailable.',
           },
         },
       };
@@ -589,15 +623,22 @@ export async function startAtomicCandidateGateway({
       return { status: 200, body: { jsonrpc: '2.0', id: message.id, result: {} } };
     }
     if (message.method === 'tools/list') {
+      const definitions = modelReadOnly
+        ? TOOL_DEFINITIONS.filter(({ annotations }) => annotations.readOnlyHint)
+        : TOOL_DEFINITIONS;
       return {
         status: 200,
-        body: { jsonrpc: '2.0', id: message.id, result: { tools: TOOL_DEFINITIONS } },
+        body: { jsonrpc: '2.0', id: message.id, result: { tools: definitions } },
       };
     }
     if (message.method === 'tools/call') {
       const name = message.params?.name;
       const args = message.params?.arguments;
-      const task = operationQueue.then(() => callTool(name, args));
+      const task = operationQueue.then(() => (
+        modelReadOnly && ['candidate_write', 'candidate_delete'].includes(name)
+          ? safeToolResult({ ok: false, code: 'TOOL_UNKNOWN' }, true)
+          : callTool(name, args)
+      ));
       operationQueue = task.catch(() => {});
       return {
         status: 200,
@@ -697,7 +738,41 @@ function toolValue(result) {
   return result.structuredContent;
 }
 
-export async function captureAtomicCandidateSnapshot(gateway) {
+export async function captureAtomicCandidateSnapshot(
+  gateway,
+  { contentPaths = null, contentPathPrefixes = [], deferContent = false } = {},
+) {
+  if (
+    contentPaths !== null
+    && (!Array.isArray(contentPaths) || !Array.isArray(contentPathPrefixes))
+  ) {
+    throw new GenesisError(
+      'ATOMIC_RUNNER_CONTEXT_INVALID',
+      'Atomic candidate readable context must be exact path lists.',
+    );
+  }
+  if (typeof deferContent !== 'boolean') {
+    throw new GenesisError(
+      'ATOMIC_RUNNER_CONTEXT_INVALID',
+      'Atomic candidate deferred content selection must be boolean.',
+    );
+  }
+  const readablePaths = contentPaths === null
+    ? null
+    : new Set(contentPaths.map((value) => {
+      const parsed = canonicalCandidatePath(value);
+      if (!parsed.ok) {
+        throw new GenesisError(
+          'ATOMIC_RUNNER_CONTEXT_INVALID',
+          'Atomic candidate readable paths must be canonical.',
+          { reason: parsed.code },
+        );
+      }
+      return parsed.path;
+    }));
+  const readablePrefixes = contentPaths === null
+    ? []
+    : contentPathPrefixes.map(canonicalBoundaryPrefix);
   const listing = toolValue(await gateway.call('candidate_list', {
     path: '',
     recursive: true,
@@ -713,6 +788,17 @@ export async function captureAtomicCandidateSnapshot(gateway) {
   let contentBytes = 0;
   for (const entry of listing.entries) {
     if (entry?.kind !== 'file') continue;
+    const readable = readablePaths === null
+      || readablePaths.has(entry.path)
+      || readablePrefixes.some((prefix) => entry.path.startsWith(prefix));
+    if (!readable) {
+      files.push(Object.freeze({
+        path: entry.path,
+        kind: deferContent ? 'available' : 'opaque',
+        bytes: entry.bytes,
+      }));
+      continue;
+    }
     const read = toolValue(await gateway.call('candidate_read', { path: entry.path }));
     if (!read?.ok) {
       if (read?.code === 'FILE_TOO_LARGE') {
@@ -733,7 +819,7 @@ export async function captureAtomicCandidateSnapshot(gateway) {
     if (contentBytes > 16 * 1024 * 1024) {
       throw new GenesisError(
         'ATOMIC_RUNNER_CONTEXT_TOO_LARGE',
-        'The isolated candidate exceeds the bounded no-tools compiler context.',
+        'The isolated candidate exceeds the bounded compiler context.',
         { maximumBytes: 16 * 1024 * 1024 },
       );
     }
@@ -752,22 +838,27 @@ export async function captureAtomicCandidateSnapshot(gateway) {
 }
 
 function decodeOperation(operation) {
+  const action = operation?.operation;
+  const expectedKeys = action === 'replace'
+    ? ['after', 'before', 'encoding', 'operation', 'path']
+    : ['content', 'encoding', 'executable', 'operation', 'path'];
   if (
     !operation
     || typeof operation !== 'object'
     || Array.isArray(operation)
-    || !['write', 'delete'].includes(operation.operation)
+    || !['write', 'delete', 'replace'].includes(action)
     || typeof operation.path !== 'string'
     || operation.encoding !== 'utf8'
-    || typeof operation.content !== 'string'
-    || typeof operation.executable !== 'boolean'
-    || Object.keys(operation).sort().join('\0') !== [
-      'content',
-      'encoding',
-      'executable',
-      'operation',
-      'path',
-    ].join('\0')
+    || Object.keys(operation).sort().join('\0') !== expectedKeys.join('\0')
+    || (action === 'replace' && (
+      typeof operation.before !== 'string'
+      || operation.before.length === 0
+      || typeof operation.after !== 'string'
+    ))
+    || (action !== 'replace' && (
+      typeof operation.content !== 'string'
+      || typeof operation.executable !== 'boolean'
+    ))
   ) {
     throw new GenesisError(
       'ATOMIC_RUNNER_OPERATIONS_INVALID',
@@ -786,6 +877,17 @@ function decodeOperation(operation) {
   return Object.freeze({ ...operation });
 }
 
+function occurrences(source, fragment) {
+  let count = 0;
+  let offset = 0;
+  while (true) {
+    const found = source.indexOf(fragment, offset);
+    if (found === -1) return count;
+    count += 1;
+    offset = found + fragment.length;
+  }
+}
+
 export async function applyAtomicCandidateOperations(gateway, operations) {
   if (!Array.isArray(operations) || operations.length > 1_000) {
     throw new GenesisError(
@@ -795,11 +897,19 @@ export async function applyAtomicCandidateOperations(gateway, operations) {
   }
   const decoded = operations.map(decodeOperation);
   const paths = decoded.map(({ path: operationPath }) => operationPath);
-  if (new Set(paths).size !== paths.length) {
-    throw new GenesisError(
-      'ATOMIC_RUNNER_OPERATIONS_INVALID',
-      'The atomic compiler returned multiple operations for one candidate path.',
-    );
+  const operationsByPath = new Map();
+  for (const operation of decoded) {
+    const existing = operationsByPath.get(operation.path) || [];
+    existing.push(operation);
+    operationsByPath.set(operation.path, existing);
+  }
+  for (const samePath of operationsByPath.values()) {
+    if (samePath.length > 1 && samePath.some(({ operation }) => operation !== 'replace')) {
+      throw new GenesisError(
+        'ATOMIC_RUNNER_OPERATIONS_INVALID',
+        'Only ordered exact replacements may repeat one candidate path.',
+      );
+    }
   }
   for (const operation of decoded) {
     const parsed = canonicalCandidatePath(operation.path);
@@ -819,9 +929,12 @@ export async function applyAtomicCandidateOperations(gateway, operations) {
   }
   let totalBytes = 0;
   for (const operation of decoded) {
-    totalBytes += operation.content === null
-      ? 0
-      : Buffer.byteLength(operation.content, 'utf8');
+    totalBytes += operation.operation === 'replace'
+      ? Buffer.byteLength(operation.before, 'utf8')
+        + Buffer.byteLength(operation.after, 'utf8')
+      : operation.content === null
+        ? 0
+        : Buffer.byteLength(operation.content, 'utf8');
     if (totalBytes > 16 * 1024 * 1024) {
       throw new GenesisError(
         'ATOMIC_RUNNER_OPERATIONS_INVALID',
@@ -829,17 +942,52 @@ export async function applyAtomicCandidateOperations(gateway, operations) {
       );
     }
   }
-  for (const operation of decoded) {
-    const result = toolValue(await gateway.call(
-      operation.operation === 'write' ? 'candidate_write' : 'candidate_delete',
-      operation.operation === 'write'
-        ? {
-          path: operation.path,
-          content: operation.content,
-          executable: operation.executable,
+  const prepared = [];
+  for (const samePath of operationsByPath.values()) {
+    if (samePath[0].operation === 'replace') {
+      const read = toolValue(await gateway.call('candidate_read', {
+        path: samePath[0].path,
+      }));
+      if (!read?.ok) {
+        throw new GenesisError(
+          'ATOMIC_RUNNER_OPERATIONS_INVALID',
+          'The controller could not read an exact replacement target.',
+          { reason: read?.code || 'OPERATION_FAILED' },
+        );
+      }
+      let content = read.content;
+      for (const operation of samePath) {
+        const matched = occurrences(content, operation.before);
+        if (matched !== 1) {
+          throw new GenesisError(
+            'ATOMIC_RUNNER_OPERATIONS_INVALID',
+            'An atomic exact replacement must match exactly once.',
+            { reason: 'REPLACEMENT_MATCH_INVALID', occurrences: matched },
+          );
         }
-        : { path: operation.path },
-    ));
+        content = content.replace(operation.before, operation.after);
+      }
+      prepared.push({ operation: 'replace', path: samePath[0].path, content });
+    } else {
+      prepared.push(samePath[0]);
+    }
+  }
+  for (const operation of prepared) {
+    const result = operation.operation === 'replace'
+      ? toolValue(await gateway.call('candidate_write', {
+        path: operation.path,
+        content: operation.content,
+      }))
+      : toolValue(await gateway.call(
+        operation.operation === 'write' ? 'candidate_write' : 'candidate_delete',
+        operation.operation === 'write'
+          ? {
+            path: operation.path,
+            content: operation.content,
+            executable: operation.executable,
+          }
+          : { path: operation.path },
+      ));
     if (!result?.ok) {
       throw new GenesisError(
         result?.code === 'WRITE_NOT_AUTHORIZED'
@@ -852,7 +1000,7 @@ export async function applyAtomicCandidateOperations(gateway, operations) {
   }
   return Object.freeze({
     applied: decoded.length,
-    paths: Object.freeze([...paths]),
+    paths: Object.freeze([...new Set(paths)]),
   });
 }
 
@@ -861,17 +1009,26 @@ export function atomicCandidateGatewayInstructions(snapshot) {
 
 ATOMIC CANDIDATE ENVELOPE BOUNDARY
 The candidate is not mounted in your local filesystem. Local file, shell,
-process, code-execution, Git, MCP, web, browser, app, plugin, skill, image, and
-multi-agent tools are unavailable. The complete bounded candidate snapshot is
-included below. Return only the schema-constrained envelope. Put candidate
-changes in operations; do not claim a change in report unless the matching
-operation is present. Each path is canonical POSIX-relative. For a write use
-operation "write", encoding "utf8", the complete desired file content, and an
-exact executable boolean. For a delete use operation "delete", encoding
-"utf8", empty content, and executable false. The controller rejects every path
-outside the exact frozen write boundary. Never attempt absolute paths or parent
-traversal. An opaque file is preserved and cannot be read or changed in this
-turn.
+process, code-execution, Git, web, browser, app, plugin, skill, image, and
+multi-agent tools are unavailable. The only tools available are the
+controller-owned read-only MCP tools candidate_list and candidate_read. The
+bounded snapshot below is an exact inventory: an "embedded" file includes its
+content; an "available" file may be read on demand; an "opaque" file cannot be
+read or changed in this turn. Use candidate_read only for exact files needed to
+perform this module transition. Return only the schema-constrained envelope.
+The MCP endpoint cannot write. Put every candidate change in operations; do not
+claim a change in report unless the matching operation is present. Each path is
+canonical POSIX-relative. For a small change to an existing readable file,
+prefer operation "replace", encoding "utf8", a non-empty exact before string
+that occurs exactly once, and the desired after string. The controller reads
+the complete file, verifies that single match, preserves every other byte and
+the existing mode, and rejects a missing or ambiguous match. For a new file or
+an intentional whole-file replacement use operation "write", encoding
+"utf8", the complete desired file content, and an exact executable boolean.
+For a delete use operation "delete", encoding "utf8", empty content, and
+executable false. Opaque files cannot be read, replaced, written, or deleted.
+The controller rejects every path outside the exact frozen write boundary.
+Never attempt absolute paths or parent traversal.
 
 BEGIN CONTROLLER-READ CANDIDATE SNAPSHOT
 ${JSON.stringify(snapshot)}

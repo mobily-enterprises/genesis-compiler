@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 const packageRoot = new URL('../../', import.meta.url);
 
 export const assetUrls = {
+  blueprintReconciler: new URL('prompts/blueprint-reconciler.txt', packageRoot),
   programAuthor: new URL('prompts/program-author.txt', packageRoot),
   realizationBuilder: new URL('prompts/realization-builder.txt', packageRoot),
   agent: new URL('prompts/agent.txt', packageRoot),
@@ -20,6 +21,7 @@ export const assetUrls = {
   semanticDefaultCatalogSchema: new URL('schemas/semantic-default-catalog.schema.json', packageRoot),
   programReceiptSchema: new URL('schemas/program-receipt.schema.json', packageRoot),
   programProposalSchema: new URL('schemas/program-proposal.schema.json', packageRoot),
+  blueprintProposalSchema: new URL('schemas/blueprint-proposal.schema.json', packageRoot),
   realizationProposalSchema: new URL('schemas/realization-proposal.schema.json', packageRoot),
   boundaryHarnessSchema: new URL('schemas/boundary-harness.schema.json', packageRoot),
   substrateSchema: new URL('schemas/substrate.schema.json', packageRoot),

@@ -190,6 +190,44 @@ test("rebind previews, verifies, and then installs only the matching proposal", 
     projectRoot: root
   });
   assert.equal(status.reconciled, true);
+
+  const bindingPath = path.join(
+    root,
+    ".genesis/ownership/greeting.md.json"
+  );
+  const acceptedBindingSource = await fs.readFile(bindingPath, "utf8");
+  const tamperedBinding = JSON.parse(acceptedBindingSource);
+  tamperedBinding.boundaryEvidence[0].reason =
+    "A valid-looking but unreviewed authority change.";
+  await fs.writeFile(
+    bindingPath,
+    `${JSON.stringify(tamperedBinding, null, 2)}\n`
+  );
+
+  await assert.rejects(
+    synchronizeFile({
+      inputPath: "genesis/greeting.md",
+      projectRoot: root,
+      runner: async () => {
+        throw new Error("Tampered binding authority reached the compiler.");
+      }
+    }),
+    (error) => error.code === "SYNCHRONIZATION_BINDING_AUTHORITY_CHANGED"
+  );
+
+  await fs.writeFile(bindingPath, acceptedBindingSource);
+
+  let runnerCalled = false;
+  const synchronized = await synchronizeFile({
+    inputPath: "genesis/greeting.md",
+    projectRoot: root,
+    runner: async () => {
+      runnerCalled = true;
+      throw new Error("A current explicitly rebound module reached the compiler.");
+    }
+  });
+  assert.equal(synchronized.status, "unchanged");
+  assert.equal(runnerCalled, false);
 });
 
 test("a failed proposal remains resumable and abort changes no project file", async (t) => {

@@ -18,7 +18,14 @@ import { createSimpleRealizationProjectController } from '../src/index/simple-re
 import { readBuiltinStackPiece } from '../src/index/stack-catalog.js';
 import { createSubstrateStrategyRegistry } from '../src/index/substrate-strategies.js';
 import { sha256 } from '../src/index/utils.js';
-import { createGitProject } from './oracle-helpers.js';
+import {
+  acceptFixtureProgramAuthority,
+  createGitProject,
+} from './oracle-helpers.js';
+
+function ownershipFileIdentities(files) {
+  return files.map(({ path: filePath, role }) => ({ path: filePath, role }));
+}
 
 const INITIAL_BLUEPRINT = `# Blueprint
 
@@ -183,11 +190,16 @@ async function acceptedInitialProgram(t, substrateStrategies) {
   const proposal = await authorProgramProject({
     projectRoot: root,
     runner: async () => withSession({
-      schemaVersion: 1,
-      files: [{ path: 'genesis/greeting.md', source: GREETING_PROGRAM }],
+      schemaVersion: 2,
+      strategy: 'incremental',
+      operations: [{
+        action: 'write',
+        path: 'genesis/greeting.md',
+        source: GREETING_PROGRAM,
+      }],
     }, 'initial-program-session'),
   });
-  assert.equal(proposal.status, 'ready');
+  assert.equal(proposal.status, 'ready', JSON.stringify(proposal.diagnostics));
   assert.equal(proposal.generation.modelTurns, 1);
   assert.equal((await authorProgramProject({ projectRoot: root, write: true })).status, 'updated');
   await checkProgramTree({
@@ -239,11 +251,12 @@ test('fresh realization establishes exact stack substrate seams outside Program 
     JSON.parse(await readFile(path.join(root, '.genesis/substrate.json'), 'utf8')).files,
     [{ path: 'src/router.json', kind: 'container' }],
   );
+  const initialOwnership = JSON.parse(await readFile(
+    path.join(root, '.genesis/ownership/greeting.md.json'),
+    'utf8',
+  ));
   assert.deepEqual(
-    JSON.parse(await readFile(
-      path.join(root, '.genesis/ownership/greeting.md.json'),
-      'utf8',
-    )).files,
+    ownershipFileIdentities(initialOwnership.files),
     [{ path: 'src/greet.mjs', role: 'primary' }],
   );
   const checked = await checkProgramTree({
@@ -278,6 +291,91 @@ test('fresh realization establishes exact stack substrate seams outside Program 
     true,
     'check rejects a substrate file hidden from the Git-visible project inventory',
   );
+});
+
+test('metadata-only substrate migration preserves a schema-v1 accepted boundary', async (t) => {
+  const testSubstrate = testSubstrateStrategy();
+  const substrateStrategies = createSubstrateStrategyRegistry([testSubstrate.strategy]);
+  const programPath = 'genesis/src/greet.mjs.md';
+  const [nodejs, jskit] = await Promise.all([
+    readBuiltinStackPiece('nodejs'),
+    readBuiltinStackPiece('jskit'),
+  ]);
+  const root = await createGitProject(t, {
+    'genesis/blueprint.md': INITIAL_BLUEPRINT,
+    [programPath]: GREETING_PROGRAM,
+    'genesis/stack.md': `# Stack
+
+## Components
+
+- \`nodejs\` from \`builtin:nodejs\` at \`${nodejs.sourceHash}\`
+- \`jskit\` from \`builtin:jskit\` at \`${jskit.sourceHash}\`; requires \`nodejs\`
+`,
+  });
+  await acceptFixtureProgramAuthority(root, 'Create a command that prints a greeting.');
+  await checkProgramTree({
+    projectRoot: root,
+    requireRealized: false,
+    substrateStrategies,
+    writeProjections: true,
+  });
+  await put(root, 'src/greet.mjs', GREETING_SOURCE, 0o755);
+  await put(root, 'src/router.json', INITIAL_ROUTER_SOURCE);
+  await put(root, '.genesis/ownership/src/greet.mjs.md.json', `${JSON.stringify({
+    schemaVersion: 1,
+    genesisFile: programPath,
+    boundary: 'external',
+    files: [
+      { path: 'src/greet.mjs', role: 'primary' },
+      { path: 'src/router.json', role: 'auxiliary' },
+    ],
+  }, null, 2)}\n`);
+  testSubstrate.enable();
+  await new Promise((resolve, reject) => execFile(
+    'git',
+    ['add', '--all'],
+    { cwd: root },
+    (error) => (error ? reject(error) : resolve()),
+  ));
+  await new Promise((resolve, reject) => execFile(
+    'git',
+    ['-c', 'user.name=Genesis Test', '-c', 'user.email=test@genesis.invalid', 'commit', '--quiet', '-m', 'legacy boundary'],
+    { cwd: root },
+    (error) => (error ? reject(error) : resolve()),
+  ));
+
+  const controller = createSimpleRealizationProjectController({
+    prepareRealizationCandidate: (options) => prepareRealizationCandidate({
+      ...options,
+      verify: false,
+    }),
+    substrateStrategies,
+  });
+  const ready = await controller({
+    projectRoot: root,
+    runner: async () => {
+      throw new Error('metadata-only migration must not call a model');
+    },
+  });
+  assert.equal(ready.status, 'ready');
+  assert.deepEqual(ready.selectedModules, []);
+  assert.equal(ready.generation.modelTurns, 0);
+  assert.equal((await controller({ projectRoot: root, write: true })).status, 'updated');
+
+  const migrated = JSON.parse(await readFile(
+    path.join(root, '.genesis/ownership/src/greet.mjs.md.json'),
+    'utf8',
+  ));
+  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.boundary, 'external');
+  assert.deepEqual(migrated.boundaryEvidence, [{
+    kind: 'legacy-binding',
+    source: '.genesis/ownership/src/greet.mjs.md.json',
+    reason: 'Preserved exact accepted schema-v1 boundary during provenance migration.',
+  }]);
+  assert.deepEqual(ownershipFileIdentities(migrated.files), [
+    { path: 'src/greet.mjs', role: 'primary' },
+  ]);
 });
 
 test('a living-Blueprint page addition realizes only its new unowned closure on the installed substrate', async (t) => {
@@ -340,16 +438,32 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
   assert.equal(checkedInitial.status, 'ok', JSON.stringify(checkedInitial.diagnostics));
   assert.equal(technologyExecutions, 0);
 
+  const initialOwnership = JSON.parse(await readFile(
+    path.join(root, '.genesis/ownership/greeting.md.json'),
+    'utf8',
+  ));
   assert.deepEqual(
-    JSON.parse(await readFile(
-      path.join(root, '.genesis/ownership/greeting.md.json'),
-      'utf8',
-    )).files,
+    ownershipFileIdentities(initialOwnership.files),
     [
       { path: 'src/greet.mjs', role: 'primary' },
       { path: 'src/router.json', role: 'auxiliary' },
     ],
     'the fixture begins with the legacy anchor-owned shared router',
+  );
+  await writeFile(
+    path.join(root, '.genesis/ownership/greeting.md.json'),
+    `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: 'genesis/greeting.md',
+      environment: 'command-line',
+      boundary: 'external',
+      boundaryEvidence: [{
+        kind: 'explicit-decision',
+        source: 'genesis/stack.md',
+        reason: 'The accepted stack exposes the greeting command.',
+      }],
+      files: ownershipFileIdentities(initialOwnership.files),
+    }, null, 2)}\n`,
   );
   await rm(path.join(root, '.genesis/substrate.json'));
   testSubstrate.enable();
@@ -400,14 +514,22 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
   const installedMigration = await controller({ projectRoot: root, write: true });
   assert.equal(installedMigration.status, 'updated');
   assert.equal(installedMigration.generation.modelTurns, 0);
+  const migratedOwnership = JSON.parse(await readFile(
+    path.join(root, '.genesis/ownership/greeting.md.json'),
+    'utf8',
+  ));
   assert.deepEqual(
-    JSON.parse(await readFile(
-      path.join(root, '.genesis/ownership/greeting.md.json'),
-      'utf8',
-    )).files,
+    ownershipFileIdentities(migratedOwnership.files),
     [{ path: 'src/greet.mjs', role: 'primary' }],
     'migration-only install peels the shared router from legacy Program ownership',
   );
+  assert.equal(migratedOwnership.schemaVersion, 5);
+  assert.equal(migratedOwnership.boundary, 'external');
+  assert.deepEqual(migratedOwnership.boundaryEvidence, [{
+    kind: 'explicit-decision',
+    source: 'genesis/stack.md',
+    reason: 'The accepted stack exposes the greeting command.',
+  }]);
   assert.deepEqual(
     JSON.parse(await readFile(path.join(root, '.genesis/substrate.json'), 'utf8')).files,
     [{ path: 'src/router.json', kind: 'container' }],
@@ -435,11 +557,13 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
     runner: async () => {
       updateAuthorCalls += 1;
       return withSession({
-        schemaVersion: 1,
-        files: [
-          { path: 'genesis/about-page.md', source: ABOUT_PAGE_PROGRAM },
-          { path: 'genesis/greeting.md', source: GREETING_PROGRAM },
-        ],
+        schemaVersion: 2,
+        strategy: 'incremental',
+        operations: [{
+          action: 'write',
+          path: 'genesis/about-page.md',
+          source: ABOUT_PAGE_PROGRAM,
+        }],
       }, 'incremental-program-session');
     },
   });
@@ -547,10 +671,10 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
     initialIndex,
   );
   assert.deepEqual(
-    JSON.parse(await readFile(
+    ownershipFileIdentities(JSON.parse(await readFile(
       path.join(root, '.genesis/ownership/greeting.md.json'),
       'utf8',
-    )).files,
+    )).files),
     [{ path: 'src/greet.mjs', role: 'primary' }],
     'migrated greeting ownership remains unchanged while About is private',
   );
@@ -573,10 +697,10 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
   assert.equal(await readFile(path.join(root, 'src/about-page.mjs'), 'utf8'), ABOUT_PAGE_SOURCE);
   assert.equal(await readFile(path.join(root, 'src/router.json'), 'utf8'), ABOUT_ROUTER_SOURCE);
   assert.deepEqual(
-    JSON.parse(await readFile(
+    ownershipFileIdentities(JSON.parse(await readFile(
       path.join(root, '.genesis/ownership/greeting.md.json'),
       'utf8',
-    )).files,
+    )).files),
     [{ path: 'src/greet.mjs', role: 'primary' }],
     'legacy shared-router ownership migrates without changing the greeting primary',
   );

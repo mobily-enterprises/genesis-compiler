@@ -499,7 +499,7 @@ function completeOwnershipManifest(manifest, existingOwnership) {
       typeof programPath !== 'string'
       || !object(value)
       || value.programFile !== programPath
-      || value.schemaVersion !== 4
+      || ![4, 5].includes(value.schemaVersion)
       || !Array.isArray(value.publicSurfaces)
     ) {
       fail(

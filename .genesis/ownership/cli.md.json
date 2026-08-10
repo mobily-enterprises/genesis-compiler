@@ -10,10 +10,14 @@
   "environment": "command-line",
   "files": [
     {
+      "contentHash": "sha256:65c09ad9b503eeb2784aaf2fbde9e1d5ae91fe59586c73119dd3eb964e8c6a72",
+      "mode": 33188,
       "path": "src/cli.js",
       "role": "primary"
     }
   ],
   "programFile": "genesis/cli.md",
-  "schemaVersion": 3
+  "programRevision": "sha256:655cf405f725c24625b5681948ecfc440c431eab15f9efb1aad38777b36a2935",
+  "publicSurfaces": [],
+  "schemaVersion": 5
 }

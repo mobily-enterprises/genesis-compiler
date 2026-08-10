@@ -262,7 +262,7 @@ test('candidate root replacement invalidates the live gateway', async (t) => {
   await assert.rejects(fs.access(path.join(root, 'src/output.js')), /ENOENT/u);
 });
 
-test('the no-tools compiler snapshot and operation envelope remain controller-applied', async (t) => {
+test('the compiler snapshot and operation envelope remain controller-applied', async (t) => {
   const { root } = await fixture(t);
   const gateway = await startAtomicCandidateGateway({
     workspaceRoot: root,
@@ -313,5 +313,279 @@ test('the no-tools compiler snapshot and operation envelope remain controller-ap
       executable: false,
     }]),
     (error) => error.code === 'ATOMIC_WRITE_BOUNDARY_VIOLATION',
+  );
+});
+
+test('exact replacement changes one occurrence and preserves the existing file mode', async (t) => {
+  const { root } = await fixture(t);
+  const target = path.join(root, 'src/input.js');
+  await fs.chmod(target, 0o755);
+  const gateway = await startAtomicCandidateGateway({
+    workspaceRoot: root,
+    allowedPaths: ['src/input.js'],
+  });
+  t.after(() => gateway.close());
+
+  const applied = await applyAtomicCandidateOperations(gateway, [{
+    operation: 'replace',
+    path: 'src/input.js',
+    encoding: 'utf8',
+    before: 'input = true',
+    after: 'input = false',
+  }]);
+  assert.deepEqual(applied, { applied: 1, paths: ['src/input.js'] });
+  assert.equal(
+    await fs.readFile(target, 'utf8'),
+    'export const input = false;\n',
+  );
+  assert.equal((await fs.stat(target)).mode & 0o777, 0o755);
+});
+
+test('ordered exact replacements may share a path but whole-file operations may not', async (t) => {
+  const { root } = await fixture(t);
+  const gateway = await startAtomicCandidateGateway({
+    workspaceRoot: root,
+    allowedPaths: ['src/input.js'],
+  });
+  t.after(() => gateway.close());
+
+  const applied = await applyAtomicCandidateOperations(gateway, [
+    {
+      operation: 'replace',
+      path: 'src/input.js',
+      encoding: 'utf8',
+      before: 'input',
+      after: 'output',
+    },
+    {
+      operation: 'replace',
+      path: 'src/input.js',
+      encoding: 'utf8',
+      before: 'true',
+      after: 'false',
+    },
+  ]);
+  assert.deepEqual(applied, { applied: 2, paths: ['src/input.js'] });
+  assert.equal(
+    await fs.readFile(path.join(root, 'src/input.js'), 'utf8'),
+    'export const output = false;\n',
+  );
+
+  await fs.writeFile(
+    path.join(root, 'src/input.js'),
+    'export const input = true;\n',
+  );
+  await assert.rejects(
+    applyAtomicCandidateOperations(gateway, [
+      {
+        operation: 'replace',
+        path: 'src/input.js',
+        encoding: 'utf8',
+        before: 'input',
+        after: 'output',
+      },
+      {
+        operation: 'replace',
+        path: 'src/input.js',
+        encoding: 'utf8',
+        before: 'not present after the first replacement',
+        after: 'replacement',
+      },
+    ]),
+    (error) => error.code === 'ATOMIC_RUNNER_OPERATIONS_INVALID'
+      && error.details.reason === 'REPLACEMENT_MATCH_INVALID',
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, 'src/input.js'), 'utf8'),
+    'export const input = true;\n',
+  );
+
+  await assert.rejects(
+    applyAtomicCandidateOperations(gateway, [
+      {
+        operation: 'replace',
+        path: 'src/input.js',
+        encoding: 'utf8',
+        before: 'output',
+        after: 'input',
+      },
+      {
+        operation: 'write',
+        path: 'src/input.js',
+        encoding: 'utf8',
+        content: 'whole replacement\n',
+        executable: false,
+      },
+    ]),
+    (error) => error.code === 'ATOMIC_RUNNER_OPERATIONS_INVALID',
+  );
+});
+
+test('exact replacement rejects missing, ambiguous, unauthorized, and opaque targets', async (t) => {
+  const { root } = await fixture(t);
+  await fs.writeFile(path.join(root, 'src/repeated.txt'), 'same\nsame\n');
+  await fs.writeFile(
+    path.join(root, 'src/opaque.txt'),
+    Buffer.alloc((4 * 1024 * 1024) + 1, 97),
+  );
+  const gateway = await startAtomicCandidateGateway({
+    workspaceRoot: root,
+    allowedPaths: ['src/input.js', 'src/repeated.txt', 'src/opaque.txt'],
+  });
+  t.after(() => gateway.close());
+
+  for (const operation of [
+    {
+      operation: 'replace',
+      path: 'src/input.js',
+      encoding: 'utf8',
+      before: 'not present',
+      after: 'replacement',
+    },
+    {
+      operation: 'replace',
+      path: 'src/repeated.txt',
+      encoding: 'utf8',
+      before: 'same',
+      after: 'different',
+    },
+  ]) {
+    await assert.rejects(
+      applyAtomicCandidateOperations(gateway, [operation]),
+      (error) => error.code === 'ATOMIC_RUNNER_OPERATIONS_INVALID'
+        && error.details.reason === 'REPLACEMENT_MATCH_INVALID',
+    );
+  }
+  await assert.rejects(
+    applyAtomicCandidateOperations(gateway, [{
+      operation: 'replace',
+      path: 'src/not-authorized.js',
+      encoding: 'utf8',
+      before: 'anything',
+      after: 'replacement',
+    }]),
+    (error) => error.code === 'ATOMIC_WRITE_BOUNDARY_VIOLATION',
+  );
+  await assert.rejects(
+    applyAtomicCandidateOperations(gateway, [{
+      operation: 'replace',
+      path: 'src/opaque.txt',
+      encoding: 'utf8',
+      before: 'a',
+      after: 'b',
+    }]),
+    (error) => error.code === 'ATOMIC_RUNNER_OPERATIONS_INVALID'
+      && error.details.reason === 'FILE_TOO_LARGE',
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, 'src/repeated.txt'), 'utf8'),
+    'same\nsame\n',
+  );
+});
+
+test('the bounded compiler snapshot embeds only selected controller context', async (t) => {
+  const { root } = await fixture(t);
+  await fs.mkdir(path.join(root, '.genesis'), { recursive: true });
+  await fs.mkdir(path.join(root, 'generated'), { recursive: true });
+  await fs.writeFile(path.join(root, '.genesis/context.json'), '{"bounded":true}\n');
+  await fs.writeFile(path.join(root, 'src/output.js'), 'export const output = false;\n');
+  await fs.writeFile(path.join(root, 'generated/helper.js'), 'export const helper = false;\n');
+  const gateway = await startAtomicCandidateGateway({
+    workspaceRoot: root,
+    allowedPaths: ['src/output.js'],
+    allowedPathPrefixes: ['generated/'],
+  });
+  t.after(() => gateway.close());
+
+  const snapshot = await captureAtomicCandidateSnapshot(gateway, {
+    contentPaths: ['.genesis/context.json', 'src/output.js'],
+    contentPathPrefixes: ['generated/'],
+  });
+  assert.equal(
+    snapshot.files.find(({ path: file }) => file === '.genesis/context.json').content,
+    '{"bounded":true}\n',
+  );
+  assert.equal(
+    snapshot.files.find(({ path: file }) => file === 'src/output.js').content,
+    'export const output = false;\n',
+  );
+  assert.equal(
+    snapshot.files.find(({ path: file }) => file === 'generated/helper.js').content,
+    'export const helper = false;\n',
+  );
+  assert.deepEqual(
+    snapshot.files.find(({ path: file }) => file === 'src/input.js'),
+    {
+      path: 'src/input.js',
+      kind: 'opaque',
+      bytes: Buffer.byteLength('export const input = true;\n'),
+    },
+  );
+  assert.equal(
+    gateway.audit.some(({ operation, path: file }) => (
+      operation === 'candidate_read' && file === 'src/input.js'
+    )),
+    false,
+  );
+});
+
+test('the model gateway exposes reads on demand while all writes remain controller-applied', async (t) => {
+  const { root } = await fixture(t);
+  await fs.mkdir(path.join(root, '.genesis'), { recursive: true });
+  await fs.writeFile(path.join(root, '.genesis/context.json'), '{"full":true}\n');
+  const gateway = await startAtomicCandidateGateway({
+    workspaceRoot: root,
+    allowedPaths: ['src/output.js'],
+    modelReadOnly: true,
+    readOverrides: { '.genesis/context.json': '{"bounded":true}\n' },
+  });
+  t.after(() => gateway.close());
+
+  const listed = await rpc(gateway, 1, 'tools/list');
+  assert.deepEqual(
+    listed.value.result.tools.map(({ name }) => name),
+    ['candidate_list', 'candidate_read'],
+  );
+  const bounded = await tool(gateway, 2, 'candidate_read', {
+    path: '.genesis/context.json',
+  });
+  assert.equal(bounded.value.result.structuredContent.content, '{"bounded":true}\n');
+  assert.equal(
+    await fs.readFile(path.join(root, '.genesis/context.json'), 'utf8'),
+    '{"full":true}\n',
+  );
+
+  const rejected = await tool(gateway, 3, 'candidate_write', {
+    path: 'src/output.js',
+    content: 'model write\n',
+  });
+  assert.deepEqual(rejected.value.result.structuredContent, {
+    ok: false,
+    code: 'TOOL_UNKNOWN',
+  });
+  await assert.rejects(fs.access(path.join(root, 'src/output.js')), /ENOENT/u);
+
+  const snapshot = await captureAtomicCandidateSnapshot(gateway, {
+    contentPaths: [],
+    deferContent: true,
+  });
+  assert.deepEqual(
+    snapshot.files.find(({ path: file }) => file === 'src/input.js'),
+    {
+      path: 'src/input.js',
+      kind: 'available',
+      bytes: Buffer.byteLength('export const input = true;\n'),
+    },
+  );
+  await applyAtomicCandidateOperations(gateway, [{
+    operation: 'write',
+    path: 'src/output.js',
+    encoding: 'utf8',
+    content: 'controller write\n',
+    executable: false,
+  }]);
+  assert.equal(
+    await fs.readFile(path.join(root, 'src/output.js'), 'utf8'),
+    'controller write\n',
   );
 });

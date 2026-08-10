@@ -1225,16 +1225,21 @@ test("candidate inspection discards deterministic Genesis validation artifacts o
     ".genesis/ownership/forbidden.json",
     "{}\n"
   );
+  const ownershipDiscard = await inspectCandidateWrites(
+    candidate,
+    ["genesis/src/example.js.md"],
+    []
+  );
+  assert.deepEqual(
+    ownershipDiscard.discardedGenerated,
+    [".genesis/ownership/forbidden.json"]
+  );
   await assert.rejects(
-    inspectCandidateWrites(
-      candidate,
-      ["genesis/src/example.js.md"],
-      []
-    ),
-    (error) => (
-      error.code === "ATOMIC_WRITE_BOUNDARY_VIOLATION"
-      && error.details.forbidden.includes(".genesis/ownership/forbidden.json")
-    )
+    fs.stat(path.join(
+      candidate.workspaceRoot,
+      ".genesis/ownership/forbidden.json"
+    )),
+    /ENOENT/u
   );
 });
 
@@ -1444,13 +1449,21 @@ test("schema-version-two conversion creates a neutral Program and explicit reali
     path.join(root, ".genesis/ownership/public-api.md.json"),
     "utf8"
   ));
-  assert.equal(realization.schemaVersion, 3);
+  assert.equal(realization.schemaVersion, 5);
+  assert.match(realization.programRevision, /^sha256:[a-f0-9]{64}$/);
   assert.equal(realization.programFile, "genesis/public-api.md");
   assert.equal(realization.environment, "project");
-  assert.deepEqual(realization.files, [
+  assert.deepEqual(realization.files.map(({ path: filePath, role }) => ({
+    path: filePath,
+    role
+  })), [
     { path: "src/api.js", role: "primary" },
     { path: "src/helper.js", role: "auxiliary" }
   ]);
+  for (const file of realization.files) {
+    assert.match(file.contentHash, /^sha256:[a-f0-9]{64}$/);
+    assert.equal(file.mode, 0o100644);
+  }
   assert.equal(
     (await inspectBinding({
       projectRoot: root,
@@ -3398,7 +3411,10 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
   ));
   assert.equal(ownership.boundary, "external");
   assert.deepEqual(
-    ownership.files,
+    ownership.files.map(({ path: filePath, role }) => ({
+      path: filePath,
+      role
+    })),
     [
       { path: "src/api.js", role: "primary" },
       { path: "src/api/helper.js", role: "auxiliary" }
@@ -3477,7 +3493,10 @@ test("reviewed conversion owns a fixed-path private auxiliary without moving it"
     JSON.parse(await fs.readFile(
       path.join(root, ".genesis/ownership/src/api.js.md.json"),
       "utf8"
-    )).files,
+    )).files.map(({ path: filePath, role }) => ({
+      path: filePath,
+      role
+    })),
     [
       { path: "src/api.js", role: "primary" },
       { path: "src/helper.js", role: "auxiliary" }
@@ -3581,8 +3600,14 @@ test("conversion keeps nested primary modules out of their parent's auxiliary in
     path.join(root, ".genesis/ownership/src/api/index.js.md.json"),
     "utf8"
   ));
-  assert.deepEqual(outer.files, [{ path: "src/api.js", role: "primary" }]);
-  assert.deepEqual(nested.files, [{ path: "src/api/index.js", role: "primary" }]);
+  assert.deepEqual(outer.files.map(({ path: filePath, role }) => ({
+    path: filePath,
+    role
+  })), [{ path: "src/api.js", role: "primary" }]);
+  assert.deepEqual(nested.files.map(({ path: filePath, role }) => ({
+    path: filePath,
+    role
+  })), [{ path: "src/api/index.js", role: "primary" }]);
 
   const context = await gitContext(root);
   const outerPair = (await resolveRealizationInput({
@@ -3608,7 +3633,7 @@ test("conversion keeps nested primary modules out of their parent's auxiliary in
       projectRoot: root,
       inputPath: outerPair.programPath
     })).mode,
-    "MACHINE_ASSESSMENT"
+    "NO_CHANGE"
   );
 
   const reconciled = await reconcileSemanticOwnership({

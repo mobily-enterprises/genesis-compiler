@@ -32,10 +32,11 @@ import {
   textDecoder,
 } from './utils.js';
 
-export const PROGRAM_PROPOSAL_SCHEMA_VERSION = 1;
+export const PROGRAM_PROPOSAL_SCHEMA_VERSION = 2;
 export const PROGRAM_PROPOSAL_MAX_TURNS = 3;
 export const PROGRAM_PROPOSAL_MAX_FILES = 64;
-export const PROGRAM_PROPOSAL_MAX_FILE_BYTES = 64 * 1024;
+export const PROGRAM_PROPOSAL_MAX_OPERATIONS = 128;
+export const PROGRAM_PROPOSAL_MAX_FILE_BYTES = 256 * 1024;
 export const PROGRAM_PROPOSAL_MAX_TOTAL_BYTES = 1024 * 1024;
 
 const MODE = 'AUTHOR_PROGRAM';
@@ -45,6 +46,7 @@ const MAX_BLUEPRINT_BYTES = 1024 * 1024;
 const OUTPUT_SCHEMA_PATH = 'authoring-assets/program-proposal.schema.json';
 const RESULT_PATH = 'output/program-proposal.json';
 const SAFE_PROGRAM_PATH = /^genesis\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*\.md$/u;
+const AUTHORITIES = new Set(['preserve', 'blueprint']);
 
 const IMPLEMENTATION_FILE_EXTENSION = String.raw`(?:astro|c|cc|cjs|clj|cljs|coffee|cpp|cs|cshtml|css|cxx|dart|eex|elm|env|ex|exs|fs|fsx|go|gql|graphql|h|handlebars|hbs|heex|hpp|htm|html|ini|java|js|json|jsx|kt|kts|less|lock|lua|mjs|php|pl|pm|proto|py|r|razor|rb|rs|sass|scala|scss|sh|sql|svelte|swift|toml|ts|tsx|vue|wasm|xml|yaml|yml)`;
 const IMPLEMENTATION_TECHNOLOGY = String.raw`(?:Angular|Astro|C\+\+|CSS|Deno|Django|Docker|Drizzle|Electron|Express(?:\.js)?|FastAPI|Flask|GraphQL|Hibernate|HTML|Java|JavaScript|JSKIT|Kotlin|Laravel|MongoDB|MySQL|Next(?:\.js)?|Node(?:\.js)?|Nuxt(?:\.js)?|PHP|Playwright|PostgreSQL|Prisma|Python|Rails|React|Redis|Ruby|Rust|Sass|Spring|SQLite|Svelte|Tailwind|TypeScript|Vite|Vue(?:\.js)?|Webpack)`;
@@ -121,6 +123,15 @@ function failProposal(message, details = {}) {
   throw new GenesisError('PROGRAM_PROPOSAL_INVALID', message, details);
 }
 
+function normalizedAuthority(value) {
+  if (!AUTHORITIES.has(value)) {
+    failRequest('Program proposal authority must be preserve or blueprint.', {
+      authority: value,
+    });
+  }
+  return value;
+}
+
 function exactKeys(value, expected, label, invalid = failProposal) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     invalid(`${label} must be an object.`);
@@ -165,7 +176,7 @@ function normalizedUtf8(value) {
 
 function proposalIdentity(files) {
   return sha256(stableJson({
-    schemaVersion: PROGRAM_PROPOSAL_SCHEMA_VERSION,
+    schemaVersion: 1,
     files: files.map(({ path: filePath, contentHash }) => ({
       path: filePath,
       contentHash,
@@ -184,7 +195,7 @@ function lineAt(source, offset) {
 function neutralityDiagnostics(files) {
   const diagnostics = [];
   for (const file of files) {
-    if (!isNeutralProgramProposalPath(file.path)) {
+    if (file.checkPath !== false && !isNeutralProgramProposalPath(file.path)) {
       diagnostics.push({
         value: {
           code: 'PROGRAM_PATH_NOT_NEUTRAL',
@@ -213,13 +224,9 @@ function neutralityDiagnostics(files) {
   return boundedDiagnostics(diagnostics);
 }
 
-/**
- * Validates the entire schema-constrained AUTHOR_PROGRAM value. Nothing is
- * sorted, repaired, or inferred here: the role must return the canonical,
- * complete file set itself.
- */
+/** Validates the bounded exact operation envelope returned by AUTHOR_PROGRAM. */
 export function validateProgramProposal(value) {
-  exactKeys(value, ['schemaVersion', 'files'], 'Program proposal');
+  exactKeys(value, ['schemaVersion', 'strategy', 'operations'], 'Program proposal');
   if (value.schemaVersion !== PROGRAM_PROPOSAL_SCHEMA_VERSION) {
     failProposal('Program proposal schema version is unsupported.', {
       expected: PROGRAM_PROPOSAL_SCHEMA_VERSION,
@@ -227,43 +234,70 @@ export function validateProgramProposal(value) {
     });
   }
   if (
-    !Array.isArray(value.files)
-    || value.files.length === 0
-    || value.files.length > PROGRAM_PROPOSAL_MAX_FILES
+    !['incremental', 'replacement'].includes(value.strategy)
+    || !Array.isArray(value.operations)
+    || value.operations.length > PROGRAM_PROPOSAL_MAX_OPERATIONS
   ) {
-    failProposal('Program proposal must contain a bounded, non-empty file list.', {
-      maximumFiles: PROGRAM_PROPOSAL_MAX_FILES,
-      observedFiles: Array.isArray(value.files) ? value.files.length : null,
+    failProposal('Program proposal must contain one supported strategy and a bounded operation list.', {
+      maximumOperations: PROGRAM_PROPOSAL_MAX_OPERATIONS,
+      observedOperations: Array.isArray(value.operations) ? value.operations.length : null,
+      strategy: value.strategy,
     });
   }
 
   let totalBytes = 0;
-  const files = value.files.map((file, index) => {
-    exactKeys(file, ['path', 'source'], `Program proposal file ${index + 1}`);
-    if (!safeProgramPath(file.path)) {
+  const operations = value.operations.map((operation, index) => {
+    const label = `Program proposal operation ${index + 1}`;
+    const expected = operation?.action === 'replace'
+      ? ['action', 'path', 'before', 'after']
+      : operation?.action === 'write'
+        ? ['action', 'path', 'source']
+        : operation?.action === 'delete'
+          ? ['action', 'path']
+          : [];
+    if (expected.length === 0) {
+      failProposal('Program proposal contains an unsupported operation.', {
+        action: operation?.action,
+        index,
+      });
+    }
+    exactKeys(operation, expected, label);
+    const pathSafe = operation.action === 'write'
+      ? safeProgramPath(operation.path)
+      : safeExistingProgramPath(operation.path);
+    if (!pathSafe) {
       failProposal('Program proposal contains an unsafe or reserved path.', {
-        path: file.path,
+        path: operation.path,
       });
     }
-    if (!normalizedUtf8(file.source) || !file.source.trim()) {
-      failProposal('Program proposal source must be non-empty UTF-8 text.', {
-        path: file.path,
+    const strings = operation.action === 'replace'
+      ? [operation.before, operation.after]
+      : operation.action === 'write'
+        ? [operation.source]
+        : [];
+    if (
+      strings.some((source) => !normalizedUtf8(source))
+      || (operation.action === 'replace' && operation.before.length === 0)
+      || (operation.action === 'write' && !operation.source.trim())
+    ) {
+      failProposal('Program proposal operation text must be bounded UTF-8 with a non-empty match or file source.', {
+        path: operation.path,
+        action: operation.action,
       });
     }
-    const bytes = Buffer.byteLength(file.source, 'utf8');
-    if (bytes > PROGRAM_PROPOSAL_MAX_FILE_BYTES) {
-      failProposal('A Program proposal file exceeds the size limit.', {
-        path: file.path,
-        bytes,
-        maximumBytes: PROGRAM_PROPOSAL_MAX_FILE_BYTES,
-      });
+    for (const source of strings) {
+      const bytes = Buffer.byteLength(source, 'utf8');
+      if (bytes > PROGRAM_PROPOSAL_MAX_FILE_BYTES) {
+        failProposal('A Program proposal operation text exceeds the size limit.', {
+          path: operation.path,
+          action: operation.action,
+          bytes,
+          maximumBytes: PROGRAM_PROPOSAL_MAX_FILE_BYTES,
+        });
+      }
+      totalBytes += bytes;
     }
-    totalBytes += bytes;
-    return {
-      path: file.path,
-      source: file.source,
-      contentHash: sha256(file.source),
-    };
+    return { ...operation };
   });
   if (totalBytes > PROGRAM_PROPOSAL_MAX_TOTAL_BYTES) {
     failProposal('Program proposal exceeds the total size limit.', {
@@ -272,26 +306,158 @@ export function validateProgramProposal(value) {
     });
   }
 
-  const paths = files.map(({ path: filePath }) => filePath);
+  const paths = operations.map(({ path: filePath }) => filePath);
   const sorted = [...paths].sort(canonicalCompare);
-  if (
-    stableJson(paths) !== stableJson(sorted)
-    || new Set(paths).size !== paths.length
-  ) {
-    failProposal('Program proposal paths must be unique and sorted.', { paths });
+  if (stableJson(paths) !== stableJson(sorted)) {
+    failProposal('Program proposal operations must be sorted by path.', { paths });
   }
-  const neutralDiagnostics = neutralityDiagnostics(files);
-  if (neutralDiagnostics.length > 0) {
-    failProposal(
-      'Program proposal must use technology- and implementation-neutral paths and prose.',
-      { diagnostics: neutralDiagnostics },
-    );
+  const terminal = new Set();
+  for (const operation of operations) {
+    if (terminal.has(operation.path)) {
+      failProposal('A Program path cannot be changed after a write or delete operation.', {
+        path: operation.path,
+      });
+    }
+    if (operation.action !== 'replace') terminal.add(operation.path);
   }
   return deeplyFreeze({
     schemaVersion: PROGRAM_PROPOSAL_SCHEMA_VERSION,
-    files,
+    strategy: value.strategy,
+    operations,
     totalBytes,
-    proposalHash: proposalIdentity(files),
+  });
+}
+
+export function validateCompleteProgramProposal(files, { checkNeutrality = true } = {}) {
+  if (!Array.isArray(files) || files.length === 0 || files.length > PROGRAM_PROPOSAL_MAX_FILES) {
+    failProposal('The assembled Program must contain a bounded, non-empty file list.', {
+      maximumFiles: PROGRAM_PROPOSAL_MAX_FILES,
+      observedFiles: Array.isArray(files) ? files.length : null,
+    });
+  }
+  let totalBytes = 0;
+  const complete = files.map((file) => {
+    if (!safeProgramPath(file.path) || !normalizedUtf8(file.source) || !file.source.trim()) {
+      failProposal('The assembled Program contains an invalid file.', { path: file.path });
+    }
+    const bytes = Buffer.byteLength(file.source, 'utf8');
+    if (bytes > PROGRAM_PROPOSAL_MAX_FILE_BYTES) {
+      failProposal('An assembled Program file exceeds the size limit.', {
+        path: file.path,
+        bytes,
+        maximumBytes: PROGRAM_PROPOSAL_MAX_FILE_BYTES,
+      });
+    }
+    totalBytes += bytes;
+    return { path: file.path, source: file.source, contentHash: sha256(file.source) };
+  });
+  if (totalBytes > PROGRAM_PROPOSAL_MAX_TOTAL_BYTES) {
+    failProposal('The assembled Program exceeds the total size limit.', {
+      bytes: totalBytes,
+      maximumBytes: PROGRAM_PROPOSAL_MAX_TOTAL_BYTES,
+    });
+  }
+  const paths = complete.map(({ path: filePath }) => filePath);
+  if (stableJson(paths) !== stableJson([...paths].sort(canonicalCompare)) || new Set(paths).size !== paths.length) {
+    failProposal('Assembled Program paths must be unique and sorted.', { paths });
+  }
+  const diagnostics = checkNeutrality ? neutralityDiagnostics(complete) : [];
+  if (diagnostics.length > 0) {
+    failProposal('The assembled Program must remain technology- and implementation-neutral.', {
+      diagnostics,
+    });
+  }
+  return deeplyFreeze({
+    schemaVersion: 1,
+    files: complete,
+    totalBytes,
+    proposalHash: proposalIdentity(complete),
+  });
+}
+
+function countOccurrences(source, fragment) {
+  let count = 0;
+  let offset = 0;
+  while (true) {
+    const found = source.indexOf(fragment, offset);
+    if (found === -1) return count;
+    count += 1;
+    offset = found + fragment.length;
+  }
+}
+
+function assembleProgramProposal(proposal, currentFiles, authority) {
+  const expectedStrategy = authority === 'blueprint' ? 'replacement' : 'incremental';
+  if (proposal.strategy !== expectedStrategy) {
+    failProposal('Program proposal strategy does not match the selected authority.', {
+      authority,
+      expectedStrategy,
+      observedStrategy: proposal.strategy,
+    });
+  }
+  const introduced = proposal.operations.flatMap((operation) => {
+    if (operation.action === 'delete') return [];
+    return [{
+      path: operation.path,
+      source: operation.action === 'write' ? operation.source : operation.after,
+      checkPath: operation.action === 'write',
+    }];
+  });
+  const introducedDiagnostics = neutralityDiagnostics(introduced);
+  if (introducedDiagnostics.length > 0) {
+    failProposal('Program proposal introduces technology- or implementation-specific prose.', {
+      diagnostics: introducedDiagnostics,
+    });
+  }
+  const sources = new Map((authority === 'blueprint' ? [] : currentFiles).map((file) => (
+    [file.path, file.source]
+  )));
+  for (const operation of proposal.operations) {
+    const before = sources.get(operation.path);
+    if (proposal.strategy === 'replacement' && operation.action !== 'write') {
+      failProposal('A Blueprint-winning replacement may contain only complete write operations.', {
+        path: operation.path,
+        action: operation.action,
+      });
+    }
+    if (operation.action === 'write') {
+      if (sources.has(operation.path)) {
+        failProposal('Incremental Program writes may create only new files; use exact replace for an existing file.', {
+          path: operation.path,
+        });
+      }
+      sources.set(operation.path, operation.source);
+      continue;
+    }
+    if (before === undefined) {
+      failProposal('A Program operation targets a file absent from the frozen Program.', {
+        path: operation.path,
+        action: operation.action,
+      });
+    }
+    if (operation.action === 'delete') {
+      sources.delete(operation.path);
+      continue;
+    }
+    const occurrences = countOccurrences(before, operation.before);
+    if (occurrences !== 1) {
+      failProposal('An exact Program replacement must match exactly once.', {
+        path: operation.path,
+        occurrences,
+      });
+    }
+    const after = before.replace(operation.before, operation.after);
+    if (!after.trim()) {
+      failProposal('An exact Program replacement cannot leave an empty file.', {
+        path: operation.path,
+      });
+    }
+    sources.set(operation.path, after);
+  }
+  return validateCompleteProgramProposal([...sources.entries()]
+    .sort(([left], [right]) => canonicalCompare(left, right))
+    .map(([filePath, source]) => ({ path: filePath, source })), {
+    checkNeutrality: false,
   });
 }
 
@@ -393,9 +559,10 @@ async function captureInputs(projectRoot) {
   });
 }
 
-function inputIdentity(inputs, assets) {
+function inputIdentity(inputs, assets, authority) {
   return sha256(stableJson({
-    schemaVersion: 2,
+    schemaVersion: 3,
+    authority,
     blueprint: {
       path: inputs.blueprint.path,
       contentHash: inputs.blueprint.contentHash,
@@ -425,7 +592,8 @@ function installedCatalog(source) {
   }
 }
 
-async function captureProposerContext(projectRoot) {
+async function captureProposerContext(projectRoot, authority = 'preserve') {
+  const selectedAuthority = normalizedAuthority(authority);
   const [inputs, instructions, catalogSource, schemaSource] = await Promise.all([
     captureInputs(projectRoot),
     readInstalledAsset('programAuthor'),
@@ -442,7 +610,8 @@ async function captureProposerContext(projectRoot) {
     snapshot: deeplyFreeze({
       inputs,
       assets,
-      inputHash: inputIdentity(inputs, assets),
+      authority: selectedAuthority,
+      inputHash: inputIdentity(inputs, assets, selectedAuthority),
     }),
     instructions,
     catalogSource,
@@ -452,7 +621,10 @@ async function captureProposerContext(projectRoot) {
 }
 
 /** Returns the exact bounded Program-authoring identity without invoking a model. */
-export async function inspectProgramProposalInput({ projectRoot } = {}) {
+export async function inspectProgramProposalInput({
+  authority = 'preserve',
+  projectRoot,
+} = {}) {
   if (typeof projectRoot !== 'string' || !projectRoot) {
     failRequest('Program proposal input inspection requires projectRoot.');
   }
@@ -464,11 +636,11 @@ export async function inspectProgramProposalInput({ projectRoot } = {}) {
       cause: error?.code || error?.message || String(error),
     });
   }
-  return (await captureProposerContext(project)).snapshot;
+  return (await captureProposerContext(project, authority)).snapshot;
 }
 
-async function assertInputHashCurrent(projectRoot, expectedInputHash) {
-  const observed = await captureProposerContext(projectRoot);
+async function assertInputHashCurrent(projectRoot, expectedInputHash, authority) {
+  const observed = await captureProposerContext(projectRoot, authority);
   if (observed.snapshot.inputHash !== expectedInputHash) {
     throw new GenesisError(
       'PROGRAM_PROPOSER_INPUT_CHANGED',
@@ -487,11 +659,17 @@ function currentProgramText(files) {
   ].join('\n')).join('\n\n');
 }
 
-function initialPrompt({ instructions, catalog, inputs }) {
-  return `${instructions.trim()}\n\nWHOLE-PROGRAM INVOCATION\n\nYou are the only Program role. Return the complete Program in one response, including unchanged files. The complete response shape does not authorize rewriting accepted files: copy every existing file byte-for-byte unless the current Blueprint genuinely changes or removes observable product meaning owned by that file. An independently additive requirement belongs in the smallest new module or modules; do not add reciprocal Uses, navigation, discoverability, cleanup, or stylistic changes to accepted modules unless the Blueprint explicitly changes that existing behavior. When an existing file really must change, make the smallest semantic edit. Paths must be unique, lowercase, safe, and sorted in ascending ASCII code-point order. Use only Markdown paths beneath genesis/; genesis/blueprint.md and genesis/stack.md are reserved. Do not wait for a classifier, planner, per-module author, checker, or reviewer. Do not use or infer any technology, stack, implementation, manifest, ownership, or source-code facts. Return only the value required by program-proposal.schema.json.\n\nEXACT CURRENT BLUEPRINT\n\n--- BEGIN genesis/blueprint.md ---\n${inputs.blueprint.source}\n--- END genesis/blueprint.md ---\n\nCURRENT ACCEPTED PROGRAM (BYTE-PRESERVATION BASELINE)\n\n${currentProgramText(inputs.programFiles)}\n\nIMMUTABLE SEMANTIC-DEFAULT CATALOG\n\n${catalog.trim()}\n`;
+function initialPrompt({ authority, instructions, catalog, inputs }) {
+  const preservation = authority === 'blueprint'
+    ? 'The complete current Blueprint is the sole winning product authority for this explicit reconciliation. Use strategy "replacement" and return one complete write operation for every final Program file. The current Program below is reference material only, not a preservation baseline: discard Program-only meaning that the Blueprint does not state and never merge the two authorities.'
+    : 'Use strategy "incremental". Omitted accepted files are preserved byte-for-byte by the controller. For an existing file, return the smallest exact replace operation whose non-empty before text occurs once; do not retransmit the whole file. Use write only for a new file and delete only for a removed file. An independently additive requirement belongs in the smallest new module or modules; do not add reciprocal Uses, navigation, discoverability, cleanup, or stylistic changes to accepted modules unless the Blueprint explicitly changes that existing behavior.';
+  const programLabel = authority === 'blueprint'
+    ? 'CURRENT DIVERGENT PROGRAM (NON-AUTHORITATIVE REFERENCE)'
+    : 'CURRENT ACCEPTED PROGRAM (BYTE-PRESERVATION BASELINE)';
+  return `${instructions.trim()}\n\nWHOLE-PROGRAM INVOCATION\n\nYou are the only Program role. Return one bounded operation envelope from which Genesis will assemble and validate the complete Program. ${preservation} Operations must be sorted by path. Use only Markdown paths beneath genesis/; genesis/blueprint.md and genesis/stack.md are reserved. Do not wait for a classifier, planner, per-module author, checker, or reviewer. Do not use or infer any technology, stack, implementation, manifest, ownership, or source-code facts. Return only the value required by program-proposal.schema.json.\n\nEXACT CURRENT BLUEPRINT\n\n--- BEGIN genesis/blueprint.md ---\n${inputs.blueprint.source}\n--- END genesis/blueprint.md ---\n\n${programLabel}\n\n${currentProgramText(inputs.programFiles)}\n\nIMMUTABLE SEMANTIC-DEFAULT CATALOG\n\n${catalog.trim()}\n`;
 }
 
-function repairPrompt(candidate, diagnostics) {
+function repairPrompt(candidate, diagnostics, authority) {
   const previous = candidate
     ? stableJson({
       proposalHash: candidate.proposalHash,
@@ -501,7 +679,10 @@ function repairPrompt(candidate, diagnostics) {
       })),
     })
     : '(The prior response was not a structurally usable complete candidate.)\n';
-  return `Your previous complete Program response remains in this session and failed deterministic validation. Return the entire corrected, ASCII-sorted Program file set, not a patch. Copy every unaffected accepted file from the byte-preservation baseline exactly; deterministic repair does not authorize cleanup, rewording, reciprocal Uses, navigation, or other unrelated edits. Change accepted bytes only where the current Blueprint genuinely changes or removes observable product meaning owned by that file. Do not introduce technology or implementation detail.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${previous}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`;
+  const authorityInstruction = authority === 'blueprint'
+    ? 'The complete Blueprint remains the sole authority. Return a corrected replacement envelope with one complete write for every final file; do not restore Program-only meaning.'
+    : 'Return a corrected incremental envelope. Omitted accepted files remain byte-identical; use the smallest unique exact replacement for an existing file and do not retransmit unaffected files.';
+  return `Your previous operation envelope remains in this session and its assembled complete Program failed deterministic validation. Return the entire corrected operation envelope. ${authorityInstruction} Do not introduce technology or implementation detail.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${previous}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`;
 }
 
 function compactMessage(value) {
@@ -617,7 +798,14 @@ export async function validateMaterializedProgramCandidate(
   };
 }
 
-async function materializeAndValidate(candidateParent, proposal, semanticDefaultCatalog) {
+async function materializeAndValidate(
+  candidateParent,
+  response,
+  currentFiles,
+  authority,
+  semanticDefaultCatalog,
+) {
+  const proposal = assembleProgramProposal(response, currentFiles, authority);
   const candidateRoot = await mkdtemp(path.join(candidateParent, 'candidate-'));
   await mkdir(path.join(candidateRoot, 'genesis'), { recursive: true, mode: 0o700 });
   for (const file of proposal.files) {
@@ -625,10 +813,11 @@ async function materializeAndValidate(candidateParent, proposal, semanticDefault
     await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
     await writeFile(absolute, file.source, { flag: 'wx', mode: 0o600 });
   }
-  return (await validateMaterializedProgramCandidate(
+  const diagnostics = (await validateMaterializedProgramCandidate(
     candidateRoot,
     semanticDefaultCatalog,
   )).diagnostics;
+  return { proposal, diagnostics };
 }
 
 async function canonicalPrivateRoot(projectRoot, privateRoot) {
@@ -840,12 +1029,14 @@ function usageCounter() {
  * to the public project.
  */
 export async function proposeProgram({
+  authority = 'preserve',
   expectedInputHash = null,
   onEvent = null,
   privateRoot,
   projectRoot,
   runner = null,
 } = {}) {
+  const selectedAuthority = normalizedAuthority(authority);
   if (
     typeof projectRoot !== 'string'
     || !projectRoot
@@ -876,7 +1067,7 @@ export async function proposeProgram({
   };
 
   const roots = await canonicalPrivateRoot(path.resolve(projectRoot), path.resolve(privateRoot));
-  const context = await captureProposerContext(roots.project);
+  const context = await captureProposerContext(roots.project, selectedAuthority);
   if (expectedInputHash !== null && expectedInputHash !== context.snapshot.inputHash) {
     throw new GenesisError(
       'PROGRAM_PROPOSER_INPUT_CHANGED',
@@ -897,7 +1088,12 @@ export async function proposeProgram({
   const invokeAuthor = runner || defaultProgramAuthorRunner;
   const invocationRoot = await mkdtemp(path.join(roots.privateDirectory, 'program-proposal-'));
   let attempts = 0;
-  let prompt = initialPrompt({ instructions, catalog: catalogSource, inputs: selectedInputs });
+  let prompt = initialPrompt({
+    authority: selectedAuthority,
+    instructions,
+    catalog: catalogSource,
+    inputs: selectedInputs,
+  });
   let sessionId = null;
   let previousFailureHash = null;
   let lastProposal = null;
@@ -1027,12 +1223,16 @@ export async function proposeProgram({
       let proposal = null;
       let diagnostics;
       try {
-        proposal = validateProgramProposal(returned);
-        diagnostics = await materializeAndValidate(
+        const response = validateProgramProposal(returned);
+        const assembled = await materializeAndValidate(
           invocationRoot,
-          proposal,
+          response,
+          selectedInputs.programFiles,
+          selectedAuthority,
           semanticDefaultCatalog,
         );
+        proposal = assembled.proposal;
+        diagnostics = assembled.diagnostics;
       } catch (error) {
         if (error?.code !== 'PROGRAM_PROPOSAL_INVALID') throw error;
         diagnostics = Array.isArray(error.details?.diagnostics)
@@ -1045,7 +1245,7 @@ export async function proposeProgram({
       lastProposal = proposal;
       lastDiagnostics = diagnostics;
       if (diagnostics.length === 0) {
-        await assertInputHashCurrent(roots.project, inputHash);
+        await assertInputHashCurrent(roots.project, inputHash, selectedAuthority);
         return proposalResult({
           status: 'ready',
           attempts,
@@ -1071,7 +1271,7 @@ export async function proposeProgram({
         || failureHash === previousFailureHash
       ) break;
       previousFailureHash = failureHash;
-      prompt = repairPrompt(proposal, diagnostics);
+      prompt = repairPrompt(proposal, diagnostics, selectedAuthority);
     }
     return proposalResult({
       status: 'blocked',

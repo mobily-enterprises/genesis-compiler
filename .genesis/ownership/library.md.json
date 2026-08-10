@@ -10,334 +10,542 @@
   "environment": "node-library",
   "files": [
     {
+      "contentHash": "sha256:452276b61cab50b5a43ee828588b8b94723276e07e3c11adf07f096b86b92f08",
+      "mode": 33188,
       "path": "src/index.js",
       "role": "primary"
     },
     {
+      "contentHash": "sha256:06e8f6a041f42b2f34c6525bee4f3d81c210709a7978260470a74cb7b17c88dd",
+      "mode": 33188,
       "path": "src/index/agent-skills.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:37053011a13345527b9825ef6a6ea9bc02173fb6c5290a91d626658e000322db",
+      "mode": 33188,
       "path": "src/index/assets.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:42aa14185b985cbefe81a2a5a4f0970a90861739dc18660f8fcc87736b0e7669",
+      "mode": 33188,
       "path": "src/index/atomic-candidate-gateway.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:63bb56bf678e2ff7c1830e6d7f8ce8dd38c381bc155a0c14fdb6cdad0c418428",
+      "mode": 33188,
+      "path": "src/index/blueprint-candidate.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:f33aeeaa7ef452122547897b96f75866ded6a0568b269c622ef46365dbc5fbb4",
+      "mode": 33188,
       "path": "src/index/blueprint-install.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:755dfc1d1904f2dc3ee027e6b954d84c003cec3fc71b3546e3e24826d90fe00c",
+      "mode": 33188,
+      "path": "src/index/blueprint-proposer.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:e389341e7205cba6b54e0682cef5ae757b9ed0516725947a44f37be7c3238ff1",
+      "mode": 33188,
       "path": "src/index/blueprint.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:a0c3afd08fca6b647889c229b8512a1efa95c78f258255358e3e51c58f67d61c",
+      "mode": 33188,
       "path": "src/index/boundary-harness.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:939521f3c4bf8b4fb917d423f5f6e4a50ae3069a9ed7c49baef51206f57b3978",
+      "mode": 33188,
       "path": "src/index/candidate.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:856ab7717e641e9127108a8196ab825ca5d935d1e048417b68ad7a7a4408371f",
+      "mode": 33188,
       "path": "src/index/check.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:b2111fa425bf8299a85834f90918ae4f4d72e01674258999d8cdba279c87af63",
+      "mode": 33188,
       "path": "src/index/codex-response-schema.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:426413ea0cd0e51ca2b911c2a570fbf2f74f1776897559f49e6edf6e9a8fcf88",
+      "mode": 33188,
       "path": "src/index/context.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:b318a27e490bb66288f2911c1db42d65e42e00a40db167886dd90871a26887b0",
+      "mode": 33188,
       "path": "src/index/conversion-apply.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:697fb040fd80fdcf946f51e2d506d68da66baf7d90aacd61e34ec188cbf5df7a",
+      "mode": 33188,
       "path": "src/index/conversion-contract.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:b8fd1d48bff48eeb30a22bfe108347fb48703afa2a3b9d71a06c468b6057e8ce",
+      "mode": 33188,
       "path": "src/index/conversion-inventory.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:c7a5bb3328a8182f5eccb7980637606e00d012570cf57019c34b8fe422f376fb",
+      "mode": 33188,
       "path": "src/index/conversion-journal.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:f258d1a078b6138f7a833a3f08608894c5d0b6727537a10633409fdd8a968394",
+      "mode": 33188,
       "path": "src/index/conversion-plan.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:6e6fd3a11db7fef88ad9276f5cab4c08fa180a9add603c011090f9582bedf267",
+      "mode": 33188,
+      "path": "src/index/conversion-state.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:f702172fad17cef3db7807e32221d4180ae91900d55eaf80de2118aa178d176e",
+      "mode": 33188,
       "path": "src/index/convert.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:1de3e515e5fec340bf38aad22cdc0b2870c26c0c24b84116d1e12b3031b88ae7",
+      "mode": 33188,
       "path": "src/index/direct-codex-role.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:2060c42317c8a706c7ea1e9ca5e041a98d2ffb52c6c88faec1c2981a13639c21",
+      "mode": 33188,
       "path": "src/index/errors.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:1819ad5899565e436a9468910f0ba56173c6616da37329e57486b569f07dbc2e",
+      "mode": 33188,
       "path": "src/index/execution-environments.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:d6286d7d1574059af23194f5c7f0c0786dbf37208b5af2413bb6720831913f33",
+      "mode": 33188,
       "path": "src/index/git.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:ab2dfe894c3f88fb5f89b8408294b4dd2c77a7e96bf19d459ac24d47d625956d",
+      "mode": 33188,
       "path": "src/index/graph.js",
       "role": "auxiliary"
     },
     {
-      "path": "src/index/jskit-substrate.js",
-      "role": "auxiliary"
-    },
-    {
+      "contentHash": "sha256:2eeff5a48ef10ea4c197c69da74366b72c69a773af98b706574d7e3e63b741e2",
+      "mode": 33188,
       "path": "src/index/initialization-candidate.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:dd7861b84a5ac7dc3f85f2d91d32cc58d4f9eb8457b91d0bbd8337b5e73c069a",
+      "mode": 33188,
       "path": "src/index/initialization-tree.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:26a3960a63aa9a83551e6352408404b72315d15155641907e4902a87d0cdb997",
+      "mode": 33188,
       "path": "src/index/install.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:ef25911a1d21d85ea7fddaeda31c8320f140cbe48313a084364b00bfebbdcb07",
+      "mode": 33188,
+      "path": "src/index/jskit-substrate.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:68120946f6d51f3378d249ef9bc99f7c49ec1c773e621d253851904cc7d1f0e8",
+      "mode": 33188,
       "path": "src/index/lifecycle.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:f3e9ab538fbb7823789bfe644688c835309edd245f045ce1078408502c72c639",
+      "mode": 33188,
       "path": "src/index/lock.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:23b4cb37cffbbec0cfbe63d41488e9978d0c40410c32c3768d5a463ac0a611c6",
+      "mode": 33188,
+      "path": "src/index/machine-provenance.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:6c2064c5b3691a141b30f477a48b125a2379e6eabbb2a0776ec5daf53cb42ef5",
+      "mode": 33188,
       "path": "src/index/markdown.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:7e902503ad695faab5f99284653c7929de4ff7268ddd66be54ad3a1d1ca6c477",
+      "mode": 33188,
+      "path": "src/index/next.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:744ed77b9a54e70d1567e608091c2e0a3fbce018f554554104372786ba267562",
+      "mode": 33188,
       "path": "src/index/ownership.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:3d3d72c2d1758d8f65b4d5cb2eb30eb5023405a5bcd70f420f78534c57a87af4",
+      "mode": 33188,
       "path": "src/index/parser.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:e6b6093d60e65dccf9ef83714f0b24eb2e7ffe0c5c6241aac8a902f6b1f84e6c",
+      "mode": 33188,
       "path": "src/index/private-run-lock.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:431ae729860eb40b889d65c98d256f32fba5bbfd8a297685d3fe97edffc5fb1e",
+      "mode": 33188,
       "path": "src/index/process.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:54b1add07ee5cd355e24b13043eeb037c706810b8c0244ae7e31397d4b7904f6",
+      "mode": 33188,
       "path": "src/index/program-authoring-eligibility.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:0b3a7d63f3073ac941e46b079f4585a29d40c6b56732092d02dd071e03793383",
+      "mode": 33188,
       "path": "src/index/program-authoring.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:7d42c3adc4128539500e1f87c2194cbd907a4e88b82ad0f35c27218e43e5fe41",
+      "mode": 33188,
       "path": "src/index/program-candidate.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:a50dea1bc53143f608acd3a8e8abea0550fb45fb2b2419978f93c279500ada75",
+      "mode": 33188,
       "path": "src/index/program-install.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:46cf04da24c21466daa50e61254f3dde92d393a8ad069b14fe9d5043da43be81",
+      "mode": 33188,
       "path": "src/index/program-paths.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:3e8544d91d3e3bc799fef4b596b544f59cbe702eae2a1f7199db825eb5e813cb",
+      "mode": 33188,
       "path": "src/index/program-proposer.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:cb73669fa662763dbf17c7b08206340365ccad125c76fef9a090b905672d2abc",
+      "mode": 33188,
       "path": "src/index/program-receipt.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:832c01239ce36830344b4e6394f16377667001e8edbccaac7f8dc6d7e7f40938",
+      "mode": 33188,
       "path": "src/index/project-index.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:8060cbf9719e24771f2c01ccfdaf2614d313cb99cb4b00dc88dfa71a698c9cb5",
+      "mode": 33188,
       "path": "src/index/project-install.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:d9b7712836c44e7642704555657f9a585b58c2ad5a1fb3dae15e966520d99328",
+      "mode": 33188,
       "path": "src/index/projection.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:3ac6d5ceeeac7bf928702aab40d3443cb56a5e9cd6bb3217f589a0c1bb1bb21c",
+      "mode": 33188,
       "path": "src/index/prompt-runner.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:908fc14f4d1e4ec7601858777f8476143cca25767595db6704a71289e5d6cfc0",
+      "mode": 33188,
       "path": "src/index/public-surface.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:872f4247b9f9c69e80c2d96e03dd1bdb99c084ef19f31d5d7f54a9675bc34abd",
+      "mode": 33188,
       "path": "src/index/public.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:7be7dfce6c639f7b4609d70c1780836440e0c57cfff1a2d0807b9acbfd9b9034",
+      "mode": 33188,
       "path": "src/index/python.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:a14e5b5635a393e1adc34e6080857cdcfa4917dea4078034f039c8ab85af83e4",
+      "mode": 33188,
       "path": "src/index/ready-proposal-store.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:4f8f213ec2033e258504bdb34f9914cb5beb78ebc1c8e6ed44eb28708059642c",
+      "mode": 33188,
       "path": "src/index/realization-builder.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:b51eb760c74d5a8f1416fcbf73d0896ccd962d1d541b524dffcdef523cf9daf9",
+      "mode": 33188,
       "path": "src/index/realization-candidate.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:f6ecd023970be28c13c8a00f1742fb5cd751d1bf4f6922afd647970851132849",
+      "mode": 33188,
       "path": "src/index/realization-input.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:5f2cfc8363759200c690b7084460fa3a5caea065a4cca6fe67265d341f1bbc11",
+      "mode": 33188,
       "path": "src/index/realization.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:1c7432eb4a1f9b9170741c05aeadf743b7087ed9eb994545f95f1ba144050eb2",
+      "mode": 33188,
       "path": "src/index/rebind-run.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:4f8b66127fabc505fd0bc23eba732b66ba51d858372856e35a85dee3162fd377",
+      "mode": 33188,
       "path": "src/index/rebind.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:5ff35822149db7889d3f66525cc3e1047aa4c8a5fea971fcd6d80e7dd3a60292",
+      "mode": 33188,
       "path": "src/index/resolver.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:ad9b177f2e71860322ae2219fcfc322dee7c891783fb9cf97ea670ab35ae6431",
+      "mode": 33188,
       "path": "src/index/runner.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:addff9a5880f609820d6869cf65662f38776eaa560ff2faa89c2afdfcc3488ad",
+      "mode": 33188,
       "path": "src/index/semantic-default-catalog.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:2aa50b946887ac7a78a6179ae94e07a9a5f4abf4b6b642e57ea92a0250904aaa",
+      "mode": 33188,
       "path": "src/index/semantic-defaults.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:24e0b9fbed0eea0efa870b16a7cdaf7e1375e69832a2bd2038b60bd0b5885cfa",
+      "mode": 33188,
       "path": "src/index/sensitive-argv.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:f02e0a99702ca3198663ec911363a1f2d5a4b8a3746e33566d2b0f229e0daa9b",
+      "mode": 33188,
       "path": "src/index/simple-jskit-inventory.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:b774315a76381ae357a44bc86c0c19ae8334a2c43da2d9a145fb6096bc7aa64f",
+      "mode": 33188,
       "path": "src/index/simple-public-verification.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:caf8d75e6819053e13f4a687f2c7a69802bac6592af0728f8b8c15e19640d5ff",
+      "mode": 33188,
       "path": "src/index/simple-realization-project.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:d6b658b8e3616d4f4e795d536e4782d3e89308e1a90378477efd0c8a0aad314d",
+      "mode": 33188,
       "path": "src/index/snapshot.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:2866fd81f36b1dc04e2ef7d354dca33172d50ab35b7184595f2aab190144d9b9",
+      "mode": 33188,
       "path": "src/index/source.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:d79b833742e6a8e59959b7d472ca17e1cdf81c8568c329917a77315c248c821b",
+      "mode": 33188,
       "path": "src/index/stack-add.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:1864f9f1653b54a55b7671da667dba111abbeec44aa73bd5721171fc192e3259",
+      "mode": 33188,
       "path": "src/index/stack-capabilities.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:dc3bb6436626488ca3dbe78523e8f7519e108a0ff45bf69b8e0831837ff11b41",
+      "mode": 33188,
       "path": "src/index/stack-catalog.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:772ca7c6a8546dca833e9c5d43d9f68cd6ba662c43d77652edc95903000ac7a5",
+      "mode": 33188,
       "path": "src/index/stack-command.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:d774a97e388abc0d6636b845d0cf1927c0cf39d375265a17ace6ca1f6d5d91d2",
+      "mode": 33188,
       "path": "src/index/stack-composition.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:bf31019ba0313fa271c9f030c1639951bdb18df1e0b5234997ab5c03c780e7e0",
+      "mode": 33188,
       "path": "src/index/stack-install.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:abff0b6cb04610e42ac6c0d1c5698d04047c00d585b7bc981fc057ea352eda87",
+      "mode": 33188,
       "path": "src/index/stack-knowledge.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:6078b19b1005c902a3e416c7ca76369adf926d55384b512ff363fe8721be12eb",
+      "mode": 33188,
       "path": "src/index/stack-piece.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:be8ab4e736c400aaccd347f5594b5856bdfa24d8dbb4bd71b57554940c6f5549",
+      "mode": 33188,
       "path": "src/index/stack.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:857ced85aefa01c5d86774e59bd682a85fb7dc31c31c185954cf09ed99b48c69",
+      "mode": 33188,
       "path": "src/index/substrate-strategies.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:a8bab5d2a146c581be972e173c53796129e2542287ab8cef3bff43655c343242",
+      "mode": 33188,
       "path": "src/index/substrate.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:2be516809229768120f8a874726a30d96ac988e85936048b4e636887b46159da",
+      "mode": 33188,
       "path": "src/index/sync.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:337aa6f896dc2c139b4cc2c221f6555b99aa765e36dbd88688613956558ae24c",
+      "mode": 33188,
       "path": "src/index/target-adapters.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:62f8e0e912ede2017fc2ec0557493ad4f75d193c96aa50b191fe871212bca364",
+      "mode": 33188,
       "path": "src/index/technology-profiles.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:753d2508b051a0ad2d69cadec5959a3a91d9f2416db11708cbb533efe083a3c9",
+      "mode": 33188,
       "path": "src/index/type-fields.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:57670e9bfd5ee8bb13434e60a7a2a0be1ab4aebf8177d4ec445e852185cbab8c",
+      "mode": 33188,
+      "path": "src/index/update-state.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:65ef558397b03edfeaa3d80dfb2ee7fea92ab646c80de27bc1b0ca59376be8e4",
+      "mode": 33188,
+      "path": "src/index/update.js",
+      "role": "auxiliary"
+    },
+    {
+      "contentHash": "sha256:e8ece46deb844a67584eca4b100f1de7e734046ee0e7493add2c57c1ce53a425",
+      "mode": 33188,
       "path": "src/index/utils.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:7b91f57df25d57e949f6be7137979fe61ffa9aa8a7671609105f34706c9e936b",
+      "mode": 33188,
       "path": "src/index/validate.js",
       "role": "auxiliary"
     },
     {
+      "contentHash": "sha256:dfef08154cbaed984b86bfd6821cfa5de8572e94c6110895bb14d3bf5642f201",
+      "mode": 33188,
       "path": "src/index/verification.js",
       "role": "auxiliary"
     }
   ],
   "programFile": "genesis/library.md",
-  "schemaVersion": 3
+  "programRevision": "sha256:b3be018ba746c19d18642263c1abd3e6766aaa36859604b31b40f3ce7bc4238f",
+  "publicSurfaces": [],
+  "schemaVersion": 5
 }

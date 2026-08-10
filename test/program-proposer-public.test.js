@@ -14,9 +14,11 @@ import test from 'node:test';
 import {
   PROGRAM_PROPOSAL_MAX_FILE_BYTES,
   PROGRAM_PROPOSAL_MAX_FILES,
+  PROGRAM_PROPOSAL_MAX_OPERATIONS,
   PROGRAM_PROPOSAL_MAX_TURNS,
   inspectProgramProposalInput,
   proposeProgram,
+  validateCompleteProgramProposal,
   validateProgramProposal,
 } from '../src/index/program-proposer.js';
 import {
@@ -95,14 +97,34 @@ const implementationSpecificPageSource = pageSource.replace(
   'The page is implemented as a Vue component.',
 );
 
-function proposal(files) {
-  return {
-    schemaVersion: 1,
-    files: Object.entries(files).map(([filePath, source]) => ({
+function proposal(files, {
+  deletes = [],
+  replacements = [],
+  strategy = 'incremental',
+} = {}) {
+  const operations = [
+    ...Object.entries(files).map(([filePath, source]) => ({
+      action: 'write',
       path: filePath,
       source,
     })),
+    ...replacements.map(({ path: filePath, before, after }) => ({
+      action: 'replace',
+      path: filePath,
+      before,
+      after,
+    })),
+    ...deletes.map((filePath) => ({ action: 'delete', path: filePath })),
+  ].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+  return {
+    schemaVersion: 2,
+    strategy,
+    operations,
   };
+}
+
+function complete(files) {
+  return Object.entries(files).map(([filePath, source]) => ({ path: filePath, source }));
 }
 
 function withSession(value, sessionId = 'author-program-session', budget = {}) {
@@ -139,38 +161,33 @@ async function fixture(t, { currentProgram = null } = {}) {
   return { projectRoot, privateRoot };
 }
 
-test('whole-Program proposal schema and validator enforce exact bounded canonical output', async () => {
+test('Program operation schema and validator enforce exact bounded canonical output', async () => {
   const schema = JSON.parse(await readFile(
     new URL('../schemas/program-proposal.schema.json', import.meta.url),
     'utf8',
   ));
-  assert.deepEqual(schema.required, ['schemaVersion', 'files']);
+  assert.deepEqual(schema.required, ['schemaVersion', 'strategy', 'operations']);
   assert.equal(schema.additionalProperties, false);
-  assert.equal(schema.properties.files.maxItems, PROGRAM_PROPOSAL_MAX_FILES);
+  assert.equal(schema.properties.operations.maxItems, PROGRAM_PROPOSAL_MAX_OPERATIONS);
   assert.equal(
-    schema.properties.files.items.properties.source.maxLength,
+    schema.properties.operations.items.oneOf[1].properties.source.maxLength,
     PROGRAM_PROPOSAL_MAX_FILE_BYTES,
   );
-  assert.equal(schema.properties.files.items.additionalProperties, false);
+  assert.equal(schema.properties.operations.items.oneOf[0].additionalProperties, false);
   const responseSchema = buildCodexResponseFormatSchema(schema, 'AUTHOR_PROGRAM result');
-  assert.deepEqual(responseSchema.required, ['schemaVersion', 'files']);
-  assert.equal(responseSchema.properties.files.items.additionalProperties, false);
+  assert.deepEqual(responseSchema.required, ['schemaVersion', 'strategy', 'operations']);
 
   const validated = validateProgramProposal(proposal({
     'genesis/home-page.md': pageSource,
   }));
-  assert.equal(validated.files[0].path, 'genesis/home-page.md');
-  assert.match(validated.files[0].contentHash, /^sha256:[0-9a-f]{64}$/u);
-  assert.match(validated.proposalHash, /^sha256:[0-9a-f]{64}$/u);
-  assert.equal(Object.isFrozen(validated.files[0]), true);
-  assert.doesNotThrow(() => validateProgramProposal({
-    schemaVersion: 1,
-    files: [
-      { path: 'genesis/a-b.md', source: pageSource },
-      { path: 'genesis/a.b.md', source: pageSource },
-      { path: 'genesis/a_b.md', source: pageSource },
-    ],
-  }));
+  assert.equal(validated.operations[0].path, 'genesis/home-page.md');
+  assert.equal(validated.strategy, 'incremental');
+  assert.equal(Object.isFrozen(validated.operations[0]), true);
+  assert.doesNotThrow(() => validateProgramProposal(proposal({
+    'genesis/a-b.md': pageSource,
+    'genesis/a.b.md': pageSource,
+    'genesis/a_b.md': pageSource,
+  })));
 
   const invalidValues = [
     { ...proposal({ 'genesis/home-page.md': pageSource }), invented: true },
@@ -178,20 +195,14 @@ test('whole-Program proposal schema and validator enforce exact bounded canonica
     proposal({ 'genesis/blueprint.md': pageSource }),
     proposal({ 'genesis/stack.md': pageSource }),
     proposal({ 'genesis/Home.md': pageSource }),
-    {
-      schemaVersion: 1,
-      files: [
-        { path: 'genesis/z.md', source: pageSource },
-        { path: 'genesis/a.md', source: pageSource },
-      ],
-    },
-    {
-      schemaVersion: 1,
-      files: [
-        { path: 'genesis/a.md', source: pageSource },
-        { path: 'genesis/a.md', source: serviceSource },
-      ],
-    },
+    { schemaVersion: 2, strategy: 'incremental', operations: [
+      { action: 'write', path: 'genesis/z.md', source: pageSource },
+      { action: 'write', path: 'genesis/a.md', source: pageSource },
+    ] },
+    { schemaVersion: 2, strategy: 'incremental', operations: [
+      { action: 'write', path: 'genesis/a.md', source: pageSource },
+      { action: 'write', path: 'genesis/a.md', source: serviceSource },
+    ] },
     proposal({
       'genesis/large.md': 'x'.repeat(PROGRAM_PROPOSAL_MAX_FILE_BYTES + 1),
     }),
@@ -205,8 +216,10 @@ test('whole-Program proposal schema and validator enforce exact bounded canonica
 
   assert.throws(
     () => validateProgramProposal({
-      schemaVersion: 1,
-      files: Array.from({ length: PROGRAM_PROPOSAL_MAX_FILES + 1 }, (_, index) => ({
+      schemaVersion: 2,
+      strategy: 'incremental',
+      operations: Array.from({ length: PROGRAM_PROPOSAL_MAX_OPERATIONS + 1 }, (_, index) => ({
+        action: 'write',
         path: `genesis/module-${String(index).padStart(3, '0')}.md`,
         source: pageSource,
       })),
@@ -235,7 +248,7 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
     assert.equal(isDiscoverableProgramPath(filePath), true, filePath);
     assert.equal(isNeutralProgramProposalPath(filePath), false, filePath);
     assert.throws(
-      () => validateProgramProposal(proposal({ [filePath]: pageSource })),
+      () => validateCompleteProgramProposal(complete({ [filePath]: pageSource })),
       (error) => (
         error.code === 'PROGRAM_PROPOSAL_INVALID'
         && error.details.diagnostics[0].code === 'PROGRAM_PATH_NOT_NEUTRAL'
@@ -245,7 +258,7 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
   }
 
   assert.throws(
-    () => validateProgramProposal(proposal({
+    () => validateCompleteProgramProposal(complete({
       'genesis/home-page.md': implementationSpecificPageSource,
     })),
     (error) => (
@@ -256,7 +269,7 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
     ),
   );
   assert.throws(
-    () => validateProgramProposal(proposal({
+    () => validateCompleteProgramProposal(complete({
       'genesis/home-page.md': pageSource.replace(
         'The browser invokes this page at `/home`.',
         'The primary implementation file is `src/pages/Home.vue`.',
@@ -268,7 +281,7 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
     ),
   );
   assert.throws(
-    () => validateProgramProposal(proposal({
+    () => validateCompleteProgramProposal(complete({
       'genesis/home-page.md': pageSource.replace(
         '- Nothing outside this file.',
         '- [`render()`](package:npm/react#render)',
@@ -280,7 +293,7 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
     ),
   );
   assert.throws(
-    () => validateProgramProposal(proposal({
+    () => validateCompleteProgramProposal(complete({
       'genesis/home-page.md': pageSource.replace(
         'The browser invokes this page at `/home`.',
         'It persists each book in MySQL.',
@@ -291,13 +304,13 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
       && error.details.diagnostics[0].code === 'PROGRAM_PROSE_NOT_NEUTRAL'
     ),
   );
-  assert.doesNotThrow(() => validateProgramProposal(proposal({
+  assert.doesNotThrow(() => validateCompleteProgramProposal(complete({
     'genesis/home-page.md': pageSource.replace(
       'The browser invokes this page at `/home`.',
       'It accepts JSON product data at `https://example.test/exports/report.json`, emails it to `reader@example.test`, and preserves it.',
     ),
   })));
-  assert.doesNotThrow(() => validateProgramProposal(proposal({
+  assert.doesNotThrow(() => validateCompleteProgramProposal(complete({
     'genesis/home-page.md': pageSource.replace(
       'The browser invokes this page at `/home`.',
       'It catalogs books whose subject is JavaScript.',
@@ -312,13 +325,30 @@ test('new proposals require semantic paths and prose without narrowing legacy Pr
     ],
   ));
   assert.throws(
-    () => validateProgramProposal(proposal(manyImplementationDirectives)),
+    () => validateCompleteProgramProposal(complete(manyImplementationDirectives)),
     (error) => (
       error.code === 'PROGRAM_PROPOSAL_INVALID'
       && error.details.diagnostics.length === 24
       && error.details.diagnostics.at(-1).code === 'PROGRAM_DIAGNOSTICS_TRUNCATED'
     ),
   );
+});
+
+test('incremental authoring preserves accepted legacy prose while linting only introduced text', async (t) => {
+  const legacySource = serviceSource.replace(
+    'The service returns a greeting.',
+    'The service returns a greeting. It is implemented with Node.js.',
+  );
+  const { projectRoot, privateRoot } = await fixture(t, { currentProgram: legacySource });
+  const result = await proposeProgram({
+    projectRoot,
+    privateRoot,
+    runner: async () => withSession(proposal({ 'genesis/home-page.md': pageSource })),
+  });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.files.find(({ path: filePath }) => (
+    filePath === 'genesis/greeting.md'
+  )).source, legacySource);
 });
 
 test('one AUTHOR_PROGRAM call returns a privately validated complete Program without stack or source', async (t) => {
@@ -343,7 +373,7 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
       assert.equal(JSON.parse(await readFile(
         path.join(request.workspaceRoot, request.outputSchemaPath),
         'utf8',
-      )).properties.schemaVersion.const, 1);
+      )).properties.schemaVersion.const, 2);
       return withSession(proposal({
         'genesis/home-page.md': pageSource,
       }));
@@ -352,7 +382,7 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
 
   assert.equal(result.status, 'ready');
   assert.equal(result.attempts, 1);
-  assert.equal(result.files.length, 1);
+  assert.equal(result.files.length, 2);
   assert.equal(result.sessionId, 'author-program-session');
   assert.match(result.blueprintHash, /^sha256:[0-9a-f]{64}$/u);
   assert.match(result.inputHash, /^sha256:[0-9a-f]{64}$/u);
@@ -382,6 +412,39 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
     code: 'ENOENT',
   });
   assert.deepEqual(await readdir(privateRoot), []);
+});
+
+test('explicit Blueprint authority has a distinct frozen identity and treats divergent Program as reference only', async (t) => {
+  const { projectRoot, privateRoot } = await fixture(t, { currentProgram: serviceSource });
+  const ordinary = await inspectProgramProposalInput({ projectRoot });
+  const winning = await inspectProgramProposalInput({
+    authority: 'blueprint',
+    projectRoot,
+  });
+  assert.equal(ordinary.authority, 'preserve');
+  assert.equal(winning.authority, 'blueprint');
+  assert.notEqual(winning.inputHash, ordinary.inputHash);
+
+  let prompt = '';
+  const result = await proposeProgram({
+    authority: 'blueprint',
+    expectedInputHash: winning.inputHash,
+    privateRoot,
+    projectRoot,
+    runner: async (request) => {
+      prompt = request.prompt;
+      return withSession(proposal(
+        { 'genesis/home-page.md': pageSource },
+        { strategy: 'replacement' },
+      ));
+    },
+  });
+  assert.equal(result.status, 'ready');
+  assert.match(prompt, /sole winning product authority/u);
+  assert.match(prompt, /CURRENT DIVERGENT PROGRAM \(NON-AUTHORITATIVE REFERENCE\)/u);
+  assert.match(prompt, /discard Program-only meaning/u);
+  assert.doesNotMatch(prompt, /BYTE-PRESERVATION BASELINE/u);
+  assert.match(prompt, /strategy "replacement"/u);
 });
 
 test('the proposer rejects a worktree-visible private root before creating it', async (t) => {
@@ -531,7 +594,10 @@ test('current Program evidence is bounded but may use a legacy discoverable path
     ...legacy,
     runner: async (request) => {
       requests.push(request);
-      return withSession(proposal({ 'genesis/home-page.md': pageSource }));
+      return withSession(proposal(
+        { 'genesis/home-page.md': pageSource },
+        { deletes: ['genesis/src/HomePage.vue.md'] },
+      ));
     },
   });
   assert.equal(result.status, 'ready');

@@ -16,7 +16,11 @@ import {
   inspectCandidateWrites,
   removeCandidate,
 } from './candidate.js';
-import { prepareModuleProjection, projectionPathFor } from './check.js';
+import {
+  checkProgramTree,
+  prepareModuleProjection,
+  projectionPathFor,
+} from './check.js';
 import {
   assembleContext,
   resolveRelativeInput,
@@ -39,8 +43,15 @@ import {
 import { guardedInstall } from './install.js';
 import { acquirePairLock } from './lock.js';
 import {
+  bindingProvenance,
+  expectedProgramRevisionAtRoot,
+} from './machine-provenance.js';
+import {
+  legacyBindingBoundaryEvidence,
   ownershipPathFor,
+  ownershipAuxiliaryPaths,
   parseOwnershipManifestSource,
+  preferredAuxiliaryOwner,
   prepareOwnershipWrite,
   readModuleOwnership,
 } from './ownership.js';
@@ -533,6 +544,8 @@ export async function resolveSynchronizationInput(projectRoot, inputPath, operat
         : `Resolved implementation primary ${selectedPath} to ${pair.programPath}.`;
   return {
     pair,
+    binding: resolved.manifest?.value || null,
+    project,
     selectedPath,
     explicitModuleImport: role === 'unowned',
     resolution: discoveryRecord(
@@ -549,6 +562,56 @@ export async function resolveSynchronizationInput(projectRoot, inputPath, operat
       },
     ),
   };
+}
+
+async function provenBindingChanges(projectRoot, resolved, current) {
+  const provenance = bindingProvenance(resolved.binding);
+  if (provenance.status !== 'proven') return null;
+  if (!current.program.exists) {
+    throw new GenesisError(
+      'EXPLICIT_DELETION_REQUIRED',
+      'The Program side existed at the accepted baseline and is now missing; deletion or rename must be explicit.',
+      { side: 'program' },
+    );
+  }
+  if (!current.implementation.exists) {
+    throw new GenesisError(
+      'EXPLICIT_DELETION_REQUIRED',
+      'The implementation side existed at the accepted baseline and is now missing; deletion or rename must be explicit.',
+      { side: 'implementation' },
+    );
+  }
+  const stack = await readTechnologyStack(projectRoot);
+  const expectedRevision = await expectedProgramRevisionAtRoot({
+    analysis: resolved.project.program,
+    environment: resolved.pair.environment,
+    modules: resolved.project.modules,
+    programPath: resolved.pair.programPath,
+    projectRoot,
+    stack,
+  });
+  const changedFiles = provenance.files.filter((file) => {
+    const observed = file.role === 'primary'
+      ? current.implementation
+      : current.auxiliaries[file.path];
+    return !observed
+      || !observed.exists
+      || observed.symlink
+      || observed.special
+      || observed.hash !== file.contentHash
+      || observed.mode !== file.mode;
+  });
+  const changedAuxiliaries = changedFiles
+    .filter(({ role }) => role === 'auxiliary')
+    .map(({ path: filePath }) => filePath)
+    .sort();
+  const primaryChanged = changedFiles.some(({ role }) => role === 'primary');
+  return Object.freeze({
+    programChanged: provenance.programRevision !== expectedRevision,
+    primaryChanged,
+    changedAuxiliaries: Object.freeze(changedAuxiliaries),
+    implementationChanged: primaryChanged || changedAuxiliaries.length > 0,
+  });
 }
 
 async function discover(request) {
@@ -578,14 +641,24 @@ async function discover(request) {
     baseline = await gitPairSnapshot(context, context.head, pair);
     baselineKind = 'git';
   }
-  const changes = snapshotChanges(baseline, current);
+  const legacyChanges = snapshotChanges(baseline, current);
+  const provenanceChanges = request.base === undefined
+    ? await provenBindingChanges(
+      projectRoot,
+      resolved,
+      current,
+    )
+    : null;
+  const changes = provenanceChanges || legacyChanges;
+  const requestedDependencyChanged = provenanceChanges === null
+    && Boolean(request.dependencyChanged);
   const gitBaseline = await gitPairSnapshot(context, context.head, pair);
   const gitChanges = snapshotChanges(gitBaseline, current);
   const mode = selectMode(
     baseline,
     current,
     changes,
-    Boolean(request.dependencyChanged),
+    requestedDependencyChanged,
   );
   enforceOperationDirection(request.operation || 'sync', mode);
   const discovery = [
@@ -624,6 +697,7 @@ async function discover(request) {
     }),
     discoveryRecord('ACCEPTED_CHANGES_COMPARED', 'Compared the pair with accepted state.', {
       stage: 'accepted-changes',
+      authority: provenanceChanges === null ? 'legacy-baseline' : 'binding-v5',
       ...changes,
     }),
     discoveryRecord('GIT_CHANGES_COMPARED', 'Compared the pair with the current Git baseline.', {
@@ -647,6 +721,10 @@ async function discover(request) {
     changes,
     gitChanges,
     mode,
+    provenanceChanges,
+    requestedDependencyChanged,
+    binding: resolved.binding,
+    project: resolved.project,
     checkpoint,
     discovery,
     explicitModuleImport: Boolean(resolved.explicitModuleImport),
@@ -961,18 +1039,28 @@ async function materializeGeneratedWrite(root, generated) {
 async function prepareRealizationIndexWrite({
   expectedState,
   ownership,
+  ownerships = null,
   programPath,
   projectRoot,
 }) {
   const project = await readProjectIndex(projectRoot);
-  const realization = JSON.parse(ownership.content);
-  let replaced = false;
+  const replacements = new Map((ownerships || [{ ownership, programPath }])
+    .map((entry) => [
+      entry.programPath,
+      JSON.parse(entry.ownership.content),
+    ]));
+  const replaced = new Set();
   const modules = project.modules.map((module) => {
-    if (module.programPath !== programPath) return module;
-    replaced = true;
+    const realization = replacements.get(module.programPath);
+    if (!realization) return module;
+    replaced.add(module.programPath);
     return { ...module, ownership: realization };
   });
-  if (!replaced) modules.push({ programPath, ownership: realization });
+  for (const [replacementPath, realization] of replacements) {
+    if (!replaced.has(replacementPath)) {
+      modules.push({ programPath: replacementPath, ownership: realization });
+    }
+  }
   const content = stableJson(buildRealizationIndex(modules));
   let observed = null;
   try {
@@ -989,6 +1077,147 @@ async function prepareRealizationIndexWrite({
     changed: observed !== content,
     expectedState: expectedState
       || await pathState(path.join(projectRoot, REALIZATION_INDEX_PATH)),
+  };
+}
+
+function preferredLegacyAuxiliaryTransfers(discovery) {
+  if (bindingProvenance(discovery.binding).status !== 'unproven') return [];
+  const modules = discovery.project.modules.filter((module) => (
+    isOrdinaryProgramModulePath(module.programPath)
+    && module.ownership
+    && module.target?.targetFile
+  ));
+  const candidates = modules.map((module) => ({
+    primary: module.target.targetFile,
+    programPath: module.programPath,
+  }));
+  const transfers = [];
+  for (const owner of modules) {
+    for (const auxiliaryPath of ownershipAuxiliaryPaths(owner.ownership)) {
+      const preferred = preferredAuxiliaryOwner(candidates, auxiliaryPath);
+      if (
+        preferred === discovery.pair.programPath
+        && preferred !== owner.programPath
+      ) {
+        transfers.push({
+          from: owner.programPath,
+          path: auxiliaryPath,
+          to: preferred,
+        });
+      }
+    }
+  }
+  return transfers.sort((left, right) => (
+    left.from.localeCompare(right.from)
+    || left.path.localeCompare(right.path)
+  ));
+}
+
+async function prepareLegacyAuxiliaryMigration({
+  candidateRoot,
+  discovery,
+  realizationIndexExpected,
+}) {
+  const transfers = preferredLegacyAuxiliaryTransfers(discovery);
+  if (transfers.length === 0) return null;
+  const byProgram = new Map(discovery.project.modules.map((module) => [
+    module.programPath,
+    module,
+  ]));
+  const desired = new Map();
+  const ensureDesired = (programPath) => {
+    if (!desired.has(programPath)) {
+      const module = byProgram.get(programPath);
+      desired.set(programPath, new Set(ownershipAuxiliaryPaths(module.ownership)));
+    }
+    return desired.get(programPath);
+  };
+  for (const transfer of transfers) {
+    ensureDesired(transfer.from).delete(transfer.path);
+    ensureDesired(transfer.to).add(transfer.path);
+  }
+
+  const prepared = [];
+  for (const programPath of [...desired.keys()].sort()) {
+    const module = byProgram.get(programPath);
+    const pair = pairFromRealization(
+      discovery.projectRoot,
+      programPath,
+      module.ownership,
+    );
+    const auxiliaryPaths = [...desired.get(programPath)].sort();
+    const boundaryEvidence = module.ownership.boundary
+      && module.ownership.schemaVersion === 1
+      && (module.ownership.boundaryEvidence || []).length === 0
+      ? legacyBindingBoundaryEvidence(programPath)
+      : module.ownership.boundaryEvidence || [];
+    const ownership = await prepareOwnershipWrite({
+      projectRoot: discovery.projectRoot,
+      sourceRoot: discovery.projectRoot,
+      pair,
+      auxiliaryPaths,
+      boundary: module.ownership.boundary || null,
+      boundaryEvidence,
+      discoverConventionalAuxiliaries: false,
+      preserveExistingAuxiliaries: false,
+      publicSurfaces: module.ownership.publicSurfaces || [],
+    });
+    await materializeGeneratedWrite(candidateRoot, ownership);
+    const projection = await prepareModuleProjection(
+      discovery.projectRoot,
+      candidateRoot,
+      programPath,
+      {
+        realization: {
+          environment: pair.environment,
+          files: [
+            { path: pair.implementationPath, role: 'primary' },
+            ...auxiliaryPaths.map((filePath) => ({
+              path: filePath,
+              role: 'auxiliary',
+            })),
+          ],
+        },
+      },
+    );
+    if (projection.changed) {
+      await materializeGeneratedWrite(candidateRoot, {
+        ...projection,
+        mode: 0o644,
+      });
+    }
+    prepared.push({
+      auxiliaryPaths,
+      ownership,
+      pair,
+      programPath,
+      projection,
+    });
+  }
+  const realizationIndex = await prepareRealizationIndexWrite({
+    expectedState: realizationIndexExpected,
+    ownerships: prepared.map(({ ownership, programPath }) => ({
+      ownership,
+      programPath,
+    })),
+    projectRoot: discovery.projectRoot,
+  });
+  if (realizationIndex.changed) {
+    await materializeGeneratedWrite(candidateRoot, realizationIndex);
+  }
+  for (const entry of prepared) {
+    await validateCandidateModule(candidateRoot, entry.pair, {
+      ownedAuxiliaryPaths: entry.auxiliaryPaths,
+    });
+  }
+  return {
+    prepared,
+    realizationIndex,
+    transfers,
+    writes: [
+      ...prepared.flatMap(({ ownership, projection }) => [ownership, projection]),
+      realizationIndex,
+    ].filter((write) => write.changed),
   };
 }
 
@@ -1177,7 +1406,8 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
     let preparedContext = null;
     let preparedMode = null;
     const missingCandidateBaseline = (
-      !normalized.dependencyChanged
+      discovery.provenanceChanges === null
+      && !normalized.dependencyChanged
       && normalized.dependencyCandidate
       && (
         normalized.base !== undefined
@@ -1186,7 +1416,8 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
       )
     );
     const comparableDependencyCheckpoint = (
-      !normalized.dependencyChanged
+      discovery.provenanceChanges === null
+      && !normalized.dependencyChanged
       && normalized.base === undefined
       && discovery.checkpoint.applicable
       && Boolean(discovery.checkpoint.module?.dependencyHash)
@@ -1314,6 +1545,79 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
       await emitPendingDiscovery();
     }
     if (discovery.mode === 'NO_CHANGE') {
+      const transfers = preferredLegacyAuxiliaryTransfers(discovery);
+      if (transfers.length > 0) {
+        candidate = await createCandidate(
+          discovery.projectRoot,
+          noChangeContext,
+          noChangeInputs,
+        );
+        const migration = await prepareLegacyAuxiliaryMigration({
+          candidateRoot: candidate.workspaceRoot,
+          discovery,
+          realizationIndexExpected,
+        });
+        const diff = await candidateDiff(candidate);
+        if (normalized.write) {
+          await guardedInstall({
+            projectRoot: discovery.projectRoot,
+            candidateRoot: discovery.projectRoot,
+            pair: discovery.pair,
+            changedFiles: [],
+            expectedSnapshot: discovery.current,
+            expectedSharedType: null,
+            generatedWrites: migration.writes,
+            onPrepared: normalized.onInstallPrepared,
+            preflight: async () => {
+              await lock.assertOwned();
+              await assertGitContextUnchanged(discovery);
+            },
+            finalize: async ({ transientPaths }) => {
+              await lock.assertOwned();
+              const checked = await checkProgramTree({
+                ignoredPaths: new Set(transientPaths),
+                projectRoot: discovery.projectRoot,
+                writeProjections: false,
+              });
+              if (checked.status !== 'ok') {
+                throw new GenesisError(
+                  'OWNERSHIP_MIGRATION_INVALID',
+                  'The installed auxiliary ownership migration failed the complete Program check.',
+                  {
+                    diagnostics: [
+                      ...(checked.diagnostics || []),
+                      ...checked.files.flatMap((file) => file.diagnostics),
+                    ],
+                  },
+                );
+              }
+            },
+          });
+          await checkpointVerifiedRealization({
+            projectRoot: discovery.projectRoot,
+            programPaths: migration.prepared.map(({ programPath }) => programPath),
+          });
+        }
+        const report = noChangeReport(discovery.mode, [
+          'Parsed the complete Program and implementation.',
+          'Transferred only strong path-local legacy auxiliaries to their nearest Program primary.',
+          'Validated every affected module and exact private import after the ownership migration.',
+          'Preserved all Machine source bytes and public surfaces.',
+        ]);
+        report.summary = 'The Machine already conforms; legacy private auxiliaries were rebound to their path-local Program owner.';
+        const result = resultBase(discovery, report);
+        result.diff = diff;
+        result.changedFiles = migration.writes.map(({ relative }) => relative).sort();
+        result.applied = normalized.write && result.changedFiles.length > 0;
+        result.checkpointed = normalized.write;
+        result.migratedAuxiliaries = migration.transfers;
+        await emit(normalized.onEvent, {
+          type: 'complete',
+          status: result.status,
+          changedFiles: result.changedFiles,
+        });
+        return result;
+      }
       const parsed = await validateCandidateModule(discovery.projectRoot, discovery.pair, {
         ownedAuxiliaryPaths: Object.keys(discovery.current.auxiliaries || {}),
       });
@@ -1337,17 +1641,6 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           },
         },
       );
-      const ownership = await prepareOwnershipWrite({
-        projectRoot: discovery.projectRoot,
-        sourceRoot: discovery.projectRoot,
-        pair: discovery.pair,
-      });
-      const realizationIndex = await prepareRealizationIndexWrite({
-        expectedState: realizationIndexExpected,
-        ownership,
-        programPath: discovery.pair.programPath,
-        projectRoot: discovery.projectRoot,
-      });
       const commandChanged = normalized.operation !== 'import'
         && parsed.provides.some((provide) => provide.kind === 'command')
         && discovery.current.implementation.mode !== 0o100755;
@@ -1363,6 +1656,25 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           expectedState: discovery.current.implementation,
         }
         : null;
+      if (commandWrite) {
+        candidate = await createCandidate(
+          discovery.projectRoot,
+          noChangeContext,
+          noChangeInputs,
+        );
+        await materializeGeneratedWrite(candidate.workspaceRoot, commandWrite);
+      }
+      const ownership = await prepareOwnershipWrite({
+        projectRoot: discovery.projectRoot,
+        sourceRoot: candidate?.workspaceRoot || discovery.projectRoot,
+        pair: discovery.pair,
+      });
+      const realizationIndex = await prepareRealizationIndexWrite({
+        expectedState: realizationIndexExpected,
+        ownership,
+        programPath: discovery.pair.programPath,
+        projectRoot: discovery.projectRoot,
+      });
       const expectedNoChangeSnapshot = noChangeExpectedSnapshot(
         discovery.current,
         commandWrite,
@@ -1374,7 +1686,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         || realizationIndex.changed
         || commandWrite
       ) {
-        candidate = await createCandidate(
+        candidate ||= await createCandidate(
           discovery.projectRoot,
           noChangeContext,
           noChangeInputs,
@@ -1393,9 +1705,6 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
             candidate.workspaceRoot,
             realizationIndex,
           );
-        }
-        if (commandWrite) {
-          await materializeGeneratedWrite(candidate.workspaceRoot, commandWrite);
         }
         diff = await candidateDiff(candidate);
       }
@@ -1500,7 +1809,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
     discovery.discovery.push(modeDiscoveryRecord(
       discovery,
       normalized.operation,
-      Boolean(normalized.dependencyChanged) || retainedDependencyChanged,
+      discovery.requestedDependencyChanged || retainedDependencyChanged,
     ));
     await emitPendingDiscovery();
     const synchronizationRun = await prepareSynchronizationRun(
@@ -1605,6 +1914,34 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         } catch (error) {
           sessionId = error?.details?.sessionId || sessionId;
           retryDiagnostics.length = 0;
+          const unavailableSession = Boolean(
+            sessionId
+            && error?.code === 'CODEX_EXEC_FAILED'
+            && typeof error?.details?.stderr === 'string'
+            && error.details.stderr.includes(
+              `no rollout found for thread id ${sessionId}`,
+            )
+          );
+          if (unavailableSession) {
+            const unavailableSessionId = sessionId;
+            sessionId = null;
+            await writeSynchronizationRunState(
+              synchronizationRun.directory,
+              synchronizationState(),
+            );
+            await emit(normalized.onEvent, {
+              type: 'genesis.synchronization',
+              code: 'SYNCHRONIZATION_SESSION_ROLLED_OVER',
+              message: `Starting a fresh Codex session for ${discovery.pair.programPath} without discarding its candidate.`,
+              details: {
+                candidateDirectory: candidate.persistentDirectory,
+                programPath: discovery.pair.programPath,
+                reason: 'session-unavailable',
+                unavailableSessionId,
+              },
+            });
+            continue;
+          }
           if (error?.code === 'CODEX_CONTEXT_EXHAUSTED' && sessionId) {
             const exhaustedSessionId = sessionId;
             sessionId = null;
@@ -2115,7 +2452,8 @@ export async function status(request) {
   let context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
   let dependencyChanged = false;
   if (
-    request.base === undefined
+    discovery.provenanceChanges === null
+    && request.base === undefined
     && discovery.checkpoint.applicable
     && discovery.checkpoint.module?.dependencyHash
     && discovery.checkpoint.module.dependencyHash !== context.capsule.dependencyHash

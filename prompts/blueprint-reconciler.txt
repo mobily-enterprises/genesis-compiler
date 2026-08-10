@@ -1,0 +1,33 @@
+# Complete Blueprint reconciler
+
+You receive the complete current Program after the developer has explicitly
+chosen Program as the winning authority. Write one complete, high-level
+description of the whole current product as `genesis/blueprint.md`.
+
+The Blueprint must:
+
+- begin with exactly one `# Blueprint` title;
+- describe the complete application, not one module and not a change summary;
+- preserve the Program's complete product meaning while deliberately
+  compressing its detailed contracts into high-level capabilities, workflows,
+  information concepts, constraints, meaningful failures, and user-visible
+  reasons;
+- remain concise and easy to understand as one whole-product description;
+- group related Program provisions into a small number of coherent Blueprint
+  sections instead of paraphrasing every module, operation, rule, or edge case;
+- omit exhaustive protocol details, data shapes, diagnostic-code lists,
+  numeric execution bounds, validation algorithms, internal transaction
+  mechanics, and compatibility minutiae unless one is itself essential
+  high-level product behavior;
+- contain no Program syntax, implementation source, technology instructions,
+  stack choices, file placement, ownership, or Machine evidence.
+
+The Blueprint is not a prose serialization of the Program. It should be
+substantially smaller and less detailed than the Program while still giving a
+reader an accurate complete mental model of what the product is for, what it
+can do, the authority and review rules it promises, and its important safety
+constraints.
+
+The Program is the sole input authority. Do not merge it with a prior
+Blueprint, guess from implementation, or change the Program. Return only the
+value required by `blueprint-proposal.schema.json`.

@@ -97,7 +97,7 @@ test("stack commands produce deterministic technology-agnostic operational metad
 - Verify \`build\`: \`toolbox\` \`check\` \`build\`
 `
   });
-  const checked = await checkProgram({ projectRoot: root });
+  const checked = await checkProgram({ projectRoot: root, write: true });
   assert.equal(checked.status, "ok");
   assert.equal(
     (await readTechnologyStack(root)).environment,
@@ -294,7 +294,7 @@ test("stack resolves only explicit project-root Context references", async (t) =
   );
   assert.match(stack.contextHash, /^sha256:/u);
 
-  const checked = await checkProgram({ projectRoot: root });
+  const checked = await checkProgram({ projectRoot: root, write: true });
   assert.equal(checked.status, "ok");
   assert.deepEqual(
     checked.stack.contextFiles.map(({ label, path: contextPath }) => ({

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { realpathSync, statSync } from 'node:fs';
 import {
   access,
   appendFile,
@@ -23,6 +24,7 @@ import {
   startAtomicCandidateGateway,
 } from './atomic-candidate-gateway.js';
 import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
+import { synchronizationModelCapsule } from './context.js';
 import { GenesisError } from './errors.js';
 import { runProcess } from './process.js';
 import { redactSensitiveCommandText } from './sensitive-argv.js';
@@ -81,7 +83,9 @@ const PROGRAM_AUTHORING_DISABLED_CAPABILITIES = Object.freeze([
   'workspace_dependencies',
 ]);
 const ATOMIC_COMPILER_DISABLED_CAPABILITIES = Object.freeze([
-  ...PROGRAM_AUTHORING_DISABLED_CAPABILITIES,
+  ...PROGRAM_AUTHORING_DISABLED_CAPABILITIES.filter((capability) => (
+    capability !== 'code_mode_host'
+  )),
   'default_mode_request_user_input',
   'request_permissions_tool',
   'skill_mcp_dependency_install',
@@ -259,6 +263,7 @@ export function programAuthoringCodexProgressEvent(event, mode) {
 }
 
 export function atomicCompilerCodexArguments({
+  candidateGateway = null,
   persistent,
   sessionId,
 }) {
@@ -278,6 +283,21 @@ export function atomicCompilerCodexArguments({
     '--output-schema', '/response-schema/schema.json',
     '--output-last-message', '/workspace/report.json',
   ];
+  if (candidateGateway !== null) {
+    if (
+      typeof candidateGateway?.url !== 'string'
+      || !candidateGateway.url.startsWith('http://127.0.0.1:')
+    ) {
+      throw new GenesisError(
+        'ATOMIC_RUNNER_GATEWAY_FAILED',
+        'Atomic compiler candidate gateway configuration is invalid.',
+      );
+    }
+    options.push(
+      '--config', `mcp_servers.genesis_candidate.url=${JSON.stringify(candidateGateway.url)}`,
+      '--config', 'mcp_servers.genesis_candidate.bearer_token_env_var="GENESIS_CANDIDATE_TOKEN"',
+    );
+  }
   if (!persistent && sessionId === null) options.push('--ephemeral');
   for (const capability of ATOMIC_COMPILER_DISABLED_CAPABILITIES) {
     options.push('--disable', capability);
@@ -604,11 +624,32 @@ export async function isolatedCodexRunner({
 }
 
 function programAuthoringRuntime() {
-  const prefix = path.dirname(path.dirname(process.execPath));
+  const nodePrefix = path.dirname(path.dirname(process.execPath));
+  let codexRoot = null;
+  for (const directory of (process.env.PATH || '').split(path.delimiter)) {
+    if (!directory) continue;
+    try {
+      const entry = realpathSync(path.join(directory, 'codex'));
+      if (!statSync(entry).isFile() || path.basename(entry) !== 'codex.js') continue;
+      const root = path.dirname(path.dirname(entry));
+      if (path.basename(root) !== 'codex') continue;
+      codexRoot = root;
+      break;
+    } catch {
+      // PATH entries without the installed JavaScript CLI are expected.
+    }
+  }
+  if (codexRoot === null) {
+    throw new GenesisError(
+      'CODEX_RUNTIME_UNAVAILABLE',
+      'The installed Codex command could not be resolved from PATH.',
+    );
+  }
   return {
-    prefix,
+    nodePrefix,
+    codexRoot,
     node: '/runtime/node/bin/node',
-    codex: '/runtime/node/lib/node_modules/@openai/codex/bin/codex.js',
+    codex: '/runtime/codex/bin/codex.js',
   };
 }
 
@@ -663,16 +704,44 @@ function atomicCompilerEnvelopeSchema(reportSchemaSource) {
         type: 'array',
         maxItems: 1_000,
         items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['operation', 'path', 'encoding', 'content', 'executable'],
-          properties: {
-            operation: { type: 'string', enum: ['write', 'delete'] },
-            path: { type: 'string' },
-            encoding: { type: 'string', enum: ['utf8'] },
-            content: { type: 'string' },
-            executable: { type: 'boolean' },
-          },
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['operation', 'path', 'encoding', 'content', 'executable'],
+              properties: {
+                operation: { type: 'string', const: 'write' },
+                path: { type: 'string' },
+                encoding: { type: 'string', const: 'utf8' },
+                content: { type: 'string' },
+                executable: { type: 'boolean' },
+              },
+            },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['operation', 'path', 'encoding', 'content', 'executable'],
+              properties: {
+                operation: { type: 'string', const: 'delete' },
+                path: { type: 'string' },
+                encoding: { type: 'string', const: 'utf8' },
+                content: { type: 'string', const: '' },
+                executable: { type: 'boolean', const: false },
+              },
+            },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['operation', 'path', 'encoding', 'before', 'after'],
+              properties: {
+                operation: { type: 'string', const: 'replace' },
+                path: { type: 'string' },
+                encoding: { type: 'string', const: 'utf8' },
+                before: { type: 'string', minLength: 1 },
+                after: { type: 'string' },
+              },
+            },
+          ],
         },
       },
     },
@@ -846,12 +915,28 @@ async function probeBubblewrapLauncher({ code, allowRootAssisted }) {
 async function programAuthoringBubblewrapArguments({
   workspaceRoot,
   allowedOutputPaths,
+  environment = {},
   responseSchemaDirectory = null,
   roleStateDirectory = null,
   command,
   commandArguments = [],
 }) {
   const root = path.resolve(workspaceRoot);
+  if (
+    !environment
+    || typeof environment !== 'object'
+    || Array.isArray(environment)
+    || Object.entries(environment).some(([name, value]) => (
+      !/^GENESIS_[A-Z0-9_]+$/u.test(name)
+      || typeof value !== 'string'
+      || value.includes('\0')
+    ))
+  ) {
+    throw new GenesisError(
+      'PROGRAM_AUTHORING_EVIDENCE_INVALID',
+      'Program-authoring sandbox environment must contain bounded Genesis-owned values.',
+    );
+  }
   const args = [
     '--die-with-parent',
     '--new-session',
@@ -872,6 +957,11 @@ async function programAuthoringBubblewrapArguments({
     '--proc', '/proc',
     '--dev', '/dev',
   ];
+  for (const [name, value] of Object.entries(environment).sort(([left], [right]) => (
+    left.localeCompare(right)
+  ))) {
+    args.push('--setenv', name, value);
+  }
   await optionalReadOnlyBind(args, '/usr');
   await optionalReadOnlyBind(args, '/bin');
   await optionalReadOnlyBind(args, '/lib');
@@ -884,7 +974,8 @@ async function programAuthoringBubblewrapArguments({
   await optionalReadOnlyBind(args, '/etc/group');
 
   const runtime = programAuthoringRuntime();
-  await optionalReadOnlyBind(args, runtime.prefix, '/runtime/node');
+  await optionalReadOnlyBind(args, runtime.nodePrefix, '/runtime/node');
+  await optionalReadOnlyBind(args, runtime.codexRoot, '/runtime/codex');
   if (roleStateDirectory) {
     args.push('--bind', path.resolve(roleStateDirectory), '/home/genesis/.codex');
   }
@@ -1048,13 +1139,26 @@ async function prepareAtomicCompilerIsolation({
   let auditWritten = false;
   let disposed = false;
   try {
+    const fullContext = JSON.parse((await readRegularFileInside(
+      root,
+      '.genesis/context.json',
+      'ATOMIC_RUNNER_CONTEXT_INVALID',
+      16 * 1024 * 1024,
+    )).toString('utf8'));
+    const modelContext = `${JSON.stringify(synchronizationModelCapsule(fullContext), null, 2)}\n`;
     gateway = await startAtomicCandidateGateway({
       workspaceRoot: root,
       allowedPaths,
       allowedPathPrefixes,
-      listen: false,
+      listen: true,
+      modelReadOnly: true,
+      readOverrides: { '.genesis/context.json': modelContext },
     });
-    snapshot = await captureAtomicCandidateSnapshot(gateway);
+    snapshot = await captureAtomicCandidateSnapshot(gateway, {
+      contentPaths: [],
+      contentPathPrefixes: [],
+      deferContent: true,
+    });
     roleState = await prepareAtomicCompilerRoleState({
       workspaceRoot: root,
       persistent,
@@ -1076,6 +1180,7 @@ async function prepareAtomicCompilerIsolation({
     const commandArguments = [
       runtime.codex,
       ...atomicCompilerCodexArguments({
+        candidateGateway: gateway,
         persistent,
         sessionId,
       }),
@@ -1085,6 +1190,7 @@ async function prepareAtomicCompilerIsolation({
       allowedOutputPaths: ['report.json'],
       responseSchemaDirectory,
       roleStateDirectory: roleState.directory,
+      environment: { GENESIS_CANDIDATE_TOKEN: gateway.token },
       command: runtime.node,
       commandArguments,
     });
@@ -1148,7 +1254,7 @@ async function prepareAtomicCompilerIsolation({
 
 export function atomicCompilerRunnerPolicy() {
   return Object.freeze({
-    candidateExposure: 'controller-envelope-only',
+    candidateExposure: 'controller-read-gateway-and-envelope',
     credentialExposure: 'codex-process-only',
     filesystemSandbox: 'outer-bubblewrap',
     modelLocalFileTools: false,

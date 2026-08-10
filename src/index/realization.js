@@ -38,10 +38,10 @@ export function realizationIdentity(programPath, value) {
     programFile: canonicalProgram,
     environment: realizationEnvironment(value),
     ...(value?.boundary === undefined ? {} : { boundary: value.boundary }),
-    boundaryEvidence: [...(value?.boundaryEvidence || [])],
-    ...(value?.publicSurfaces === undefined
-      ? {}
-      : { publicSurfaces: structuredClone(value.publicSurfaces) }),
+    boundaryEvidence: (value?.boundaryEvidence || [])
+      .filter(({ kind }) => kind !== 'legacy-binding')
+      .map((entry) => structuredClone(entry)),
+    publicSurfaces: structuredClone(value?.publicSurfaces || []),
     files: [
       ...(primary ? [{ path: primary, role: 'primary' }] : []),
       ...realizationAuxiliaries(value).map((file) => ({

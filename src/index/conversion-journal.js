@@ -261,7 +261,9 @@ export function writeConversionJournal(context, journal) {
   return atomicJournalWrite(conversionJournalPath(context), journal);
 }
 
-export async function readConversionJournal(context) {
+export async function readConversionJournal(context, {
+  writeMigration = true,
+} = {}) {
   const file = conversionJournalPath(context);
   let source;
   try {
@@ -285,7 +287,7 @@ export async function readConversionJournal(context) {
   }
   if (value?.schemaVersion === 2) {
     value = migrateVersionTwo(value);
-    if (value) await atomicJournalWrite(file, value);
+    if (value && writeMigration) await atomicJournalWrite(file, value);
   }
   if (!validJournal(value)) {
     fail('CONVERSION_JOURNAL_INVALID', 'Conversion journal has an unsupported schema.');

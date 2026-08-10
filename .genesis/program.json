@@ -1,13 +1,13 @@
 {
   "blueprint": {
-    "contentHash": "sha256:d1c9536dc999079724f4dc23974027d5859a4ac5f40276d61d8e259d9a4bf5a3",
+    "contentHash": "sha256:5ad5c61c921da91242076b27f9f59da255607b5f82e8903eada6d9d0ada5d5c1",
     "path": "genesis/blueprint.md"
   },
   "defaultCatalogVersion": 1,
   "defaultReferences": [],
   "programFiles": [
     {
-      "contentHash": "sha256:408872cf7517ebffb8d150a3e829936288a2efb1434f994dc74e890a227302b4",
+      "contentHash": "sha256:08c0a24d07adaabdb75c209905e11838402d63628fee23e4e8bb2e5e6ecd7bcc",
       "path": "genesis/cli.md"
     },
     {
@@ -15,11 +15,11 @@
       "path": "genesis/command.md"
     },
     {
-      "contentHash": "sha256:e40b38a3a8f8f9a10c0c23b3341f6e829ba2e7ca9b02c006b647853c71f4ba06",
+      "contentHash": "sha256:ee140cd4d3c2bd728985a82f2d99829592b7bfaf61219ae847d46b764e1b68e9",
       "path": "genesis/library.md"
     },
     {
-      "contentHash": "sha256:dd13b5aeb2d53635574213659b69b4cc664b2d602067393d5aa4503c7af55ad1",
+      "contentHash": "sha256:30c872bcaeb838de2eff872e665f20d0af28d04d717c372b3669b52ffe1378e6",
       "path": "genesis/types.md"
     },
     {
