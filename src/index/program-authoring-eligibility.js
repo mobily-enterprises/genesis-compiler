@@ -13,6 +13,8 @@ import { readBlueprint } from './blueprint.js';
 import { STACK_PROJECTION_PATH } from './stack.js';
 import { targetAdapterForPath } from './target-adapters.js';
 import {
+  compareText,
+  deepFreeze,
   listRegularFiles,
   pathState,
   sha256,
@@ -25,12 +27,6 @@ const SOURCE_LIKE = /\.(?:asm|bash|c|cc|cjs|clj|cljs|cpp|cs|css|cxx|dart|ex|exs|
 const ASSET = /\.(?:avif|bmp|csv|gif|ico|jpe?g|mp3|mp4|ogg|otf|pdf|png|svg|ttf|wasm|webm|webp|woff2?)$/iu;
 const NATIVE_INPUT = /(?:^|\/)(?:app\.json|build\.gradle(?:\.kts)?|bun\.lockb?|Cargo\.(?:lock|toml)|CMakeLists\.txt|composer\.(?:json|lock)|Dockerfile(?:\.[a-z0-9_-]+)?|Gemfile(?:\.lock)?|go\.(?:mod|sum)|gradle\.properties|Makefile|meson\.build|mix\.(?:exs|lock)|npm-shrinkwrap\.json|package(?:-lock)?\.json|package\.descriptor\.mjs|Pipfile(?:\.lock)?|pnpm-lock\.yaml|pom\.xml|Procfile|pyproject\.toml|requirements(?:[-.][a-z0-9_-]+)?\.txt|setup\.cfg|settings\.gradle(?:\.kts)?|tox\.ini|yarn\.lock)$/iu;
 const NATIVE_CONFIGURATION = /(?:^|\/)(?:\.(?:editorconfig|eslintrc\.[cm]?[jt]s|gitattributes|gitignore|npmrc|nvmrc|prettierignore)|(?:babel|eslint|jest|knex|next|nuxt|playwright|postcss|prettier|rollup|svelte|tailwind|vite|vitest|vue|webpack)\.config\.[cm]?[jt]s|(?:jsconfig|tsconfig)(?:\.[a-z0-9_-]+)?\.json|docker-compose(?:\.[a-z0-9_-]+)?\.ya?ml)$/iu;
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 function invalidPath(relative, kind) {
   throw new GenesisError(
@@ -129,7 +125,7 @@ function inventory(captured) {
   const paths = (kind) => captured.files
     .filter(({ category: categoryValue }) => categoryValue === kind)
     .map(({ path: filePath }) => filePath)
-    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+    .sort(compareText);
   return {
     blueprint: captured.blueprint,
     files: captured.files,

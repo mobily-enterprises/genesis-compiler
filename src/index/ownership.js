@@ -16,6 +16,7 @@ import { readTechnologyStack } from './stack.js';
 import { inspectSubstrate, readSubstrateManifest } from './substrate.js';
 import {
   ensureNoSymlink,
+  isNonArrayObject as plainObject,
   listRegularFiles,
   normalizeRelative,
   pathState,
@@ -96,10 +97,6 @@ const BOUNDARY_EVIDENCE_KINDS = new Set([
   'transport-client',
   'transport-server',
 ]);
-
-function plainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function exactKeys(value, expected) {
   return plainObject(value)

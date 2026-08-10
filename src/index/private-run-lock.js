@@ -4,7 +4,6 @@ import {
   link,
   lstat,
   open,
-  readFile,
   rename,
   rm,
 } from 'node:fs/promises';
@@ -12,39 +11,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
+import { processAlive, processIdentity } from './process.js';
 import { stableJson } from './utils.js';
 
 const LOCK_SCHEMA_VERSION = 1;
 const HEARTBEAT_MS = 15 * 1000;
-
-function processAlive(pid) {
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error?.code === 'EPERM';
-  }
-}
-
-async function processIdentity(pid) {
-  if (process.platform !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) return null;
-  try {
-    const [source, bootId] = await Promise.all([
-      readFile(`/proc/${pid}/stat`, 'utf8'),
-      readFile('/proc/sys/kernel/random/boot_id', 'utf8'),
-    ]);
-    const commandEnd = source.lastIndexOf(')');
-    if (commandEnd < 0) return null;
-    const fields = source.slice(commandEnd + 1).trim().split(/\s+/u);
-    const startTicks = fields[19];
-    const boot = bootId.trim();
-    if (!/^\d+$/u.test(startTicks) || !/^[0-9a-f-]+$/iu.test(boot)) return null;
-    return `linux-proc:${boot}:${startTicks}`;
-  } catch {
-    return null;
-  }
-}
 
 async function syncDirectory(directory) {
   let handle;

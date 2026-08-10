@@ -5,6 +5,7 @@ import {
   semanticDefaultHash,
   semanticDefaultIncludeClosure,
 } from './semantic-default-catalog.js';
+import { deepFreeze } from './utils.js';
 
 let installedCatalogPromise = null;
 
@@ -23,12 +24,6 @@ function diagnostic(code, message, reference, details = {}) {
       ...details,
     },
   };
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 function provideIdentity(programPath, provide) {

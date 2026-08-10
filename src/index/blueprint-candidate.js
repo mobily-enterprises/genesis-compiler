@@ -16,6 +16,7 @@ import {
 import { validateMaterializedProgramCandidate } from './program-proposer.js';
 import { loadSemanticDefaultCatalog } from './semantic-default-catalog.js';
 import {
+  deepFreeze,
   listRegularFiles,
   pathState,
   readRegularFileInside,
@@ -29,12 +30,6 @@ const BLUEPRINT_PATH = 'genesis/blueprint.md';
 
 function invalid(message, details = undefined) {
   throw new GenesisError('BLUEPRINT_CANDIDATE_INVALID', message, details);
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 async function canonicalDirectory(value, label) {

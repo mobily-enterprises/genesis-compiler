@@ -40,6 +40,8 @@ import {
   SUBSTRATE_MANIFEST_PATH,
 } from './substrate.js';
 import {
+  compareText,
+  deepFreeze,
   listRegularFiles,
   normalizeRelative,
   readRegularFileInside,
@@ -80,16 +82,6 @@ function requestInvalid(message, details = {}) {
 
 function proposalInvalid(message, details = {}) {
   throw new GenesisError('REALIZATION_PROPOSAL_INVALID', message, details);
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function exactKeys(value, expected, label) {

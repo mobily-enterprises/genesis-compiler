@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises';
 
 import { fail } from './errors.js';
-import { sha256, stableJson } from './utils.js';
+import {
+  deepFreeze,
+  isNonArrayObject,
+  sha256,
+  stableJson,
+} from './utils.js';
 
 const CATALOG_SCHEMA_VERSION = 1;
 const DEFAULT_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+@[1-9][0-9]*$/u;
@@ -37,12 +42,8 @@ function invalid(message, details = undefined) {
   fail('SEMANTIC_DEFAULT_CATALOG_INVALID', message, details);
 }
 
-function isObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function exactKeys(value, keys, label) {
-  if (!isObject(value)) {
+  if (!isNonArrayObject(value)) {
     invalid(`${label} must be an object.`, { label, actual: value });
   }
   const actual = Object.keys(value).sort();
@@ -245,12 +246,6 @@ function validateEntry(value, index) {
     ),
     assertions: validateAssertions(value.assertions, id),
   };
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 function includeTree(entry, byId) {

@@ -21,6 +21,7 @@ import {
   STACK_SKELETON_SOURCE,
 } from './stack.js';
 import {
+  createProgressEmitter,
   pathState,
   stableJson,
   statesEqual,
@@ -28,15 +29,7 @@ import {
 
 const STACK_WRITE_LOCK = 'genesis/stack.md';
 
-async function emit(onEvent, code, message, details = {}) {
-  if (!onEvent) return;
-  await onEvent({
-    type: 'genesis.stack',
-    code,
-    message,
-    details,
-  });
-}
+const emit = createProgressEmitter('genesis.stack');
 
 function syntheticPair(projectRoot) {
   return {

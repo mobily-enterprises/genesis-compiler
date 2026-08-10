@@ -9,6 +9,7 @@ import {
 import { GenesisError } from './errors.js';
 import { readTechnologyProfile } from './technology-profiles.js';
 import {
+  deepFreeze,
   readRegularFileInside,
   sha256,
   stableJson,
@@ -52,12 +53,6 @@ const REGISTRATIONS = Object.freeze({
     }),
   }),
 });
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 function invalidStack(message, details = undefined) {
   throw new GenesisError('STACK_KNOWLEDGE_STACK_INVALID', message, details);

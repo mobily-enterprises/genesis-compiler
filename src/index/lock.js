@@ -12,35 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 import { GenesisError } from './errors.js';
-
-function processAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error?.code === 'EPERM';
-  }
-}
-
-async function processIdentity(pid) {
-  if (process.platform !== 'linux' || !Number.isInteger(pid) || pid <= 0) return null;
-  try {
-    const [statSource, bootId] = await Promise.all([
-      readFile(`/proc/${pid}/stat`, 'utf8'),
-      readFile('/proc/sys/kernel/random/boot_id', 'utf8'),
-    ]);
-    const commandEnd = statSource.lastIndexOf(')');
-    if (commandEnd < 0) return null;
-    const fields = statSource.slice(commandEnd + 1).trim().split(/\s+/);
-    const startTicks = fields[19];
-    const boot = bootId.trim();
-    if (!/^\d+$/.test(startTicks) || !/^[0-9a-f-]+$/i.test(boot)) return null;
-    return `linux-proc:${boot}:${startTicks}`;
-  } catch {
-    return null;
-  }
-}
+import { processAlive, processIdentity } from './process.js';
 
 function validProcessIdentity(identity) {
   return typeof identity === 'string'

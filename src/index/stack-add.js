@@ -13,16 +13,9 @@ import {
   STACK_SKELETON_SOURCE,
 } from './stack.js';
 import { normalizeStackPieceId } from './stack-piece.js';
+import { createProgressEmitter } from './utils.js';
 
-async function emit(onEvent, code, message, details = {}) {
-  if (!onEvent) return;
-  await onEvent({
-    type: 'genesis.stack',
-    code,
-    message,
-    details,
-  });
-}
+const emit = createProgressEmitter('genesis.stack');
 
 export async function addStackPieces({
   packageRoots,

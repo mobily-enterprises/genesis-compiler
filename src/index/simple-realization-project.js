@@ -11,6 +11,7 @@ import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { copyFileStates } from './initialization-tree.js';
 import {
+  assertCompletedFileInstallJournal,
   installProjectOperations,
   projectInstallPlanHash,
   readProjectInstallJournal,
@@ -31,6 +32,7 @@ import {
 } from './ready-proposal-store.js';
 import { runGit } from './process.js';
 import { redactSensitiveCommandText } from './sensitive-argv.js';
+import { createProgressEmitter } from './utils.js';
 
 const MODE = 'REALIZE_PROJECT';
 
@@ -77,15 +79,7 @@ function normalizeRequest(options = {}) {
   });
 }
 
-async function emit(onEvent, code, message, details = {}) {
-  if (!onEvent) return;
-  await onEvent(Object.freeze({
-    type: 'genesis.machine',
-    code,
-    message,
-    details: Object.freeze({ ...details }),
-  }));
-}
+const emit = createProgressEmitter('genesis.machine', { freeze: true });
 
 function emptyGeneration() {
   return Object.freeze({
@@ -441,15 +435,6 @@ async function proposeSubstrateMigration(request, storeRoot, input, services) {
   return readyResult(request, input, attempted, services);
 }
 
-function assertCompletedJournal(journal) {
-  if (journal?.status !== 'completed' || journal.nextOperation !== journal.operations.length) {
-    throw new GenesisError(
-      'REALIZATION_INSTALL_JOURNAL_INVALID',
-      'Machine installation did not reach its completed roll-forward state.',
-    );
-  }
-}
-
 async function installReady(request, storeRoot, services) {
   return loadReadyProposalForInstall({
     storeRoot,
@@ -517,7 +502,13 @@ async function installReady(request, storeRoot, services) {
         });
       }
     }
-    if (journal) assertCompletedJournal(journal);
+    if (journal) {
+      assertCompletedFileInstallJournal(
+        journal,
+        'REALIZATION_INSTALL_JOURNAL_INVALID',
+        'Machine installation did not reach its completed roll-forward state.',
+      );
+    }
     const installed = await services.prepareRealizationCandidate({
       projectRoot: request.projectRoot,
       candidateRoot: installation.candidateRoot,

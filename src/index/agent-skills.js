@@ -12,6 +12,8 @@ import {
 
 import { GenesisError } from './errors.js';
 import {
+  compareText,
+  deepFreeze,
   normalizeRelative,
   normalizeSource,
   readRegularFileInside,
@@ -51,16 +53,6 @@ function invalidSkill(message, details = undefined) {
 
 function sourceChanged(message, details = undefined) {
   throw new GenesisError('AGENT_SKILL_SOURCE_CHANGED', message, details);
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
-
-function comparePath(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function scalarCharacterLength(value) {
@@ -430,7 +422,7 @@ async function readReferencedResources(parsed) {
     markdownLinkDestinations(parsed.instructions)
       .map((destination) => referencedResourcePath(destination, parsed.coordinates.location))
       .filter((resourcePath) => resourcePath !== null),
-  )].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  )].sort(compareText);
   if (paths.length > MAX_AGENT_SKILL_REFERENCED_RESOURCES) {
     invalidSkill('Agent Skill SKILL.md links too many local resources.', {
       location: parsed.coordinates.location,
@@ -587,7 +579,7 @@ async function readSkillDirectoryManifest(parsed) {
       });
     }
 
-    for (const name of names.sort(comparePath)) {
+    for (const name of names.sort(compareText)) {
       const relativePath = relativeDirectory ? `${relativeDirectory}/${name}` : name;
       const entryDepth = depth + 1;
       boundedDirectoryPath(relativePath, entryDepth, parsed.coordinates.location);
@@ -668,7 +660,7 @@ async function readSkillDirectoryManifest(parsed) {
   }
 
   await visit('', 0);
-  files.sort((left, right) => comparePath(left.path, right.path));
+  files.sort((left, right) => compareText(left.path, right.path));
   const skillFile = files.find((file) => file.path === AGENT_SKILL_FILE);
   if (!skillFile || skillFile.contentHash !== parsed.sourceHash) {
     sourceChanged('Agent Skill SKILL.md changed while its directory was frozen.', {

@@ -1,6 +1,10 @@
 import { GenesisError } from './errors.js';
 import { httpRouteSurfaceIdentity } from './public-surface.js';
-import { sha256, stableJson } from './utils.js';
+import {
+  isNonArrayObject as object,
+  sha256,
+  stableJson,
+} from './utils.js';
 
 const ADAPTER = /^[a-z][a-z0-9-]*@[1-9][0-9]*$/u;
 const ENVIRONMENT_NAME = /^[A-Z][A-Z0-9_]*$/u;
@@ -23,10 +27,6 @@ const INVOCATION_KINDS = new Set([
   'plugin',
 ]);
 const SECRET_NAME = /(PASSWORD|PASSWD|SECRET|TOKEN|PRIVATE|CREDENTIAL|API_KEY|ACCESS_KEY)/u;
-
-function object(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function invalid(code, message, details = {}) {
   throw new GenesisError(code, message, details);

@@ -23,6 +23,7 @@ import {
 } from './program-proposer.js';
 import { loadSemanticDefaultCatalog } from './semantic-default-catalog.js';
 import {
+  deepFreeze,
   pathState,
   readRegularFileInside,
   sha256,
@@ -61,12 +62,6 @@ function exactKeys(value, expected, label) {
   if (stableJson(actual) !== stableJson(wanted)) {
     proposalInvalid(`${label} has unexpected or missing fields.`, { actual, expected: wanted });
   }
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 export function validateBlueprintProposal(value) {

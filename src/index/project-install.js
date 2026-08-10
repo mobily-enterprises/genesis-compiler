@@ -15,6 +15,7 @@ import path from 'node:path';
 import { GenesisError } from './errors.js';
 import {
   ensureNoSymlink,
+  isNonArrayObject as plainObject,
   normalizeRelative,
   pathState,
   sha256,
@@ -36,6 +37,15 @@ const PROJECT_INSTALL_FAULT_POINTS = Object.freeze([
 // are the same small set.
 const PROJECT_INSTALL_TRANSITIONS = PROJECT_INSTALL_FAULT_POINTS;
 
+export function assertCompletedFileInstallJournal(journal, code, message) {
+  if (
+    journal?.status !== 'completed'
+    || journal.nextOperation !== journal.operations.length
+  ) {
+    throw new GenesisError(code, message);
+  }
+}
+
 function fail(code, message, details = {}) {
   throw new GenesisError(code, message, details);
 }
@@ -46,10 +56,6 @@ function invalid(message, details = {}) {
 
 function concurrent(message, details = {}) {
   fail('PROJECT_INSTALL_CONCURRENT_CHANGE', message, details);
-}
-
-function plainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function exactKeys(value, expected, label) {

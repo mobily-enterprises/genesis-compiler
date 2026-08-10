@@ -25,6 +25,9 @@ import {
 import { parseBlueprintSource } from './blueprint.js';
 import { validateSemanticDefaultCatalog } from './semantic-default-catalog.js';
 import {
+  compareText,
+  countOccurrences,
+  deepFreeze,
   listRegularFiles,
   readRegularFileInside,
   sha256,
@@ -143,12 +146,6 @@ function exactKeys(value, expected, label, invalid = failProposal) {
   }
 }
 
-function deeplyFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deeplyFreeze(child);
-  return Object.freeze(value);
-}
-
 function safeProgramPath(value) {
   return typeof value === 'string'
     && Buffer.byteLength(value, 'utf8') <= 240
@@ -163,10 +160,6 @@ function safeExistingProgramPath(value) {
     && !/[\u0000-\u001f\u007f]/u.test(value)
     && isDiscoverableProgramPath(value)
     && path.posix.normalize(value) === value;
-}
-
-function canonicalCompare(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function normalizedUtf8(value) {
@@ -307,7 +300,7 @@ export function validateProgramProposal(value) {
   }
 
   const paths = operations.map(({ path: filePath }) => filePath);
-  const sorted = [...paths].sort(canonicalCompare);
+  const sorted = [...paths].sort(compareText);
   if (stableJson(paths) !== stableJson(sorted)) {
     failProposal('Program proposal operations must be sorted by path.', { paths });
   }
@@ -320,7 +313,7 @@ export function validateProgramProposal(value) {
     }
     if (operation.action !== 'replace') terminal.add(operation.path);
   }
-  return deeplyFreeze({
+  return deepFreeze({
     schemaVersion: PROGRAM_PROPOSAL_SCHEMA_VERSION,
     strategy: value.strategy,
     operations,
@@ -358,7 +351,7 @@ export function validateCompleteProgramProposal(files, { checkNeutrality = true 
     });
   }
   const paths = complete.map(({ path: filePath }) => filePath);
-  if (stableJson(paths) !== stableJson([...paths].sort(canonicalCompare)) || new Set(paths).size !== paths.length) {
+  if (stableJson(paths) !== stableJson([...paths].sort(compareText)) || new Set(paths).size !== paths.length) {
     failProposal('Assembled Program paths must be unique and sorted.', { paths });
   }
   const diagnostics = checkNeutrality ? neutralityDiagnostics(complete) : [];
@@ -367,23 +360,12 @@ export function validateCompleteProgramProposal(files, { checkNeutrality = true 
       diagnostics,
     });
   }
-  return deeplyFreeze({
+  return deepFreeze({
     schemaVersion: 1,
     files: complete,
     totalBytes,
     proposalHash: proposalIdentity(complete),
   });
-}
-
-function countOccurrences(source, fragment) {
-  let count = 0;
-  let offset = 0;
-  while (true) {
-    const found = source.indexOf(fragment, offset);
-    if (found === -1) return count;
-    count += 1;
-    offset = found + fragment.length;
-  }
 }
 
 function assembleProgramProposal(proposal, currentFiles, authority) {
@@ -455,7 +437,7 @@ function assembleProgramProposal(proposal, currentFiles, authority) {
     sources.set(operation.path, after);
   }
   return validateCompleteProgramProposal([...sources.entries()]
-    .sort(([left], [right]) => canonicalCompare(left, right))
+    .sort(([left], [right]) => compareText(left, right))
     .map(([filePath, source]) => ({ path: filePath, source })), {
     checkNeutrality: false,
   });
@@ -478,7 +460,7 @@ async function captureCurrentProgram(projectRoot) {
   }
   const files = [];
   let totalBytes = 0;
-  for (const entry of selected.sort((left, right) => canonicalCompare(left.path, right.path))) {
+  for (const entry of selected.sort((left, right) => compareText(left.path, right.path))) {
     if (!safeExistingProgramPath(entry.path)) {
       failInput('Current Program evidence contains a non-canonical path.', {
         path: entry.path,
@@ -511,7 +493,7 @@ async function captureCurrentProgram(projectRoot) {
     }
     files.push({ path: entry.path, source, contentHash: sha256(content) });
   }
-  return deeplyFreeze(files);
+  return deepFreeze(files);
 }
 
 async function captureBlueprint(projectRoot) {
@@ -541,7 +523,7 @@ async function captureBlueprint(projectRoot) {
     });
   }
   parseBlueprintSource(source, { requireDescription: true });
-  return deeplyFreeze({
+  return deepFreeze({
     path: BLUEPRINT_PATH,
     source,
     contentHash: sha256(content),
@@ -553,7 +535,7 @@ async function captureInputs(projectRoot) {
     captureBlueprint(projectRoot),
     captureCurrentProgram(projectRoot),
   ]);
-  return deeplyFreeze({
+  return deepFreeze({
     blueprint,
     programFiles,
   });
@@ -601,13 +583,13 @@ async function captureProposerContext(projectRoot, authority = 'preserve') {
     readInstalledAsset('programProposalSchema'),
   ]);
   const semanticDefaultCatalog = installedCatalog(catalogSource);
-  const assets = deeplyFreeze([
+  const assets = deepFreeze([
     { id: 'program-author', contentHash: sha256(instructions) },
     { id: 'program-proposal-schema', contentHash: sha256(schemaSource) },
     { id: 'semantic-default-catalog', contentHash: sha256(catalogSource) },
   ]);
   return {
-    snapshot: deeplyFreeze({
+    snapshot: deepFreeze({
       inputs,
       assets,
       authority: selectedAuthority,
@@ -714,16 +696,16 @@ function boundedDiagnostics(values) {
   const sorted = values.map(({ value, path: filePath = null }) => (
     compactDiagnostic(value, filePath)
   )).sort((left, right) => (
-    canonicalCompare(String(left.path), String(right.path))
+    compareText(String(left.path), String(right.path))
     || (left.line ?? Number.MAX_SAFE_INTEGER) - (right.line ?? Number.MAX_SAFE_INTEGER)
-    || canonicalCompare(left.code, right.code)
-    || canonicalCompare(left.message, right.message)
+    || compareText(left.code, right.code)
+    || compareText(left.message, right.message)
   ));
   const unique = sorted.filter((entry, index) => (
     index === 0 || stableJson(entry) !== stableJson(sorted[index - 1])
   ));
-  if (unique.length <= MAX_DIAGNOSTICS) return deeplyFreeze(unique);
-  return deeplyFreeze([
+  if (unique.length <= MAX_DIAGNOSTICS) return deepFreeze(unique);
+  return deepFreeze([
     ...unique.slice(0, MAX_DIAGNOSTICS - 1),
     {
       code: 'PROGRAM_DIAGNOSTICS_TRUNCATED',
@@ -756,14 +738,14 @@ function dependencyCycleDiagnostics(modules, analysis) {
     if (visited.has(modulePath)) return;
     active.set(modulePath, visiting.length);
     visiting.push(modulePath);
-    for (const dependency of [...dependencies.get(modulePath)].sort(canonicalCompare)) {
+    for (const dependency of [...dependencies.get(modulePath)].sort(compareText)) {
       visit(dependency);
     }
     visiting.pop();
     active.delete(modulePath);
     visited.add(modulePath);
   };
-  for (const modulePath of [...dependencies.keys()].sort(canonicalCompare)) visit(modulePath);
+  for (const modulePath of [...dependencies.keys()].sort(compareText)) visit(modulePath);
   return [...cycles.values()].map((cycle) => ({
     value: {
       code: 'PROGRAM_GRAPH_CYCLE',
@@ -949,7 +931,7 @@ function proposalResult({
   status,
   usage,
 }) {
-  return deeplyFreeze({
+  return deepFreeze({
     status,
     attempts,
     sessionId,
@@ -1000,7 +982,7 @@ function usageCounter() {
       modelMilliseconds,
       status,
     }) {
-      return deeplyFreeze({
+      return deepFreeze({
         modelTurns: attempts,
         firstProposalPassed: attempts === 0 ? null : status === 'ready' && attempts === 1,
         tokenUsage: measuredTurns === 0 ? null : { measuredTurns, ...totals },
@@ -1097,7 +1079,7 @@ export async function proposeProgram({
   let sessionId = null;
   let previousFailureHash = null;
   let lastProposal = null;
-  let lastDiagnostics = deeplyFreeze([]);
+  let lastDiagnostics = deepFreeze([]);
   try {
     const roleStateDirectory = path.join(invocationRoot, 'role-state');
     await mkdir(roleStateDirectory, { recursive: true, mode: 0o700 });

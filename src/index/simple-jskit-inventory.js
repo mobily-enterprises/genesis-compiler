@@ -15,7 +15,7 @@ import {
   redactSensitiveArgv,
   redactSensitiveCommandText,
 } from './sensitive-argv.js';
-import { stableJson } from './utils.js';
+import { compareText, stableJson } from './utils.js';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 const WORKER_MARKER = '\nGENESIS_JSKIT_INVENTORY=';
@@ -148,10 +148,6 @@ function unavailable(message, details = undefined) {
     strategy: 'jskit-runtime@1',
     ...details,
   });
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function baseEnvironment() {

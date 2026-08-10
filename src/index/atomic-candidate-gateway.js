@@ -12,6 +12,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
+import { countOccurrences } from './utils.js';
 
 const MAX_REQUEST_BYTES = 1024 * 1024;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -877,17 +878,6 @@ function decodeOperation(operation) {
   return Object.freeze({ ...operation });
 }
 
-function occurrences(source, fragment) {
-  let count = 0;
-  let offset = 0;
-  while (true) {
-    const found = source.indexOf(fragment, offset);
-    if (found === -1) return count;
-    count += 1;
-    offset = found + fragment.length;
-  }
-}
-
 export async function applyAtomicCandidateOperations(gateway, operations) {
   if (!Array.isArray(operations) || operations.length > 1_000) {
     throw new GenesisError(
@@ -957,7 +947,7 @@ export async function applyAtomicCandidateOperations(gateway, operations) {
       }
       let content = read.content;
       for (const operation of samePath) {
-        const matched = occurrences(content, operation.before);
+        const matched = countOccurrences(content, operation.before);
         if (matched !== 1) {
           throw new GenesisError(
             'ATOMIC_RUNNER_OPERATIONS_INVALID',

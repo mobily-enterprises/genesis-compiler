@@ -84,6 +84,7 @@ import { targetAdapterForPath } from './target-adapters.js';
 import {
   isProgramTest,
   listRegularFiles,
+  materializeGeneratedFile,
   normalizeCompilationHints,
   pathState,
   provideImplementationName,
@@ -1029,13 +1030,6 @@ authoring.
   Blueprint from this one Machine module.
 `;
 
-async function materializeGeneratedWrite(root, generated) {
-  const absolute = path.join(root, generated.relative);
-  await mkdir(path.dirname(absolute), { recursive: true });
-  await writeFile(absolute, generated.content);
-  await chmod(absolute, generated.mode ?? 0o644);
-}
-
 async function prepareRealizationIndexWrite({
   expectedState,
   ownership,
@@ -1162,7 +1156,7 @@ async function prepareLegacyAuxiliaryMigration({
       preserveExistingAuxiliaries: false,
       publicSurfaces: module.ownership.publicSurfaces || [],
     });
-    await materializeGeneratedWrite(candidateRoot, ownership);
+    await materializeGeneratedFile(candidateRoot, ownership);
     const projection = await prepareModuleProjection(
       discovery.projectRoot,
       candidateRoot,
@@ -1181,7 +1175,7 @@ async function prepareLegacyAuxiliaryMigration({
       },
     );
     if (projection.changed) {
-      await materializeGeneratedWrite(candidateRoot, {
+      await materializeGeneratedFile(candidateRoot, {
         ...projection,
         mode: 0o644,
       });
@@ -1203,7 +1197,7 @@ async function prepareLegacyAuxiliaryMigration({
     projectRoot: discovery.projectRoot,
   });
   if (realizationIndex.changed) {
-    await materializeGeneratedWrite(candidateRoot, realizationIndex);
+    await materializeGeneratedFile(candidateRoot, realizationIndex);
   }
   for (const entry of prepared) {
     await validateCandidateModule(candidateRoot, entry.pair, {
@@ -1662,7 +1656,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           noChangeContext,
           noChangeInputs,
         );
-        await materializeGeneratedWrite(candidate.workspaceRoot, commandWrite);
+        await materializeGeneratedFile(candidate.workspaceRoot, commandWrite);
       }
       const ownership = await prepareOwnershipWrite({
         projectRoot: discovery.projectRoot,
@@ -1692,16 +1686,16 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           noChangeInputs,
         );
         if (projection.changed) {
-          await materializeGeneratedWrite(candidate.workspaceRoot, {
+          await materializeGeneratedFile(candidate.workspaceRoot, {
             ...projection,
             mode: 0o644,
           });
         }
         if (ownership.changed) {
-          await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
+          await materializeGeneratedFile(candidate.workspaceRoot, ownership);
         }
         if (realizationIndex.changed) {
-          await materializeGeneratedWrite(
+          await materializeGeneratedFile(
             candidate.workspaceRoot,
             realizationIndex,
           );
@@ -2105,7 +2099,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
     );
     projection.expectedState = projectionExpected;
     if (projection.changed) {
-      await materializeGeneratedWrite(candidate.workspaceRoot, {
+      await materializeGeneratedFile(candidate.workspaceRoot, {
         ...projection,
         mode: 0o644,
       });
@@ -2120,7 +2114,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         acceptedAuxiliaryPolicy.preserveExistingAuxiliaries,
     });
     if (ownership.changed) {
-      await materializeGeneratedWrite(candidate.workspaceRoot, ownership);
+      await materializeGeneratedFile(candidate.workspaceRoot, ownership);
     }
     const realizationIndex = await prepareRealizationIndexWrite({
       expectedState: realizationIndexExpected,
@@ -2129,7 +2123,7 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
       projectRoot: discovery.projectRoot,
     });
     if (realizationIndex.changed) {
-      await materializeGeneratedWrite(
+      await materializeGeneratedFile(
         candidate.workspaceRoot,
         realizationIndex,
       );

@@ -1,8 +1,40 @@
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 
 import { GenesisError } from './errors.js';
 
 const MAX_DIAGNOSTIC_OUTPUT = 16_384;
+
+export function processAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
+export async function processIdentity(pid) {
+  if (process.platform !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) {
+    return null;
+  }
+  try {
+    const [source, bootId] = await Promise.all([
+      readFile(`/proc/${pid}/stat`, 'utf8'),
+      readFile('/proc/sys/kernel/random/boot_id', 'utf8'),
+    ]);
+    const commandEnd = source.lastIndexOf(')');
+    if (commandEnd < 0) return null;
+    const fields = source.slice(commandEnd + 1).trim().split(/\s+/u);
+    const startTicks = fields[19];
+    const boot = bootId.trim();
+    if (!/^\d+$/u.test(startTicks) || !/^[0-9a-f-]+$/iu.test(boot)) return null;
+    return `linux-proc:${boot}:${startTicks}`;
+  } catch {
+    return null;
+  }
+}
 
 export function boundedDiagnosticOutput(buffer) {
   const source = buffer.toString('utf8');

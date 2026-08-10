@@ -6,6 +6,8 @@ import {
   substrateStrategyRegistry,
 } from './substrate-strategies.js';
 import {
+  compareText,
+  isNonArrayObject as plainObject,
   normalizeRelative,
   pathState,
   readRegularFileInside,
@@ -22,14 +24,6 @@ const SUBSTRATE_KINDS = new Set(['container', 'ledger', 'projection']);
 
 function fail(code, message, details = undefined) {
   throw new GenesisError(code, message, details);
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function plainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function exactKeys(value, required, optional = []) {

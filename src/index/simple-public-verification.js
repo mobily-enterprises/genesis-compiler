@@ -11,6 +11,9 @@ import {
   normalizeNodePackageCommandIdentity,
 } from './public-surface.js';
 import {
+  compareText,
+  deepFreeze,
+  isNonArrayObject,
   normalizeRelative,
   readRegularFileInside,
   stableJson,
@@ -61,20 +64,6 @@ function inventoryUnavailable(message, details = undefined) {
     strategy: 'node-package@1',
     ...details,
   });
-}
-
-function object(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 function canonicalEntryPath(value, label) {
@@ -132,7 +121,7 @@ async function readPackageManifest(projectRoot) {
       cause: error?.message || String(error),
     });
   }
-  if (!object(value) || typeof value.name !== 'string' || !value.name.trim()) {
+  if (!isNonArrayObject(value) || typeof value.name !== 'string' || !value.name.trim()) {
     fail('REALIZATION_PUBLIC_INVENTORY_INVALID', 'Node inventory requires one named root package.');
   }
   return value;
@@ -155,7 +144,7 @@ function packageBins(manifest) {
       canonicalEntryPath(manifest.bin, 'Root package command'),
     ]]);
   }
-  if (!object(manifest.bin)) {
+  if (!isNonArrayObject(manifest.bin)) {
     fail('REALIZATION_PUBLIC_INVENTORY_INVALID', 'package.json#bin must be text or an object.');
   }
   const result = new Map();
@@ -189,7 +178,7 @@ function exportTarget(value, label) {
       { feature: 'export-target-array', label },
     );
   }
-  if (!object(value)) {
+  if (!isNonArrayObject(value)) {
     fail('REALIZATION_PUBLIC_INVENTORY_INVALID', `${label} has unsupported export conditions.`);
   }
   for (const condition of ['node', 'import', 'default']) {
@@ -220,7 +209,7 @@ function packageExportTargets(manifest) {
       { feature: 'export-target-array' },
     );
   }
-  if (!object(manifest.exports)) {
+  if (!isNonArrayObject(manifest.exports)) {
     fail('REALIZATION_PUBLIC_INVENTORY_INVALID', 'package.json#exports is unsupported.');
   }
   const keys = Object.keys(manifest.exports);
@@ -299,11 +288,11 @@ async function moduleExports(projectRoot, target, processRunner, timeoutMs) {
     decoded = null;
   }
   if (
-    !object(decoded)
+    !isNonArrayObject(decoded)
     || decoded.ok !== true
     || !Array.isArray(decoded.exports)
     || decoded.exports.some((entry) => (
-      !object(entry)
+      !isNonArrayObject(entry)
       || typeof entry.name !== 'string'
       || !entry.name
       || typeof entry.type !== 'string'
@@ -390,7 +379,7 @@ function publicDomainKind(value) {
 }
 
 function normalizedSurface(value, label, { native = false } = {}) {
-  if (!object(value)) {
+  if (!isNonArrayObject(value)) {
     fail('REALIZATION_PUBLIC_INVENTORY_INVALID', `${label} must be an object.`);
   }
   const kind = canonicalSurfaceKind(value.kind || value.surfaceKind);
@@ -444,7 +433,7 @@ function surfaceOrder(left, right) {
 }
 
 function ownedSurfaces(manifest) {
-  if (!object(manifest) || !Array.isArray(manifest.modules)) {
+  if (!isNonArrayObject(manifest) || !Array.isArray(manifest.modules)) {
     fail('REALIZATION_PUBLIC_INVENTORY_INVALID', 'Public verification requires a realization manifest.');
   }
   const result = [];
@@ -482,7 +471,7 @@ function ownedSurfaces(manifest) {
 }
 
 function completeOwnershipManifest(manifest, existingOwnership) {
-  if (!object(manifest) || !Array.isArray(manifest.modules) || !Array.isArray(existingOwnership)) {
+  if (!isNonArrayObject(manifest) || !Array.isArray(manifest.modules) || !Array.isArray(existingOwnership)) {
     fail(
       'REALIZATION_PUBLIC_INVENTORY_INVALID',
       'Public verification requires current modules and frozen existing ownership.',
@@ -497,7 +486,7 @@ function completeOwnershipManifest(manifest, existingOwnership) {
     if (selected.has(programPath)) continue;
     if (
       typeof programPath !== 'string'
-      || !object(value)
+      || !isNonArrayObject(value)
       || value.programFile !== programPath
       || ![4, 5].includes(value.schemaVersion)
       || !Array.isArray(value.publicSurfaces)
@@ -545,7 +534,7 @@ function observedSurfaceLedger(inventories) {
   const result = [];
   for (const inventory of inventories) {
     if (
-      !object(inventory)
+      !isNonArrayObject(inventory)
       || inventory.complete !== true
       || typeof inventory.strategy !== 'string'
       || !Array.isArray(inventory.surfaces)
@@ -864,7 +853,7 @@ export async function verifyRealizationPublicContracts({
   stack,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
-  if (typeof projectRoot !== 'string' || !projectRoot || !object(inventoryStrategies)) {
+  if (typeof projectRoot !== 'string' || !projectRoot || !isNonArrayObject(inventoryStrategies)) {
     throw new TypeError('Public contract verification requires projectRoot and inventoryStrategies.');
   }
   const completeManifest = completeOwnershipManifest(manifest, existingOwnership);

@@ -22,6 +22,8 @@ import {
 } from './semantic-default-catalog.js';
 import { readBlueprint } from './blueprint.js';
 import {
+  compareText,
+  deepFreeze,
   listRegularFiles,
   pathState,
   readRegularFileInside,
@@ -34,16 +36,6 @@ export const PROGRAM_CANDIDATE_SCHEMA_VERSION = 1;
 
 function invalid(message, details = undefined) {
   throw new GenesisError('PROGRAM_CANDIDATE_INVALID', message, details);
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 async function canonicalDirectory(value, label) {

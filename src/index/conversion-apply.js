@@ -69,6 +69,7 @@ import {
 } from './target-adapters.js';
 import {
   listRegularFiles,
+  materializeGeneratedFile,
   pathState,
   readRegularFileInside,
   sha256,
@@ -561,13 +562,6 @@ async function assertGitContextUnchanged(expected, observed) {
       },
     );
   }
-}
-
-async function writeGenerated(root, generated) {
-  const absolute = path.join(root, generated.relative);
-  await mkdir(path.dirname(absolute), { recursive: true });
-  await writeFile(absolute, generated.content);
-  await chmod(absolute, generated.mode ?? 0o644);
 }
 
 async function preparedAuthorityWrite(projectRoot, relative, content) {
@@ -1553,8 +1547,8 @@ async function finalizeSemanticModule({
     discoverConventionalAuxiliaries: false,
   });
   ownership.expectedState = ownershipExpected;
-  if (projection.changed) await writeGenerated(candidate.workspaceRoot, projection);
-  if (ownership.changed) await writeGenerated(candidate.workspaceRoot, ownership);
+  if (projection.changed) await materializeGeneratedFile(candidate.workspaceRoot, projection);
+  if (ownership.changed) await materializeGeneratedFile(candidate.workspaceRoot, ownership);
   const diff = await candidateDiff(candidate);
   const deletedFiles = writes.deleted;
   const changedFiles = writes.changed.filter((file) => !deletedFiles.includes(file));

@@ -58,6 +58,7 @@ import {
   targetDescriptor,
 } from './target-adapters.js';
 import {
+  createProgressEmitter,
   ensureNoSymlink,
   normalizeRelative,
   readRegularFileInside,
@@ -82,15 +83,7 @@ const NATIVE_MANIFEST_NAMES = new Set([
   'pyproject.toml',
 ]);
 
-async function emit(onEvent, code, message, details = {}) {
-  if (!onEvent) return;
-  await onEvent({
-    type: 'genesis.rebind',
-    code,
-    message,
-    details,
-  });
-}
+const emit = createProgressEmitter('genesis.rebind');
 
 function canonicalTarget(value) {
   if (typeof value !== 'string' || value.length === 0) {

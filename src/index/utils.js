@@ -10,6 +10,7 @@ import {
   rm,
   rmdir,
   stat,
+  writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -22,6 +23,49 @@ import {
 
 export const textDecoder = new TextDecoder('utf-8', { fatal: true });
 export const SUPPORTED_TARGET_EXTENSIONS = INSTALLED_TARGET_EXTENSIONS;
+
+export function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+export function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  if (ArrayBuffer.isView(value)) return value;
+  for (const child of Object.values(value)) deepFreeze(child);
+  return Object.freeze(value);
+}
+
+export function isNonArrayObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function countOccurrences(source, fragment) {
+  if (fragment.length === 0) return 0;
+  let count = 0;
+  let offset = 0;
+  while (true) {
+    const found = source.indexOf(fragment, offset);
+    if (found === -1) return count;
+    count += 1;
+    offset = found + fragment.length;
+  }
+}
+
+export function createProgressEmitter(type, { freeze = false } = {}) {
+  return async function emit(onEvent, code, message, details = {}) {
+    if (!onEvent) return;
+    const eventDetails = freeze ? Object.freeze({ ...details }) : details;
+    const event = { type, code, message, details: eventDetails };
+    await onEvent(freeze ? Object.freeze(event) : event);
+  };
+}
+
+export async function materializeGeneratedFile(root, generated) {
+  const absolute = path.join(root, generated.relative);
+  await mkdir(path.dirname(absolute), { recursive: true });
+  await writeFile(absolute, generated.content);
+  await chmod(absolute, generated.mode ?? 0o644);
+}
 
 export function isSupportedTargetPath(file) {
   return SUPPORTED_TARGET_EXTENSIONS.some((extension) => file.endsWith(extension));

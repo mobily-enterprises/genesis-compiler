@@ -4,15 +4,12 @@ import path from 'node:path';
 import { GenesisError, fail } from './errors.js';
 import { runGit, runGitText } from './process.js';
 import {
+  isNonArrayObject as plainObject,
   normalizeRelative,
   sha256,
   stableJson,
   toPosix,
 } from './utils.js';
-
-function plainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function validFileState(value) {
   if (!plainObject(value) || typeof value.exists !== 'boolean') return false;

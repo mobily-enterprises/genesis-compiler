@@ -9,6 +9,7 @@ import {
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import {
+  assertCompletedFileInstallJournal,
   installProjectOperations,
   projectInstallPlanHash,
   readProjectInstallJournal,
@@ -24,7 +25,7 @@ import {
   readyProposalStoreRoot,
   withReadyProposalAttempt,
 } from './ready-proposal-store.js';
-import { sha256, stableJson } from './utils.js';
+import { createProgressEmitter, sha256, stableJson } from './utils.js';
 
 const MODE = 'UPDATE_PROJECT';
 const BLUEPRINT_PATH = 'genesis/blueprint.md';
@@ -110,15 +111,7 @@ function abortAction(direction) {
   });
 }
 
-async function emit(onEvent, code, message, details = {}) {
-  if (!onEvent) return;
-  await onEvent(Object.freeze({
-    type: 'genesis.update',
-    code,
-    message,
-    details: Object.freeze({ ...details }),
-  }));
-}
+const emit = createProgressEmitter('genesis.update', { freeze: true });
 
 function generation(value = null) {
   return value || Object.freeze({
@@ -420,15 +413,6 @@ async function proposeFromProgram(request, storeRoot, { explicitResolution = fal
   });
 }
 
-function assertCompletedJournal(journal) {
-  if (journal?.status !== 'completed' || journal.nextOperation !== journal.operations.length) {
-    throw new GenesisError(
-      'BLUEPRINT_INSTALL_JOURNAL_INVALID',
-      'Blueprint installation did not reach its completed roll-forward state.',
-    );
-  }
-}
-
 async function installProgramWinner(request, storeRoot) {
   return loadReadyProposalForInstall({
     storeRoot,
@@ -488,7 +472,13 @@ async function installProgramWinner(request, storeRoot) {
         });
       }
     }
-    if (journal) assertCompletedJournal(journal);
+    if (journal) {
+      assertCompletedFileInstallJournal(
+        journal,
+        'BLUEPRINT_INSTALL_JOURNAL_INVALID',
+        'Blueprint installation did not reach its completed roll-forward state.',
+      );
+    }
     const accepted = await readProgramReceipt(request.projectRoot);
     if (accepted.status !== 'current') {
       throw new GenesisError(

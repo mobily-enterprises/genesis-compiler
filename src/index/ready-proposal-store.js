@@ -15,6 +15,8 @@ import path from 'node:path';
 import { GenesisError } from './errors.js';
 import { acquirePrivateRunLock } from './private-run-lock.js';
 import {
+  compareText,
+  deepFreeze,
   normalizeRelative,
   readRegularFileInside,
   removePrivateTree,
@@ -71,16 +73,6 @@ function exactKeys(value, expected, label) {
   if (stableJson(actual) !== stableJson(wanted)) {
     invalid(`${label} has unexpected or missing fields.`, { actual, expected: wanted });
   }
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function normalizedKind(kind) {

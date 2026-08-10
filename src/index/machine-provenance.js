@@ -4,6 +4,7 @@ import { GenesisError } from './errors.js';
 import { reachableProgramModules } from './graph.js';
 import { technologyStackContext } from './stack.js';
 import {
+  compareText,
   pathState,
   readRegularFileInside,
   sha256,
@@ -15,10 +16,6 @@ const REGULAR_MODES = new Set([0o100644, 0o100755]);
 
 function invalid(message, details = undefined) {
   throw new GenesisError('MACHINE_PROVENANCE_INVALID', message, details);
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function semanticTypeValue(provide) {

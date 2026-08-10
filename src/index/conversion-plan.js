@@ -30,6 +30,7 @@ import {
   targetDescriptor,
 } from './target-adapters.js';
 import {
+  isNonArrayObject as plainObject,
   normalizeRelative,
   readRegularFileInside,
   sha256,
@@ -73,10 +74,6 @@ const ANCHOR_EVIDENCE_KINDS = new Set([
   'source-edge',
   'stack-guidance',
 ]);
-
-function plainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function exactKeys(value, expected) {
   return plainObject(value)

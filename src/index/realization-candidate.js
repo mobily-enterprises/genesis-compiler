@@ -42,6 +42,9 @@ import {
   verifyRealizationPublicStructure,
 } from './simple-public-verification.js';
 import {
+  compareText,
+  deepFreeze,
+  isNonArrayObject,
   listRegularFiles,
   normalizeRelative,
   pathState,
@@ -70,24 +73,9 @@ function invalid(message, details = undefined) {
   throw new GenesisError('REALIZATION_CANDIDATE_INVALID', message, details);
 }
 
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  if (ArrayBuffer.isView(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
-
-function plainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function exactKeys(value, expected, label) {
   if (
-    !plainObject(value)
+    !isNonArrayObject(value)
     || stableJson(Object.keys(value).sort(compareText)) !== stableJson([...expected].sort(compareText))
   ) invalid(`${label} has unexpected or missing fields.`);
 }
@@ -869,7 +857,7 @@ export async function prepareRealizationCandidate({
   const candidate = path.resolve(candidateRoot || '');
   let bundle;
   if (workRoot !== null) {
-    if (!plainObject(input) || !plainObject(manifest)) {
+    if (!isNonArrayObject(input) || !isNonArrayObject(manifest)) {
       invalid('Initial realization candidate materialization requires frozen input and manifest.');
     }
     const normalized = normalizeManifest(manifest, input);

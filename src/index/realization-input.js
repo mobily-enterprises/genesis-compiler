@@ -31,6 +31,8 @@ import {
 } from './substrate.js';
 import { normalizeNodePackageCommandIdentity } from './public-surface.js';
 import {
+  compareText,
+  deepFreeze,
   normalizeRelative,
   pathState,
   readRegularFileInside,
@@ -51,12 +53,6 @@ function fail(message, details = {}) {
   throw new GenesisError('REALIZATION_INPUT_INVALID', message, details);
 }
 
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
-
 export async function readRealizationBuilderAssets() {
   const [instructions, schemaSource] = await Promise.all([
     readInstalledAsset('realizationBuilder'),
@@ -70,10 +66,6 @@ export async function readRealizationBuilderAssets() {
       { id: 'realization-proposal-schema', contentHash: sha256(schemaSource) },
     ],
   });
-}
-
-function compareText(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function canonicalProgramSelection(value) {
