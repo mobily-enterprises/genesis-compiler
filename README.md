@@ -200,6 +200,50 @@ Project commands normally run from inside the target Git worktree. Use
 Machine together from one reviewed plan. New construction uses separate
 Blueprint, Program, stack, and Machine transactions.
 
+### How to follow this manual
+
+The tutorials are ordered so a first-time user can work from top to bottom.
+Use a disposable Git repository for the first pass, and commit after each
+accepted stage so ordinary project diffs remain easy to read. Genesis never
+commits for you.
+
+Every generating lifecycle uses the same review rhythm:
+
+```text
+inspect current state
+    → generate one private proposal
+    → review the printed diff
+    → install that exact proposal in a later command
+    → inspect current state again
+```
+
+`genesis check` is always read-only. `genesis next` always recomputes current
+state, executes at most one transition, and stops. A command shown with
+`--write` installs an already-reviewed proposal; it does not generate a new
+one. When a tutorial says **review**, read the proposed Program, Machine diff,
+conversion plan, or lifecycle preview before continuing.
+
+This roadmap covers every public workflow:
+
+| What you want to learn | Follow |
+| --- | --- |
+| Install Genesis and identify which actor is working | Start here |
+| Create Blueprint, Program, Stack, and Machine from nothing | Tutorial 1 |
+| Change product behavior in the correct layer, one step at a time | Tutorial 2 |
+| Repair Machine without rewriting product meaning | Tutorial 3 |
+| Adopt existing source into an initial complete Blueprint and Program | Tutorial 4 |
+| Move, rebind, or remove a module explicitly | Tutorial 5 |
+| Query all three layers and use stateless `next` | Tutorial 6 |
+| Resolve simultaneous Blueprint and Program edits without merging | Tutorial 7 |
+| Drive Genesis from an IDE or another process with JSON/JSONL | Tutorial 8 |
+| Recover or abort proposals and interrupted installs | Recovery, automation, and safe operation |
+| Inspect bindings, force compilation, synchronize changed modules, and print prompts | Commands |
+| Embed the same operations as JavaScript | Library API |
+
+The later command reference is deliberately more detailed than the tutorials.
+If a tutorial command blocks, look up that command there before trying to work
+around its diagnostic.
+
 ## Tutorial 1: create a new application
 
 A new application is deliberately created in two reviewed transactions:
@@ -244,6 +288,16 @@ publication date. Users can list, view, create, edit, and delete Books.
 Technology words may appear as preferences for the independent stack workflow,
 but Genesis never parses them as stack authority. The Blueprint remains product
 authority. Do not put passwords or runtime secret values in it.
+
+Inspect the project before generating anything:
+
+```bash
+genesis check
+```
+
+The Blueprint layer is now present. Program is not yet accepted, so the
+structured result identifies Program as the next layer. This command starts no
+AI and creates no Program file.
 
 ### 2. Propose and install Program
 
@@ -290,6 +344,19 @@ genesis program --write
 genesis check
 ```
 
+You can use the stateless navigator instead of spelling out those two Program
+commands:
+
+```bash
+genesis next   # creates the Program proposal and stops
+# review the proposal
+genesis next   # installs that exact ready proposal and stops
+```
+
+Do not run both forms for the same transition. The explicit `program` form is
+useful while learning which lifecycle is active; `next` is convenient once the
+status is familiar.
+
 **Who:** Genesis controller code revalidates frozen inputs and performs the
 write; no fresh AI role runs during `--write`. **What:** accepted Program,
 optional shared types, projections, and a receipt are installed. No stack or
@@ -330,6 +397,33 @@ research an unregistered technology.
 
 Stack Environment declares input names and meaning, never secret values. Supply
 actual values through the process environment or deployment platform.
+
+For `jskit-mysql`, the Machine lifecycle needs a reachable MySQL account with
+permission to create and remove its uniquely named disposable verification
+schemas. Supply the five connection values in the invoking environment; do not
+commit the password:
+
+```bash
+export DB_HOST=127.0.0.1
+export DB_PORT=3306
+export DB_NAME=warehouse_app
+export DB_USER=warehouse_app
+export DB_PASSWORD='use your local secret source'
+```
+
+The registered harness sets `DB_CLIENT=mysql2` itself while migrating its
+disposable schema. The generated application's ordinary runtime may still
+require `DB_CLIENT=mysql2`; follow its native environment contract when you run
+the installed app outside Genesis.
+
+Run `genesis check` again. If deterministic Program or Stack projections are
+stale, it reports `genesis check --write` as the next operation. That repair
+updates only reproducible indexes and projections, then stops:
+
+```bash
+genesis check --write
+genesis check
+```
 
 ### 4. Propose and install the Machine
 
@@ -372,6 +466,19 @@ genesis realize --write
 genesis check --realized
 ```
 
+The equivalent one-step-at-a-time navigator sequence is:
+
+```bash
+genesis next   # creates the Machine proposal and stops
+# review the complete Machine diff
+genesis next   # installs that exact ready proposal and stops
+genesis check --realized
+```
+
+If status first identifies a missing Stack selection, `next` lists the
+registered pieces and stops. You must still choose one deliberately with
+`genesis stack add`; Genesis does not choose technology for you.
+
 **Who:** Genesis controller code revalidates every frozen identity and performs
 the small roll-forward install; `--write` starts no AI role. **What:** exact
 bindings, implementation, and the derived binding index are installed in a fixed
@@ -401,11 +508,30 @@ remain distinct checks. **How:** ownership manifests resolve exact files;
 Program parsing and graph validation check meaning; stack argv and trusted
 adapters exercise the application.
 
+For the JSKIT Book example, a proportionate native acceptance pass is:
+
+```bash
+npm ci
+DB_CLIENT=mysql2 npm run db:migrate
+npm test
+npm run --if-present test:client
+npm run lint
+npm run build
+DB_CLIENT=mysql2 npm start
+```
+
+Open the loopback URL printed by the server. Create a Book, include a real date
+such as `2024-02-29`, verify it in list/detail/edit, follow the ordinary Delete
+link, and confirm the record disappears. Also visit `/about` when that Program
+module exists and request `/api/health`. Use an isolated development database;
+never point a tutorial run at production data.
+
 A normal commit includes Program, shared types, stack, managed implementation,
 ownership, native manifests, lockfiles, migrations, tests, and retained source.
 Generated `.genesis/index/` projections and `.genesis/stack.json` are
-reproducible and normally need not be committed. Genesis never stages, commits,
-changes `HEAD`, creates a branch, or pushes.
+reproducible. A repository may commit them as reviewable generated state or
+ignore them consistently; follow the repository's policy. Genesis never
+stages, commits, changes `HEAD`, creates a branch, or pushes.
 
 ## Tutorial 2: make an intentional behavior change
 
@@ -420,14 +546,28 @@ src/orders.js
 ### 1. Grow the living Blueprint and replace Program
 
 Edit `genesis/blueprint.md` so its application description includes the intended
-behavior, public data, effects, failures, constraints, and reasons. Then ask
-Genesis for one complete Program and install only the reviewed
-proposal:
+behavior, public data, effects, failures, constraints, and reasons. First
+inspect the three layers:
 
 ```bash
-genesis program
-genesis program --write
+genesis check
 ```
+
+Blueprint is `modified` and accepted Program is `outdated`. Machine is blocked
+behind that product-authority transition. `check.update.steps[0]` identifies the
+Program proposal as the only correct first action.
+
+Follow the navigator one transition at a time:
+
+```bash
+genesis next   # proposes one complete Program and stops
+# review the complete Program diff
+genesis next   # installs the exact ready Program and stops
+genesis check
+```
+
+The explicit equivalent is `genesis program` followed, after review, by
+`genesis program --write`. Neither form updates Machine in the same command.
 
 **Who:** You or the conversational project AI edits the living description;
 the one `AUTHOR_PROGRAM` role proposes the complete Program; Genesis code
@@ -462,6 +602,11 @@ genesis realize genesis/tax.md
 genesis realize --write
 ```
 
+With the navigator, the first `genesis next` proposes this unbound Machine
+closure and the second installs the reviewed proposal. If the Program change
+also made established bindings outdated, status orders providers before their
+consumers and synchronizes only the first module on each `next` invocation.
+
 Genesis selects its required unowned provider closure, freezes the existing
 stack, Agent Skills, technology profile, substrate, ownership, and source, and
 asks the one builder to realize only that closure. Existing owned modules remain
@@ -484,9 +629,12 @@ genesis status genesis/orders.md
 **Who:** Genesis controller code only. **What:** `binding` answers “which
 files and environment implement this module?”; `status` answers “which side
 changed, and what synchronization mode would be required?” **How:** both read
-the Program, schema-v3 ownership, Git baseline or private checkpoint, file
-hashes, dependencies, and stack context. They invoke no prompt, Codex session,
-or native test command.
+Program and the Machine binding. Schema-version-five bindings compare the
+module's exact semantic input closure with the current Program/default/Stack
+authority and compare every owned Machine file's exact content hash and mode.
+Legacy bindings remain readable as `unproven`. Git and private checkpoints are
+compatibility evidence, not the whole-project currency oracle. These commands
+invoke no prompt, Codex session, or native test command.
 
 `binding` shows the environment, primary, auxiliaries, adapter, and
 authoritative ownership record. `status` compares current and accepted state
@@ -528,12 +676,15 @@ the resulting Program/implementation structure and installs only that bounded
 candidate. It does not interpret arbitrary Program behavior or run a generic
 public-boundary oracle.
 
-If an executable module selects `IMPLEMENTATION_TO_PROGRAM` or
-`RECONCILE_BOTH`, ordinary `sync` still selects one exact structural direction,
-preserves the accepted binding, and validates the complete candidate within the
-same module boundary. Behavioral acceptance remains the project's job: run the
-selected stack's Verify command and the project's own tests after reviewing the
-diff.
+When Machine bytes changed but the accepted Program input is still current,
+ordinary `sync` performs a bounded Machine assessment. Blueprint and Program
+are frozen byte-for-byte. A conforming private refinement is checkpointed; an
+implementation defect is repaired from accepted Program; a change that
+introduces new product meaning blocks and instructs the developer to update
+Blueprint first. When both accepted Program inputs and Machine output changed,
+the accepted Program wins—Genesis never infers new product meaning from code.
+Behavioral acceptance remains the project's job: run the selected stack's
+Verify command and the project's own tests after reviewing the diff.
 
 `--dry-run` generates and validates a candidate diff without installing it:
 
@@ -558,7 +709,9 @@ edits the source that owns the missing fact. **What:** this proves both that
 the Program graph is sound and that the actual application still works.
 **How:** `check` is deterministic; ordinary `sync` does not silently choose or
 run arbitrary project tests, so run the exact Verify argv in
-`genesis/stack.md`. A final `status` must be `NO_CHANGE`.
+`genesis/stack.md`. A final `status` must be `NO_CHANGE`, and whole-project
+`genesis check --realized` must report Blueprint, Program, and Machine as
+`current` with `nextCommand: null`.
 
 Run the stack's native Verify commands, inspect the accepted Program and the
 resulting implementation diff, and then repeat `sync` or `status`. A completed
@@ -589,18 +742,27 @@ Machine-only repair must preserve Blueprint and Program byte-for-byte.
 Inspect without invoking AI:
 
 ```bash
+genesis check
 genesis status src/orders.js
 ```
 
-Run `sync` to reconcile the owned change. Its structurally valid Program
-candidate may be unchanged or refined, and the controller preserves the exact
-binding and write boundary. Run stack Verify and project tests against the
-result. A defect repair whose
+Whole-project status reports this binding's input as `current` and output as
+`modified`. Run `genesis next` to execute only that module's synchronization,
+or run the underlying command directly:
+
+```bash
+genesis sync genesis/orders.md
+```
+
+Blueprint and Program are immutable inputs to this Machine assessment; the
+candidate cannot refine either one. The controller preserves the exact binding
+and write boundary. Run stack Verify and project tests against the result. A
+defect repair whose
 accepted Program already states the intended result does not require a
 Blueprint or Program change. If investigation instead reveals a genuine
 intentional product change or missing product meaning, stop the Machine-only
-repair, update `genesis/blueprint.md`, and install a reviewed complete
-`genesis program` proposal before reconciling; do not
+repair, update `genesis/blueprint.md`, and let `genesis next` propose and then
+install a reviewed complete Program before reconciling; do not
 hand-patch Program around the repair. Private algorithms, framework
 workarounds, CSS mechanics, and helper decomposition never justify a Program
 diff. A project-wide technology decision belongs in the compact stack, not in
@@ -609,7 +771,19 @@ every Program module.
 ## Tutorial 4: adopt existing source
 
 Start by creating and resolving a stack that describes the architecture already
-present. Do not use `init`.
+present. Do not run the retired one-shot project initializer and do not create a
+fake empty Blueprint. List registered pieces and choose the matching technology
+explicitly; for an ordinary Node.js project, for example:
+
+```bash
+genesis stack list
+genesis stack add nodejs
+genesis check
+```
+
+Use `jskit` or `jskit-mysql` only when the source actually uses those stacks.
+If no registered piece describes the project, conversion blocks rather than
+inventing technology.
 
 Use the same conversion workflow for one deliberately public file, a feature,
 or a complete codebase. Genesis must describe the whole current product in the
@@ -619,6 +793,10 @@ implementation file directly into Program and leaves the Blueprint behind.
 ```bash
 genesis convert src/
 ```
+
+`genesis import path/to/file.js` is only a boundary check and routing aid. It
+does not create one Program module behind the Blueprint's back; an admissible
+unowned file is directed into this same whole-application conversion workflow.
 
 **Who:** Genesis code inventories files and builds the source graph. A
 conversion-planner agent proposes architecture only when semantic judgement is
@@ -672,6 +850,19 @@ Apply only the unchanged reviewed plan:
 genesis convert src/ --write
 ```
 
+The navigator equivalent is:
+
+```bash
+genesis next   # proposes the conversion plan and stops
+# review the complete adoption plan
+genesis next   # applies that exact plan and stops
+genesis check --realized
+```
+
+The installed result contains the initial full `genesis/blueprint.md`, complete
+Program, accepted receipt, Machine bindings, and preserved or aligned source.
+It never pretends that an absent Blueprint was already current.
+
 For the whole project, omit the scope:
 
 ```bash
@@ -706,11 +897,13 @@ transport, framework, or package system. Use `rebind` for that operation.
 Genesis code freezes that explicit decision. The ordinary atomic compiler agent
 builds the alternative Machine binding; native stack tools verify it. **What:** a
 module changes its Machine binding without changing Program meaning or immediately
-discarding the old implementation. **How:** rebind creates schema-v3 ownership
-for the proposed target in a private workspace, then invokes the normal
+discarding the old implementation. **How:** rebind prepares the proposed target
+in a private workspace, then invokes the normal
 `compile` path with `atomic-base.txt`, the new target prompt, and two explicit
 compatibility hints. The controller checks Program equality, consumers,
 manifests, file boundaries, and stack verification before offering `--write`.
+Installation records the accepted target as a schema-version-five Machine
+binding with exact semantic-input and owned-file provenance.
 
 Preview and verify a new Machine binding:
 
@@ -754,6 +947,255 @@ are absent:
 genesis remove genesis/obsolete.md
 genesis remove genesis/obsolete.md --write
 ```
+
+## Tutorial 6: use `check` and `next` as the normal control loop
+
+Run this first whenever you do not already know which authority needs work:
+
+```bash
+genesis check
+```
+
+The human output names Blueprint, Program, Machine, and the next operation. The
+JSON result contains the same information under `update`:
+
+```text
+update.layers      ordered Blueprint, Program, Machine status
+update.steps       all currently ordered operations
+update.nextAction  the one stateless action to run now, or null
+update.nextCommand display text for that action, or null
+update.choices     explicit Blueprint/Program conflict choices, otherwise []
+```
+
+The important Machine states are mechanically distinct:
+
+| State | Meaning |
+| --- | --- |
+| `incomplete` | A Program module has no binding. |
+| `unproven` | A readable legacy v1-v4 binding has not yet been upgraded to v5. |
+| `outdated` | The module's Program dependency closure, resolved defaults, or relevant Stack authority changed. |
+| `modified` | At least one Program-owned Machine file's content hash or executable mode changed. |
+| `invalid` | Binding, owned files, adapter, substrate partition, or public-surface evidence is malformed. |
+| `current` | The v5 semantic-input hash and every owned-file hash/mode match. |
+
+Shared stack-managed files such as placement containers, native ledgers, and
+generated route declarations are **substrate**, not auxiliaries of whichever
+Program module happened to touch them first. Their stack adapter inventories
+and validates exact shared records/projections separately. A substrate
+transition can therefore add an About route while preserving Book records
+without transferring shared-file ownership between modules.
+
+When `nextCommand` is `genesis next`, run it once:
+
+```bash
+genesis next
+```
+
+Then stop and inspect again. Typical sequences are:
+
+| Current fact | One `next` invocation does |
+| --- | --- |
+| No Blueprint | Creates only the minimal Blueprint skeleton. |
+| Blueprint changed | Proposes complete Program and stops. |
+| Program proposal ready | Installs that exact proposal and stops. |
+| Program changed directly | Proposes a complete replacement Blueprint and stops. |
+| Generated projection stale | Runs only `genesis check --write` and stops. |
+| Machine module unbound | Proposes the eligible Machine closure and stops. |
+| Machine proposal ready | Installs that exact Machine and stops. |
+| Binding outdated, modified, or unproven | Synchronizes only the first dependency-ordered module and stops. |
+| Conversion plan ready or journal interrupted | Installs or resumes only that conversion transition. |
+| Every layer current | Returns `done`; `nextCommand` is null and nothing runs. |
+
+`next` never chooses Stack technology. When Stack selection is missing, it
+lists the registered pieces and stops so you can run `genesis stack add`
+deliberately. It also never hides review: proposal generation and installation
+are two separate invocations.
+
+Use strict convergence before accepting or releasing the result:
+
+```bash
+genesis check --realized
+```
+
+Normal `check` may report a valid Program with incomplete Machine. Strict check
+fails until every module is valid and current. If only generated projections
+need repair, the status explicitly selects:
+
+```bash
+genesis check --write
+```
+
+That command never changes Blueprint, Program source, Machine source, Stack
+source, or native substrate source.
+
+Use explicit commands instead of `next` when you intentionally need a narrower
+operation: `binding` for ownership, `status` for one module's direction,
+`compile` to force Program-to-Machine, `sync --changed` for a Git-selected
+batch, or `move`/`rebind`/`remove` for an architectural decision.
+
+## Tutorial 7: resolve a Blueprint/Program conflict without merging
+
+A conflict exists only when the last accepted receipt is valid and both the
+complete Blueprint and complete Program have changed since that acceptance.
+Genesis does not try to infer compatible hunks or consult Machine as a tie
+breaker.
+
+Inspect it safely:
+
+```bash
+genesis check
+genesis next
+```
+
+`check.update.outcome` is `decision`. Ordinary `next` is blocked before any
+model call or write and prints exactly two choices:
+
+```bash
+genesis next --resolve-from blueprint
+genesis next --resolve-from program
+```
+
+Choose the complete authority that should win:
+
+- **Blueprint wins:** Genesis proposes one complete replacement Program. Any
+  Program-only divergence is discarded unless the Blueprint describes it.
+- **Program wins:** Genesis freezes the complete current Program byte-for-byte
+  and proposes one complete replacement Blueprint. The reconciler sees no old
+  Blueprint, Machine, Stack, binding, substrate, or implementation source.
+
+The selected command creates only the proposal and stops. Review the complete
+diff, then run ordinary `genesis next` to install that ready proposal, or use
+the explicit stage command:
+
+```bash
+genesis update --write
+```
+
+Abort a proposal you do not accept:
+
+```bash
+genesis update --abort
+```
+
+After installation, run `genesis check` again. Product authority is now
+current; Machine work appears as later ordered steps and is never performed by
+the conflict-resolution command.
+
+Use `genesis update` directly when you want only Blueprint/Program
+reconciliation. With one-sided drift it infers the winner. `--resolve-from` is
+accepted only for a real simultaneous conflict and is rejected everywhere
+else.
+
+## Tutorial 8: drive Genesis from an IDE or controller
+
+An IDE does not need to reproduce Genesis's state machine. Ask Genesis each
+time, present the structured result, and execute only the returned action.
+
+```bash
+genesis check --json > genesis-status.json
+genesis next --jsonl
+```
+
+`--json` suppresses live progress and returns one final object. `--jsonl` is
+the live integration format: it writes each progress event as one JSON object,
+then exactly one final `genesis.result` or `genesis.error` record. Normal human
+output presents the same progress on the terminal while keeping the final
+result readable.
+
+When the active Codex transport supplies a short model-authored reasoning
+summary, Genesis emits it as a structured progress record with
+`code: "CODEX_REASONING_SUMMARY"`. Human output shows the summary sentence as
+it arrives; JSONL consumers receive that same bounded sentence in `message`,
+along with the operation mode in `details`. Controller lifecycle, completed
+candidate commands, prepared file changes, native Prepare/Verify commands,
+repairs, and turn completion have their own progress records. Some specialist
+roles expose only lifecycle/usage progress, so a controller must not assume
+that every model turn produces a reasoning-summary event. These are concise
+status summaries, not hidden chain-of-thought.
+
+A Vibe64-style host can therefore render a live activity feed without scraping
+terminal prose:
+
+```js
+import { createInterface } from "node:readline";
+import { spawn } from "node:child_process";
+
+const child = spawn("genesis", ["next", "--jsonl"], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+
+for await (const line of createInterface({ input: child.stdout })) {
+  const event = JSON.parse(line);
+  if (event.code === "CODEX_REASONING_SUMMARY") {
+    showActivity(event.message);
+  } else if (event.type === "genesis.result") {
+    showResult(event.result);
+  } else if (event.type === "genesis.error") {
+    showError(event.diagnostic);
+  } else {
+    showProgress(event);
+  }
+}
+```
+
+The current CLI stream is deliberately one-way. Genesis sends the frozen job
+to the specialist and closes that process's input; there is no command-line
+operation for injecting a new instruction into an active turn. A host may show
+progress and offer **Stop**, then let the user change Blueprint, Program,
+Stack, or an allowed `--hint` before starting the appropriate command again.
+It must not label a text box as live steering. Adding real steering later would
+need a controller-owned, recorded interaction protocol with the same authority,
+input-currentness, validation, and proposal-review rules as the original job;
+it is not an undocumented property of JSONL.
+
+A minimal Node.js controller looks like this:
+
+```js
+import { execFileSync, spawn } from "node:child_process";
+
+const state = JSON.parse(execFileSync(
+  "genesis",
+  ["check", "--json"],
+  { encoding: "utf8" },
+));
+
+if (state.update.outcome === "decision") {
+  // Present state.update.choices and require the user to choose one argv.
+} else if (state.update.nextAction) {
+  const [command, ...args] = state.update.nextAction.argv;
+  const child = spawn(command, args, { stdio: "inherit" });
+  child.on("exit", () => {
+    // Ask `genesis check --json` again. Never execute a second cached step.
+  });
+}
+```
+
+Treat argv as an array; do not join it into a shell command. Preserve
+`--project-root` in the IDE's own invocation context when the project is not
+the current directory. When the selected underlying operation has
+`reviewRequired: true`, show the ready proposal/diff and require confirmation
+before invoking the next installation transition.
+
+The controller contract is intentionally stateless. There is no workflow
+token, expected-state value, cached multi-step plan, or “run everything” mode.
+Proposal stores and install journals protect only the transaction currently
+being reviewed or recovered. Every later step comes from a fresh `check`.
+
+For in-process embedding, use the same rule:
+
+```js
+import { checkProgram, nextProject } from "genesis-compiler";
+
+const state = await checkProgram({ projectRoot });
+if (state.update.nextAction) {
+  const result = await nextProject({ projectRoot });
+  // Present result, stop, then call checkProgram() again later.
+}
+```
+
+Normal success exits `0`. Expected blocked/invalid project states exit `2`.
+Invocation, execution, or internal failures exit `1`. Controllers should parse
+the structured result rather than infer state from prose or elapsed time.
 
 ## Recovery, automation, and safe operation
 
@@ -2087,10 +2529,11 @@ code freezes and validates that decision; the normal atomic compiler agent
 creates the candidate; native stack tools verify it. **What:** change one
 module's implementation technology or location while preserving Program
 meaning and the old implementation as compatibility evidence. **How:** a
-private schema-v3 Machine binding is compiled through `atomic-base.txt` plus the
-new target prompt and explicit migration hints. The controller checks Program
+private provisional binding is compiled through `atomic-base.txt` plus the new
+target prompt and explicit migration hints. The controller checks Program
 identity, consumers, manifests, exact files, and stack commands before it
-offers the same candidate for `--write`.
+offers the same candidate for `--write`; accepted installation records the
+result as a version-five binding.
 
 Changes one established module's architecture explicitly:
 

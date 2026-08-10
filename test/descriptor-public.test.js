@@ -225,3 +225,41 @@ test("the public docs teach stateless one-step navigation and exact v5 currency"
   assert.match(plan, /Version-five Program input identity[\s\S]*reachable Program dependency closure[\s\S]*excludes[\s\S]*substrate/iu);
   assert.match(readme, /no `--expect-state`/u);
 });
+
+test("the README is a complete runnable tutorial and documents live progress honestly", async () => {
+  const readme = await fs.readFile(new URL("../README.md", import.meta.url), "utf8");
+
+  for (const heading of [
+    "Tutorial 1: create a new application",
+    "Tutorial 2: make an intentional behavior change",
+    "Tutorial 3: handle an implementation defect",
+    "Tutorial 4: adopt existing source",
+    "Tutorial 5: change architecture explicitly",
+    "Tutorial 6: use `check` and `next` as the normal control loop",
+    "Tutorial 7: resolve a Blueprint/Program conflict without merging",
+    "Tutorial 8: drive Genesis from an IDE or controller",
+  ]) {
+    assert.equal(readme.includes(`## ${heading}`), true, heading);
+  }
+
+  assert.match(
+    readme,
+    /npm ci[\s\S]*DB_CLIENT=mysql2 npm run db:migrate[\s\S]*npm test[\s\S]*npm run build[\s\S]*DB_CLIENT=mysql2 npm start/u,
+  );
+  assert.match(
+    readme,
+    /initial full `genesis\/blueprint\.md`, complete[\s\S]*Program, accepted receipt, Machine bindings/u,
+  );
+  assert.match(
+    readme,
+    /`code: "CODEX_REASONING_SUMMARY"`[\s\S]*JSONL consumers receive that same bounded sentence in `message`/u,
+  );
+  assert.match(
+    readme,
+    /current CLI stream is deliberately one-way[\s\S]*no command-line[\s\S]*injecting a new instruction into an active turn/u,
+  );
+  assert.match(
+    readme,
+    /Every later step comes from a fresh `check`/u,
+  );
+});
