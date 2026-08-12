@@ -169,8 +169,12 @@ function reservedControllerWrite(relative) {
     || relative.startsWith('.genesis/report-');
 }
 
-function normalizeBoundary(allowedPaths, allowedPathPrefixes) {
-  if (!Array.isArray(allowedPaths) || !Array.isArray(allowedPathPrefixes)) {
+function normalizeBoundary(allowedPaths, allowedPathPrefixes, denyPaths) {
+  if (
+    !Array.isArray(allowedPaths)
+    || !Array.isArray(allowedPathPrefixes)
+    || !Array.isArray(denyPaths)
+  ) {
     throw new GenesisError(
       'ATOMIC_RUNNER_BOUNDARY_INVALID',
       'Atomic candidate write boundaries must be path lists.',
@@ -189,13 +193,27 @@ function normalizeBoundary(allowedPaths, allowedPathPrefixes) {
     paths.add(parsed.path);
   }
   const prefixes = [...new Set(allowedPathPrefixes.map(canonicalBoundaryPrefix))];
+  const denied = new Set();
+  for (const value of denyPaths) {
+    const parsed = canonicalCandidatePath(value);
+    if (!parsed.ok || reservedControllerWrite(parsed.path)) {
+      throw new GenesisError(
+        'ATOMIC_RUNNER_BOUNDARY_INVALID',
+        'Atomic candidate denied write paths must be canonical and controller-safe.',
+        { reason: parsed.code || 'PATH_RESERVED' },
+      );
+    }
+    denied.add(parsed.path);
+  }
   return Object.freeze({
     allowedPaths: Object.freeze([...paths].sort()),
     allowedPathPrefixes: Object.freeze(prefixes.sort()),
+    denyPaths: Object.freeze([...denied].sort()),
   });
 }
 
 function authorizedWrite(boundary, relative) {
+  if (boundary.denyPaths.includes(relative)) return false;
   if (reservedControllerWrite(relative)) return false;
   return boundary.allowedPaths.includes(relative)
     || boundary.allowedPathPrefixes.some((prefix) => relative.startsWith(prefix));
@@ -364,6 +382,7 @@ export async function startAtomicCandidateGateway({
   workspaceRoot,
   allowedPaths = [],
   allowedPathPrefixes = [],
+  denyPaths = [],
   listen = true,
   modelReadOnly = false,
   readOverrides = {},
@@ -378,7 +397,7 @@ export async function startAtomicCandidateGateway({
   }
   const rootRealPath = await realpath(root);
   const rootIdentity = Object.freeze({ dev: rootInfo.dev, ino: rootInfo.ino });
-  const boundary = normalizeBoundary(allowedPaths, allowedPathPrefixes);
+  const boundary = normalizeBoundary(allowedPaths, allowedPathPrefixes, denyPaths);
   if (
     typeof modelReadOnly !== 'boolean'
     || !readOverrides
@@ -729,6 +748,22 @@ export async function startAtomicCandidateGateway({
   });
 }
 
+/**
+ * App-server dynamic tools use the same finite read boundary as the MCP
+ * gateway without exposing the candidate directory or an HTTP credential to
+ * a shared app-server process.
+ */
+export function atomicCandidateGatewayDynamicTools() {
+  return TOOL_DEFINITIONS
+    .filter(({ annotations }) => annotations.readOnlyHint)
+    .map(({ name, description, inputSchema }) => Object.freeze({
+      type: 'function',
+      name,
+      description,
+      inputSchema,
+    }));
+}
+
 function toolValue(result) {
   if (!result || typeof result !== 'object' || Array.isArray(result)) {
     throw new GenesisError(
@@ -1001,12 +1036,12 @@ ATOMIC CANDIDATE ENVELOPE BOUNDARY
 The candidate is not mounted in your local filesystem. Local file, shell,
 process, code-execution, Git, web, browser, app, plugin, skill, image, and
 multi-agent tools are unavailable. The only tools available are the
-controller-owned read-only MCP tools candidate_list and candidate_read. The
+controller-owned read-only tools candidate_list and candidate_read. The
 bounded snapshot below is an exact inventory: an "embedded" file includes its
 content; an "available" file may be read on demand; an "opaque" file cannot be
 read or changed in this turn. Use candidate_read only for exact files needed to
 perform this module transition. Return only the schema-constrained envelope.
-The MCP endpoint cannot write. Put every candidate change in operations; do not
+The candidate tool boundary cannot write. Put every candidate change in operations; do not
 claim a change in report unless the matching operation is present. Each path is
 canonical POSIX-relative. For a small change to an existing readable file,
 prefer operation "replace", encoding "utf8", a non-empty exact before string

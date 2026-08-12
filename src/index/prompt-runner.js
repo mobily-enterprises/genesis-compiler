@@ -1,9 +1,9 @@
 import path from 'node:path';
 
+import { isCodexThreadId } from './codex-identities.js';
 import { GenesisError } from './errors.js';
 
 const INPUT_IDENTITY = /^sha256:[0-9a-f]{64}$/u;
-const SESSION_ID = /^[a-zA-Z0-9-]{1,256}$/u;
 const MODES = new Set(['AUTHOR_PROGRAM', 'REALIZE_PROJECT']);
 
 function invalid(message, details = undefined) {
@@ -41,7 +41,7 @@ function promptHandoff(request) {
     || !MODES.has(request.mode)
     || !Number.isSafeInteger(request.turn)
     || request.turn < 1
-    || (request.sessionId !== null && !SESSION_ID.test(request.sessionId || ''))
+    || (request.sessionId !== null && !isCodexThreadId(request.sessionId))
     || !INPUT_IDENTITY.test(request.inputIdentity || '')
   ) invalid('Genesis supplied a malformed prompt-runner handoff.');
 
@@ -99,7 +99,7 @@ export function definePromptRunner(handler) {
       keys.includes('usage') ? ['result', 'sessionId', 'usage'] : ['result', 'sessionId'],
       'Prompt runner completion',
     );
-    if (!SESSION_ID.test(completed.sessionId || '')) {
+    if (!isCodexThreadId(completed.sessionId)) {
       invalid('Prompt runner completion requires one stable sessionId.');
     }
     if (

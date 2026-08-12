@@ -8,14 +8,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 
+import { isCodexThreadId, isGenesisRunId } from './codex-identities.js';
 import { GenesisError } from './errors.js';
 import { runProcess } from './process.js';
+import { startDirectCodexAppServerRun } from './runner.js';
 
-const SESSION_ID = /^[a-zA-Z0-9-]{1,256}$/u;
 const LINUX_SETPRIV = '/usr/bin/setpriv';
-export const DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS = 15 * 60 * 1000;
+export const DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS = 30 * 60 * 1000;
 export const DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS = 18 * 60 * 1000;
-export const DIRECT_CODEX_MAX_JSONL_BYTES = 2 * 1024 * 1024;
+// A direct Program or Blueprint proposal may contain 1 MiB of validated source,
+// while app-server reports that source incrementally and again in terminal item
+// inventories.
+// Keep the raw transport bounded without making a schema-valid proposal
+// impossible to return.
+export const DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES = 24 * 1024 * 1024;
+export const DIRECT_CODEX_MAX_JSONL_BYTES = 8 * 1024 * 1024;
 
 const MODEL_ACTION_ITEM_TYPES = new Set([
   'command_execution',
@@ -25,6 +32,7 @@ const MODEL_ACTION_ITEM_TYPES = new Set([
   'todo_list',
   'web_search',
 ]);
+const TOOL_CAPABILITIES = Object.freeze(['deferred_executor', 'shell_tool', 'unified_exec']);
 
 // Program authoring needs no tools: its complete authority is in the prompt
 // and its only product is schema-constrained JSON. Realization deliberately
@@ -96,10 +104,6 @@ function isModelActionEvent(event) {
     || itemType.endsWith('_call');
 }
 
-function actionCategory(event) {
-  return event.item.type === 'file_change' ? 'fileChangeActions' : 'commandToolActions';
-}
-
 function isToolResultEvent(event) {
   return event?.type === 'item.completed'
     && isModelActionEvent({ ...event, type: 'item.started' })
@@ -135,14 +139,6 @@ export function createDirectCodexOutputMonitor({ mode } = {}) {
   let jsonlBytes = 0;
   const startedItemIds = new Set();
   const completedItemIds = new Set();
-  const counts = () => Object.freeze({
-    modelStartedActions: observed,
-    commandToolActions,
-    fileChangeActions,
-    toolResultBytes,
-    jsonlBytes,
-  });
-
   const inspectLine = (line) => {
     if (!line.trim()) return;
     let event;
@@ -156,8 +152,7 @@ export function createDirectCodexOutputMonitor({ mode } = {}) {
     if (isModelActionEvent(event) && !duplicateStart) {
       if (itemId !== null) startedItemIds.add(itemId);
       observed += 1;
-      const category = actionCategory(event);
-      if (category === 'fileChangeActions') fileChangeActions += 1;
+      if (event.item.type === 'file_change') fileChangeActions += 1;
       else commandToolActions += 1;
     }
     const duplicateCompletion = itemId !== null && completedItemIds.has(itemId);
@@ -194,7 +189,13 @@ export function createDirectCodexOutputMonitor({ mode } = {}) {
       return observed;
     },
     get counts() {
-      return counts();
+      return Object.freeze({
+        modelStartedActions: observed,
+        commandToolActions,
+        fileChangeActions,
+        toolResultBytes,
+        jsonlBytes,
+      });
     },
   });
 }
@@ -212,6 +213,23 @@ function privateFile(root, value, label) {
     invalid(`${label} must be one private file path.`);
   }
   return path.isAbsolute(value) ? path.resolve(value) : path.resolve(root, value);
+}
+
+function publishedRunHandle(value, original) {
+  if (value === undefined) return original;
+  if (
+    !value
+    || typeof value !== 'object'
+    || value.runId !== original.runId
+    || value.phase !== original.phase
+    || typeof value.onState !== 'function'
+    || typeof value.steer !== 'function'
+    || typeof value.interrupt !== 'function'
+    || typeof value.result?.then !== 'function'
+  ) {
+    invalid('Direct app-server handle publisher returned a different or malformed run handle.');
+  }
+  return value;
 }
 
 async function prepareRoleHome(roleStateDirectory) {
@@ -232,16 +250,21 @@ async function prepareRoleHome(roleStateDirectory) {
  * review/repeatability mechanism, not a hostile-code security boundary.
  */
 export async function runDirectCodexRole({
+  appServer = null,
   disableTools = false,
   failureCode,
   mode,
   onEvent = null,
+  onRunHandle = null,
   outputSchemaPath,
   prompt,
   processRunner = runProcess,
   resultPath,
   resultInvalidCode = 'DIRECT_CODEX_RESULT_INVALID',
   roleStateDirectory,
+  phase = mode,
+  persistent = false,
+  runId = null,
   sessionId = null,
   workspaceRoot,
   maxJsonlBytes = null,
@@ -250,8 +273,16 @@ export async function runDirectCodexRole({
   const millisecondsCeiling = disableTools
     ? DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS
     : DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS;
+  const jsonlBytesCeiling = disableTools
+    ? DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES
+    : DIRECT_CODEX_MAX_JSONL_BYTES;
   const millisecondsLimit = maxMilliseconds ?? millisecondsCeiling;
-  const jsonlByteLimit = maxJsonlBytes ?? DIRECT_CODEX_MAX_JSONL_BYTES;
+  const jsonlByteLimit = maxJsonlBytes ?? jsonlBytesCeiling;
+  const model = disableTools ? 'gpt-5.6-sol' : 'gpt-5.5';
+  const disabledCapabilities = disableTools
+    ? NO_TOOL_CAPABILITIES
+    : NO_TOOL_CAPABILITIES.filter((capability) => !TOOL_CAPABILITIES.includes(capability));
+  const enabledCapabilities = disableTools ? [] : TOOL_CAPABILITIES;
   if (
     typeof workspaceRoot !== 'string'
     || !path.isAbsolute(workspaceRoot)
@@ -267,23 +298,97 @@ export async function runDirectCodexRole({
     || !resultInvalidCode
     || typeof disableTools !== 'boolean'
     || typeof processRunner !== 'function'
+    || typeof persistent !== 'boolean'
     || !Number.isSafeInteger(millisecondsLimit)
     || millisecondsLimit < 1
     || millisecondsLimit > millisecondsCeiling
     || !Number.isSafeInteger(jsonlByteLimit)
     || jsonlByteLimit < 1
-    || jsonlByteLimit > DIRECT_CODEX_MAX_JSONL_BYTES
+    || jsonlByteLimit > jsonlBytesCeiling
     || (onEvent !== null && typeof onEvent !== 'function')
-    || (sessionId !== null && !SESSION_ID.test(sessionId))
+    || (onRunHandle !== null && typeof onRunHandle !== 'function')
+    || (appServer !== null && (
+      !appServer
+      || !['standalone', 'shared'].includes(appServer.mode)
+    ))
+    || typeof phase !== 'string'
+    || !phase
+    || (runId !== null && !isGenesisRunId(runId))
+    || (sessionId !== null && !isCodexThreadId(sessionId))
   ) invalid('Direct Codex role invocation is malformed.');
 
   const root = path.resolve(workspaceRoot);
   const schema = privateFile(root, outputSchemaPath, 'Output schema path');
   const resultFile = privateFile(root, resultPath, 'Result path');
-  await prepareRoleHome(path.resolve(roleStateDirectory));
+  if (appServer === null) await prepareRoleHome(path.resolve(roleStateDirectory));
+  else if (appServer.mode === 'shared') {
+    await mkdir(path.resolve(roleStateDirectory), { recursive: true, mode: 0o700 });
+  }
+
+  if (appServer !== null) {
+    let outputSchema;
+    try {
+      outputSchema = JSON.parse(await readFile(schema, 'utf8'));
+    } catch (error) {
+      throw new GenesisError(
+        resultInvalidCode,
+        `${mode} output schema is not valid JSON.`,
+        { cause: error.message },
+      );
+    }
+    const activation = Promise.withResolvers();
+    const handle = startDirectCodexAppServerRun({
+      activation: activation.promise,
+      appServer,
+      disableTools,
+      disabledCapabilities,
+      enabledCapabilities,
+      failureCode,
+      maxJsonlBytes: jsonlByteLimit,
+      maxMilliseconds: millisecondsLimit,
+      mode,
+      model,
+      onEvent,
+      outputSchema,
+      persistent,
+      phase,
+      prompt,
+      resultInvalidCode,
+      resultPath: resultFile,
+      roleStateDirectory: path.resolve(roleStateDirectory),
+      ...(runId === null ? {} : { runId }),
+      sessionId,
+      workspaceRoot: root,
+    });
+    let activeHandle = handle;
+    try {
+      if (onRunHandle) {
+        activeHandle = publishedRunHandle(await onRunHandle(handle), handle);
+      }
+      activation.resolve();
+    } catch (error) {
+      activation.reject(error);
+      await handle.result.catch(() => {});
+      throw error;
+    }
+    // A project publisher can return its controlled wrapper, but it cannot
+    // replace the model result. Await both so neither endpoint cleanup nor the
+    // underlying standalone/shared runner can be left live, then require the
+    // wrapper to preserve the exact authoritative value by identity.
+    const [authoritative, published] = await Promise.allSettled([
+      handle.result,
+      activeHandle.result,
+    ]);
+    if (authoritative.status === 'rejected') throw authoritative.reason;
+    if (published.status === 'rejected') throw published.reason;
+    if (published.value !== authoritative.value) {
+      invalid('Direct app-server handle publisher substituted the authoritative role result.');
+    }
+    return authoritative.value;
+  }
 
   const options = [
-    '--model', disableTools ? 'gpt-5.6-sol' : 'gpt-5.5',
+    '--model', model,
     '--config', 'model_reasoning_effort="high"',
     '--config', 'model_reasoning_summary="detailed"',
     '--config', 'hide_agent_reasoning=false',
@@ -301,13 +406,10 @@ export async function runDirectCodexRole({
     '--output-schema', schema,
     '--output-last-message', resultFile,
   ];
-  for (const capability of NO_TOOL_CAPABILITIES) {
-    if (!disableTools && ['shell_tool', 'unified_exec'].includes(capability)) continue;
+  for (const capability of disabledCapabilities) {
     options.push('--disable', capability);
   }
-  if (!disableTools) {
-    options.push('--enable', 'shell_tool', '--enable', 'unified_exec');
-  }
+  for (const capability of enabledCapabilities) options.push('--enable', capability);
   const args = sessionId === null
     ? ['exec', ...options, '--cd', root, '-']
     : ['exec', 'resume', ...options, sessionId, '-'];
@@ -369,7 +471,7 @@ export async function runDirectCodexRole({
     } catch {
       continue;
     }
-    if (event?.type === 'thread.started' && SESSION_ID.test(event.thread_id || '')) {
+    if (event?.type === 'thread.started' && isCodexThreadId(event.thread_id)) {
       observedSessionId = event.thread_id;
     }
     if (event?.type === 'turn.completed') {
@@ -413,3 +515,71 @@ export async function runDirectCodexRole({
 }
 
 export const DIRECT_CODEX_NO_TOOL_CAPABILITIES = NO_TOOL_CAPABILITIES;
+
+const DIRECT_APP_SERVER_PROFILES = Object.freeze({
+  AUTHOR_PROGRAM: Object.freeze({
+    disableTools: true,
+    failureCode: 'PROGRAM_AUTHORING_ROLE_FAILED',
+    resultInvalidCode: 'PROGRAM_AUTHORING_RESULT_INVALID',
+  }),
+  RECONCILE_BLUEPRINT_FROM_PROGRAM: Object.freeze({
+    disableTools: true,
+    failureCode: 'BLUEPRINT_RECONCILIATION_ROLE_FAILED',
+    resultInvalidCode: 'BLUEPRINT_RECONCILIATION_RESULT_INVALID',
+  }),
+  REALIZE_PROJECT: Object.freeze({
+    disableTools: false,
+    failureCode: 'REALIZATION_BUILDER_ROLE_FAILED',
+    resultInvalidCode: 'REALIZATION_BUILDER_RESULT_INVALID',
+  }),
+  ASSESS_SHARED_MACHINE: Object.freeze({
+    disableTools: false,
+    failureCode: 'SHARED_MACHINE_ASSESSMENT_ROLE_FAILED',
+    resultInvalidCode: 'SHARED_MACHINE_ASSESSMENT_RESULT_INVALID',
+  }),
+  DESLOP_MACHINE: Object.freeze({
+    disableTools: false,
+    failureCode: 'MACHINE_DESLOP_ROLE_FAILED',
+    resultInvalidCode: 'MACHINE_DESLOP_RESULT_INVALID',
+  }),
+});
+
+export function isDirectCodexAppServerMode(mode) {
+  return Object.hasOwn(DIRECT_APP_SERVER_PROFILES, mode);
+}
+
+/**
+ * Adapts the common direct-role callback request used by Program, Blueprint,
+ * realization, and Machine Deslop controllers to one live app-server turn.
+ */
+export function createDirectCodexAppServerRunner({
+  appServer = { mode: 'standalone' },
+  onRunHandle,
+} = {}, {
+  runRole = runDirectCodexRole,
+} = {}) {
+  if (typeof onRunHandle !== 'function' || typeof runRole !== 'function') {
+    invalid('Direct app-server runner requires an active-run handle publisher.');
+  }
+  return async function directCodexAppServerRunner(request = {}) {
+    const profile = DIRECT_APP_SERVER_PROFILES[request.mode];
+    if (!profile) {
+      invalid('Direct app-server runner received an unsupported role mode.', {
+        mode: request.mode || null,
+      });
+    }
+    const available = request.availableBounds || {};
+    return runRole({
+      ...request,
+      ...profile,
+      appServer,
+      maxJsonlBytes: available.jsonlBytes ?? request.maxJsonlBytes,
+      maxMilliseconds: available.modelMilliseconds ?? request.maxMilliseconds,
+      onRunHandle: (handle) => onRunHandle(handle, request),
+      // Controller run identities are provenance (for example a candidate
+      // hash plus an attempt). A live app-server handle always receives its
+      // own Genesis control identity and never overloads that evidence value.
+      runId: null,
+    });
+  };
+}

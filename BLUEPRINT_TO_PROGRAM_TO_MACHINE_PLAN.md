@@ -535,10 +535,10 @@ deterministic repair limit. They are not a tool-action quota: one framework
 turn may contain as many model/tool cycles as its owner permits.
 
 - The built-in Program runner uses `gpt-5.6-sol` at high reasoning, disables
-  tools, and shares fifteen minutes of model time plus 2 MiB of raw JSONL across its
-  responses.
+  tools, and gives each of its at most three turns thirty minutes of model time
+  plus 24 MiB of raw JSONL.
 - The built-in `REALIZE_PROJECT` runner uses `gpt-5.5` at high reasoning and shares
-  eighteen wall-clock minutes and 2 MiB of raw JSONL across its responses.
+  eighteen model-execution minutes and 8 MiB of raw JSONL across its responses.
 - Neither built-in role has a model-started, command/tool, file-change, or
   tool-result-content limit. Action counts and deduplicated completed
   tool-result bytes may be observed as informational activity only.
@@ -678,14 +678,14 @@ Every proposal reports:
 
 Defaults:
 
-- Program: at most three structured responses; the built-in runner shares a
-  fifteen-minute/2-MiB boundary and disables tools.
+- Program: at most three structured responses; every built-in turn has its own
+  thirty-minute/24-MiB boundary and disables tools.
 - Machine construction: at most three structured responses; the built-in runner shares
-  an eighteen-minute/2-MiB-JSONL boundary.
+  an eighteen-minute/8-MiB-JSONL boundary.
 - Same canonical failure twice: stop.
 - Write, abort, install recovery, and unchanged checks: zero model turns.
 
-There is no automatic restart that resets the built-in runner's bounds.
+There is no automatic retry beyond the finite controller-owned turn count.
 
 ## Shortest implementation path
 

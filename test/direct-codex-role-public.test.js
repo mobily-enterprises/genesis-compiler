@@ -15,8 +15,10 @@ import test from 'node:test';
 import {
   DIRECT_CODEX_MAX_JSONL_BYTES,
   DIRECT_CODEX_NO_TOOL_CAPABILITIES,
+  DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
   DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
+  createDirectCodexAppServerRunner,
   createDirectCodexOutputMonitor,
   runDirectCodexRole,
 } from '../src/index/direct-codex-role.js';
@@ -186,6 +188,12 @@ test('a direct role never stops on action count and reports activity', async (t)
 test('direct Program and realization calls wire high reasoning and their hard process caps', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-direct-codex-role-'));
   t.after(() => rm(root, { recursive: true, force: true }));
+  const inheritedMarker = process.env.GENESIS_DIRECT_ROLE_TEST_ENV;
+  process.env.GENESIS_DIRECT_ROLE_TEST_ENV = 'inherited-by-direct-role';
+  t.after(() => {
+    if (inheritedMarker === undefined) delete process.env.GENESIS_DIRECT_ROLE_TEST_ENV;
+    else process.env.GENESIS_DIRECT_ROLE_TEST_ENV = inheritedMarker;
+  });
   await mkdir(path.join(root, 'schema'));
   await writeFile(path.join(root, 'schema/result.json'), '{}\n');
 
@@ -195,12 +203,14 @@ test('direct Program and realization calls wire high reasoning and their hard pr
       mode: 'AUTHOR_PROGRAM',
       model: 'gpt-5.6-sol',
       timeout: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
+      maxBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
     },
     {
       disableTools: false,
       mode: 'REALIZE_PROJECT',
       model: 'gpt-5.5',
       timeout: DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
+      maxBytes: DIRECT_CODEX_MAX_JSONL_BYTES,
     },
   ]) {
     let invocation;
@@ -243,12 +253,20 @@ test('direct Program and realization calls wire high reasoning and their hard pr
       assert.equal(invocation.args[0], 'exec');
     }
     assert.equal(invocation.options.timeout, input.timeout);
-    assert.equal(invocation.options.maxBytes, DIRECT_CODEX_MAX_JSONL_BYTES);
+    assert.equal(invocation.options.maxBytes, input.maxBytes);
     assert.equal(invocation.options.detached, process.platform !== 'win32');
+    assert.equal(invocation.options.cwd, root);
+    assert.equal(invocation.options.env.GENESIS_DIRECT_ROLE_TEST_ENV, 'inherited-by-direct-role');
+    assert.equal(
+      invocation.options.env.CODEX_HOME,
+      path.join(root, `${input.mode}-state`),
+    );
     assert.equal(flagValues(invocation.args, '--model')[0], input.model);
     assert.equal(invocation.args.includes('model_reasoning_effort="high"'), true);
     assert.equal(invocation.args.some((value) => value.includes('xhigh')), false);
     assert.equal(invocation.args.includes('--strict-config'), true);
+    assert.equal(invocation.args.includes('--dangerously-bypass-approvals-and-sandbox'), true);
+    assert.equal(invocation.args.includes('app-server'), false);
     const configs = new Set(flagValues(invocation.args, '--config'));
     for (const config of [
       'include_apps_instructions=false',
@@ -258,17 +276,49 @@ test('direct Program and realization calls wire high reasoning and their hard pr
     ]) assert.equal(configs.has(config), true, config);
     const disabled = flagValues(invocation.args, '--disable');
     const expectedDisabled = DIRECT_CODEX_NO_TOOL_CAPABILITIES.filter((capability) => (
-      input.disableTools || !['shell_tool', 'unified_exec'].includes(capability)
+      input.disableTools || !['deferred_executor', 'shell_tool', 'unified_exec'].includes(capability)
     ));
     assert.deepEqual(disabled, expectedDisabled);
     assert.deepEqual(
       flagValues(invocation.args, '--enable'),
-      input.disableTools ? [] : ['shell_tool', 'unified_exec'],
+      input.disableTools ? [] : ['deferred_executor', 'shell_tool', 'unified_exec'],
     );
     assert.equal(returned.runner.modelStartedActions, 0);
   }
 
-  assert.equal(DIRECT_CODEX_MAX_JSONL_BYTES, 2 * 1024 * 1024);
+  assert.equal(DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS, 30 * 60 * 1000);
+  assert.equal(DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES, 24 * 1024 * 1024);
+  assert.equal(DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS, 18 * 60 * 1000);
+  assert.equal(DIRECT_CODEX_MAX_JSONL_BYTES, 8 * 1024 * 1024);
+
+  for (const input of [
+    {
+      disableTools: true,
+      maxJsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES + 1,
+      maxMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
+      mode: 'AUTHOR_PROGRAM',
+    },
+    {
+      disableTools: false,
+      maxJsonlBytes: DIRECT_CODEX_MAX_JSONL_BYTES + 1,
+      maxMilliseconds: DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
+      mode: 'REALIZE_PROJECT',
+    },
+  ]) {
+    await assert.rejects(
+      runDirectCodexRole({
+        ...input,
+        failureCode: `${input.mode}_FAILED`,
+        outputSchemaPath: 'schema/result.json',
+        prompt: 'Do not start an over-budget role.',
+        processRunner: async () => assert.fail('invalid budget must not start Codex'),
+        resultPath: 'invalid-budget.json',
+        roleStateDirectory: path.join(root, `${input.mode}-invalid-state`),
+        workspaceRoot: root,
+      }),
+      (error) => error.code === 'DIRECT_CODEX_ROLE_INVALID',
+    );
+  }
   for (const gate of [
     'artifact',
     'current_time_reminder',
@@ -278,6 +328,51 @@ test('direct Program and realization calls wire high reasoning and their hard pr
     'request_permissions_tool',
     'skill_mcp_dependency_install',
   ]) assert.equal(DIRECT_CODEX_NO_TOOL_CAPABILITIES.includes(gate), true, gate);
+});
+
+test('standalone tool profiles retain the app-server handle path', async () => {
+  const appServer = Object.freeze({ mode: 'standalone' });
+  const observed = [];
+  const published = [];
+  const runner = createDirectCodexAppServerRunner({
+    appServer,
+    onRunHandle: (handle, request) => published.push({ handle, request }),
+  }, {
+    runRole: async (request) => {
+      observed.push(request);
+      const handle = Object.freeze({ mode: request.mode });
+      await request.onRunHandle(handle);
+      return Object.freeze({ ok: true });
+    },
+  });
+
+  for (const mode of [
+    'REALIZE_PROJECT',
+    'ASSESS_SHARED_MACHINE',
+    'DESLOP_MACHINE',
+  ]) {
+    const returned = await runner({
+      mode,
+      prompt: `Run ${mode} directly.`,
+    });
+
+    assert.equal(returned.ok, true);
+  }
+
+  assert.deepEqual(observed.map(({ mode }) => mode), [
+    'REALIZE_PROJECT',
+    'ASSESS_SHARED_MACHINE',
+    'DESLOP_MACHINE',
+  ]);
+  for (const request of observed) {
+    assert.equal(request.appServer, appServer);
+    assert.equal(request.disableTools, false);
+    assert.equal(typeof request.onRunHandle, 'function');
+  }
+  assert.deepEqual(
+    published.map(({ handle, request }) => [handle.mode, request.mode]),
+    observed.map(({ mode }) => [mode, mode]),
+  );
 });
 
 async function processIsAbsent(pid) {

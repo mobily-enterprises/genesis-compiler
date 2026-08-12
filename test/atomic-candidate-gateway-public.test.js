@@ -132,6 +132,46 @@ test('the atomic candidate gateway exposes only finite candidate operations', as
   });
 });
 
+test('exact denied paths remain readable but override exact and prefix write grants', async (t) => {
+  const { root } = await fixture(t);
+  const resource = 'src/input.js';
+  const original = await fs.readFile(path.join(root, resource), 'utf8');
+  const gateway = await startAtomicCandidateGateway({
+    workspaceRoot: root,
+    allowedPaths: [resource],
+    allowedPathPrefixes: ['src/'],
+    denyPaths: [resource],
+  });
+  t.after(() => gateway.close());
+
+  assert.deepEqual(gateway.boundary.denyPaths, [resource]);
+  const read = await tool(gateway, 1, 'candidate_read', { path: resource });
+  assert.equal(read.value.result.structuredContent.content, original);
+  const write = await tool(gateway, 2, 'candidate_write', {
+    path: resource,
+    content: 'export const changed = true;\n',
+  });
+  assert.deepEqual(write.value.result.structuredContent, {
+    ok: false,
+    code: 'WRITE_NOT_AUTHORIZED',
+  });
+  const remove = await tool(gateway, 3, 'candidate_delete', { path: resource });
+  assert.deepEqual(remove.value.result.structuredContent, {
+    ok: false,
+    code: 'WRITE_NOT_AUTHORIZED',
+  });
+  assert.equal(await fs.readFile(path.join(root, resource), 'utf8'), original);
+  assert.deepEqual(
+    gateway.audit.filter(({ path: selected }) => selected === resource)
+      .map(({ operation, result }) => ({ operation, result })),
+    [
+      { operation: 'candidate_read', result: 'ok' },
+      { operation: 'candidate_write', result: 'WRITE_NOT_AUTHORIZED' },
+      { operation: 'candidate_delete', result: 'WRITE_NOT_AUTHORIZED' },
+    ],
+  );
+});
+
 test('host, parent, Git, controller, symlink, and unauthorized paths fail closed without content', async (t) => {
   const { root } = await fixture(t);
   await fs.mkdir(path.join(root, 'nested/.git'), { recursive: true });
