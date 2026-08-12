@@ -127,7 +127,8 @@ The package resolves them relative to its own installation, not the project bein
 
 They are published as part of the npm package in [package.json](/home/merc/Development/current/genesis/package.json:19).
 
-Genesis’s own Program explicitly treats these prompt files as retained compiler inputs in [genesis/library.md](/home/merc/Development/current/genesis/genesis/library.md:9). They are not independent callable Program modules.
+Genesis’s own Program explicitly treats these prompt files as retained private
+implementation in [genesis/stewardship.md](/home/merc/Development/current/genesis/genesis/stewardship.md). They are not independent callable Program modules.
 
 ---
 

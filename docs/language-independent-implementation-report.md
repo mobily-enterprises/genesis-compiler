@@ -4,8 +4,8 @@ Status: completed evidence record for branch `genesis-next`.
 
 > Historical record: this report predates the simplified compact-stack and
 > Agent Skills architecture. Current behavior is defined by README.md,
-> genesis/library.md, genesis/types.md, and
-> BLUEPRINT_TO_PROGRAM_TO_MACHINE_PLAN.md.
+> genesis/entrypoint.md, genesis/guide.md, genesis/stewardship.md,
+> genesis/types.md, and BLUEPRINT_TO_PROGRAM_TO_MACHINE_PLAN.md.
 
 This report records the implementation and experiments required by
 `neutral-future.todo`. It judges parity by public behavior and contracts, not by
@@ -290,7 +290,7 @@ tool help, and authoritative version-matched documentation.
     Atomic prompts now permit only the candidate, capsule, and exact stack
     Context files; missing material framework guidance must become
     `STACK_CONTEXT_INCOMPLETE` for the central curator rather than being
-    borrowed from another run.
+    copied from another run.
 
 ## Final verification
 

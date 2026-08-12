@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import descriptor from "../package.descriptor.mjs";
-import { assetUrls } from "../src/index/assets.js";
+import {
+  installedAssetNames,
+  installedAssetUrl
+} from "../src/index/assets.js";
+
+const execFileAsync = promisify(execFile);
+const assetUrls = Object.fromEntries(
+  installedAssetNames().map((name) => [name, installedAssetUrl(name)])
+);
 
 test("the external Vibe64 descriptor has the exact public package shape", () => {
   assert.deepEqual(descriptor, {
@@ -11,7 +22,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
     packageId: "genesis-compiler",
     version: "0.1.0",
     kind: "runtime",
-    description: "Owns Blueprint-to-Program compilation and Program-to-Machine realization, deterministic project checking, Blueprint/Program reconciliation, structured update and stateless one-step navigation, Git-aware synchronization and conversion, and the standalone genesis CLI.",
+    description: "Owns Blueprint-to-Program compilation, Program-to-Machine realization with mandatory quality review, deterministic navigation, reconciliation and conversion, and streamed steerable Codex app-server execution through the Genesis library and CLI.",
     dependsOn: [],
     capabilities: {
       provides: ["library.genesis"],
@@ -26,11 +37,11 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
         surfaces: [
           {
             subpath: ".",
-            summary: "Exposes deterministic project checking, Blueprint/Program reconciliation, structured update and stateless one-step navigation APIs alongside Program, Machine binding, synchronization, and conversion."
+            summary: "Exposes deterministic project checking, Blueprint/Program reconciliation, stateless one-step navigation, mandatory Machine quality, synchronization/conversion, and standalone or shared app-server run control."
           },
           {
             subpath: "./cli",
-            summary: "Exposes command-line checking, update, and stateless one-step next workflows through the standalone Genesis entrypoint."
+            summary: "Exposes command-line checking, update, one-step next, live reasoning summaries, sway, and interruption through the standalone Genesis entrypoint."
           }
         ],
         containerTokens: {
@@ -75,7 +86,7 @@ test("the npm package includes the simplified lifecycle authorities once", async
   ));
   assert.equal(
     manifest.description,
-    "Compiles a living product Blueprint into reviewable Program and realizes it as a managed Machine.",
+    "Compiles a living Blueprint into Program and a managed, quality-reviewed Machine with streamed steerable execution.",
   );
   assert.deepEqual(manifest.exports, {
     ".": "./src/index.js",
@@ -84,6 +95,8 @@ test("the npm package includes the simplified lifecycle authorities once", async
   assert.equal(manifest.dependencies["@jskit-ai/agent-docs"], "0.1.114");
   for (const directory of [
     ".genesis/ownership",
+    "docs/stack-piece-authoring.md",
+    "docs/vibe64-app-server-integration.md",
     "prompts",
     "schemas",
     "skills",
@@ -96,6 +109,26 @@ test("the npm package includes the simplified lifecycle authorities once", async
       directory,
     );
   }
+});
+
+test("the packed tutorial retains every package-local documentation target", async () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const { stdout } = await execFileAsync("npm", [
+    "pack",
+    "--dry-run",
+    "--json",
+    "--ignore-scripts",
+  ], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  const files = new Set(JSON.parse(stdout)[0].files.map(({ path }) => path));
+  for (const target of [
+    "README.md",
+    "docs/stack-piece-authoring.md",
+    "docs/vibe64-app-server-integration.md",
+  ]) assert.equal(files.has(target), true, target);
 });
 
 test("the retired behavioral-oracle modules and assets are not distributed", async () => {
@@ -238,6 +271,7 @@ test("the README is a complete runnable tutorial and documents live progress hon
     "Tutorial 6: use `check` and `next` as the normal control loop",
     "Tutorial 7: resolve a Blueprint/Program conflict without merging",
     "Tutorial 8: drive Genesis from an IDE or controller",
+    "Tutorial 9: understand the mandatory Machine Deslop pass",
   ]) {
     assert.equal(readme.includes(`## ${heading}`), true, heading);
   }
@@ -252,11 +286,19 @@ test("the README is a complete runnable tutorial and documents live progress hon
   );
   assert.match(
     readme,
-    /`code: "CODEX_REASONING_SUMMARY"`[\s\S]*JSONL consumers receive that same bounded sentence in `message`/u,
+    /`code: "CODEX_REASONING_SUMMARY"`[\s\S]*JSONL consumers receive the original bounded[\s\S]*summary in `message`/u,
   );
   assert.match(
     readme,
-    /current CLI stream is deliberately one-way[\s\S]*no command-line[\s\S]*injecting a new instruction into an active turn/u,
+    /genesis sway "Keep categories optional\."[\s\S]*genesis interrupt[\s\S]*expected[\s-]*turn id/u,
+  );
+  assert.match(
+    readme,
+    /mandatory Machine Deslop pass[\s\S]*Every selected Stack component[\s\S]*There is intentionally no `genesis deslop`/u,
+  );
+  assert.match(
+    readme,
+    /one deliberately coarse shared Machine[\s\S]*schema version[\s\n]*2[\s\S]*assessment\/rebuild[\s\S]*Blueprint remains frozen in the outer controller/iu,
   );
   assert.match(
     readme,

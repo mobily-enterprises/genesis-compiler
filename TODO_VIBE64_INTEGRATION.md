@@ -11,17 +11,17 @@ When this work is resumed:
 
 1. Re-evaluate the Genesis public embedding API instead of restoring the
    prototype blindly.
-2. Give each Genesis run a dedicated, uninitialized connection to Vibe64's
-   existing Codex app-server; Vibe64 should continue to own the process.
+2. Use Genesis's `shared` app-server mode. Give each Genesis run a dedicated,
+   uninitialized connection to Vibe64's existing Codex app-server; Vibe64
+   should continue to own the process.
 3. The connection boundary should expose only `request`, `notify`, `subscribe`,
    `onDisconnect`, `setRequestHandler`, and `close`.
 4. Genesis should own initialization, thread and turn state, reasoning-event
    attribution, correction/stop handling, and connection lifetime.
 5. Prove the integration with small real programs before exposing it in the
    Vibe64 UI or release path.
-6. Do not restore confinement, relay, or split-executor architecture merely
-   because it existed in an earlier prototype; prefer the simplest working
-   host-owned connection.
+6. Do not restore the old relay or split-executor architecture merely because
+   it existed in an earlier prototype; keep the host-owned connection simple.
 
 Minimum acceptance before touching Vibe64 again:
 

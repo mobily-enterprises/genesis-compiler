@@ -2,7 +2,7 @@
   "name": "genesis-compiler",
   "version": "0.1.0",
   "type": "module",
-  "description": "Compiles a living product Blueprint into reviewable Program and realizes it as a managed Machine.",
+  "description": "Compiles a living Blueprint into Program and a managed, quality-reviewed Machine with streamed steerable execution.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"
@@ -24,6 +24,8 @@
   "files": [
     ".genesis/ownership",
     "bin",
+    "docs/stack-piece-authoring.md",
+    "docs/vibe64-app-server-integration.md",
     "genesis",
     "package.descriptor.mjs",
     "prompts",
