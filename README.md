@@ -61,9 +61,11 @@ the normal Blueprint-to-Program-to-Machine loop.
 > root-owned cgroup, and does not claim to contain malicious same-user code.
 > Normal lifecycles stop direct processes and perform exact registered cleanup;
 > interruption reports the private run and resource identity for user-owned
-> recovery. Built-in standalone no-tool and Atomic Codex roles retain their
-> separately probed outer Linux bubblewrap boundary. Tool-enabled realization,
-> shared assessment, and Deslop intentionally run Codex with ordinary user
+> recovery. Standalone direct Codex app-server roles use the invoking environment
+> and relevant project or candidate working directory. Role capability settings
+> still disable native tools for authority-only work. The separate Atomic
+> compiler retains its probed outer Linux bubblewrap boundary. Machine
+> construction, shared assessment, and Deslop run Codex with ordinary user
 > authority in their disposable candidate workspace.
 
 ### The actors: who is doing the work?

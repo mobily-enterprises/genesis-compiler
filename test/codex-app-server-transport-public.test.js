@@ -16,6 +16,8 @@ import {
   MAX_CONVERSION_PLANNER_INPUT_CHARACTERS,
   prepareOwnedAppServerRoleState,
   secureAppServerResumeParams,
+  secureAppServerThreadParams,
+  standaloneDirectToolAppServerLaunch,
   startCodexAppServerRun,
   startOwnedAppServerProcess,
 } from '../src/index/runner.js';
@@ -170,22 +172,23 @@ test('no-tool and atomic resume params omit start-only fields', () => {
     enabledCapabilities: [],
     model: 'gpt-5.6-sol',
   };
-  for (const resume of [
-    secureAppServerResumeParams({
-      cwd: '/workspace',
-      directRole,
-      permission: ':read-only',
-      transportMode: 'standalone',
-    }),
-    secureAppServerResumeParams({
-      cwd: '/workspace',
-      directRole: null,
-      permission: ':read-only',
-      transportMode: 'standalone',
-    }),
-  ]) {
+  const directResume = secureAppServerResumeParams({
+    cwd: '/workspace',
+    directRole,
+    permission: null,
+    transportMode: 'standalone',
+  });
+  const atomicResume = secureAppServerResumeParams({
+    cwd: '/workspace',
+    directRole: null,
+    permission: ':read-only',
+    transportMode: 'standalone',
+  });
+  assert.equal(Object.hasOwn(directResume, 'permissions'), false);
+  assert.equal(directResume.sandbox, 'danger-full-access');
+  assert.equal(atomicResume.permissions, ':read-only');
+  for (const resume of [directResume, atomicResume]) {
     assert.deepEqual(resume.runtimeWorkspaceRoots, []);
-    assert.equal(resume.permissions, ':read-only');
     for (const unsupported of ['environments', 'serviceName', 'ephemeral']) {
       assert.equal(Object.hasOwn(resume, unsupported), false, unsupported);
     }
@@ -194,8 +197,14 @@ test('no-tool and atomic resume params omit start-only fields', () => {
 
 
 async function installedCodexCommand() {
-  for (const directory of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
-    const command = path.join(directory, process.platform === 'win32' ? 'codex.exe' : 'codex');
+  const executable = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  const candidates = [
+    ...(process.platform === 'win32' ? [] : ['/usr/local/bin/codex']),
+    ...(process.env.PATH || '').split(path.delimiter).filter(Boolean).map((directory) => (
+      path.join(directory, executable)
+    )),
+  ];
+  for (const command of new Set(candidates)) {
     try {
       await fs.access(command);
       return command;
@@ -290,7 +299,7 @@ test('the JSONL client rejects an oversized completed record', async (t) => {
   assert.match(error.message, /oversized JSONL record/u);
 });
 
-test('the installed app-server accepts ordinary YOLO thread and turn parameters', async (t) => {
+test('the installed app-server accepts the minimal standalone no-tool launch and thread params', async (t) => {
   const command = await installedCodexCommand();
   if (command === null) {
     t.skip('Codex is not installed in this test environment.');
@@ -298,11 +307,9 @@ test('the installed app-server accepts ordinary YOLO thread and turn parameters'
   }
   const roleHome = await fs.mkdtemp(path.join(os.tmpdir(), 'genesis-real-app-server-'));
   t.after(() => fs.rm(roleHome, { recursive: true, force: true }));
-  const child = spawn(command, codexAppServerArguments({
-    disabledCapabilities: DIRECT_CODEX_NO_TOOL_CAPABILITIES,
-  }), {
-    cwd: roleHome,
-    env: { ...process.env, CODEX_HOME: roleHome },
+  const launch = standaloneDirectToolAppServerLaunch({ workspaceRoot: roleHome });
+  const child = spawn(command, launch.invocation.args, {
+    ...launch.processOptions,
     shell: false,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -335,16 +342,20 @@ test('the installed app-server accepts ordinary YOLO thread and turn parameters'
   });
   assert.equal(typeof initialized.userAgent, 'string', stderr);
   connection.notify('initialized', {});
-  const yoloStarted = await connection.request('thread/start', {
-    approvalPolicy: 'never',
-    config: { project_doc_max_bytes: 0 },
+  const noToolRole = {
+    disableTools: true,
+    disabledCapabilities: DIRECT_CODEX_NO_TOOL_CAPABILITIES,
+    enabledCapabilities: [],
+    model: 'gpt-5.6-sol',
+  };
+  const noToolStarted = await connection.request('thread/start', secureAppServerThreadParams({
     cwd: roleHome,
-    ephemeral: true,
-    model: 'gpt-5.5',
-    runtimeWorkspaceRoots: [roleHome],
-    sandbox: 'danger-full-access',
-  });
-  assert.equal(yoloStarted.sandbox?.type, 'dangerFullAccess', stderr);
+    directRole: noToolRole,
+    permission: null,
+    persistent: false,
+    transportMode: 'standalone',
+  }));
+  assert.equal(noToolStarted.sandbox?.type, 'dangerFullAccess', stderr);
   await assert.rejects(
     connection.request('turn/start', {
       approvalPolicy: 'never',
@@ -2478,7 +2489,7 @@ test('a published wrapper cannot substitute the authoritative direct-role result
   assert.equal(connection.closed, true);
 });
 
-test('standalone app-server arguments retain strict disabled capabilities', () => {
+test('atomic app-server arguments retain strict disabled capabilities', () => {
   const args = atomicCompilerAppServerArguments();
   assert.deepEqual(args.slice(0, 3), ['app-server', '--listen', 'stdio://']);
   assert.equal(args.includes('--strict-config'), true);
@@ -2629,36 +2640,4 @@ test('owned app-server role state replaces only the legacy auth symlink with a r
   assert.equal(info.mode & 0o777, 0o600);
   assert.equal(directoryInfo.mode & 0o777, 0o700);
   assert.equal(await fs.readFile(path.join(roleStateDirectory, 'auth.json'), 'utf8'), '');
-});
-
-test('standalone no-tool role-state validation rejects a symlink ancestor before launch', async (t) => {
-  if (process.platform === 'win32') {
-    t.skip('Symlink-ancestor safety coverage requires a Unix host.');
-    return;
-  }
-  const root = await workspace(t, 'AUTHOR_PROGRAM');
-  const privateRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'genesis-role-state-symlink-'));
-  t.after(() => fs.rm(privateRoot, { recursive: true, force: true }));
-  const outside = path.join(privateRoot, 'outside');
-  const redirectedParent = path.join(privateRoot, 'redirected');
-  await fs.mkdir(outside);
-  await fs.symlink(outside, redirectedParent, 'dir');
-  const schemaPath = path.join(privateRoot, 'result.schema.json');
-  await fs.writeFile(schemaPath, JSON.stringify({ type: 'object' }));
-
-  await assert.rejects(
-    runDirectCodexRole({
-      appServer: { mode: 'standalone' },
-      disableTools: true,
-      failureCode: 'PROGRAM_AUTHORING_ROLE_FAILED',
-      mode: 'AUTHOR_PROGRAM',
-      outputSchemaPath: schemaPath,
-      prompt: 'This role must fail before starting Codex.',
-      resultPath: path.join(privateRoot, 'result.json'),
-      roleStateDirectory: path.join(redirectedParent, 'missing-role-state'),
-      workspaceRoot: root,
-    }),
-    (error) => error.code === 'PROGRAM_AUTHORING_EVIDENCE_INVALID',
-  );
-  await assert.rejects(fs.access(path.join(outside, 'missing-role-state')));
 });

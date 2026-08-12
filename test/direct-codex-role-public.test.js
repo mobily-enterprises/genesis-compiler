@@ -375,6 +375,34 @@ test('standalone tool profiles retain the app-server handle path', async () => {
   );
 });
 
+test('standalone Program authority profiles route through the no-tool app-server path', async () => {
+  const appServer = Object.freeze({ mode: 'standalone' });
+  const observed = [];
+  const runner = createDirectCodexAppServerRunner({
+    appServer,
+    onRunHandle: () => {},
+  }, {
+    runRole: async (request) => {
+      observed.push(request);
+      return Object.freeze({ ok: true });
+    },
+  });
+
+  for (const mode of ['AUTHOR_PROGRAM', 'RECONCILE_BLUEPRINT_FROM_PROGRAM']) {
+    assert.equal((await runner({ mode, prompt: `Run ${mode} directly.` })).ok, true);
+  }
+
+  assert.deepEqual(observed.map(({ mode }) => mode), [
+    'AUTHOR_PROGRAM',
+    'RECONCILE_BLUEPRINT_FROM_PROGRAM',
+  ]);
+  for (const request of observed) {
+    assert.equal(request.appServer, appServer);
+    assert.equal(request.disableTools, true);
+    assert.equal(typeof request.onRunHandle, 'function');
+  }
+});
+
 async function processIsAbsent(pid) {
   try {
     process.kill(pid, 0);

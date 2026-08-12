@@ -1769,7 +1769,8 @@ const APP_SERVER_READ_ONLY_PERMISSION = ':read-only';
 const DEFAULT_APP_SERVER_RPC_TIMEOUT_MILLISECONDS = 15_000;
 export const MAX_CODEX_APP_SERVER_RPC_TIMEOUT_MILLISECONDS = 60_000;
 
-function appServerPermissionProfile(directRole) {
+function appServerPermissionProfile(directRole, transportMode) {
+  if (directRole !== null && transportMode === 'standalone') return null;
   const workspaceWrite = directRole !== null && !directRole.disableTools;
   // Tool roles use the stable, explicit turn sandbox policy below. The
   // built-in :workspace permission profile is beta and does not carry the
@@ -1975,49 +1976,12 @@ async function startOwnedAtomicAppServer({
   }
 }
 
-async function requireDirectRoleAppServerSandbox(disableTools) {
-  const capability = await probeBubblewrapLauncher({
-    code: 'DIRECT_CODEX_APP_SERVER_SANDBOX_UNAVAILABLE',
-    allowRootAssisted: true,
-  });
-  if (!capability.available) {
-    throw new GenesisError(
-      'DIRECT_CODEX_APP_SERVER_SANDBOX_UNAVAILABLE',
-      'Direct Codex app-server execution requires an operational outer Linux bubblewrap boundary.',
-      { reason: capability.reason, toolsEnabled: !disableTools },
-    );
-  }
-  return capability;
-}
-
-async function startOwnedDirectAppServer({ boundary, directRole, workspaceRoot }) {
-  if (!directRole.disableTools) {
-    const launch = standaloneDirectToolAppServerLaunch({
-      disabledCapabilities: directRole.disabledCapabilities,
-      enabledCapabilities: directRole.enabledCapabilities,
-      workspaceRoot,
-    });
-    return startOwnedAppServerProcess(launch.invocation, launch.processOptions);
-  }
-  const capability = await requireDirectRoleAppServerSandbox(directRole.disableTools);
-  const runtime = programAuthoringRuntime();
-  const sandboxArguments = await programAuthoringBubblewrapArguments({
-    workspaceRoot: boundary.sandboxRoot,
-    allowedOutputPaths: [],
-    roleStateDirectory: directRole.roleStateDirectory,
-    command: runtime.node,
-    commandArguments: [runtime.codex, ...codexAppServerArguments({
-      disabledCapabilities: directRole.disabledCapabilities,
-      enabledCapabilities: directRole.enabledCapabilities,
-    })],
-  });
-  const invocation = await sandboxInvocation(capability, sandboxArguments);
-  return startOwnedAppServerProcess(invocation);
+async function startOwnedDirectAppServer({ workspaceRoot }) {
+  const launch = standaloneDirectToolAppServerLaunch({ workspaceRoot });
+  return startOwnedAppServerProcess(launch.invocation, launch.processOptions);
 }
 
 export function standaloneDirectToolAppServerLaunch({
-  disabledCapabilities = [],
-  enabledCapabilities = [],
   env = process.env,
   workspaceRoot,
 } = {}) {
@@ -2030,10 +1994,7 @@ export function standaloneDirectToolAppServerLaunch({
   return Object.freeze({
     invocation: Object.freeze({
       command: 'codex',
-      args: Object.freeze(codexAppServerArguments({
-        disabledCapabilities,
-        enabledCapabilities,
-      })),
+      args: Object.freeze(['app-server', '--listen', 'stdio://']),
     }),
     processOptions: Object.freeze({
       cwd: path.resolve(workspaceRoot),
@@ -2048,13 +2009,11 @@ async function prepareDirectAppServerBoundary({ directRole, transportMode, works
     directRole.outputSchema,
     'Direct Codex result schema',
   );
-  if (transportMode === 'standalone' && directRole.disableTools) {
-    await prepareOwnedAppServerRoleState(directRole.roleStateDirectory, root);
-  }
-  const modelRoot = directRole.disableTools
+  const separateModelRoot = transportMode === 'shared' && directRole.disableTools;
+  const modelRoot = separateModelRoot
     ? await mkdtemp(path.join(path.dirname(root), 'direct-app-server-root-'))
     : root;
-  if (directRole.disableTools) await chmod(modelRoot, 0o700);
+  if (separateModelRoot) await chmod(modelRoot, 0o700);
   let disposed = false;
   return Object.freeze({
     direct: true,
@@ -2064,14 +2023,16 @@ async function prepareDirectAppServerBoundary({ directRole, transportMode, works
     sandboxRoot: modelRoot,
     workspaceWrite: !directRole.disableTools,
     isolation: directRole.disableTools
-      ? 'no-tools-no-workspace-v1'
+      ? transportMode === 'standalone'
+        ? 'no-tools-local-workspace-v1'
+        : 'no-tools-no-workspace-v1'
       : transportMode === 'standalone'
         ? 'yolo-local-workspace-v1'
         : 'yolo-shared-workspace-v1',
     async dispose() {
       if (disposed) return;
       disposed = true;
-      if (directRole.disableTools) {
+      if (separateModelRoot) {
         await rm(modelRoot, { recursive: true, force: true }).catch(() => {});
       }
     },
@@ -2382,7 +2343,7 @@ export function secureAppServerThreadParams({
 }) {
   const direct = directRole !== null;
   const disableTools = direct ? directRole.disableTools : true;
-  const toolsEnabled = direct && !disableTools;
+  const toolsEnabled = direct && (!disableTools || transportMode === 'standalone');
   const workspaceRoots = direct && !disableTools ? [cwd] : [];
   // An explicit empty array disables environment access for no-tool roles.
   // Tool-enabled roles use the app-server process's ordinary local tools.
@@ -2421,7 +2382,7 @@ export function secureAppServerResumeParams({
 }) {
   const direct = directRole !== null;
   const disableTools = direct ? directRole.disableTools : true;
-  const toolsEnabled = direct && !disableTools;
+  const toolsEnabled = direct && (!disableTools || transportMode === 'standalone');
   return {
     approvalPolicy: 'never',
     config: direct ? directAppServerThreadConfig(directRole) : atomicAppServerThreadConfig(),
@@ -2454,7 +2415,7 @@ export function secureAppServerTurnParams({
 }) {
   const direct = directRole !== null;
   const disableTools = direct ? directRole.disableTools : true;
-  const toolsEnabled = direct && !disableTools;
+  const toolsEnabled = direct && (!disableTools || transportMode === 'standalone');
   const workspaceRoots = direct && !disableTools ? [cwd] : [];
   const environmentParams = disableTools
     ? { environments: [] }
@@ -2603,7 +2564,7 @@ export function startCodexAppServerRun({
       'Shared Codex app-server mode requires an explicit connection factory.',
     );
   }
-  const permission = appServerPermissionProfile(directRole);
+  const permission = appServerPermissionProfile(directRole, appServer.mode);
   const cancellationRpcTimeoutMilliseconds = Math.min(rpcTimeoutMilliseconds, 4_000);
 
   const transportMode = appServer.mode;
@@ -3508,13 +3469,13 @@ export function startCodexAppServerRun({
       ),
     });
     const cwd = transportMode === 'standalone'
-      ? directRole && !directRole.disableTools
+      ? directRole
         ? path.resolve(workspaceRoot)
         : '/workspace'
       : sharedCwd();
     if (transportMode === 'standalone') {
       await installConnection(directRole
-        ? await startOwnedDirectAppServer({ boundary, directRole, workspaceRoot })
+        ? await startOwnedDirectAppServer({ workspaceRoot })
         : await startOwnedAtomicAppServer({
           persistent,
           sessionId,
