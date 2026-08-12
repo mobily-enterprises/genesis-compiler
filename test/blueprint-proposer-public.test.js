@@ -14,6 +14,10 @@ import {
 } from '../src/index/blueprint-proposer.js';
 import { readBlueprint } from '../src/index/blueprint.js';
 import { buildCodexResponseFormatSchema } from '../src/index/codex-response-schema.js';
+import {
+  DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
+  DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
+} from '../src/index/direct-codex-role.js';
 import { readProgramGraph } from '../src/index/graph.js';
 import { buildProgramReceipt } from '../src/index/program-receipt.js';
 import { loadSemanticDefaultCatalog } from '../src/index/semantic-default-catalog.js';
@@ -91,12 +95,12 @@ async function fixture(t) {
   return { privateRoot, projectRoot };
 }
 
-function withSession(value, sessionId = 'blueprint-reconciler-session') {
+function withSession(value, sessionId = 'blueprint-reconciler-session', counts = {}) {
   Object.defineProperty(value, 'runner', {
     configurable: false,
     enumerable: false,
     writable: false,
-    value: Object.freeze({ sessionId }),
+    value: Object.freeze({ sessionId, ...counts }),
   });
   return value;
 }
@@ -157,10 +161,23 @@ test('Program-winner inspection and proposal exclude Blueprint, Machine, Stack, 
   assert.equal(result.attempts, 1);
   assert.equal(result.source, PROPOSED_BLUEPRINT);
   assert.equal(requests[0].mode, 'RECONCILE_BLUEPRINT_FROM_PROGRAM');
+  assert.equal(
+    requests[0].availableBounds.jsonlBytes,
+    DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
+  );
+  assert.equal(
+    requests[0].availableBounds.modelMilliseconds <= DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
+    true,
+  );
+  assert.equal(requests[0].availableBounds.modelMilliseconds > 0, true);
   assert.deepEqual(requests[0].allowedOutputPaths, ['output/blueprint-proposal.json']);
   assert.match(requests[0].prompt, /Welcome/u);
   assert.match(requests[0].prompt, /do not transcribe or paraphrase it provision by provision/u);
   assert.match(requests[0].prompt, /substantially smaller and less detailed than the Program/u);
+  assert.match(requests[0].prompt, /English product description, never a technical specification/u);
+  assert.match(requests[0].prompt, /rather than prescribing\s+an architecture that resembles the current Program/u);
+  assert.match(requests[0].prompt, /exact API or function names/u);
+  assert.match(requests[0].prompt, /only the current implementation could be reconstructed/u);
   for (const sentinel of [
     'BLUEPRINT_LOSER_SENTINEL',
     'STACK_SENTINEL',
@@ -182,16 +199,28 @@ test('deterministic Blueprint repair stays bounded in one session', async (t) =>
     privateRoot,
     runner: async (request) => {
       requests.push(request);
-      return withSession({
-        schemaVersion: 1,
-        source: requests.length === 1 ? '# Blueprint\n\n' : PROPOSED_BLUEPRINT,
-      });
+      return withSession(
+        {
+          schemaVersion: 1,
+          source: requests.length === 1 ? '# Blueprint\n\n' : PROPOSED_BLUEPRINT,
+        },
+        'blueprint-reconciler-session',
+        requests.length === 1 ? { jsonlBytes: 100 } : {},
+      );
     },
   });
   assert.equal(result.status, 'ready');
   assert.equal(result.attempts, 2);
   assert.equal(requests[0].sessionId, null);
   assert.equal(requests[1].sessionId, 'blueprint-reconciler-session');
+  assert.equal(
+    requests[1].availableBounds.jsonlBytes,
+    DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
+  );
+  assert.equal(
+    requests[1].availableBounds.modelMilliseconds,
+    DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
+  );
   assert.match(requests[1].prompt, /DETERMINISTIC DIAGNOSTICS/u);
   assert.match(requests[1].prompt, /not a patch or provision-by-provision Program restatement/u);
   assert.equal(requests.length <= BLUEPRINT_PROPOSAL_MAX_TURNS, true);

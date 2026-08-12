@@ -91,11 +91,18 @@ function generation(attempts = 0, usage = null) {
   });
 }
 
+function semanticDisposition(changedFiles) {
+  return changedFiles.some((filePath) => (
+    filePath.startsWith('genesis/') && filePath.endsWith('.md')
+  )) ? 'changed' : 'already-current';
+}
+
 function unchangedResult(eligibility) {
   return {
     status: 'unchanged',
     mode: MODE,
     summary: 'The living Blueprint and accepted Program already match.',
+    semanticDisposition: 'already-current',
     applied: false,
     programFiles: eligibility.programFiles,
     changedFiles: [],
@@ -111,6 +118,7 @@ function blockedResult(result) {
     status: 'blocked',
     mode: MODE,
     summary: 'The complete Program proposal did not pass deterministic validation.',
+    semanticDisposition: 'undetermined',
     applied: false,
     programFiles: result.files.map(({ path: programPath }) => programPath),
     changedFiles: [],
@@ -162,18 +170,26 @@ async function proposalResult({
     );
   }
   const attempts = generated?.attempts || 0;
+  const disposition = semanticDisposition(candidate.changedFiles);
   return {
     status: 'ready',
     mode: MODE,
-    summary: attempts === 0
-      ? 'Reused the unchanged ready Program proposal without a model call.'
-      : 'Prepared one complete Program proposal for review.',
+    summary: disposition === 'already-current'
+      ? attempts === 0
+        ? 'Reused the reviewed assertion that the accepted Program already expresses the changed Blueprint.'
+        : 'AUTHOR_PROGRAM asserts that the accepted Program already expresses every guarantee in the changed Blueprint.'
+      : attempts === 0
+        ? 'Reused the unchanged ready Program proposal without a model call.'
+        : 'Prepared one complete Program proposal for review.',
+    semanticDisposition: disposition,
     applied: false,
     programFiles: candidate.programFiles,
     changedFiles: candidate.changedFiles,
     diff: candidate.diff,
     diagnostics: [],
-    guidance: 'Review the complete Program diff, then run genesis program --write.',
+    guidance: disposition === 'already-current'
+      ? 'Review this semantic no-change assertion and the complete accepted Program; run genesis program --write only if the changed Blueprint is already fully covered, or genesis program --abort if it is not.'
+      : 'Review the complete Program diff, then run genesis program --write.',
     generation: generation(attempts, generated?.usage),
   };
 }
@@ -232,6 +248,7 @@ async function propose(request, storeRoot, eligibility) {
   await emit(request.onEvent, 'PROGRAM_PROPOSAL_READY', result.summary, {
     programFiles: result.programFiles,
     changedFiles: result.changedFiles,
+    semanticDisposition: result.semanticDisposition,
     attempts: result.generation.attempts,
   });
   return result;
@@ -329,13 +346,19 @@ async function installReady(request, storeRoot) {
     const changedFiles = journal
       ? journal.operations.map(({ path: operationPath }) => operationPath)
       : prepared?.changedFiles || [];
+    const disposition = semanticDisposition(changedFiles);
     await installation.finalize();
     const result = {
       status: changedFiles.length > 0 ? 'updated' : 'unchanged',
       mode: MODE,
-      summary: changedFiles.length > 0
-        ? 'Installed the reviewed complete Program proposal.'
-        : 'The reviewed Program proposal was already installed.',
+      summary: disposition === 'already-current'
+        ? changedFiles.length > 0
+          ? 'Accepted the reviewed assertion that the Program already expresses the changed Blueprint.'
+          : 'The reviewed semantic no-change assertion was already installed.'
+        : changedFiles.length > 0
+          ? 'Installed the reviewed complete Program proposal.'
+          : 'The reviewed Program proposal was already installed.',
+      semanticDisposition: disposition,
       applied: changedFiles.length > 0,
       programFiles: verified.programFiles,
       changedFiles,
@@ -347,6 +370,7 @@ async function installReady(request, storeRoot) {
     await emit(request.onEvent, 'PROGRAM_INSTALLED', result.summary, {
       programFiles: result.programFiles,
       changedFiles,
+      semanticDisposition: disposition,
     });
     return result;
   });
@@ -363,6 +387,7 @@ async function abortProposal(request, storeRoot) {
     summary: aborted.discarded
       ? 'Discarded the private Program proposal.'
       : 'There is no private Program proposal to discard.',
+    semanticDisposition: 'not-applicable',
     applied: false,
     programFiles: [],
     changedFiles: [],

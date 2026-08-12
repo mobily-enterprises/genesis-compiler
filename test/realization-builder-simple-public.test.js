@@ -372,6 +372,39 @@ function promptAuthority(prompt) {
   return JSON.parse(prompt.slice(start + 2));
 }
 
+async function captureInitialPrompt({ candidateRoot, knowledge, projectRoot }) {
+  const stopped = new Error('initial prompt captured');
+  let prompt = null;
+  await assert.rejects(
+    proposeRealization({
+      projectRoot,
+      candidateRoot,
+      packageRoots: knowledge.packageRoots,
+      runner: async (request) => {
+        prompt = request.prompt;
+        throw stopped;
+      },
+    }),
+    (error) => error === stopped,
+  );
+  assert.notEqual(prompt, null);
+  return prompt;
+}
+
+async function replaceBlueprint(projectRoot, source, message) {
+  const receiptPath = path.join(projectRoot, '.genesis/program.json');
+  const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
+  receipt.blueprint.contentHash = sha256(source);
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), source);
+  await writeFile(receiptPath, stableJson(receipt));
+  await git(projectRoot, ['add', 'genesis/blueprint.md', '.genesis/program.json']);
+  await git(projectRoot, [
+    '-c', 'user.name=Genesis Test',
+    '-c', 'user.email=genesis-test@localhost',
+    'commit', '--quiet', '-m', message,
+  ]);
+}
+
 test('realization proposal schema is strict, bounded, and model-response compatible', async () => {
   const schema = JSON.parse(await readFile(
     new URL('../schemas/realization-proposal.schema.json', import.meta.url),
@@ -615,6 +648,109 @@ test('selection skips owned modules and an already-owned operand is unchanged au
     }),
     (error) => error.code === 'REALIZATION_INPUT_INVALID',
   );
+});
+
+test('initial authority uses lossless sorted compact JSON when pretty JSON would exceed the prompt bound', async (t) => {
+  const { projectRoot, knowledge } = await projectFixture(t);
+  const baselineCandidateRoot = await candidateFixture(t, projectRoot);
+  const baselinePrompt = await captureInitialPrompt({
+    candidateRoot: baselineCandidateRoot,
+    knowledge,
+    projectRoot,
+  });
+  const baselineAuthority = promptAuthority(baselinePrompt);
+  const baselineJsonStart = baselinePrompt.lastIndexOf('\n\n{') + 2;
+  const baselinePrettyPrompt = `${baselinePrompt.slice(0, baselineJsonStart)}${stableJson(baselineAuthority)}`;
+  const compactBytes = Buffer.byteLength(baselinePrompt, 'utf8');
+  const prettyBytes = Buffer.byteLength(baselinePrettyPrompt, 'utf8');
+  const prettyOverhead = prettyBytes - compactBytes;
+  assert.equal(prettyOverhead > 1, true);
+  assert.equal(compactBytes < REALIZATION_BUILDER_MAX_PROMPT_BYTES, true);
+
+  const remainingCompactBytes = Math.max(1, Math.floor(prettyOverhead / 2));
+  const fillerBytes = REALIZATION_BUILDER_MAX_PROMPT_BYTES
+    - compactBytes
+    - remainingCompactBytes;
+  assert.equal(fillerBytes > 0, true);
+  const blueprintSource = `${BLUEPRINT_SOURCE}${'X'.repeat(fillerBytes)}`;
+  await replaceBlueprint(
+    projectRoot,
+    blueprintSource,
+    'make pretty realization authority exceed its bound',
+  );
+  const candidateRoot = await candidateFixture(t, projectRoot);
+  let observedPrompt = null;
+  const result = await proposeRealization({
+    projectRoot,
+    candidateRoot,
+    packageRoots: knowledge.packageRoots,
+    runner: async (request) => {
+      observedPrompt = request.prompt;
+      await put(candidateRoot, 'src/page.js', 'export const GreetingPage = "/greeting";\n');
+      await put(candidateRoot, 'src/service.js', 'export const getGreeting = () => "Hello";\n');
+      return withSession(completeManifest());
+    },
+  });
+
+  assert.equal(result.status, 'ready');
+  const observedBytes = Buffer.byteLength(observedPrompt, 'utf8');
+  assert.equal(observedBytes, compactBytes + fillerBytes);
+  assert.equal(observedBytes <= REALIZATION_BUILDER_MAX_PROMPT_BYTES, true);
+  const authority = promptAuthority(observedPrompt);
+  const expectedAuthority = structuredClone(baselineAuthority);
+  expectedAuthority.inputIdentity = authority.inputIdentity;
+  expectedAuthority.blueprint.source = blueprintSource;
+  assert.deepEqual(authority, expectedAuthority);
+  const jsonStart = observedPrompt.lastIndexOf('\n\n{') + 2;
+  assert.equal(
+    observedPrompt.slice(jsonStart),
+    JSON.stringify(JSON.parse(stableJson(authority))),
+  );
+  const prettyPrompt = `${observedPrompt.slice(0, jsonStart)}${stableJson(authority)}`;
+  assert.equal(
+    Buffer.byteLength(prettyPrompt, 'utf8') > REALIZATION_BUILDER_MAX_PROMPT_BYTES,
+    true,
+  );
+});
+
+test('irreducibly oversized compact initial authority fails before the runner with exact bounds', async (t) => {
+  const { projectRoot, knowledge } = await projectFixture(t);
+  const baselineCandidateRoot = await candidateFixture(t, projectRoot);
+  const baselinePrompt = await captureInitialPrompt({
+    candidateRoot: baselineCandidateRoot,
+    knowledge,
+    projectRoot,
+  });
+  const baselineBytes = Buffer.byteLength(baselinePrompt, 'utf8');
+  const fillerBytes = REALIZATION_BUILDER_MAX_PROMPT_BYTES;
+  await replaceBlueprint(
+    projectRoot,
+    `${BLUEPRINT_SOURCE}${'X'.repeat(fillerBytes)}`,
+    'make compact realization authority exceed its bound',
+  );
+  const candidateRoot = await candidateFixture(t, projectRoot);
+  let runnerCalls = 0;
+  await assert.rejects(
+    proposeRealization({
+      projectRoot,
+      candidateRoot,
+      packageRoots: knowledge.packageRoots,
+      runner: async () => {
+        runnerCalls += 1;
+        assert.fail('an oversized initial prompt must fail before the runner');
+      },
+    }),
+    (error) => {
+      assert.equal(error.code, 'REALIZATION_BUILDER_PROMPT_TOO_LARGE');
+      assert.deepEqual(error.details, {
+        phase: 'initial',
+        bytes: baselineBytes + fillerBytes,
+        maximumBytes: REALIZATION_BUILDER_MAX_PROMPT_BYTES,
+      });
+      return true;
+    },
+  );
+  assert.equal(runnerCalls, 0);
 });
 
 test('one REALIZE_PROJECT turn edits the private worktree and returns a controller-bound complete manifest with usage', async (t) => {

@@ -10,8 +10,9 @@ import { performance } from 'node:perf_hooks';
 
 import { readInstalledAsset } from './assets.js';
 import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
+import { isCodexThreadId } from './codex-identities.js';
 import {
-  DIRECT_CODEX_MAX_JSONL_BYTES,
+  DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
   DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   runDirectCodexRole,
 } from './direct-codex-role.js';
@@ -35,7 +36,7 @@ import {
   textDecoder,
 } from './utils.js';
 
-export const PROGRAM_PROPOSAL_SCHEMA_VERSION = 2;
+export const PROGRAM_PROPOSAL_SCHEMA_VERSION = 3;
 export const PROGRAM_PROPOSAL_MAX_TURNS = 3;
 export const PROGRAM_PROPOSAL_MAX_FILES = 64;
 export const PROGRAM_PROPOSAL_MAX_OPERATIONS = 128;
@@ -43,11 +44,13 @@ export const PROGRAM_PROPOSAL_MAX_FILE_BYTES = 256 * 1024;
 export const PROGRAM_PROPOSAL_MAX_TOTAL_BYTES = 1024 * 1024;
 
 const MODE = 'AUTHOR_PROGRAM';
+const LEGACY_PROGRAM_PROPOSAL_SCHEMA_VERSION = 2;
 const MAX_DIAGNOSTICS = 24;
 const MAX_DIAGNOSTIC_MESSAGE = 320;
 const MAX_BLUEPRINT_BYTES = 1024 * 1024;
 const OUTPUT_SCHEMA_PATH = 'authoring-assets/program-proposal.schema.json';
 const RESULT_PATH = 'output/program-proposal.json';
+const WHOLE_FILE_REPLACEMENT_DIAGNOSTIC = 'Legacy replace.before must equal the complete frozen Program file; use rewrite with only the complete corrected source.';
 const SAFE_PROGRAM_PATH = /^genesis\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*\.md$/u;
 const AUTHORITIES = new Set(['preserve', 'blueprint']);
 
@@ -185,6 +188,23 @@ function lineAt(source, offset) {
   return line;
 }
 
+function firstNewPatternMatch(source, baseline, pattern) {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const prior = new Map();
+  for (const match of baseline.matchAll(new RegExp(pattern.source, flags))) {
+    prior.set(match[0], (prior.get(match[0]) || 0) + 1);
+  }
+  for (const match of source.matchAll(new RegExp(pattern.source, flags))) {
+    const remaining = prior.get(match[0]) || 0;
+    if (remaining > 0) {
+      prior.set(match[0], remaining - 1);
+      continue;
+    }
+    return match;
+  }
+  return null;
+}
+
 function neutralityDiagnostics(files) {
   const diagnostics = [];
   for (const file of files) {
@@ -200,7 +220,7 @@ function neutralityDiagnostics(files) {
       });
     }
     for (const { kind, pattern } of IMPLEMENTATION_PROSE_PATTERNS) {
-      const match = pattern.exec(file.source);
+      const match = firstNewPatternMatch(file.source, file.baseline || '', pattern);
       if (!match) continue;
       diagnostics.push({
         value: {
@@ -217,10 +237,15 @@ function neutralityDiagnostics(files) {
   return boundedDiagnostics(diagnostics);
 }
 
-/** Validates the bounded exact operation envelope returned by AUTHOR_PROGRAM. */
+/**
+ * Validates the bounded v3 envelope returned by AUTHOR_PROGRAM. The v2 branch
+ * is a controller-only adapter for callers that still supply whole-file
+ * replace operations; it is intentionally absent from the model-facing schema.
+ */
 export function validateProgramProposal(value) {
   exactKeys(value, ['schemaVersion', 'strategy', 'operations'], 'Program proposal');
-  if (value.schemaVersion !== PROGRAM_PROPOSAL_SCHEMA_VERSION) {
+  const legacyEnvelope = value.schemaVersion === LEGACY_PROGRAM_PROPOSAL_SCHEMA_VERSION;
+  if (!legacyEnvelope && value.schemaVersion !== PROGRAM_PROPOSAL_SCHEMA_VERSION) {
     failProposal('Program proposal schema version is unsupported.', {
       expected: PROGRAM_PROPOSAL_SCHEMA_VERSION,
       observed: value.schemaVersion,
@@ -238,16 +263,19 @@ export function validateProgramProposal(value) {
     });
   }
 
-  let totalBytes = 0;
+  let inputBytes = 0;
+  let outputBytes = 0;
   const operations = value.operations.map((operation, index) => {
     const label = `Program proposal operation ${index + 1}`;
-    const expected = operation?.action === 'replace'
-      ? ['action', 'path', 'before', 'after']
+    const expected = operation?.action === 'rewrite' && !legacyEnvelope
+      ? ['action', 'path', 'source']
       : operation?.action === 'write'
         ? ['action', 'path', 'source']
-        : operation?.action === 'delete'
-          ? ['action', 'path']
-          : [];
+        : operation?.action === 'replace' && legacyEnvelope
+          ? ['action', 'path', 'before', 'after']
+          : operation?.action === 'delete'
+            ? ['action', 'path']
+            : [];
     if (expected.length === 0) {
       failProposal('Program proposal contains an unsupported operation.', {
         action: operation?.action,
@@ -265,20 +293,20 @@ export function validateProgramProposal(value) {
     }
     const strings = operation.action === 'replace'
       ? [operation.before, operation.after]
-      : operation.action === 'write'
+      : operation.action === 'write' || operation.action === 'rewrite'
         ? [operation.source]
         : [];
     if (
       strings.some((source) => !normalizedUtf8(source))
       || (operation.action === 'replace' && operation.before.length === 0)
-      || (operation.action === 'write' && !operation.source.trim())
+      || (['rewrite', 'write'].includes(operation.action) && !operation.source.trim())
     ) {
       failProposal('Program proposal operation text must be bounded UTF-8 with a non-empty match or file source.', {
         path: operation.path,
         action: operation.action,
       });
     }
-    for (const source of strings) {
+    for (const [sourceIndex, source] of strings.entries()) {
       const bytes = Buffer.byteLength(source, 'utf8');
       if (bytes > PROGRAM_PROPOSAL_MAX_FILE_BYTES) {
         failProposal('A Program proposal operation text exceeds the size limit.', {
@@ -288,13 +316,23 @@ export function validateProgramProposal(value) {
           maximumBytes: PROGRAM_PROPOSAL_MAX_FILE_BYTES,
         });
       }
-      totalBytes += bytes;
+      if (operation.action === 'replace' && sourceIndex === 0) inputBytes += bytes;
+      else outputBytes += bytes;
     }
     return { ...operation };
   });
-  if (totalBytes > PROGRAM_PROPOSAL_MAX_TOTAL_BYTES) {
-    failProposal('Program proposal exceeds the total size limit.', {
-      bytes: totalBytes,
+  if (
+    legacyEnvelope
+    && inputBytes + outputBytes > PROGRAM_PROPOSAL_MAX_TOTAL_BYTES
+  ) {
+    failProposal('Legacy Program proposal text exceeds the combined total size limit.', {
+      bytes: inputBytes + outputBytes,
+      maximumBytes: PROGRAM_PROPOSAL_MAX_TOTAL_BYTES,
+    });
+  }
+  if (!legacyEnvelope && outputBytes > PROGRAM_PROPOSAL_MAX_TOTAL_BYTES) {
+    failProposal('Program proposal candidate output exceeds the total size limit.', {
+      bytes: outputBytes,
       maximumBytes: PROGRAM_PROPOSAL_MAX_TOTAL_BYTES,
     });
   }
@@ -304,20 +342,22 @@ export function validateProgramProposal(value) {
   if (stableJson(paths) !== stableJson(sorted)) {
     failProposal('Program proposal operations must be sorted by path.', { paths });
   }
-  const terminal = new Set();
+  const seen = new Set();
   for (const operation of operations) {
-    if (terminal.has(operation.path)) {
-      failProposal('A Program path cannot be changed after a write or delete operation.', {
+    if (seen.has(operation.path)) {
+      failProposal('A Program proposal may contain at most one operation for each path.', {
         path: operation.path,
       });
     }
-    if (operation.action !== 'replace') terminal.add(operation.path);
+    seen.add(operation.path);
   }
   return deepFreeze({
-    schemaVersion: PROGRAM_PROPOSAL_SCHEMA_VERSION,
+    schemaVersion: value.schemaVersion,
     strategy: value.strategy,
     operations,
-    totalBytes,
+    inputBytes,
+    outputBytes,
+    totalBytes: inputBytes + outputBytes,
   });
 }
 
@@ -330,7 +370,10 @@ export function validateCompleteProgramProposal(files, { checkNeutrality = true 
   }
   let totalBytes = 0;
   const complete = files.map((file) => {
-    if (!safeProgramPath(file.path) || !normalizedUtf8(file.source) || !file.source.trim()) {
+    const pathSafe = checkNeutrality
+      ? safeProgramPath(file.path)
+      : safeExistingProgramPath(file.path);
+    if (!pathSafe || !normalizedUtf8(file.source) || !file.source.trim()) {
       failProposal('The assembled Program contains an invalid file.', { path: file.path });
     }
     const bytes = Buffer.byteLength(file.source, 'utf8');
@@ -377,11 +420,71 @@ function assembleProgramProposal(proposal, currentFiles, authority) {
       observedStrategy: proposal.strategy,
     });
   }
-  const introduced = proposal.operations.flatMap((operation) => {
+  const frozenSources = new Map(currentFiles.map((file) => [file.path, file.source]));
+  const legacyReplacementDiagnostics = [];
+  const resolvedOperations = proposal.operations.map((operation) => {
+    if (proposal.strategy === 'replacement') {
+      if (operation.action !== 'write') {
+        failProposal('A Blueprint-winning replacement may contain only complete write operations.', {
+          path: operation.path,
+          action: operation.action,
+        });
+      }
+      return { ...operation, before: null };
+    }
+    const frozenSource = frozenSources.get(operation.path);
+    if (operation.action === 'write') {
+      if (frozenSource !== undefined) {
+        failProposal('Incremental Program writes may create only new files; use rewrite for an existing file.', {
+          path: operation.path,
+        });
+      }
+      return { ...operation, before: null };
+    }
+    if (frozenSource === undefined) {
+      failProposal('A Program operation targets a file absent from the frozen Program.', {
+        path: operation.path,
+        action: operation.action,
+      });
+    }
+    if (operation.action === 'delete') return { ...operation, before: frozenSource };
+    if (operation.action === 'replace' && operation.before !== frozenSource) {
+      legacyReplacementDiagnostics.push({
+        code: 'PROGRAM_WHOLE_FILE_REPLACEMENT_REQUIRED',
+        path: operation.path,
+        message: WHOLE_FILE_REPLACEMENT_DIAGNOSTIC,
+        occurrences: countOccurrences(frozenSource, operation.before),
+      });
+    }
+    return {
+      action: 'rewrite',
+      path: operation.path,
+      before: frozenSource,
+      source: operation.action === 'replace' ? operation.after : operation.source,
+    };
+  });
+  if (legacyReplacementDiagnostics.length > 0) {
+    failProposal('Legacy Program replacements must use complete frozen files.', {
+      diagnostics: legacyReplacementDiagnostics,
+    });
+  }
+  const frozenInputBytes = resolvedOperations.reduce((total, operation) => (
+    operation.action === 'rewrite'
+      ? total + Buffer.byteLength(operation.before, 'utf8')
+      : total
+  ), 0);
+  if (frozenInputBytes > PROGRAM_PROPOSAL_MAX_TOTAL_BYTES) {
+    failProposal('Program proposal mechanically supplied rewrite input exceeds the total size limit.', {
+      bytes: frozenInputBytes,
+      maximumBytes: PROGRAM_PROPOSAL_MAX_TOTAL_BYTES,
+    });
+  }
+  const introduced = resolvedOperations.flatMap((operation) => {
     if (operation.action === 'delete') return [];
     return [{
       path: operation.path,
-      source: operation.action === 'write' ? operation.source : operation.after,
+      source: operation.source,
+      baseline: operation.before || '',
       checkPath: operation.action === 'write',
     }];
   });
@@ -394,47 +497,21 @@ function assembleProgramProposal(proposal, currentFiles, authority) {
   const sources = new Map((authority === 'blueprint' ? [] : currentFiles).map((file) => (
     [file.path, file.source]
   )));
-  for (const operation of proposal.operations) {
-    const before = sources.get(operation.path);
-    if (proposal.strategy === 'replacement' && operation.action !== 'write') {
-      failProposal('A Blueprint-winning replacement may contain only complete write operations.', {
-        path: operation.path,
-        action: operation.action,
-      });
-    }
+  for (const operation of resolvedOperations) {
     if (operation.action === 'write') {
-      if (sources.has(operation.path)) {
-        failProposal('Incremental Program writes may create only new files; use exact replace for an existing file.', {
-          path: operation.path,
-        });
-      }
       sources.set(operation.path, operation.source);
       continue;
-    }
-    if (before === undefined) {
-      failProposal('A Program operation targets a file absent from the frozen Program.', {
-        path: operation.path,
-        action: operation.action,
-      });
     }
     if (operation.action === 'delete') {
       sources.delete(operation.path);
       continue;
     }
-    const occurrences = countOccurrences(before, operation.before);
-    if (occurrences !== 1) {
-      failProposal('An exact Program replacement must match exactly once.', {
-        path: operation.path,
-        occurrences,
-      });
-    }
-    const after = before.replace(operation.before, operation.after);
-    if (!after.trim()) {
-      failProposal('An exact Program replacement cannot leave an empty file.', {
+    if (!operation.source.trim()) {
+      failProposal('A whole-file Program rewrite cannot leave an empty file.', {
         path: operation.path,
       });
     }
-    sources.set(operation.path, after);
+    sources.set(operation.path, operation.source);
   }
   return validateCompleteProgramProposal([...sources.entries()]
     .sort(([left], [right]) => compareText(left, right))
@@ -644,11 +721,19 @@ function currentProgramText(files) {
 function initialPrompt({ authority, instructions, catalog, inputs }) {
   const preservation = authority === 'blueprint'
     ? 'The complete current Blueprint is the sole winning product authority for this explicit reconciliation. Use strategy "replacement" and return one complete write operation for every final Program file. The current Program below is reference material only, not a preservation baseline: discard Program-only meaning that the Blueprint does not state and never merge the two authorities.'
-    : 'Use strategy "incremental". Omitted accepted files are preserved byte-for-byte by the controller. For an existing file, return the smallest exact replace operation whose non-empty before text occurs once; do not retransmit the whole file. Use write only for a new file and delete only for a removed file. An independently additive requirement belongs in the smallest new module or modules; do not add reciprocal Uses, navigation, discoverability, cleanup, or stylistic changes to accepted modules unless the Blueprint explicitly changes that existing behavior.';
+    : 'Use strategy "incremental". Omitted accepted files are preserved byte-for-byte by the controller. For every changed existing file, return exactly one rewrite operation containing only its existing path and complete corrected source. Genesis mechanically binds rewrite to the exact frozen file; do not echo that file as a before value and do not use contextual replace operations. Use write only for a new file and delete only for a removed file. An empty operation list is a substantive assertion that the complete accepted Program already expresses every guarantee in the current Blueprint; use it only when that is genuinely true, never to avoid authoring, and expect it to be reviewed as a no-change proposal. An independently additive requirement belongs in the smallest new module or modules; do not add reciprocal Uses, navigation, discoverability, cleanup, or stylistic changes to accepted modules unless the Blueprint explicitly changes that existing behavior.';
   const programLabel = authority === 'blueprint'
     ? 'CURRENT DIVERGENT PROGRAM (NON-AUTHORITATIVE REFERENCE)'
     : 'CURRENT ACCEPTED PROGRAM (BYTE-PRESERVATION BASELINE)';
-  return `${instructions.trim()}\n\nWHOLE-PROGRAM INVOCATION\n\nYou are the only Program role. Return one bounded operation envelope from which Genesis will assemble and validate the complete Program. ${preservation} Operations must be sorted by path. Use only Markdown paths beneath genesis/; genesis/blueprint.md and genesis/stack.md are reserved. Do not wait for a classifier, planner, per-module author, checker, or reviewer. Do not use or infer any technology, stack, implementation, manifest, ownership, or source-code facts. Return only the value required by program-proposal.schema.json.\n\nEXACT CURRENT BLUEPRINT\n\n--- BEGIN genesis/blueprint.md ---\n${inputs.blueprint.source}\n--- END genesis/blueprint.md ---\n\n${programLabel}\n\n${currentProgramText(inputs.programFiles)}\n\nIMMUTABLE SEMANTIC-DEFAULT CATALOG\n\n${catalog.trim()}\n`;
+  return `${instructions.trim()}\n\nWHOLE-PROGRAM INVOCATION\n\nYou are the only Program role. Return one bounded operation envelope from which Genesis will assemble and validate the complete Program. ${preservation} Operations must be sorted by path. Use only Markdown paths beneath genesis/; genesis/blueprint.md and genesis/stack.md are reserved. Program dependency links use semantic destinations such as \`@/module.md#provider\`; never use a \`package:\` destination or a native implementation path. Do not wait for a classifier, planner, per-module author, checker, or reviewer. Do not use or infer any technology, stack, implementation, manifest, ownership, or source-code facts. Return only the value required by program-proposal.schema.json.\n\nEXACT CURRENT BLUEPRINT\n\n--- BEGIN genesis/blueprint.md ---\n${inputs.blueprint.source}\n--- END genesis/blueprint.md ---\n\n${programLabel}\n\n${currentProgramText(inputs.programFiles)}\n\nIMMUTABLE SEMANTIC-DEFAULT CATALOG\n\n${catalog.trim()}\n`;
+}
+
+function legacyWholeFileReplacementDiagnostic(diagnostic) {
+  return diagnostic?.code === 'PROGRAM_WHOLE_FILE_REPLACEMENT_REQUIRED'
+    && diagnostic?.message === WHOLE_FILE_REPLACEMENT_DIAGNOSTIC
+    && safeExistingProgramPath(diagnostic.path)
+    && Number.isSafeInteger(diagnostic.occurrences)
+    && diagnostic.occurrences >= 0;
 }
 
 function repairPrompt(candidate, diagnostics, authority) {
@@ -661,10 +746,17 @@ function repairPrompt(candidate, diagnostics, authority) {
       })),
     })
     : '(The prior response was not a structurally usable complete candidate.)\n';
+  const legacyReplacementFailed = diagnostics.some(legacyWholeFileReplacementDiagnostic);
   const authorityInstruction = authority === 'blueprint'
     ? 'The complete Blueprint remains the sole authority. Return a corrected replacement envelope with one complete write for every final file; do not restore Program-only meaning.'
-    : 'Return a corrected incremental envelope. Omitted accepted files remain byte-identical; use the smallest unique exact replacement for an existing file and do not retransmit unaffected files.';
-  return `Your previous operation envelope remains in this session and its assembled complete Program failed deterministic validation. Return the entire corrected operation envelope. ${authorityInstruction} Do not introduce technology or implementation detail.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${previous}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`;
+    : `Return a corrected incremental envelope. Omitted accepted files remain byte-identical. Every changed existing file requires exactly one rewrite operation containing its path and complete corrected source.${legacyReplacementFailed ? ' Convert each rejected legacy replace operation to rewrite; do not copy or return the frozen file.' : ''}`;
+  const packageDependencyFailed = diagnostics.some(({ message }) => (
+    message.includes('a native package dependency')
+  ));
+  const deterministicGuidance = packageDependencyFailed
+    ? '\n\nDETERMINISTIC REPAIR RULE\n\nA Markdown link destination beginning `package:` is forbidden Program prose. Remove every such destination from the affected file. Express a Program dependency with its semantic `@/module.md#provider` link, or state only the product behavior when no Program provider exists.'
+    : '';
+  return `Your previous operation envelope remains in this session and its assembled complete Program failed deterministic validation. Return the entire corrected operation envelope. ${authorityInstruction} Preserve every unaffected operation from the prior envelope retained in this session; a repair must not silently drop a valid Program change or collapse a materially changed Blueprint into the unchanged accepted Program. Change only what the deterministic diagnostics require, except where that exact correction mechanically requires one whole-file rewrite. Do not introduce technology or implementation detail.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${previous}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}${deterministicGuidance}`;
 }
 
 function compactMessage(value) {
@@ -682,13 +774,18 @@ function compactDiagnostic(value, fallbackPath = null) {
     ? value.code
     : 'PROGRAM_PROPOSAL_INVALID';
   const candidatePath = value?.path || value?.details?.path || fallbackPath;
-  const diagnosticPath = safeProgramPath(candidatePath) ? candidatePath : null;
+  const diagnosticPath = safeExistingProgramPath(candidatePath) ? candidatePath : null;
   const line = Number.isSafeInteger(value?.line) && value.line > 0 ? value.line : null;
+  const candidateOccurrences = value?.occurrences ?? value?.details?.occurrences;
+  const occurrences = Number.isSafeInteger(candidateOccurrences) && candidateOccurrences >= 0
+    ? candidateOccurrences
+    : null;
   return {
     code,
     path: diagnosticPath,
     line,
     message: compactMessage(value?.message),
+    ...(occurrences === null ? {} : { occurrences }),
   };
 }
 
@@ -704,14 +801,17 @@ function boundedDiagnostics(values) {
   const unique = sorted.filter((entry, index) => (
     index === 0 || stableJson(entry) !== stableJson(sorted[index - 1])
   ));
-  if (unique.length <= MAX_DIAGNOSTICS) return deepFreeze(unique);
+  const maximum = unique.every(legacyWholeFileReplacementDiagnostic)
+    ? PROGRAM_PROPOSAL_MAX_FILES
+    : MAX_DIAGNOSTICS;
+  if (unique.length <= maximum) return deepFreeze(unique);
   return deepFreeze([
-    ...unique.slice(0, MAX_DIAGNOSTICS - 1),
+    ...unique.slice(0, maximum - 1),
     {
       code: 'PROGRAM_DIAGNOSTICS_TRUNCATED',
       path: null,
       line: null,
-      message: `${unique.length - (MAX_DIAGNOSTICS - 1)} additional deterministic diagnostics were omitted.`,
+      message: `${unique.length - (maximum - 1)} additional deterministic diagnostics were omitted.`,
     },
   ]);
 }
@@ -856,9 +956,7 @@ async function stageTurnWorkspace(invocationRoot, schemaSource) {
 
 function observedSessionId(returned) {
   const value = returned?.runner?.sessionId;
-  return typeof value === 'string' && /^[a-zA-Z0-9-]{1,256}$/u.test(value)
-    ? value
-    : null;
+  return isCodexThreadId(value) ? value : null;
 }
 
 async function defaultProgramAuthorRunner({
@@ -901,18 +999,18 @@ function programBudgetExceeded(budget, limit, observed) {
   );
 }
 
-function remapProgramBudgetError(error, consumed) {
+function remapProgramBudgetError(error) {
   if (error?.code !== 'DIRECT_CODEX_BUDGET_EXCEEDED') return error;
   const budget = error.details?.budget;
   const limits = {
-    jsonlBytes: DIRECT_CODEX_MAX_JSONL_BYTES,
+    jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
     modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   };
   if (!Object.hasOwn(limits, budget)) return error;
   return programBudgetExceeded(
     budget,
     limits[budget],
-    Math.ceil((consumed[budget] || 0) + (error.details?.observed || 0)),
+    Math.ceil(error.details?.observed || 0),
   );
 }
 
@@ -993,8 +1091,11 @@ function usageCounter() {
         ),
         activity: { ...activityObserved },
         budget: {
+          limitScope: 'per-turn',
+          observedScope: 'operation',
+          maxTurns: PROGRAM_PROPOSAL_MAX_TURNS,
           limits: {
-            jsonlBytes: DIRECT_CODEX_MAX_JSONL_BYTES,
+            jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
             modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
           },
           observed: { ...budgetObserved },
@@ -1110,25 +1211,6 @@ export async function proposeProgram({
       });
     };
     while (attempts < PROGRAM_PROPOSAL_MAX_TURNS) {
-      const remainingMilliseconds = Math.floor(
-        DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS - modelMilliseconds,
-      );
-      if (usesBuiltInRunner && remainingMilliseconds < 1) {
-        return blockedByBudget(programBudgetExceeded(
-          'modelMilliseconds',
-          DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-          Math.ceil(modelMilliseconds),
-        ));
-      }
-      const remainingJsonlBytes = DIRECT_CODEX_MAX_JSONL_BYTES
-        - budgetObserved.jsonlBytes;
-      if (usesBuiltInRunner && remainingJsonlBytes < 1) {
-        return blockedByBudget(programBudgetExceeded(
-          'jsonlBytes',
-          DIRECT_CODEX_MAX_JSONL_BYTES,
-          budgetObserved.jsonlBytes,
-        ));
-      }
       attempts += 1;
       const modelStartedAt = performance.now();
       let returned;
@@ -1141,8 +1223,8 @@ export async function proposeProgram({
           resultPath: RESULT_PATH,
           allowedOutputPaths: Object.freeze([RESULT_PATH]),
           availableBounds: Object.freeze({
-            jsonlBytes: Math.max(0, remainingJsonlBytes),
-            modelMilliseconds: Math.max(0, remainingMilliseconds),
+            jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
+            modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
           }),
           onEvent: observeEvent,
           persistent: true,
@@ -1152,14 +1234,10 @@ export async function proposeProgram({
           inputIdentity: inputHash,
         }));
       } catch (error) {
-        const priorModelMilliseconds = modelMilliseconds;
         modelMilliseconds += performance.now() - modelStartedAt;
         budgetObserved.modelMilliseconds = Math.ceil(modelMilliseconds);
         if (!usesBuiltInRunner) throw error;
-        const mapped = remapProgramBudgetError(error, {
-          ...budgetObserved,
-          modelMilliseconds: priorModelMilliseconds,
-        });
+        const mapped = remapProgramBudgetError(error);
         if (mapped?.code === 'DIRECT_CODEX_BUDGET_EXCEEDED') {
           return blockedByBudget(mapped);
         }
@@ -1167,24 +1245,10 @@ export async function proposeProgram({
       }
       modelMilliseconds += performance.now() - modelStartedAt;
       budgetObserved.modelMilliseconds = Math.ceil(modelMilliseconds);
-      if (usesBuiltInRunner && modelMilliseconds > DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS) {
-        return blockedByBudget(programBudgetExceeded(
-          'modelMilliseconds',
-          DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-          Math.ceil(modelMilliseconds),
-        ));
-      }
       for (const name of Object.keys(activityObserved)) {
         activityObserved[name] += returnedRunnerCount(returned, name);
       }
       budgetObserved.jsonlBytes += returnedRunnerCount(returned, 'jsonlBytes');
-      if (usesBuiltInRunner && budgetObserved.jsonlBytes > DIRECT_CODEX_MAX_JSONL_BYTES) {
-        return blockedByBudget(programBudgetExceeded(
-          'jsonlBytes',
-          DIRECT_CODEX_MAX_JSONL_BYTES,
-          budgetObserved.jsonlBytes,
-        ));
-      }
       const returnedSessionId = observedSessionId(returned);
       if (returnedSessionId === null) {
         throw new GenesisError(
@@ -1253,7 +1317,11 @@ export async function proposeProgram({
         || failureHash === previousFailureHash
       ) break;
       previousFailureHash = failureHash;
-      prompt = repairPrompt(proposal, diagnostics, selectedAuthority);
+      prompt = repairPrompt(
+        proposal,
+        diagnostics,
+        selectedAuthority,
+      );
     }
     return proposalResult({
       status: 'blocked',

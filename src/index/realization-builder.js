@@ -47,6 +47,7 @@ import {
   readRegularFileInside,
   sha256,
   stableJson,
+  stableObject,
   pathState,
 } from './utils.js';
 
@@ -55,7 +56,7 @@ export const REALIZATION_PROPOSAL_MAX_TURNS = 3;
 export const REALIZATION_PROPOSAL_MAX_MODULES = 64;
 export const REALIZATION_PROPOSAL_MAX_AUXILIARIES = REALIZATION_INPUT_MAX_FILES;
 export const REALIZATION_PROPOSAL_MAX_SURFACES = 256;
-export const REALIZATION_BUILDER_MAX_PROMPT_BYTES = 48 * 1024;
+export const REALIZATION_BUILDER_MAX_PROMPT_BYTES = 60 * 1024;
 
 const MODE = 'REALIZE_PROJECT';
 const PRIVATE_BUILDER_ROOT = '.genesis-builder';
@@ -1217,6 +1218,10 @@ function boundedBuilderPrompt(source, phase) {
   return source;
 }
 
+function compactStableJson(value) {
+  return JSON.stringify(stableObject(value));
+}
+
 function initialPrompt({ assets, input }) {
   const { selected, included } = modelProgramPaths(input);
   const authority = {
@@ -1240,7 +1245,7 @@ function initialPrompt({ assets, input }) {
     request: input.request,
   };
   return boundedBuilderPrompt(
-    `${assets.instructions.trim()}\n\nREALIZE_PROJECT INVOCATION\n\nThe JSON below is the bounded task-relevant view of frozen authority. The controller retains the complete receipt, hashes, Git inventory, and stack projection under inputIdentity; those omitted facts still invalidate a stale proposal. The private worktree contains the exact project bytes. Inspect and edit it without changing Genesis authority. Agent Skill SKILL.md instructions are included under activatedKnowledge. Their linked resources are deliberately omitted from this prompt: resolve each listed path beneath that skill's resourceRoot and read only a resource relevant to this task. The listed hashes bind those controller-owned, read-only files to the frozen skill directory. When stack.substrate is present, its files are the current shared seams. Selected native tooling may create new substrate seams and add or update its records as required; the controller discovers and attests those exact changes. Never hand-edit unrelated existing records. legacyOwnership lists exact auxiliaries the controller will migrate out of Program ownership. Return manifest entries only for Program records with selected=true.\n\n${stableJson(authority)}`,
+    `${assets.instructions.trim()}\n\nREALIZE_PROJECT INVOCATION\n\nThe JSON below is the bounded task-relevant view of frozen authority. The controller retains the complete receipt, hashes, Git inventory, and stack projection under inputIdentity; those omitted facts still invalidate a stale proposal. The private worktree contains the exact project bytes. Inspect and edit it without changing Genesis authority. Agent Skill SKILL.md instructions are included under activatedKnowledge. Their linked resources are deliberately omitted from this prompt: resolve each listed path beneath that skill's resourceRoot and read only a resource relevant to this task. The listed hashes bind those controller-owned, read-only files to the frozen skill directory. When stack.substrate is present, its files are the current shared seams. Selected native tooling may create new substrate seams and add or update its records as required; the controller discovers and attests those exact changes. Never hand-edit unrelated existing records. legacyOwnership lists exact auxiliaries the controller will migrate out of Program ownership. Return manifest entries only for Program records with selected=true.\n\n${compactStableJson(authority)}`,
     'initial',
   );
 }

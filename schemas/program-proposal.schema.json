@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schemaVersion", "strategy", "operations"],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 2 },
+    "schemaVersion": { "type": "integer", "const": 3 },
     "strategy": {
       "type": "string",
       "enum": ["incremental", "replacement"]
@@ -19,16 +19,16 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["action", "path", "before", "after"],
+            "description": "The sole operation for one changed existing Program file. Genesis supplies the frozen current file mechanically; source is only the complete corrected file.",
+            "required": ["action", "path", "source"],
             "properties": {
-              "action": { "type": "string", "const": "replace" },
+              "action": { "type": "string", "const": "rewrite" },
               "path": {
                 "type": "string",
                 "maxLength": 240,
-                "pattern": "^genesis/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.md$"
+                "pattern": "^genesis/(?:[^/\\\\\\u0000-\\u001f\\u007f]+/)*[^/\\\\\\u0000-\\u001f\\u007f]+\\.md$"
               },
-              "before": { "type": "string", "minLength": 1, "maxLength": 262144 },
-              "after": { "type": "string", "maxLength": 262144 }
+              "source": { "type": "string", "minLength": 1, "maxLength": 262144 }
             }
           },
           {
@@ -54,7 +54,7 @@
               "path": {
                 "type": "string",
                 "maxLength": 240,
-                "pattern": "^genesis/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.md$"
+                "pattern": "^genesis/(?:[^/\\\\\\u0000-\\u001f\\u007f]+/)*[^/\\\\\\u0000-\\u001f\\u007f]+\\.md$"
               }
             }
           }

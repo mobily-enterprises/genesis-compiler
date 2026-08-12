@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import {
   access,
   readFile,
@@ -7,6 +8,8 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { authorProgramProject } from '../src/index/program-authoring.js';
 import { gitContext } from '../src/index/git.js';
@@ -19,6 +22,10 @@ import {
 import { sha256, stableJson } from '../src/index/utils.js';
 import { createGitProject } from './oracle-helpers.js';
 
+const executeFile = promisify(execFile);
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const executable = path.join(packageRoot, 'bin/genesis.js');
+
 const INITIAL_BLUEPRINT = `# Blueprint
 
 Create a small greeting application.
@@ -29,9 +36,19 @@ const UPDATED_BLUEPRINT = `# Blueprint
 Create a small book catalogue application that lists books.
 `;
 
+const REWORDED_BLUEPRINT = `# Blueprint
+
+Create a small application that greets people.
+`;
+
 const ADDITIVE_BLUEPRINT = `${INITIAL_BLUEPRINT.trimEnd()}
 
 Also expose a public About page at \`/about\` that says this application greets people.
+`;
+
+const FRIENDLY_BLUEPRINT = `# Blueprint
+
+Create a small greeting application that returns a friendly greeting.
 `;
 
 const GREETING_PROGRAM = `# Greeting service
@@ -88,6 +105,11 @@ It returns the current book catalogue.
 The books in the catalogue.
 `;
 
+const FRIENDLY_GREETING_PROGRAM = GREETING_PROGRAM.replace(
+  'It returns a greeting for `name`.',
+  'It returns a friendly greeting for `name`.',
+);
+
 const ABOUT_PROGRAM = `# About page
 
 ## Boundary
@@ -120,13 +142,18 @@ const INVALID_PROGRAM = `# Invalid module
 This intentionally has no Boundary section.
 `;
 
-function proposal(files, { deletes = [] } = {}) {
+function proposal(files, { deletes = [], rewrites = [] } = {}) {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     strategy: 'incremental',
     operations: [
       ...Object.entries(files).map(([filePath, source]) => ({
         action: 'write',
+        path: filePath,
+        source,
+      })),
+      ...rewrites.map(({ path: filePath, source }) => ({
+        action: 'rewrite',
         path: filePath,
         source,
       })),
@@ -243,6 +270,126 @@ test('one complete Program proposal stays private, is reused without AI, and ins
   assert.deepEqual(unchanged.changedFiles, []);
 });
 
+test('rewrite becomes the exact reviewed installation plan and current accepted Program', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([proposal({ 'genesis/greeting.md': GREETING_PROGRAM })], []),
+  });
+  await authorProgramProject({ projectRoot, write: true });
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), FRIENDLY_BLUEPRINT);
+
+  const calls = [];
+  const ready = await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([proposal({}, {
+      rewrites: [{
+        path: 'genesis/greeting.md',
+        source: FRIENDLY_GREETING_PROGRAM,
+      }],
+    })], calls, 'rewrite-install-session'),
+  });
+  assert.equal(ready.status, 'ready');
+  assert.deepEqual(ready.programFiles, ['genesis/greeting.md']);
+  assert.equal(ready.changedFiles.includes('genesis/greeting.md'), true);
+  assert.match(ready.diff, /friendly greeting/u);
+  assert.equal(
+    await readFile(path.join(projectRoot, 'genesis/greeting.md'), 'utf8'),
+    GREETING_PROGRAM,
+  );
+  assert.match(calls[0].prompt, /rewrite operation/u);
+
+  const reused = await authorProgramProject({
+    projectRoot,
+    runner: async () => assert.fail('The exact ready rewrite must be reused without a model call.'),
+  });
+  assert.deepEqual(reused.changedFiles, ready.changedFiles);
+
+  const installed = await authorProgramProject({ projectRoot, write: true });
+  assert.equal(installed.status, 'updated');
+  assert.equal(
+    await readFile(path.join(projectRoot, 'genesis/greeting.md'), 'utf8'),
+    FRIENDLY_GREETING_PROGRAM,
+  );
+  assert.equal((await readProgramReceipt(projectRoot)).status, 'current');
+});
+
+test('rewrite installation rejects a changed frozen target before applying its plan', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([proposal({ 'genesis/greeting.md': GREETING_PROGRAM })], []),
+  });
+  await authorProgramProject({ projectRoot, write: true });
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), FRIENDLY_BLUEPRINT);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([proposal({}, {
+      rewrites: [{
+        path: 'genesis/greeting.md',
+        source: FRIENDLY_GREETING_PROGRAM,
+      }],
+    })], []),
+  });
+
+  const concurrentSource = GREETING_PROGRAM.replace('Name to greet.', 'Current name to greet.');
+  await writeFile(path.join(projectRoot, 'genesis/greeting.md'), concurrentSource);
+  await assert.rejects(
+    authorProgramProject({ projectRoot, write: true }),
+    (error) => error.code === 'PROGRAM_PROPOSER_INPUT_CHANGED',
+  );
+  assert.equal(
+    await readFile(path.join(projectRoot, 'genesis/greeting.md'), 'utf8'),
+    concurrentSource,
+  );
+});
+
+test('a semantic no-change proposal is explicit in API, JSON, and human review output', async (t) => {
+  const projectRoot = await fixture(t);
+  await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([
+      proposal({ 'genesis/greeting.md': GREETING_PROGRAM }),
+    ], []),
+  });
+  await authorProgramProject({ projectRoot, write: true });
+  await writeFile(path.join(projectRoot, 'genesis/blueprint.md'), REWORDED_BLUEPRINT);
+
+  const ready = await authorProgramProject({
+    projectRoot,
+    runner: queuedRunner([proposal({})], []),
+  });
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.semanticDisposition, 'already-current');
+  assert.match(ready.summary, /already expresses every guarantee/u);
+  assert.match(ready.guidance, /semantic no-change assertion/u);
+  assert.match(ready.guidance, /program --abort/u);
+  assert.equal(ready.diff, '');
+  assert.deepEqual(ready.changedFiles, ['.genesis/program.json']);
+
+  const plain = await executeFile(process.execPath, [
+    executable,
+    'program',
+    '--project-root',
+    projectRoot,
+  ], { encoding: 'utf8' });
+  assert.match(plain.stdout, /accepted Program already expresses the changed Blueprint/u);
+  assert.match(plain.stdout, /Semantic disposition: already-current/u);
+  assert.match(plain.stdout, /program --abort/u);
+
+  const json = await executeFile(process.execPath, [
+    executable,
+    'program',
+    '--project-root',
+    projectRoot,
+    '--json',
+  ], { encoding: 'utf8' });
+  const structured = JSON.parse(json.stdout);
+  assert.equal(structured.semanticDisposition, 'already-current');
+  assert.match(structured.summary, /accepted Program already expresses the changed Blueprint/u);
+  assert.match(structured.guidance, /semantic no-change assertion/u);
+});
+
 test('a changed living Blueprint replaces the complete Program and removes obsolete files', async (t) => {
   const projectRoot = await fixture(t);
   await authorProgramProject({
@@ -357,7 +504,7 @@ test('deterministic rejection is bounded and its completed private attempt is di
   assert.equal(calls[1].sessionId, 'bounded-repair-session');
   assert.match(calls[1].prompt, /DETERMINISTIC DIAGNOSTICS/u);
   assert.match(calls[1].prompt, /Omitted accepted files remain byte-identical/u);
-  assert.match(calls[1].prompt, /smallest unique exact replacement/u);
+  assert.match(calls[1].prompt, /one rewrite operation/u);
   assert.doesNotMatch(calls[1].prompt, /# Invalid module/u);
   await missing(path.join(projectRoot, 'genesis/invalid.md'));
   const storeRoot = await readyProposalStoreRoot(await gitContext(projectRoot));

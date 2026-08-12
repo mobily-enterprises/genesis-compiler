@@ -1500,6 +1500,9 @@ function writeProgramAuthoringResult(result) {
     writeLine(process.stdout, result.diff);
   }
   if (result.summary) writeLine(process.stdout, result.summary);
+  if (result.semanticDisposition) {
+    writeLine(process.stdout, `Semantic disposition: ${result.semanticDisposition}`);
+  }
   if (result.runId) writeLine(process.stdout, `Run: ${result.runId}`);
   if (result.phase) writeLine(process.stdout, `Phase: ${result.phase}`);
   writeNamedItems("Program files", result.programFiles);

@@ -66,7 +66,7 @@ function withSession(value, sessionId) {
 
 function programProposal(source = BLUEPRINT_PROGRAM) {
   return withSession({
-    schemaVersion: 2,
+    schemaVersion: 3,
     strategy: 'replacement',
     operations: [{ action: 'write', path: 'genesis/greeting.md', source }],
   }, 'update-program-author-session');

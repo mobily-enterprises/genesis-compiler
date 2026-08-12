@@ -6,13 +6,13 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
-import { performance } from 'node:perf_hooks';
 
 import { readInstalledAsset, installedAssetPath } from './assets.js';
 import { parseBlueprintSource } from './blueprint.js';
 import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
+import { isCodexThreadId } from './codex-identities.js';
 import {
-  DIRECT_CODEX_MAX_JSONL_BYTES,
+  DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
   DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   runDirectCodexRole,
 } from './direct-codex-role.js';
@@ -307,11 +307,6 @@ async function defaultRunner({
   });
 }
 
-function runnerCount(value, key) {
-  const count = value?.runner?.[key];
-  return Number.isSafeInteger(count) && count >= 0 ? count : 0;
-}
-
 /** Proposes one reviewed full Blueprint from a frozen complete Program. */
 export async function proposeBlueprint({
   expectedInputHash = null,
@@ -349,12 +344,9 @@ export async function proposeBlueprint({
   let previousFailureHash = null;
   let lastProposal = null;
   let lastDiagnostics = [];
-  let modelMilliseconds = 0;
-  let jsonlBytes = 0;
   try {
     while (attempts < BLUEPRINT_PROPOSAL_MAX_TURNS) {
       attempts += 1;
-      const started = performance.now();
       const returned = await invoke(deepFreeze({
         workspaceRoot,
         prompt,
@@ -363,11 +355,8 @@ export async function proposeBlueprint({
         resultPath: RESULT_PATH,
         allowedOutputPaths: [RESULT_PATH],
         availableBounds: {
-          jsonlBytes: Math.max(0, DIRECT_CODEX_MAX_JSONL_BYTES - jsonlBytes),
-          modelMilliseconds: Math.max(
-            1,
-            Math.floor(DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS - modelMilliseconds),
-          ),
+          jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
+          modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
         },
         onEvent,
         persistent: true,
@@ -376,10 +365,8 @@ export async function proposeBlueprint({
         turn: attempts,
         inputIdentity: context.snapshot.inputHash,
       }));
-      modelMilliseconds += performance.now() - started;
-      jsonlBytes += runnerCount(returned, 'jsonlBytes');
       const returnedSession = returned?.runner?.sessionId;
-      if (typeof returnedSession !== 'string' || !/^[a-zA-Z0-9-]{1,256}$/u.test(returnedSession)) {
+      if (!isCodexThreadId(returnedSession)) {
         requestInvalid('Blueprint reconciler must return one stable session id.');
       }
       if (sessionId !== null && returnedSession !== sessionId) {
