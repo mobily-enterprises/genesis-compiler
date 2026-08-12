@@ -288,7 +288,12 @@ export async function inspectSubstrate({
         strategy: manifest.value.strategy,
       });
     }
-    return Object.freeze({ selection: null, manifest: null, inventory: null });
+    return Object.freeze({
+      selection: null,
+      manifest: null,
+      inventory: null,
+      editableSharedKinds: Object.freeze([]),
+    });
   }
   const registry = substrateStrategyRegistry(substrateStrategies);
   const strategy = registry.resolve(selection.strategy);
@@ -313,7 +318,12 @@ export async function inspectSubstrate({
       });
     }
   }
-  return Object.freeze({ selection, manifest, inventory });
+  return Object.freeze({
+    selection,
+    manifest,
+    inventory,
+    editableSharedKinds: strategy.editableSharedKinds,
+  });
 }
 
 export async function assertSubstrateInventoryProjectState({
@@ -484,6 +494,7 @@ export async function inspectSubstrateTransition({
   }
   return Object.freeze({
     strategy: before.selection.strategy,
+    editableSharedKinds: strategy.editableSharedKinds,
     changedPaths: attested,
     transitionHash,
     manifest,

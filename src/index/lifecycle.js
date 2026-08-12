@@ -1,5 +1,12 @@
+import {
+  chmod,
+  mkdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import path from 'node:path';
 
+import { createCandidate, removeCandidate } from './candidate.js';
 import { projectionPathFor } from './check.js';
 import { fail } from './errors.js';
 import {
@@ -15,6 +22,11 @@ import {
   reachableProgramModules,
 } from './graph.js';
 import { guardedInstall } from './install.js';
+import { projectFileStates } from './initialization-tree.js';
+import {
+  machineDeslopPolicyIdentity,
+  runMachineDeslop,
+} from './machine-quality.js';
 import {
   assertOwnershipFilesOutsideSubstrate,
   buildOwnershipManifest,
@@ -22,6 +34,7 @@ import {
   legacyBindingBoundaryEvidence,
   ownershipAuxiliaryPaths,
   ownershipPathFor,
+  ownershipResourcePaths,
 } from './ownership.js';
 import { parseProgramSource } from './parser.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
@@ -38,6 +51,7 @@ import { readTechnologyStack } from './stack.js';
 import { sourceFactsForFile } from './source.js';
 import { resolveSynchronizationInput } from './sync.js';
 import { targetAdapterOperation } from './target-adapters.js';
+import { validateCandidateModule } from './validate.js';
 import {
   normalizeRelative,
   pathState,
@@ -649,6 +663,243 @@ async function captureInputs(projectRoot, paths) {
   return entries;
 }
 
+async function semanticImplementationChanges(projectRoot, implementation) {
+  const changed = [];
+  for (const [relative, value] of implementation) {
+    if (!PARSEABLE_IMPLEMENTATION.test(relative)) continue;
+    const source = await readRegularFileInside(projectRoot, value.sourcePath);
+    const content = Buffer.isBuffer(value.content)
+      ? value.content
+      : Buffer.from(value.content);
+    if (!source.equals(content)) changed.push(relative);
+  }
+  return changed.sort();
+}
+
+function moveQualityModules({
+  candidateModules,
+  destination,
+  movedPaths,
+  newAuxiliaries,
+  newPair,
+  pair,
+  project,
+  resourcePaths,
+  semanticPaths,
+}) {
+  const semantic = new Set(semanticPaths);
+  const covered = new Set();
+  const modules = [];
+  for (const candidate of candidateModules) {
+    let environment;
+    let primary;
+    let auxiliaries;
+    let resources;
+    if (candidate.programPath === destination) {
+      environment = pair.environment;
+      primary = newPair.implementationPath;
+      auxiliaries = newAuxiliaries;
+      resources = resourcePaths;
+    } else {
+      const ownership = project.ownership.manifests.get(candidate.programPath)?.value;
+      if (!ownership) continue;
+      environment = ownership.environment || 'project';
+      primary = ownership.files.find(({ role }) => role === 'primary')?.path;
+      auxiliaries = ownership.files
+        .filter(({ role }) => role === 'auxiliary')
+        .map(({ path: file }) => movedPaths.get(file) || file)
+        .sort();
+      resources = ownershipResourcePaths(ownership);
+      primary = movedPaths.get(primary) || primary;
+    }
+    const owned = [primary, ...auxiliaries];
+    if (!owned.some((file) => semantic.has(file))) continue;
+    for (const file of owned) {
+      if (semantic.has(file)) covered.add(file);
+    }
+    modules.push({
+      programPath: candidate.programPath,
+      environment,
+      primary,
+      auxiliaries,
+      resources,
+    });
+  }
+  const uncovered = semanticPaths.filter((file) => !covered.has(file));
+  if (uncovered.length > 0) {
+    fail(
+      'MODULE_MOVE_MACHINE_QUALITY_BOUNDARY',
+      'A module move would rewrite Machine source outside established Program ownership.',
+      { paths: uncovered },
+    );
+  }
+  return modules;
+}
+
+function moveQualityAuthority(candidateModules, candidateAnalysis, modules) {
+  const byPath = new Map(candidateModules.map((candidate) => [
+    candidate.programPath,
+    candidate,
+  ]));
+  const selected = new Map();
+  for (const boundary of modules) {
+    const module = byPath.get(boundary.programPath);
+    if (!module) continue;
+    selected.set(module.programPath, module);
+    for (const dependency of reachableProgramModules(
+      module.parsed,
+      candidateModules,
+      candidateAnalysis,
+    )) {
+      selected.set(dependency.programPath, dependency);
+    }
+  }
+  return [...selected.values()]
+    .sort((left, right) => left.programPath.localeCompare(right.programPath))
+    .map((module) => ({ path: module.programPath, source: module.source }));
+}
+
+async function materializeMoveImplementation({
+  candidate,
+  candidateModules,
+  destination,
+  implementation,
+  movedPaths,
+  newRealization,
+  pair,
+  projectRoot,
+}) {
+  for (const [relative, value] of [...implementation].sort(([left], [right]) => (
+    left.localeCompare(right)
+  ))) {
+    const absolute = path.join(candidate.workspaceRoot, relative);
+    const sourceState = await pathState(path.join(projectRoot, value.sourcePath));
+    await mkdir(path.dirname(absolute), { recursive: true });
+    await rm(absolute, { force: true });
+    await writeFile(absolute, value.content, { mode: sourceState.mode & 0o777 });
+    await chmod(absolute, sourceState.mode & 0o777);
+  }
+  const retained = new Set(implementation.keys());
+  for (const [oldPath, newPath] of movedPaths) {
+    if (oldPath === newPath || retained.has(oldPath)) continue;
+    await rm(path.join(candidate.workspaceRoot, oldPath), { force: true });
+  }
+  for (const module of candidateModules) {
+    const absolute = path.join(candidate.workspaceRoot, module.programPath);
+    await mkdir(path.dirname(absolute), { recursive: true });
+    await writeFile(absolute, module.source, { mode: 0o644 });
+    await chmod(absolute, 0o644);
+  }
+  if (pair.programPath !== destination) {
+    await Promise.all([
+      rm(path.join(candidate.workspaceRoot, pair.programPath), { force: true }),
+      rm(path.join(candidate.workspaceRoot, ownershipPathFor(pair.programPath)), {
+        force: true,
+      }),
+    ]);
+  }
+  const ownershipPath = path.join(candidate.workspaceRoot, ownershipPathFor(destination));
+  await mkdir(path.dirname(ownershipPath), { recursive: true });
+  await writeFile(ownershipPath, stableJson(newRealization), { mode: 0o644 });
+  await chmod(ownershipPath, 0o644);
+}
+
+async function finalizeMoveMachine({
+  addWrite,
+  candidateAnalysis,
+  candidateModules,
+  context,
+  deslopRunner,
+  destination,
+  implementation,
+  movedPaths,
+  newAuxiliaries,
+  newPair,
+  newRealization,
+  onEvent,
+  pair,
+  project,
+  projectRoot,
+  resourcePaths,
+  stack,
+}) {
+  const semanticPaths = await semanticImplementationChanges(projectRoot, implementation);
+  if (semanticPaths.length === 0) return null;
+  const modules = moveQualityModules({
+    candidateModules,
+    destination,
+    movedPaths,
+    newAuxiliaries,
+    newPair,
+    pair,
+    project,
+    resourcePaths,
+    semanticPaths,
+  });
+  const candidate = await createCandidate(
+    projectRoot,
+    context,
+    await gitVisibleFiles(context),
+  );
+  try {
+    await materializeMoveImplementation({
+      candidate,
+      candidateModules,
+      destination,
+      implementation,
+      movedPaths,
+      newRealization,
+      pair,
+      projectRoot,
+    });
+    const quality = await runMachineDeslop({
+      authority: {
+        operation: {
+          kind: 'move-module',
+          from: pair.programPath,
+          to: destination,
+        },
+        program: moveQualityAuthority(candidateModules, candidateAnalysis, modules),
+      },
+      captureState: () => projectFileStates(candidate.workspaceRoot),
+      modules,
+      onEvent,
+      runId: sha256(stableJson({
+        head: context.head,
+        mode: 'MOVE_MODULE',
+        source: pair.programPath,
+        destination,
+      })),
+      runner: deslopRunner,
+      stack,
+      workspaceRoot: candidate.workspaceRoot,
+    });
+    for (const module of modules) {
+      const resolved = await resolveSynchronizationInput(
+        candidate.workspaceRoot,
+        module.programPath,
+        'sync',
+      );
+      await validateCandidateModule(candidate.workspaceRoot, resolved.pair, {
+        ownedAuxiliaryPaths: module.auxiliaries,
+      });
+    }
+    for (const relative of quality.changedFiles) {
+      const state = await pathState(path.join(candidate.workspaceRoot, relative));
+      const existing = implementation.get(relative);
+      const content = await readRegularFileInside(candidate.workspaceRoot, relative);
+      implementation.set(relative, {
+        sourcePath: existing?.sourcePath || relative,
+        content,
+      });
+      await addWrite(relative, content, state.mode & 0o777);
+    }
+    return quality;
+  } finally {
+    await removeCandidate(candidate);
+  }
+}
+
 async function assertInputsUnchanged(projectRoot, context, entries) {
   const currentContext = await gitContext(projectRoot);
   if (!gitContextsEqual(context, currentContext)) {
@@ -749,14 +1000,26 @@ function moduleConsumers(project, module) {
 }
 
 export async function moveModule({
+  deslopRunner = null,
   destinationProgramPath,
   inputPath,
+  onEvent = null,
   projectRoot,
   write = true,
 }) {
+  if (
+    (deslopRunner !== null && typeof deslopRunner !== 'function')
+    || (onEvent !== null && typeof onEvent !== 'function')
+  ) {
+    fail(
+      'MODULE_MOVE_REQUEST_INVALID',
+      'Module move requires valid optional Machine Deslop and progress callbacks.',
+    );
+  }
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
   const established = await establishedModule(root, inputPath);
+  const frozenProjectStates = await projectFileStates(root);
   const { pair, project, module, ownership } = established;
   const {
     destination,
@@ -810,6 +1073,27 @@ export async function moveModule({
     movedPaths.set(pair.implementationPath, newPair.implementationPath);
   }
   const auxiliaryPaths = ownershipAuxiliaryPaths(ownership);
+  const resourcePaths = ownershipResourcePaths(ownership);
+  for (const resource of ownership.value.files.filter(({ role }) => role === 'resource')) {
+    const state = await pathState(path.join(root, resource.path));
+    if (
+      !state.exists
+      || state.symlink
+      || state.special
+      || state.hash !== resource.contentHash
+      || state.mode !== resource.mode
+    ) {
+      fail(
+        'MODULE_RESOURCE_CHANGED',
+        'A module move cannot refresh changed resource evidence without synchronization assessment, quality, and verification.',
+        {
+          path: resource.path,
+          programFile: pair.programPath,
+          guidance: `Run genesis sync ${pair.programPath} before moving the module.`,
+        },
+      );
+    }
+  }
   const newAuxiliaries = auxiliaryPaths.map((file) => {
     if (
       !targetBound
@@ -820,6 +1104,8 @@ export async function moveModule({
     return destinationFile;
   }).sort();
   newPair.auxiliaryPaths = newAuxiliaries;
+  newPair.resourcePaths = resourcePaths;
+  newPair.realizationSchemaVersion = resourcePaths.length > 0 ? 6 : 5;
   await assertAbsentDestinations(root, project, pair.programPath, [
     destination,
     ownershipPathFor(destination),
@@ -863,7 +1149,7 @@ export async function moveModule({
   ) {
     boundaryEvidence = legacyBindingBoundaryEvidence(destination);
   }
-  const publicSurfaces = [4, 5].includes(ownership.value.schemaVersion)
+  const publicSurfaces = [4, 5, 6].includes(ownership.value.schemaVersion)
     ? ownership.value.publicSurfaces.map((surface) => ({
       ...surface,
       provideIds: surface.provideIds.map((provideId) => {
@@ -925,7 +1211,7 @@ export async function moveModule({
 
   const written = new Map();
   const addWrite = async (relative, content, mode = 0o644) => {
-    const expected = await pathState(path.join(root, relative));
+    const expected = frozenProjectStates.get(relative) || absentState();
     written.set(relative, {
       relative,
       content,
@@ -937,7 +1223,14 @@ export async function moveModule({
     });
   };
   for (const [relative, value] of implementation) {
-    const sourceState = await pathState(path.join(root, value.sourcePath));
+    const sourceState = frozenProjectStates.get(value.sourcePath) || absentState();
+    if (!sourceState.exists) {
+      fail(
+        'CONCURRENT_PROJECT_CHANGE',
+        `A module-move source disappeared while the operation was prepared: ${value.sourcePath}`,
+        { path: value.sourcePath },
+      );
+    }
     await addWrite(relative, value.content, sourceState.mode & 0o777);
   }
   for (const candidate of candidateModules) {
@@ -960,8 +1253,34 @@ export async function moveModule({
   await assertOwnershipFilesOutsideSubstrate(root, [
     newPair.implementationPath,
     ...newAuxiliaries,
+    ...resourcePaths,
   ]);
   const stack = await readTechnologyStack(root, { required: false });
+  const quality = write
+    ? await finalizeMoveMachine({
+      addWrite,
+      candidateAnalysis,
+      candidateModules,
+      context,
+      deslopRunner,
+      destination,
+      implementation,
+      movedPaths,
+      newAuxiliaries,
+      newPair,
+      newRealization,
+      onEvent,
+      pair,
+      project,
+      projectRoot: root,
+      resourcePaths,
+      stack,
+    })
+    : null;
+  const movedQualityPolicy = await machineDeslopPolicyIdentity({
+    environments: [pair.environment],
+    stack,
+  });
   const finalRealization = buildOwnershipManifest(destination, newAuxiliaries, {
     boundary: ownership.value.boundary || null,
     boundaryEvidence,
@@ -976,11 +1295,13 @@ export async function moveModule({
       projectRoot: root,
       stack,
     }),
+    qualityPolicyHash: movedQualityPolicy.policyHash,
     fileProvenance: await plannedOwnershipFileProvenance(
       root,
-      [newPair.implementationPath, ...newAuxiliaries],
+      [newPair.implementationPath, ...newAuxiliaries, ...resourcePaths],
       written,
     ),
+    resourcePaths,
   });
   await addWrite(
     ownershipPathFor(destination),
@@ -1026,6 +1347,32 @@ export async function moveModule({
       .filter(({ role }) => role === 'auxiliary')
       .map(({ path: file }) => file)
       .sort();
+    const resources = ownershipResourcePaths(existing);
+    for (const resource of existing.files.filter(({ role }) => role === 'resource')) {
+      const state = await pathState(path.join(root, resource.path));
+      const planned = written.get(resource.path);
+      if (
+        !state.exists
+        || state.symlink
+        || state.special
+        || state.hash !== resource.contentHash
+        || state.mode !== resource.mode
+        || (planned && (
+          sha256(planned.content) !== resource.contentHash
+          || ((planned.mode & 0o111) === 0 ? 0o100644 : 0o100755) !== resource.mode
+        ))
+      ) {
+        fail(
+          'MODULE_RESOURCE_CHANGED',
+          'A module move cannot refresh changed resource evidence owned by an affected module.',
+          {
+            path: resource.path,
+            programFile: programPath,
+            guidance: `Run genesis sync ${programPath} before moving the module.`,
+          },
+        );
+      }
+    }
     let evidence = (existing.boundaryEvidence || []).map((entry) => ({
       ...entry,
       source: movedPaths.get(entry.source) || entry.source,
@@ -1037,14 +1384,18 @@ export async function moveModule({
     ) {
       evidence = legacyBindingBoundaryEvidence(programPath);
     }
-    const ownedFiles = [primary, ...auxiliaries];
+    const ownedFiles = [primary, ...auxiliaries, ...resources];
     await assertOwnershipFilesOutsideSubstrate(root, ownedFiles);
+    const qualityPolicy = await machineDeslopPolicyIdentity({
+      environments: [existing.environment || 'project'],
+      stack,
+    });
     const refreshed = buildOwnershipManifest(programPath, auxiliaries, {
       boundary: existing.boundary || null,
       boundaryEvidence: evidence,
       environment: existing.environment || 'project',
       primaryPath: primary,
-      publicSurfaces: [4, 5].includes(existing.schemaVersion)
+      publicSurfaces: [4, 5, 6].includes(existing.schemaVersion)
         ? existing.publicSurfaces
         : [],
       programRevision: await expectedProgramRevisionAtRoot({
@@ -1055,11 +1406,13 @@ export async function moveModule({
         projectRoot: root,
         stack,
       }),
+      qualityPolicyHash: qualityPolicy.policyHash,
       fileProvenance: await plannedOwnershipFileProvenance(
         root,
         ownedFiles,
         written,
       ),
+      resourcePaths: resources,
     });
     await addWrite(ownershipPathFor(programPath), stableJson(refreshed));
     refreshedOwnership.set(programPath, refreshed);
@@ -1085,17 +1438,23 @@ export async function moveModule({
     ...oldMetadata,
   ]) {
     if (written.has(file)) continue;
-    const state = await pathState(path.join(root, file));
+    const state = frozenProjectStates.get(file) || absentState();
     if (state.exists) deletedFiles.push(file);
   }
   const inputPaths = [
     ...project.modules.map((item) => item.programPath),
     ...project.ownership.manifests.values().map((item) => item.manifestPath),
+    ...project.ownership.manifests.values().flatMap((item) => (
+      ownershipResourcePaths(item)
+    )),
     ...implementation.values().map((item) => item.sourcePath),
     ...written.keys(),
     ...deletedFiles,
   ];
-  const inputs = await captureInputs(root, inputPaths);
+  const inputs = [...new Set(inputPaths)].sort().map((relative) => ({
+    path: relative,
+    state: frozenProjectStates.get(relative) || absentState(),
+  }));
   const expectedSnapshot = await currentPairSnapshot(root, pair);
   const movedFiles = [
     { from: pair.programPath, to: destination },
@@ -1111,6 +1470,7 @@ export async function moveModule({
     applied: false,
     sourceModule: pair.programPath,
     destinationModule: destination,
+    quality,
     movedFiles,
     changedFiles: [...written.values()]
       .filter((item) => item.changed)
@@ -1205,8 +1565,28 @@ export async function removeModule({
   const inputs = await captureInputs(root, [
     ...project.modules.map((item) => item.programPath),
     ...project.ownership.manifests.values().map((item) => item.manifestPath),
+    ...ownershipResourcePaths(ownership),
     ...deletedFiles,
   ]);
+  const realizationIndexContent = stableJson(buildRealizationIndex(
+    project.modules.filter((item) => item.programPath !== pair.programPath),
+  ));
+  const realizationIndexState = await pathState(path.join(root, REALIZATION_INDEX_PATH));
+  let realizationIndexObserved = null;
+  try {
+    realizationIndexObserved = (
+      await readRegularFileInside(root, REALIZATION_INDEX_PATH)
+    ).toString('utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error;
+  }
+  const realizationIndexWrite = {
+    relative: REALIZATION_INDEX_PATH,
+    content: realizationIndexContent,
+    mode: 0o644,
+    changed: realizationIndexObserved !== realizationIndexContent,
+    expectedState: realizationIndexState,
+  };
   const expectedSnapshot = await currentPairSnapshot(root, pair);
   const result = {
     status: write ? 'updated' : 'preview',
@@ -1218,7 +1598,7 @@ export async function removeModule({
     sourceModule: pair.programPath,
     destinationModule: null,
     movedFiles: [],
-    changedFiles: [],
+    changedFiles: realizationIndexWrite.changed ? [REALIZATION_INDEX_PATH] : [],
     deletedFiles,
   };
   if (!write) return result;
@@ -1230,7 +1610,7 @@ export async function removeModule({
     deletedFiles,
     expectedSnapshot,
     expectedFiles: inputs,
-    generatedWrites: [],
+    generatedWrites: [realizationIndexWrite],
     preflight: () => assertInputsUnchanged(root, context, inputs),
     finalize: () => removeCheckpoints(context, [pair.programPath]),
   });

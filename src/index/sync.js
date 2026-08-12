@@ -41,15 +41,24 @@ import {
   transitiveConsumers,
 } from './graph.js';
 import { guardedInstall } from './install.js';
+import { copyCandidateForVerification } from './initialization-candidate.js';
 import { acquirePairLock } from './lock.js';
 import {
   bindingProvenance,
   expectedProgramRevisionAtRoot,
 } from './machine-provenance.js';
 import {
+  machineDeslopPolicyIdentity,
+  machineDeslopSourcePaths,
+  machineQualityIdentity,
+  machineQualityStateIdentity,
+  runMachineDeslop,
+} from './machine-quality.js';
+import {
   legacyBindingBoundaryEvidence,
   ownershipPathFor,
   ownershipAuxiliaryPaths,
+  ownershipResourcePaths,
   parseOwnershipManifestSource,
   preferredAuxiliaryOwner,
   prepareOwnershipWrite,
@@ -80,12 +89,14 @@ import {
   snapshotChanges,
 } from './snapshot.js';
 import { validateCandidateModule, validateSharedTypeEdits } from './validate.js';
+import { executeStackCommands } from './verification.js';
 import { targetAdapterForPath } from './target-adapters.js';
 import {
   isProgramTest,
   listRegularFiles,
   materializeGeneratedFile,
   normalizeCompilationHints,
+  normalizeRelative,
   pathState,
   provideImplementationName,
   provideIsModuleExport,
@@ -97,6 +108,7 @@ import {
 } from './utils.js';
 
 const SYNCHRONIZATION_RUN_STATE_VERSION = 5;
+const SHA256_ID = /^sha256:[0-9a-f]{64}$/u;
 
 async function gitAcceptedOwnership(context, programPath) {
   const manifestPath = ownershipPathFor(programPath);
@@ -171,6 +183,23 @@ function validSynchronizationRunState(value, expected) {
     && (value.sessionId === null || typeof value.sessionId === 'string')
     && value.diagnosticReplayVersion === 1
     && Array.isArray(value.diagnostics)
+    && validSynchronizationQuality(value)
+  );
+}
+
+function validSynchronizationQuality(value) {
+  if (value.quality === undefined && value.qualityCandidateIdentity === undefined) {
+    return true;
+  }
+  if (value.quality === null && value.qualityCandidateIdentity === null) return true;
+  try {
+    machineQualityIdentity(value.quality);
+  } catch {
+    return false;
+  }
+  return (
+    value.qualityCandidateIdentity === value.quality.afterIdentity
+    && /^sha256:[0-9a-f]{64}$/u.test(value.qualityCandidateIdentity)
   );
 }
 
@@ -216,6 +245,8 @@ async function prepareSynchronizationRun(discovery, capsule, operation) {
       sessionId: null,
       diagnosticReplayVersion: 1,
       diagnostics: [],
+      quality: null,
+      qualityCandidateIdentity: null,
     },
   };
 }
@@ -526,6 +557,19 @@ export async function resolveSynchronizationInput(projectRoot, inputPath, operat
       },
     );
   }
+  if (role === 'resource') {
+    throw new GenesisError(
+      'IMPLEMENTATION_OWNED_AS_RESOURCE',
+      `Machine resource is immutable evidence owned by ${pair.programPath}: ${selectedPath}`,
+      {
+        inputPath: selectedPath,
+        ownerGenesisFile: pair.programPath,
+        ownershipManifest: pair.realizationPath,
+        role,
+        guidance: `Run genesis sync ${pair.programPath}; resources cannot be synchronized independently.`,
+      },
+    );
+  }
   if (role === 'unowned') {
     await assertClosedSingleFileImport(projectRoot, pair, project);
   }
@@ -594,7 +638,9 @@ async function provenBindingChanges(projectRoot, resolved, current) {
   const changedFiles = provenance.files.filter((file) => {
     const observed = file.role === 'primary'
       ? current.implementation
-      : current.auxiliaries[file.path];
+      : file.role === 'resource'
+        ? current.resources[file.path]
+        : current.auxiliaries[file.path];
     return !observed
       || !observed.exists
       || observed.symlink
@@ -607,12 +653,98 @@ async function provenBindingChanges(projectRoot, resolved, current) {
     .map(({ path: filePath }) => filePath)
     .sort();
   const primaryChanged = changedFiles.some(({ role }) => role === 'primary');
+  const changedResources = changedFiles
+    .filter(({ role }) => role === 'resource')
+    .map(({ path: filePath }) => filePath)
+    .sort();
   return Object.freeze({
     programChanged: provenance.programRevision !== expectedRevision,
     primaryChanged,
     changedAuxiliaries: Object.freeze(changedAuxiliaries),
-    implementationChanged: primaryChanged || changedAuxiliaries.length > 0,
+    changedResources: Object.freeze(changedResources),
+    implementationChanged: primaryChanged
+      || changedAuxiliaries.length > 0
+      || changedResources.length > 0,
   });
+}
+
+function machineDeslopRequired(discovery, candidateStates, modules) {
+  if (discovery.changes.programChanged) return true;
+  const provenance = bindingProvenance(discovery.binding);
+  if (provenance.status !== 'proven') return true;
+  const accepted = new Map(
+    provenance.files.map((file) => [file.path, file.contentHash]),
+  );
+  const inspectionInputs = [
+    ...machineDeslopSourcePaths(modules),
+    ...modules.flatMap(({ resources = [] }) => resources),
+  ];
+  return [...new Set(inspectionInputs)].some((file) => {
+    const current = candidateStates.get(file);
+    return !current?.exists || current.hash !== accepted.get(file);
+  });
+}
+
+async function machineQualityPolicyTransition(discovery) {
+  if (!discovery.binding) {
+    return Object.freeze({
+      acceptedPolicyHash: null,
+      requestedPolicyHash: null,
+      required: false,
+    });
+  }
+  const provenance = bindingProvenance(discovery.binding);
+  if (provenance.status !== 'proven') {
+    return Object.freeze({
+      acceptedPolicyHash: null,
+      requestedPolicyHash: null,
+      required: false,
+    });
+  }
+  const stack = await readTechnologyStack(discovery.projectRoot);
+  const requested = await machineDeslopPolicyIdentity({
+    environments: [discovery.pair.environment],
+    stack,
+  });
+  const acceptedPolicyHash = provenance.qualityPolicyHash;
+  return Object.freeze({
+    acceptedPolicyHash,
+    requestedPolicyHash: requested.policyHash,
+    required: acceptedPolicyHash !== requested.policyHash,
+  });
+}
+
+function assertOwnershipQualityPolicy(ownership, transition, quality = null) {
+  if (
+    transition.requestedPolicyHash !== null
+    && ownership.qualityPolicyHash !== transition.requestedPolicyHash
+  ) {
+    throw new GenesisError(
+      'SYNCHRONIZATION_QUALITY_POLICY_CHANGED',
+      'The applicable Machine quality policy changed while synchronization was active.',
+      {
+        expectedPolicyHash: transition.requestedPolicyHash,
+        observedPolicyHash: ownership.qualityPolicyHash,
+      },
+    );
+  }
+  if (
+    (transition.required && quality === null)
+    || (
+      quality !== null
+      && quality.policyHash !== ownership.qualityPolicyHash
+    )
+  ) {
+    throw new GenesisError(
+      'SYNCHRONIZATION_QUALITY_POLICY_UNPROVEN',
+      'Machine ownership cannot accept a quality policy without matching completed evidence.',
+      {
+        required: transition.required,
+        bindingPolicyHash: ownership.qualityPolicyHash,
+        evidencePolicyHash: quality?.policyHash || null,
+      },
+    );
+  }
 }
 
 async function discover(request) {
@@ -624,7 +756,13 @@ async function discover(request) {
     request.operation,
   );
   const { pair, selectedPath } = resolved;
+  if (request.rebindResourcePaths?.length > 0) {
+    pair.resourcePaths = [...request.rebindResourcePaths];
+  }
   const current = await currentPairSnapshot(projectRoot, pair);
+  for (const file of request.rebindResourcePaths || []) {
+    current.resources[file] = await pathState(path.join(projectRoot, file));
+  }
   const checkpoint = await applicableCheckpoint(context, pair);
   let baseline;
   let baselineKind;
@@ -641,6 +779,16 @@ async function discover(request) {
     baseCommit = context.head;
     baseline = await gitPairSnapshot(context, context.head, pair);
     baselineKind = 'git';
+  }
+  for (const file of request.rebindResourcePaths || []) {
+    baseline.resources ||= {};
+    if (!Object.hasOwn(baseline.resources, file)) {
+      baseline.resources[file] = await gitFileState(
+        context,
+        baseCommit || context.head,
+        file,
+      );
+    }
   }
   const legacyChanges = snapshotChanges(baseline, current);
   const provenanceChanges = request.base === undefined
@@ -698,7 +846,11 @@ async function discover(request) {
     }),
     discoveryRecord('ACCEPTED_CHANGES_COMPARED', 'Compared the pair with accepted state.', {
       stage: 'accepted-changes',
-      authority: provenanceChanges === null ? 'legacy-baseline' : 'binding-v5',
+      authority: provenanceChanges === null
+        ? 'legacy-baseline'
+        : resolved.binding?.schemaVersion === 6
+          ? 'binding-v6'
+          : 'binding-v5',
       ...changes,
     }),
     discoveryRecord('GIT_CHANGES_COMPARED', 'Compared the pair with the current Git baseline.', {
@@ -756,14 +908,20 @@ function enforceOperationDirection(operation, mode) {
 
 function allowedBoundary(mode, pair, operation = 'sync', snapshot = null) {
   const ownedAuxiliaryPaths = Object.keys(snapshot?.auxiliaries || {}).sort();
+  const denyPaths = Object.keys(snapshot?.resources || {}).sort();
   if (mode === 'CREATE_IMPLEMENTATION' || mode === 'PROGRAM_TO_IMPLEMENTATION') {
     return {
       allowedPaths: [pair.implementationPath, ...ownedAuxiliaryPaths],
       allowedPrefixes: [pair.auxiliaryRoot],
+      denyPaths,
     };
   }
   if (mode === 'CREATE_PROGRAM' || mode === 'IMPLEMENTATION_TO_PROGRAM') {
-    return { allowedPaths: [pair.programPath, 'genesis/types.md'], allowedPrefixes: [] };
+    return {
+      allowedPaths: [pair.programPath, 'genesis/types.md'],
+      allowedPrefixes: [],
+      denyPaths,
+    };
   }
   if (mode === 'RECONCILE_BOTH') {
     enforceOperationDirection(operation, mode);
@@ -775,9 +933,10 @@ function allowedBoundary(mode, pair, operation = 'sync', snapshot = null) {
         ...ownedAuxiliaryPaths,
       ],
       allowedPrefixes: [pair.auxiliaryRoot],
+      denyPaths,
     };
   }
-  return { allowedPaths: [], allowedPrefixes: [] };
+  return { allowedPaths: [], allowedPrefixes: [], denyPaths };
 }
 
 async function assembleDiscoveryContext(
@@ -839,6 +998,15 @@ function candidateAuxiliaryPolicy(discovery, writes) {
 }
 
 async function assertExactAuxiliaryWrites(discovery, writes) {
+  const resourcePaths = new Set(Object.keys(discovery.current.resources || {}));
+  const changedResources = writes.changed.filter((file) => resourcePaths.has(file));
+  if (changedResources.length > 0) {
+    throw new GenesisError(
+      'ATOMIC_WRITE_BOUNDARY_VIOLATION',
+      'Candidate changed immutable Machine resource evidence.',
+      { forbidden: changedResources, role: 'resource' },
+    );
+  }
   const reviewedAuxiliaries = new Set(
     Object.keys(discovery.current.auxiliaries || {}),
   );
@@ -950,6 +1118,23 @@ function noChangeReport(mode, verificationPerformed) {
     sharedDefinitionProposals: [],
     diagnostics: [],
     verificationPerformed,
+    verificationStillRequired: [],
+  };
+}
+
+function resumedQualityReport(mode, changedFiles) {
+  return {
+    status: changedFiles.length > 0 ? 'updated' : 'unchanged',
+    mode,
+    summary: 'Reused the exact preserved candidate and its completed Machine quality evidence.',
+    programChanges: [],
+    implementationChanges: [],
+    preservedImplementationDetails: [],
+    sharedDefinitionProposals: [],
+    diagnostics: [],
+    verificationPerformed: [
+      'Matched the exact preserved candidate to its durable Machine quality identity.',
+    ],
     verificationStillRequired: [],
   };
 }
@@ -1166,10 +1351,14 @@ async function prepareLegacyAuxiliaryMigration({
           environment: pair.environment,
           files: [
             { path: pair.implementationPath, role: 'primary' },
-            ...auxiliaryPaths.map((filePath) => ({
-              path: filePath,
-              role: 'auxiliary',
-            })),
+              ...auxiliaryPaths.map((filePath) => ({
+                path: filePath,
+                role: 'auxiliary',
+              })),
+              ...ownershipResourcePaths(module.ownership).map((filePath) => ({
+                path: filePath,
+                role: 'resource',
+              })),
           ],
         },
       },
@@ -1360,15 +1549,157 @@ async function validateAndCheckpointNoChange({
   return { checkpoint, installed: beforeCheckpoint };
 }
 
+async function verifyResourceRefresh({
+  boundary,
+  candidate,
+  discovery,
+  normalized,
+  quality,
+  writes,
+}) {
+  const changedResources = discovery.provenanceChanges?.changedResources || [];
+  if (changedResources.length === 0) return null;
+  if (quality?.status !== 'completed') {
+    throw new GenesisError(
+      'SYNCHRONIZATION_RESOURCE_QUALITY_REQUIRED',
+      'Changed Machine resources require completed quality evidence before provenance can refresh.',
+      { changedResources },
+    );
+  }
+  await assertCandidateInputsCurrent(
+    candidate,
+    discovery.projectRoot,
+    boundary.allowedPaths,
+    boundary.allowedPrefixes,
+  );
+  const verificationRoot = await copyCandidateForVerification(discovery.projectRoot);
+  try {
+    for (const file of writes.changed) {
+      const source = path.join(candidate.workspaceRoot, file);
+      const destination = path.join(verificationRoot, file);
+      const state = await pathState(source);
+      if (!state.exists) {
+        await rm(destination, { force: true });
+        continue;
+      }
+      await mkdir(path.dirname(destination), { recursive: true });
+      await writeFile(
+        destination,
+        await readRegularFileInside(candidate.workspaceRoot, file),
+        { mode: state.mode & 0o777 },
+      );
+      await chmod(destination, state.mode & 0o777);
+    }
+    const stack = await readTechnologyStack(verificationRoot);
+    return await executeStackCommands({
+      projectRoot: verificationRoot,
+      stack,
+      kinds: ['prepare', 'verify'],
+      failureCode: () => 'SYNCHRONIZATION_RESOURCE_VERIFICATION_FAILED',
+      commandStarted: (command) => emit(normalized.onEvent, {
+        type: 'genesis.synchronization',
+        code: command.kind === 'prepare'
+          ? 'SYNCHRONIZATION_RESOURCE_PREPARATION_COMMAND'
+          : 'SYNCHRONIZATION_RESOURCE_VERIFICATION_COMMAND',
+        message: `${command.kind === 'prepare' ? 'Preparing' : 'Verifying'} the resource-aware Machine candidate: ${command.label}.`,
+        details: {
+          kind: command.kind,
+          label: command.label,
+          argv: command.argv,
+          changedResources,
+        },
+      }),
+    });
+  } finally {
+    await rm(verificationRoot, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function synchronizeRequest(request, { allowBindingChange = false } = {}) {
+  const rebindAcceptedSourceChanged = allowBindingChange
+    && request.rebindAcceptedSourceChanged === true;
+  const rebindAcceptedResourceChanged = allowBindingChange
+    && request.rebindAcceptedResourceChanged === true;
+  let rebindResourcePaths = [];
+  if (allowBindingChange && request.rebindResourcePaths !== undefined) {
+    if (
+      !Array.isArray(request.rebindResourcePaths)
+      || request.rebindResourcePaths.some((file) => (
+        typeof file !== 'string'
+        || normalizeRelative(file) !== file
+        || !file
+        || file.startsWith('.git/')
+        || file.startsWith('.genesis/')
+      ))
+    ) {
+      throw new GenesisError(
+        'INVALID_OPERATION',
+        'Explicit rebind resources must be canonical project paths.',
+      );
+    }
+    rebindResourcePaths = [...new Set(request.rebindResourcePaths)].sort();
+  }
+  const policyOnlyQuality = allowBindingChange
+    && request.policyOnlyQuality === true;
+  const rebindCompilerAssessment = allowBindingChange
+    && request.rebindCompilerAssessment === true;
+  const rebindQualityApplicability = allowBindingChange
+    && request.rebindQualityApplicability === true;
+  const rebindQualityPolicyChanged = allowBindingChange
+    && request.rebindQualityPolicyChanged === true;
+  const rebindQualityPolicyUnproven = allowBindingChange
+    && request.rebindQualityPolicyUnproven === true;
+  const rebindRequestedProgramRevision = allowBindingChange
+    && SHA256_ID.test(request.rebindRequestedProgramRevision || '')
+    ? request.rebindRequestedProgramRevision
+    : null;
+  if (
+    allowBindingChange
+    && request.rebindRequestedProgramRevision !== undefined
+    && rebindRequestedProgramRevision === null
+  ) {
+    throw new GenesisError(
+      'INVALID_OPERATION',
+      'Explicit rebind compilation requires a valid requested Program revision.',
+    );
+  }
   const normalized = {
     ...request,
     compilationHints: normalizeCompilationHints(request.compilationHints),
     dependencyCandidate: request.dependencyCandidate === true,
     operation: request.operation || 'sync',
-    dependencyChanged: Boolean(request.dependencyChanged),
+    dependencyChanged: Boolean(request.dependencyChanged)
+      || policyOnlyQuality
+      || rebindCompilerAssessment,
+    forceMachineQuality: request.forceMachineQuality === true,
+    policyOnlyQuality,
+    rebindAcceptedSourceChanged,
+    rebindAcceptedResourceChanged,
+    rebindCompilerAssessment,
+    rebindQualityApplicability,
+    rebindQualityPolicyChanged,
+    rebindQualityPolicyUnproven,
+    rebindRequestedProgramRevision,
+    rebindResourcePaths,
     write: request.write !== false,
   };
+  if (normalized.deslopRunner !== undefined && normalized.deslopRunner !== null
+    && typeof normalized.deslopRunner !== 'function') {
+    throw new GenesisError(
+      'INVALID_OPERATION',
+      'Machine synchronization requires a valid optional Deslop runner.',
+    );
+  }
+  if (
+    normalized.onQualityCompleted !== undefined
+    && normalized.onQualityCompleted !== null
+    && typeof normalized.onQualityCompleted !== 'function'
+  ) {
+    throw new GenesisError(
+      'INVALID_OPERATION',
+      'Machine synchronization requires a valid optional quality checkpoint callback.',
+    );
+  }
   if (!['sync', 'import', 'compile'].includes(normalized.operation)) {
     throw new GenesisError('INVALID_OPERATION', `Unsupported synchronization operation: ${normalized.operation}`, {
       operation: normalized.operation,
@@ -1382,6 +1713,29 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
   try {
     const discovery = await discover(normalized);
     await lock.assertOwned();
+    const qualityPolicyTransition = await machineQualityPolicyTransition(discovery);
+    normalized.qualityPolicyDue = qualityPolicyTransition.required;
+    if (
+      (qualityPolicyTransition.required || normalized.forceMachineQuality)
+      && discovery.mode === 'NO_CHANGE'
+    ) {
+      normalized.policyOnlyQuality = true;
+      discovery.mode = 'PROGRAM_TO_IMPLEMENTATION';
+      enforceOperationDirection(normalized.operation, discovery.mode);
+      discovery.discovery.push(discoveryRecord(
+        qualityPolicyTransition.required
+          ? 'MACHINE_QUALITY_POLICY_DUE'
+          : 'MACHINE_QUALITY_REQUIRED',
+        qualityPolicyTransition.required
+          ? 'The accepted Machine does not prove its currently applicable quality policy.'
+          : 'The first Machine binding requires completed quality evidence.',
+        {
+          stage: 'machine-quality-policy',
+          acceptedPolicyHash: qualityPolicyTransition.acceptedPolicyHash,
+          requestedPolicyHash: qualityPolicyTransition.requestedPolicyHash,
+        },
+      ));
+    }
     const realizationIndexExpected = await pathState(path.join(
       discovery.projectRoot,
       REALIZATION_INDEX_PATH,
@@ -1631,6 +1985,10 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
                 path: file,
                 role: 'auxiliary',
               })),
+              ...Object.keys(discovery.current.resources || {}).map((file) => ({
+                path: file,
+                role: 'resource',
+              })),
             ],
           },
         },
@@ -1663,6 +2021,10 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         sourceRoot: candidate?.workspaceRoot || discovery.projectRoot,
         pair: discovery.pair,
       });
+      assertOwnershipQualityPolicy(
+        ownership,
+        qualityPolicyTransition,
+      );
       const realizationIndex = await prepareRealizationIndexWrite({
         expectedState: realizationIndexExpected,
         ownership,
@@ -1822,6 +2184,44 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
     let writes;
     let candidateParsed;
     let acceptedAuxiliaryPolicy;
+    const requestedQuality = normalized.activeQuality ?? null;
+    if (requestedQuality !== null) {
+      try {
+        machineQualityIdentity(requestedQuality.quality);
+      } catch (error) {
+        throw new GenesisError(
+          'SYNCHRONIZATION_QUALITY_STATE_INVALID',
+          'Supplied completed Machine quality evidence is invalid.',
+          { cause: error.code || error.message },
+        );
+      }
+      if (requestedQuality.candidateIdentity !== requestedQuality.quality.afterIdentity) {
+        throw new GenesisError(
+          'SYNCHRONIZATION_QUALITY_STATE_INVALID',
+          'Supplied Machine quality evidence lacks its exact candidate identity.',
+        );
+      }
+    }
+    const storedQuality = synchronizationRun.state.quality == null
+      ? null
+      : {
+        quality: synchronizationRun.state.quality,
+        candidateIdentity: synchronizationRun.state.qualityCandidateIdentity,
+      };
+    if (
+      requestedQuality !== null
+      && storedQuality !== null
+      && stableJson(requestedQuality) !== stableJson(storedQuality)
+    ) {
+      throw new GenesisError(
+        'SYNCHRONIZATION_QUALITY_STATE_CHANGED',
+        'Conversion and synchronization disagree about the preserved Machine quality evidence.',
+      );
+    }
+    const resumedQuality = requestedQuality || storedQuality;
+    let quality = resumedQuality?.quality || null;
+    let qualityCandidateIdentity = resumedQuality?.candidateIdentity || null;
+    let resourceVerification = null;
     let commandWrite = null;
     const retryDiagnostics = synchronizationRun.state.diagnosticReplayVersion === 1
       ? synchronizationRun.state.diagnostics.slice(-1)
@@ -1834,6 +2234,8 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
       sessionId,
       diagnosticReplayVersion: 1,
       diagnostics: retryDiagnostics.slice(-1),
+      quality,
+      qualityCandidateIdentity,
     });
     await writeSynchronizationRunState(
       synchronizationRun.directory,
@@ -1866,100 +2268,137 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
       await emit(normalized.onEvent, record);
     };
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      while (true) {
-        const rejectedCandidate = retryDiagnostics.length > 0
-          ? await currentCandidateInventory(candidate.workspaceRoot, boundary)
-          : [];
-        const frozenAuthority = discovery.programFrozenByBlueprint
-          ? {
-            allowedPaths: boundary.allowedPaths,
-            allowedPathPrefixes: boundary.allowedPrefixes,
-            authority: 'Blueprint -> Program -> Machine',
-            instruction: 'Assess Machine conformance and repair implementation defects only within the allowed Machine boundary; never edit Blueprint or Program.',
-          }
-          : null;
-        const prompt = synchronizationPrompt(
-          capsule,
-          compilerAssets,
-          discovery.pair.targetKind,
-          retryDiagnostics,
-          rejectedCandidate,
-          frozenAuthority,
-        ) + (frozenAuthority ? BLUEPRINT_FROZEN_ASSESSMENT : '');
-        try {
-          report = await invokeRunner(normalized.runner, {
-            artifactDirectory: path.join(synchronizationRun.directory, 'artifacts'),
-            workspaceRoot: candidate.workspaceRoot,
-            prompt,
-            mode: discovery.mode,
-            allowedPaths: boundary.allowedPaths,
-            allowedPathPrefixes: boundary.allowedPrefixes,
-            persistent: true,
-            sessionId,
-            onEvent: runnerEvent,
-          });
-          sessionId = report.runner?.sessionId || sessionId;
-          retryDiagnostics.length = 0;
-          await writeSynchronizationRunState(
-            synchronizationRun.directory,
-            synchronizationState(),
+      if (quality !== null) {
+        writes = await inspectCandidateWrites(
+          candidate,
+          boundary.allowedPaths,
+          boundary.allowedPrefixes,
+        );
+        await assertExactAuxiliaryWrites(discovery, writes);
+        const observedIdentity = machineQualityStateIdentity(writes.current);
+        if (
+          qualityCandidateIdentity !== quality.afterIdentity
+          || observedIdentity !== qualityCandidateIdentity
+        ) {
+          throw new GenesisError(
+            'SYNCHRONIZATION_QUALITY_STATE_CHANGED',
+            'The preserved synchronization candidate no longer matches its completed Machine quality evidence.',
+            {
+              expectedIdentity: qualityCandidateIdentity,
+              observedIdentity,
+            },
           );
-          break;
-        } catch (error) {
-          sessionId = error?.details?.sessionId || sessionId;
-          retryDiagnostics.length = 0;
-          const unavailableSession = Boolean(
-            sessionId
-            && error?.code === 'CODEX_EXEC_FAILED'
-            && typeof error?.details?.stderr === 'string'
-            && error.details.stderr.includes(
-              `no rollout found for thread id ${sessionId}`,
-            )
-          );
-          if (unavailableSession) {
-            const unavailableSessionId = sessionId;
-            sessionId = null;
+        }
+        report = resumedQualityReport(discovery.mode, writes.changed);
+        await normalized.onQualityCompleted?.(quality);
+      } else if (
+        normalized.policyOnlyQuality
+        && discovery.mode === 'PROGRAM_TO_IMPLEMENTATION'
+        && !discovery.changes.programChanged
+        && !discovery.changes.implementationChanged
+      ) {
+        report = noChangeReport(discovery.mode, [
+          'Kept the accepted Program and Machine source as the semantic baseline.',
+          'Selected the newly applicable Machine quality policy without invoking the compiler.',
+        ]);
+      } else {
+        while (true) {
+          const rejectedCandidate = retryDiagnostics.length > 0
+            ? await currentCandidateInventory(candidate.workspaceRoot, boundary)
+            : [];
+          const frozenAuthority = discovery.programFrozenByBlueprint
+            ? {
+              allowedPaths: boundary.allowedPaths,
+              allowedPathPrefixes: boundary.allowedPrefixes,
+              denyPaths: boundary.denyPaths,
+              authority: 'Blueprint -> Program -> Machine',
+              instruction: 'Assess Machine conformance and repair implementation defects only within the allowed Machine boundary; never edit Blueprint or Program.',
+            }
+            : null;
+          const prompt = synchronizationPrompt(
+            capsule,
+            compilerAssets,
+            discovery.pair.targetKind,
+            retryDiagnostics,
+            rejectedCandidate,
+            frozenAuthority,
+          ) + (frozenAuthority ? BLUEPRINT_FROZEN_ASSESSMENT : '');
+          try {
+            report = await invokeRunner(normalized.runner, {
+              artifactDirectory: path.join(synchronizationRun.directory, 'artifacts'),
+              workspaceRoot: candidate.workspaceRoot,
+              prompt,
+              mode: discovery.mode,
+              allowedPaths: boundary.allowedPaths,
+              allowedPathPrefixes: boundary.allowedPrefixes,
+              denyPaths: boundary.denyPaths,
+              persistent: true,
+              sessionId,
+              onEvent: runnerEvent,
+            });
+            sessionId = report.runner?.sessionId || sessionId;
+            retryDiagnostics.length = 0;
             await writeSynchronizationRunState(
               synchronizationRun.directory,
               synchronizationState(),
             );
-            await emit(normalized.onEvent, {
-              type: 'genesis.synchronization',
-              code: 'SYNCHRONIZATION_SESSION_ROLLED_OVER',
-              message: `Starting a fresh Codex session for ${discovery.pair.programPath} without discarding its candidate.`,
-              details: {
-                candidateDirectory: candidate.persistentDirectory,
-                programPath: discovery.pair.programPath,
-                reason: 'session-unavailable',
-                unavailableSessionId,
-              },
-            });
-            continue;
-          }
-          if (error?.code === 'CODEX_CONTEXT_EXHAUSTED' && sessionId) {
-            const exhaustedSessionId = sessionId;
-            sessionId = null;
+            break;
+          } catch (error) {
+            sessionId = error?.details?.sessionId || sessionId;
+            retryDiagnostics.length = 0;
+            const unavailableSession = Boolean(
+              sessionId
+              && error?.code === 'CODEX_EXEC_FAILED'
+              && typeof error?.details?.stderr === 'string'
+              && error.details.stderr.includes(
+                `no rollout found for thread id ${sessionId}`,
+              )
+            );
+            if (unavailableSession) {
+              const unavailableSessionId = sessionId;
+              sessionId = null;
+              await writeSynchronizationRunState(
+                synchronizationRun.directory,
+                synchronizationState(),
+              );
+              await emit(normalized.onEvent, {
+                type: 'genesis.synchronization',
+                code: 'SYNCHRONIZATION_SESSION_ROLLED_OVER',
+                message: `Starting a fresh Codex session for ${discovery.pair.programPath} without discarding its candidate.`,
+                details: {
+                  candidateDirectory: candidate.persistentDirectory,
+                  programPath: discovery.pair.programPath,
+                  reason: 'session-unavailable',
+                  unavailableSessionId,
+                },
+              });
+              continue;
+            }
+            if (error?.code === 'CODEX_CONTEXT_EXHAUSTED' && sessionId) {
+              const exhaustedSessionId = sessionId;
+              sessionId = null;
+              await writeSynchronizationRunState(
+                synchronizationRun.directory,
+                synchronizationState(),
+              );
+              await emit(normalized.onEvent, {
+                type: 'genesis.synchronization',
+                code: 'SYNCHRONIZATION_SESSION_ROLLED_OVER',
+                message: `Starting a fresh Codex session for ${discovery.pair.programPath} without discarding its candidate.`,
+                details: {
+                  candidateDirectory: candidate.persistentDirectory,
+                  exhaustedSessionId,
+                  programPath: discovery.pair.programPath,
+                },
+              });
+              continue;
+            }
             await writeSynchronizationRunState(
               synchronizationRun.directory,
               synchronizationState(),
             );
-            await emit(normalized.onEvent, {
-              type: 'genesis.synchronization',
-              code: 'SYNCHRONIZATION_SESSION_ROLLED_OVER',
-              message: `Starting a fresh Codex session for ${discovery.pair.programPath} without discarding its candidate.`,
-              details: {
-                candidateDirectory: candidate.persistentDirectory,
-                exhaustedSessionId,
-                programPath: discovery.pair.programPath,
-              },
-            });
-            continue;
+            throw error;
           }
-          await writeSynchronizationRunState(
-            synchronizationRun.directory,
-            synchronizationState(),
-          );
-          throw error;
         }
       }
       await lock.assertOwned();
@@ -1989,6 +2428,23 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
               : report,
           );
         }
+        // Account for the implementation role's report before controller-owned
+        // normalization (notably executable command modes) changes the candidate.
+        // Later Machine quality changes carry their own exact changed-file evidence.
+        if (writes.changed.length === 0 && report.status !== 'unchanged') {
+          throw new GenesisError(
+            'IMPLEMENTATION_MODE_MISMATCH',
+            'Atomic runner reported an update without an effective candidate change.',
+            { mode: discovery.mode, status: report.status },
+          );
+        }
+        if (writes.changed.length > 0 && report.status !== 'updated') {
+          throw new GenesisError(
+            'IMPLEMENTATION_MODE_MISMATCH',
+            'Atomic runner changed candidate files but did not report updated.',
+            { status: report.status, changedFiles: writes.changed },
+          );
+        }
         if (writes.changed.includes('genesis/types.md')) {
           await validateSharedTypeEdits(
             discovery.projectRoot,
@@ -2006,6 +2462,125 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
             ownedAuxiliaryPaths: acceptedAuxiliaryPolicy.paths,
           },
         );
+        if (
+          normalized.operation !== 'import'
+          && boundary.allowedPaths.includes(discovery.pair.implementationPath)
+          && candidateParsed.provides.some((provide) => provide.kind === 'command')
+        ) {
+          const candidateImplementation = path.join(
+            candidate.workspaceRoot,
+            discovery.pair.implementationPath,
+          );
+          if ((await pathState(candidateImplementation)).mode !== 0o100755) {
+            await chmod(candidateImplementation, 0o755);
+            writes = await inspectCandidateWrites(
+              candidate,
+              boundary.allowedPaths,
+              boundary.allowedPrefixes,
+            );
+          }
+        }
+        const machineDirection = discovery.programFrozenByBlueprint
+          || ['CREATE_IMPLEMENTATION', 'PROGRAM_TO_IMPLEMENTATION', 'RECONCILE_BOTH']
+            .includes(discovery.mode);
+        const qualityModules = [{
+          programPath: discovery.pair.programPath,
+          environment: discovery.pair.environment,
+          primary: discovery.pair.implementationPath,
+          auxiliaries: acceptedAuxiliaryPolicy.paths,
+          resources: Object.keys(discovery.current.resources || {}).sort(),
+        }];
+        if (
+          quality === null
+          && machineDirection
+          && (
+            normalized.rebindQualityPolicyChanged
+            || normalized.rebindQualityPolicyUnproven
+            || normalized.qualityPolicyDue
+            || normalized.forceMachineQuality
+            || normalized.rebindAcceptedSourceChanged
+            || normalized.rebindAcceptedResourceChanged
+            || (
+              normalized.rebindQualityApplicability
+                ? machineDeslopSourcePaths(qualityModules).some((filePath) => {
+                  const before = filePath === discovery.pair.implementationPath
+                    ? discovery.current.implementation
+                    : discovery.current.auxiliaries[filePath];
+                  const after = writes.current.get(filePath);
+                  return before?.hash !== after?.hash;
+                })
+                : machineDeslopRequired(discovery, writes.current, qualityModules)
+            )
+          )
+        ) {
+          const stack = await readTechnologyStack(discovery.projectRoot);
+          const program = discovery.project.modules.find(({ programPath }) => (
+            programPath === discovery.pair.programPath
+          ));
+          quality = await runMachineDeslop({
+            authority: {
+              program: program ? [{
+                path: program.programPath,
+                source: program.source,
+              }] : [],
+              ...(normalized.rebindRequestedProgramRevision
+                || discovery.binding
+                ? {
+                  programRevision: normalized.rebindRequestedProgramRevision
+                    || bindingProvenance(discovery.binding).programRevision,
+                }
+                : {}),
+            },
+            modules: qualityModules,
+            captureState: async () => (
+              await inspectCandidateWrites(
+                candidate,
+                boundary.allowedPaths,
+                boundary.allowedPrefixes,
+              )
+            ).current,
+            onEvent: normalized.onEvent,
+            onCompleted: async (completedQuality) => {
+              quality = completedQuality;
+              qualityCandidateIdentity = completedQuality.afterIdentity;
+              await writeSynchronizationRunState(
+                synchronizationRun.directory,
+                synchronizationState(),
+              );
+              await normalized.onQualityCompleted?.(completedQuality);
+            },
+            runId: `${capsule.contextHash}:attempt-${attempt}`,
+            runner: normalized.deslopRunner || null,
+            stack,
+            workspaceRoot: candidate.workspaceRoot,
+          });
+          writes = await inspectCandidateWrites(
+            candidate,
+            boundary.allowedPaths,
+            boundary.allowedPrefixes,
+          );
+          await assertExactAuxiliaryWrites(discovery, writes);
+          acceptedAuxiliaryPolicy = candidateAuxiliaryPolicy(discovery, writes);
+          candidateParsed = await validateCandidateModule(
+            candidate.workspaceRoot,
+            discovery.pair,
+            {
+              includeOwnershipAuxiliaries:
+                acceptedAuxiliaryPolicy.includeOwnershipAuxiliaries,
+              ownedAuxiliaryPaths: acceptedAuxiliaryPolicy.paths,
+            },
+          );
+          if (quality.changedFiles.length > 0 && report.status === 'unchanged') {
+            report = {
+              ...report,
+              status: 'updated',
+              implementationChanges: [
+                ...report.implementationChanges,
+                `Completed the mandatory Machine Deslop pass for ${discovery.pair.programPath}.`,
+              ],
+            };
+          }
+        }
         validateModeWrites(
           discovery.programFrozenByBlueprint
             ? 'PROGRAM_TO_IMPLEMENTATION'
@@ -2015,22 +2590,18 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
           report,
           Object.keys(discovery.current.auxiliaries || {}),
         );
-        if (writes.changed.length === 0 && report.status !== 'unchanged') {
-          throw new GenesisError(
-            'IMPLEMENTATION_MODE_MISMATCH',
-            'Atomic runner reported an update without an effective candidate change.',
-            { mode: discovery.mode, status: report.status },
-          );
-        }
-        if (writes.changed.length > 0 && report.status !== 'updated') {
-          throw new GenesisError(
-            'IMPLEMENTATION_MODE_MISMATCH',
-            'Atomic runner changed candidate files but did not report updated.',
-            { status: report.status, changedFiles: writes.changed },
-          );
-        }
         break;
       } catch (error) {
+        if (quality !== null) {
+          throw new GenesisError(
+            'SYNCHRONIZATION_QUALITY_VALIDATION_FAILED',
+            'The exact candidate failed mechanical validation after its completed Machine quality pass.',
+            {
+              cause: error.code || error.message,
+              diagnostic: asDiagnostic(error),
+            },
+          );
+        }
         const diagnostic = asDiagnostic(error);
         retryDiagnostics.length = 0;
         if (repairableCodes.has(error?.code)) retryDiagnostics.push(diagnostic);
@@ -2077,6 +2648,27 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         }
       }
     }
+    if (quality !== null) {
+      const observedIdentity = machineQualityStateIdentity(writes.current);
+      if (quality.afterIdentity !== observedIdentity) {
+        throw new GenesisError(
+          'SYNCHRONIZATION_QUALITY_STATE_CHANGED',
+          'The final Machine candidate differs from its completed quality evidence.',
+          {
+            expectedIdentity: quality.afterIdentity,
+            observedIdentity,
+          },
+        );
+      }
+    }
+    resourceVerification = await verifyResourceRefresh({
+      boundary,
+      candidate,
+      discovery,
+      normalized,
+      quality,
+      writes,
+    });
     const projection = await prepareModuleProjection(
       discovery.projectRoot,
       candidate.workspaceRoot,
@@ -2092,6 +2684,10 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
             ...acceptedAuxiliaryPolicy.paths.map((file) => ({
               path: file,
               role: 'auxiliary',
+            })),
+            ...Object.keys(discovery.current.resources || {}).map((file) => ({
+              path: file,
+              role: 'resource',
             })),
           ],
         },
@@ -2110,9 +2706,15 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
       pair: discovery.pair,
       changedFiles: writes.changed,
       auxiliaryPaths: acceptedAuxiliaryPolicy.paths,
+      resourcePaths: normalized.rebindResourcePaths,
       preserveExistingAuxiliaries:
         acceptedAuxiliaryPolicy.preserveExistingAuxiliaries,
     });
+    assertOwnershipQualityPolicy(
+      ownership,
+      qualityPolicyTransition,
+      quality,
+    );
     if (ownership.changed) {
       await materializeGeneratedFile(candidate.workspaceRoot, ownership);
     }
@@ -2130,6 +2732,10 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
     }
     const diff = await candidateDiff(candidate);
     const result = resultBase(discovery, report);
+    result.quality = quality;
+    if (resourceVerification !== null) {
+      result.resourceVerification = resourceVerification;
+    }
     result.diff = diff;
     result.changedFiles = [...writes.changed];
     if (commandWrite && !result.changedFiles.includes(commandWrite.relative)) {
@@ -2169,7 +2775,9 @@ async function synchronizeRequest(request, { allowBindingChange = false } = {}) 
         realizationIndex,
         commandWrite,
       ].filter(Boolean),
-      onPrepared: normalized.onInstallPrepared,
+      onPrepared: normalized.onInstallPrepared
+        ? (prepared) => normalized.onInstallPrepared({ ...prepared, quality })
+        : null,
       preflight: async () => {
         await lock.assertOwned();
         await assertGitContextUnchanged(discovery);
@@ -2316,17 +2924,37 @@ export async function synchronize(request) {
  */
 export async function compileExplicitRebindCandidate({
   compilationHints,
+  deslopRunner,
   inputPath,
   onEvent,
+  policyOnlyQuality = false,
   projectRoot,
+  rebindAcceptedResourceChanged = false,
+  rebindAcceptedSourceChanged = false,
+  rebindCompilerAssessment = false,
+  rebindQualityPolicyChanged = false,
+  rebindQualityPolicyUnproven = false,
+  rebindRequestedProgramRevision = null,
+  rebindResourcePaths = [],
   runner,
 }) {
   return synchronizeRequest({
     compilationHints,
+    deslopRunner,
+    dependencyChanged: policyOnlyQuality,
     inputPath,
     onEvent,
     operation: 'compile',
+    policyOnlyQuality,
     projectRoot,
+    rebindAcceptedResourceChanged,
+    rebindAcceptedSourceChanged,
+    rebindCompilerAssessment,
+    rebindQualityApplicability: true,
+    rebindQualityPolicyChanged,
+    rebindQualityPolicyUnproven,
+    rebindRequestedProgramRevision,
+    rebindResourcePaths,
     runner,
     write: true,
   }, { allowBindingChange: true });
@@ -2443,6 +3071,21 @@ export async function checkpointVerifiedRealization({ projectRoot, programPaths 
 
 export async function status(request) {
   const discovery = await discover({ ...request, dependencyChanged: false, operation: 'sync' });
+  const qualityPolicyTransition = await machineQualityPolicyTransition(discovery);
+  if (qualityPolicyTransition.required) {
+    if (discovery.mode === 'NO_CHANGE') {
+      discovery.mode = 'PROGRAM_TO_IMPLEMENTATION';
+    }
+    discovery.discovery.push(discoveryRecord(
+      'MACHINE_QUALITY_POLICY_DUE',
+      'The accepted Machine does not prove its currently applicable quality policy.',
+      {
+        stage: 'machine-quality-policy',
+        acceptedPolicyHash: qualityPolicyTransition.acceptedPolicyHash,
+        requestedPolicyHash: qualityPolicyTransition.requestedPolicyHash,
+      },
+    ));
+  }
   let context = await assembleDiscoveryContext(discovery, discovery.mode, 'sync');
   let dependencyChanged = false;
   if (
@@ -2852,6 +3495,7 @@ export async function synchronizeChanged(request) {
       base: request.base,
       dependencyCandidate: pair.dependencyCandidate,
       dependencyChanged: pair.dependencyChanged,
+      deslopRunner: request.deslopRunner,
       runner: request.runner,
       onEvent: request.onEvent,
       write: request.write !== false,

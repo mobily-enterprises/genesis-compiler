@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { checkProgram, synchronizeFile } from "../src/index.js";
+import { checkProgram, synchronizeFile as synchronizeFilePublic } from "../src/index.js";
 import { analyzeProgramGraph, readProgramGraph } from "../src/index/graph.js";
 import {
   assertOwnershipFilesOutsideSubstrate,
@@ -12,6 +12,7 @@ import {
   expectedProgramRevision,
   matchingTransportBoundaryEvidence,
   migrateOwnershipManifest,
+  ownershipResourcePaths,
   ownershipPathFor,
   parseOwnershipManifestSource,
   preferredAuxiliaryOwner
@@ -21,8 +22,13 @@ import { sha256 } from "../src/index/utils.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
+  noChangeDeslopRunner,
   ownershipManifest
 } from "./oracle-helpers.js";
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 const PROGRAM_PATH = "genesis/src/greet.js.md";
 const OWNERSHIP_PATH = ".genesis/ownership/src/greet.js.md.json";
@@ -200,10 +206,12 @@ test("ownership v4 canonically preserves the accepted public-surface ledger", ()
 test("ownership v5 binds an exact Program revision and post-state Machine files", () => {
   const programRevision = `sha256:${"1".repeat(64)}`;
   const contentHash = `sha256:${"2".repeat(64)}`;
+  const qualityPolicyHash = `sha256:${"3".repeat(64)}`;
   const manifest = buildOwnershipManifest(PROGRAM_PATH, [], {
     primaryPath: IMPLEMENTATION_PATH,
     publicSurfaces: [],
     programRevision,
+    qualityPolicyHash,
     fileProvenance: [{
       path: IMPLEMENTATION_PATH,
       contentHash,
@@ -215,6 +223,7 @@ test("ownership v5 binds an exact Program revision and post-state Machine files"
     programFile: PROGRAM_PATH,
     environment: "project",
     programRevision,
+    qualityPolicyHash,
     boundaryEvidence: [],
     publicSurfaces: [],
     files: [{
@@ -224,6 +233,9 @@ test("ownership v5 binds an exact Program revision and post-state Machine files"
       mode: 0o100755
     }]
   });
+  assert.deepEqual(migrateOwnershipManifest(manifest, {
+    expectedProgramPath: PROGRAM_PATH
+  }), manifest);
   assert.deepEqual(
     bindingProvenance(parseOwnershipManifestSource(
       `${JSON.stringify(manifest)}\n`,
@@ -233,6 +245,7 @@ test("ownership v5 binds an exact Program revision and post-state Machine files"
     {
       status: "proven",
       programRevision,
+      qualityPolicyHash,
       files: [{
         path: IMPLEMENTATION_PATH,
         role: "primary",
@@ -241,9 +254,20 @@ test("ownership v5 binds an exact Program revision and post-state Machine files"
       }]
     }
   );
+  const prePolicyIdentityV5 = structuredClone(manifest);
+  delete prePolicyIdentityV5.qualityPolicyHash;
+  assert.equal(
+    bindingProvenance(parseOwnershipManifestSource(
+      `${JSON.stringify(prePolicyIdentityV5)}\n`,
+      OWNERSHIP_PATH,
+      PROGRAM_PATH
+    )).qualityPolicyHash,
+    null
+  );
   assert.deepEqual(bindingProvenance(buildOwnershipManifest(PROGRAM_PATH)), {
     status: "unproven",
     programRevision: null,
+    qualityPolicyHash: null,
     files: [{
       path: IMPLEMENTATION_PATH,
       role: "primary",
@@ -262,6 +286,91 @@ test("ownership v5 binds an exact Program revision and post-state Machine files"
       primaryPath: IMPLEMENTATION_PATH
     }),
     (error) => error.code === "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID"
+  );
+});
+
+test("ownership v6 binds immutable resources without weakening v5 roles", () => {
+  const programRevision = `sha256:${"1".repeat(64)}`;
+  const qualityPolicyHash = `sha256:${"2".repeat(64)}`;
+  const paths = {
+    auxiliary: "src/greet/format.js",
+    primary: IMPLEMENTATION_PATH,
+    resource: "prompts/greeting.txt"
+  };
+  const states = new Map([
+    [paths.primary, { contentHash: `sha256:${"3".repeat(64)}`, mode: 0o100755 }],
+    [paths.auxiliary, { contentHash: `sha256:${"4".repeat(64)}`, mode: 0o100644 }],
+    [paths.resource, { contentHash: `sha256:${"5".repeat(64)}`, mode: 0o100644 }]
+  ]);
+  const manifest = buildOwnershipManifest(PROGRAM_PATH, [paths.auxiliary], {
+    primaryPath: paths.primary,
+    publicSurfaces: [],
+    programRevision,
+    qualityPolicyHash,
+    resourcePaths: [paths.resource],
+    fileProvenance: [...states].map(([file, state]) => ({
+      path: file,
+      ...state
+    }))
+  });
+
+  assert.equal(manifest.schemaVersion, 6);
+  assert.deepEqual(manifest.files, [
+    { path: paths.primary, role: "primary", ...states.get(paths.primary) },
+    { path: paths.auxiliary, role: "auxiliary", ...states.get(paths.auxiliary) },
+    { path: paths.resource, role: "resource", ...states.get(paths.resource) }
+  ]);
+  assert.deepEqual(ownershipResourcePaths(manifest), [paths.resource]);
+  assert.deepEqual(migrateOwnershipManifest(manifest, {
+    expectedProgramPath: PROGRAM_PATH
+  }), manifest);
+  assert.deepEqual(bindingProvenance(parseOwnershipManifestSource(
+    `${JSON.stringify(manifest)}\n`,
+    OWNERSHIP_PATH,
+    PROGRAM_PATH
+  )).files, manifest.files);
+
+  assert.throws(
+    () => buildOwnershipManifest(PROGRAM_PATH, [], {
+      primaryPath: paths.primary,
+      resourcePaths: [paths.resource]
+    }),
+    (error) => error.code === "OWNERSHIP_PROVENANCE_INVALID"
+  );
+  assert.throws(
+    () => buildOwnershipManifest(PROGRAM_PATH, [paths.resource], {
+      primaryPath: paths.primary,
+      publicSurfaces: [],
+      programRevision,
+      qualityPolicyHash,
+      resourcePaths: [paths.resource],
+      fileProvenance: [
+        { path: paths.primary, ...states.get(paths.primary) },
+        { path: paths.resource, ...states.get(paths.resource) }
+      ]
+    }),
+    (error) => error.code === "OWNERSHIP_PATH_DUPLICATE"
+  );
+
+  const mislabeledV5 = structuredClone(manifest);
+  mislabeledV5.schemaVersion = 5;
+  assert.throws(
+    () => parseOwnershipManifestSource(
+      `${JSON.stringify(mislabeledV5)}\n`,
+      OWNERSHIP_PATH,
+      PROGRAM_PATH
+    ),
+    (error) => error.code === "OWNERSHIP_MANIFEST_MALFORMED"
+  );
+  const emptyV6 = structuredClone(manifest);
+  emptyV6.files = emptyV6.files.filter(({ role }) => role !== "resource");
+  assert.throws(
+    () => parseOwnershipManifestSource(
+      `${JSON.stringify(emptyV6)}\n`,
+      OWNERSHIP_PATH,
+      PROGRAM_PATH
+    ),
+    (error) => error.code === "OWNERSHIP_MANIFEST_MALFORMED"
   );
 });
 

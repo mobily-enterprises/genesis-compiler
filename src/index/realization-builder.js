@@ -14,8 +14,10 @@ import {
   runDirectCodexRole,
 } from './direct-codex-role.js';
 import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
+import { isCodexThreadId } from './codex-identities.js';
 import { GenesisError } from './errors.js';
 import { assertEnvironmentDependency } from './execution-environments.js';
+import { directFileDocumentTargets } from './file-document.js';
 import { gitContext } from './git.js';
 import { provideIdentity } from './graph.js';
 import {
@@ -25,9 +27,11 @@ import {
 import { parseProgramSource } from './parser.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
+  normalizeFileDocumentIdentity,
   normalizeHttpRouteMethod,
   normalizeHttpRoutePathTemplate,
 } from './public-surface.js';
+import { targetAdapterForPath } from './target-adapters.js';
 import {
   captureGitVisibleProjectState,
   inspectRealizationInput,
@@ -69,6 +73,7 @@ const SURFACE_KINDS = new Set([
   'browser',
   'command',
   'document',
+  'file-document',
   'http',
   'package-export',
   'plugin',
@@ -156,9 +161,21 @@ function normalizedSurface(value, module, index) {
       surface: value.identity,
     });
   }
+  let identity = value.identity;
+  if (value.kind === 'file-document') {
+    try {
+      identity = normalizeFileDocumentIdentity(identity);
+    } catch (error) {
+      proposalInvalid('A file-document surface must name one exact Markdown project path.', {
+        programPath: module.programPath,
+        identity,
+        cause: error.message,
+      });
+    }
+  }
   return {
     kind: value.kind,
-    identity: value.identity,
+    identity,
     provideIds,
   };
 }
@@ -215,6 +232,35 @@ function normalizedModule(value, input, index) {
       programPath: value.programPath,
       expectedProvideIds: program.provideIds,
       observedProvideIds: surfacedProvideIds,
+    });
+  }
+  const adapter = targetAdapterForPath(primary);
+  const fileDocumentSurfaces = surfaces.filter(({ kind }) => kind === 'file-document');
+  if (
+    adapter?.id === 'document'
+    && (
+      program.boundary !== 'document'
+      || surfaces.length !== 1
+      || fileDocumentSurfaces.length !== 1
+      || fileDocumentSurfaces[0].identity !== primary
+      || stableJson(fileDocumentSurfaces[0].provideIds) !== stableJson(program.provideIds)
+    )
+  ) {
+    proposalInvalid(
+      'A Markdown primary must expose exactly its named document Provide at one exact file-document surface.',
+      {
+        programPath: value.programPath,
+        primary,
+        boundary: program.boundary,
+        expectedProvideIds: program.provideIds,
+        surfaces,
+      },
+    );
+  }
+  if (adapter?.id !== 'document' && fileDocumentSurfaces.length > 0) {
+    proposalInvalid('A file-document surface requires a Markdown document primary.', {
+      programPath: value.programPath,
+      primary,
     });
   }
   return {
@@ -467,7 +513,12 @@ function derivedTransportEvidence(modules, input) {
   ]));
 }
 
-function controllerOwnedModules(modules, auxiliaryPaths, input) {
+function controllerOwnedModules(
+  modules,
+  auxiliaryPaths,
+  input,
+  documentAuxiliaryAnchors = new Map(),
+) {
   if (auxiliaryPaths.length > REALIZATION_PROPOSAL_MAX_AUXILIARIES) {
     proposalInvalid('The controller-derived realization auxiliary list is too large.', {
       observed: auxiliaryPaths.length,
@@ -481,7 +532,18 @@ function controllerOwnedModules(modules, auxiliaryPaths, input) {
     programPath,
   }));
   for (const auxiliaryPath of auxiliaryPaths) {
-    const owner = preferredAuxiliaryOwner(candidates, auxiliaryPath)
+    const documentPrimary = documentAuxiliaryAnchors.get(auxiliaryPath) || null;
+    const documentOwner = documentPrimary === null
+      ? null
+      : candidates.find(({ primary }) => primary === documentPrimary)?.programPath || null;
+    if (documentPrimary !== null && documentOwner === null) {
+      proposalInvalid('A linked document has no unique selected document owner.', {
+        path: auxiliaryPath,
+        primary: documentPrimary,
+      });
+    }
+    const owner = documentOwner
+      || preferredAuxiliaryOwner(candidates, auxiliaryPath)
       || anchor.programPath;
     owners.get(owner).push(auxiliaryPath);
   }
@@ -539,6 +601,66 @@ function candidateInventory(candidateFiles) {
     .sort((left, right) => compareText(left.path, right.path));
 }
 
+export async function deriveDocumentAuxiliaryAnchors(
+  candidateRoot,
+  value,
+  candidateFiles,
+  input,
+) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.modules)) return new Map();
+  const visible = new Set(candidateFiles.map(({ path: filePath }) => filePath));
+  const selectedPrimaries = new Set();
+  for (const module of value.modules) {
+    try {
+      selectedPrimaries.add(safeImplementationPath(module?.primary, 'Realization primary'));
+    } catch {
+      // The proposal validator reports malformed primaries with its canonical diagnostic.
+    }
+  }
+  const establishedPaths = new Set((input?.ownership || []).flatMap((entry) => (
+    entry.value.files.map(({ path: filePath }) => filePath)
+  )));
+  const candidates = new Map();
+  for (const module of value.modules) {
+    let primary;
+    try {
+      primary = safeImplementationPath(module?.primary, 'Realization primary');
+    } catch {
+      continue;
+    }
+    if (targetAdapterForPath(primary)?.id !== 'document' || !visible.has(primary)) continue;
+    const source = (
+      await readRegularFileInside(candidateRoot, primary, 'REALIZATION_PROPOSAL_INVALID')
+    ).toString('utf8');
+    for (const target of directFileDocumentTargets(source, primary)) {
+      if (
+        !visible.has(target)
+        || selectedPrimaries.has(target)
+        || establishedPaths.has(target)
+        || targetAdapterForPath(target)?.id !== 'document'
+      ) continue;
+      if (!candidates.has(target)) candidates.set(target, new Set());
+      candidates.get(target).add(primary);
+    }
+  }
+  const ambiguous = [...candidates]
+    .filter(([, anchors]) => anchors.size !== 1)
+    .map(([filePath, anchors]) => ({
+      path: filePath,
+      primaries: [...anchors].sort(compareText),
+    }))
+    .sort((left, right) => compareText(left.path, right.path));
+  if (ambiguous.length > 0) {
+    proposalInvalid('A linked Markdown support file has more than one selected document owner.', {
+      ambiguous,
+    });
+  }
+  return new Map([...candidates].map(([filePath, anchors]) => [
+    filePath,
+    [...anchors][0],
+  ]));
+}
+
 function changedCandidatePaths(input, files) {
   const before = new Map(input.projectFiles
     .filter(({ path: filePath }) => (
@@ -591,6 +713,7 @@ function assertProtectedInputs(input, candidateFiles, missingCandidatePaths) {
  */
 export function validateRealizationProposal(value, {
   candidateFiles,
+  documentAuxiliaryAnchors = new Map(),
   input,
   missingCandidatePaths = [],
   substrateTransition = null,
@@ -693,6 +816,19 @@ export function validateRealizationProposal(value, {
     }
     primaryClaims.set(filePath, module.programPath);
   }
+  for (const [filePath, primary] of documentAuxiliaryAnchors) {
+    if (
+      !candidateByPath.has(filePath)
+      || targetAdapterForPath(filePath)?.id !== 'document'
+      || !primaryClaims.has(primary)
+      || targetAdapterForPath(primary)?.id !== 'document'
+    ) {
+      proposalInvalid('A linked document support mapping must name visible Markdown and one selected document primary.', {
+        path: filePath,
+        primary,
+      });
+    }
+  }
 
   const changedPaths = changedCandidatePaths(input, files);
   const deletedPaths = changedPaths.filter((filePath) => !candidateByPath.has(filePath));
@@ -722,13 +858,71 @@ export function validateRealizationProposal(value, {
       });
     }
   }
-  const auxiliaryPaths = changedPaths.filter((filePath) => (
+  const changedAuxiliaryPaths = changedPaths.filter((filePath) => (
     candidateByPath.has(filePath)
     && !primaryClaims.has(filePath)
     && !existingOwners.has(filePath)
     && !substrateChangedPaths.has(filePath)
   ));
-  const modules = controllerOwnedModules(modelModules, auxiliaryPaths, input);
+  const selectedDocumentAuxiliaryAnchors = new Map(
+    [...documentAuxiliaryAnchors].filter(([filePath]) => (
+      !primaryClaims.has(filePath)
+      && !existingOwners.has(filePath)
+      && !substratePaths.has(filePath)
+    )),
+  );
+  const dirtyDocumentAuxiliary = [...selectedDocumentAuxiliaryAnchors.keys()].find(
+    (filePath) => frozenDirtyPaths.has(filePath),
+  );
+  if (dirtyDocumentAuxiliary) {
+    proposalInvalid('A realization document may not adopt a dirty linked support file.', {
+      path: dirtyDocumentAuxiliary,
+      primary: selectedDocumentAuxiliaryAnchors.get(dirtyDocumentAuxiliary),
+    });
+  }
+  const auxiliaryPaths = [...new Set([
+    ...changedAuxiliaryPaths,
+    ...selectedDocumentAuxiliaryAnchors.keys(),
+  ])].sort(compareText);
+  const modules = controllerOwnedModules(
+    modelModules,
+    auxiliaryPaths,
+    input,
+    selectedDocumentAuxiliaryAnchors,
+  );
+  for (const module of modules) {
+    if (targetAdapterForPath(module.primary)?.id !== 'document') continue;
+    const unexpected = module.auxiliaries.find((filePath) => {
+      if (targetAdapterForPath(filePath)?.id !== 'document') return true;
+      return documentAuxiliaryAnchors.get(filePath) !== module.primary;
+    });
+    if (unexpected) {
+      proposalInvalid(
+        'A file-document realization may own only directly referenced Markdown supporting documents.',
+        {
+          programPath: module.programPath,
+          primary: module.primary,
+          path: unexpected,
+          referencedBy: documentAuxiliaryAnchors.get(unexpected) || null,
+        },
+      );
+    }
+    const expected = [...selectedDocumentAuxiliaryAnchors]
+      .filter(([, primary]) => primary === module.primary)
+      .map(([filePath]) => filePath)
+      .sort(compareText);
+    if (stableJson(module.auxiliaries) !== stableJson(expected)) {
+      proposalInvalid(
+        'A file-document realization must own exactly its directly referenced Markdown support files.',
+        {
+          programPath: module.programPath,
+          primary: module.primary,
+          expected,
+          observed: module.auxiliaries,
+        },
+      );
+    }
+  }
   const surfaces = new Map();
   for (const module of modules) {
     for (const surface of module.surfaces) {
@@ -1265,9 +1459,7 @@ function repairPrompt(proposal, diagnostics) {
 
 function observedSessionId(value) {
   const sessionId = value?.runner?.sessionId;
-  return typeof sessionId === 'string' && /^[a-zA-Z0-9-]{1,256}$/u.test(sessionId)
-    ? sessionId
-    : null;
+  return isCodexThreadId(sessionId) ? sessionId : null;
 }
 
 async function defaultRealizationBuilderRunner({
@@ -1565,6 +1757,7 @@ function candidateStabilizationError() {
 
 async function candidateValidation({
   candidateGit,
+  finalizeCandidate,
   input,
   projectRoot,
   returned,
@@ -1574,6 +1767,7 @@ async function candidateValidation({
 }) {
   const diagnostics = [];
   let proposal = null;
+  let quality = null;
   let terminal = false;
   try {
     await assertCandidateAuthorities(
@@ -1606,6 +1800,12 @@ async function candidateValidation({
     proposal = validateRealizationProposal(returned, {
       input,
       candidateFiles: state.files,
+      documentAuxiliaryAnchors: await deriveDocumentAuxiliaryAnchors(
+        candidateGit.projectRoot,
+        returned,
+        state.files,
+        input,
+      ),
       missingCandidatePaths: state.missingPaths,
       substrateTransition,
     });
@@ -1613,6 +1813,45 @@ async function candidateValidation({
     if (error?.code !== 'REALIZATION_PROPOSAL_INVALID') throw error;
     diagnostics.push(error);
     return { proposal, diagnostics: boundedDiagnostics(diagnostics), state };
+  }
+
+  if (finalizeCandidate) {
+    try {
+      quality = await finalizeCandidate({
+        candidateRoot: candidateGit.projectRoot,
+        input,
+        proposal,
+        turn,
+      });
+      state = await captureGitVisibleProjectState(candidateGit.projectRoot, { context: candidateGit });
+      const substrateTransition = await substrateTransitionForState({
+        candidateRoot: candidateGit.projectRoot,
+        input,
+        projectRoot,
+        state,
+        substrateStrategies,
+      });
+      proposal = validateRealizationProposal(returned, {
+        input,
+        candidateFiles: state.files,
+        documentAuxiliaryAnchors: await deriveDocumentAuxiliaryAnchors(
+          candidateGit.projectRoot,
+          returned,
+          state.files,
+          input,
+        ),
+        missingCandidatePaths: state.missingPaths,
+        substrateTransition,
+      });
+    } catch (error) {
+      diagnostics.push(error);
+      return {
+        proposal,
+        quality,
+        diagnostics: boundedDiagnostics(diagnostics),
+        state,
+      };
+    }
   }
 
   if (validateCandidate) {
@@ -1624,6 +1863,7 @@ async function candidateValidation({
           candidateRoot: candidateGit.projectRoot,
           input,
           proposal,
+          quality,
           turn,
         });
       } catch (error) {
@@ -1660,6 +1900,12 @@ async function candidateValidation({
         proposal = validateRealizationProposal(returned, {
           input,
           candidateFiles: state.files,
+          documentAuxiliaryAnchors: await deriveDocumentAuxiliaryAnchors(
+            candidateGit.projectRoot,
+            returned,
+            state.files,
+            input,
+          ),
           missingCandidatePaths: state.missingPaths,
           substrateTransition,
         });
@@ -1691,13 +1937,14 @@ async function candidateValidation({
   }
   return {
     proposal,
+    quality,
     diagnostics: boundedDiagnostics(diagnostics),
     state,
     terminal,
   };
 }
 
-function proposalResult({ attempts, diagnostics, input, proposal, sessionId, status, usage }) {
+function proposalResult({ attempts, diagnostics, input, proposal, quality = null, sessionId, status, usage }) {
   return deepFreeze({
     status,
     attempts,
@@ -1710,6 +1957,7 @@ function proposalResult({ attempts, diagnostics, input, proposal, sessionId, sta
     changedPaths: proposal?.changedPaths || [],
     deletedPaths: proposal?.deletedPaths || [],
     substrate: proposal?.substrate || null,
+    quality,
     diagnostics,
     usage,
   });
@@ -1723,6 +1971,7 @@ function proposalResult({ attempts, diagnostics, input, proposal, sessionId, sta
 export async function proposeRealization({
   candidateRoot,
   expectedInputIdentity = null,
+  finalizeCandidate = null,
   onEvent = null,
   packageRoots,
   programPaths = [],
@@ -1738,6 +1987,7 @@ export async function proposeRealization({
     || !candidateRoot
     || (expectedInputIdentity !== null && !HASH.test(expectedInputIdentity))
     || (onEvent !== null && typeof onEvent !== 'function')
+    || (finalizeCandidate !== null && typeof finalizeCandidate !== 'function')
     || (runner !== null && typeof runner !== 'function')
     || (validateCandidate !== null && typeof validateCandidate !== 'function')
   ) {
@@ -1844,6 +2094,7 @@ export async function proposeRealization({
   let previousFailureHash = null;
   let prompt = null;
   let lastProposal = null;
+  let lastQuality = null;
   let lastDiagnostics = deepFreeze([]);
   const exhaustedBudgetObserved = {};
   try {
@@ -1978,6 +2229,7 @@ export async function proposeRealization({
 
       const validated = await candidateValidation({
         candidateGit: roots.candidateGit,
+        finalizeCandidate,
         input,
         projectRoot: roots.project,
         returned,
@@ -1986,6 +2238,7 @@ export async function proposeRealization({
         turn: attempts,
       });
       lastProposal = validated.proposal;
+      lastQuality = validated.quality;
       lastDiagnostics = validated.diagnostics;
       if (lastDiagnostics.length === 0 && lastProposal) {
         await assertInputCurrent({
@@ -2001,6 +2254,7 @@ export async function proposeRealization({
           sessionId,
           input,
           proposal: lastProposal,
+          quality: lastQuality,
           diagnostics: lastDiagnostics,
           usage: usage.summary({
             activityObserved: observedActivity,
@@ -2028,6 +2282,7 @@ export async function proposeRealization({
       sessionId,
       input,
       proposal: lastProposal,
+      quality: lastQuality,
       diagnostics: lastDiagnostics,
       usage: usage.summary({
         activityObserved: observedActivity,

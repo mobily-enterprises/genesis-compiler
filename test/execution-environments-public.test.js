@@ -18,6 +18,7 @@ import {
 } from "../src/index/stack.js";
 import {
   createGitProject,
+  noChangeDeslopRunner,
   readContext,
   report,
   writeFiles,
@@ -400,6 +401,16 @@ test("atomic compiler context filters capability, default, and harness guidance 
 
 - Develop the worker.
 
+## Deslop
+
+### \`browser-tech\`
+
+- Keep browser composition direct.
+
+### \`worker-tech\`
+
+- Keep worker lifecycle ownership explicit.
+
 ## Semantic defaults
 
 ### \`browser-tech\`
@@ -456,11 +467,21 @@ test("atomic compiler context filters capability, default, and harness guidance 
   assert.deepEqual(browser.capabilities.map(({ id }) => id), ["platform:browser"]);
   assert.deepEqual(browser.semanticDefaults.map(({ id }) => id), ["page.detail@1"]);
   assert.deepEqual(browser.boundaryHarness, []);
+  assert.deepEqual(
+    browser.deslop.components.map(({ component }) => component),
+    ["browser-tech"]
+  );
+  assert.match(browser.deslop.components[0].content, /browser composition/u);
 
   const worker = technologyStackContext(stack, "worker");
   assert.deepEqual(worker.capabilities.map(({ id }) => id), ["platform:worker"]);
   assert.deepEqual(worker.semanticDefaults, []);
   assert.deepEqual(worker.boundaryHarness.map(({ kind }) => kind), ["service"]);
+  assert.deepEqual(
+    worker.deslop.components.map(({ component }) => component),
+    ["worker-tech"]
+  );
+  assert.match(worker.deslop.components[0].content, /lifecycle ownership/u);
   assert.notEqual(browser.applicableHash, worker.applicableHash);
 });
 
@@ -507,7 +528,7 @@ test("check validates Program dependencies through environment permissions", asy
     path.join(accepted, ".genesis/stack.json"),
     "utf8"
   ));
-  assert.equal(projection.schemaVersion, 5);
+  assert.equal(projection.schemaVersion, 8);
 });
 
 test("check rejects missing or mismatched cross-environment transport evidence", async (t) => {
@@ -572,6 +593,7 @@ test("syncChanged resolves neutral modules and processes cross-environment provi
 
   const calls = [];
   const result = await syncChanged({
+    deslopRunner: noChangeDeslopRunner,
     projectRoot: root,
     runner: async ({ mode, workspaceRoot }) => {
       const context = await readContext(workspaceRoot);

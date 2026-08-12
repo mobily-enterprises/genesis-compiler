@@ -1,4 +1,4 @@
-import { assetUrls } from './assets.js';
+import { installedAssetUrl } from './assets.js';
 import {
   loadSemanticDefaultCatalog,
   semanticDefaultEntry,
@@ -187,6 +187,8 @@ function resolveNavigation({ entry, module, reference, resolvedByProvide }) {
   for (const slot of ['afterSave', 'onCancel']) {
     if (Object.hasOwn(reference.overrides || {}, slot)) {
       navigation[slot] = reference.overrides[slot];
+    } else if (entry.navigation[slot] === 'stay') {
+      navigation[slot] = 'stay';
     } else if (candidates.length === 1) {
       navigation[slot] = candidates[0];
     } else if (candidates.length > 1) {
@@ -201,7 +203,9 @@ function resolveNavigation({ entry, module, reference, resolvedByProvide }) {
 
 export function loadInstalledSemanticDefaultCatalog() {
   if (!installedCatalogPromise) {
-    installedCatalogPromise = loadSemanticDefaultCatalog(assetUrls.semanticDefaultCatalog);
+    installedCatalogPromise = loadSemanticDefaultCatalog(
+      installedAssetUrl('semanticDefaultCatalog'),
+    );
   }
   return installedCatalogPromise;
 }

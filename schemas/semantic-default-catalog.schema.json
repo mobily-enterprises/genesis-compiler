@@ -206,10 +206,16 @@
       ],
       "properties": {
         "afterSave": {
-          "const": "unique-used-detail-if-present"
+          "enum": [
+            "unique-used-detail-if-present",
+            "stay"
+          ]
         },
         "onCancel": {
-          "const": "unique-used-detail-if-present"
+          "enum": [
+            "unique-used-detail-if-present",
+            "stay"
+          ]
         }
       }
     },

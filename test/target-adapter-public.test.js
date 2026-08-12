@@ -6,7 +6,7 @@ import test from "node:test";
 
 import {
   moveModule,
-  synchronizeFile
+  synchronizeFile as synchronizeFilePublic
 } from "../src/index.js";
 import { analyzePythonSource } from "../src/index/python.js";
 import {
@@ -18,9 +18,14 @@ import {
 } from "../src/index/target-adapters.js";
 import {
   createGitProject,
+  noChangeDeslopRunner,
   report,
   writeWorkspace
 } from "./oracle-helpers.js";
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 test("installed target adapters expose one complete common contract", () => {
   const adapters = installedTargetAdapters();
@@ -28,7 +33,8 @@ test("installed target adapters expose one complete common contract", () => {
     "javascript",
     "python",
     "vue",
-    "html"
+    "html",
+    "document"
   ]);
   for (const adapter of adapters) {
     assert.equal(Object.isFrozen(adapter), true);
@@ -46,7 +52,7 @@ test("installed target adapters expose one complete common contract", () => {
       syntaxValidation: true,
       publicSurfaceExtraction: true,
       linkageValidation: true,
-      pathReferenceRewrite: adapter.id !== "python"
+      pathReferenceRewrite: !["python", "document"].includes(adapter.id)
     });
     assert.deepEqual(Object.keys(adapter.operations).sort(), [
       "candidateDiagnostics",
@@ -65,7 +71,8 @@ test("installed target adapters expose one complete common contract", () => {
     ".mjs",
     ".py",
     ".vue",
-    ".html"
+    ".html",
+    ".md"
   ]));
   assert.deepEqual(targetAdapterCommandEntrypoint("javascript"), {
     defaultShebang: "#!/usr/bin/env node"
@@ -75,6 +82,7 @@ test("installed target adapters expose one complete common contract", () => {
   });
   assert.equal(targetAdapterCommandEntrypoint("vue"), null);
   assert.equal(targetAdapterCommandEntrypoint("html"), null);
+  assert.equal(targetAdapterCommandEntrypoint("document"), null);
 });
 
 test("adapter recognition is stable and reports an unavailable bound target", () => {
@@ -83,6 +91,7 @@ test("adapter recognition is stable and reports an unavailable bound target", ()
   assert.equal(targetAdapterForPath("server/service.py").id, "python");
   assert.equal(targetAdapterForPath("src/App.vue").id, "vue");
   assert.equal(targetAdapterForPath("public/index.html").id, "html");
+  assert.equal(targetAdapterForPath("README.md").id, "document");
   assert.equal(targetAdapterForPath("src/service.c"), null);
   assert.deepEqual(targetDescriptor("src/service.js"), {
     adapter: "javascript",
@@ -97,6 +106,13 @@ test("adapter recognition is stable and reports an unavailable bound target", ()
     kind: "python",
     prompt: "python",
     validation: "python"
+  });
+  assert.deepEqual(targetDescriptor("README.md"), {
+    adapter: "document",
+    extension: ".md",
+    kind: "document",
+    prompt: "document",
+    validation: "document"
   });
   assert.throws(
     () => targetDescriptor("src/service.c", { required: true }),

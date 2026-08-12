@@ -11,7 +11,9 @@ import path from 'node:path';
 import { GenesisError } from './errors.js';
 import { sha256, stableJson } from './utils.js';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+const LEGACY_SCHEMA_VERSIONS = new Set([1]);
+const HASH = /^sha256:[0-9a-f]{64}$/u;
 const PHASES = new Set([
   'created',
   'candidate-ready',
@@ -87,6 +89,81 @@ function validRunId(value) {
     && /^[a-z0-9]+-[0-9a-f]{16}$/u.test(value);
 }
 
+function validQualityPolicyTransition(value) {
+  return (
+    value
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && value.schemaVersion === 1
+    && (
+      value.previousPolicyHash === null
+      || HASH.test(value.previousPolicyHash || '')
+    )
+    && HASH.test(value.requestedPolicyHash || '')
+    && typeof value.changed === 'boolean'
+    && value.changed === (
+      value.previousPolicyHash !== null
+      && value.previousPolicyHash !== value.requestedPolicyHash
+    )
+    && typeof value.continuityUnproven === 'boolean'
+    && value.continuityUnproven === (value.previousPolicyHash === null)
+  );
+}
+
+function validSemanticInputTransition(value) {
+  return (
+    value
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && value.schemaVersion === 1
+    && (
+      value.acceptedProgramRevision === null
+      || HASH.test(value.acceptedProgramRevision || '')
+    )
+    && HASH.test(value.currentProgramRevision || '')
+    && HASH.test(value.requestedProgramRevision || '')
+    && typeof value.authorityChanged === 'boolean'
+    && value.authorityChanged === (
+      value.acceptedProgramRevision !== value.currentProgramRevision
+    )
+    && typeof value.changed === 'boolean'
+    && value.changed === (
+      value.acceptedProgramRevision !== value.requestedProgramRevision
+    )
+  );
+}
+
+function validMachineProvenanceTransition(value) {
+  if (
+    !value
+    || typeof value !== 'object'
+    || Array.isArray(value)
+    || value.schemaVersion !== 1
+    || !['proven', 'unproven'].includes(value.status)
+    || typeof value.changed !== 'boolean'
+    || !Array.isArray(value.changedFiles)
+    || typeof value.sourceChanged !== 'boolean'
+    || !Array.isArray(value.sourceChangedFiles)
+    || value.changedFiles.some((filePath) => typeof filePath !== 'string')
+    || value.sourceChangedFiles.some((filePath) => typeof filePath !== 'string')
+    || new Set(value.changedFiles).size !== value.changedFiles.length
+    || new Set(value.sourceChangedFiles).size !== value.sourceChangedFiles.length
+    || stableJson([...value.changedFiles].sort()) !== stableJson(value.changedFiles)
+    || stableJson([...value.sourceChangedFiles].sort())
+      !== stableJson(value.sourceChangedFiles)
+    || value.changed !== (value.changedFiles.length > 0)
+    || value.sourceChanged !== (value.sourceChangedFiles.length > 0)
+    || value.sourceChangedFiles.some((filePath) => !value.changedFiles.includes(filePath))
+  ) return false;
+  return value.status === 'proven'
+    || (
+      value.changed === false
+      && value.changedFiles.length === 0
+      && value.sourceChanged === false
+      && value.sourceChangedFiles.length === 0
+    );
+}
+
 function assertState(value, context, { allowStale = false } = {}) {
   if (
     !value
@@ -100,6 +177,9 @@ function assertState(value, context, { allowStale = false } = {}) {
     || typeof value.request.programFile !== 'string'
     || typeof value.request.targetPath !== 'string'
     || typeof value.request.environment !== 'string'
+    || !validQualityPolicyTransition(value.qualityPolicyTransition)
+    || !validSemanticInputTransition(value.semanticInputTransition)
+    || !validMachineProvenanceTransition(value.machineProvenanceTransition)
     || !Array.isArray(value.inputStates)
     || typeof value.inputHash !== 'string'
     || value.project?.repositoryRoot !== context.repositoryRoot
@@ -150,6 +230,45 @@ async function readActive(context) {
     || active.schemaVersion !== SCHEMA_VERSION
     || !validRunId(active.runId)
   ) {
+    if (
+      active
+      && typeof active === 'object'
+      && !Array.isArray(active)
+      && LEGACY_SCHEMA_VERSIONS.has(active.schemaVersion)
+      && validRunId(active.runId)
+    ) {
+      throw new GenesisError(
+        'REBIND_RUN_MIGRATION_REQUIRED',
+        `Legacy rebind run ${active.runId} cannot be resumed or installed.`,
+        {
+          runId: active.runId,
+          schemaVersion: active.schemaVersion,
+          guidance: 'Discard this legacy private run with `genesis rebind --abort` and create a new proposal.',
+        },
+      );
+    }
+    throw new GenesisError(
+      'REBIND_RUN_STATE_INVALID',
+      'The private rebind active-run pointer is malformed.',
+      { active },
+    );
+  }
+  return active;
+}
+
+async function readAbortableActive(context) {
+  const active = await readJson(activePath(context), 'REBIND_RUN_STATE_INVALID');
+  if (active === null) return null;
+  if (
+    !active
+    || typeof active !== 'object'
+    || Array.isArray(active)
+    || !validRunId(active.runId)
+    || (
+      active.schemaVersion !== SCHEMA_VERSION
+      && !LEGACY_SCHEMA_VERSIONS.has(active.schemaVersion)
+    )
+  ) {
     throw new GenesisError(
       'REBIND_RUN_STATE_INVALID',
       'The private rebind active-run pointer is malformed.',
@@ -180,6 +299,9 @@ export async function createRebindRun(context, {
   request,
   expectedSnapshot,
   currentRealization,
+  qualityPolicyTransition,
+  semanticInputTransition,
+  machineProvenanceTransition,
 }) {
   const active = await readActive(context);
   if (active) {
@@ -220,6 +342,9 @@ export async function createRebindRun(context, {
     inputStates,
     expectedSnapshot,
     currentRealization,
+    qualityPolicyTransition,
+    semanticInputTransition,
+    machineProvenanceTransition,
     diagnostics: [],
     proposal: null,
     createdAt: now,
@@ -290,22 +415,22 @@ export async function completeRebindRun(context, run, proposal) {
 }
 
 export async function abortRebindRun(context) {
-  const active = await readActive(context);
+  const active = await readAbortableActive(context);
   if (!active) {
     throw new GenesisError(
       'REBIND_RUN_REQUIRED',
       'There is no active rebind run to abort.',
     );
   }
-  const run = await readRun(context, active.runId, { allowStale: true });
-  await rm(run.directory, { recursive: true, force: true });
+  const directory = runDirectory(context, active.runId);
+  await rm(directory, { recursive: true, force: true });
   await rm(activePath(context), { force: true });
   return {
     status: 'aborted',
     mode: 'REBIND_MODULE',
-    summary: `Discarded rebind run ${run.state.runId}.`,
+    summary: `Discarded rebind run ${active.runId}.`,
     applied: false,
-    runId: run.state.runId,
+    runId: active.runId,
   };
 }
 

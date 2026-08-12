@@ -5,6 +5,7 @@ import { discoverConversion } from './conversion-inventory.js';
 import {
   assertCompatiblePlan,
   loadConversionPlan,
+  readConversionPlannerRun,
 } from './conversion-plan.js';
 import { asDiagnostic, GenesisError } from './errors.js';
 import { gitContext } from './git.js';
@@ -15,11 +16,15 @@ function state(status, {
   journalStatus = null,
   planId = null,
   planStatus = null,
+  plannerCandidateDirectory = null,
+  plannerStatus = null,
 } = {}) {
   return Object.freeze({
     status,
     planId,
     planStatus,
+    plannerStatus,
+    plannerCandidateDirectory,
     journalStatus,
     ...(diagnostic === null ? {} : { diagnostic }),
   });
@@ -51,11 +56,22 @@ export async function inspectConversionState({ projectRoot } = {}) {
   try {
     const root = path.resolve(projectRoot);
     const context = await gitContext(root);
-    const [plan, journal] = await Promise.all([
+    const [plan, journal, plannerRun] = await Promise.all([
       loadConversionPlan(context),
       readConversionJournal(context, { writeMigration: false }),
+      readConversionPlannerRun(context),
     ]);
 
+    if (plan === null && journal === null && plannerRun !== null) {
+      return state(
+        plannerRun.status === 'failed' ? 'planning-failed' : 'planning',
+        {
+          diagnostic: plannerRun.diagnostic,
+          plannerCandidateDirectory: plannerRun.candidateDirectory,
+          plannerStatus: plannerRun.status,
+        },
+      );
+    }
     if (plan === null && journal === null) return state('absent');
     if (journal?.status === 'running') {
       if (plan === null || journal.planId !== plan.planId) {

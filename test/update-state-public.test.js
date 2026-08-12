@@ -141,6 +141,65 @@ test("project update state exposes an explicit conflict decision with no silent 
   ]);
 });
 
+test("authority divergence always takes precedence over modified Machine bindings", async (t) => {
+  const cases = [
+    {
+      name: "Blueprint only",
+      receipt: {
+        status: "blueprint-stale",
+        blueprintCurrent: false,
+        programCurrent: true,
+      },
+      outcome: "command",
+      operation: "propose-program",
+    },
+    {
+      name: "Program only",
+      receipt: {
+        status: "program-stale",
+        blueprintCurrent: true,
+        programCurrent: false,
+      },
+      outcome: "command",
+      operation: "propose-blueprint",
+    },
+    {
+      name: "Blueprint and Program",
+      receipt: {
+        status: "program-and-blueprint-stale",
+        blueprintCurrent: false,
+        programCurrent: false,
+      },
+      outcome: "decision",
+      operation: null,
+    },
+  ];
+
+  for (const fixture of cases) {
+    await t.test(fixture.name, () => {
+      const result = buildProjectUpdateState(currentProject({
+        machineBindings: [{
+          programPath: "genesis/app.md",
+          status: "modified",
+        }],
+        receipt: fixture.receipt,
+      }));
+
+      assert.equal(result.outcome, fixture.outcome);
+      assert.equal(result.layers[2].status, "waiting");
+      assert.equal(result.nextAction?.operation.id || null, fixture.operation);
+      assert.equal(
+        result.steps.some(({ operation }) => operation.id === "synchronize-machine"),
+        false,
+      );
+      assert.equal(
+        result.choices.some(({ operation }) => operation.id === "synchronize-machine"),
+        false,
+      );
+    });
+  }
+});
+
 test("project update state routes Program changes through a reviewed Blueprint proposal", () => {
   const proposal = buildProjectUpdateState(currentProject({
     receipt: {
@@ -268,6 +327,37 @@ test("project update state orders exact per-module Machine synchronization", () 
     result,
     "synchronize-machine",
     ["genesis", "sync", "genesis/middle.md"],
+  );
+});
+
+test("shared source quality is one reviewed Machine transition after module synchronization", () => {
+  for (const status of ["modified", "outdated", "unproven"]) {
+    const result = buildProjectUpdateState(currentProject({
+      substrate: { status },
+    }));
+    assert.equal(result.layers[2].status, status);
+    assert.deepEqual(
+      result.steps.map(({ operation: selected }) => selected.argv),
+      [
+        ["genesis", "realize"],
+        ["genesis", "realize", "--write"],
+      ],
+    );
+    assertNext(result, "propose-machine", ["genesis", "realize"]);
+  }
+
+  const moduleFirst = buildProjectUpdateState(currentProject({
+    machineBindings: [{ programPath: "genesis/app.md", status: "outdated" }],
+    substrate: { status: "modified" },
+  }));
+  assert.equal(moduleFirst.layers[2].status, "outdated");
+  assert.deepEqual(moduleFirst.steps.map(({ operation }) => operation.argv), [
+    ["genesis", "sync", "genesis/app.md"],
+  ]);
+  assertNext(
+    moduleFirst,
+    "synchronize-machine",
+    ["genesis", "sync", "genesis/app.md"],
   );
 });
 

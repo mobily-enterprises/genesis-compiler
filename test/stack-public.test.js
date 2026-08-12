@@ -5,8 +5,8 @@ import test from "node:test";
 
 import {
   checkProgram,
-  syncChanged,
-  synchronizeFile
+  syncChanged as syncChangedPublic,
+  synchronizeFile as synchronizeFilePublic
 } from "../src/index.js";
 import {
   parseStackSource,
@@ -16,10 +16,19 @@ import { addStackPieces } from "../src/index/stack-add.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
+  noChangeDeslopRunner,
   report,
   writeFiles,
   writeWorkspace
 } from "./oracle-helpers.js";
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+function syncChanged(options) {
+  return syncChangedPublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 test("check treats stack as optional realization context rather than a Program module", async (t) => {
   const root = await createGitProject(t, {
@@ -135,10 +144,18 @@ test("stack commands produce deterministic technology-agnostic operational metad
   assert.deepEqual(
     projection,
     {
-      schemaVersion: 5,
+      schemaVersion: 8,
       stackPath: "genesis/stack.md",
       sourceHash: checked.stack.sourceHash,
       providedHash: checked.stack.providedHash,
+      deslop: {
+        schemaVersion: 1,
+        universal: {
+          id: "genesis-deslop@1",
+          contentHash: projection.deslop.universal.contentHash
+        },
+        components: []
+      },
       commands: checked.stack.commands.map(({ kind, label, argv }) => ({
         kind,
         label,
@@ -198,6 +215,12 @@ test("reviewed Project capability facts can supply exact version evidence", () =
 ### \`runtime\`
 
 - Develop it.
+
+## Deslop
+
+### \`runtime\`
+
+- Nothing beyond the universal policy.
 
 ## Semantic defaults
 

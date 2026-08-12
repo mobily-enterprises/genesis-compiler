@@ -9,7 +9,12 @@ function capsule(mode = 'PROGRAM_TO_IMPLEMENTATION') {
   return {
     capsuleVersion: 1,
     mode,
-    target: { programPath: 'genesis/example.md', implementationPath: 'src/example.js' },
+    target: {
+      programPath: 'genesis/example.md',
+      implementationPath: 'src/example.js',
+      resourcePaths: ['prompts/example.txt'],
+      denyPaths: ['prompts/example.txt'],
+    },
     previous: {
       program: '# Example previous\n',
       implementation: largeImplementation,
@@ -18,11 +23,23 @@ function capsule(mode = 'PROGRAM_TO_IMPLEMENTATION') {
         source: largeImplementation,
         mode: 0o100644,
       }],
+      resourceImplementations: [{
+        path: 'prompts/example.txt',
+        exists: true,
+        contentHash: 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+        mode: 0o100644,
+      }],
     },
     current: {
       program: '# Example current\n',
       implementation: largeImplementation,
       auxiliaryImplementations: [],
+      resourceImplementations: [{
+        path: 'prompts/example.txt',
+        exists: true,
+        contentHash: 'sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        mode: 0o100644,
+      }],
     },
     parsedProgram: {
       programPath: 'genesis/example.md',
@@ -74,6 +91,15 @@ test('the model capsule retains semantic authority but inventories large readabl
   assert.equal(Object.hasOwn(bounded.current.implementation, 'source'), false);
   assert.equal(bounded.current.implementation.sourceHash.startsWith('sha256:'), true);
   assert.equal(Object.hasOwn(bounded.previous.program, 'source'), false);
+  assert.deepEqual(bounded.current.resourceImplementations, [{
+    path: 'prompts/example.txt',
+    exists: true,
+    contentHash: 'sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+    mode: 0o644,
+    instruction: 'Read prompts/example.txt with candidate_read when its exact contents are needed.',
+  }]);
+  assert.equal(Object.hasOwn(bounded.current.resourceImplementations[0], 'source'), false);
+  assert.deepEqual(bounded.target.denyPaths, ['prompts/example.txt']);
   assert.equal(Object.hasOwn(bounded.resolvedReferences[0], 'content'), false);
   assert.equal(bounded.resolvedReferences[0].contentBytes > 100_000, true);
   assert.match(bounded.resolvedReferences[0].contentInstruction, /candidate_read/u);

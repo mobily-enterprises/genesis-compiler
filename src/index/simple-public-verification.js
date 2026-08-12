@@ -2,11 +2,17 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
+import {
+  directFileDocumentTargets,
+  validateFileDocumentSource,
+} from './file-document.js';
+import { provideIdentity } from './graph.js';
 import { parseProgramSource } from './parser.js';
 import { runProcess } from './process.js';
 import { inventoryJskitRuntimeSurfaces } from './simple-jskit-inventory.js';
 import {
   httpRouteSurfaceIdentity,
+  normalizeFileDocumentIdentity,
   normalizeHttpRoutePathTemplate,
   normalizeNodePackageCommandIdentity,
 } from './public-surface.js';
@@ -28,6 +34,7 @@ const SURFACE_KINDS = new Set([
   'browser',
   'command',
   'document',
+  'file-document',
   'http',
   'package-export',
   'plugin',
@@ -402,6 +409,14 @@ function normalizedSurface(value, label, { native = false } = {}) {
         identity,
       });
     }
+  } else if (kind === 'file-document') {
+    try {
+      identity = normalizeFileDocumentIdentity(identity);
+    } catch {
+      fail('REALIZATION_PUBLIC_INVENTORY_INVALID', `${label} has a malformed file-document identity.`, {
+        identity,
+      });
+    }
   } else if (ROUTE_KINDS.has(kind) && !native) {
     try {
       identity = normalizeHttpRoutePathTemplate(identity);
@@ -664,6 +679,7 @@ function requiredStrategies(stack, requestedKinds) {
     selected.get(strategy).push(harness);
   }
   for (const kind of requestedKinds) {
+    if (kind === 'file-document') continue;
     const covered = [...selected.values()].some((harnesses) => (
       harnesses.some((harness) => strategyKinds(harness).has(kind))
     ));
@@ -698,6 +714,92 @@ function ownedImplementationPaths(module) {
   return null;
 }
 
+function ownedPrimary(module) {
+  if (typeof module?.primary === 'string') return module.primary;
+  return module?.files?.find(({ role }) => role === 'primary')?.path || null;
+}
+
+async function inventoryFileDocumentSurfaces(projectRoot, manifest) {
+  const owned = ownedSurfaces(manifest).filter(({ kind }) => kind === 'file-document');
+  const ownersByPath = new Map();
+  for (const module of manifest.modules) {
+    for (const filePath of ownedImplementationPaths(module) || []) {
+      ownersByPath.set(filePath, module.programPath);
+    }
+  }
+  const surfaces = [];
+  for (const surface of owned) {
+    const module = manifest.modules.find(({ programPath }) => programPath === surface.owner);
+    const primary = ownedPrimary(module);
+    if (primary !== surface.identity) {
+      fail(
+        'REALIZATION_PUBLIC_CONTRACT_FAILED',
+        `File-document surface \`${surface.identity}\` must be the exact primary owned by ${surface.owner}.`,
+        { identity: surface.identity, owner: surface.owner, primary },
+      );
+    }
+    await assertRegularEntry(projectRoot, surface.identity, `File document ${surface.identity}`);
+    const source = (
+      await readRegularFileInside(
+        projectRoot,
+        surface.identity,
+        'REALIZATION_PUBLIC_CONTRACT_FAILED',
+        MAX_ENTRY_BYTES,
+      )
+    ).toString('utf8');
+    try {
+      validateFileDocumentSource(source, surface.identity);
+    } catch (error) {
+      fail(
+        'REALIZATION_PUBLIC_CONTRACT_FAILED',
+        `File-document primary is not a valid complete Markdown document: ${surface.identity}`,
+        {
+          identity: surface.identity,
+          owner: surface.owner,
+          causeCode: error?.code || null,
+          cause: error?.message || String(error),
+        },
+      );
+    }
+    const expectedAuxiliaries = directFileDocumentTargets(source, surface.identity)
+      .filter((filePath) => {
+        const owner = ownersByPath.get(filePath);
+        return !owner || owner === surface.owner;
+      })
+      .sort(compareText);
+    const observedAuxiliaries = [...(ownedImplementationPaths(module) || [])]
+      .filter((filePath) => filePath !== primary)
+      .sort(compareText);
+    if (stableJson(observedAuxiliaries) !== stableJson(expectedAuxiliaries)) {
+      fail(
+        'REALIZATION_PUBLIC_CONTRACT_FAILED',
+        `File-document ownership does not equal its direct Markdown support closure: ${surface.identity}`,
+        {
+          identity: surface.identity,
+          owner: surface.owner,
+          expectedAuxiliaries,
+          observedAuxiliaries,
+        },
+      );
+    }
+    for (const filePath of observedAuxiliaries) {
+      await assertRegularEntry(projectRoot, filePath, `File-document support ${filePath}`);
+    }
+    surfaces.push({
+      kind: 'file-document',
+      identity: surface.identity,
+      reachable: true,
+      evidence: { strategy: 'file-document@1', path: surface.identity },
+    });
+  }
+  return deepFreeze({
+    schemaVersion: 1,
+    strategy: 'file-document@1',
+    complete: true,
+    surfaces,
+  });
+}
+
 /**
  * Checks cheap native registration facts before lifecycle commands or runtime
  * inventory. This deliberately recognizes only the same exact mechanisms as
@@ -716,8 +818,16 @@ export async function verifyRealizationPublicStructure({
   const owned = ownedSurfaces(completeManifest);
   const requestedKinds = new Set(owned.map(({ kind }) => publicDomainKind(kind)));
   const strategies = requiredStrategies(stack, requestedKinds);
+  const fileDocuments = await inventoryFileDocumentSurfaces(projectRoot, completeManifest);
   if (!requestedKinds.has('command') || !strategies.has('node-package@1')) {
-    return deepFreeze({ schemaVersion: 1, status: 'passed', commands: [] });
+    return deepFreeze({
+      schemaVersion: 1,
+      status: 'passed',
+      commands: [],
+      ...(fileDocuments.surfaces.length > 0
+        ? { fileDocuments: fileDocuments.surfaces }
+        : {}),
+    });
   }
 
   const root = path.resolve(projectRoot);
@@ -763,7 +873,14 @@ export async function verifyRealizationPublicStructure({
     }
     commands.push({ identity: surface.identity, owner: surface.owner, path: target });
   }
-  return deepFreeze({ schemaVersion: 1, status: 'passed', commands });
+  return deepFreeze({
+    schemaVersion: 1,
+    status: 'passed',
+    commands,
+    ...(fileDocuments.surfaces.length > 0
+      ? { fileDocuments: fileDocuments.surfaces }
+      : {}),
+  });
 }
 
 function relatedResourceHarnesses(stack, harnesses) {
@@ -805,6 +922,43 @@ function derivedContracts(manifest, programFiles, stack) {
       });
     }
     if (!program) continue;
+    const fileDocumentSurfaces = module.surfaces.filter(({ kind }) => (
+      kind === 'file-document'
+    ));
+    if (fileDocumentSurfaces.length > 0) {
+      const expectedProvideIds = program.provides
+        .filter(({ kind, owner }) => kind === 'document' && !owner)
+        .map((provide) => provideIdentity(module.programPath, provide))
+        .sort(compareText);
+      const observedProvideIds = fileDocumentSurfaces
+        .flatMap(({ provideIds }) => provideIds)
+        .sort(compareText);
+      if (
+        program.boundaryKind !== 'document'
+        || fileDocumentSurfaces.length !== 1
+        || fileDocumentSurfaces[0].identity !== ownedPrimary(module)
+        || expectedProvideIds.length !== 1
+        || stableJson(observedProvideIds) !== stableJson(expectedProvideIds)
+      ) {
+        fail(
+          'REALIZATION_PUBLIC_CONTRACT_FAILED',
+          'A file-document surface does not map the exact named document Provide to its primary path.',
+          {
+            programPath: module.programPath,
+            primary: ownedPrimary(module),
+            surfaces: fileDocumentSurfaces,
+            expectedProvideIds,
+          },
+        );
+      }
+      contracts.push({
+        kind: 'file-document-provide',
+        programPath: module.programPath,
+        primary: ownedPrimary(module),
+        provideId: expectedProvideIds[0],
+        status: 'passed',
+      });
+    }
     for (const reference of program.defaultReferences) {
       if (!supportedDefaults.has(reference.id)) {
         fail(
@@ -861,7 +1015,8 @@ export async function verifyRealizationPublicContracts({
   const requestedKinds = new Set(owned.map(({ kind }) => publicDomainKind(kind)));
   const strategies = requiredStrategies(stack, requestedKinds);
   const contracts = derivedContracts(completeManifest, programFiles, stack);
-  const inventories = [];
+  const fileDocuments = await inventoryFileDocumentSurfaces(projectRoot, completeManifest);
+  const inventories = fileDocuments.surfaces.length > 0 ? [fileDocuments] : [];
   for (const [strategy, harnesses] of [...strategies].sort(([left], [right]) => (
     compareText(left, right)
   ))) {

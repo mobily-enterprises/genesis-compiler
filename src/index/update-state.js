@@ -22,9 +22,20 @@ const CONVERSION_STATUSES = new Set([
   'blocked',
   'completed',
   'invalid',
+  'planning',
+  'planning-failed',
   'ready',
   'running',
   'stale',
+]);
+
+const PACKAGE_CURRENTNESS_STATUSES = new Set([
+  'current',
+  'invalid',
+  'migration-required',
+  'modified',
+  'not-applicable',
+  'outdated',
 ]);
 
 function orderedBindings(bindings) {
@@ -92,19 +103,35 @@ function machineLayerStatus({
   authorityIsCurrent,
   bindings,
   machine,
+  packageCurrentness,
   substrate,
 }) {
   if (!authorityIsCurrent) return 'waiting';
   if (
     machine.status === 'invalid'
+    || packageCurrentness.status === 'invalid'
     || substrate.status === 'invalid'
     || bindings.some(({ status }) => status === 'invalid')
   ) return 'invalid';
-  if (substrate.status === 'migration-required') return 'migration-required';
+  if (
+    packageCurrentness.status === 'migration-required'
+    || substrate.status === 'migration-required'
+  ) return 'migration-required';
   if (bindings.some(({ status }) => status === 'unbound')) return 'incomplete';
-  if (bindings.some(({ status }) => status === 'outdated')) return 'outdated';
-  if (bindings.some(({ status }) => status === 'modified')) return 'modified';
-  if (bindings.some(({ status }) => status === 'unproven')) return 'unproven';
+  if (
+    packageCurrentness.status === 'outdated'
+    || substrate.status === 'outdated'
+    || bindings.some(({ status }) => status === 'outdated')
+  ) return 'outdated';
+  if (
+    packageCurrentness.status === 'modified'
+    || substrate.status === 'modified'
+    || bindings.some(({ status }) => status === 'modified')
+  ) return 'modified';
+  if (
+    substrate.status === 'unproven'
+    || bindings.some(({ status }) => status === 'unproven')
+  ) return 'unproven';
   if (machine.status === 'incomplete') return 'incomplete';
   return 'current';
 }
@@ -263,6 +290,19 @@ function conversionProposal(layers, conversion) {
       selectedOperation: abort,
     });
   }
+  if (
+    conversion.status === 'planning'
+    || conversion.status === 'planning-failed'
+  ) {
+    const abort = operation(
+      'abort-conversion',
+      ['genesis', 'convert', '--abort'],
+      true,
+    );
+    return result('command', layers, [step(1, 'program', abort)], {
+      selectedOperation: abort,
+    });
+  }
   if (conversion.status === 'running') {
     const resume = operation(
       'resume-conversion',
@@ -292,6 +332,7 @@ export function buildProjectUpdateState({
   generated = { status: 'current' },
   machine = { status: 'incomplete' },
   machineBindings = [],
+  packageCurrentness = { status: 'not-applicable' },
   program = { present: false, status: 'ok' },
   ready = null,
   receipt = { status: 'absent' },
@@ -302,6 +343,9 @@ export function buildProjectUpdateState({
     ? receipt
     : { ...receipt, status: 'invalid' };
   const bindings = orderedBindings(machineBindings);
+  const packageState = PACKAGE_CURRENTNESS_STATUSES.has(packageCurrentness.status)
+    ? packageCurrentness
+    : { ...packageCurrentness, status: 'invalid' };
   const conversionState = normalizedConversion(conversion);
   const blueprintStatus = blueprintLayerStatus(blueprint, receiptState);
   const programStatus = programLayerStatus(program, receiptState);
@@ -314,6 +358,7 @@ export function buildProjectUpdateState({
     authorityIsCurrent: currentAuthority,
     bindings,
     machine,
+    packageCurrentness: packageState,
     substrate,
   });
   const layers = [
@@ -332,6 +377,7 @@ export function buildProjectUpdateState({
       status: machineStatus,
       bindings,
       generatedStatus: generated.status,
+      packageStatus: packageState.status,
       substrateStatus: substrate.status,
     },
   ];
@@ -475,6 +521,9 @@ export function buildProjectUpdateState({
     return blocked(layers, 'program', 'repair-program-authority');
   }
   if (machineStatus === 'invalid') {
+    if (packageState.status === 'invalid') {
+      return blocked(layers, 'machine', 'repair-package-currentness');
+    }
     return blocked(layers, 'machine', 'repair-machine');
   }
   if (stack.status === 'invalid') {
@@ -505,6 +554,10 @@ export function buildProjectUpdateState({
     });
   }
 
+  if (!['current', 'not-applicable'].includes(packageState.status)) {
+    return blocked(layers, 'machine', 'repair-package-currentness');
+  }
+
   if (
     substrate.status === 'migration-required'
     || bindings.some(({ status }) => status === 'unbound')
@@ -533,6 +586,20 @@ export function buildProjectUpdateState({
     ));
     return result('command', layers, steps, {
       selectedOperation: steps[0].operation,
+    });
+  }
+
+  if (['modified', 'outdated', 'unproven'].includes(substrate.status)) {
+    return proposal(layers, {
+      installOperation: {
+        id: 'install-machine',
+        argv: ['genesis', 'realize', '--write'],
+      },
+      layer: 'machine',
+      proposeOperation: {
+        id: 'propose-machine',
+        argv: ['genesis', 'realize'],
+      },
     });
   }
 

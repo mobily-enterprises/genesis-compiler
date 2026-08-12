@@ -52,6 +52,17 @@ Node.js runtime, package lifecycle, module-boundary, and verification guidance.
 - Node.js itself imposes no application-specific runtime inputs. Declare actual
   application environment names without values, and keep secrets external.
 
+## Deslop
+
+- Keep the externally meaningful package and command surface no larger than
+  its real consumers require.
+- Consolidate repeated path, argument, error, serialization, and process
+  lifecycle logic under one clear owner instead of accumulating tiny wrappers.
+- Prefer direct ECMAScript modules and Node.js platform facilities over custom
+  abstraction layers that only rename the underlying operation.
+- Make asynchronous ownership and cleanup explicit; do not duplicate listeners,
+  timers, subprocess teardown, or rejection handling across nearby modules.
+
 ## Boundary harness
 
 ### `command`

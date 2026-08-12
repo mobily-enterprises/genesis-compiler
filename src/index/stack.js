@@ -1,6 +1,10 @@
 import path from 'node:path';
 
 import { assertHarnessEnvironmentAuthority } from './boundary-harness.js';
+import {
+  applicableDeslopAuthority,
+  projectedDeslopAuthority,
+} from './deslop-policy.js';
 import { GenesisError } from './errors.js';
 import { scanMarkdownHeadings } from './markdown.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
@@ -571,6 +575,7 @@ export function technologyStackContext(stack, environmentId = null) {
     executionEnvironments,
     seeding: selectedBlockText(stack, 'seeding', componentIds),
     development: selectedBlockText(stack, 'development', componentIds),
+    deslop: applicableDeslopAuthority(stack, componentIds),
     decided: selectedBlockText(stack, 'decided', componentIds),
     capabilities: selectedCapabilityFacts(stack, componentIds),
     semanticDefaults: selectedGuidance(stack.semanticDefaults, componentIds),
@@ -609,6 +614,7 @@ export function technologyStackContext(stack, environmentId = null) {
     executionEnvironments: context.executionEnvironments,
     seeding: context.seeding,
     development: context.development,
+    deslop: context.deslop,
     capabilities: context.capabilities,
     semanticDefaults: context.semanticDefaults,
     boundaryHarness: context.boundaryHarness,
@@ -666,12 +672,14 @@ export function buildStackProjection(stack, { knowledge = null } = {}) {
   const projectedKnowledge = projectedKnowledgeByComponent(stack, knowledge);
   const substrate = stack.substrate || stackSubstrateSelection(stack);
   const projection = {
-    schemaVersion: substrate === null
-      ? (projectedKnowledge === null ? 5 : 6)
-      : 7,
+    schemaVersion: 8,
     stackPath: STACK_PATH,
     sourceHash: stack.sourceHash,
     providedHash: stack.providedHash,
+    deslop: projectedDeslopAuthority(applicableDeslopAuthority(
+      stack,
+      new Set((stack.components || []).map(({ id }) => id)),
+    )),
     ...(projectedKnowledge === null
       ? {}
       : { knowledgeHash: projectedKnowledge.knowledgeHash }),

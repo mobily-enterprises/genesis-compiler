@@ -2,7 +2,10 @@ import path from 'node:path';
 
 import { fail } from './errors.js';
 import { gitAuxiliaryStates, gitFileState } from './git.js';
-import { readModuleOwnership } from './ownership.js';
+import {
+  ownershipResourcePaths,
+  readModuleOwnership,
+} from './ownership.js';
 import {
   ensureNoSymlink,
   listRegularFiles,
@@ -15,6 +18,7 @@ export async function currentPairSnapshot(projectRoot, pair) {
   await ensureNoSymlink(projectRoot, pair.implementationPath);
   await ensureNoSymlink(projectRoot, pair.auxiliaryRoot);
   const auxiliaries = {};
+  const resources = {};
   const ownership = await readModuleOwnership(projectRoot, pair.programPath);
   if (ownership) {
     for (const file of ownership.value.files.filter((entry) => entry.role === 'auxiliary')) {
@@ -30,6 +34,14 @@ export async function currentPairSnapshot(projectRoot, pair) {
       }
       auxiliaries[entry.path] = await pathState(path.join(projectRoot, entry.path));
     }
+  }
+  const resourcePaths = [...new Set([
+    ...(ownership ? ownershipResourcePaths(ownership) : []),
+    ...(pair.resourcePaths || []),
+  ])].sort();
+  for (const file of resourcePaths) {
+    await ensureNoSymlink(projectRoot, file);
+    resources[file] = await pathState(path.join(projectRoot, file));
   }
   const program = await pathState(path.join(projectRoot, pair.programPath));
   const implementation = await pathState(path.join(projectRoot, pair.implementationPath));
@@ -47,24 +59,36 @@ export async function currentPairSnapshot(projectRoot, pair) {
     program,
     implementation,
     auxiliaries,
+    resources,
   };
 }
 
 export async function gitPairSnapshot(context, revision, pair) {
   const ownership = await readModuleOwnership(context.projectRoot, pair.programPath);
   let auxiliaries;
+  let resourcePaths;
   if (ownership) {
     auxiliaries = {};
     for (const file of ownership.value.files.filter((entry) => entry.role === 'auxiliary')) {
       auxiliaries[file.path] = await gitFileState(context, revision, file.path);
     }
+    resourcePaths = [...new Set([
+      ...ownershipResourcePaths(ownership),
+      ...(pair.resourcePaths || []),
+    ])].sort();
   } else {
     auxiliaries = await gitAuxiliaryStates(context, revision, pair.auxiliaryRoot);
+    resourcePaths = [...new Set(pair.resourcePaths || [])].sort();
+  }
+  const resources = {};
+  for (const file of resourcePaths) {
+    resources[file] = await gitFileState(context, revision, file);
   }
   return {
     program: await gitFileState(context, revision, pair.programPath),
     implementation: await gitFileState(context, revision, pair.implementationPath),
     auxiliaries,
+    resources,
   };
 }
 
@@ -81,11 +105,24 @@ export function snapshotChanges(baseline, current) {
       current.auxiliaries?.[file] || { exists: false },
     )
   ));
+  const resourcePaths = [...new Set([
+    ...Object.keys(baseline.resources || {}),
+    ...Object.keys(current.resources || {}),
+  ])].sort();
+  const changedResources = resourcePaths.filter((file) => (
+    !statesEqual(
+      baseline.resources?.[file] || { exists: false },
+      current.resources?.[file] || { exists: false },
+    )
+  ));
   return {
     programChanged,
     primaryChanged,
     changedAuxiliaries,
-    implementationChanged: primaryChanged || changedAuxiliaries.length > 0,
+    changedResources,
+    implementationChanged: primaryChanged
+      || changedAuxiliaries.length > 0
+      || changedResources.length > 0,
   };
 }
 
@@ -99,6 +136,12 @@ export function pairSnapshotsEqual(left, right) {
   return files.every((file) => statesEqual(
     left.auxiliaries?.[file] || { exists: false },
     right.auxiliaries?.[file] || { exists: false },
+  )) && [...new Set([
+    ...Object.keys(left.resources || {}),
+    ...Object.keys(right.resources || {}),
+  ])].every((file) => statesEqual(
+    left.resources?.[file] || { exists: false },
+    right.resources?.[file] || { exists: false },
   ));
 }
 

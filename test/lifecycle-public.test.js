@@ -5,10 +5,11 @@ import test from "node:test";
 
 import {
   checkProgram,
-  moveModule,
   removeModule,
   synchronizeFile
 } from "../src/index.js";
+import { moveModule as moveEstablishedModule } from "../src/index/lifecycle.js";
+import { prepareOwnershipWrite } from "../src/index/ownership.js";
 import {
   applicableCheckpoint,
   gitContext,
@@ -19,8 +20,16 @@ import { resolveRealizationInput } from "../src/index/resolver.js";
 import { pairFromInput } from "../src/index/utils.js";
 import {
   createGitProject,
+  noChangeDeslopRunner,
   writeWorkspace
 } from "./oracle-helpers.js";
+
+function moveModule(options) {
+  return moveEstablishedModule({
+    deslopRunner: noChangeDeslopRunner,
+    ...options
+  });
+}
 
 const FORMAT_PROGRAM = `# Text formatting
 
@@ -163,11 +172,17 @@ test("move deterministically neutralizes Program identity without moving impleme
   }]);
   assert.equal(preview.deletedFiles.includes("src/format.js"), false);
 
+  let deslopCalls = 0;
   const moved = await moveModule({
+    deslopRunner: async (request) => {
+      deslopCalls += 1;
+      return noChangeDeslopRunner(request);
+    },
     destinationProgramPath: "genesis/text-formatting.md",
     inputPath: "genesis/src/format.js.md",
     projectRoot: root
   });
+  assert.equal(deslopCalls, 0);
   assert.equal(moved.applied, true);
   assert.equal(
     await fs.readFile(path.join(root, "src/format.js"), "utf8"),
@@ -466,11 +481,46 @@ test("move relocates one module and its exact references as one atomic lifecycle
     FORMAT_PROGRAM
   );
 
+  const reportBeforeConcurrentMove = await fs.readFile(
+    path.join(root, "src/report.js"),
+    "utf8"
+  );
+  const concurrentReport = "export const concurrent = true;\n";
+  await assert.rejects(
+    moveModule({
+      deslopRunner: async (request) => {
+        await fs.writeFile(path.join(root, "src/report.js"), concurrentReport);
+        return noChangeDeslopRunner(request);
+      },
+      destinationProgramPath: "genesis/lib/text.js.md",
+      inputPath: "genesis/src/format.js.md",
+      projectRoot: root
+    }),
+    (error) => error.code === "CONCURRENT_PROJECT_CHANGE"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/report.js"), "utf8"),
+    concurrentReport,
+    "the rejected move preserves the concurrent user edit"
+  );
+  await fs.writeFile(path.join(root, "src/report.js"), reportBeforeConcurrentMove);
+
+  let deslopCalls = 0;
   const moved = await moveModule({
+    deslopRunner: async (request) => {
+      deslopCalls += 1;
+      assert.deepEqual(request.writePaths, [
+        "lib/text.js",
+        "lib/text/format-value.js",
+        "src/report.js"
+      ]);
+      return noChangeDeslopRunner(request);
+    },
     destinationProgramPath: "genesis/lib/text.js.md",
     inputPath: "genesis/src/format.js.md",
     projectRoot: root
   });
+  assert.equal(deslopCalls, 1);
   assert.equal(moved.applied, true);
   assert.equal(moved.mode, "MOVE_MODULE");
   assert.match(
@@ -590,6 +640,114 @@ test("move refuses an exact package target repeated outside public entry fields"
   assert.equal(
     await fs.readFile(path.join(root, "src/solo.js"), "utf8"),
     "export function solo() { return 'solo'; }\n"
+  );
+});
+
+test("v6 resources keep fixed paths through move and remain after module removal", async (t) => {
+  const programPath = "genesis/src/solo.js.md";
+  const movedProgramPath = "genesis/standalone.md";
+  const resourcePath = "prompts/solo.txt";
+  const primaryPath = "src/solo.js";
+  const root = await createGitProject(t, {
+    [programPath]: SOLO_PROGRAM,
+    [primaryPath]: "export function solo() { return 'solo'; }\n",
+    [resourcePath]: "Standalone resource.\n",
+    ".genesis/ownership/src/solo.js.md.json": ownership({
+      boundaryEvidence: packageEvidence(primaryPath, ["solo"]),
+      genesisFile: programPath,
+      files: [{ path: primaryPath, role: "primary" }]
+    })
+  }, { exports: `./${primaryPath}` });
+  const resolved = await resolveRealizationInput({
+    inputPath: programPath,
+    projectRoot: root
+  });
+  const prepared = await prepareOwnershipWrite({
+    projectRoot: root,
+    sourceRoot: root,
+    pair: resolved.pair,
+    resourcePaths: [resourcePath],
+    preserveExistingResources: false
+  });
+  await fs.writeFile(path.join(root, prepared.relative), prepared.content, "utf8");
+  await checkProgram({ projectRoot: root, write: true });
+
+  await assert.rejects(
+    moveModule({
+      destinationProgramPath: movedProgramPath,
+      inputPath: resourcePath,
+      projectRoot: root
+    }),
+    (error) => error.code === "IMPLEMENTATION_OWNED_AS_RESOURCE"
+  );
+
+  const moved = await moveModule({
+    destinationProgramPath: movedProgramPath,
+    inputPath: programPath,
+    projectRoot: root
+  });
+  assert.equal(moved.applied, true);
+  assert.equal(
+    moved.movedFiles.some(({ from }) => from === resourcePath),
+    false
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, resourcePath), "utf8"),
+    "Standalone resource.\n"
+  );
+  const movedBinding = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/standalone.md.json"),
+    "utf8"
+  ));
+  assert.equal(movedBinding.schemaVersion, 6);
+  assert.deepEqual(
+    movedBinding.files.filter(({ role }) => role === "resource").map(({ path: file }) => file),
+    [resourcePath]
+  );
+  let realizationIndex = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/index/realizations.json"),
+    "utf8"
+  ));
+  assert.equal(realizationIndex.schemaVersion, 3);
+  assert.deepEqual(
+    realizationIndex.files.filter(({ role }) => role === "resource"),
+    [{ path: resourcePath, programFile: movedProgramPath, role: "resource" }]
+  );
+
+  await fs.writeFile(path.join(root, resourcePath), "Drifted resource.\n", "utf8");
+  await assert.rejects(
+    moveModule({
+      destinationProgramPath: "genesis/renamed-again.md",
+      inputPath: movedProgramPath,
+      projectRoot: root
+    }),
+    (error) => error.code === "MODULE_RESOURCE_CHANGED"
+      && error.details?.path === resourcePath
+  );
+  await fs.writeFile(path.join(root, resourcePath), "Standalone resource.\n", "utf8");
+
+  const packagePath = path.join(root, "package.json");
+  const manifest = JSON.parse(await fs.readFile(packagePath, "utf8"));
+  delete manifest.exports;
+  await fs.writeFile(packagePath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  const removed = await removeModule({
+    inputPath: movedProgramPath,
+    projectRoot: root,
+    write: true
+  });
+  assert.equal(removed.applied, true);
+  assert.equal(removed.deletedFiles.includes(resourcePath), false);
+  assert.equal(
+    await fs.readFile(path.join(root, resourcePath), "utf8"),
+    "Standalone resource.\n"
+  );
+  realizationIndex = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/index/realizations.json"),
+    "utf8"
+  ));
+  assert.equal(
+    realizationIndex.files.some(({ path: file }) => file === resourcePath),
+    false
   );
 });
 

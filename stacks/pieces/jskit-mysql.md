@@ -40,6 +40,17 @@ JSKIT MySQL runtime setup, environment contracts, CRUD generation, and database 
   in the Project contribution and must be normalized at one shared boundary
   when more than one independent Program primary consumes them.
 
+## Deslop
+
+- Use the installed JSKIT MySQL integration as the single owner of connection,
+  migration, repository, and resource-lifecycle plumbing.
+- Do not duplicate environment normalization, database clients, transaction
+  wrappers, CRUD mapping, or error translation across Program-owned modules.
+- Prefer the native generator and established repository or service seams over
+  hand-written parallel persistence layers.
+- Preserve migration history, database contracts, and disposable harness
+  ownership exactly; they are not implementation cleanup opportunities.
+
 ## Boundary harness
 
 ### `component`

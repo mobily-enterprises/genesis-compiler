@@ -5,18 +5,27 @@ import test from "node:test";
 
 import {
   statusFile,
-  syncChanged,
-  synchronizeFile
+  syncChanged as syncChangedPublic,
+  synchronizeFile as synchronizeFilePublic
 } from "../src/index.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
+  noChangeDeslopRunner,
   ownershipManifest,
   readContext,
   report,
   writeFiles,
   writeWorkspace
 } from "./oracle-helpers.js";
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+function syncChanged(options) {
+  return syncChangedPublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 const GREETING_SOURCE =
   "export function greet(name) { return `Hello, ${name}!`; }\n";

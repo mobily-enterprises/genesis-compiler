@@ -7,7 +7,7 @@ import {
 import path from 'node:path';
 
 import { installedAssetPath, readInstalledAsset } from './assets.js';
-import { parseBlueprintSource } from './blueprint.js';
+import { parseBlueprintSource, readBlueprint } from './blueprint.js';
 import {
   assertCandidateInputsCurrent,
   candidateDiff,
@@ -27,15 +27,29 @@ import {
   validatePlannedSurface,
 } from './conversion-contract.js';
 import { FINAL_ARTIFACT_CONFIG } from './conversion-inventory.js';
+import {
+  orphanedOwnershipRetirementActions,
+} from './conversion-orphaned-ownership.js';
 import { privateConversionDirectory } from './conversion-plan.js';
 import { GenesisError, asDiagnostic } from './errors.js';
+import {
+  machineDeslopSourcePaths,
+  machineQualityIdentity,
+  machineQualityStateIdentity,
+  runMachineDeslop,
+} from './machine-quality.js';
+import {
+  PACKAGE_CURRENTNESS_PATH,
+  inspectPackageCurrentness,
+  preparePackageCurrentnessWrite,
+} from './package-currentness.js';
 import {
   applicableCheckpoint,
   gitContextsEqual,
   writeCheckpoint,
 } from './git.js';
 import { guardedInstall } from './install.js';
-import { readProgramGraph } from './graph.js';
+import { provideIdentity, readProgramGraph } from './graph.js';
 import {
   buildOwnershipManifest,
   ownershipPathFor,
@@ -44,7 +58,12 @@ import {
 } from './ownership.js';
 import { invokeRunner } from './runner.js';
 import { parseProgramSource } from './parser.js';
-import { BLUEPRINT_PATH, isDiscoverableProgramPath } from './program-paths.js';
+import { readProjectIndex } from './project-index.js';
+import {
+  BLUEPRINT_PATH,
+  isDiscoverableProgramPath,
+  isOrdinaryProgramModulePath,
+} from './program-paths.js';
 import {
   buildProgramReceipt,
   PROGRAM_RECEIPT_PATH,
@@ -62,6 +81,10 @@ import {
 } from './snapshot.js';
 import { technologyStackContext } from './stack.js';
 import { synchronize } from './sync.js';
+import {
+  verifyRealizationPublicContracts,
+  verifyRealizationPublicStructure,
+} from './simple-public-verification.js';
 import { pairFromRealization } from './realization.js';
 import {
   conventionalAuxiliaryRoot,
@@ -74,6 +97,7 @@ import {
   readRegularFileInside,
   sha256,
   stableJson,
+  statesEqual,
 } from './utils.js';
 import {
   realizationContainsResource,
@@ -123,7 +147,45 @@ or shared types.`,
   };
 }
 
-function conversionRealization(module) {
+function conversionPublicSurfaces(module, parsed = null) {
+  const plannedKinds = new Map(module.publicSymbols.map((symbol) => [
+    symbol.name.replace(/\(\)$/u, ''),
+    symbol.kind,
+  ]));
+  const provides = parsed?.provides || module.publicSymbols.map((symbol) => ({
+    kind: symbol.kind,
+    name: symbol.name,
+    owner: null,
+  }));
+  return (module.publicSurfaces || []).map((surface) => {
+    const selected = new Set(surface.symbols.map((symbol) => (
+      symbol.replace(/\(\)$/u, '')
+    )));
+    const provideIds = provides
+      .filter((provide) => (
+        provide.owner
+          ? selected.has(provide.owner.replace(/\(\)$/u, ''))
+          : selected.has(provide.name.replace(/\(\)$/u, ''))
+      ))
+      .map((provide) => provideIdentity(module.genesisFile, provide))
+      .sort();
+    if (provideIds.length === 0) {
+      for (const symbol of [...selected].sort()) {
+        provideIds.push(provideIdentity(module.genesisFile, {
+          kind: plannedKinds.get(symbol),
+          name: symbol,
+        }));
+      }
+    }
+    return {
+      kind: surface.kind,
+      identity: surface.identity,
+      provideIds,
+    };
+  });
+}
+
+function conversionRealization(module, parsed = null) {
   return buildOwnershipManifest(
     module.genesisFile,
     moduleAuxiliaryTargets(module),
@@ -132,16 +194,21 @@ function conversionRealization(module) {
       boundaryEvidence: module.boundaryEvidence,
       environment: module.environment || 'project',
       primaryPath: module.primary,
+      publicSurfaces: conversionPublicSurfaces(module, parsed),
     },
   );
 }
 
 function conversionPair(projectRoot, module) {
-  return pairFromRealization(
+  const pair = pairFromRealization(
     projectRoot,
     module.genesisFile,
     conversionRealization(module),
   );
+  return {
+    ...pair,
+    resourcePaths: [...(module.resources || [])].sort(),
+  };
 }
 
 function operationBindingResources(provide, module) {
@@ -354,6 +421,7 @@ function moduleDependencies(module, modules, plan) {
     [
       ...(plan.inventory?.unestablishedPrograms || []),
       ...(plan.inventory?.anchoredPrograms || []),
+      ...(plan.inventory?.acceptedPrograms || []),
     ].map((entry) => [entry.genesisFile, entry]),
   );
   const declaresDependency = (consumer, provider) => (
@@ -384,12 +452,42 @@ function moduleDependencies(module, modules, plan) {
       dependencies.add(consumer.genesisFile);
     }
   }
-  const program = programs.get(module.genesisFile);
   const modulePaths = new Set(modules.map((candidate) => candidate.genesisFile));
-  for (const use of program?.publicUses || []) {
-    const dependency = programProviderPath(use.provider);
-    if (dependency && dependency !== module.genesisFile && modulePaths.has(dependency)) {
-      dependencies.add(dependency);
+  const programDependencies = new Set();
+  const visitedPrograms = new Set([module.genesisFile]);
+  const pendingPrograms = [module.genesisFile];
+  while (pendingPrograms.length > 0) {
+    const current = pendingPrograms.pop();
+    for (const use of programs.get(current)?.publicUses || []) {
+      const dependency = programProviderPath(use.provider);
+      if (!dependency || dependency === module.genesisFile) continue;
+      if (modulePaths.has(dependency)) {
+        dependencies.add(dependency);
+        programDependencies.add(dependency);
+      }
+      if (!programs.has(dependency) || visitedPrograms.has(dependency)) continue;
+      visitedPrograms.add(dependency);
+      pendingPrograms.push(dependency);
+    }
+  }
+  for (const migration of module.testMigrations || []) {
+    const missingRelatedDependencies = (migration.relatedModules || [])
+      .filter((genesisFile) => (
+        genesisFile !== module.genesisFile
+        && !programDependencies.has(genesisFile)
+      ))
+      .sort();
+    if (missingRelatedDependencies.length > 0) {
+      throw new GenesisError(
+        'CONVERSION_PLAN_INVALID',
+        `Cross-module test writer is not ordered after every related Program provider: ${migration.path}`,
+        {
+          genesisFile: module.genesisFile,
+          path: migration.path,
+          relatedModules: migration.relatedModules,
+          missingRelatedDependencies,
+        },
+      );
     }
   }
   for (const provider of matchingTransportProviders(module, modules)) {
@@ -462,28 +560,86 @@ export function pendingAlignmentBlockers(plan, completedActionIds, active) {
     }));
 }
 
-function moduleRequiresAlignment(module) {
-  return module.implementationChanges.length > 0
+function acceptedProgramBindingFacts(plan, module) {
+  const accepted = (plan.inventory?.acceptedPrograms || []).find(
+    (entry) => entry.genesisFile === module.genesisFile,
+  );
+  if (accepted?.machineBindingRequired !== true) return null;
+  const status = module.machineBindingStatus || accepted.machineBindingStatus;
+  const newlyManagedPaths = module.newlyManagedPaths || [];
+  const qualityRequired = module.machineQualityRequired === true
+    || status !== 'current'
+    || newlyManagedPaths.length > 0;
+  return {
+    status,
+    newlyManagedPaths,
+    qualityRequired,
+    reason: newlyManagedPaths.length > 0 && status === 'current'
+      ? 'accepted-program-new-managed-source'
+      : `accepted-program-binding-${status || 'unproven'}`,
+  };
+}
+
+function plannedMachineBindingEstablished(plan, module) {
+  const accepted = (plan.inventory?.acceptedPrograms || []).find(
+    (entry) => entry.genesisFile === module.genesisFile,
+  );
+  if (accepted) return accepted.machineBindingEstablished === true;
+  return [
+    ...(plan.inventory?.ownedPrimaries || []),
+    ...(plan.inventory?.ownedAuxiliaries || []),
+  ].some((entry) => entry.genesisFile === module.genesisFile);
+}
+
+function moduleRequiresAlignment(plan, module) {
+  return acceptedProgramBindingFacts(plan, module)?.qualityRequired === true
+    || module.implementationChanges.length > 0
     || module.testMigrations.length > 0
     || module.files.some((file) => file.source !== file.target);
 }
 
 export function conversionActions(plan) {
   const byModule = new Map();
+  const semanticallyProposedPrograms = new Set(
+    (plan.semanticProposal?.modules || []).map((module) => module.genesisFile),
+  );
   for (const item of plan.deterministicActions) {
+    if (semanticallyProposedPrograms.has(item.genesisFile)) continue;
     if (!byModule.has(item.genesisFile)) byModule.set(item.genesisFile, []);
     byModule.get(item.genesisFile).push(item);
   }
   const deterministic = [...byModule.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([genesisFile, items]) => ({
-      id: `existing:${genesisFile}`,
-      kind: items.some((item) => item.kind === 'create-implementation')
+    .map(([genesisFile, items]) => {
+      const firstBinding = items.some((item) => (
+        item.kind === 'create-implementation'
+        || item.kind === 'create-ownership'
+      ));
+      return {
+        id: `existing:${genesisFile}`,
+        kind: items.some((item) => item.kind === 'create-implementation')
         ? 'create-implementation'
         : 'repair-metadata',
-      genesisFile,
-      items,
-    }));
+        genesisFile,
+        items,
+        ...(firstBinding ? { machineQualityRequired: true } : {}),
+      };
+    });
+  const deterministicPublicSurfaces = deterministic.map((action) => {
+    const binding = action.items.find((item) => (
+      item.kind === 'create-ownership'
+      || item.kind === 'create-implementation'
+    ));
+    return binding
+      ? {
+        id: `metadata:public-surfaces:${action.genesisFile}`,
+        kind: 'record-existing-public-surfaces',
+        genesisFile: action.genesisFile,
+        publicSymbols: binding.publicSymbols,
+        publicSurfaces: binding.publicSurfaces,
+      }
+      : null;
+  }).filter(Boolean);
   const layeredModules = layeredSemanticModules(plan);
   const modules = layeredModules.map(({ module }) => module);
   const programDrafts = layeredModules
@@ -501,18 +657,37 @@ export function conversionActions(plan) {
       kind: 'validate-program-graph',
     }]
     : [];
-  const implementationActions = modules.map((module) => ({
-    id: `implementation:${module.genesisFile}`,
-    kind: moduleRequiresAlignment(module) ? 'align-module' : 'adopt-module',
-    genesisFile: module.genesisFile,
-    module,
-  }));
-  const implementationAlignment = implementationActions.filter(
-    (action) => action.kind === 'align-module',
-  );
-  const implementationAdoption = implementationActions.filter(
-    (action) => action.kind === 'adopt-module',
-  );
+  const packageBoundaryChanges = (plan.semanticProposal?.packageBoundaryChanges || [])
+    .map((change) => ({
+      id: `package-boundary:${change.path}`,
+      kind: 'rewrite-package-boundary',
+      change,
+    }));
+  const implementationLayers = [];
+  for (const { layer, module } of layeredModules) {
+    const bindingFacts = acceptedProgramBindingFacts(plan, module);
+    const machineQualityRequired = bindingFacts?.qualityRequired === true
+      || !plannedMachineBindingEstablished(plan, module);
+    implementationLayers[layer] ||= [];
+    implementationLayers[layer].push({
+      id: `implementation:${module.genesisFile}`,
+      kind: moduleRequiresAlignment(plan, module) ? 'align-module' : 'adopt-module',
+      genesisFile: module.genesisFile,
+      module,
+      machineQualityRequired,
+      ...(bindingFacts?.qualityRequired
+        ? {
+          alignmentReason: bindingFacts.reason,
+          machineBindingStatus: bindingFacts.status,
+          newlyManagedPaths: bindingFacts.newlyManagedPaths,
+        }
+        : {}),
+    });
+  }
+  const implementationActions = implementationLayers.flatMap((actions) => [
+    ...actions.filter((action) => action.kind === 'align-module'),
+    ...actions.filter((action) => action.kind === 'adopt-module'),
+  ]);
   const finalArtifacts = plan.semanticProposal?.finalArtifacts?.length
     ? [{
       id: 'metadata:final-artifacts',
@@ -520,20 +695,44 @@ export function conversionActions(plan) {
       finalArtifacts: plan.semanticProposal.finalArtifacts,
     }]
     : [];
+  const orphanedOwnership = orphanedOwnershipRetirementActions(plan);
+  const acceptedCurrentAuthority = plan.inventory?.programAuthority?.accepted === true
+    && plan.inventory.programAuthority.blueprintCurrent === true;
   const authority = typeof plan.semanticProposal?.blueprint === 'string'
+    && !acceptedCurrentAuthority
     ? [{
       id: 'program:authority',
       kind: 'accept-program-authority',
     }]
     : [];
+  const rootPackageCurrentnessApplicable = (plan.inventory?.packageDescriptors || [])
+    .some(({ path: descriptorPath }) => descriptorPath === 'package.descriptor.mjs')
+    || (plan.inputStates || []).some(({ path: inputPath, state }) => (
+      inputPath === PACKAGE_CURRENTNESS_PATH && state?.exists === true
+    ))
+    || (plan.semanticProposal?.modules || []).some((module) => (
+      module.primary === 'package.descriptor.mjs'
+      || (module.files || []).some(({ source, target }) => (
+        source === 'package.descriptor.mjs' || target === 'package.descriptor.mjs'
+      ))
+    ));
+  const packageCurrentness = rootPackageCurrentnessApplicable
+    ? [{
+      id: 'metadata:package-currentness',
+      kind: 'record-package-currentness',
+    }]
+    : [];
   return [
     ...deterministic,
+    ...deterministicPublicSurfaces,
     ...programDrafts,
     ...programLink,
-    ...implementationAlignment,
-    ...implementationAdoption,
+    ...packageBoundaryChanges,
+    ...implementationActions,
     ...finalArtifacts,
+    ...orphanedOwnership,
     ...authority,
+    ...packageCurrentness,
   ];
 }
 
@@ -591,6 +790,13 @@ export async function acceptConvertedProgramAuthority({
   const blueprint = parseBlueprintSource(plan.semanticProposal?.blueprint, {
     requireDescription: true,
   });
+  if (
+    plan.inventory?.programAuthority?.accepted === true
+    && plan.inventory.programAuthority.blueprintCurrent === true
+  ) {
+    await assertAcceptedCurrentBlueprintAuthority({ projectRoot, plan });
+    return { status: 'unchanged', changedPaths: [] };
+  }
   const [modules, semanticDefaultCatalog] = await Promise.all([
     readProgramGraph(projectRoot),
     loadSemanticDefaultCatalog(installedAssetPath('semanticDefaultCatalog')),
@@ -654,6 +860,75 @@ export async function acceptConvertedProgramAuthority({
   return { status: 'updated', changedPaths };
 }
 
+export async function assertAcceptedCurrentBlueprintAuthority({
+  projectRoot,
+  plan,
+}) {
+  if (
+    plan.inventory?.programAuthority?.accepted !== true
+    || plan.inventory.programAuthority.blueprintCurrent !== true
+  ) return null;
+  const authority = plan.inventory.programAuthority;
+  const frozenState = (plan.inputStates || []).find(
+    (entry) => entry.path === BLUEPRINT_PATH,
+  )?.state;
+  const observedState = await pathState(path.join(projectRoot, BLUEPRINT_PATH));
+  let acceptedBlueprint = null;
+  if (
+    typeof authority.blueprintContentHash === 'string'
+    && typeof authority.blueprintSourceHash === 'string'
+    && frozenState?.exists === true
+    && frozenState.hash === authority.blueprintContentHash
+    && statesEqual(frozenState, observedState)
+  ) {
+    acceptedBlueprint = await readBlueprint(projectRoot, {
+      required: true,
+      requireDescription: true,
+    });
+  }
+  if (
+    acceptedBlueprint === null
+    || acceptedBlueprint.contentHash !== authority.blueprintContentHash
+    || acceptedBlueprint.sourceHash !== authority.blueprintSourceHash
+  ) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      'Accepted Blueprint bytes or frozen authority changed after conversion planning.',
+      {
+        path: BLUEPRINT_PATH,
+        expectedContentHash: authority.blueprintContentHash || null,
+        observedContentHash: acceptedBlueprint?.contentHash
+          || observedState.hash
+          || null,
+        frozenContentHash: frozenState?.hash || null,
+        expectedSourceHash: authority.blueprintSourceHash || null,
+        observedSourceHash: acceptedBlueprint?.sourceHash || null,
+      },
+    );
+  }
+  if (typeof plan.semanticProposal?.blueprint === 'string') {
+    const proposedBlueprint = parseBlueprintSource(
+      plan.semanticProposal.blueprint,
+      { requireDescription: true },
+    );
+    if (
+      acceptedBlueprint.source !== proposedBlueprint.source
+      || proposedBlueprint.sourceHash !== authority.blueprintSourceHash
+    ) {
+      throw new GenesisError(
+        'CONVERSION_PLAN_CONFLICT',
+        'Conversion cannot replace the accepted current Blueprint authority.',
+        {
+          path: BLUEPRINT_PATH,
+          expectedSourceHash: acceptedBlueprint.sourceHash,
+          proposedSourceHash: proposedBlueprint.sourceHash,
+        },
+      );
+    }
+  }
+  return acceptedBlueprint;
+}
+
 function candidateExpectedFiles(candidate, paths) {
   return [...new Set(paths)].sort().map((file) => ({
     path: file,
@@ -688,6 +963,80 @@ async function ensureReviewedMappings(candidateRoot, module) {
   }
 }
 
+async function assertControllerRuntimeResources(candidateRoot, module) {
+  const observed = new Set();
+  for (const file of module.files) {
+    const facts = await sourceFactsForFile(candidateRoot, file.target);
+    for (const resource of facts.resources || []) observed.add(resource);
+  }
+  const expected = moduleResourcePaths(module);
+  const actual = [...observed].sort();
+  if (stableJson(actual) !== stableJson(expected)) {
+    throw new GenesisError(
+      'CONVERSION_RUNTIME_RESOURCES_CHANGED',
+      `Converted implementation changed its controller-derived runtime resources: ${module.genesisFile}`,
+      {
+        genesisFile: module.genesisFile,
+        expected,
+        observed: actual,
+        guidance: 'Discard this candidate and re-plan from the newly discovered immutable resource set before running Machine quality.',
+      },
+    );
+  }
+  for (const resource of expected) {
+    const state = await pathState(path.join(candidateRoot, resource), false);
+    if (!state.exists || state.symlink || state.special) {
+      throw new GenesisError(
+        'CONVERSION_RUNTIME_RESOURCE_INVALID',
+        `Controller-derived runtime resource is missing or unsafe: ${resource}`,
+        {
+          genesisFile: module.genesisFile,
+          path: resource,
+        },
+      );
+    }
+  }
+}
+
+async function assertBoundResourcesCurrent(projectRoot, ownership, expectedPaths) {
+  const declared = (ownership?.value?.files || ownership?.files || [])
+    .filter((file) => file.role === 'resource')
+    .sort((left, right) => left.path.localeCompare(right.path));
+  const expected = [...new Set(expectedPaths || [])].sort();
+  if (stableJson(declared.map((file) => file.path)) !== stableJson(expected)) {
+    throw new GenesisError(
+      'CONVERSION_RUNTIME_RESOURCE_SET_MISMATCH',
+      'Existing immutable resource ownership differs from controller-derived conversion authority.',
+      {
+        expected,
+        declared: declared.map((file) => file.path),
+      },
+    );
+  }
+  for (const file of declared) {
+    const observed = await pathState(path.join(projectRoot, file.path), false);
+    if (
+      !observed.exists
+      || observed.symlink
+      || observed.special
+      || observed.hash !== file.contentHash
+      || observed.mode !== file.mode
+    ) {
+      throw new GenesisError(
+        'CONVERSION_MACHINE_QUALITY_REQUIRED',
+        `Immutable resource changed without completed Machine quality: ${file.path}`,
+        {
+          path: file.path,
+          expectedHash: file.contentHash || null,
+          observedHash: observed.hash || null,
+          expectedMode: file.mode ?? null,
+          observedMode: observed.mode ?? null,
+        },
+      );
+    }
+  }
+}
+
 function conversionCapsule(
   plan,
   discovery,
@@ -697,6 +1046,9 @@ function conversionCapsule(
   establishedProviders,
 ) {
   const drafting = task === 'draft-program' || task === 'repair-program';
+  const bindingFacts = task === 'align-implementation'
+    ? acceptedProgramBindingFacts(plan, module)
+    : null;
   const allowedPaths = drafting
     ? [module.genesisFile, 'genesis/types.md']
     : [
@@ -704,17 +1056,32 @@ function conversionCapsule(
       ...module.files.flatMap((file) => [file.source, file.target]),
       ...module.testMigrations.map((migration) => migration.path),
     ];
+  const readOnlyResourcePaths = drafting
+    ? []
+    : [...(module.resources || [])].sort();
   return {
     contextVersion: 2,
     task,
     planId: plan.planId,
-    blueprint: plan.semanticProposal?.blueprint || null,
+    ...(drafting
+      ? { blueprint: plan.semanticProposal?.blueprint || null }
+      : {}),
     compilationHints: plan.compilationHints || [],
     technologyStack: technologyStackContext(
       technologyStack,
       module.environment || 'project',
     ),
     module,
+    ...(bindingFacts?.qualityRequired
+      ? {
+        alignment: {
+          reason: bindingFacts.reason,
+          machineBindingStatus: bindingFacts.status,
+          newlyManagedPaths: bindingFacts.newlyManagedPaths,
+          guidance: 'The controller cannot accept this planned Machine family without new completed quality evidence. Audit the complete exact accepted Program contract against the supplied implementation family, preserve that Program meaning and its public architecture, and correct Machine discrepancies to it or report the exact conflict. Stable paths, unchanged candidate bytes, existing ownership, and empty planner change lists are not conformance evidence.',
+        },
+      }
+      : {}),
     ...conversionProgramContract(plan, establishedProviders),
     plannedInterfaces: (plan.semanticProposal?.modules || []).map((candidate) => ({
       genesisFile: candidate.genesisFile,
@@ -728,6 +1095,8 @@ function conversionCapsule(
     target: {
       allowedPaths: [...new Set(allowedPaths)].sort(),
       allowedPathPrefixes: [],
+      readOnlyResourcePaths,
+      denyPaths: readOnlyResourcePaths,
       allowedDeletions: drafting
         ? []
         : module.files
@@ -745,6 +1114,31 @@ function moduleAuxiliaryTargets(module) {
     .sort();
 }
 
+function moduleResourcePaths(module) {
+  return [...new Set(module.resources || [])].sort();
+}
+
+function conversionQualityModules(module, pair) {
+  return [{
+    programPath: module.genesisFile,
+    environment: pair.environment,
+    primary: pair.implementationPath,
+    auxiliaries: moduleAuxiliaryTargets(module),
+    resources: moduleResourcePaths(module),
+  }];
+}
+
+function machineSourceBytesChanged(candidate, writes, module, qualityModules) {
+  const byTarget = new Map(module.files.map((file) => [file.target, file]));
+  return machineDeslopSourcePaths(qualityModules).some((target) => {
+    const source = byTarget.get(target)?.source || target;
+    const before = candidate.initial.get(source);
+    const after = writes.current.get(target);
+    if (Boolean(before?.exists) !== Boolean(after?.exists)) return true;
+    return before?.exists === true && before.hash !== after.hash;
+  });
+}
+
 function unrelatedSharedTypes(plan) {
   return [
     ...(plan.semanticProposal?.unrelatedPaths || []),
@@ -754,10 +1148,12 @@ function unrelatedSharedTypes(plan) {
 
 async function normalizeAdoptedCommand(candidateRoot, pair, module) {
   if (!module.publicSymbols.some((symbol) => symbol.kind === 'command')) {
-    return [];
+    return { changedPaths: [], sourceChanged: false };
   }
   const entrypoint = targetAdapterCommandEntrypoint(pair.target.adapter);
-  if (!entrypoint?.defaultShebang) return [];
+  if (!entrypoint?.defaultShebang) {
+    return { changedPaths: [], sourceChanged: false };
+  }
   const relative = pair.implementationPath;
   const absolute = path.join(candidateRoot, relative);
   const source = await readRegularFileInside(
@@ -767,6 +1163,7 @@ async function normalizeAdoptedCommand(candidateRoot, pair, module) {
   );
   const state = await pathState(absolute);
   let changed = false;
+  let sourceChanged = false;
   if (!source.subarray(0, 2).equals(Buffer.from('#!'))) {
     await writeFile(
       absolute,
@@ -776,12 +1173,16 @@ async function normalizeAdoptedCommand(candidateRoot, pair, module) {
       ]),
     );
     changed = true;
+    sourceChanged = true;
   }
   if (state.mode !== 0o100755) {
     await chmod(absolute, 0o755);
     changed = true;
   }
-  return changed ? [relative] : [];
+  return {
+    changedPaths: changed ? [relative] : [],
+    sourceChanged,
+  };
 }
 
 function plannedProviderAuxiliaryPaths(plan) {
@@ -825,6 +1226,7 @@ async function modulePromptInputPaths(discovery, plan, module) {
   const values = new Set([
     ...module.files.flatMap((file) => [file.source, file.target]),
     ...module.testMigrations.map((migration) => migration.path),
+    ...moduleResourcePaths(module),
     'genesis/types.md',
   ]);
   for (const file of discovery.inspectedPaths) {
@@ -839,12 +1241,63 @@ async function modulePromptInputPaths(discovery, plan, module) {
   return [...values].sort();
 }
 
-async function moduleCandidateInputPaths(discovery, plan, module) {
+async function moduleCandidateInputPaths(
+  discovery,
+  plan,
+  module,
+  { includeBlueprint = false } = {},
+) {
   const independentDrafts = otherDraftProgramPaths(plan, module);
   return [...new Set([
-    ...discovery.inspectedPaths.filter((file) => !independentDrafts.has(file)),
+    ...discovery.inspectedPaths.filter((file) => (
+      !independentDrafts.has(file)
+      && (includeBlueprint || file !== BLUEPRINT_PATH)
+    )),
     ...await modulePromptInputPaths(discovery, plan, module),
   ])].sort();
+}
+
+async function machineQualityCandidateStates(candidate, target) {
+  const states = new Map();
+  for (const file of [
+    ...target.allowedPaths,
+    ...(target.readOnlyResourcePaths || []),
+  ]) {
+    states.set(
+      file,
+      await pathState(path.join(candidate.workspaceRoot, file), false),
+    );
+  }
+  return states;
+}
+
+async function withMachineOnlyConversionContext(candidate, callback) {
+  const relative = '.genesis/context.json';
+  const absolute = path.join(candidate.workspaceRoot, relative);
+  const original = await readRegularFileInside(candidate.workspaceRoot, relative);
+  let context;
+  try {
+    context = JSON.parse(original.toString('utf8'));
+  } catch (error) {
+    throw new GenesisError(
+      'CONVERSION_CONTEXT_INVALID',
+      'Conversion candidate context is malformed before Machine quality.',
+      { cause: error.message },
+    );
+  }
+  if (!Object.hasOwn(context, 'blueprint')) return callback();
+  delete context.blueprint;
+  const state = await pathState(absolute, false);
+  await chmod(absolute, 0o600);
+  await writeFile(absolute, `${JSON.stringify(context, null, 2)}\n`);
+  await chmod(absolute, state.mode & 0o777);
+  try {
+    return await callback();
+  } finally {
+    await chmod(absolute, 0o600);
+    await writeFile(absolute, original);
+    await chmod(absolute, state.mode & 0o777);
+  }
 }
 
 async function embeddedCandidateFiles(candidateRoot, inputPaths, genesisFile) {
@@ -981,9 +1434,144 @@ function attachCandidateLocation(error, candidate) {
   };
 }
 
+async function validateGeneratedCandidate({
+  activeQuality,
+  boundary,
+  candidate,
+  capsule,
+  finalize,
+  onQualityCompleted,
+  report,
+  validate,
+  writes,
+}) {
+  let finalReport = report;
+  let finalWrites = writes;
+  let validated;
+  let quality = null;
+  if (activeQuality !== null) {
+    const qualityTarget = {
+      ...capsule.target,
+      allowedPaths: boundary.allowedPaths,
+    };
+    quality = exactActiveCandidateQuality(
+      activeQuality,
+      await machineQualityCandidateStates(candidate, qualityTarget),
+    );
+    try {
+      validated = await validate({
+        candidate,
+        report: finalReport,
+        writes: finalWrites,
+        authorizedRepairPaths: boundary.additionalPaths,
+      });
+    } catch (error) {
+      throw new GenesisError(
+        'CONVERSION_MACHINE_QUALITY_VALIDATION_FAILED',
+        'The exact preserved quality candidate no longer passes mechanical validation.',
+        {
+          cause: error.code || error.message,
+          diagnostic: asDiagnostic(error),
+        },
+      );
+    }
+    finalWrites = await inspectCandidateWrites(
+      candidate,
+      boundary.allowedPaths,
+      capsule.target.allowedPathPrefixes,
+      { allowDeletions: capsule.target.allowedDeletions },
+    );
+    exactActiveCandidateQuality(
+      activeQuality,
+      await machineQualityCandidateStates(candidate, qualityTarget),
+    );
+  } else {
+    validated = await validate({
+      candidate,
+      report: finalReport,
+      writes: finalWrites,
+      authorizedRepairPaths: boundary.additionalPaths,
+    });
+  }
+  if (activeQuality === null && finalize) {
+    quality = await finalize({
+      candidate,
+      onQualityCompleted,
+      report: finalReport,
+      writes: finalWrites,
+      validated,
+    });
+    finalWrites = await inspectCandidateWrites(
+      candidate,
+      boundary.allowedPaths,
+      capsule.target.allowedPathPrefixes,
+      { allowDeletions: capsule.target.allowedDeletions },
+    );
+    try {
+      validated = await validate({
+        candidate,
+        report: finalReport,
+        writes: finalWrites,
+        authorizedRepairPaths: boundary.additionalPaths,
+      });
+    } catch (error) {
+      if (quality === null) throw error;
+      throw new GenesisError(
+        'CONVERSION_MACHINE_QUALITY_VALIDATION_FAILED',
+        'The candidate failed mechanical validation after its completed Machine quality pass.',
+        {
+          cause: error.code || error.message,
+          diagnostic: asDiagnostic(error),
+        },
+      );
+    }
+    if (
+      finalReport.status === 'unchanged'
+      && (finalWrites.changed.length > 0 || finalWrites.deleted.length > 0)
+    ) {
+      finalReport = {
+        ...finalReport,
+        status: 'updated',
+        implementationChanges: [
+          ...new Set([
+            ...(finalReport.implementationChanges || []),
+            'Applied the mandatory behavior-preserving Machine Deslop pass.',
+          ]),
+        ],
+      };
+    }
+  }
+  return {
+    quality,
+    report: finalReport,
+    validated,
+    writes: finalWrites,
+  };
+}
+
+function exactActiveCandidateQuality(activeQuality, states) {
+  machineQualityIdentity(activeQuality.quality);
+  const observedIdentity = machineQualityStateIdentity(states);
+  if (
+    activeQuality.candidateIdentity !== activeQuality.quality.afterIdentity
+    || observedIdentity !== activeQuality.candidateIdentity
+  ) {
+    throw new GenesisError(
+      'CONVERSION_CANDIDATE_QUALITY_CHANGED',
+      'The preserved conversion candidate no longer matches its completed Machine quality evidence.',
+      {
+        expectedIdentity: activeQuality.candidateIdentity,
+        observedIdentity,
+      },
+    );
+  }
+  return activeQuality.quality;
+}
+
 async function generateModuleCandidate({
   action,
   activeCandidate,
+  activeQuality = null,
   appendAuthorPrompt,
   candidateInputPaths,
   capsule,
@@ -994,9 +1582,11 @@ async function generateModuleCandidate({
   module,
   onCandidateState,
   onEvent,
+  onQualityCompleted = null,
   projectRoot,
   promptInputPaths,
   runner,
+  finalize = null,
   validate,
 }) {
   const candidate = await createCandidate(
@@ -1050,8 +1640,14 @@ async function generateModuleCandidate({
     });
   };
   await recordCandidate(priorAttempt);
+  if (activeQuality !== null && !activeCandidate && !candidate.reused) {
+    throw new GenesisError(
+      'CONVERSION_CANDIDATE_QUALITY_CHANGED',
+      'Completed Machine quality evidence has no preserved candidate to resume.',
+    );
+  }
   if (activeCandidate || candidate.reused) {
-    const report = {
+    let report = {
       status: 'updated',
       mode: 'CONVERT_PROJECT',
       summary: 'Reused the preserved conversion candidate after mechanical validation.',
@@ -1066,21 +1662,27 @@ async function generateModuleCandidate({
     };
     try {
       const boundary = writeBoundary();
-      const writes = await inspectCandidateWrites(
+      const initialWrites = await inspectCandidateWrites(
         candidate,
         boundary.allowedPaths,
         capsule.target.allowedPathPrefixes,
         { allowDeletions: capsule.target.allowedDeletions },
       );
-      report.status = writes.changed.length > 0 || writes.deleted.length > 0
+      report.status = initialWrites.changed.length > 0 || initialWrites.deleted.length > 0
         ? 'updated'
         : 'unchanged';
-      const validated = await validate({
+      const candidateResult = await validateGeneratedCandidate({
+        activeQuality,
+        boundary,
         candidate,
+        capsule,
+        finalize,
+        onQualityCompleted,
         report,
-        writes,
-        authorizedRepairPaths: boundary.additionalPaths,
+        validate,
+        writes: initialWrites,
       });
+      ({ report } = candidateResult);
       await emit(onEvent, {
         type: 'genesis.conversion',
         code: 'CONVERSION_PRESERVED_CANDIDATE_VALID',
@@ -1094,9 +1696,10 @@ async function generateModuleCandidate({
         blocked: false,
         candidate,
         report,
-        writes,
+        writes: candidateResult.writes,
         authorizedRepairPaths: boundary.additionalPaths,
-        ...validated,
+        quality: candidateResult.quality,
+        ...candidateResult.validated,
       };
     } catch (error) {
       if (!repairableConversionCodes.has(error?.code)) {
@@ -1144,6 +1747,7 @@ async function generateModuleCandidate({
         mode: 'CONVERT_PROJECT',
         allowedPaths: boundary.allowedPaths,
         allowedPathPrefixes: capsule.target.allowedPathPrefixes,
+        denyPaths: capsule.target.denyPaths || [],
         persistent: true,
         sessionId,
         onEvent,
@@ -1157,7 +1761,7 @@ async function generateModuleCandidate({
       throw error;
     }
     try {
-      const writes = await inspectCandidateWrites(
+      const initialWrites = await inspectCandidateWrites(
         candidate,
         boundary.allowedPaths,
         capsule.target.allowedPathPrefixes,
@@ -1169,7 +1773,7 @@ async function generateModuleCandidate({
           blocked: true,
           candidate,
           report,
-          writes,
+          writes: initialWrites,
         };
       }
       if (report.status !== 'updated' && report.status !== 'unchanged') {
@@ -1179,20 +1783,27 @@ async function generateModuleCandidate({
           { status: report.status },
         );
       }
-      const validated = await validate({
+      const candidateResult = await validateGeneratedCandidate({
+        activeQuality: null,
+        boundary,
         candidate,
+        capsule,
+        finalize,
+        onQualityCompleted,
         report,
-        writes,
-        authorizedRepairPaths: boundary.additionalPaths,
+        validate,
+        writes: initialWrites,
       });
+      ({ report } = candidateResult);
       await recordCandidate(attempt);
       return {
         blocked: false,
         candidate,
         report,
-        writes,
+        writes: candidateResult.writes,
         authorizedRepairPaths: boundary.additionalPaths,
-        ...validated,
+        quality: candidateResult.quality,
+        ...candidateResult.validated,
       };
     } catch (error) {
       retryDiagnostics.push(asDiagnostic(error));
@@ -1515,6 +2126,7 @@ async function finalizeSemanticModule({
   plan,
   projectRoot,
   projectionExpected,
+  quality = null,
   target,
   writes,
 }) {
@@ -1522,30 +2134,96 @@ async function finalizeSemanticModule({
     const commandPath = path.join(candidate.workspaceRoot, pair.implementationPath);
     const commandState = await pathState(commandPath);
     if (commandState.mode !== 0o100755) {
-      await chmod(commandPath, 0o755);
-      if (!writes.changed.includes(pair.implementationPath)) {
-        writes.changed.push(pair.implementationPath);
-        writes.changed.sort();
-      }
+      throw new GenesisError(
+        'CONVERSION_MODULE_INVALID',
+        'A reviewed command must be executable before its Machine quality evidence is accepted.',
+        { genesisFile: module.genesisFile, path: pair.implementationPath },
+      );
     }
   }
-  const projection = await prepareModuleProjection(
-    projectRoot,
-    candidate.workspaceRoot,
-    module.genesisFile,
-    { realization: conversionRealization(module) },
-  );
-  projection.expectedState = projectionExpected;
+  const firstBinding = ownershipExpected.exists !== true;
+  const bindingFacts = acceptedProgramBindingFacts(plan, module);
+  if (quality !== null) {
+    machineQualityIdentity(quality);
+    const observedIdentity = machineQualityStateIdentity(
+      await machineQualityCandidateStates(candidate, target),
+    );
+    if (
+      quality.status !== 'completed'
+      || quality.afterIdentity !== observedIdentity
+    ) {
+      throw new GenesisError(
+        'CONVERSION_MACHINE_QUALITY_REQUIRED',
+        'Conversion ownership cannot bind a candidate that differs from its completed Machine Deslop evidence.',
+        {
+          genesisFile: module.genesisFile,
+          expectedIdentity: quality.afterIdentity,
+          observedIdentity,
+          qualityStatus: quality.status,
+        },
+      );
+    }
+  } else if (firstBinding || bindingFacts?.qualityRequired === true) {
+    throw new GenesisError(
+      'CONVERSION_MACHINE_QUALITY_REQUIRED',
+      'Conversion cannot accept this Machine binding without completed Machine Deslop evidence.',
+      {
+        genesisFile: module.genesisFile,
+        firstBinding,
+        machineBindingStatus: bindingFacts?.status || null,
+        newlyManagedPaths: bindingFacts?.newlyManagedPaths || [],
+      },
+    );
+  }
+  const parsedProgram = parseProgramSource((
+    await readRegularFileInside(
+      candidate.workspaceRoot,
+      module.genesisFile,
+      'CONVERSION_MODULE_INVALID',
+    )
+  ).toString('utf8'), { programPath: module.genesisFile });
+  if (!parsedProgram.valid) {
+    throw new GenesisError(
+      'CONVERSION_MODULE_INVALID',
+      `Converted Program is invalid while its public surfaces are bound: ${module.genesisFile}`,
+      { genesisFile: module.genesisFile, diagnostics: parsedProgram.diagnostics },
+    );
+  }
+  const publicSurfaces = conversionPublicSurfaces(module, parsedProgram);
   const ownership = await prepareOwnershipWrite({
     projectRoot,
     sourceRoot: candidate.workspaceRoot,
     pair,
     changedFiles: writes.changed,
     auxiliaryPaths: moduleAuxiliaryTargets(module),
+    resourcePaths: moduleResourcePaths(module),
     boundary,
     boundaryEvidence,
     discoverConventionalAuxiliaries: false,
+    preserveExistingResources: false,
+    publicSurfaces,
   });
+  const projection = await prepareModuleProjection(
+    projectRoot,
+    candidate.workspaceRoot,
+    module.genesisFile,
+    { realization: JSON.parse(ownership.content) },
+  );
+  projection.expectedState = projectionExpected;
+  if (
+    quality !== null
+    && ownership.qualityPolicyHash !== quality.policyHash
+  ) {
+    throw new GenesisError(
+      'CONVERSION_MACHINE_QUALITY_POLICY_MISMATCH',
+      'Conversion ownership policy does not match the exact completed Machine Deslop pass.',
+      {
+        genesisFile: module.genesisFile,
+        ownershipPolicyHash: ownership.qualityPolicyHash,
+        qualityPolicyHash: quality.policyHash,
+      },
+    );
+  }
   ownership.expectedState = ownershipExpected;
   if (projection.changed) await materializeGeneratedFile(candidate.workspaceRoot, projection);
   if (ownership.changed) await materializeGeneratedFile(candidate.workspaceRoot, ownership);
@@ -1572,7 +2250,10 @@ async function finalizeSemanticModule({
       await assertCandidateInputsCurrent(
         candidate,
         projectRoot,
-        target.allowedPaths,
+        [
+          ...target.allowedPaths,
+          ...(target.readOnlyResourcePaths || []),
+        ],
         target.allowedPathPrefixes,
         [projection.relative, ownership.relative],
       );
@@ -1614,15 +2295,43 @@ export async function reconcileSemanticOwnership({
     .sort((left, right) => left.genesisFile.localeCompare(right.genesisFile));
   for (const module of modules) {
     const pair = conversionPair(projectRoot, module);
+    const parsedProgram = parseProgramSource((
+      await readRegularFileInside(
+        projectRoot,
+        module.genesisFile,
+        'CONVERSION_MODULE_INVALID',
+      )
+    ).toString('utf8'), { programPath: module.genesisFile });
+    if (!parsedProgram.valid) {
+      throw new GenesisError(
+        'CONVERSION_MODULE_INVALID',
+        `Converted Program is invalid while ownership is reconciled: ${module.genesisFile}`,
+        { genesisFile: module.genesisFile, diagnostics: parsedProgram.diagnostics },
+      );
+    }
     const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
+    const existingOwnership = await readModuleOwnership(
+      projectRoot,
+      module.genesisFile,
+    );
+    if (existingOwnership) {
+      await assertBoundResourcesCurrent(
+        projectRoot,
+        existingOwnership,
+        moduleResourcePaths(module),
+      );
+    }
     const ownership = await prepareOwnershipWrite({
       projectRoot,
       sourceRoot: projectRoot,
       pair,
       auxiliaryPaths: moduleAuxiliaryTargets(module),
+      resourcePaths: moduleResourcePaths(module),
       boundary: plannedModuleBoundary(plan, module),
       boundaryEvidence: module.boundaryEvidence,
       discoverConventionalAuxiliaries: false,
+      preserveExistingResources: false,
+      publicSurfaces: conversionPublicSurfaces(module, parsedProgram),
     });
     if (ownership.changed) {
       await guardedInstall({
@@ -1669,21 +2378,26 @@ export async function alignSemanticImplementation({
   discovery,
   action,
   runner,
+  deslopRunner = null,
   onEvent,
   observeGitContext,
   onInstallPrepared,
   onCandidateState,
+  onQualityCompleted,
   activeCandidate,
+  activeQuality = null,
   technologyStack,
 }) {
   const { module } = action;
   const pair = conversionPair(projectRoot, module);
+  const qualityModules = conversionQualityModules(module, pair);
   const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
   const projectionExpected = await pathState(
     path.join(projectRoot, projectionPathFor(module.genesisFile)),
   );
   const ownershipRelative = `.genesis/ownership/${module.genesisFile.slice('genesis/'.length)}.json`;
   const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
+  const firstBinding = ownershipExpected.exists !== true;
   const plannedProgramPaths = (plan.semanticProposal?.modules || [])
     .map((entry) => entry.genesisFile);
   const establishedProviders = await existingProgramProviders(
@@ -1703,6 +2417,7 @@ export async function alignSemanticImplementation({
   const generated = await generateModuleCandidate({
     action,
     activeCandidate,
+    activeQuality,
     appendAuthorPrompt: false,
     candidateInputPaths,
     capsule,
@@ -1714,9 +2429,52 @@ export async function alignSemanticImplementation({
     module,
     onCandidateState,
     onEvent,
+    onQualityCompleted,
     projectRoot,
     promptInputPaths,
     runner,
+    finalize: async ({ candidate, onQualityCompleted: completed, writes }) => {
+      await normalizeAdoptedCommand(candidate.workspaceRoot, pair, module);
+      const normalizedWrites = await inspectCandidateWrites(
+        candidate,
+        capsule.target.allowedPaths,
+        capsule.target.allowedPathPrefixes,
+        { allowDeletions: capsule.target.allowedDeletions },
+      );
+      if (
+        !firstBinding
+        && action.machineQualityRequired !== true
+        && !machineSourceBytesChanged(
+          candidate,
+          normalizedWrites,
+          module,
+          qualityModules,
+        )
+      ) {
+        return null;
+      }
+      return runMachineDeslop({
+        authority: {
+          program: [{
+            path: module.genesisFile,
+            source: (
+              await readRegularFileInside(candidate.workspaceRoot, module.genesisFile)
+            ).toString('utf8'),
+          }],
+        },
+        modules: qualityModules,
+        captureState: () => machineQualityCandidateStates(
+          candidate,
+          capsule.target,
+        ),
+        onEvent,
+        onCompleted: completed,
+        runId: `${capsule.planId}:${action.id}`,
+        runner: deslopRunner,
+        stack: technologyStack,
+        workspaceRoot: candidate.workspaceRoot,
+      });
+    },
     validate: async ({
       candidate,
       writes,
@@ -1744,6 +2502,7 @@ export async function alignSemanticImplementation({
         technologyStack,
       );
       await ensureReviewedMappings(candidate.workspaceRoot, module);
+      await assertControllerRuntimeResources(candidate.workspaceRoot, module);
       await validateManagedStaticDefectRepairs(
         candidate.workspaceRoot,
         module,
@@ -1778,6 +2537,7 @@ export async function alignSemanticImplementation({
   const {
     authorizedRepairPaths,
     candidate,
+    quality,
     report,
     writes,
   } = generated;
@@ -1801,18 +2561,22 @@ export async function alignSemanticImplementation({
       expectedSnapshot,
       module,
       observeGitContext,
-      onInstallPrepared,
+      onInstallPrepared: onInstallPrepared
+        ? (prepared) => onInstallPrepared({ ...prepared, quality })
+        : null,
       ownershipExpected,
       pair,
       plan,
       projectRoot,
       projectionExpected,
+      quality,
       target: effectiveTarget,
       writes,
     });
     await removeCandidate(candidate);
     return {
       status: report.status,
+      quality,
       report,
       ...finalized,
     };
@@ -1828,12 +2592,15 @@ export async function adoptSemanticImplementation({
   plan,
   discovery,
   action,
+  deslopRunner = null,
   runner,
   onEvent,
   observeGitContext,
   onInstallPrepared,
   onCandidateState,
+  onQualityCompleted,
   activeCandidate,
+  activeQuality = null,
   technologyStack,
 }) {
   const { module } = action;
@@ -1844,6 +2611,7 @@ export async function adoptSemanticImplementation({
   );
   const ownershipRelative = `.genesis/ownership/${module.genesisFile.slice('genesis/'.length)}.json`;
   const ownershipExpected = await pathState(path.join(projectRoot, ownershipRelative));
+  const firstBinding = ownershipExpected.exists !== true;
   const plannedProgramPaths = (plan.semanticProposal?.modules || [])
     .map((entry) => entry.genesisFile);
   const establishedProviders = await existingProgramProviders(
@@ -1885,9 +2653,17 @@ export async function adoptSemanticImplementation({
       establishedProviders,
     );
     const promptInputPaths = await modulePromptInputPaths(discovery, plan, module);
+    const acceptedLateMachinePaths = new Set(
+      activeQuality?.quality?.changedFiles || [],
+    );
+    if (
+      activeQuality !== null
+      && module.publicSymbols.some((symbol) => symbol.kind === 'command')
+    ) acceptedLateMachinePaths.add(pair.implementationPath);
     const generated = await generateModuleCandidate({
       action,
       activeCandidate,
+      activeQuality,
       appendAuthorPrompt: true,
       candidateInputPaths,
       capsule: repairCapsule,
@@ -1900,9 +2676,51 @@ export async function adoptSemanticImplementation({
       projectRoot,
       promptInputPaths,
       runner,
+      finalize: async ({ candidate, onQualityCompleted: completed }) => {
+        const normalized = await normalizeAdoptedCommand(
+          candidate.workspaceRoot,
+          pair,
+          module,
+        );
+        for (const file of normalized.changedPaths) acceptedLateMachinePaths.add(file);
+        if (
+          !firstBinding
+          && action.machineQualityRequired !== true
+          && !normalized.sourceChanged
+        ) return null;
+        const quality = await withMachineOnlyConversionContext(
+          candidate,
+          async () => runMachineDeslop({
+            authority: {
+              program: [{
+                path: module.genesisFile,
+                source: (
+                  await readRegularFileInside(candidate.workspaceRoot, module.genesisFile)
+                ).toString('utf8'),
+              }],
+            },
+            modules: conversionQualityModules(module, pair),
+            captureState: () => machineQualityCandidateStates(
+              candidate,
+              repairCapsule.target,
+            ),
+            onEvent,
+            onCompleted: completed,
+            runId: `${plan.planId}:${action.id}`,
+            runner: deslopRunner,
+            stack: technologyStack,
+            workspaceRoot: candidate.workspaceRoot,
+          }),
+        );
+        for (const file of quality.changedFiles) acceptedLateMachinePaths.add(file);
+        return quality;
+      },
       validate: async ({ candidate, writes }) => {
         const unexpected = writes.changed.filter(
-          (file) => file !== module.genesisFile,
+          (file) => (
+            file !== module.genesisFile
+            && !acceptedLateMachinePaths.has(file)
+          ),
         );
         if (
           !writes.changed.includes(module.genesisFile)
@@ -1927,6 +2745,7 @@ export async function adoptSemanticImplementation({
           plan,
           technologyStack,
         );
+        await assertControllerRuntimeResources(candidate.workspaceRoot, module);
         const parsed = await withPlannedRealizations(
           candidate.workspaceRoot,
           plan,
@@ -1949,6 +2768,7 @@ export async function adoptSemanticImplementation({
     }
     const {
       candidate: repairedCandidate,
+      quality,
       report,
       writes,
     } = generated;
@@ -1961,18 +2781,22 @@ export async function adoptSemanticImplementation({
         expectedSnapshot,
         module,
         observeGitContext,
-        onInstallPrepared,
+        onInstallPrepared: onInstallPrepared
+          ? (prepared) => onInstallPrepared({ ...prepared, quality })
+          : null,
         ownershipExpected,
         pair,
         plan,
         projectRoot,
         projectionExpected,
+        quality,
         target: repairCapsule.target,
         writes,
       });
       await removeCandidate(repairedCandidate);
       return {
         status: report.status,
+        quality,
         report,
         ...finalized,
       };
@@ -1993,20 +2817,38 @@ export async function adoptSemanticImplementation({
     projectRoot,
     capsule,
     candidateInputPaths,
+    {
+      persistentDirectory: actionCandidateDirectory(
+        context,
+        capsule.planId,
+        action,
+        capsule,
+        activeCandidate,
+      ),
+    },
   );
   try {
-    const normalizedPaths = await normalizeAdoptedCommand(
+    await onCandidateState?.({
+      directory: candidate.persistentDirectory,
+      attempt: activeCandidate?.attempt || 0,
+      diagnostics: [...(activeCandidate?.diagnostics || [])],
+      sessionId: activeCandidate?.sessionId || null,
+    });
+    const normalized = await normalizeAdoptedCommand(
       candidate.workspaceRoot,
       pair,
       module,
     );
-    const writes = await inspectCandidateWrites(
+    let writes = await inspectCandidateWrites(
       candidate,
       capsule.target.allowedPaths,
       capsule.target.allowedPathPrefixes,
     );
+    const normalizedChangedPaths = activeQuality === null
+      ? normalized.changedPaths
+      : [pair.implementationPath];
     const unexpected = writes.changed.filter(
-      (file) => !normalizedPaths.includes(file),
+      (file) => !normalizedChangedPaths.includes(file),
     );
     if (unexpected.length > 0 || writes.deleted.length > 0) {
       throw new GenesisError(
@@ -2019,7 +2861,64 @@ export async function adoptSemanticImplementation({
         },
       );
     }
+    let quality = null;
+    if (activeQuality !== null) {
+      quality = exactActiveCandidateQuality(
+        activeQuality,
+        await machineQualityCandidateStates(candidate, capsule.target),
+      );
+    } else if (
+      normalized.sourceChanged
+      || firstBinding
+      || action.machineQualityRequired === true
+    ) {
+      quality = await runMachineDeslop({
+        authority: {
+          program: [{
+            path: module.genesisFile,
+            source: (
+              await readRegularFileInside(candidate.workspaceRoot, module.genesisFile)
+            ).toString('utf8'),
+          }],
+        },
+        modules: conversionQualityModules(module, pair),
+        captureState: () => machineQualityCandidateStates(
+          candidate,
+          capsule.target,
+        ),
+        onEvent,
+        onCompleted: onQualityCompleted,
+        runId: `${plan.planId}:${action.id}`,
+        runner: deslopRunner,
+        stack: technologyStack,
+        workspaceRoot: candidate.workspaceRoot,
+      });
+      writes = await inspectCandidateWrites(
+        candidate,
+        capsule.target.allowedPaths,
+        capsule.target.allowedPathPrefixes,
+      );
+      const accepted = new Set([
+        ...normalizedChangedPaths,
+        ...quality.changedFiles,
+      ]);
+      const unexpectedAfterQuality = writes.changed.filter(
+        (file) => !accepted.has(file),
+      );
+      if (unexpectedAfterQuality.length > 0 || writes.deleted.length > 0) {
+        throw new GenesisError(
+          'CONVERSION_UNEXPECTED_IMPLEMENTATION_CHANGE',
+          `Machine Deslop found an unexpected adopted implementation change: ${module.genesisFile}`,
+          {
+            changed: writes.changed,
+            deleted: writes.deleted,
+            unexpected: unexpectedAfterQuality,
+          },
+        );
+      }
+    }
     await ensureReviewedMappings(candidate.workspaceRoot, module);
+    await assertControllerRuntimeResources(candidate.workspaceRoot, module);
     const parsed = await withPlannedRealizations(
       candidate.workspaceRoot,
       plan,
@@ -2037,23 +2936,27 @@ export async function adoptSemanticImplementation({
       expectedSnapshot,
       module,
       observeGitContext,
-      onInstallPrepared,
+      onInstallPrepared: onInstallPrepared
+        ? (prepared) => onInstallPrepared({ ...prepared, quality })
+        : null,
       ownershipExpected,
       pair,
       plan,
       projectRoot,
       projectionExpected,
+      quality,
       target: capsule.target,
       writes,
     });
     await removeCandidate(candidate);
     return {
       status: finalized.changedPaths.length > 0 ? 'updated' : 'unchanged',
+      quality,
       report: null,
       ...finalized,
     };
   } catch (error) {
-    await removeCandidate(candidate);
+    attachCandidateLocation(error, candidate);
     throw error;
   }
 }
@@ -2062,8 +2965,11 @@ export async function applyExistingModule({
   projectRoot,
   action,
   runner,
+  deslopRunner = null,
   onEvent,
   onInstallPrepared,
+  onQualityCompleted,
+  activeQuality = null,
 }) {
   const result = await synchronize({
     projectRoot,
@@ -2076,17 +2982,412 @@ export async function applyExistingModule({
           'CONVERSION_UNEXPECTED_AI',
           `Metadata-only conversion attempted AI for ${action.genesisFile}.`,
         );
-    },
+      },
+    deslopRunner,
+    forceMachineQuality: action.machineQualityRequired === true,
     onEvent,
     onInstallPrepared,
+    onQualityCompleted,
+    activeQuality,
     write: true,
   });
   return {
     status: result.status,
+    quality: result.quality || null,
     report: result.report,
     diff: result.diff,
     changedPaths: result.changedFiles,
     checkpoint: result.checkpoint,
+  };
+}
+
+export async function applyExistingPublicSurfaces({
+  projectRoot,
+  action,
+  context,
+  observeGitContext,
+  onInstallPrepared,
+}) {
+  const parsed = parseProgramSource((
+    await readRegularFileInside(
+      projectRoot,
+      action.genesisFile,
+      'CONVERSION_PUBLIC_SURFACE_LEDGER_INVALID',
+    )
+  ).toString('utf8'), { programPath: action.genesisFile });
+  if (
+    !parsed.valid
+    || !Array.isArray(action.publicSurfaces)
+    || action.publicSurfaces.length === 0
+    || !Array.isArray(action.publicSymbols)
+    || action.publicSymbols.length === 0
+  ) {
+    throw new GenesisError(
+      'CONVERSION_PUBLIC_SURFACE_LEDGER_INVALID',
+      `A deterministic first binding lacks an exact reviewed public-surface ledger: ${action.genesisFile}`,
+      {
+        genesisFile: action.genesisFile,
+        diagnostics: parsed.diagnostics,
+        publicSurfaces: action.publicSurfaces || null,
+      },
+    );
+  }
+  const existing = await readModuleOwnership(projectRoot, action.genesisFile);
+  if (
+    !existing
+    || ![5, 6].includes(existing.value.schemaVersion)
+    || typeof existing.value.qualityPolicyHash !== 'string'
+  ) {
+    throw new GenesisError(
+      'CONVERSION_MACHINE_QUALITY_REQUIRED',
+      `Reviewed public surfaces cannot be recorded before a proven Machine binding: ${action.genesisFile}`,
+      { genesisFile: action.genesisFile },
+    );
+  }
+  const pair = pairFromRealization(
+    projectRoot,
+    action.genesisFile,
+    existing.value,
+  );
+  const expectedSnapshot = await currentPairSnapshot(projectRoot, pair);
+  await assertBoundResourcesCurrent(
+    projectRoot,
+    existing,
+    pair.resourcePaths || [],
+  );
+  const publicSurfaces = conversionPublicSurfaces({
+    genesisFile: action.genesisFile,
+    publicSymbols: action.publicSymbols,
+    publicSurfaces: action.publicSurfaces,
+  }, parsed);
+  const ownership = await prepareOwnershipWrite({
+    projectRoot,
+    sourceRoot: projectRoot,
+    pair,
+    publicSurfaces,
+    resourcePaths: pair.resourcePaths || [],
+    preserveExistingResources: false,
+  });
+  if (ownership.qualityPolicyHash !== existing.value.qualityPolicyHash) {
+    throw new GenesisError(
+      'CONVERSION_MACHINE_QUALITY_REQUIRED',
+      `The proven Machine policy changed before its reviewed public surfaces were recorded: ${action.genesisFile}`,
+      {
+        genesisFile: action.genesisFile,
+        expectedPolicyHash: existing.value.qualityPolicyHash,
+        observedPolicyHash: ownership.qualityPolicyHash,
+      },
+    );
+  }
+  if (ownership.changed) {
+    await guardedInstall({
+      projectRoot,
+      candidateRoot: projectRoot,
+      pair,
+      changedFiles: [],
+      expectedSnapshot,
+      expectedSharedType: null,
+      generatedWrites: [ownership],
+      onPrepared: onInstallPrepared,
+      preflight: async () => {
+        await assertGitContextUnchanged(context, await observeGitContext());
+      },
+      finalize: async () => {
+        await assertGitContextUnchanged(context, await observeGitContext());
+        const installed = await readModuleOwnership(projectRoot, action.genesisFile);
+        if (stableJson(installed.value.publicSurfaces) !== stableJson(publicSurfaces)) {
+          throw new GenesisError(
+            'CONVERSION_PUBLIC_SURFACE_LEDGER_INVALID',
+            `Installed public surfaces differ from the reviewed ledger: ${action.genesisFile}`,
+            { genesisFile: action.genesisFile },
+          );
+        }
+      },
+    });
+  }
+  const installed = await currentPairSnapshot(projectRoot, pair);
+  const checkpoint = await refreshCheckpointAfterOwnershipNarrowing(
+    context,
+    pair,
+    installed,
+  );
+  return {
+    status: ownership.changed ? 'updated' : 'unchanged',
+    changedPaths: ownership.changed ? [ownership.relative] : [],
+    diff: '',
+    checkpoint,
+  };
+}
+
+function parsedPackageManifest(source, manifestPath) {
+  let value;
+  try {
+    value = JSON.parse(source);
+  } catch (error) {
+    throw new GenesisError(
+      'CONVERSION_PACKAGE_BOUNDARY_INVALID',
+      `Reviewed package manifest is malformed JSON: ${manifestPath}`,
+      { path: manifestPath, cause: error.message },
+    );
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new GenesisError(
+      'CONVERSION_PACKAGE_BOUNDARY_INVALID',
+      `Reviewed package manifest must be an object: ${manifestPath}`,
+      { path: manifestPath },
+    );
+  }
+  return value;
+}
+
+function assertReviewedPackageSurfaces(manifest, change, { removed = false } = {}) {
+  if (
+    !manifest.exports
+    || typeof manifest.exports !== 'object'
+    || Array.isArray(manifest.exports)
+    || stableJson(manifest.exports['.']) !== stableJson(change.preserveRootExport)
+  ) {
+    throw new GenesisError(
+      'CONVERSION_PACKAGE_BOUNDARY_CHANGED',
+      'The root package export differs from the explicitly reviewed preserved surface.',
+      { path: change.path, expectedRootExport: change.preserveRootExport },
+    );
+  }
+  const observedBins = manifest.bin && typeof manifest.bin === 'object' && !Array.isArray(manifest.bin)
+    ? Object.entries(manifest.bin)
+      .map(([name, target]) => ({ name, target }))
+      .sort((left, right) => left.name.localeCompare(right.name))
+    : [];
+  if (stableJson(observedBins) !== stableJson(change.preserveBins)) {
+    throw new GenesisError(
+      'CONVERSION_PACKAGE_BOUNDARY_CHANGED',
+      'Package commands differ from the explicitly reviewed preserved surfaces.',
+      { path: change.path, expectedBins: change.preserveBins, observedBins },
+    );
+  }
+  for (const entry of change.removeExports) {
+    const present = Object.hasOwn(manifest.exports, entry.subpath);
+    if (removed ? present : !present || manifest.exports[entry.subpath] !== entry.target) {
+      throw new GenesisError(
+        'CONVERSION_PACKAGE_BOUNDARY_CHANGED',
+        removed
+          ? 'A reviewed obsolete package export remains after its guarded rewrite.'
+          : 'An obsolete package export differs from the exact reviewed removal.',
+        {
+          path: change.path,
+          subpath: entry.subpath,
+          expectedTarget: entry.target,
+          observedTarget: present ? manifest.exports[entry.subpath] : null,
+        },
+      );
+    }
+  }
+}
+
+/** Applies only the exact declarative package-export removals frozen in a reviewed plan. */
+export async function applyPackageBoundaryRewrite({
+  projectRoot,
+  action,
+  context,
+  observeGitContext,
+  onInstallPrepared,
+}) {
+  const { change } = action;
+  const absolute = path.join(projectRoot, change.path);
+  const expectedState = await pathState(absolute);
+  if (!expectedState.exists || expectedState.symlink || expectedState.special) {
+    throw new GenesisError(
+      'CONVERSION_PACKAGE_BOUNDARY_CHANGED',
+      `Reviewed package manifest is not a regular file: ${change.path}`,
+      { path: change.path },
+    );
+  }
+  const source = (
+    await readRegularFileInside(
+      projectRoot,
+      change.path,
+      'CONVERSION_PACKAGE_BOUNDARY_CHANGED',
+    )
+  ).toString('utf8');
+  const manifest = parsedPackageManifest(source, change.path);
+  assertReviewedPackageSurfaces(manifest, change);
+  const rewritten = structuredClone(manifest);
+  for (const entry of change.removeExports) delete rewritten.exports[entry.subpath];
+  assertReviewedPackageSurfaces(rewritten, change, { removed: true });
+  const generated = {
+    relative: change.path,
+    content: `${JSON.stringify(rewritten, null, 2)}\n`,
+    mode: expectedState.mode & 0o777,
+    expectedState,
+    changed: true,
+  };
+  await guardedInstall({
+    projectRoot,
+    candidateRoot: projectRoot,
+    pair: null,
+    changedFiles: [],
+    expectedSnapshot: null,
+    expectedSharedType: null,
+    generatedWrites: [generated],
+    onPrepared: onInstallPrepared,
+    preflight: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+    },
+    finalize: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+      const installed = parsedPackageManifest((
+        await readRegularFileInside(
+          projectRoot,
+          change.path,
+          'CONVERSION_PACKAGE_BOUNDARY_CHANGED',
+        )
+      ).toString('utf8'), change.path);
+      assertReviewedPackageSurfaces(installed, change, { removed: true });
+    },
+  });
+  return {
+    status: 'updated',
+    changedPaths: [change.path],
+    diff: '',
+  };
+}
+
+async function currentPackageOwnershipManifests(projectRoot) {
+  const project = await readProjectIndex(projectRoot, { reportMissing: true });
+  return [...project.ownership.manifests.values()]
+    .map(({ value }) => value)
+    .sort((left, right) => String(left?.programFile || '')
+      .localeCompare(String(right?.programFile || '')));
+}
+
+async function preparedPackageCurrentness(projectRoot) {
+  const ownershipManifests = await currentPackageOwnershipManifests(projectRoot);
+  return preparePackageCurrentnessWrite({
+    ownershipManifests,
+    projectRoot,
+  });
+}
+
+async function assertPreparedPackageContractCurrent(
+  projectRoot,
+  expected,
+  stage,
+  { requireAccepted = false } = {},
+) {
+  let observed;
+  try {
+    observed = await preparedPackageCurrentness(projectRoot);
+  } catch (error) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      `Package evidence changed ${stage} its accepted currentness was installed.`,
+      {
+        path: expected.relative,
+        stage,
+        expectedContractHash: expected.contractHash,
+        cause: asDiagnostic(error),
+      },
+    );
+  }
+  if (
+    observed.content !== expected.content
+    || observed.contractHash !== expected.contractHash
+    || stableJson(observed.resources) !== stableJson(expected.resources)
+    || (requireAccepted && observed.changed)
+  ) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      `Package evidence changed ${stage} its accepted currentness was installed.`,
+      {
+        path: expected.relative,
+        stage,
+        expectedContractHash: expected.contractHash,
+        observedContractHash: observed.contractHash,
+        expectedResources: expected.resources,
+        observedResources: observed.resources,
+        acceptedStateCurrent: !observed.changed,
+      },
+    );
+  }
+  return observed;
+}
+
+/**
+ * Accepts the exact shared package contract only after conversion has
+ * established its final ownership manifests. The generated write participates
+ * in the normal conversion journal through guardedInstall's prepared states.
+ */
+export async function applyPackageCurrentness({
+  projectRoot,
+  context,
+  observeGitContext,
+  onInstallPrepared,
+}) {
+  const ownershipManifests = await currentPackageOwnershipManifests(projectRoot);
+  const inspected = await inspectPackageCurrentness({
+    ownershipManifests,
+    projectRoot,
+  });
+  if (inspected.status === 'not-applicable') {
+    return {
+      status: 'unchanged',
+      changedPaths: [],
+      diff: '',
+      packageCurrentness: inspected,
+    };
+  }
+  const generated = await preparePackageCurrentnessWrite({
+    ownershipManifests,
+    projectRoot,
+  });
+  if (!generated.changed) {
+    await assertGitContextUnchanged(context, await observeGitContext());
+    await assertPreparedPackageContractCurrent(
+      projectRoot,
+      generated,
+      'while confirming',
+      { requireAccepted: true },
+    );
+    return {
+      status: 'unchanged',
+      changedPaths: [],
+      diff: '',
+      packageCurrentness: inspected,
+    };
+  }
+  await guardedInstall({
+    projectRoot,
+    candidateRoot: projectRoot,
+    pair: null,
+    changedFiles: [],
+    expectedSnapshot: null,
+    expectedSharedType: null,
+    generatedWrites: [generated],
+    onPrepared: onInstallPrepared,
+    preflight: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+      await assertPreparedPackageContractCurrent(projectRoot, generated, 'before');
+    },
+    finalize: async () => {
+      await assertGitContextUnchanged(context, await observeGitContext());
+      await assertPreparedPackageContractCurrent(
+        projectRoot,
+        generated,
+        'while',
+        { requireAccepted: true },
+      );
+    },
+  });
+  return {
+    status: 'updated',
+    changedPaths: [generated.relative],
+    diff: '',
+    packageCurrentness: {
+      status: 'current',
+      path: generated.relative,
+      contractHash: generated.contractHash,
+      resources: generated.resources,
+    },
   };
 }
 
@@ -2147,5 +3448,98 @@ export async function applyFinalArtifacts({
     status: 'updated',
     changedPaths: [FINAL_ARTIFACT_CONFIG],
     diff: '',
+  };
+}
+
+/**
+ * Verifies the installed whole-project ownership and its exhaustive reachable
+ * public surface inventory. Conversion does not accept legacy or partial
+ * ledgers at this final boundary.
+ */
+export async function verifyConvertedProjectClosure({
+  projectRoot,
+  stack,
+}) {
+  const project = await readProjectIndex(projectRoot, { reportMissing: true });
+  if (project.ownership.diagnostics.length > 0) {
+    throw new GenesisError(
+      'CONVERSION_OWNERSHIP_CLOSURE_INVALID',
+      'Converted project has ownership diagnostics after installation.',
+      { diagnostics: project.ownership.diagnostics },
+    );
+  }
+  const modules = project.modules.filter((module) => (
+    isOrdinaryProgramModulePath(module.programPath)
+  ));
+  const manifestModules = [];
+  for (const module of modules) {
+    const ownership = module.ownership;
+    if (
+      !ownership
+      || ![5, 6].includes(ownership.schemaVersion)
+      || typeof ownership.qualityPolicyHash !== 'string'
+      || !Array.isArray(ownership.publicSurfaces)
+    ) {
+      throw new GenesisError(
+        'CONVERSION_OWNERSHIP_CLOSURE_INVALID',
+        `Converted module lacks current proven ownership: ${module.programPath}`,
+        {
+          programPath: module.programPath,
+          schemaVersion: ownership?.schemaVersion || null,
+          qualityPolicyHash: ownership?.qualityPolicyHash || null,
+        },
+      );
+    }
+    const expectedProvideIds = module.parsed.provides
+      .map((provide) => provideIdentity(module.programPath, provide))
+      .sort();
+    const observedProvideIds = ownership.publicSurfaces
+      .flatMap((surface) => surface.provideIds)
+      .sort();
+    if (stableJson(expectedProvideIds) !== stableJson(observedProvideIds)) {
+      throw new GenesisError(
+        'CONVERSION_PUBLIC_SURFACE_LEDGER_INVALID',
+        `Converted ownership does not cover every accepted Provide exactly once: ${module.programPath}`,
+        {
+          programPath: module.programPath,
+          expectedProvideIds,
+          observedProvideIds,
+        },
+      );
+    }
+    const primary = ownership.files.find((file) => file.role === 'primary')?.path;
+    const auxiliaries = ownership.files
+      .filter((file) => file.role === 'auxiliary')
+      .map((file) => file.path)
+      .sort();
+    manifestModules.push({
+      programPath: module.programPath,
+      environment: ownership.environment,
+      primary,
+      auxiliaries,
+      boundaryEvidence: ownership.boundaryEvidence,
+      surfaces: ownership.publicSurfaces,
+    });
+  }
+  const manifest = { modules: manifestModules };
+  await verifyRealizationPublicStructure({
+    projectRoot,
+    stack,
+    manifest,
+  });
+  const publicContracts = await verifyRealizationPublicContracts({
+    projectRoot,
+    stack,
+    manifest,
+    programFiles: modules.map((module) => ({
+      path: module.programPath,
+      source: module.source,
+    })),
+  });
+  return {
+    schemaVersion: 1,
+    status: 'passed',
+    modules: manifestModules.map((module) => module.programPath).sort(),
+    publicContracts,
   };
 }

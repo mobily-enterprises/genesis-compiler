@@ -30,6 +30,7 @@ const REQUIRED_COMPOSED_SECTIONS = Object.freeze([
   'Environment',
   'Seeding',
   'Development',
+  'Deslop',
   'Commands',
 ]);
 const CONTRIBUTION_SECTION_NAMES = Object.freeze([
@@ -394,13 +395,19 @@ function parseExpandedStack(source, headings, lines, h1, h2) {
       section ? contributionBlocks(lines, headings, section, components) : new Map(),
     ];
   }));
+  if (blocks.deslop.has('project')) {
+    compositionDiagnostic(
+      'Deslop authority is package-owned and cannot contain a Project contribution.',
+      { line: blocks.deslop.get('project').line, section: 'Deslop' },
+    );
+  }
   for (const component of components) {
-    const missingContributions = ['seeding', 'development'].filter((key) => (
+    const missingContributions = ['seeding', 'development', 'deslop'].filter((key) => (
       !blocks[key].get(component.id)?.content
     ));
     if (missingContributions.length > 0) {
       compositionDiagnostic(
-        'Every installed component must retain non-empty Seeding and Development blocks.',
+        'Every installed component must retain non-empty Seeding, Development, and Deslop blocks.',
         {
           component: component.id,
           missingSections: missingContributions,
@@ -590,7 +597,7 @@ export function compositionFromStack(stack) {
     const incompatible = [
       ...(stack.provided.trim() ? ['Provided'] : []),
       ...(copiedComponentBodies ? ['Copied component bodies'] : []),
-      ...['seeding', 'development', 'semanticDefaults', 'boundaryHarness', 'context']
+      ...['seeding', 'development', 'deslop', 'semanticDefaults', 'boundaryHarness', 'context']
         .filter((key) => stack.componentBlocks[key]?.get('project')?.content)
         .map(contributionName),
     ];

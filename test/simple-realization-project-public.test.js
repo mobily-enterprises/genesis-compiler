@@ -16,10 +16,21 @@ import { GenesisError } from '../src/index/errors.js';
 import { gitContext } from '../src/index/git.js';
 import { readyProposalStoreRoot } from '../src/index/ready-proposal-store.js';
 import { inventoryJskitRuntimeSurfaces } from '../src/index/simple-jskit-inventory.js';
-import { createSimpleRealizationProjectController } from '../src/index/simple-realization-project.js';
+import { createSimpleRealizationProjectController as createController } from '../src/index/simple-realization-project.js';
 import { readBuiltinStackPiece } from '../src/index/stack-catalog.js';
 import { sha256, stableJson } from '../src/index/utils.js';
-import { createGitProject } from './oracle-helpers.js';
+import {
+  createGitProject,
+  noChangeDeslopRunner,
+} from './oracle-helpers.js';
+
+function createSimpleRealizationProjectController(overrides = {}) {
+  const controller = createController(overrides);
+  return (options) => controller({
+    deslopRunner: noChangeDeslopRunner,
+    ...options,
+  });
+}
 
 const BLUEPRINT = `# Blueprint
 
@@ -66,6 +77,7 @@ function withSession(value, sessionId) {
 async function acceptedFixture(t, {
   bypassAuthoringNeutrality = false,
   programSource = PROGRAM,
+  stackCommands = '',
 } = {}) {
   const nodejs = await readBuiltinStackPiece('nodejs');
   const root = await createGitProject(t, {
@@ -75,10 +87,11 @@ async function acceptedFixture(t, {
 ## Components
 
 - \`nodejs\` from \`builtin:nodejs\` at \`${nodejs.sourceHash}\`
+${stackCommands}
 `,
   });
   const programRunner = async () => withSession({
-    schemaVersion: 2,
+    schemaVersion: 3,
     strategy: 'incremental',
     operations: [{
       action: 'write',
@@ -126,12 +139,13 @@ test('an npm lifecycle script identity is rejected before the realization model 
 test('one whole realization stays private, reuses ready state, installs, and converges without AI', async (t) => {
   const root = await acceptedFixture(t);
   let modelCalls = 0;
+  let deslopCalls = 0;
   const runner = async ({ workspaceRoot }) => {
     modelCalls += 1;
     assert.equal(
       JSON.parse(await readFile(path.join(workspaceRoot, '.genesis/stack.json'), 'utf8'))
         .schemaVersion,
-      6,
+      8,
       'the builder worktree exposes the exact ignored compact-stack projection',
     );
     assert.equal(
@@ -166,12 +180,43 @@ test('one whole realization stays private, reuses ready state, installs, and con
   const ready = await controller({
     projectRoot: root,
     runner,
+    deslopRunner: async ({ workspaceRoot, writePaths }) => {
+      deslopCalls += 1;
+      const sourcePath = path.join(workspaceRoot, 'src/greet.mjs');
+      await writeFile(sourcePath, '#!/usr/bin/env node\nconsole.log("Hello, clean!");\n');
+      return {
+        schemaVersion: 1,
+        summary: 'Removed a deliberately noisy greeting literal.',
+        inspectedFiles: writePaths,
+        changedFiles: ['src/greet.mjs'],
+        findings: [{
+          rule: 'Keep the selected implementation direct and readable.',
+          evidence: 'The generated greeting used a deliberately noisy placeholder.',
+          paths: ['src/greet.mjs'],
+          resolution: 'Replaced the placeholder with the final direct greeting.',
+        }],
+      };
+    },
     onEvent: (event) => events.push(event),
   });
   assert.equal(ready.status, 'ready', JSON.stringify(ready.diagnostics));
-  assert.deepEqual([...new Set(events.map(({ type }) => type))], ['genesis.machine']);
-  assert.equal(ready.generation.modelTurns, 1);
+  assert.equal(ready.quality.status, 'completed');
+  assert.deepEqual(ready.quality.changedFiles, ['src/greet.mjs']);
+  assert.equal(
+    ready.quality.findings[0].evidence,
+    'The generated greeting used a deliberately noisy placeholder.',
+  );
+  assert.deepEqual(
+    [...new Set(events.map(({ type }) => type))],
+    ['genesis.machine-quality', 'genesis.machine'],
+  );
+  assert.equal(ready.generation.modelTurns, 2);
+  const qualityCompleted = events.find(({ code }) => code === 'MACHINE_DESLOP_COMPLETED');
+  assert.deepEqual(qualityCompleted.details.findings, ready.quality.findings);
+  const readyEvent = events.find(({ code }) => code === 'REALIZATION_PROPOSAL_READY');
+  assert.deepEqual(readyEvent.details.quality, ready.quality);
   assert.equal(modelCalls, 1);
+  assert.equal(deslopCalls, 1);
   await assert.rejects(access(path.join(root, 'src/greet.mjs')));
 
   const reused = await controller({
@@ -179,6 +224,7 @@ test('one whole realization stays private, reuses ready state, installs, and con
     runner: async () => { throw new Error('ready reuse must not call the model'); },
   });
   assert.equal(reused.status, 'ready');
+  assert.deepEqual(reused.quality, ready.quality);
   assert.equal(reused.generation.modelTurns, 0);
   assert.equal(modelCalls, 1);
 
@@ -198,10 +244,17 @@ test('one whole realization stays private, reuses ready state, installs, and con
   );
   assert.equal(interrupted, true);
 
-  const installed = await controller({ projectRoot: root, write: true });
+  const installed = await controller({
+    projectRoot: root,
+    write: true,
+    onEvent: (event) => events.push(event),
+  });
   assert.equal(installed.status, 'updated');
+  assert.deepEqual(installed.quality, ready.quality);
+  const installedEvent = events.find(({ code }) => code === 'REALIZATION_INSTALLED');
+  assert.deepEqual(installedEvent.details.quality, ready.quality);
   assert.equal(installed.generation.modelTurns, 0);
-  assert.match(await readFile(path.join(root, 'src/greet.mjs'), 'utf8'), /Hello!/u);
+  assert.match(await readFile(path.join(root, 'src/greet.mjs'), 'utf8'), /Hello, clean!/u);
   assert.equal((await stat(path.join(root, 'src/greet.mjs'))).mode & 0o777, 0o755);
   const installedOwnership = JSON.parse(await readFile(
     path.join(root, '.genesis/ownership/greeting.md.json'),
@@ -240,6 +293,219 @@ test('one whole realization stays private, reuses ready state, installs, and con
   });
   assert.equal(unchanged.status, 'unchanged');
   assert.equal(unchanged.generation.modelTurns, 0);
+});
+
+test('realization quality cannot mutate ignored authority in its isolated staging view', async (t) => {
+  const root = await acceptedFixture(t);
+  const receiptBefore = await readFile(path.join(root, '.genesis/program.json'), 'utf8');
+  let modelCalls = 0;
+  const runner = async ({ workspaceRoot }) => {
+    modelCalls += 1;
+    const manifestPath = path.join(workspaceRoot, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    manifest.bin = { greet: './src/greet.mjs' };
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    await mkdir(path.join(workspaceRoot, 'src'), { recursive: true });
+    await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
+    return withSession({
+      schemaVersion: 1,
+      modules: [{
+        programPath: 'genesis/greeting.md',
+        environment: 'command-line',
+        primary: 'src/greet.mjs',
+        surfaces: [{
+          kind: 'command',
+          identity: 'greet',
+          provideIds: ['@/greeting.md#greet'],
+        }],
+      }],
+    }, 'realization-quality-authority-session');
+  };
+  const result = await createSimpleRealizationProjectController()({
+    projectRoot: root,
+    runner,
+    deslopRunner: async ({ workspaceRoot, writePaths }) => {
+      const receiptPath = path.join(workspaceRoot, '.genesis/program.json');
+      await chmod(receiptPath, 0o644);
+      await writeFile(receiptPath, '{"tampered":true}\n');
+      return {
+        schemaVersion: 1,
+        summary: 'The fixture attempted an invalid authority edit.',
+        inspectedFiles: writePaths,
+        changedFiles: [],
+        findings: [],
+      };
+    },
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(modelCalls, 2, 'the repeated deterministic quality failure stops repair');
+  assert.ok(result.diagnostics.some(({ code, message }) => (
+    code === 'MACHINE_DESLOP_INVALID'
+    && /outside its exact managed write set/u.test(message)
+  )));
+  assert.equal(
+    await readFile(path.join(root, '.genesis/program.json'), 'utf8'),
+    receiptBefore,
+  );
+});
+
+test('realization quality rejects reserved workspace state even though it is never installed', async (t) => {
+  const root = await acceptedFixture(t);
+  let modelCalls = 0;
+  const result = await createSimpleRealizationProjectController()({
+    projectRoot: root,
+    runner: async ({ workspaceRoot }) => {
+      modelCalls += 1;
+      const manifestPath = path.join(workspaceRoot, 'package.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      manifest.bin = { greet: './src/greet.mjs' };
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      await mkdir(path.join(workspaceRoot, 'src'), { recursive: true });
+      await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
+      return withSession({
+        schemaVersion: 1,
+        modules: [{
+          programPath: 'genesis/greeting.md',
+          environment: 'command-line',
+          primary: 'src/greet.mjs',
+          surfaces: [{
+            kind: 'command',
+            identity: 'greet',
+            provideIds: ['@/greeting.md#greet'],
+          }],
+        }],
+      }, 'realization-quality-reserved-session');
+    },
+    deslopRunner: async ({ workspaceRoot, writePaths }) => {
+      await mkdir(path.join(workspaceRoot, 'node_modules', 'hidden-tool-state'), {
+        recursive: true,
+      });
+      await writeFile(
+        path.join(workspaceRoot, 'node_modules', 'hidden-tool-state', 'marker'),
+        'must not be hidden from the quality boundary\n',
+      );
+      return {
+        schemaVersion: 1,
+        summary: 'The fixture attempted to create hidden tool state.',
+        inspectedFiles: writePaths,
+        changedFiles: [],
+        findings: [],
+      };
+    },
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(modelCalls, 2);
+  assert.ok(result.diagnostics.some(({ code, path: diagnosticPath }) => (
+    code === 'MACHINE_DESLOP_INVALID'
+    && diagnosticPath === 'node_modules'
+  )), JSON.stringify(result.diagnostics));
+  await assert.rejects(access(path.join(root, 'node_modules')), { code: 'ENOENT' });
+});
+
+test('realization quality rejects a late write to the original builder candidate', async (t) => {
+  const root = await acceptedFixture(t);
+  let builderWorkspaceRoot = null;
+  let modelCalls = 0;
+  const result = await createSimpleRealizationProjectController()({
+    projectRoot: root,
+    runner: async ({ workspaceRoot }) => {
+      modelCalls += 1;
+      builderWorkspaceRoot = workspaceRoot;
+      const manifestPath = path.join(workspaceRoot, 'package.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      manifest.bin = { greet: './src/greet.mjs' };
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      await mkdir(path.join(workspaceRoot, 'src'), { recursive: true });
+      await writeFile(
+        path.join(workspaceRoot, 'src/greet.mjs'),
+        'console.log("quality baseline");\n',
+      );
+      return withSession({
+        schemaVersion: 1,
+        modules: [{
+          programPath: 'genesis/greeting.md',
+          environment: 'command-line',
+          primary: 'src/greet.mjs',
+          surfaces: [{
+            kind: 'command',
+            identity: 'greet',
+            provideIds: ['@/greeting.md#greet'],
+          }],
+        }],
+      }, 'realization-quality-late-write-session');
+    },
+    deslopRunner: async ({ writePaths }) => {
+      await writeFile(
+        path.join(builderWorkspaceRoot, 'src/greet.mjs'),
+        'console.log("late unaudited candidate");\n',
+      );
+      return {
+        schemaVersion: 1,
+        summary: 'The staged source itself required no cleanup.',
+        inspectedFiles: writePaths,
+        changedFiles: [],
+        findings: [],
+      };
+    },
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(modelCalls, 2);
+  assert.ok(result.diagnostics.some(({ code, message }) => (
+    code === 'REALIZATION_CANDIDATE_INVALID'
+    && /changed while its quality pass was active/u.test(message)
+  )), JSON.stringify(result.diagnostics));
+  await assert.rejects(access(path.join(root, 'src/greet.mjs')), { code: 'ENOENT' });
+});
+
+test('Stack verification cannot rewrite source after the mandatory Deslop pass', async (t) => {
+  const root = await acceptedFixture(t, {
+    stackCommands: '\n## Commands\n\n### Project\n\n- Verify `source finality`: `mutate-source`\n',
+  });
+  let modelCalls = 0;
+  let verificationCalls = 0;
+  const controller = createSimpleRealizationProjectController({
+    processRunner: async (_command, _args, { cwd }) => {
+      verificationCalls += 1;
+      await writeFile(
+        path.join(cwd, 'src/greet.mjs'),
+        'console.log("rewritten after Deslop");\n',
+      );
+      return { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    },
+  });
+  const result = await controller({
+    projectRoot: root,
+    runner: async ({ workspaceRoot }) => {
+      modelCalls += 1;
+      const manifestPath = path.join(workspaceRoot, 'package.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      manifest.bin = { greet: './src/greet.mjs' };
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      await mkdir(path.join(workspaceRoot, 'src'), { recursive: true });
+      await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
+      return withSession({
+        schemaVersion: 1,
+        modules: [{
+          programPath: 'genesis/greeting.md',
+          environment: 'command-line',
+          primary: 'src/greet.mjs',
+          surfaces: [{
+            kind: 'command',
+            identity: 'greet',
+            provideIds: ['@/greeting.md#greet'],
+          }],
+        }],
+      }, 'realization-quality-finality-session');
+    },
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(modelCalls, 2);
+  assert.equal(verificationCalls, 2);
+  assert.ok(result.diagnostics.some(({ code, message }) => (
+    code === 'REALIZATION_CANDIDATE_INVALID'
+    && /changed a source after its mandatory Deslop pass/u.test(message)
+  )));
+  await assert.rejects(access(path.join(root, 'src/greet.mjs')), { code: 'ENOENT' });
 });
 
 test('a candidate exposing an unrequested package command is blocked before ready', async (t) => {

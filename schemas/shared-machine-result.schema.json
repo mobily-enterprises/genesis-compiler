@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mobily-enterprises.github.io/genesis/schemas/shared-machine-result.schema.json",
+  "title": "Shared Machine assessment result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "summary", "inspectedFiles", "changedFiles", "programEvidence", "findings"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4096 },
+    "inspectedFiles": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/path" }
+    },
+    "changedFiles": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/path" }
+    },
+    "programEvidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/programEvidence" }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/finding" }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f][^\\\\\\u0000-\\u001f\\u007f]*$"
+    },
+    "programEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["programPath", "relevance", "evidence", "paths"],
+      "properties": {
+        "programPath": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 1024,
+          "pattern": "^genesis/.+\\.md$"
+        },
+        "relevance": { "type": "string", "enum": ["relevant", "not-relevant"] },
+        "evidence": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "paths": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/path" }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requirement", "evidence", "paths", "resolution"],
+      "properties": {
+        "requirement": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "evidence": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/path" }
+        },
+        "resolution": { "type": "string", "minLength": 1, "maxLength": 8192 }
+      }
+    }
+  }
+}

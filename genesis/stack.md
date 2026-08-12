@@ -2,7 +2,7 @@
 
 ## Components
 
-- `nodejs` from `builtin:nodejs` at `sha256:e6c5df3434556b5e462eef8387d2c7f2b5362a26dca1472d8a30bcb7a68f56f2`
+- `nodejs` from `builtin:nodejs` at `sha256:f325722f2c8cc87a4afe378cd1e43e08abfedbe338808863b14731db00f9d109`
 
 ## Execution environments
 
@@ -13,3 +13,10 @@
 - Kind: `plugin-host`.
 - Components: `nodejs`.
 - Loads the package through Vibe64's package-descriptor boundary.
+
+## Commands
+
+### Project
+
+- Prepare `dependencies`: `npm` `ci` `--ignore-scripts`
+- Verify `complete regression suite`: `npm` `test`

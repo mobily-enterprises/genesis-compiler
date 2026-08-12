@@ -75,6 +75,7 @@ function relevantStackAuthority(stack, environment, defaults) {
     executionEnvironments: context.executionEnvironments,
     seeding: context.seeding,
     development: context.development,
+    deslop: context.deslop,
     decided: context.decided,
     capabilities: context.capabilities,
     semanticDefaults: context.semanticDefaults.filter(({ id }) => defaultIds.has(id)),
@@ -208,10 +209,11 @@ export async function expectedProgramRevisionAtRoot({
 
 /** Normalizes provenance for consumers without exposing ownership writers. */
 export function bindingProvenance(binding) {
-  if (!binding || binding.schemaVersion !== 5) {
+  if (!binding || ![5, 6].includes(binding.schemaVersion)) {
     return Object.freeze({
       status: 'unproven',
       programRevision: null,
+      qualityPolicyHash: null,
       files: Object.freeze((binding?.files || []).map(({ path, role }) => Object.freeze({
         path,
         role,
@@ -221,11 +223,24 @@ export function bindingProvenance(binding) {
     });
   }
   if (!HASH.test(binding.programRevision || '')) {
-    invalid('A version-five Machine binding has no valid Program revision.');
+    invalid('A proven Machine binding has no valid Program revision.');
   }
+  if (
+    binding.qualityPolicyHash !== undefined
+    && !HASH.test(binding.qualityPolicyHash || '')
+  ) {
+    invalid('A proven Machine binding has an invalid Machine quality policy identity.');
+  }
+  const allowedRoles = binding.schemaVersion === 6
+    ? new Set(['auxiliary', 'primary', 'resource'])
+    : new Set(['auxiliary', 'primary']);
   const files = binding.files.map((file) => {
-    if (!HASH.test(file.contentHash || '') || !REGULAR_MODES.has(file.mode)) {
-      invalid('A version-five Machine binding has invalid file provenance.', {
+    if (
+      !allowedRoles.has(file.role)
+      || !HASH.test(file.contentHash || '')
+      || !REGULAR_MODES.has(file.mode)
+    ) {
+      invalid('A proven Machine binding has invalid file provenance.', {
         path: file.path,
       });
     }
@@ -236,9 +251,16 @@ export function bindingProvenance(binding) {
       mode: file.mode,
     });
   });
+  if (
+    binding.schemaVersion === 6
+    && !files.some((file) => file.role === 'resource')
+  ) {
+    invalid('A version-six Machine binding has no immutable resource provenance.');
+  }
   return Object.freeze({
     status: 'proven',
     programRevision: binding.programRevision,
+    qualityPolicyHash: binding.qualityPolicyHash || null,
     files: Object.freeze(files),
   });
 }

@@ -12,8 +12,8 @@ import test from 'node:test';
 
 import {
   checkProgram,
-  nextProject,
-  synchronizeFile,
+  nextProject as nextProjectPublic,
+  synchronizeFile as synchronizeFilePublic,
   updateProject,
 } from '../src/index.js';
 import {
@@ -29,10 +29,20 @@ import {
   acceptFixtureProgramAuthority,
   git,
   report,
+  noChangeDeslopRunner,
+  STACK_SOURCE,
   writeConversionProposal,
   writeFixtureProgramReceipt,
   writeFiles,
 } from './oracle-helpers.js';
+
+function nextProject(options) {
+  return nextProjectPublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 const BLUEPRINT = `# Blueprint
 
@@ -207,6 +217,25 @@ const NEW_CONSUMER = OLD_CONSUMER
   .replaceAll('oldGreeting', 'newGreeting')
   .replace('#oldgreeting', '#newgreeting');
 
+const ORDERED_PROVIDER_PROGRAM_PATH = 'genesis/src/z-provider.js.md';
+const ORDERED_PROVIDER_MACHINE_PATH = 'src/z-provider.js';
+const ORDERED_CONSUMER_PROGRAM_PATH = 'genesis/src/a-consumer.js.md';
+const ORDERED_CONSUMER_MACHINE_PATH = 'src/a-consumer.js';
+const ORDERED_CONSUMER_PROGRAM = OLD_CONSUMER.replace(
+  '@/a-provider.md#oldgreeting',
+  '@/src/z-provider.js.md#oldgreeting',
+);
+const ORDERED_PROVIDER_SOURCE = `export function oldGreeting(name) {
+  return \`Hello, \${name}!\`;
+}
+`;
+const ORDERED_CONSUMER_SOURCE = `import { oldGreeting } from './z-provider.js';
+
+export function publicGreeting(name) {
+  return oldGreeting(name);
+}
+`;
+
 const AUTHORITY_CONVERSION_PROPOSAL = {
   schemaVersion: 4,
   status: 'ready',
@@ -232,6 +261,13 @@ function conversionPlanner(calls) {
 
 function unacceptedProgramFixture(t) {
   return createGitProject(t, {
+    'genesis/stack.md': `${STACK_SOURCE}
+## Commands
+
+### Project
+
+- Verify \`fixture verification\`: \`node\` \`-e\` \`process.exit(0)\`
+`,
     'genesis/src/greeting.js.md': PROGRAM,
     'src/greeting.js': 'export const greet = (name) => `Hello, ${name}!`;\n',
   }, { exports: './src/greeting.js' });
@@ -247,10 +283,36 @@ function withSession(value, sessionId) {
 
 function programProposal(source = PROGRAM, strategy = 'incremental') {
   return withSession({
-    schemaVersion: 2,
+    schemaVersion: 3,
     strategy,
     operations: [{ action: 'write', path: 'genesis/greeting.md', source }],
   }, 'next-program-session');
+}
+
+function commandMachineProposalRunner(sessionId = 'machine-currency-session') {
+  return async ({ workspaceRoot }) => {
+    const manifestPath = path.join(workspaceRoot, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    manifest.bin = { greet: './src/greet.mjs' };
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    const entry = path.join(workspaceRoot, 'src/greet.mjs');
+    await mkdir(path.dirname(entry), { recursive: true });
+    await writeFile(entry, '#!/usr/bin/env node\nconsole.log("Hello!");\n');
+    await chmod(entry, 0o755);
+    return withSession({
+      schemaVersion: 1,
+      modules: [{
+        programPath: 'genesis/greeting.md',
+        environment: 'command-line',
+        primary: 'src/greet.mjs',
+        surfaces: [{
+          kind: 'command',
+          identity: 'greet',
+          provideIds: ['@/greeting.md#greet'],
+        }],
+      }],
+    }, sessionId);
+  };
 }
 
 async function commitAll(root, message) {
@@ -279,6 +341,37 @@ async function acceptedV5Pair(t, {
   });
   await checkProgram({ projectRoot: root, write: true });
   await commitAll(root, 'Accept the initial v5 Machine binding');
+  return root;
+}
+
+async function acceptedOrderedV5Modules(t) {
+  const root = await createGitProject(t, {
+    [ORDERED_PROVIDER_PROGRAM_PATH]: OLD_PROVIDER,
+    [ORDERED_CONSUMER_PROGRAM_PATH]: ORDERED_CONSUMER_PROGRAM,
+    [ORDERED_PROVIDER_MACHINE_PATH]: ORDERED_PROVIDER_SOURCE,
+    [ORDERED_CONSUMER_MACHINE_PATH]: ORDERED_CONSUMER_SOURCE,
+  }, {
+    exports: {
+      './provider': `./${ORDERED_PROVIDER_MACHINE_PATH}`,
+      './consumer': `./${ORDERED_CONSUMER_MACHINE_PATH}`,
+    },
+  });
+  await acceptFixtureProgramAuthority(
+    root,
+    'Provide a public greeting through one shared formatter.',
+  );
+  for (const inputPath of [
+    ORDERED_PROVIDER_PROGRAM_PATH,
+    ORDERED_CONSUMER_PROGRAM_PATH,
+  ]) {
+    await synchronizeFile({
+      inputPath,
+      projectRoot: root,
+      runner: async () => assert.fail('initial no-change v5 capture must not call a model'),
+    });
+  }
+  await checkProgram({ projectRoot: root, write: true });
+  await commitAll(root, 'Accept two dependency-ordered v5 Machine bindings');
   return root;
 }
 
@@ -369,6 +462,73 @@ test('next realizes v5 relevant-Stack drift even when Program files are Git-clea
   assert.equal(checked.update.layers[2].bindings[0].inputStatus, 'current');
 });
 
+test('next synchronizes only the first dependency-ordered v5 module per invocation', async (t) => {
+  const root = await acceptedOrderedV5Modules(t);
+  await writeFiles(root, {
+    [ORDERED_PROVIDER_MACHINE_PATH]: `${ORDERED_PROVIDER_SOURCE}// reviewed provider drift\n`,
+    [ORDERED_CONSUMER_MACHINE_PATH]: `${ORDERED_CONSUMER_SOURCE}// reviewed consumer drift\n`,
+  });
+  await commitAll(root, 'Commit two independent Machine output drifts');
+
+  const before = await checkProgram({ projectRoot: root });
+  assert.deepEqual(
+    before.update.steps.map(({ operation }) => operation.argv),
+    [
+      ['genesis', 'sync', ORDERED_PROVIDER_PROGRAM_PATH],
+      ['genesis', 'sync', ORDERED_CONSUMER_PROGRAM_PATH],
+    ],
+  );
+  assert.deepEqual(
+    before.update.layers[2].bindings.map(({ programPath, status }) => ({
+      programPath,
+      status,
+    })),
+    [
+      { programPath: ORDERED_PROVIDER_PROGRAM_PATH, status: 'modified' },
+      { programPath: ORDERED_CONSUMER_PROGRAM_PATH, status: 'modified' },
+    ],
+  );
+
+  const calls = [];
+  const first = await nextProject({
+    projectRoot: root,
+    runner: async ({ mode }) => {
+      calls.push(mode);
+      assert.equal(mode, 'IMPLEMENTATION_TO_PROGRAM');
+      return report(mode, 'unchanged', 'The committed Machine refinement adds no product meaning.');
+    },
+  });
+  assert.deepEqual(calls, ['IMPLEMENTATION_TO_PROGRAM']);
+  assert.equal(first.transition.id, 'synchronize-machine');
+  assert.deepEqual(first.transition.argv, [
+    'genesis',
+    'sync',
+    ORDERED_PROVIDER_PROGRAM_PATH,
+  ]);
+
+  const afterFirst = await checkProgram({ projectRoot: root });
+  assert.deepEqual(
+    afterFirst.update.layers[2].bindings.map(({ programPath, status }) => ({
+      programPath,
+      status,
+    })),
+    [
+      { programPath: ORDERED_PROVIDER_PROGRAM_PATH, status: 'current' },
+      { programPath: ORDERED_CONSUMER_PROGRAM_PATH, status: 'modified' },
+    ],
+  );
+  assert.deepEqual(afterFirst.update.steps.map(({ operation }) => operation.argv), [[
+    'genesis',
+    'sync',
+    ORDERED_CONSUMER_PROGRAM_PATH,
+  ]]);
+  assert.deepEqual(afterFirst.update.nextAction.operation.argv, [
+    'genesis',
+    'sync',
+    ORDERED_CONSUMER_PROGRAM_PATH,
+  ]);
+});
+
 test('next proposes and installs Program in separate one-transition invocations', async (t) => {
   const root = await createGitProject(t, {
     'genesis/blueprint.md': BLUEPRINT,
@@ -448,6 +608,22 @@ test('next reviews and installs unaccepted Program conversion in separate invoca
     BLUEPRINT,
   );
   assert.equal((await readProgramReceipt(root)).status, 'current');
+});
+
+test('next selects a runner only after deriving the exact current operation', async (t) => {
+  const root = await unacceptedProgramFixture(t);
+  const selected = [];
+  const calls = [];
+  const proposed = await nextProject({
+    projectRoot: root,
+    runnerForOperation: async (operation) => {
+      selected.push(operation.id);
+      return conversionPlanner(calls);
+    },
+  });
+  assert.equal(proposed.transition.id, 'propose-conversion');
+  assert.deepEqual(selected, ['propose-conversion']);
+  assert.deepEqual(calls, ['CONVERT_PROJECT']);
 });
 
 test('next starts unaccepted Program adoption by selecting a compact Stack', async (t) => {
@@ -560,11 +736,11 @@ test('next rolls a partial Program install journal forward before parsing its te
   const proposal = await nextProject({
     projectRoot: root,
     runner: async () => withSession({
-      schemaVersion: 2,
+      schemaVersion: 3,
       strategy: 'incremental',
       operations: [
-        { action: 'replace', path: 'genesis/a-provider.md', before: OLD_PROVIDER, after: NEW_PROVIDER },
-        { action: 'replace', path: 'genesis/z-consumer.md', before: OLD_CONSUMER, after: NEW_CONSUMER },
+        { action: 'rewrite', path: 'genesis/a-provider.md', source: NEW_PROVIDER },
+        { action: 'rewrite', path: 'genesis/z-consumer.md', source: NEW_CONSUMER },
       ],
     }, 'partial-install-session'),
   });
@@ -607,7 +783,7 @@ test('next aborts a reviewed Machine proposal when its selected Program input ch
   await nextProject({
     projectRoot: root,
     runner: async () => withSession({
-      schemaVersion: 2,
+      schemaVersion: 3,
       strategy: 'incremental',
       operations: [{ action: 'write', path: 'genesis/greeting.md', source: COMMAND_PROGRAM }],
     }, 'machine-currency-program-session'),
@@ -622,29 +798,7 @@ test('next aborts a reviewed Machine proposal when its selected Program input ch
 
   const ready = await nextProject({
     projectRoot: root,
-    runner: async ({ workspaceRoot }) => {
-      const manifestPath = path.join(workspaceRoot, 'package.json');
-      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-      manifest.bin = { greet: './src/greet.mjs' };
-      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-      const entry = path.join(workspaceRoot, 'src/greet.mjs');
-      await mkdir(path.dirname(entry), { recursive: true });
-      await writeFile(entry, '#!/usr/bin/env node\nconsole.log("Hello!");\n');
-      await chmod(entry, 0o755);
-      return withSession({
-        schemaVersion: 1,
-        modules: [{
-          programPath: 'genesis/greeting.md',
-          environment: 'command-line',
-          primary: 'src/greet.mjs',
-          surfaces: [{
-            kind: 'command',
-            identity: 'greet',
-            provideIds: ['@/greeting.md#greet'],
-          }],
-        }],
-      }, 'machine-currency-session');
-    },
+    runner: commandMachineProposalRunner(),
   });
   assert.equal(ready.transition.id, 'propose-machine');
   assert.equal(ready.status, 'ready');
@@ -661,6 +815,56 @@ test('next aborts a reviewed Machine proposal when its selected Program input ch
   });
   assert.equal(aborted.transition.id, 'abort-machine');
   assert.equal(aborted.status, 'aborted');
+});
+
+test('next installs one reviewed Machine proposal and stops before any later transition', async (t) => {
+  const root = await createGitProject(t, {
+    'genesis/blueprint.md': COMMAND_BLUEPRINT,
+  });
+  await nextProject({
+    projectRoot: root,
+    runner: async () => withSession({
+      schemaVersion: 3,
+      strategy: 'incremental',
+      operations: [{ action: 'write', path: 'genesis/greeting.md', source: COMMAND_PROGRAM }],
+    }, 'machine-install-program-session'),
+  });
+  await nextProject({ projectRoot: root });
+  await nextProject({
+    projectRoot: root,
+    runner: async () => assert.fail('generated-state repair must not call a model'),
+  });
+
+  const ready = await nextProject({
+    projectRoot: root,
+    runner: commandMachineProposalRunner('machine-install-session'),
+  });
+  assert.equal(ready.transition.id, 'propose-machine');
+  assert.equal(ready.status, 'ready');
+  await assert.rejects(
+    access(path.join(root, 'src/greet.mjs')),
+    (error) => error.code === 'ENOENT',
+  );
+
+  const installed = await nextProject({
+    projectRoot: root,
+    runner: async () => assert.fail('reviewed Machine install must not call a model'),
+  });
+  assert.equal(installed.transition.id, 'install-machine');
+  assert.deepEqual(installed.transition.argv, ['genesis', 'realize', '--write']);
+  assert.equal(installed.status, 'updated');
+  assert.equal(
+    await readFile(path.join(root, 'src/greet.mjs'), 'utf8'),
+    '#!/usr/bin/env node\nconsole.log("Hello!");\n',
+  );
+
+  const afterInstall = await checkProgram({ projectRoot: root });
+  assert.equal(afterInstall.update.nextAction.operation.id, 'repair-generated-state');
+  assert.deepEqual(afterInstall.update.nextAction.operation.argv, [
+    'genesis',
+    'check',
+    '--write',
+  ]);
 });
 
 test('next never chooses a winner for simultaneous Blueprint and Program divergence', async (t) => {
@@ -702,6 +906,21 @@ test('next never chooses a winner for simultaneous Blueprint and Program diverge
     await readFile(path.join(root, 'genesis/greeting.md'), 'utf8'),
     PROGRAM.replace('a greeting', 'a warm greeting'),
   );
+
+  const installed = await nextProject({
+    projectRoot: root,
+    runner: async () => assert.fail('reviewed authority install must not call a model'),
+  });
+  assert.equal(installed.status, 'updated');
+  assert.equal(installed.transition.id, 'install-update');
+  assert.equal(installed.result.direction, 'blueprint');
+  assert.equal(
+    await readFile(path.join(root, 'genesis/greeting.md'), 'utf8'),
+    PROGRAM.replace('a greeting', 'a bright greeting'),
+  );
+  assert.equal(installed.result.machine.status, 'not-updated');
+  const afterInstall = await checkProgram({ projectRoot: root });
+  assert.notEqual(afterInstall.update.nextAction?.operation.id, 'install-update');
 });
 
 test('next rejects conflict resolution outside a current conflict', async (t) => {

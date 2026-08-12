@@ -174,6 +174,21 @@ function realizationManifest(files, boundaryEvidence) {
   };
 }
 
+function qualityEvidence() {
+  return {
+    schemaVersion: 1,
+    status: 'completed',
+    runId: 'candidate-gate',
+    policyHash: sha256('policy'),
+    beforeIdentity: sha256('before'),
+    afterIdentity: sha256('after'),
+    summary: 'Inspected the selected Machine source.',
+    inspectedFiles: ['src/greeting-page.js', 'src/greeting-service.js'],
+    changedFiles: [],
+    findings: [],
+  };
+}
+
 test('realization candidate rejects invalid metadata but permits unrelated incompleteness', async (t) => {
   const projectRoot = await createGitProject(t, {
     '.genesis/program.json': receiptSource(),
@@ -210,6 +225,7 @@ test('realization candidate rejects invalid metadata but permits unrelated incom
       candidateRoot: invalidCandidateRoot,
       input,
       manifest: realizationManifest(files, { client: [], server: [] }),
+      quality: qualityEvidence(),
       verify: false,
     }),
     (error) => (
@@ -239,6 +255,7 @@ test('realization candidate rejects invalid metadata but permits unrelated incom
         reason: 'The server exposes its greeting through this transport resource.',
       }],
     }),
+    quality: qualityEvidence(),
     verify: false,
   });
   assert.equal(candidate.status, 'ready');

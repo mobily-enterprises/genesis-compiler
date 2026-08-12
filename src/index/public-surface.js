@@ -12,6 +12,37 @@ const PARAMETER_SEGMENT = /^:[A-Za-z_][A-Za-z0-9_]*$/u;
 const STATIC_SEGMENT = /^[A-Za-z0-9._~-]+$/u;
 const NODE_PACKAGE_COMMAND = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
+export function normalizeFileDocumentIdentity(value) {
+  if (
+    typeof value !== 'string'
+    || value.length === 0
+    || value.length > 1_024
+    || value !== value.trim()
+    || value.startsWith('/')
+    || value.includes('\\')
+    || value.includes('\0')
+    || /[\u0000-\u001f\u007f]/u.test(value)
+  ) {
+    throw new TypeError('File-document identity must be one exact project-relative path.');
+  }
+  const segments = value.split('/');
+  if (
+    segments.some((segment) => !segment || segment === '.' || segment === '..')
+    || [
+      '.git',
+      '.genesis',
+      '.genesis-builder',
+      '.genesis-proposal',
+      'genesis',
+      'node_modules',
+    ].includes(segments[0])
+    || !/\.md$/u.test(value)
+  ) {
+    throw new TypeError('File-document identity must name one safe Markdown project file.');
+  }
+  return value;
+}
+
 export function normalizeNodePackageCommandIdentity(value) {
   if (
     typeof value !== 'string'

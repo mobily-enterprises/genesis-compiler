@@ -1,7 +1,9 @@
 import {
+  chmod,
   lstat,
   mkdir,
   readFile,
+  rm,
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,8 +11,12 @@ import path from 'node:path';
 import { checkProgramTree } from './check.js';
 import { GenesisError } from './errors.js';
 import {
+  machineDeslopPolicyIdentity,
+  machineQualityIdentity,
+} from './machine-quality.js';
+import { sharedMachineAssessmentIdentity } from './shared-machine-assessment.js';
+import {
   compareFileStates,
-  copyFileStates,
   gitVisibleFileStates,
   projectFileStates,
 } from './initialization-tree.js';
@@ -34,6 +40,12 @@ import {
   SUBSTRATE_MANIFEST_PATH,
 } from './substrate.js';
 import {
+  buildSubstrateQuality,
+  substrateSourcePaths,
+  SUBSTRATE_QUALITY_PATH,
+} from './substrate-quality.js';
+import {
+  normalizeFileDocumentIdentity,
   normalizeHttpRouteMethod,
   normalizeHttpRoutePathTemplate,
 } from './public-surface.js';
@@ -56,7 +68,7 @@ import {
 import { executeStackCommands } from './verification.js';
 
 export const REALIZATION_PROPOSAL_PATH = '.genesis-proposal/realization.json';
-export const REALIZATION_CANDIDATE_SCHEMA_VERSION = 2;
+export const REALIZATION_CANDIDATE_SCHEMA_VERSION = 5;
 export const REALIZATION_CANDIDATE_INVENTORY_CHANGED_REASON = 'manifest-inventory-changed';
 
 const HASH = /^sha256:[0-9a-f]{64}$/u;
@@ -64,6 +76,7 @@ const SURFACE_KINDS = new Set([
   'browser',
   'command',
   'document',
+  'file-document',
   'http',
   'package-export',
   'plugin',
@@ -136,6 +149,15 @@ function normalizeSurface(value, programPath) {
   let identity = value.identity;
   if (value.kind === 'browser' || value.kind === 'document') {
     identity = normalizeHttpRoutePathTemplate(identity);
+  } else if (value.kind === 'file-document') {
+    try {
+      identity = normalizeFileDocumentIdentity(identity);
+    } catch (error) {
+      invalid('A file-document surface identity must be one exact Markdown project path.', {
+        identity,
+        cause: error.message,
+      });
+    }
   } else if (value.kind === 'http') {
     const match = /^(\S+)\s+(.+)$/u.exec(identity);
     if (!match) invalid('An HTTP surface identity must be `METHOD /path`.', { identity });
@@ -313,6 +335,30 @@ function selectedPaths(input) {
   return [...value].sort(compareText);
 }
 
+function normalizeSharedQuality(value) {
+  if (value === null) return null;
+  exactKeys(
+    value,
+    ['assessment', 'deslop', 'schemaVersion', 'semanticInputHash'],
+    'Shared Machine quality evidence',
+  );
+  if (value.schemaVersion !== 1 || !HASH.test(value.semanticInputHash || '')) {
+    invalid('Shared Machine quality evidence has an unsupported schema.');
+  }
+  sharedMachineAssessmentIdentity(value.assessment);
+  machineQualityIdentity(value.deslop);
+  if (
+    value.assessment.status !== 'completed'
+    || value.assessment.semanticInputHash !== value.semanticInputHash
+    || value.deslop.status !== 'completed'
+    || stableJson(value.assessment.inspectedFiles) !== stableJson(value.deslop.inspectedFiles)
+    || value.assessment.afterIdentity !== value.deslop.beforeIdentity
+  ) {
+    invalid('Shared Machine assessment and Deslop evidence are not one ordered transition.');
+  }
+  return value;
+}
+
 function fileInventory(states, predicate = () => true) {
   return [...states]
     .filter(([filePath]) => predicate(filePath))
@@ -462,8 +508,8 @@ async function realizationProvenance(candidateRoot, project, stack, {
   primary,
   programPath,
 }) {
-  return {
-    programRevision: await expectedProgramRevisionAtRoot({
+  const [programRevision, policy, fileProvenance] = await Promise.all([
+    expectedProgramRevisionAtRoot({
       analysis: project.program,
       environment,
       modules: project.modules,
@@ -471,10 +517,19 @@ async function realizationProvenance(candidateRoot, project, stack, {
       projectRoot: candidateRoot,
       stack,
     }),
-    fileProvenance: await captureOwnershipFileProvenance(
+    machineDeslopPolicyIdentity({
+      environments: [environment],
+      stack,
+    }),
+    captureOwnershipFileProvenance(
       candidateRoot,
       [primary, ...auxiliaries],
     ),
+  ]);
+  return {
+    programRevision,
+    qualityPolicyHash: policy.policyHash,
+    fileProvenance,
   };
 }
 
@@ -498,9 +553,12 @@ async function migrateLegacySubstrateOwnership(
     const auxiliaries = entry.value.files
       .filter(({ role, path: filePath }) => role === 'auxiliary' && !removed.has(filePath))
       .map(({ path: filePath }) => filePath);
+    const environment = entry.value.environment
+      || project.modules.find(({ programPath }) => programPath === entry.programPath)?.environment
+      || 'project';
     const provenance = await realizationProvenance(candidateRoot, project, stack, {
       auxiliaries,
-      environment: entry.value.environment,
+      environment,
       primary,
       programPath: entry.programPath,
     });
@@ -512,7 +570,7 @@ async function migrateLegacySubstrateOwnership(
     const migrated = buildOwnershipManifest(entry.programPath, auxiliaries, {
       boundary: entry.value.boundary || null,
       boundaryEvidence,
-      environment: entry.value.environment,
+      environment,
       primaryPath: primary,
       ...([4, 5].includes(entry.value.schemaVersion)
         ? { publicSurfaces: entry.value.publicSurfaces }
@@ -525,7 +583,14 @@ async function migrateLegacySubstrateOwnership(
   }
 }
 
-async function writeCandidateMetadata(candidateRoot, manifest, input) {
+async function writeCandidateMetadata(
+  candidateRoot,
+  manifest,
+  input,
+  quality,
+  sharedQuality,
+  substrateTransition,
+) {
   const [initialProject, stack] = await Promise.all([
     readProjectIndex(candidateRoot, { reportMissing: false }),
     readTechnologyStack(candidateRoot),
@@ -560,6 +625,26 @@ async function writeCandidateMetadata(candidateRoot, manifest, input) {
     const absolute = path.join(candidateRoot, ...SUBSTRATE_MANIFEST_PATH.split('/'));
     await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
     await writeFile(absolute, stableJson(manifest.substrate.manifest), { mode: 0o644 });
+  }
+  const qualityPath = path.join(candidateRoot, ...SUBSTRATE_QUALITY_PATH.split('/'));
+  const sharedSources = substrateSourcePaths(
+    substrateTransition?.inventory || null,
+    substrateTransition?.editableSharedKinds || [],
+  );
+  if (sharedSources.length === 0) {
+    await rm(qualityPath, { force: true });
+  } else if (sharedQuality !== null) {
+    const authority = await buildSubstrateQuality({
+      assessment: sharedQuality.assessment,
+      deslop: sharedQuality.deslop,
+      editableSharedKinds: substrateTransition.editableSharedKinds,
+      inventory: substrateTransition.inventory,
+      programFiles: input.receipt.value.programFiles,
+      projectRoot: candidateRoot,
+      stack: input.stack,
+    });
+    await mkdir(path.dirname(qualityPath), { recursive: true, mode: 0o700 });
+    await writeFile(qualityPath, stableJson(authority), { mode: 0o644 });
   }
   const project = await readProjectIndex(candidateRoot, { reportMissing: false });
   assertSurfaceProvides(manifest, project);
@@ -617,16 +702,106 @@ async function verificationRecords({ input, manifest, processRunner, verify, wor
   }];
 }
 
+async function captureQualitySourceStates(workRoot, quality, sharedQuality) {
+  const states = new Map();
+  const inspectedFiles = [...new Set([
+    ...(quality?.inspectedFiles || []),
+    ...(sharedQuality?.assessment.inspectedFiles || []),
+    ...(sharedQuality?.deslop.inspectedFiles || []),
+  ])].sort(compareText);
+  for (const filePath of inspectedFiles) {
+    const state = await pathState(path.join(workRoot, ...filePath.split('/')), false);
+    if (!state.exists || state.symlink || state.special) {
+      invalid('A Deslop-inspected Machine source is no longer a regular file.', {
+        path: filePath,
+      });
+    }
+    states.set(filePath, state);
+  }
+  return states;
+}
+
+function assertQualitySourcesUnchanged(expected, observed) {
+  for (const [filePath, before] of expected) {
+    const after = observed.get(filePath);
+    if (
+      !after?.exists
+      || after.symlink
+      || after.special
+      || after.hash !== before.hash
+      || after.mode !== before.mode
+    ) {
+      invalid('Stack preparation or verification changed a source after its mandatory Deslop pass.', {
+        path: filePath,
+        before: stateIdentity(before),
+        after: stateIdentity(after),
+      });
+    }
+  }
+}
+
+async function copyCapturedRealizationFiles(sourceRoot, destinationRoot, states) {
+  for (const [filePath, expected] of [...states].sort(([left], [right]) => (
+    compareText(left, right)
+  ))) {
+    if (!expected.exists) continue;
+    const bytes = await readRegularFileInside(
+      sourceRoot,
+      filePath,
+      'REALIZATION_CANDIDATE_INVALID',
+    );
+    const observed = await pathState(
+      path.join(sourceRoot, ...filePath.split('/')),
+      false,
+    );
+    if (
+      sha256(bytes) !== expected.hash
+      || observed.hash !== expected.hash
+      || observed.mode !== expected.mode
+    ) {
+      invalid('Realization source changed while its exact candidate snapshot was copied.', {
+        path: filePath,
+        expected: stateIdentity(expected),
+        observed: stateIdentity(observed),
+      });
+    }
+    const destination = path.join(destinationRoot, ...filePath.split('/'));
+    await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+    await writeFile(destination, bytes, { flag: 'wx', mode: expected.mode & 0o777 });
+    await chmod(destination, expected.mode & 0o777);
+    const copied = await pathState(destination, false);
+    if (copied.hash !== expected.hash || copied.mode !== expected.mode) {
+      invalid('Realization could not materialize its exact captured candidate bytes.', {
+        path: filePath,
+        expected: stateIdentity(expected),
+        observed: stateIdentity(copied),
+      });
+    }
+  }
+}
+
 async function materializeFromWork({
   candidateRoot,
   input,
   manifest,
+  quality,
+  sharedQuality,
   processRunner,
   projectRoot,
   substrateStrategies,
   verify,
   workRoot,
 }) {
+  if (quality !== null) machineQualityIdentity(quality);
+  else if (selectedPaths(input).length > 0) {
+    invalid('A source-producing realization candidate requires Machine quality evidence.');
+  }
+  const normalizedSharedQuality = normalizeSharedQuality(sharedQuality);
+  const qualitySourceStates = await captureQualitySourceStates(
+    workRoot,
+    quality,
+    normalizedSharedQuality,
+  );
   const records = await verificationRecords({
     input,
     manifest,
@@ -640,6 +815,7 @@ async function materializeFromWork({
       || filePath.startsWith('.genesis-builder/')
     ),
   });
+  assertQualitySourcesUnchanged(qualitySourceStates, workStates);
   await assertManifestInventory(manifest, workStates);
   const beforeStates = statesFromInput(input);
   const observedChanges = compareFileStates(beforeStates, workStates).changed;
@@ -650,11 +826,32 @@ async function materializeFromWork({
     beforeRoot: projectRoot,
     beforeProjectPaths: input.projectFiles.map(({ path: filePath }) => filePath),
     changedPaths: observedChanges,
-    operation: 'additive-realization',
+    operation: selectedPaths(input).length === 0
+      && (
+        quality !== null
+        || normalizedSharedQuality !== null
+        || input.substrate.quality.cleanupRequired === true
+      )
+      ? 'quality-review'
+      : 'additive-realization',
     selectedProgramPaths: selectedPaths(input),
     stack: input.stack,
     substrateStrategies,
   });
+  const sharedSources = substrateSourcePaths(
+    substrateTransition.inventory,
+    substrateTransition.editableSharedKinds,
+  );
+  const metadataOnlyMigration = selectedPaths(input).length === 0
+    && (manifest.substrate?.legacyOwnership.length || 0) > 0;
+  if (sharedSources.length > 0 && normalizedSharedQuality === null && !metadataOnlyMigration) {
+    invalid('A shared-source realization requires ordered Program assessment and Deslop evidence.', {
+      paths: sharedSources,
+    });
+  }
+  if (sharedSources.length === 0 && normalizedSharedQuality !== null) {
+    invalid('Shared Machine quality evidence is not applicable without editable shared source.');
+  }
   const expectedSubstrate = substrateTransition.strategy === null
     ? null
     : {
@@ -673,9 +870,16 @@ async function materializeFromWork({
   if ((await listRegularFiles(candidateRoot)).length > 0) {
     invalid('Realization candidate destination must be empty before materialization.');
   }
-  await copyFileStates(workRoot, candidateRoot, workStates);
+  await copyCapturedRealizationFiles(workRoot, candidateRoot, workStates);
   await materializeExistingOwnership(candidateRoot, input);
-  await writeCandidateMetadata(candidateRoot, manifest, input);
+  await writeCandidateMetadata(
+    candidateRoot,
+    manifest,
+    input,
+    quality,
+    normalizedSharedQuality,
+    substrateTransition,
+  );
   const checked = await checkProgramTree({
     capturedProjectFiles: fileInventory(workStates),
     projectRoot: candidateRoot,
@@ -701,6 +905,8 @@ async function materializeFromWork({
     inputIdentity: inputIdentity(input),
     input,
     manifest,
+    quality,
+    sharedQuality: normalizedSharedQuality,
     verification: records,
   };
   const bundlePath = path.join(candidateRoot, ...REALIZATION_PROPOSAL_PATH.split('/'));
@@ -723,7 +929,15 @@ async function readBundle(candidateRoot) {
   }
   exactKeys(
     value,
-    ['input', 'inputIdentity', 'manifest', 'schemaVersion', 'verification'],
+    [
+      'input',
+      'inputIdentity',
+      'manifest',
+      'quality',
+      'schemaVersion',
+      'sharedQuality',
+      'verification',
+    ],
     'Ready realization proposal evidence',
   );
   if (
@@ -731,6 +945,11 @@ async function readBundle(candidateRoot) {
     || value.inputIdentity !== inputIdentity(value.input)
     || !Array.isArray(value.verification)
   ) invalid('Ready realization proposal evidence has an invalid identity.');
+  if (value.quality !== null) machineQualityIdentity(value.quality);
+  else if (selectedPaths(value.input).length > 0) {
+    invalid('Source-producing realization evidence lacks Machine quality evidence.');
+  }
+  value.sharedQuality = normalizeSharedQuality(value.sharedQuality);
   value.manifest = normalizeManifest(value.manifest, value.input);
   return value;
 }
@@ -781,6 +1000,7 @@ function operationOrder(left, right) {
       ? 2
       : (
         filePath === SUBSTRATE_MANIFEST_PATH
+        || filePath === SUBSTRATE_QUALITY_PATH
         || filePath.startsWith('.genesis/ownership/')
       ) ? 1 : 0
   );
@@ -847,6 +1067,8 @@ export async function prepareRealizationCandidate({
   candidateRoot,
   input = null,
   manifest = null,
+  quality = null,
+  sharedQuality = null,
   processRunner = undefined,
   projectRoot,
   substrateStrategies = null,
@@ -865,6 +1087,8 @@ export async function prepareRealizationCandidate({
       candidateRoot: candidate,
       input,
       manifest: normalized,
+      quality,
+      sharedQuality,
       processRunner,
       projectRoot: project,
       substrateStrategies,
@@ -886,6 +1110,8 @@ export async function prepareRealizationCandidate({
     input: bundle.input,
     selectedProgramPaths: selectedPaths(bundle.input),
     manifest: bundle.manifest,
+    quality: bundle.quality,
+    sharedQuality: bundle.sharedQuality,
     verification: bundle.verification,
     operations,
     changedFiles,
@@ -894,6 +1120,8 @@ export async function prepareRealizationCandidate({
     proposalHash: sha256(stableJson({
       inputIdentity: bundle.inputIdentity,
       manifest: bundle.manifest,
+      quality: bundle.quality,
+      sharedQuality: bundle.sharedQuality,
       verification: bundle.verification,
     })),
   });

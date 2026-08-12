@@ -27,11 +27,9 @@ import {
   inspectRealizationProposalInput,
 } from './realization-input.js';
 import { gitContext } from './git.js';
-import {
-  bindingProvenance,
-  expectedProgramRevisionAtRoot,
-} from './machine-provenance.js';
+import { inspectMachineBindings } from './machine-binding-status.js';
 import { matchingTransportBoundaryEvidence } from './ownership.js';
+import { inspectPackageCurrentness } from './package-currentness.js';
 import {
   isOrdinaryProgramModulePath,
   isProjectableProgramPath,
@@ -53,6 +51,7 @@ import {
   assertSubstrateOwnershipPartition,
   inspectSubstrate,
 } from './substrate.js';
+import { inspectSubstrateQuality } from './substrate-quality.js';
 import { buildProjectUpdateState } from './update-state.js';
 import {
   ensureNoSymlink,
@@ -60,6 +59,7 @@ import {
   listRegularFiles,
   pathState,
   readRegularFileInside,
+  sha256,
   stableJson,
 } from './utils.js';
 
@@ -194,128 +194,21 @@ function substrateStatusForUpdate({
   missingSubstrateAuthority,
   substrate,
   substrateDiagnostics,
+  substrateQuality,
 }) {
   if (substrateDiagnostics.length > 0) return { status: 'invalid' };
   if (missingSubstrateAuthority) return { status: 'migration-required' };
   return {
-    status: 'current',
+    status: substrateQuality?.cleanupRequired === true
+      ? 'modified'
+      : substrateQuality?.status === 'not-applicable'
+      ? 'current'
+      : substrateQuality?.status || 'current',
     component: substrate?.selection?.component || null,
     inventoryHash: substrate?.inventory?.inventoryHash || null,
     strategy: substrate?.selection?.strategy || null,
+    quality: substrateQuality,
   };
-}
-
-async function machineBindingsForUpdate({
-  analysis,
-  modules,
-  ownershipDiagnosticsByProgram,
-  projectRoot,
-  stack,
-}) {
-  const bindings = [];
-  for (const module of modules) {
-    if (!isOrdinaryProgramModulePath(module.programPath)) continue;
-    const dependencies = [...new Set(module.parsed.uses
-      .map((use) => analysis.providers.get(use.provider)?.module?.programPath)
-      .filter((programPath) => (
-        typeof programPath === 'string'
-        && programPath !== module.programPath
-        && isOrdinaryProgramModulePath(programPath)
-      )))].sort((left, right) => left.localeCompare(right));
-    const base = {
-      programPath: module.programPath,
-      bindingPath: module.ownershipPath,
-      dependencies,
-    };
-    if (!module.ownership) {
-      const ownershipDiagnostics = ownershipDiagnosticsByProgram?.get(
-        module.programPath,
-      ) || [];
-      if (ownershipDiagnostics.length > 0) {
-        bindings.push({
-          ...base,
-          status: 'invalid',
-          diagnostics: ownershipDiagnostics,
-        });
-        continue;
-      }
-      bindings.push({ ...base, status: 'unbound' });
-      continue;
-    }
-    let provenance;
-    try {
-      provenance = bindingProvenance(module.ownership);
-    } catch (error) {
-      bindings.push({
-        ...base,
-        status: 'invalid',
-        diagnostic: asDiagnostic(error),
-      });
-      continue;
-    }
-    if (provenance.status !== 'proven') {
-      bindings.push({
-        ...base,
-        status: 'unproven',
-        schemaVersion: module.ownership.schemaVersion,
-      });
-      continue;
-    }
-    let expectedRevision;
-    try {
-      expectedRevision = await expectedProgramRevisionAtRoot({
-        analysis,
-        environment: module.environment,
-        modules,
-        programPath: module.programPath,
-        projectRoot,
-        stack,
-      });
-    } catch (error) {
-      bindings.push({
-        ...base,
-        status: 'invalid',
-        schemaVersion: module.ownership.schemaVersion,
-        diagnostic: asDiagnostic(error),
-      });
-      continue;
-    }
-    const files = [];
-    let filesCurrent = true;
-    for (const file of provenance.files) {
-      const observed = await pathState(path.join(projectRoot, file.path), false);
-      const current = (
-        observed.exists
-        && !observed.symlink
-        && !observed.special
-        && observed.hash === file.contentHash
-        && observed.mode === file.mode
-      );
-      if (!current) filesCurrent = false;
-      files.push({
-        path: file.path,
-        role: file.role,
-        status: current ? 'current' : 'modified',
-      });
-    }
-    const programCurrent = provenance.programRevision === expectedRevision;
-    bindings.push({
-      ...base,
-      status: !filesCurrent
-        ? 'modified'
-        : programCurrent
-          ? 'current'
-          : 'outdated',
-      schemaVersion: module.ownership.schemaVersion,
-      files,
-      inputStatus: programCurrent ? 'current' : 'outdated',
-      outputStatus: filesCurrent ? 'current' : 'modified',
-      programCurrent,
-    });
-  }
-  return bindings.sort((left, right) => (
-    left.programPath.localeCompare(right.programPath)
-  ));
 }
 
 export function projectionPathFor(programPath) {
@@ -616,7 +509,12 @@ export async function checkProgramTree({
   });
   const { modules } = project;
   const realizedModules = modules.filter((module) => module.ownership);
+  const packageCurrentness = await inspectPackageCurrentness({
+    ownershipManifests: [...project.ownership.manifests.values()].map(({ value }) => value),
+    projectRoot: absoluteRoot,
+  });
   let substrate = null;
+  let substrateQuality = null;
   const substrateDiagnostics = [];
   if (stack) {
     try {
@@ -643,6 +541,16 @@ export async function checkProgramTree({
           value: entry.value,
         })),
       );
+      substrateQuality = await inspectSubstrateQuality({
+        editableSharedKinds: substrate.editableSharedKinds,
+        inventory: substrate.inventory,
+        programFiles: programReceipt.receipt?.programFiles || modules.map((module) => ({
+          path: module.programPath,
+          contentHash: sha256(module.source),
+        })),
+        projectRoot: absoluteRoot,
+        stack,
+      });
     } catch (error) {
       substrateDiagnostics.push(asDiagnostic(error));
     }
@@ -777,6 +685,7 @@ export async function checkProgramTree({
     project.ownership.diagnostics.some((entry) => !incompleteCodes.has(entry.code))
     || stackDiagnostics.some((entry) => !incompleteCodes.has(entry.code))
     || substrateDiagnostics.some((entry) => !incompleteCodes.has(entry.code))
+    || packageCurrentness.status === 'invalid'
     || architectureInvalid
   );
   const hasRealizableModules = modules.some((module) => (
@@ -901,7 +810,7 @@ export async function checkProgramTree({
     && (stackProjection === null || stackProjection.projectionCurrent)
     && (realizationIndex === null || realizationIndex.current)
   );
-  const machineBindings = await machineBindingsForUpdate({
+  const machineBindings = await inspectMachineBindings({
     analysis,
     modules,
     ownershipDiagnosticsByProgram: project.ownership.diagnosticsByProgram,
@@ -914,6 +823,7 @@ export async function checkProgramTree({
     generated: { status: generatedStateCurrent ? 'current' : 'stale' },
     machine: { status: realization },
     machineBindings,
+    packageCurrentness,
     program: {
       present: modules.length > 0,
       status: program,
@@ -929,6 +839,7 @@ export async function checkProgramTree({
       missingSubstrateAuthority,
       substrate,
       substrateDiagnostics,
+      substrateQuality,
     }),
   });
   return {
@@ -980,13 +891,16 @@ export async function checkProgramTree({
         manifestPath: substrate.manifest?.path || null,
         inventoryHash: substrate.inventory?.inventoryHash || null,
         migrationRequired: missingSubstrateAuthority,
+        quality: substrateQuality,
       },
+    packageCurrentness,
     files,
     bindingIndex: realizationIndex,
     diagnostics: [
       ...programReceipt.diagnostics,
       ...stackDiagnostics,
       ...substrateDiagnostics,
+      ...(packageCurrentness.diagnostic ? [packageCurrentness.diagnostic] : []),
       ...project.ownership.diagnostics.filter((entry) => (
         !files.some((file) => file.diagnostics.includes(entry))
       )),

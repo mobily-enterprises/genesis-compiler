@@ -40,6 +40,7 @@ function documentationOrAsset(relative) {
   const segments = relative.split('/');
   return segments.some((segment) => ['assets', 'docs', 'documentation'].includes(segment))
     || /(?:^|\/)(?:COPYING|LICENSE|README)(?:\.|$)/iu.test(relative)
+    || /\.md$/iu.test(relative)
     || ASSET.test(relative);
 }
 

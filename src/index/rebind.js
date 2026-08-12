@@ -25,6 +25,15 @@ import {
 import { guardedInstall } from './install.js';
 import { acquirePairLock } from './lock.js';
 import {
+  bindingProvenance,
+  expectedProgramRevisionAtRoot,
+} from './machine-provenance.js';
+import {
+  machineDeslopPolicyIdentity,
+  machineDeslopSourcePaths,
+  machineQualityIdentity,
+} from './machine-quality.js';
+import {
   buildOwnershipManifest,
   ownershipPathFor,
   readModuleOwnership,
@@ -35,6 +44,7 @@ import {
   realizationAuxiliaries,
   realizationEnvironment,
   realizationPrimary,
+  realizationResources,
 } from './realization.js';
 import {
   abortRebindRun,
@@ -129,15 +139,212 @@ function inputHash(entries) {
   return sha256(stableJson(entries));
 }
 
+async function qualityPolicyTransition(stack, binding, requestedEnvironment) {
+  const previousPolicyHash = bindingProvenance(binding).qualityPolicyHash;
+  const requested = await machineDeslopPolicyIdentity({
+    environments: [requestedEnvironment],
+    stack,
+  });
+  return {
+    schemaVersion: 1,
+    previousPolicyHash,
+    requestedPolicyHash: requested.policyHash,
+    changed: previousPolicyHash !== null
+      && previousPolicyHash !== requested.policyHash,
+    continuityUnproven: previousPolicyHash === null,
+  };
+}
+
+async function assertQualityPolicyTransition(run, projectRoot, stack = null) {
+  const [selectedStack, ownership] = await Promise.all([
+    stack === null ? readTechnologyStack(projectRoot) : stack,
+    readModuleOwnership(projectRoot, run.state.request.programFile),
+  ]);
+  const observed = await qualityPolicyTransition(
+    selectedStack,
+    ownership?.value || null,
+    run.state.request.environment,
+  );
+  if (stableJson(observed) !== stableJson(run.state.qualityPolicyTransition)) {
+    fail(
+      'REBIND_POLICY_CHANGED',
+      'The applicable Machine quality policy changed while the rebind was active.',
+      {
+        expected: run.state.qualityPolicyTransition,
+        observed,
+        guidance: 'Discard this proposal with `genesis rebind --abort` and create a new one.',
+      },
+    );
+  }
+  return observed;
+}
+
+async function semanticInputTransition({
+  binding,
+  currentEnvironment,
+  environment,
+  programFile,
+  project,
+  projectRoot,
+  stack,
+}) {
+  const acceptedProgramRevision = bindingProvenance(binding).programRevision;
+  const revisionFor = (selectedEnvironment) => expectedProgramRevisionAtRoot({
+    analysis: project.program,
+    environment: selectedEnvironment,
+    modules: project.modules,
+    programPath: programFile,
+    projectRoot,
+    stack,
+  });
+  const currentProgramRevision = await revisionFor(currentEnvironment);
+  const requestedProgramRevision = environment === currentEnvironment
+    ? currentProgramRevision
+    : await revisionFor(environment);
+  return {
+    schemaVersion: 1,
+    acceptedProgramRevision,
+    currentProgramRevision,
+    requestedProgramRevision,
+    authorityChanged: acceptedProgramRevision !== currentProgramRevision,
+    changed: acceptedProgramRevision !== requestedProgramRevision,
+  };
+}
+
+async function assertSemanticInputTransition(run, projectRoot) {
+  const [project, stack] = await Promise.all([
+    readProjectIndex(projectRoot),
+    readTechnologyStack(projectRoot),
+  ]);
+  const module = project.modules.find((entry) => (
+    entry.programPath === run.state.request.programFile
+  ));
+  const observed = await semanticInputTransition({
+    binding: module?.ownership || null,
+    currentEnvironment: run.state.currentRealization.environment,
+    environment: run.state.request.environment,
+    programFile: run.state.request.programFile,
+    project,
+    projectRoot,
+    stack,
+  });
+  if (stableJson(observed) !== stableJson(run.state.semanticInputTransition)) {
+    fail(
+      'REBIND_SEMANTIC_INPUT_CHANGED',
+      'The accepted or requested semantic Machine input changed while the rebind was active.',
+      {
+        expected: run.state.semanticInputTransition,
+        observed,
+        guidance: 'Discard this proposal with `genesis rebind --abort` and create a new one.',
+      },
+    );
+  }
+  return observed;
+}
+
+function machineProvenanceTransition(binding, states) {
+  const provenance = bindingProvenance(binding);
+  if (provenance.status !== 'proven') {
+    return {
+      schemaVersion: 1,
+      status: 'unproven',
+      changed: false,
+      changedFiles: [],
+      sourceChanged: false,
+      sourceChangedFiles: [],
+    };
+  }
+  const sourcePaths = new Set(machineDeslopSourcePaths([{
+    programPath: binding.programFile,
+    environment: realizationEnvironment(binding),
+    primary: realizationPrimary(binding),
+    auxiliaries: realizationAuxiliaries(binding),
+  }]));
+  const resourcePaths = new Set(realizationResources(binding));
+  const records = provenance.files.map((file) => {
+    const observed = states.get(file.path);
+    return {
+      file,
+      contentChanged: !observed?.exists
+        || observed.symlink
+        || observed.special
+        || observed.hash !== file.contentHash,
+      changed: !observed?.exists
+        || observed.symlink
+        || observed.special
+        || observed.hash !== file.contentHash
+        || observed.mode !== file.mode,
+    };
+  });
+  const changedFiles = records
+    .filter(({ changed }) => changed)
+    .map(({ file }) => file.path)
+    .sort();
+  const sourceChangedFiles = records
+    .filter(({ contentChanged, file }) => contentChanged && sourcePaths.has(file.path))
+    .map(({ file }) => file.path)
+    .sort();
+  const resourceChangedFiles = records
+    .filter(({ changed, file }) => changed && resourcePaths.has(file.path))
+    .map(({ file }) => file.path)
+    .sort();
+  return {
+    schemaVersion: 1,
+    status: 'proven',
+    changed: changedFiles.length > 0,
+    changedFiles,
+    ...(resourcePaths.size > 0 ? {
+      resourceChanged: resourceChangedFiles.length > 0,
+      resourceChangedFiles,
+    } : {}),
+    sourceChanged: sourceChangedFiles.length > 0,
+    sourceChangedFiles,
+  };
+}
+
+async function assertMachineProvenanceTransition(run, projectRoot) {
+  const [project, states] = await Promise.all([
+    readProjectIndex(projectRoot),
+    gitVisibleFileStates(projectRoot),
+  ]);
+  const module = project.modules.find((entry) => (
+    entry.programPath === run.state.request.programFile
+  ));
+  const observed = machineProvenanceTransition(
+    module?.ownership || null,
+    states,
+  );
+  if (stableJson(observed) !== stableJson(run.state.machineProvenanceTransition)) {
+    fail(
+      'REBIND_MACHINE_INPUT_CHANGED',
+      'The accepted Machine provenance changed while the rebind was active.',
+      {
+        expected: run.state.machineProvenanceTransition,
+        observed,
+        guidance: 'Discard this proposal with `genesis rebind --abort` and create a new one.',
+      },
+    );
+  }
+  return observed;
+}
+
 function realizationSummary(programFile, value) {
   const primary = realizationPrimary(value);
+  const resources = realizationResources(value);
   return {
     programFile,
     environment: realizationEnvironment(value),
     primary,
     auxiliaries: realizationAuxiliaries(value),
+    ...(resources.length > 0 ? { resources } : {}),
     targetAdapter: targetDescriptor(primary, { required: true }).adapter,
   };
+}
+
+function compilerAssessmentRequired(run) {
+  return run.state.semanticInputTransition.changed
+    || run.state.machineProvenanceTransition.changed
+    || run.state.currentRealization.primary !== run.state.request.targetPath;
 }
 
 function checkpointState(context, pair, snapshot, ownershipHash) {
@@ -230,6 +437,17 @@ async function resolveNewRequest({
       },
     );
   }
+  if (resolved.role === 'resource') {
+    fail(
+      'IMPLEMENTATION_OWNED_AS_RESOURCE',
+      `Read-only Machine resource cannot be rebound independently: ${resolved.selectedPath}`,
+      {
+        inputPath: resolved.selectedPath,
+        owner: resolved.pair.programPath,
+        guidance: `Rebind ${resolved.pair.programPath}; resources remain fixed evidence.`,
+      },
+    );
+  }
   if (resolved.implicit || !resolved.manifest) {
     fail(
       'REALIZATION_MISSING',
@@ -240,7 +458,7 @@ async function resolveNewRequest({
       },
     );
   }
-  if (![3, 4, 5].includes(resolved.manifest.value.schemaVersion)) {
+  if (![3, 4, 5, 6].includes(resolved.manifest.value.schemaVersion)) {
     fail(
       'REALIZATION_MIGRATION_REQUIRED',
       `Rebinding requires a migrated version-three realization: ${resolved.pair.programPath}`,
@@ -482,15 +700,32 @@ async function discardGeneratedRebindState(run) {
     }),
     rm(path.join(run.workspaceRoot, STACK_PROJECTION_PATH), { force: true }),
   ]);
-  await runGit(run.workspaceRoot, [
-    'rm',
-    '-r',
-    '--cached',
-    '--ignore-unmatch',
-    '--',
-    ':(literal).genesis/index',
-    `:(literal)${STACK_PROJECTION_PATH}`,
-  ]);
+  const retained = run.state.inputStates
+    .map(({ path: file }) => file)
+    .filter((file) => (
+      file.startsWith('.genesis/index/')
+      || file === STACK_PROJECTION_PATH
+    ))
+    .sort();
+  if (retained.length > 0) {
+    await runGit(run.workspaceRoot, [
+      'restore',
+      `--source=${run.state.baselineCommit}`,
+      '--worktree',
+      '--',
+      ...retained.map((file) => `:(literal)${file}`),
+    ]);
+  }
+}
+
+function candidateHash(changes, current, diff) {
+  return sha256(stableJson({
+    changedFiles: [...changes.changed].sort().map((file) => ({
+      path: file,
+      state: stateIdentity(current.get(file)),
+    })),
+    diff,
+  }));
 }
 
 async function validateCandidate(
@@ -498,8 +733,22 @@ async function validateCandidate(
   context,
   originalProject,
   originalStack,
+  quality,
   onEvent,
 ) {
+  const qualityPolicy = await assertQualityPolicyTransition(
+    run,
+    context.projectRoot,
+    originalStack,
+  );
+  const semanticTransition = await assertSemanticInputTransition(
+    run,
+    context.projectRoot,
+  );
+  const machineTransition = await assertMachineProvenanceTransition(
+    run,
+    context.projectRoot,
+  );
   const checked = await checkProgramTree({ projectRoot: run.workspaceRoot });
   if (checked.status !== 'ok') {
     fail(
@@ -517,12 +766,19 @@ async function validateCandidate(
   const module = candidateProject.modules.find((entry) => (
     entry.programPath === run.state.request.programFile
   ));
+  const expectedResources = [...(run.state.currentRealization.resources || [])].sort();
+  const expectedSchemaVersion = expectedResources.length > 0 ? 6 : 5;
   if (
     !module?.ownership
-    || ![3, 4, 5].includes(module.ownership.schemaVersion)
+    || module.ownership.schemaVersion !== expectedSchemaVersion
     || module.environment !== run.state.request.environment
     || module.target.targetFile !== run.state.request.targetPath
     || !module.target.targetAdapter
+    || bindingProvenance(module.ownership).programRevision
+      !== semanticTransition.requestedProgramRevision
+    || bindingProvenance(module.ownership).qualityPolicyHash
+      !== qualityPolicy.requestedPolicyHash
+    || stableJson(realizationResources(module.ownership)) !== stableJson(expectedResources)
   ) {
     fail(
       'REBIND_CANDIDATE_INVALID',
@@ -535,6 +791,9 @@ async function validateCandidate(
             targetPath: module.target.targetFile,
             targetAdapter: module.target.targetAdapter,
             schemaVersion: module.ownership?.schemaVersion || null,
+            programRevision: bindingProvenance(module.ownership).programRevision,
+            qualityPolicyHash: bindingProvenance(module.ownership).qualityPolicyHash,
+            resources: realizationResources(module.ownership),
           }
           : null,
       },
@@ -566,6 +825,44 @@ async function validateCandidate(
     );
   }
   assertCandidateBoundary(run, changes.changed, realized);
+  const candidateSourceChanged = machineDeslopSourcePaths([{
+    programPath: realized.programFile,
+    environment: realized.environment,
+    primary: realized.primary,
+    auxiliaries: realized.auxiliaries,
+  }]).some((filePath) => (
+    initial.get(filePath)?.hash !== current.get(filePath)?.hash
+  ));
+  const qualitySourceChanged = machineTransition.sourceChanged || candidateSourceChanged;
+  const qualityResourceChanged = machineTransition.resourceChanged === true;
+  const policyContinuityUnproven = qualityPolicy.continuityUnproven;
+  const qualityRequired = qualitySourceChanged
+    || qualityResourceChanged
+    || qualityPolicy.changed
+    || policyContinuityUnproven;
+  const compilerRequired = compilerAssessmentRequired(run);
+  if (qualityRequired) {
+    machineQualityIdentity(quality);
+    if (
+      quality.status !== 'completed'
+      || quality.policyHash !== qualityPolicy.requestedPolicyHash
+    ) {
+      fail(
+        'REBIND_CANDIDATE_INVALID',
+        'The rebind candidate was not certified by its exact applicable Machine quality policy.',
+        {
+          expectedPolicyHash: qualityPolicy.requestedPolicyHash,
+          observedPolicyHash: quality.policyHash,
+          status: quality.status,
+        },
+      );
+    }
+  } else if (quality != null) {
+    fail(
+      'REBIND_CANDIDATE_INVALID',
+      'A source-neutral rebind must not contain Machine Deslop evidence.',
+    );
+  }
   const originalProgram = initial.get(run.state.request.programFile);
   const candidateProgram = current.get(run.state.request.programFile);
   if (!statesEqual(originalProgram, candidateProgram)) {
@@ -580,6 +877,7 @@ async function validateCandidate(
   const oldFiles = [
     run.state.currentRealization.primary,
     ...run.state.currentRealization.auxiliaries,
+    ...(run.state.currentRealization.resources || []),
   ].sort();
   const program = originalProject.modules.find((entry) => (
     entry.programPath === run.state.request.programFile
@@ -628,23 +926,166 @@ async function validateCandidate(
     eventualRemovalCandidates: oldPrimary === realized.primary ? [] : [oldPrimary],
     diff,
     verification,
+    qualityRequired,
+    qualityBasis: {
+      sourceChanged: qualitySourceChanged,
+      ...(Object.hasOwn(machineTransition, 'resourceChanged')
+        ? { resourceChanged: qualityResourceChanged }
+        : {}),
+      policyChanged: qualityPolicy.changed,
+      policyContinuityUnproven,
+    },
+    qualityPolicyTransition: qualityPolicy,
+    quality: quality ?? null,
+    semanticInputTransition: semanticTransition,
+    machineProvenanceTransition: machineTransition,
+    compilerAssessment: {
+      schemaVersion: 1,
+      required: compilerRequired,
+      status: compilerRequired ? 'completed' : 'not-required',
+    },
     inputHash: run.state.inputHash,
   };
   return {
     proposalId: sha256(stableJson(proposalCore)),
     ...proposalCore,
-    candidateHash: sha256(stableJson({
-      changedFiles: [...changes.changed].sort().map((file) => ({
-        path: file,
-        state: stateIdentity(current.get(file)),
-      })),
-      diff,
-    })),
+    candidateHash: candidateHash(changes, current, diff),
   };
 }
 
-async function buildProposal(run, context, runner, onEvent) {
-  if (run.state.phase === 'ready') return run.state.proposal;
+function validatedStoredProposal(
+  proposal,
+  qualityPolicyTransition,
+  semanticInputTransitionValue,
+  machineProvenanceTransitionValue,
+) {
+  if (
+    !proposal
+    || typeof proposal !== 'object'
+    || Array.isArray(proposal)
+    || typeof proposal.proposalId !== 'string'
+    || typeof proposal.candidateHash !== 'string'
+  ) {
+    fail(
+      'REBIND_PROPOSAL_INVALID',
+      'The persisted rebind proposal is malformed.',
+    );
+  }
+  const proposalId = proposal.proposalId;
+  const core = { ...proposal };
+  delete core.proposalId;
+  delete core.candidateHash;
+  const resourceAware = Object.hasOwn(
+    machineProvenanceTransitionValue,
+    'resourceChanged',
+  );
+  const qualityBasisKeys = [
+    'policyChanged',
+    'policyContinuityUnproven',
+    ...(resourceAware ? ['resourceChanged'] : []),
+    'sourceChanged',
+  ];
+  try {
+    if (
+      typeof core.qualityRequired !== 'boolean'
+      || !core.qualityBasis
+      || typeof core.qualityBasis !== 'object'
+      || Array.isArray(core.qualityBasis)
+      || typeof core.qualityBasis.sourceChanged !== 'boolean'
+      || (resourceAware && typeof core.qualityBasis.resourceChanged !== 'boolean')
+      || (!resourceAware && Object.hasOwn(core.qualityBasis, 'resourceChanged'))
+      || typeof core.qualityBasis.policyChanged !== 'boolean'
+      || typeof core.qualityBasis.policyContinuityUnproven !== 'boolean'
+      || stableJson(Object.keys(core.qualityBasis).sort())
+        !== stableJson(qualityBasisKeys)
+      || core.qualityRequired !== (
+        core.qualityBasis.sourceChanged
+        || core.qualityBasis.resourceChanged === true
+        || core.qualityBasis.policyChanged
+        || core.qualityBasis.policyContinuityUnproven
+      )
+      || stableJson(core.qualityPolicyTransition)
+        !== stableJson(qualityPolicyTransition)
+      || core.qualityBasis.policyChanged !== qualityPolicyTransition.changed
+      || core.qualityBasis.policyContinuityUnproven
+        !== qualityPolicyTransition.continuityUnproven
+      || (resourceAware && core.qualityBasis.resourceChanged
+        !== machineProvenanceTransitionValue.resourceChanged)
+      || stableJson(core.semanticInputTransition)
+        !== stableJson(semanticInputTransitionValue)
+      || stableJson(core.machineProvenanceTransition)
+        !== stableJson(machineProvenanceTransitionValue)
+      || !core.compilerAssessment
+      || typeof core.compilerAssessment !== 'object'
+      || Array.isArray(core.compilerAssessment)
+      || core.compilerAssessment.schemaVersion !== 1
+      || typeof core.compilerAssessment.required !== 'boolean'
+      || core.compilerAssessment.required !== (
+        semanticInputTransitionValue.changed
+        || machineProvenanceTransitionValue.changed
+        || core.current?.primary !== core.requested?.primary
+      )
+      || core.compilerAssessment.status !== (
+        core.compilerAssessment.required ? 'completed' : 'not-required'
+      )
+      || stableJson(Object.keys(core.compilerAssessment).sort())
+        !== stableJson(['required', 'schemaVersion', 'status'])
+    ) {
+      throw new GenesisError(
+        'MACHINE_DESLOP_INVALID',
+        'Persisted rebind quality applicability is malformed.',
+      );
+    }
+    if (core.qualityRequired) {
+      machineQualityIdentity(core.quality);
+      if (
+        core.quality.status !== 'completed'
+        || core.quality.policyHash !== qualityPolicyTransition.requestedPolicyHash
+      ) {
+        throw new GenesisError(
+          'MACHINE_DESLOP_INVALID',
+          'Persisted rebind quality evidence used different policy authority.',
+        );
+      }
+    } else if (core.quality !== null) {
+      throw new GenesisError(
+        'MACHINE_DESLOP_INVALID',
+        'Source-neutral persisted rebind evidence must be null.',
+      );
+    }
+  } catch (error) {
+    fail(
+      'REBIND_PROPOSAL_INVALID',
+      'The persisted rebind proposal has invalid Machine Deslop evidence.',
+      { cause: error.code || error.message },
+    );
+  }
+  const observed = sha256(stableJson(core));
+  if (observed !== proposalId) {
+    fail(
+      'REBIND_PROPOSAL_INVALID',
+      'The persisted rebind proposal identity does not match its exact evidence.',
+      { expectedProposalId: proposalId, observedProposalId: observed },
+    );
+  }
+  return proposal;
+}
+
+async function buildProposal(run, context, runner, deslopRunner, onEvent) {
+  if (run.state.phase === 'ready') {
+    await assertQualityPolicyTransition(run, context.projectRoot);
+    await assertSemanticInputTransition(run, context.projectRoot);
+    await assertMachineProvenanceTransition(run, context.projectRoot);
+    return {
+      blocked: false,
+      proposal: validatedStoredProposal(
+        run.state.proposal,
+        run.state.qualityPolicyTransition,
+        run.state.semanticInputTransition,
+        run.state.machineProvenanceTransition,
+      ),
+    };
+  }
   await prepareWorkspace(run, context.projectRoot);
   await materializeRequestedRealization(run);
   await emit(
@@ -654,13 +1095,29 @@ async function buildProposal(run, context, runner, onEvent) {
     { ...rebindRunDetails(run), request: run.state.request },
   );
   try {
+    const requiresCompiler = compilerAssessmentRequired(run);
     const result = await compileExplicitRebindCandidate({
       compilationHints: [
         `This is an explicit architectural rebind from ${run.state.currentRealization.primary} to ${run.state.request.targetPath} in environment ${run.state.request.environment}.`,
         `Keep ${run.state.currentRealization.primary} as a compatibility facade when existing consumers or native manifests still enter through it. The facade must delegate to the requested realization or provide an equivalent bridge; do not leave two unrelated implementations.`,
       ],
+      deslopRunner,
       inputPath: run.state.request.programFile,
+      policyOnlyQuality: (
+        run.state.qualityPolicyTransition.changed
+        || run.state.qualityPolicyTransition.continuityUnproven
+      ) && !requiresCompiler,
       projectRoot: run.workspaceRoot,
+      rebindAcceptedSourceChanged: run.state.machineProvenanceTransition.sourceChanged,
+      rebindAcceptedResourceChanged:
+        run.state.machineProvenanceTransition.resourceChanged,
+      rebindCompilerAssessment: requiresCompiler,
+      rebindQualityPolicyUnproven:
+        run.state.qualityPolicyTransition.continuityUnproven,
+      rebindQualityPolicyChanged: run.state.qualityPolicyTransition.changed,
+      rebindRequestedProgramRevision:
+        run.state.semanticInputTransition.requestedProgramRevision,
+      rebindResourcePaths: run.state.currentRealization.resources || [],
       runner,
       onEvent,
     });
@@ -700,6 +1157,7 @@ async function buildProposal(run, context, runner, onEvent) {
       context,
       originalProject,
       originalStack,
+      result.quality,
       onEvent,
     );
     await updateRebindRun(run, {
@@ -744,13 +1202,7 @@ async function candidateState(run) {
   const diff = await candidateDiff(run.workspaceRoot, run.state.baselineCommit);
   const current = await gitVisibleFileStates(run.workspaceRoot);
   const changes = compareFileStates(initial, current);
-  const hash = sha256(stableJson({
-    changedFiles: [...changes.changed].sort().map((file) => ({
-      path: file,
-      state: stateIdentity(current.get(file)),
-    })),
-    diff,
-  }));
+  const hash = candidateHash(changes, current, diff);
   return { changes, current, diff, hash };
 }
 
@@ -766,20 +1218,29 @@ async function installProposal(run, context, lock, onEvent) {
       },
     );
   }
+  await assertQualityPolicyTransition(run, context.projectRoot);
+  await assertSemanticInputTransition(run, context.projectRoot);
+  await assertMachineProvenanceTransition(run, context.projectRoot);
+  const reviewedProposal = validatedStoredProposal(
+    run.state.proposal,
+    run.state.qualityPolicyTransition,
+    run.state.semanticInputTransition,
+    run.state.machineProvenanceTransition,
+  );
   await lock.assertOwned();
   await assertCurrentInputs(context, run.state.inputStates);
   await lock.assertOwned();
   const candidate = await candidateState(run);
   await lock.assertOwned();
   if (
-    candidate.hash !== run.state.proposal.candidateHash
-    || candidate.diff !== run.state.proposal.diff
+    candidate.hash !== reviewedProposal.candidateHash
+    || candidate.diff !== reviewedProposal.diff
   ) {
     fail(
       'REBIND_CANDIDATE_INVALID',
       'The private rebind candidate changed after its proposal was validated.',
       {
-        expectedCandidateHash: run.state.proposal.candidateHash,
+        expectedCandidateHash: reviewedProposal.candidateHash,
         actualCandidateHash: candidate.hash,
       },
     );
@@ -870,7 +1331,7 @@ async function installProposal(run, context, lock, onEvent) {
     },
   });
   const proposal = {
-    ...run.state.proposal,
+    ...reviewedProposal,
     installedAt: new Date().toISOString(),
   };
   await completeRebindRun(context, run, proposal);
@@ -895,6 +1356,7 @@ async function installProposal(run, context, lock, onEvent) {
 
 export async function rebind({
   abort = false,
+  deslopRunner = null,
   environment,
   inputPath,
   onEvent,
@@ -904,6 +1366,12 @@ export async function rebind({
   targetPath,
   write = false,
 }) {
+  if (deslopRunner !== null && typeof deslopRunner !== 'function') {
+    fail(
+      'REBIND_REQUEST_INVALID',
+      'Rebind requires a valid optional Machine Deslop runner.',
+    );
+  }
   const root = path.resolve(projectRoot);
   const context = await gitContext(root);
   const lock = await acquirePairLock(context, LOCK);
@@ -924,7 +1392,13 @@ export async function rebind({
         `Resumed rebind run ${run.state.runId} at ${run.state.phase}.`,
         rebindRunDetails(run),
       );
-      const built = await buildProposal(run, context, runner, onEvent);
+      const built = await buildProposal(
+        run,
+        context,
+        runner,
+        deslopRunner,
+        onEvent,
+      );
       if (built.blocked) return built.result;
       return {
         status: 'planned',
@@ -983,6 +1457,24 @@ export async function rebind({
       root,
       selected.resolved.pair,
     );
+    const qualityPolicy = await qualityPolicyTransition(
+      selected.stack,
+      selected.current,
+      selected.request.environment,
+    );
+    const semanticTransition = await semanticInputTransition({
+      binding: selected.current,
+      currentEnvironment: realizationEnvironment(selected.current),
+      environment: selected.request.environment,
+      programFile: selected.request.programFile,
+      project: selected.project,
+      projectRoot: root,
+      stack: selected.stack,
+    });
+    const machineTransition = machineProvenanceTransition(
+      selected.current,
+      inputs,
+    );
     const run = await createRebindRun(context, {
       request: selected.request,
       inputHash: inputHash(entries),
@@ -992,6 +1484,9 @@ export async function rebind({
         selected.resolved.pair.programPath,
         selected.current,
       ),
+      qualityPolicyTransition: qualityPolicy,
+      semanticInputTransition: semanticTransition,
+      machineProvenanceTransition: machineTransition,
     });
     await updateRebindRun(run, {
       requestedRealization: selected.requested,
@@ -1005,7 +1500,13 @@ export async function rebind({
         ...rebindRunDetails(run),
       },
     );
-    const built = await buildProposal(run, context, runner, onEvent);
+    const built = await buildProposal(
+      run,
+      context,
+      runner,
+      deslopRunner,
+      onEvent,
+    );
     if (built.blocked) return built.result;
     return {
       status: 'planned',

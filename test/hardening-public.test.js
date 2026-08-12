@@ -9,20 +9,29 @@ import { pathToFileURL } from "node:url";
 import {
   checkProgram,
   statusFile,
-  syncChanged,
-  synchronizeFile
+  syncChanged as syncChangedPublic,
+  synchronizeFile as synchronizeFilePublic
 } from "../src/index.js";
 import {
   GREETING_PROGRAM,
   acceptFixtureProgramAuthority,
   createGitProject,
   git,
+  noChangeDeslopRunner,
   readContext,
   report,
   writeFiles,
   writeFixtureProgramReceipt,
   writeWorkspace
 } from "./oracle-helpers.js";
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+function syncChanged(options) {
+  return syncChangedPublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 const GREETING_IMPLEMENTATION =
   "export function greet(name) { return `Hello, ${name}!`; }\n";

@@ -6,10 +6,18 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
-import { copyFileStates } from './initialization-tree.js';
+import {
+  compareFileStates,
+  copyFileStates,
+  gitVisibleFileStates,
+  projectFileStates,
+} from './initialization-tree.js';
+import { runMachineDeslop } from './machine-quality.js';
+import { runSharedMachineAssessment } from './shared-machine-assessment.js';
 import {
   assertCompletedFileInstallJournal,
   installProjectOperations,
@@ -25,6 +33,11 @@ import { proposeRealization } from './realization-builder.js';
 import { inspectRealizationInput } from './realization-input.js';
 import { inspectSubstrateTransition } from './substrate.js';
 import {
+  sharedMachineSemanticInputHash,
+  sharedMachineStackAuthority,
+  substrateSourcePaths,
+} from './substrate-quality.js';
+import {
   abortReadyProposal,
   loadReadyProposalForInstall,
   readyProposalStoreRoot,
@@ -32,7 +45,12 @@ import {
 } from './ready-proposal-store.js';
 import { runGit } from './process.js';
 import { redactSensitiveCommandText } from './sensitive-argv.js';
-import { createProgressEmitter } from './utils.js';
+import {
+  createProgressEmitter,
+  pathState,
+  readRegularFileInside,
+  statesEqual,
+} from './utils.js';
 
 const MODE = 'REALIZE_PROJECT';
 
@@ -43,6 +61,7 @@ function requestInvalid(message, details = undefined) {
 function normalizeRequest(options = {}) {
   const {
     abort = false,
+    deslopRunner = null,
     installFaultInjector = null,
     onEvent = null,
     programPaths = [],
@@ -60,6 +79,7 @@ function normalizeRequest(options = {}) {
     || programPaths.length > 1
     || programPaths.some((entry) => typeof entry !== 'string' || !entry)
     || (runner !== null && typeof runner !== 'function')
+    || (deslopRunner !== null && typeof deslopRunner !== 'function')
     || (onEvent !== null && typeof onEvent !== 'function')
     || (installFaultInjector !== null && typeof installFaultInjector !== 'function')
     || options.resume === true
@@ -70,6 +90,7 @@ function normalizeRequest(options = {}) {
   }
   return Object.freeze({
     abort,
+    deslopRunner,
     installFaultInjector,
     onEvent,
     programPaths: [...programPaths],
@@ -183,7 +204,16 @@ async function createPrivateWorktree(projectRoot, workRoot, input) {
   // the exact frozen copies after committing the Git-visible baseline. They
   // remain read-only inputs: candidate validation recreates and checks its own
   // controller metadata.
-  const ignoredAuthorities = [
+  const ignoredAuthorities = realizationIgnoredAuthorities(input);
+  for (const authority of ignoredAuthorities) {
+    const absolute = path.join(workRoot, ...authority.path.split('/'));
+    await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
+    await writeFile(absolute, authority.source, { mode: 0o444 });
+  }
+}
+
+function realizationIgnoredAuthorities(input) {
+  return [
     {
       path: input.receipt.path,
       source: input.receipt.source,
@@ -198,16 +228,113 @@ async function createPrivateWorktree(projectRoot, workRoot, input) {
         path: input.substrate.manifest.path,
         source: input.substrate.manifest.source,
       }]),
+    ...(input.substrate.quality?.authority == null
+      ? []
+      : [{
+        path: input.substrate.quality.authority.path,
+        source: input.substrate.quality.authority.source,
+      }]),
     ...input.ownership.map(({ path: authorityPath, source }) => ({
       path: authorityPath,
       source,
     })),
   ];
-  for (const authority of ignoredAuthorities) {
-    const absolute = path.join(workRoot, ...authority.path.split('/'));
-    await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 });
-    await writeFile(absolute, authority.source, { mode: 0o444 });
+}
+
+async function stagedQualityFileStates(workspaceRoot) {
+  for (const reservedPath of ['.git', 'node_modules']) {
+    const state = await pathState(path.join(workspaceRoot, reservedPath), false);
+    if (state.exists) {
+      throw new GenesisError(
+        'MACHINE_DESLOP_INVALID',
+        `Machine Deslop created a reserved workspace path: ${reservedPath}`,
+        { path: reservedPath },
+      );
+    }
   }
+  return projectFileStates(workspaceRoot);
+}
+
+async function realizationQualityInputStates(workspaceRoot, input) {
+  const states = await gitVisibleFileStates(workspaceRoot);
+  // Blueprint is frozen by the outer controller for proposal currency, but it
+  // is never materialized into a Machine model's workspace.
+  states.delete(input.blueprint.path);
+  for (const authority of realizationIgnoredAuthorities(input)) {
+    const state = await pathState(
+      path.join(workspaceRoot, ...authority.path.split('/')),
+      false,
+    );
+    if (!state.exists || state.symlink || state.special) {
+      throw new GenesisError(
+        'REALIZATION_CANDIDATE_INVALID',
+        `Realization quality authority is not a regular file: ${authority.path}`,
+        { path: authority.path },
+      );
+    }
+    states.set(authority.path, state);
+  }
+  return states;
+}
+
+function qualityUsageCounter() {
+  const totals = {
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+    reasoningOutputTokens: 0,
+  };
+  let measuredTurns = 0;
+  return {
+    observe(event) {
+      if (event?.code !== 'CODEX_TURN_COMPLETED' || !event.details?.usage) return;
+      const usage = event.details.usage;
+      const aliases = {
+        inputTokens: ['input_tokens', 'inputTokens'],
+        cachedInputTokens: ['cached_input_tokens', 'cachedInputTokens'],
+        outputTokens: ['output_tokens', 'outputTokens'],
+        reasoningOutputTokens: ['reasoning_output_tokens', 'reasoningOutputTokens'],
+      };
+      let measured = false;
+      for (const [target, names] of Object.entries(aliases)) {
+        const value = names.map((name) => usage[name]).find((entry) => (
+          Number.isSafeInteger(entry) && entry >= 0
+        ));
+        if (value === undefined) continue;
+        totals[target] += value;
+        measured = true;
+      }
+      if (measured) measuredTurns += 1;
+    },
+    result(modelTurns, modelMilliseconds) {
+      return {
+        modelTurns,
+        modelMilliseconds: Math.max(0, Math.round(modelMilliseconds)),
+        tokenUsage: measuredTurns === 0 ? null : { measuredTurns, ...totals },
+      };
+    },
+  };
+}
+
+function mergeQualityGeneration(base, extra) {
+  if (!extra || extra.modelTurns === 0) return base;
+  const tokenUsage = base.tokenUsage === null && extra.tokenUsage === null
+    ? null
+    : {
+      measuredTurns: (base.tokenUsage?.measuredTurns || 0) + (extra.tokenUsage?.measuredTurns || 0),
+      inputTokens: (base.tokenUsage?.inputTokens || 0) + (extra.tokenUsage?.inputTokens || 0),
+      cachedInputTokens: (base.tokenUsage?.cachedInputTokens || 0)
+        + (extra.tokenUsage?.cachedInputTokens || 0),
+      outputTokens: (base.tokenUsage?.outputTokens || 0) + (extra.tokenUsage?.outputTokens || 0),
+      reasoningOutputTokens: (base.tokenUsage?.reasoningOutputTokens || 0)
+        + (extra.tokenUsage?.reasoningOutputTokens || 0),
+    };
+  return {
+    ...base,
+    modelTurns: base.modelTurns + extra.modelTurns,
+    modelMilliseconds: base.modelMilliseconds + extra.modelMilliseconds,
+    tokenUsage,
+  };
 }
 
 function candidateManifest(proposal) {
@@ -248,12 +375,274 @@ function diagnostic(error) {
   };
 }
 
+async function runStagedRealizationQuality({
+  candidateRoot,
+  currentRoot,
+  frozen,
+  proposal,
+  request,
+  services,
+  turn,
+}) {
+  const stageRoot = await mkdtemp(path.join(currentRoot, 'quality-'));
+  try {
+    const inputStates = await realizationQualityInputStates(candidateRoot, frozen);
+    await copyFileStates(candidateRoot, stageRoot, inputStates);
+    const sharedPaths = substrateSourcePaths(
+      { files: proposal.substrate?.manifest.files || [] },
+      frozen.substrate.editableSharedKinds,
+    );
+    const usage = qualityUsageCounter();
+    const publish = async (event) => {
+      usage.observe(event);
+      await request.onEvent?.(event);
+    };
+    let modelTurns = 0;
+    let modelMilliseconds = 0;
+    let moduleQuality = null;
+    let sharedQuality = null;
+    if (proposal.modules.length > 0) {
+      const started = performance.now();
+      modelTurns += 1;
+      moduleQuality = await services.runMachineDeslop({
+        authority: {
+          inputIdentity: frozen.inputIdentity,
+          program: frozen.programFiles
+            .filter(({ path: programPath }) => (
+              proposal.modules.some((module) => module.programPath === programPath)
+            ))
+            .map(({ path: programPath, source }) => ({ path: programPath, source })),
+        },
+        captureState: () => stagedQualityFileStates(stageRoot),
+        modules: proposal.modules,
+        onEvent: publish,
+        runId: `${frozen.inputIdentity}:turn-${turn}:modules`,
+        runner: request.deslopRunner,
+        sharedPaths: [],
+        stack: frozen.stack,
+        workspaceRoot: stageRoot,
+      });
+      modelMilliseconds += performance.now() - started;
+    }
+    if (sharedPaths.length > 0) {
+      const semanticInputHash = sharedMachineSemanticInputHash({
+        inventory: proposal.substrate.manifest,
+        programFiles: frozen.receipt.value.programFiles,
+        stack: frozen.stack,
+      });
+      let started = performance.now();
+      modelTurns += 1;
+      const assessment = await services.runSharedMachineAssessment({
+        authority: {
+          program: frozen.programFiles.map(({ path: programPath, source }) => ({
+            path: programPath,
+            source,
+          })),
+          stack: sharedMachineStackAuthority({
+            inventory: proposal.substrate.manifest,
+            stack: frozen.stack,
+          }),
+          sharedSubstrate: {
+            strategy: proposal.substrate.manifest.strategy,
+            paths: sharedPaths,
+          },
+        },
+        captureState: () => stagedQualityFileStates(stageRoot),
+        onEvent: publish,
+        runId: `${semanticInputHash}:turn-${turn}:shared-assessment`,
+        runner: request.runner,
+        semanticInputHash,
+        workspaceRoot: stageRoot,
+        writePaths: sharedPaths,
+      });
+      modelMilliseconds += performance.now() - started;
+      started = performance.now();
+      modelTurns += 1;
+      const deslop = await services.runMachineDeslop({
+        authority: {
+          program: frozen.programFiles.map(({ path: programPath, source }) => ({
+            path: programPath,
+            source,
+          })),
+          sharedSubstrate: {
+            strategy: proposal.substrate.manifest.strategy,
+            paths: sharedPaths,
+          },
+        },
+        captureState: () => stagedQualityFileStates(stageRoot),
+        modules: [],
+        onEvent: publish,
+        runId: `${semanticInputHash}:turn-${turn}:shared-deslop`,
+        runner: request.deslopRunner,
+        sharedPaths,
+        stack: frozen.stack,
+        workspaceRoot: stageRoot,
+      });
+      modelMilliseconds += performance.now() - started;
+      sharedQuality = { schemaVersion: 1, semanticInputHash, assessment, deslop };
+    }
+    const inspectedFiles = [...new Set([
+      ...(moduleQuality?.inspectedFiles || []),
+      ...(sharedQuality?.assessment.inspectedFiles || []),
+      ...(sharedQuality?.deslop.inspectedFiles || []),
+    ])].sort();
+    const changedFiles = [...new Set([
+      ...(moduleQuality?.changedFiles || []),
+      ...(sharedQuality?.assessment.changedFiles || []),
+      ...(sharedQuality?.deslop.changedFiles || []),
+    ])].sort();
+    for (const filePath of inspectedFiles) {
+      const expectedBefore = inputStates.get(filePath);
+      const candidatePath = path.join(candidateRoot, ...filePath.split('/'));
+      const observedBefore = await pathState(candidatePath, false);
+      if (!expectedBefore || !statesEqual(expectedBefore, observedBefore)) {
+        throw new GenesisError(
+          'REALIZATION_CANDIDATE_INVALID',
+          `Realization source changed while its quality pass was active: ${filePath}`,
+          { path: filePath },
+        );
+      }
+    }
+    for (const filePath of changedFiles) {
+      const candidatePath = path.join(candidateRoot, ...filePath.split('/'));
+      await writeFile(
+        candidatePath,
+        await readRegularFileInside(stageRoot, filePath, 'REALIZATION_CANDIDATE_INVALID'),
+      );
+    }
+    for (const filePath of inspectedFiles) {
+      const candidatePath = path.join(candidateRoot, ...filePath.split('/'));
+      const expectedAfter = await pathState(
+        path.join(stageRoot, ...filePath.split('/')),
+        false,
+      );
+      const observedAfter = await pathState(candidatePath, false);
+      if (!statesEqual(expectedAfter, observedAfter)) {
+        throw new GenesisError(
+          'REALIZATION_CANDIDATE_INVALID',
+          `Realization could not import the validated quality edit: ${filePath}`,
+          { path: filePath },
+        );
+      }
+    }
+    return {
+      module: moduleQuality,
+      shared: sharedQuality,
+      generation: usage.result(modelTurns, modelMilliseconds),
+    };
+  } finally {
+    await rm(stageRoot, { recursive: true, force: true });
+  }
+}
+
+function implementationInventory(states) {
+  return [...states]
+    .filter(([filePath]) => !(
+      filePath === 'genesis'
+      || filePath.startsWith('genesis/')
+      || filePath === '.genesis'
+      || filePath.startsWith('.genesis/')
+    ))
+    .map(([filePath, state]) => ({
+      path: filePath,
+      contentHash: state.hash,
+      mode: state.mode,
+    }))
+    .sort((left, right) => left.path.localeCompare(right.path));
+}
+
+async function buildSubstrateQualityProposal(request, input, attempt, services) {
+  const currentRoot = path.dirname(attempt.candidateRoot);
+  const workRoot = path.join(currentRoot, 'work');
+  await createPrivateWorktree(request.projectRoot, workRoot, input);
+  const qualityProposal = input.substrate.manifest === null
+    ? { modules: [], substrate: null }
+    : {
+      modules: [],
+      substrate: { manifest: input.substrate.manifest.value },
+    };
+  const hasSharedSource = substrateSourcePaths(
+    input.substrate.inventory,
+    input.substrate.editableSharedKinds,
+  ).length > 0;
+  const quality = hasSharedSource
+    ? await runStagedRealizationQuality({
+      candidateRoot: workRoot,
+      currentRoot,
+      frozen: input,
+      proposal: qualityProposal,
+      request,
+      services,
+      turn: 1,
+    })
+    : { module: null, shared: null, generation: emptyGeneration() };
+  const afterStates = await gitVisibleFileStates(workRoot);
+  const changedPaths = compareFileStates(inputStateMap(input), afterStates).changed;
+  const afterProjectFiles = [...afterStates].map(([filePath, state]) => ({
+    path: filePath,
+    contentHash: state.hash,
+    mode: state.mode,
+  }));
+  const transition = await inspectSubstrateTransition({
+    afterRoot: workRoot,
+    afterProjectFiles,
+    before: input.substrate,
+    beforeRoot: request.projectRoot,
+    beforeProjectPaths: input.projectFiles.map(({ path: filePath }) => filePath),
+    changedPaths,
+    operation: 'quality-review',
+    selectedProgramPaths: [],
+    stack: input.stack,
+    substrateStrategies: services.substrateStrategies,
+  });
+  const manifest = {
+    schemaVersion: 1,
+    modules: [],
+    files: implementationInventory(afterStates),
+    substrate: transition.strategy === null
+      ? null
+      : {
+        manifest: transition.manifest,
+        changedPaths: transition.changedPaths,
+        legacyOwnership: input.substrate.legacyOwnership,
+        transitionHash: transition.transitionHash,
+      },
+  };
+  const temporary = await mkdtemp(path.join(currentRoot, 'validated-quality-'));
+  let prepared;
+  try {
+    prepared = await services.prepareRealizationCandidate({
+      projectRoot: request.projectRoot,
+      workRoot,
+      candidateRoot: temporary,
+      input,
+      manifest,
+      quality: quality.module,
+      sharedQuality: quality.shared,
+      processRunner: services.processRunner,
+      substrateStrategies: services.substrateStrategies,
+      verify: true,
+    });
+    await rm(attempt.candidateRoot, { recursive: true, force: true });
+    await rename(temporary, attempt.candidateRoot);
+  } catch (error) {
+    await rm(temporary, { recursive: true, force: true });
+    throw error;
+  }
+  await attempt.markReady(
+    await realizationCandidateManifest(attempt.candidateRoot),
+    { installationPlanHash: prepared.installationPlanHash },
+  );
+  return { status: 'ready', usage: quality.generation };
+}
+
 async function buildProposal(request, input, attempt, services) {
   const currentRoot = path.dirname(attempt.candidateRoot);
   const workRoot = path.join(currentRoot, 'work');
   await createPrivateWorktree(request.projectRoot, workRoot, input);
   let prepared = null;
-  const validateCandidate = async ({ candidateRoot, input: frozen, proposal }) => {
+  let qualityGeneration = { modelTurns: 0, modelMilliseconds: 0, tokenUsage: null };
+  const validateCandidate = async ({ candidateRoot, input: frozen, proposal, quality }) => {
     if (prepared) {
       await rm(prepared.root, { recursive: true, force: true });
       prepared = null;
@@ -266,6 +655,8 @@ async function buildProposal(request, input, attempt, services) {
         candidateRoot: temporary,
         input: frozen,
         manifest: candidateManifest(proposal),
+        quality: quality?.module || null,
+        sharedQuality: quality?.shared || null,
         processRunner: services.processRunner,
         substrateStrategies: services.substrateStrategies,
         verify: true,
@@ -281,6 +672,26 @@ async function buildProposal(request, input, attempt, services) {
     projectRoot: request.projectRoot,
     candidateRoot: workRoot,
     expectedInputIdentity: input.inputIdentity,
+    finalizeCandidate: async ({ candidateRoot, input: frozen, proposal, turn }) => {
+      const quality = await runStagedRealizationQuality({
+        candidateRoot,
+        currentRoot,
+        frozen,
+        proposal,
+        request,
+        services,
+        turn,
+      });
+      qualityGeneration = {
+        modelTurns: qualityGeneration.modelTurns + quality.generation.modelTurns,
+        modelMilliseconds: qualityGeneration.modelMilliseconds + quality.generation.modelMilliseconds,
+        tokenUsage: mergeQualityGeneration(
+          { ...emptyGeneration(), ...qualityGeneration },
+          quality.generation,
+        ).tokenUsage,
+      };
+      return quality;
+    },
     packageRoots: services.packageRoots,
     programPaths: request.programPaths,
     runner: request.runner,
@@ -304,7 +715,10 @@ async function buildProposal(request, input, attempt, services) {
   await attempt.markReady(manifest, {
     installationPlanHash: prepared.result.installationPlanHash,
   });
-  return built;
+  return {
+    ...built,
+    usage: mergeQualityGeneration(generation(built.usage), qualityGeneration),
+  };
 }
 
 async function buildSubstrateMigrationProposal(request, input, attempt, services) {
@@ -397,6 +811,8 @@ async function readyResult(request, input, attempted, services) {
     changedFiles: candidate.changedFiles,
     diff: candidate.diff,
     diagnostics: [],
+    quality: candidate.quality,
+    sharedQuality: candidate.sharedQuality,
     guidance: metadataOnly
       ? 'Review the ownership and substrate metadata diff, then run genesis realize --write.'
       : 'Review the complete implementation diff, then run genesis realize --write.',
@@ -406,6 +822,8 @@ async function readyResult(request, input, attempted, services) {
     selectedModules: result.selectedModules,
     changedFiles: result.changedFiles,
     modelTurns: result.generation.modelTurns,
+    quality: result.quality,
+    sharedQuality: result.sharedQuality,
   });
   return result;
 }
@@ -432,6 +850,15 @@ async function proposeSubstrateMigration(request, storeRoot, input, services) {
     kind: 'realization',
     inputIdentity: input.inputIdentity,
   }, (attempt) => buildSubstrateMigrationProposal(request, input, attempt, services));
+  return readyResult(request, input, attempted, services);
+}
+
+async function proposeSubstrateQuality(request, storeRoot, input, services) {
+  const attempted = await withReadyProposalAttempt({
+    storeRoot,
+    kind: 'realization',
+    inputIdentity: input.inputIdentity,
+  }, (attempt) => buildSubstrateQualityProposal(request, input, attempt, services));
   return readyResult(request, input, attempted, services);
 }
 
@@ -539,12 +966,16 @@ async function installReady(request, storeRoot, services) {
       changedFiles,
       diff: '',
       diagnostics: [],
+      quality: installed.quality,
+      sharedQuality: installed.sharedQuality,
       guidance: 'Run genesis realize again to confirm zero-model convergence.',
       generation: emptyGeneration(),
     };
     await emit(request.onEvent, 'REALIZATION_INSTALLED', result.summary, {
       selectedModules: result.selectedModules,
       changedFiles,
+      quality: result.quality,
+      sharedQuality: result.sharedQuality,
     });
     return result;
   });
@@ -578,6 +1009,8 @@ const DEFAULT_SERVICES = Object.freeze({
   prepareRealizationCandidate,
   processRunner: undefined,
   proposeRealization,
+  runMachineDeslop,
+  runSharedMachineAssessment,
   substrateStrategies: null,
 });
 
@@ -603,6 +1036,15 @@ export function createSimpleRealizationProjectController(overrides = {}) {
         && input.substrate.legacyOwnership.length > 0
       ) {
         return proposeSubstrateMigration(normalized, storeRoot, input, services);
+      }
+      if (
+        input.substrate.quality.cleanupRequired === true
+        || (
+          input.substrate.manifest !== null
+          && ['modified', 'outdated', 'unproven'].includes(input.substrate.quality.status)
+        )
+      ) {
+        return proposeSubstrateQuality(normalized, storeRoot, input, services);
       }
       const result = unchangedResult(input);
       await emit(normalized.onEvent, 'REALIZATION_UNCHANGED', result.summary);

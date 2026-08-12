@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 
 import {
   statusFile,
-  syncChanged,
-  synchronizeFile
+  syncChanged as syncChangedProject,
+  synchronizeFile as synchronizeProject
 } from "../src/index.js";
 import { installedAssetPath } from "../src/index/assets.js";
 import { readBlueprint } from "../src/index/blueprint.js";
@@ -21,21 +21,35 @@ import {
 } from "../src/index/program-receipt.js";
 import { loadSemanticDefaultCatalog } from "../src/index/semantic-default-catalog.js";
 import { addStackPieces } from "../src/index/stack-add.js";
+import { prepareOwnershipWrite } from "../src/index/ownership.js";
 import {
   atomicCompilerCodexArguments,
   atomicCompilerRunnerPolicy
 } from "../src/index/runner.js";
 import {
+  resolveSynchronizationInput,
+  synchronize as synchronizeWithPreparedEvidence
+} from "../src/index/sync.js";
+import {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
   createGitProject,
   git,
+  noChangeDeslopRunner,
   ownershipManifest,
   readContext,
   report,
   writeFiles,
   writeWorkspace
 } from "./oracle-helpers.js";
+
+function synchronizeFile(options) {
+  return synchronizeProject({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+function syncChanged(options) {
+  return syncChangedProject({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 function runHarness(source, { env = process.env } = {}) {
   return new Promise((resolve, reject) => {
@@ -353,6 +367,93 @@ test("safe legacy ownership upgrades to v5 once and then converges", async (t) =
       assert.equal(second.changedFiles.includes(ownershipPath), false);
     });
   }
+});
+
+test("a v5 binding without accepted policy identity runs quality before it is stamped", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const ownershipPath = ".genesis/ownership/src/greet.js.md.json";
+  const seedRoot = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n",
+    [ownershipPath]: `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "project",
+      boundaryEvidence: [],
+      files: [{ path: implementationPath, role: "primary" }]
+    }, null, 2)}\n`
+  }, { exports: `./${implementationPath}` });
+  await synchronizeFile({
+    inputPath: implementationPath,
+    projectRoot: seedRoot,
+    runner: async () => {
+      throw new Error("legacy metadata upgrade reached the compiler");
+    }
+  });
+  const accepted = JSON.parse(await fs.readFile(
+    path.join(seedRoot, ownershipPath),
+    "utf8"
+  ));
+  delete accepted.qualityPolicyHash;
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n",
+    [ownershipPath]: `${JSON.stringify(accepted, null, 2)}\n`
+  }, { exports: `./${implementationPath}` });
+  let compilerCalls = 0;
+  let deslopCalls = 0;
+
+  const pending = await statusFile({
+    inputPath: implementationPath,
+    projectRoot: root
+  });
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.reconciled, false);
+  assert.equal(pending.mode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.equal(
+    pending.discovery.some(({ code }) => code === "MACHINE_QUALITY_POLICY_DUE"),
+    true
+  );
+
+  const repaired = await synchronizeFile({
+    deslopRunner: async (request) => {
+      deslopCalls += 1;
+      return noChangeDeslopRunner(request);
+    },
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      compilerCalls += 1;
+      throw new Error("policy-only binding repair reached the compiler");
+    }
+  });
+
+  assert.equal(repaired.mode, "PROGRAM_TO_IMPLEMENTATION");
+  assert.equal(repaired.quality.status, "completed");
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 1);
+  const repairedBinding = JSON.parse(await fs.readFile(
+    path.join(root, ownershipPath),
+    "utf8"
+  ));
+  assert.equal(repairedBinding.qualityPolicyHash, repaired.quality.policyHash);
+
+  const converged = await synchronizeFile({
+    deslopRunner: async () => {
+      deslopCalls += 1;
+      throw new Error("proven policy identity reached Deslop again");
+    },
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      compilerCalls += 1;
+      throw new Error("proven policy identity reached the compiler");
+    }
+  });
+  assert.equal(converged.mode, "NO_CHANGE");
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 1);
 });
 
 test("legacy catch-all auxiliaries migrate atomically to a strong path-local owner", async (t) => {
@@ -1325,7 +1426,7 @@ An unrelated retained value.
   });
 
   assert.equal(result.status, "blocked");
-  assert.equal(capsule.capsuleVersion, 8);
+  assert.equal(capsule.capsuleVersion, 9);
   const book = capsule.resolvedReferences.find((reference) => (
     reference.kind === "type" && reference.symbol === "Book"
   ));
@@ -3978,6 +4079,13 @@ import path from "node:path";
 import { statusFile, synchronizeFile } from ${JSON.stringify(packageEntry)};
 const root = ${JSON.stringify(root)};
 const result = await synchronizeFile({
+  deslopRunner: async ({ writePaths }) => ({
+    schemaVersion: 1,
+    summary: "The hostile-Git fixture Machine is already clear.",
+    inspectedFiles: writePaths,
+    changedFiles: [],
+    findings: []
+  }),
   inputPath: "genesis/src/greet.js.md",
   projectRoot: root,
   runner: async ({ mode, workspaceRoot }) => {
@@ -4067,6 +4175,488 @@ test("NO_CHANGE records the normalized command mode in a v5 binding", async (t) 
   });
   assert.equal(second.mode, "NO_CHANGE");
   assert.equal(second.status, "unchanged");
+});
+
+test("mode-only command repair skips Machine Deslop when v5 semantic inputs and bytes are current", async (t) => {
+  const commandPath = "bin/example.js";
+  const root = await createGitProject(t, {
+    "genesis/bin/example.js.md": COMMAND_PROGRAM,
+    [commandPath]: "#!/usr/bin/env node\nprocess.exitCode = 0;\n"
+  }, { bin: { example: `./${commandPath}` } });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application provides the accepted example command."
+  );
+  await synchronizeFile({
+    inputPath: commandPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("Initial v5 command capture must not invoke a model.");
+    }
+  });
+  await fs.chmod(path.join(root, commandPath), 0o644);
+
+  let deslopCalls = 0;
+  const result = await synchronizeProject({
+    deslopRunner: async () => {
+      deslopCalls += 1;
+      throw new Error("Mode-only deterministic normalization reached Machine Deslop.");
+    },
+    inputPath: commandPath,
+    projectRoot: root,
+    runner: async ({ mode }) => report(
+      mode,
+      "unchanged",
+      "The command source still realizes the accepted Program."
+    )
+  });
+
+  assert.equal(result.mode, "MACHINE_ASSESSMENT");
+  assert.equal(result.quality, null);
+  assert.equal(deslopCalls, 0);
+  assert.notEqual((await fs.stat(path.join(root, commandPath))).mode & 0o111, 0);
+});
+
+test("an accepted Program source transition runs and persists one Machine Deslop pass", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, { exports: `./${implementationPath}` });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application provides the accepted greeting behavior."
+  );
+  await synchronizeFile({
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("Initial v5 provenance capture must not invoke a model.");
+    }
+  });
+
+  const revisedProgram = GREETING_PROGRAM.replace("Hello, ", "Welcome, ");
+  await writeFiles(root, { [programPath]: revisedProgram });
+  await git(root, ["add", programPath]);
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application provides the accepted revised greeting behavior."
+  );
+
+  let deslopCalls = 0;
+  let persistedQuality = null;
+  const result = await synchronizeWithPreparedEvidence({
+    deslopRunner: async ({ writePaths }) => {
+      deslopCalls += 1;
+      return {
+        schemaVersion: 1,
+        summary: "The revised greeting source follows its Deslop policy.",
+        inspectedFiles: writePaths,
+        changedFiles: [],
+        findings: []
+      };
+    },
+    inputPath: programPath,
+    onInstallPrepared: async ({ quality }) => {
+      persistedQuality = structuredClone(quality);
+    },
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      await writeWorkspace(
+        workspaceRoot,
+        implementationPath,
+        "export function greet(name) { return `Welcome, ${name}!`; }\n"
+      );
+      return report(mode);
+    }
+  });
+
+  assert.equal(deslopCalls, 1);
+  assert.equal(result.quality.status, "completed");
+  assert.deepEqual(persistedQuality, result.quality);
+  assert.equal(
+    JSON.parse(await fs.readFile(
+      path.join(root, ".genesis/ownership/src/greet.js.md.json"),
+      "utf8"
+    )).schemaVersion,
+    5
+  );
+  assert.equal((await statusFile({ inputPath: implementationPath, projectRoot: root })).reconciled, true);
+});
+
+test("resource-only drift requires assessment, read-only quality inspection, and Stack Verify before v6 refresh", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const resourcePath = "prompts/greeting.txt";
+  const ownershipPath = ".genesis/ownership/src/greet.js.md.json";
+  const stack = `# Stack
+
+## Provided
+
+- Use JavaScript modules running on Node.js.
+
+## Environment
+
+- No environment variables were supplied.
+
+## Decided
+
+- Keep greeting resources as exact runtime evidence.
+
+### Commands
+
+- Verify \`resource contract\`: \`node\` \`--test\` \`test/resource.test.js\`
+`;
+  const root = await createGitProject(t, {
+    "genesis/stack.md": stack,
+    [programPath]: GREETING_PROGRAM,
+    [implementationPath]: "export function greet(name) { return `Hello, ${name}!`; }\n",
+    [resourcePath]: "Greeting resource version one.\n",
+    "test/resource.test.js": `import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+test("resource contract", () => {
+  assert.equal(fs.readFileSync(${JSON.stringify(resourcePath)}, "utf8"), "Greeting resource version two.\\n");
+});
+`
+  }, { exports: `./${implementationPath}` });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application provides the accepted greeting behavior."
+  );
+  const resolved = await resolveSynchronizationInput(root, programPath, "sync");
+  const prepared = await prepareOwnershipWrite({
+    projectRoot: root,
+    sourceRoot: root,
+    pair: resolved.pair,
+    resourcePaths: [resourcePath],
+    preserveExistingResources: false
+  });
+  await writeFiles(root, { [prepared.relative]: prepared.content });
+  await git(root, ["add", prepared.relative]);
+  await git(root, [
+    "-c", "user.name=Genesis Oracle",
+    "-c", "user.email=oracle@local",
+    "commit", "--quiet", "-m", "Accept v6 resource evidence"
+  ]);
+  await synchronizeFile({
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("Current v6 binding must not invoke the compiler.");
+    }
+  });
+  const accepted = JSON.parse(await fs.readFile(path.join(root, ownershipPath), "utf8"));
+  const acceptedResource = accepted.files.find(({ role }) => role === "resource");
+
+  await fs.writeFile(
+    path.join(root, resourcePath),
+    "Greeting resource version two.\n",
+    "utf8"
+  );
+  let inspectedContext = null;
+  let inspectedQuality = null;
+  const result = await synchronizeWithPreparedEvidence({
+    deslopRunner: async ({ inspectionPaths, writePaths }) => {
+      inspectedQuality = { inspectionPaths, writePaths };
+      return {
+        schemaVersion: 1,
+        summary: "The implementation remains coherent with its changed resource.",
+        inspectedFiles: inspectionPaths,
+        changedFiles: [],
+        findings: []
+      };
+    },
+    inputPath: implementationPath,
+    projectRoot: root,
+    runner: async ({ denyPaths, mode, workspaceRoot }) => {
+      inspectedContext = await readContext(workspaceRoot);
+      assert.equal(mode, "IMPLEMENTATION_TO_PROGRAM");
+      assert.deepEqual(denyPaths, [resourcePath]);
+      assert.equal(
+        await fs.readFile(path.join(workspaceRoot, resourcePath), "utf8"),
+        "Greeting resource version two.\n"
+      );
+      return report(
+        mode,
+        "unchanged",
+        "The changed resource does not alter accepted product meaning."
+      );
+    }
+  });
+
+  assert.equal(result.mode, "MACHINE_ASSESSMENT");
+  assert.equal(result.quality.status, "completed");
+  assert.deepEqual(inspectedQuality, {
+    inspectionPaths: [resourcePath, implementationPath],
+    writePaths: [implementationPath]
+  });
+  assert.deepEqual(inspectedContext.target.resourcePaths, [resourcePath]);
+  assert.deepEqual(inspectedContext.target.denyPaths, [resourcePath]);
+  assert.deepEqual(inspectedContext.current.resourceImplementations.map((entry) => entry.path), [
+    resourcePath
+  ]);
+  assert.deepEqual(
+    result.resourceVerification.map(({ kind, label, status }) => ({ kind, label, status })),
+    [{ kind: "verify", label: "resource contract", status: "passed" }]
+  );
+  assert.equal(result.changedFiles.includes(resourcePath), false);
+  const refreshed = JSON.parse(await fs.readFile(path.join(root, ownershipPath), "utf8"));
+  assert.equal(refreshed.schemaVersion, 6);
+  assert.deepEqual(
+    refreshed.files.map(({ path: file, role }) => ({ path: file, role })),
+    [
+      { path: implementationPath, role: "primary" },
+      { path: resourcePath, role: "resource" }
+    ]
+  );
+  assert.notEqual(
+    refreshed.files.find(({ role }) => role === "resource").contentHash,
+    acceptedResource.contentHash
+  );
+
+  const refreshedOwnershipSource = await fs.readFile(
+    path.join(root, ownershipPath),
+    "utf8"
+  );
+  await fs.writeFile(
+    path.join(root, resourcePath),
+    "Greeting resource version three.\n",
+    "utf8"
+  );
+  await fs.writeFile(
+    path.join(root, "test/resource.test.js"),
+    `import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+test("resource contract", () => {
+  assert.equal(fs.readFileSync(${JSON.stringify(resourcePath)}, "utf8"), "Greeting resource version three.\\n");
+});
+`,
+    "utf8"
+  );
+  await assert.rejects(
+    synchronizeWithPreparedEvidence({
+      deslopRunner: async ({ inspectionPaths }) => ({
+        schemaVersion: 1,
+        summary: "The third resource version is coherent.",
+        inspectedFiles: inspectionPaths,
+        changedFiles: [],
+        findings: []
+      }),
+      inputPath: implementationPath,
+      onInstallPrepared: async () => {
+        await fs.writeFile(
+          path.join(root, resourcePath),
+          "Concurrent resource version four.\n",
+          "utf8"
+        );
+      },
+      projectRoot: root,
+      runner: async ({ mode }) => report(
+        mode,
+        "unchanged",
+        "The third resource version retains accepted Program meaning."
+      )
+    }),
+    (error) => error.code === "CONCURRENT_PROJECT_CHANGE"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, ownershipPath), "utf8"),
+    refreshedOwnershipSource
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, resourcePath), "utf8"),
+    "Concurrent resource version four.\n"
+  );
+});
+
+test("a throwing completion observer cannot poison synchronization quality evidence", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const compilerSource = [
+    "export function greet(name) {",
+    "  const greeting = `Hello, ${name}!`;",
+    "  return greeting;",
+    "}",
+    ""
+  ].join("\n");
+  const qualitySource = "export function greet(name) { return `Hello, ${name}!`; }\n";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM
+  }, { exports: `./${implementationPath}` });
+  let completionAttempts = 0;
+  let preparedQuality = null;
+
+  const result = await synchronizeWithPreparedEvidence({
+    deslopRunner: async ({ workspaceRoot, writePaths }) => {
+      await writeWorkspace(workspaceRoot, implementationPath, qualitySource);
+      return {
+        schemaVersion: 1,
+        summary: "Removed an unnecessary greeting temporary.",
+        inspectedFiles: writePaths,
+        changedFiles: [implementationPath],
+        findings: [{
+          rule: "Remove values that only add an indirection.",
+          evidence: "The greeting temporary was returned immediately.",
+          paths: [implementationPath],
+          resolution: "Returned the greeting expression directly."
+        }]
+      };
+    },
+    inputPath: programPath,
+    onEvent: async (event) => {
+      if (event.code === "MACHINE_DESLOP_COMPLETED") {
+        completionAttempts += 1;
+        throw new Error("simulated completion observer failure");
+      }
+    },
+    onInstallPrepared: async ({ quality }) => {
+      preparedQuality = structuredClone(quality);
+    },
+    operation: "compile",
+    projectRoot: root,
+    runner: async ({ mode, workspaceRoot }) => {
+      await writeWorkspace(workspaceRoot, implementationPath, compilerSource);
+      return report(mode);
+    }
+  });
+  assert.equal(completionAttempts, 1);
+  assert.equal(result.status, "updated");
+  assert.equal(preparedQuality.status, "completed");
+  assert.deepEqual(preparedQuality.changedFiles, [implementationPath]);
+  assert.deepEqual(result.quality, preparedQuality);
+  assert.equal(
+    await fs.readFile(path.join(root, implementationPath), "utf8"),
+    qualitySource
+  );
+});
+
+test("synchronization resumes an exact completed pre-install quality pass", async (t) => {
+  const programPath = "genesis/src/greet.js.md";
+  const implementationPath = "src/greet.js";
+  const root = await createGitProject(t, {
+    [programPath]: GREETING_PROGRAM
+  }, { exports: `./${implementationPath}` });
+  const indexUrl = pathToFileURL(path.resolve("src/index.js")).href;
+  const helpersUrl = pathToFileURL(path.resolve("test/oracle-helpers.js")).href;
+  const completion = await runHarness(`
+import { synchronizeFile } from ${JSON.stringify(indexUrl)};
+import { report, writeWorkspace } from ${JSON.stringify(helpersUrl)};
+await synchronizeFile({
+  inputPath: ${JSON.stringify(programPath)},
+  projectRoot: ${JSON.stringify(root)},
+  runner: async ({ mode, workspaceRoot }) => {
+    await writeWorkspace(
+      workspaceRoot,
+      ${JSON.stringify(implementationPath)},
+      "export function greet(name) { const greeting = 'Hello, ' + name + '!'; return greeting; }\\n"
+    );
+    return report(mode, "updated", "Created the greeting implementation.");
+  },
+  deslopRunner: async ({ workspaceRoot, writePaths }) => {
+    await writeWorkspace(
+      workspaceRoot,
+      ${JSON.stringify(implementationPath)},
+      "export function greet(name) { return 'Hello, ' + name + '!'; }\\n"
+    );
+    return {
+      schemaVersion: 1,
+      summary: "Removed an unnecessary greeting temporary.",
+      inspectedFiles: writePaths,
+      changedFiles: [${JSON.stringify(implementationPath)}],
+      findings: [{
+        rule: "Remove values that only add an indirection.",
+        evidence: "The greeting temporary was returned immediately.",
+        paths: [${JSON.stringify(implementationPath)}],
+        resolution: "Returned the greeting expression directly."
+      }]
+    };
+  },
+  onEvent: (event) => {
+    if (event.code === "MACHINE_DESLOP_COMPLETED") {
+      process.kill(process.pid, "SIGKILL");
+    }
+  }
+});
+`);
+  assert.equal(completion.signal, "SIGKILL", completion.stderr);
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const synchronizationRoot = path.join(gitDirectory, "genesis/synchronization");
+  const [runDirectory] = await fs.readdir(synchronizationRoot);
+  const candidateSource = path.join(
+    synchronizationRoot,
+    runDirectory,
+    "workspace",
+    implementationPath
+  );
+  const state = JSON.parse(await fs.readFile(
+    path.join(synchronizationRoot, runDirectory, "synchronization.json"),
+    "utf8"
+  ));
+  assert.equal(state.quality.status, "completed");
+  assert.equal(state.qualityCandidateIdentity, state.quality.afterIdentity);
+  assert.deepEqual(state.quality.changedFiles, [implementationPath]);
+  await fs.rm(path.join(gitDirectory, "genesis/locks"), {
+    recursive: true,
+    force: true
+  });
+
+  let compilerCalls = 0;
+  let deslopCalls = 0;
+  const exactSource = await fs.readFile(candidateSource);
+  assert.equal(
+    exactSource.toString("utf8"),
+    "export function greet(name) { return 'Hello, ' + name + '!'; }\n"
+  );
+  await fs.writeFile(candidateSource, "export const tampered = true;\n");
+  await assert.rejects(
+    synchronizeProject({
+      inputPath: programPath,
+      projectRoot: root,
+      runner: async () => {
+        compilerCalls += 1;
+        throw new Error("Tampered synchronization resume invoked the compiler.");
+      },
+      deslopRunner: async () => {
+        deslopCalls += 1;
+        throw new Error("Tampered synchronization resume repeated Machine Deslop.");
+      }
+    }),
+    (error) => error.code === "SYNCHRONIZATION_QUALITY_STATE_CHANGED"
+  );
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 0);
+  await fs.writeFile(candidateSource, exactSource);
+
+  const resumed = await synchronizeProject({
+    inputPath: programPath,
+    projectRoot: root,
+    runner: async () => {
+      compilerCalls += 1;
+      throw new Error("Exact synchronization resume invoked the compiler.");
+    },
+    deslopRunner: async () => {
+      deslopCalls += 1;
+      throw new Error("Exact synchronization resume repeated Machine Deslop.");
+    }
+  });
+  assert.equal(resumed.status, "updated");
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 0);
+  assert.deepEqual(resumed.quality, state.quality);
+  assert.equal(
+    await fs.readFile(path.join(root, implementationPath), "utf8"),
+    "export function greet(name) { return 'Hello, ' + name + '!'; }\n"
+  );
 });
 
 test("syncChanged finds a Program edit and updates its implementation", async (t) => {

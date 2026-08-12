@@ -159,7 +159,7 @@ test('receipt validates immutable semantic-default hashes without copying behavi
 
 ### \`Books\`
 
-It is a [standard editing form](default:form.edit@1) for [Book].
+It is a [standard creation form](default:form.create@1) for [Book].
 `;
     await writeFile(path.join(project.root, 'genesis/books.md'), project.program);
     const parsed = parseProgramSource(project.program, {
@@ -171,7 +171,7 @@ It is a [standard editing form](default:form.edit@1) for [Book].
       programFile: 'genesis/books.md',
       provide: authored.provide,
       id: authored.id,
-      semanticHash: semanticDefaultHash(catalog, 'form.edit@1'),
+      semanticHash: semanticDefaultHash(catalog, 'form.create@1'),
       subject: {
         name: authored.subject.name,
         provider: authored.subject.provider,
@@ -180,7 +180,11 @@ It is a [standard editing form](default:form.edit@1) for [Book].
     };
     const value = receiptFor({ ...project, defaultReferences: [reference] });
     await writeFile(path.join(project.root, PROGRAM_RECEIPT_PATH), stableJson(value));
-    assert.equal((await readProgramReceipt(project.root, { catalog })).catalogCurrent, true);
+    const additiveCatalog = await readProgramReceipt(project.root, { catalog });
+    assert.equal(value.defaultCatalogVersion, 1);
+    assert.equal(catalog.catalogVersion, 2);
+    assert.equal(additiveCatalog.catalogCurrent, true);
+    assert.equal(additiveCatalog.status, 'current');
 
     await writeFile(
       path.join(project.root, PROGRAM_RECEIPT_PATH),
@@ -197,7 +201,7 @@ It is a [standard editing form](default:form.edit@1) for [Book].
       installedAssetPath('semanticDefaultCatalog'),
       'utf8',
     ));
-    changedValue.entries.find((entry) => entry.id === 'form.edit@1')
+    changedValue.entries.find((entry) => entry.id === 'form.create@1')
       .assertions[0].text = 'Changed under the same id.';
     const changedCatalogPath = path.join(project.root, 'catalog.json');
     await writeFile(changedCatalogPath, stableJson(changedValue));

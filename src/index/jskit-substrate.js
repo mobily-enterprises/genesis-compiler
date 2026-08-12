@@ -555,7 +555,13 @@ export async function inspectJskitSubstrate({ projectRoot } = {}) {
   return (await inspectDetailed(path.resolve(projectRoot))).inventory;
 }
 
-export async function validateJskitSubstrateTransition({ beforeRoot, afterRoot, previous, next } = {}) {
+export async function validateJskitSubstrateTransition({
+  afterRoot,
+  beforeRoot,
+  next,
+  operation = 'additive-realization',
+  previous,
+} = {}) {
   const before = await inspectDetailed(path.resolve(beforeRoot));
   const after = await inspectDetailed(path.resolve(afterRoot));
   if (identity(before.inventory) !== identity(previous) || identity(after.inventory) !== identity(next)) {
@@ -576,6 +582,34 @@ export async function validateJskitSubstrateTransition({ beforeRoot, afterRoot, 
   }
   const beforeFiles = new Map(before.inventory.files.map((file) => [file.path, file]));
   const afterFiles = new Map(after.inventory.files.map((file) => [file.path, file]));
+  if (operation === 'quality-review') {
+    const changedPaths = [];
+    for (const [relative, prior] of beforeFiles) {
+      const following = afterFiles.get(relative);
+      if (!following || following.kind !== prior.kind) {
+        fail('JSKIT quality review cannot remove or reclassify shared substrate.', { path: relative });
+      }
+      if (following.contentHash === prior.contentHash) continue;
+      changedPaths.push(relative);
+      if (prior.kind === 'projection' || [LOCK_PATH, PACKAGE_PATH, PACKAGE_LOCK_PATH].includes(relative)) {
+        fail('JSKIT quality review cannot rewrite generated or package-ledger substrate.', {
+          path: relative,
+        });
+      }
+      const priorIds = [...recordsById(prior).keys()].sort(compareText);
+      const followingIds = [...recordsById(following).keys()].sort(compareText);
+      if (stableJson(priorIds) !== stableJson(followingIds)) {
+        fail('JSKIT quality review must preserve every established shared record identity.', {
+          path: relative,
+        });
+      }
+    }
+    const added = [...afterFiles.keys()].find((relative) => !beforeFiles.has(relative));
+    if (added) {
+      fail('JSKIT quality review cannot add a substrate path.', { path: added });
+    }
+    return { status: 'valid', changedPaths: changedPaths.sort(compareText) };
+  }
   const changedPaths = [];
   for (const [relative, prior] of beforeFiles) {
     const following = afterFiles.get(relative);
@@ -626,6 +660,7 @@ export async function validateJskitSubstrateTransition({ beforeRoot, afterRoot, 
 export function createJskitSubstrateStrategy() {
   return Object.freeze({
     id: JSKIT_SUBSTRATE_STRATEGY_ID,
+    editableSharedKinds: Object.freeze(['container']),
     inspect: inspectJskitSubstrate,
     validateTransition: validateJskitSubstrateTransition,
   });

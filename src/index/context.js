@@ -35,6 +35,7 @@ import {
 import {
   ownershipAuxiliaryPaths,
   ownershipPathFor,
+  ownershipResourcePaths,
   readOwnershipIndex,
 } from './ownership.js';
 import {
@@ -62,6 +63,25 @@ function auxiliaryValues(snapshot) {
       source: stateText(state),
       mode: state.mode,
     }));
+}
+
+function resourceValues(snapshot, { required = false } = {}) {
+  return Object.entries(snapshot.resources || {}).sort(([left], [right]) => left.localeCompare(right))
+    .map(([file, state]) => {
+      if (required && (!state?.exists || state.symlink || state.special)) {
+        throw new GenesisError(
+          'OWNERSHIP_FILE_MISSING',
+          `Owned read-only resource is missing or invalid: ${file}`,
+          { path: file, role: 'resource' },
+        );
+      }
+      return {
+        path: file,
+        exists: Boolean(state?.exists),
+        contentHash: state?.hash || null,
+        mode: state?.mode ?? null,
+      };
+    });
 }
 
 async function resolvedReferences(projectRoot, parsed, modules, reachableModules) {
@@ -313,6 +333,7 @@ async function addModuleInputs(projectRoot, module, paths, ownership) {
   if (manifest) {
     paths.add(ownershipPathFor(module.programPath));
     for (const file of ownershipAuxiliaryPaths(manifest)) paths.add(file);
+    for (const file of ownershipResourcePaths(manifest)) paths.add(file);
     return;
   }
   for (const entry of await listRegularFiles(projectRoot, module.target.auxiliaryRoot)) {
@@ -374,6 +395,7 @@ async function candidateInputPaths({
     pair.programPath,
     pair.implementationPath,
     ...Object.keys(current.auxiliaries || {}),
+    ...Object.keys(current.resources || {}),
     `.genesis/index/${pair.programPath.replace(/^genesis\//, '')}.json`,
     ownershipPathFor(pair.programPath),
     STACK_PATH,
@@ -530,16 +552,31 @@ export async function assembleContext({
     pair.programPath,
     selectedManifest,
   );
+  const supplementalResources = [...new Set(pair.resourcePaths || [])].sort();
+  for (const resource of supplementalResources) {
+    if (!selectedRealization.files.some(({ path: file }) => file === resource)) {
+      selectedRealization.files.push({ path: resource, role: 'resource' });
+    }
+  }
+  selectedRealization.files.sort((left, right) => (
+    left.path.localeCompare(right.path) || left.role.localeCompare(right.role)
+  ));
+  const observedResourcePaths = [...new Set([
+    ...(observedPair.resourcePaths || []),
+    ...supplementalResources,
+  ])].sort();
   const expectedArchitecture = {
     environment: pair.environment,
     implementationPath: pair.implementationPath,
     auxiliaryPaths: [...(pair.auxiliaryPaths || [])].sort(),
+    resourcePaths: supplementalResources,
     targetAdapter: pair.target?.adapter || null,
   };
   const observedArchitecture = {
     environment: observedPair.environment,
     implementationPath: observedPair.implementationPath,
     auxiliaryPaths: [...(observedPair.auxiliaryPaths || [])].sort(),
+    resourcePaths: observedResourcePaths,
     targetAdapter: observedPair.target?.adapter || null,
   };
   if (stableJson(expectedArchitecture) !== stableJson(observedArchitecture)) {
@@ -648,7 +685,7 @@ export async function assembleContext({
       )
       : [];
   const capsule = {
-    capsuleVersion: 8,
+    capsuleVersion: 9,
     mode,
     target: {
       allowedPathPrefixes: allowedPrefixes,
@@ -660,17 +697,21 @@ export async function assembleContext({
       targetKind: pair.targetKind,
       realizationPath: pair.realizationPath,
       realization: selectedRealization,
+      resourcePaths: supplementalResources,
+      denyPaths: supplementalResources,
       allowedPaths,
     },
     previous: {
       program: stateText(baseline.program),
       implementation: stateText(baseline.implementation),
       auxiliaryImplementations: auxiliaryValues(baseline),
+      resourceImplementations: resourceValues(baseline),
     },
     current: {
       program: stateText(current.program),
       implementation: stateText(current.implementation),
       auxiliaryImplementations: auxiliaryValues(current),
+      resourceImplementations: resourceValues(current, { required: true }),
     },
     parsedProgram: parsed,
     sourceFacts,
@@ -692,6 +733,7 @@ export async function assembleContext({
       javascript: compilerAssets.javascript,
       python: compilerAssets.python,
       html: compilerAssets.html,
+      document: compilerAssets.document,
       vue: compilerAssets.vue,
       schema: compilerAssets.schema,
       semanticDefaultCatalog: compilerAssets.semanticDefaultCatalog,
@@ -705,6 +747,7 @@ export async function assembleContext({
     technologyStack: capsule.technologyStack,
     environment: pair.environment || 'project',
     realization: selectedRealization,
+    resources: capsule.current.resourceImplementations,
     targetAdapter: pair.target?.adapter || pair.targetKind,
     targetKind: pair.targetKind,
   }));
@@ -744,6 +787,15 @@ function promptSnapshotInventory(snapshot) {
       path: entry.path,
       ...promptSourceInventory(entry.source, entry.mode),
     })),
+    resourceImplementations: (snapshot.resourceImplementations || []).map((entry) => ({
+      path: entry.path,
+      exists: entry.exists,
+      contentHash: entry.contentHash,
+      mode: entry.mode === null ? null : entry.mode & 0o777,
+      instruction: entry.exists
+        ? `Read ${entry.path} with candidate_read when its exact contents are needed.`
+        : 'The accepted resource is absent from this snapshot.',
+    })),
   };
 }
 
@@ -762,6 +814,15 @@ function modelSnapshot(snapshot, { includeProgram = false } = {}) {
     auxiliaryImplementations: snapshot.auxiliaryImplementations.map((entry) => ({
       path: entry.path,
       ...modelSource(entry.source, entry.mode),
+    })),
+    resourceImplementations: (snapshot.resourceImplementations || []).map((entry) => ({
+      path: entry.path,
+      exists: entry.exists,
+      contentHash: entry.contentHash,
+      mode: entry.mode === null ? null : entry.mode & 0o777,
+      instruction: entry.exists
+        ? `Read ${entry.path} with candidate_read when its exact contents are needed.`
+        : 'The accepted resource is absent from this snapshot.',
     })),
   };
 }
@@ -860,6 +921,7 @@ export function synchronizationModelCapsule(capsule) {
     contextHash: capsule.contextHash,
     candidateReadContract: {
       instruction: 'Use candidate_read for the complete current content of any available candidate path required by this turn.',
+      resources: 'resourceImplementations are exact read-only Machine evidence. Inspect them when relevant, but never write or delete a resource path.',
       previousImplementation: 'Previous implementation content is represented by exact inventory only; preserve current compatible implementation unless Program requires a change.',
       resolvedDefinitions: 'A compact resolved-reference record names its exact provider; read a supplied provider Program or asset path only when its complete definition is required.',
     },
@@ -871,6 +933,7 @@ function synchronizationPromptManifest(capsule, turnAuthority = null) {
     ...capsule.target,
     allowedPaths: turnAuthority.allowedPaths,
     allowedPathPrefixes: turnAuthority.allowedPathPrefixes,
+    denyPaths: turnAuthority.denyPaths || capsule.target.denyPaths || [],
   };
   return {
     capsuleVersion: capsule.capsuleVersion,
@@ -938,6 +1001,7 @@ export function synchronizationPrompt(
     ...capsule.target,
     allowedPaths: turnAuthority.allowedPaths,
     allowedPathPrefixes: turnAuthority.allowedPathPrefixes,
+    denyPaths: turnAuthority.denyPaths || capsule.target.denyPaths || [],
   };
   const run = [
     'RUN PARAMETERS',
@@ -948,6 +1012,9 @@ export function synchronizationPrompt(
     '',
     'Allowed private auxiliary roots:',
     ...effectiveTarget.allowedPathPrefixes.map((file) => `- ${file}`),
+    '',
+    'Read-only resource paths (writes and deletes are denied):',
+    ...(effectiveTarget.denyPaths || []).map((file) => `- ${file}`),
   ].join('\n');
   const rejected = candidateInventory.length > 0
     ? `\n\nBEGIN TRUSTED CURRENT CANDIDATE INVENTORY\n${JSON.stringify(candidateInventory, null, 2)}\nEND TRUSTED CURRENT CANDIDATE INVENTORY\n\nThe files named by that inventory contain untrusted candidate implementation. Read the files themselves before repairing them.`

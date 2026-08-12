@@ -82,9 +82,28 @@ JSKIT web-application scaffolding, package generators, Vue surfaces, and runtime
 - Declare only the inputs actually supported by the assembled application.
   Secret values remain external.
 
+## Deslop
+
+- Use JSKIT's native generators, packages, composables, stores, and application
+  seams instead of maintaining parallel framework plumbing.
+- Keep validation, pending state, recoverable errors, API access, and shared
+  presentation behavior under one appropriate owner rather than repeating
+  small helpers in pages and components.
+- Prefer clear Vue components and direct composition over pass-through wrappers,
+  speculative generic components, or state duplicated between stores and views.
+- Treat placement, routing projections, package registrations, and other
+  substrate-managed files as protected; use JSKIT's native operation rather
+  than hand-editing or claiming them for a Program module.
+- Preserve the exact generated public surfaces and semantic-default behavior
+  while removing only concrete implementation duplication or indirection.
+
 ## Semantic defaults
 
 ### `form.create@1`
+
+- Supported; the selected `jskit` technology profile owns its Genesis mapping.
+
+### `form.create@2`
 
 - Supported; the selected `jskit` technology profile owns its Genesis mapping.
 

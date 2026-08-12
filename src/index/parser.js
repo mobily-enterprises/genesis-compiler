@@ -420,11 +420,12 @@ function inferredBoundaryKind(programPath) {
   if (programPath === 'genesis/types.md') return 'types';
   if (programPath.endsWith('.vue.md')) return 'component';
   if (programPath.endsWith('.html.md')) return 'document';
+  if (programPath.endsWith('.md.md')) return 'document';
   if (
     programPath.startsWith('genesis/bin/')
     && /\.(?:m?js|py)\.md$/u.test(programPath)
   ) return 'command';
-  if (/\.(?:m?js|py|vue|html)\.md$/u.test(programPath)) return 'library';
+  if (/\.(?:m?js|py|vue|html|md)\.md$/u.test(programPath)) return 'library';
   return null;
 }
 
@@ -525,7 +526,7 @@ function classification(programPath, symbol, boundaryKind) {
   if (boundaryKind === 'command') return 'command';
   if (symbol.endsWith('()')) return 'function';
   if (
-    !/\.(?:m?js|py|vue|html)\.md$/.test(programPath)
+    !/\.(?:m?js|py|vue|html|md)\.md$/.test(programPath)
     && programPath.split('/').length === 2
   ) return 'library';
   return 'value';
@@ -562,6 +563,27 @@ function parseProvides(
     Object.defineProperty(provide, '_range', { value: range, enumerable: false });
     provides.push(provide);
   };
+
+  const firstProvideHeading = headings.find((heading) => (
+    heading.level === 3
+    && heading.index > providesHeading.index
+    && heading.index < providesEnd
+  ));
+  const unscopedEnd = firstProvideHeading?.index ?? providesEnd;
+  for (let index = providesHeading.index + 1; index < unscopedEnd; index += 1) {
+    const value = lines[index].trim();
+    if (
+      !value
+      || value.match(/^- The exported class \[`([^`\n]+)`\]\(#[^)]+\)\.$/u)
+    ) continue;
+    pushDiagnostic(diagnostics, diagnostic(
+      'UNSCOPED_PROGRAM_PROVIDE_CONTENT',
+      'Behavior under Provides must belong to an explicit provided identity.',
+      index + 1,
+      { observed: value },
+    ));
+    break;
+  }
 
   const classDeclarations = [];
   for (let index = providesHeading.index + 1; index < providesEnd; index += 1) {

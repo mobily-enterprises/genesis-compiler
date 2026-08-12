@@ -12,21 +12,26 @@ import {
   parseProgram,
   readProgramAuthorPrompt,
   realizeProject,
-  synchronizeFile
+  synchronizeFile as synchronizeFilePublic
 } from "../src/index.js";
 import {
   GREETING_PROGRAM,
   createGitProject,
+  noChangeDeslopRunner,
   report,
   writeWorkspace,
   writeFiles
 } from "./oracle-helpers.js";
 
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
 test("the public Program facade has no generation-resume control", () => {
   assert.doesNotMatch(String(authorProgram), /\bresume\b/u);
 });
 
-test("exports only the twenty-two public library operations", async () => {
+test("exports only the public library operations", async () => {
   const library = await import("../src/index.js");
   assert.deepEqual(Object.keys(library).sort(), [
     "addStack",
@@ -34,20 +39,26 @@ test("exports only the twenty-two public library operations", async () => {
     "buildProgramProjection",
     "checkProgram",
     "convertProject",
+    "createProjectAppServerRunner",
     "definePromptRunner",
     "initializeBlueprint",
     "initializeStack",
     "inspectBinding",
+    "inspectProjectActiveRun",
+    "interruptProjectActiveRun",
     "listStackPieces",
     "moveModule",
     "nextProject",
     "parseProgram",
+    "publishProjectAppServerRun",
     "readAgentPrompt",
     "readProgramAuthorPrompt",
     "realizeProject",
     "rebindModule",
     "removeModule",
+    "startProjectAppServerRun",
     "statusFile",
+    "swayProjectActiveRun",
     "syncChanged",
     "synchronizeFile",
     "updateProject"
@@ -74,52 +85,14 @@ test("Program declares the stable language-independent diagnostic surface", asyn
     fileURLToPath(new URL("../genesis/types.md", import.meta.url)),
     "utf8"
   );
-  for (const code of [
-    "PROGRAM_BOUNDARY_REQUIRED",
-    "INVALID_EXTERNAL_CONSUMERS",
-    "STACK_EXECUTION_ENVIRONMENTS_INVALID",
-    "IMPOSSIBLE_ENVIRONMENT_DEPENDENCY",
-    "REALIZATION_MISSING",
-    "REALIZATION_ENVIRONMENT_MISSING",
-    "REALIZATION_ENVIRONMENT_INVALID",
-    "REALIZATION_PRIMARY_REQUIRED",
-    "REALIZATION_CHANGED",
-    "REALIZATION_MIGRATION_REQUIRED",
-    "REALIZATION_MIGRATION_REVIEW_REQUIRED",
-    "OWNERSHIP_BOUNDARY_EVIDENCE_INVALID",
-    "TARGET_ADAPTER_UNAVAILABLE",
-    "TARGET_ADAPTER_CAPABILITY_UNAVAILABLE",
-    "TRANSPORT_BINDING_MISSING",
-    "CONVERSION_HINTS_PLAN_ONLY",
-    "BLUEPRINT_REQUIRED",
-    "BLUEPRINT_INVALID",
-    "BLUEPRINT_ALREADY_EXISTS",
-    "BLUEPRINT_BOOTSTRAP_REQUIRES_CONVERT",
-    "BLUEPRINT_UPDATE_REQUIRED",
-    "CLI_CONFLICTING_OPTIONS",
-    "CLI_MISSING_OPTION",
-    "CLI_MISSING_PATH",
-    "CLI_OPTION_NOT_APPLICABLE",
-    "CLI_PATH_WITH_ABORT",
-    "CLI_BLUEPRINT_ACTION_REQUIRED",
-    "CLI_UNKNOWN_OPTION",
-    "PROGRAM_AUTHORING_REQUIRES_CONVERSION",
-    "PROGRAM_PATH_NOT_NEUTRAL",
-    "PROGRAM_PROSE_NOT_NEUTRAL",
-    "PROGRAM_INSTALL_CONCURRENT_CHANGE",
-    "DIRECT_CODEX_ROLE_INVALID",
-    "DIRECT_CODEX_RESULT_INVALID",
-    "REALIZATION_INPUT_INVALID",
-    "REALIZATION_BUILDER_REQUEST_INVALID",
-    "REALIZATION_PROPOSAL_INVALID",
-    "REALIZATION_PUBLIC_CONTRACT_FAILED",
-    "REALIZATION_PUBLIC_INVENTORY_INVALID",
-    "REALIZATION_PUBLIC_SURFACE_UNREQUESTED",
-    "REALIZATION_JSKIT_INVENTORY_FAILED",
-    "PROJECT_INSTALL_JOURNAL_INVALID"
-  ]) {
-    assert.equal(types.includes(`\`${code}\``), true, code);
-  }
+  assert.match(types, /stable machine-readable identity/u);
+  assert.match(types, /structured `details`/u);
+  assert.match(types, /optional actionable `guidance`/u);
+  assert.match(types, /An established code keeps its meaning/u);
+  assert.doesNotMatch(
+    types,
+    /\b(?:CODEX|JSKIT|NODE|TARGET_ADAPTER|PROJECT_INSTALL_JOURNAL)_/u,
+  );
 });
 
 test("parses the three-part public function format", () => {
@@ -135,6 +108,22 @@ test("parses the three-part public function format", () => {
   }]);
   assert.match(parsed.provides[0].behavior, /Hello/u);
   assert.match(parsed.provides[0].returns, /greeting/u);
+});
+
+test("rejects behavior that is not scoped to a provided identity", () => {
+  const parsed = parseProgram(GREETING_PROGRAM.replace(
+    "## Provides\n",
+    "## Provides\n\nEvery operation silently follows this policy.\n",
+  ), {
+    programPath: "genesis/src/greet.js.md",
+  });
+  assert.equal(parsed.valid, false);
+  assert.deepEqual(
+    parsed.diagnostics.filter((entry) => (
+      entry.code === "UNSCOPED_PROGRAM_PROVIDE_CONTENT"
+    )).map((entry) => entry.line),
+    [11],
+  );
 });
 
 test("neutral Program declares its technology-independent public boundary", () => {
@@ -647,6 +636,8 @@ test("the packaged author prompt states the golden rule and canonical format", a
     /do not receive or choose a technology stack, execution environment, target\s+language/u
   );
   assert.match(prompt, /\[standard editing form\]\(default:form\.edit@1\) for \[Book\]/u);
+  assert.match(prompt, /newly authored ordinary create form, select `form\.create@2`/u);
+  assert.match(prompt, /cancel stays on the create form because no created subject identity exists yet/u);
   assert.match(
     prompt,
     /Do not expand that page with generic pending, validation, recoverable-error,\s+save, cancel, navigation, or all-fields prose/u
@@ -671,6 +662,38 @@ test("the packaged author prompt states the golden rule and canonical format", a
   assert.match(prompt, /### `static create\(\)`/u);
   assert.match(prompt, /`technologyStack\.contextFiles`/u);
   assert.match(prompt, /Never select conventions by scanning physical neighbors/u);
+  assert.match(prompt, /unscoped prose is not\s+Program authority and is rejected/u);
+  assert.match(
+    prompt,
+    /same externally visible progress, correction, stopping, isolation, and\s+cleanup outcomes without dictating the internal mechanism/u,
+  );
+  assert.match(prompt, /Do not prescribe a transport, vendor, process, callback shape/u);
+  assert.match(
+    prompt,
+    /require late delivery to fail, while keeping private coordination details\s+out of Program/u,
+  );
+});
+
+test("the Program author makes human workflows reachable without prescribing page topology", async () => {
+  const prompt = await readProgramAuthorPrompt();
+  assert.match(
+    prompt,
+    /do not mistake a collection of separately invokable routes,\s+commands, or components for a usable workflow/u,
+  );
+  assert.match(
+    prompt,
+    /Every promised action must be\s+reachable by explicit Program meaning from at least one ordinary product entry,\s+or have an explicitly intentional direct-entry contract in its owning Provide/u,
+  );
+  assert.match(prompt, /does not\s+prove that a person can discover or reach it/u);
+  assert.match(prompt, /flow must also carry\s+that meaningful subject context/u);
+  assert.match(
+    prompt,
+    /one boundary may own a cohesive workflow, a genuine navigation boundary may\s+compose several independently entered surfaces, or one-way transitions may\s+connect them/u,
+  );
+  assert.match(prompt, /Do not prescribe one page per action/u);
+  assert.match(prompt, /or add reciprocal Uses/u);
+  assert.match(prompt, /An explicitly direct-entry product remains valid/u);
+  assert.match(prompt, /do not invent additional navigation/u);
 });
 
 test("the public prompt reader observes packaged prompt updates in one process", async (t) => {

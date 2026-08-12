@@ -7,8 +7,12 @@ import {
   acceptConvertedProgramAuthority,
   adoptSemanticImplementation,
   alignSemanticImplementation,
+  assertAcceptedCurrentBlueprintAuthority,
   applyExistingModule,
+  applyExistingPublicSurfaces,
   applyFinalArtifacts,
+  applyPackageBoundaryRewrite,
+  applyPackageCurrentness,
   conversionActions,
   discardPreparedSemanticProgramDraft,
   draftSemanticProgram,
@@ -18,7 +22,11 @@ import {
   preparedDraftChangesSharedTypes,
   reconcileSemanticOwnership,
   validateSemanticProgramGraph,
+  verifyConvertedProjectClosure,
 } from './conversion-apply.js';
+import {
+  applyOrphanedOwnershipRetirement,
+} from './conversion-orphaned-ownership.js';
 import {
   assertConversionPlanContract,
 } from './conversion-contract.js';
@@ -29,6 +37,7 @@ import {
   newConversionJournal,
   prepareJournalAction,
   readConversionJournal,
+  recordJournalActionQuality,
   recordConversionVerificationFailure,
   refreshConversionJournalInput,
   reopenCompletedJournalAction,
@@ -40,9 +49,11 @@ import { copyCandidateForVerification } from './initialization-candidate.js';
 import {
   assertCompatiblePlan,
   buildConversionPlan,
+  clearConversionPlannerRun,
   loadConversionPlan,
   privateConversionDirectory,
   persistConversionPlan,
+  readConversionPlannerRun,
   requestConversionProposal,
 } from './conversion-plan.js';
 import { discoverConversion } from './conversion-inventory.js';
@@ -54,6 +65,7 @@ import { readTechnologyStack, STACK_PATH, STACK_PROJECTION_PATH } from './stack.
 import {
   normalizeCompilationHints,
   pathState,
+  stableJson,
   statesEqual,
 } from './utils.js';
 import { executeStackCommands } from './verification.js';
@@ -145,6 +157,21 @@ async function verifyProject(projectRoot, stack, onEvent) {
   } finally {
     await rm(verificationRoot, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+function assertConversionVerificationContract(stack) {
+  const commands = Array.isArray(stack?.commands) ? stack.commands : [];
+  if (commands.some((command) => command.kind === 'verify')) return;
+  throw new GenesisError(
+    'CONVERSION_VERIFICATION_REQUIRED',
+    'Conversion application requires at least one explicit Stack Verify command.',
+    {
+      path: STACK_PATH,
+      requiredKind: 'verify',
+      commands: commands.map(({ argv, kind, label }) => ({ argv, kind, label })),
+      guidance: `Add at least one project-appropriate Verify command to ${STACK_PATH} and create a new reviewed conversion plan. Package-manager scripts and other native manifests are project evidence, not implicit verification authority.`,
+    },
+  );
 }
 
 const OUTPUT_TOKEN_BOUNDARIES = new Set([
@@ -321,12 +348,42 @@ async function activeActionDisposition(projectRoot, active, discovery) {
   };
 }
 
+async function assertCompletedActionDisposition(projectRoot, journal, discovery) {
+  if (!journal.active) {
+    throw new GenesisError(
+      'CONVERSION_JOURNAL_INVALID',
+      'Conversion cannot complete an action without its active journal record.',
+    );
+  }
+  const disposition = await activeActionDisposition(
+    projectRoot,
+    journal.active,
+    discovery,
+  );
+  const preparedWrites = journal.active.preparedWrites || [];
+  const expected = preparedWrites.length > 0 ? 'installed' : 'not-installed';
+  if (disposition.status !== expected) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      'Project inputs or prepared writes changed before conversion action completion.',
+      {
+        action: journal.active.id,
+        expectedDisposition: expected,
+        observedDisposition: disposition.status,
+        changedInputs: disposition.changedInputs,
+        writes: disposition.writes,
+      },
+    );
+  }
+}
+
 async function abortConversion(context, projectRoot) {
-  const [plan, journal] = await Promise.all([
+  const [plan, journal, plannerRun] = await Promise.all([
     loadConversionPlan(context),
     readConversionJournal(context),
+    readConversionPlannerRun(context),
   ]);
-  if (!plan && !journal) {
+  if (!plan && !journal && !plannerRun) {
     throw new GenesisError(
       'CONVERSION_RUN_REQUIRED',
       'No unfinished conversion plan or journal exists to abort.',
@@ -404,6 +461,7 @@ async function abortConversion(context, projectRoot) {
     summary: 'Discarded the untouched unfinished conversion plan and private candidates.',
     applied: false,
     planId: plan?.planId || currentJournal?.planId || null,
+    plannerStatus: plannerRun?.status || null,
     changedFiles: [],
     runDirectory: directory,
   };
@@ -418,6 +476,7 @@ async function recoverActiveAction({
   projectRoot,
 }) {
   if (!journal.active) return journal;
+  await assertAcceptedCurrentBlueprintAuthority({ projectRoot, plan });
   const action = conversionActions(plan).find((entry) => entry.id === journal.active.id);
   if (!action || action.kind !== journal.active.kind) {
     throw new GenesisError(
@@ -449,12 +508,14 @@ async function recoverActiveAction({
   }
   if (disposition.status === 'installed') {
     const changedPaths = journal.active.preparedWrites.map((entry) => entry.path);
+    await assertAcceptedCurrentBlueprintAuthority({ projectRoot, plan });
     const recovered = await completeJournalAction(
       context,
       journal,
       action,
       changedPaths,
       discovery,
+      journal.active.quality,
     );
     await emit(onEvent, {
       type: 'genesis.conversion',
@@ -483,15 +544,24 @@ async function recoverActiveAction({
     });
     return deferred;
   }
-  if (journal.active.candidate) {
+  if (
+    journal.active.candidate
+    || (
+      journal.active.quality !== null
+      && typeof (
+        journal.active.qualityCandidateIdentity
+        || journal.active.quality.afterIdentity
+      ) === 'string'
+    )
+  ) {
     await emit(onEvent, {
       type: 'genesis.conversion',
       code: 'CONVERSION_CANDIDATE_RESUMED',
       message: `Resuming preserved conversion candidate: ${action.id}.`,
       details: {
         id: action.id,
-        candidateDirectory: journal.active.candidate.directory,
-        attempt: journal.active.candidate.attempt,
+        candidateDirectory: journal.active.candidate?.directory || null,
+        attempt: journal.active.candidate?.attempt || 0,
       },
     });
     return journal;
@@ -504,6 +574,53 @@ async function recoverActiveAction({
     details: { id: action.id },
   });
   return reset;
+}
+
+function assertRequiredJournalQuality(journal, actions) {
+  const byId = new Map(actions.map((action) => [action.id, action]));
+  const managedPaths = (action) => new Set(
+    (action?.module?.files || []).map((file) => file.target),
+  );
+  const completedRequiresQuality = (action, entry) => {
+    if (action?.machineQualityRequired === true) return true;
+    const managed = managedPaths(action);
+    return entry.changedPaths.some((file) => managed.has(file));
+  };
+  const activeRequiresQuality = (action, active) => {
+    if (action?.machineQualityRequired === true) return true;
+    const managed = managedPaths(action);
+    return (active.preparedWrites || []).some((write) => (
+      managed.has(write.path)
+      && stableJson(write.before) !== stableJson(write.after)
+    ));
+  };
+  for (const entry of journal.completed) {
+    if (
+      completedRequiresQuality(byId.get(entry.id), entry)
+      && entry.quality?.status !== 'completed'
+    ) {
+      throw new GenesisError(
+        'CONVERSION_JOURNAL_INVALID',
+        'A completed conversion action lacks its required Machine Deslop evidence.',
+        { action: entry.id, qualityStatus: entry.quality?.status || null },
+      );
+    }
+  }
+  if (
+    journal.active !== null
+    && journal.active.preparedWrites !== null
+    && activeRequiresQuality(byId.get(journal.active?.id), journal.active)
+    && journal.active.quality?.status !== 'completed'
+  ) {
+    throw new GenesisError(
+      'CONVERSION_JOURNAL_INVALID',
+      'A prepared conversion action lacks its required Machine Deslop evidence.',
+      {
+        action: journal.active.id,
+        qualityStatus: journal.active.quality?.status || null,
+      },
+    );
+  }
 }
 
 function changedInputPaths(expectedInputs, currentInputs) {
@@ -521,6 +638,15 @@ function changedInputPaths(expectedInputs, currentInputs) {
       return !statesEqual(expected.get(file), current.get(file));
     })
     .sort();
+}
+
+function activeMachineQuality(active) {
+  if (active?.quality == null) return null;
+  return {
+    quality: active.quality,
+    candidateIdentity: active.qualityCandidateIdentity
+      || active.quality.afterIdentity,
+  };
 }
 
 function reconciledResumePaths(plan, journal, discovery) {
@@ -629,6 +755,7 @@ async function acceptReconciledResumeInput({
     writeProjections: false,
   });
   if (checked.status !== 'ok') return journal;
+  await assertAcceptedCurrentBlueprintAuthority({ projectRoot, plan });
   const refreshed = await refreshConversionJournalInput(
     context,
     journal,
@@ -655,6 +782,7 @@ async function executeReviewedPlan({
   resume,
   allowDirtyStart,
   runner,
+  deslopRunner,
   onEvent,
   technologyStack,
 }) {
@@ -680,6 +808,7 @@ async function executeReviewedPlan({
     );
   }
   assertConversionPlanContract(plan, technologyStack);
+  assertConversionVerificationContract(technologyStack);
   if (!resume) {
     assertCompatiblePlan(plan, context, discovery);
     const reviewedAnchorStart = (
@@ -710,6 +839,7 @@ async function executeReviewedPlan({
   }
 
   let journal = await readConversionJournal(context);
+  const actions = conversionActions(plan);
   if (resume) {
     if (!journal || journal.planId !== plan.planId) {
       throw new GenesisError(
@@ -728,6 +858,15 @@ async function executeReviewedPlan({
     journal = newConversionJournal(plan);
     await writeConversionJournal(context, journal);
   }
+  assertRequiredJournalQuality(journal, actions);
+  const assertBlueprintAuthorityCurrent = () => (
+    assertAcceptedCurrentBlueprintAuthority({ projectRoot: root, plan })
+  );
+  const observeConversionGitContext = async () => {
+    await assertBlueprintAuthorityCurrent();
+    return gitContext(root);
+  };
+  await assertBlueprintAuthorityCurrent();
 
   if (resume) {
     journal = await recoverActiveAction({
@@ -766,13 +905,137 @@ async function executeReviewedPlan({
   }
 
   const completed = new Set(journal.completed.map((entry) => entry.id));
-  const actions = conversionActions(plan);
+  const packageCurrentnessAction = actions.find(
+    ({ kind }) => kind === 'record-package-currentness',
+  ) || null;
   const prefetchedDrafts = new Map();
-  const results = [];
+  const results = journal.completed.map((entry) => ({
+    id: entry.id,
+    kind: entry.kind,
+    status: 'recovered',
+    changedPaths: [...entry.changedPaths],
+    quality: entry.quality,
+  }));
   let currentDiscovery = discovery;
+  const reconcileFinalOwnership = async () => {
+    await assertBlueprintAuthorityCurrent();
+    const reconciledOwnership = await reconcileSemanticOwnership({
+      projectRoot: root,
+      context,
+      plan,
+      observeGitContext: observeConversionGitContext,
+    });
+    await assertBlueprintAuthorityCurrent();
+    if (reconciledOwnership.status !== 'updated') return reconciledOwnership;
+    results.push({
+      id: 'metadata:ownership-reconcile',
+      kind: 'repair-ownership',
+      ...reconciledOwnership,
+    });
+    await emit(onEvent, {
+      type: 'genesis.conversion',
+      code: 'CONVERSION_OWNERSHIP_RECONCILED',
+      message: 'Reconciled exact reviewed module ownership and accepted snapshots before package acceptance.',
+      details: {
+        changedPaths: reconciledOwnership.changedPaths,
+        checkpointedModules: reconciledOwnership.checkpointedModules,
+      },
+    });
+    currentDiscovery = await discoverConversion({
+      projectRoot: root,
+      scopeDefinitions: plan.scopes,
+      gitContext: context,
+      stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
+    });
+    await assertBlueprintAuthorityCurrent();
+    journal = await refreshConversionJournalInput(
+      context,
+      journal,
+      currentDiscovery,
+    );
+    return reconciledOwnership;
+  };
+  const acceptFinalPackageCurrentness = async () => {
+    const action = packageCurrentnessAction;
+    if (action === null) return null;
+    await assertBlueprintAuthorityCurrent();
+    const previouslyCompleted = completed.has(action.id);
+    if (previouslyCompleted) {
+      journal = await reopenCompletedJournalAction(
+        context,
+        journal,
+        action,
+        currentDiscovery,
+      );
+      completed.delete(action.id);
+    } else {
+      journal = await beginJournalAction(context, journal, action, currentDiscovery);
+    }
+    await emit(onEvent, {
+      type: 'genesis.conversion',
+      code: previouslyCompleted
+        ? 'CONVERSION_PACKAGE_CURRENTNESS_REOPENED'
+        : 'CONVERSION_ACTION_STARTED',
+      message: previouslyCompleted
+        ? 'Reopened package currentness after final repair and ownership reconciliation.'
+        : `Conversion action started: ${action.id}.`,
+      details: { id: action.id, kind: action.kind },
+    });
+    const onInstallPrepared = async ({ writes, quality = null }) => {
+      await assertBlueprintAuthorityCurrent();
+      journal = await prepareJournalAction(
+        context,
+        journal,
+        action,
+        writes,
+        quality,
+      );
+    };
+    const result = await applyPackageCurrentness({
+      projectRoot: root,
+      context,
+      observeGitContext: observeConversionGitContext,
+      onInstallPrepared,
+    });
+    await assertBlueprintAuthorityCurrent();
+    currentDiscovery = await discoverConversion({
+      projectRoot: root,
+      scopeDefinitions: plan.scopes,
+      gitContext: context,
+      stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
+    });
+    await assertCompletedActionDisposition(root, journal, currentDiscovery);
+    journal = await completeJournalAction(
+      context,
+      journal,
+      action,
+      result.changedPaths,
+      currentDiscovery,
+      null,
+    );
+    completed.add(action.id);
+    for (let index = results.length - 1; index >= 0; index -= 1) {
+      if (results[index].id === action.id) results.splice(index, 1);
+    }
+    results.push({ id: action.id, kind: action.kind, ...result });
+    await emit(onEvent, {
+      type: 'genesis.conversion',
+      code: 'CONVERSION_ACTION_COMPLETED',
+      message: `Conversion action completed: ${action.id}.`,
+      details: {
+        id: action.id,
+        kind: action.kind,
+        changedPaths: result.changedPaths,
+        reaccepted: previouslyCompleted,
+      },
+    });
+    return result;
+  };
   for (let actionIndex = 0; actionIndex < actions.length; actionIndex += 1) {
     const action = actions[actionIndex];
+    if (action.kind === 'record-package-currentness') continue;
     if (completed.has(action.id)) continue;
+    await assertBlueprintAuthorityCurrent();
     const resumedActiveAction = journal.active?.id === action.id;
     if (!resumedActiveAction) {
       journal = await beginJournalAction(context, journal, action, currentDiscovery);
@@ -783,8 +1046,15 @@ async function executeReviewedPlan({
         details: { id: action.id, kind: action.kind },
       });
     }
-    const onInstallPrepared = async ({ writes }) => {
-      journal = await prepareJournalAction(context, journal, action, writes);
+    const onInstallPrepared = async ({ writes, quality = null }) => {
+      await assertBlueprintAuthorityCurrent();
+      journal = await prepareJournalAction(
+        context,
+        journal,
+        action,
+        writes,
+        quality,
+      );
     };
     const onCandidateState = async (candidate) => {
       journal = await updateJournalCandidate(
@@ -794,6 +1064,16 @@ async function executeReviewedPlan({
         candidate,
       );
     };
+    const onQualityCompleted = async (quality) => {
+      journal = await recordJournalActionQuality(
+        context,
+        journal,
+        action,
+        quality,
+        quality.afterIdentity,
+      );
+    };
+    const activeQuality = activeMachineQuality(journal.active);
     const draftSerially = () => draftSemanticProgram({
       projectRoot: root,
       context,
@@ -802,7 +1082,7 @@ async function executeReviewedPlan({
       action,
       runner,
       onEvent,
-      observeGitContext: () => gitContext(root),
+      observeGitContext: observeConversionGitContext,
       onInstallPrepared,
       onCandidateState,
       activeCandidate: journal.active?.candidate,
@@ -831,7 +1111,7 @@ async function executeReviewedPlan({
       if (prefetched?.prepared && !prefetched.serialRequired) {
         result = await installPreparedSemanticProgramDraft({
           prepared: prefetched.prepared,
-          observeGitContext: () => gitContext(root),
+          observeGitContext: observeConversionGitContext,
           onInstallPrepared,
         });
       } else if (!resumedActiveAction) {
@@ -914,7 +1194,7 @@ async function executeReviewedPlan({
           }
           result = await installPreparedSemanticProgramDraft({
             prepared: currentPrepared,
-            observeGitContext: () => gitContext(root),
+            observeGitContext: observeConversionGitContext,
             onInstallPrepared,
           });
         } else result = await draftSerially();
@@ -935,11 +1215,14 @@ async function executeReviewedPlan({
         discovery: currentDiscovery,
         action,
         runner,
+        deslopRunner,
         onEvent,
-        observeGitContext: () => gitContext(root),
+        observeGitContext: observeConversionGitContext,
         onInstallPrepared,
         onCandidateState,
+        onQualityCompleted,
         activeCandidate: journal.active?.candidate,
+        activeQuality,
         technologyStack,
       });
     } else if (action.kind === 'adopt-module') {
@@ -949,13 +1232,32 @@ async function executeReviewedPlan({
         plan,
         discovery: currentDiscovery,
         action,
+        deslopRunner,
         runner,
         onEvent,
-        observeGitContext: () => gitContext(root),
+        observeGitContext: observeConversionGitContext,
         onInstallPrepared,
         onCandidateState,
+        onQualityCompleted,
         activeCandidate: journal.active?.candidate,
+        activeQuality,
         technologyStack,
+      });
+    } else if (action.kind === 'rewrite-package-boundary') {
+      result = await applyPackageBoundaryRewrite({
+        projectRoot: root,
+        action,
+        context,
+        observeGitContext: observeConversionGitContext,
+        onInstallPrepared,
+      });
+    } else if (action.kind === 'record-existing-public-surfaces') {
+      result = await applyExistingPublicSurfaces({
+        projectRoot: root,
+        action,
+        context,
+        observeGitContext: observeConversionGitContext,
+        onInstallPrepared,
       });
     } else if (action.kind === 'record-final-artifacts') {
       result = await applyFinalArtifacts({
@@ -964,12 +1266,20 @@ async function executeReviewedPlan({
         plan,
         onInstallPrepared,
       });
+    } else if (action.kind === 'retire-orphaned-ownership') {
+      result = await applyOrphanedOwnershipRetirement({
+        projectRoot: root,
+        action,
+        context,
+        observeGitContext: observeConversionGitContext,
+        onInstallPrepared,
+      });
     } else if (action.kind === 'accept-program-authority') {
       result = await acceptConvertedProgramAuthority({
         projectRoot: root,
         context,
         plan,
-        observeGitContext: () => gitContext(root),
+        observeGitContext: observeConversionGitContext,
         onInstallPrepared,
       });
     } else {
@@ -977,10 +1287,14 @@ async function executeReviewedPlan({
         projectRoot: root,
         action,
         runner,
+        deslopRunner,
         onEvent,
         onInstallPrepared,
+        onQualityCompleted,
+        activeQuality,
       });
     }
+    await assertBlueprintAuthorityCurrent();
     results.push({ id: action.id, kind: action.kind, ...result });
     if (result.status === 'blocked') {
       return {
@@ -996,12 +1310,15 @@ async function executeReviewedPlan({
       gitContext: context,
       stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
     });
+    await assertBlueprintAuthorityCurrent();
+    await assertCompletedActionDisposition(root, journal, currentDiscovery);
     journal = await completeJournalAction(
       context,
       journal,
       action,
       result.changedPaths,
       currentDiscovery,
+      result.quality ?? null,
     );
     completed.add(action.id);
     await emit(onEvent, {
@@ -1016,39 +1333,7 @@ async function executeReviewedPlan({
     });
   }
 
-  const reconciledOwnership = await reconcileSemanticOwnership({
-    projectRoot: root,
-    context,
-    plan,
-    observeGitContext: () => gitContext(root),
-  });
-  if (reconciledOwnership.status === 'updated') {
-    results.push({
-      id: 'metadata:ownership-reconcile',
-      kind: 'repair-ownership',
-      ...reconciledOwnership,
-    });
-    await emit(onEvent, {
-      type: 'genesis.conversion',
-      code: 'CONVERSION_OWNERSHIP_RECONCILED',
-      message: 'Reconciled exact reviewed module ownership and accepted snapshots before final verification.',
-      details: {
-        changedPaths: reconciledOwnership.changedPaths,
-        checkpointedModules: reconciledOwnership.checkpointedModules,
-      },
-    });
-    currentDiscovery = await discoverConversion({
-      projectRoot: root,
-      scopeDefinitions: plan.scopes,
-      gitContext: context,
-      stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
-    });
-    journal = await refreshConversionJournalInput(
-      context,
-      journal,
-      currentDiscovery,
-    );
-  }
+  await reconcileFinalOwnership();
   let checked = await checkProgramTree({ projectRoot: root });
   if (checked.status !== 'ok') {
     const reviewedStackState = (plan.inputStates || []).find(
@@ -1086,6 +1371,7 @@ async function executeReviewedPlan({
         const diagnostics = repairDiagnostics.filter(
           (diagnostic) => diagnostic.programPath === programPath,
         );
+        await assertBlueprintAuthorityCurrent();
         journal = await reopenCompletedJournalAction(
           context,
           journal,
@@ -1101,12 +1387,14 @@ async function executeReviewedPlan({
             diagnostics,
           },
         });
-        const onInstallPrepared = async ({ writes }) => {
+        const onInstallPrepared = async ({ writes, quality = null }) => {
+          await assertBlueprintAuthorityCurrent();
           journal = await prepareJournalAction(
             context,
             journal,
             action,
             writes,
+            quality,
           );
         };
         const onCandidateState = async (candidate) => {
@@ -1117,20 +1405,34 @@ async function executeReviewedPlan({
             candidate,
           );
         };
+        const onQualityCompleted = async (quality) => {
+          journal = await recordJournalActionQuality(
+            context,
+            journal,
+            action,
+            quality,
+            quality.afterIdentity,
+          );
+        };
+        const activeQuality = activeMachineQuality(journal.active);
         const repaired = await adoptSemanticImplementation({
           projectRoot: root,
           context,
           plan,
           discovery: currentDiscovery,
           action,
+          deslopRunner,
           runner,
           onEvent,
-          observeGitContext: () => gitContext(root),
+          observeGitContext: observeConversionGitContext,
           onInstallPrepared,
           onCandidateState,
+          onQualityCompleted,
           activeCandidate: journal.active?.candidate,
+          activeQuality,
           technologyStack,
         });
+        await assertBlueprintAuthorityCurrent();
         if (repaired.status === 'blocked') {
           throw new GenesisError(
             'CONVERSION_PROGRAM_REPAIR_BLOCKED',
@@ -1148,12 +1450,15 @@ async function executeReviewedPlan({
           gitContext: context,
           stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
         });
+        await assertBlueprintAuthorityCurrent();
+        await assertCompletedActionDisposition(root, journal, currentDiscovery);
         journal = await completeJournalAction(
           context,
           journal,
           action,
           repaired.changedPaths,
           currentDiscovery,
+          repaired.quality ?? null,
         );
         results.push({
           id: action.id,
@@ -1174,6 +1479,10 @@ async function executeReviewedPlan({
       }
     }
   }
+  const finalOwnership = await reconcileFinalOwnership();
+  if (finalOwnership.status === 'updated') {
+    checked = await checkProgramTree({ projectRoot: root });
+  }
   if (checked.status !== 'ok') {
     throw new GenesisError(
       'CONVERSION_PROGRAM_CHECK_FAILED',
@@ -1189,11 +1498,13 @@ async function executeReviewedPlan({
     gitContext: context,
     stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
   });
+  await assertBlueprintAuthorityCurrent();
   journal = await refreshConversionJournalInput(
     context,
     journal,
     currentDiscovery,
   );
+  await acceptFinalPackageCurrentness();
   let verification;
   try {
     verification = await verifyProject(root, technologyStack, onEvent);
@@ -1217,12 +1528,70 @@ async function executeReviewedPlan({
     }
     throw error;
   }
+  const finalChecked = await checkProgramTree({
+    projectRoot: root,
+    writeProjections: false,
+  });
+  const nonCurrentBindings = finalChecked.update?.layers
+    ?.find((layer) => layer.layer === 'machine')
+    ?.bindings
+    ?.filter((binding) => binding.status !== 'current') || [];
+  const packageCurrentnessStatus = finalChecked.packageCurrentness?.status || 'invalid';
+  if (
+    finalChecked.status !== 'ok'
+    || finalChecked.update?.layers?.find((layer) => layer.layer === 'machine')
+      ?.generatedStatus !== 'current'
+    || finalChecked.orphanedProjectionPaths.length > 0
+    || nonCurrentBindings.length > 0
+    || !['current', 'not-applicable'].includes(packageCurrentnessStatus)
+  ) {
+    throw new GenesisError(
+      'CONVERSION_FINAL_PROJECT_INVALID',
+      'Converted project is not an exact current schema-v5 Machine after installation.',
+      {
+        status: finalChecked.status,
+        generatedStatus: finalChecked.update?.layers
+          ?.find((layer) => layer.layer === 'machine')?.generatedStatus || null,
+        orphanedProjectionPaths: finalChecked.orphanedProjectionPaths,
+        nonCurrentBindings,
+        packageCurrentnessStatus,
+        diagnostics: programCheckDiagnostics(finalChecked),
+      },
+    );
+  }
+  const publicClosure = await verifyConvertedProjectClosure({
+    projectRoot: root,
+    stack: technologyStack,
+  });
+  verification = [
+    ...verification,
+    {
+      kind: 'public-contracts',
+      label: 'schema-v5 ownership and exhaustive public surface closure',
+      status: 'passed',
+      result: publicClosure,
+    },
+  ];
   const finalDiscovery = await discoverConversion({
     projectRoot: root,
     scopeDefinitions: plan.scopes,
     gitContext: context,
     stackContextPaths: technologyStack.contextFiles.map((file) => file.path),
   });
+  if (finalDiscovery.inputHash !== journal.expectedInputHash) {
+    throw new GenesisError(
+      'CONCURRENT_PROJECT_CHANGE',
+      'Project inputs changed after final package acceptance or during conversion verification.',
+      {
+        expectedInputHash: journal.expectedInputHash,
+        actualInputHash: finalDiscovery.inputHash,
+        changedInputs: changedInputPaths(
+          journal.expectedInputStates,
+          finalDiscovery.inputStates,
+        ),
+      },
+    );
+  }
   const remaining = [
     ...finalDiscovery.inventory.supportedUnowned,
     ...finalDiscovery.inventory.unsupportedProduction,
@@ -1243,6 +1612,7 @@ async function executeReviewedPlan({
       },
     );
   }
+  await assertBlueprintAuthorityCurrent();
   journal = await completeConversionJournal(context, journal, finalDiscovery);
   return {
     status: 'completed',
@@ -1270,6 +1640,7 @@ export async function convert({
   abort = false,
   allowDirtyStart = false,
   runner,
+  deslopRunner = null,
   onEvent,
 }) {
   const normalizedHints = normalizeCompilationHints(compilationHints);
@@ -1344,6 +1715,7 @@ export async function convert({
       resume,
       allowDirtyStart,
       runner,
+      deslopRunner,
       onEvent,
       technologyStack,
     });
@@ -1391,6 +1763,7 @@ export async function convert({
     plannerReport,
   });
   await persistConversionPlan(context, plan);
+  await clearConversionPlannerRun(context);
   await emit(onEvent, {
     type: 'genesis.conversion',
     code: 'CONVERSION_PLAN_SAVED',

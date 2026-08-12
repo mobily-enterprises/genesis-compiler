@@ -1,23 +1,37 @@
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 
+import { readBlueprint } from './blueprint.js';
 import { asDiagnostic, fail } from './errors.js';
 import {
   generatedValueBundleMarkers,
   manifestExposesTarget,
   nearestPackageContext,
 } from './graph.js';
-import { changedGitPaths } from './git.js';
+import { changedGitEntries } from './git.js';
 import { projectionPathFor } from './check.js';
+import { inspectMachineBindings } from './machine-binding-status.js';
+import { resolveFileDocumentReference } from './file-document.js';
 import { gitVisibleFiles, runGit } from './process.js';
 import { readProjectIndex } from './project-index.js';
 import {
   isOrdinaryProgramModulePath,
   isReservedProgramPath,
 } from './program-paths.js';
-import { sourceFactsForFile } from './source.js';
-import { STACK_PROJECTION_PATH } from './stack.js';
 import {
+  PROGRAM_RECEIPT_PATH,
+  readProgramReceipt,
+} from './program-receipt.js';
+import { sourceFactsForFile } from './source.js';
+import {
+  semanticDefaultEntry,
+  semanticDefaultHash,
+  semanticDefaultIncludeClosure,
+} from './semantic-default-catalog.js';
+import { readTechnologyStack, STACK_PROJECTION_PATH } from './stack.js';
+import { targetAdapterForPath } from './target-adapters.js';
+import {
+  flattenManifestTargets,
   isSupportedTargetPath,
   normalizeRelative,
   pathState,
@@ -26,6 +40,7 @@ import {
   sha256,
   stableJson,
   toPosix,
+  wildcardMatch,
 } from './utils.js';
 
 const GENERATED_DIRECTORIES = new Set([
@@ -38,6 +53,11 @@ const GENERATED_DIRECTORIES = new Set([
   'out',
 ]);
 const FINAL_ARTIFACT_CONFIG = '.genesis/final-artifacts.json';
+const PACKAGE_CURRENTNESS_METADATA = '.genesis/package-currentness.json';
+const MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS = 256 * 1024;
+const MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS = 768 * 1024;
+const MAX_TEST_ANALYSIS_DIAGNOSTICS = 1024;
+const MAX_TEST_ANALYSIS_DIAGNOSTICS_PER_FILE = 64;
 const UNSUPPORTED_SOURCE_EXTENSIONS = new Set([
   '.bash',
   '.c',
@@ -100,7 +120,9 @@ const RETAINED_ARTIFACT_EXTENSIONS = new Set([
 function isTestPath(file) {
   const segments = file.split('/');
   const name = segments.at(-1) || '';
-  return segments.some((segment) => segment === 'test' || segment === 'tests')
+  return segments.some((segment) => (
+    ['__tests__', 'e2e', 'spec', 'test', 'tests'].includes(segment)
+  ))
     || name.includes('.test.')
     || name.includes('.spec.');
 }
@@ -109,10 +131,12 @@ function isGeneratedPath(file) {
   return file.split('/').some((segment) => GENERATED_DIRECTORIES.has(segment));
 }
 
-function supportedImplementation(file) {
+function supportedImplementation(file, { selectedFileDocument = true } = {}) {
+  const adapter = targetAdapterForPath(file);
   return isSupportedTargetPath(file)
     && !file.startsWith('genesis/')
-    && !file.startsWith('.genesis/');
+    && !file.startsWith('.genesis/')
+    && (adapter?.id !== 'document' || selectedFileDocument);
 }
 
 export function unsupportedProductionPath(file) {
@@ -307,6 +331,10 @@ function scopeMatcher(scopes, project) {
 }
 
 function relativeImportTargets(importer, specifier) {
+  if (targetAdapterForPath(importer)?.id === 'document') {
+    const target = resolveFileDocumentReference(importer, specifier);
+    return target ? [target] : [];
+  }
   const pathOnly = specifier.split(/[?#]/u, 1)[0];
   let base;
   if (
@@ -334,11 +362,228 @@ function relativeImportTargets(importer, specifier) {
   ];
 }
 
-async function sourceGraph(projectRoot, files) {
+function moduleUrlTargets(importer, specifier) {
+  const pathOnly = specifier.split(/[?#]/u, 1)[0];
+  if (
+    !pathOnly
+    || pathOnly.startsWith('/')
+    || pathOnly.startsWith('//')
+    || /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(pathOnly)
+  ) return [];
+  const base = path.posix.normalize(
+    path.posix.join(path.posix.dirname(importer), pathOnly),
+  );
+  if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return [];
+  return [
+    base,
+    `${base}.cjs`,
+    `${base}.css`,
+    `${base}.js`,
+    `${base}.json`,
+    `${base}.mjs`,
+    `${base}.vue`,
+    `${base}.html`,
+    `${base}/index.js`,
+    `${base}/index.mjs`,
+    `${base}/index.cjs`,
+  ];
+}
+
+function exactExportTargets(value) {
+  const targets = flattenManifestTargets(value);
+  if (
+    targets.length === 0
+    || targets.some((target) => (
+      typeof target !== 'string'
+      || !target.startsWith('./')
+      || target.includes('*')
+    ))
+  ) return null;
+  const unique = [...new Set(targets)];
+  return unique.length === 1 ? unique : null;
+}
+
+async function currentPackageImportTarget(projectRoot, importer, specifier) {
+  if (typeof specifier !== 'string' || specifier.startsWith('.')) return null;
+  const packageContext = await nearestPackageContext(projectRoot, importer);
+  const packageName = packageContext?.manifest?.name;
+  if (typeof packageName !== 'string' || !packageName) return null;
+  let subpath;
+  if (specifier === packageName) subpath = '.';
+  else if (specifier.startsWith(`${packageName}/`)) {
+    subpath = `./${specifier.slice(packageName.length + 1)}`;
+  } else return null;
+  const exportsValue = packageContext.manifest.exports;
+  let mapping;
+  if (typeof exportsValue === 'string' || Array.isArray(exportsValue)) {
+    if (subpath !== '.') return null;
+    mapping = exportsValue;
+  } else if (exportsValue && typeof exportsValue === 'object') {
+    const keys = Object.keys(exportsValue);
+    if (keys.some((key) => key.startsWith('.'))) {
+      if (Object.hasOwn(exportsValue, subpath)) mapping = exportsValue[subpath];
+      else {
+        const matchingWildcard = keys.find((key) => (
+          key.includes('*') && wildcardMatch(key, subpath)
+        ));
+        if (!matchingWildcard) return null;
+        fail(
+          'CONVERSION_PACKAGE_IMPORT_AMBIGUOUS',
+          `Current-package import uses an unsupported wildcard export mapping: ${specifier}`,
+          {
+            importer,
+            manifestPath: toPosix(path.relative(projectRoot, packageContext.manifestPath)),
+            specifier,
+            subpath,
+            exportKey: matchingWildcard,
+          },
+        );
+      }
+    } else {
+      if (subpath !== '.') return null;
+      mapping = exportsValue;
+    }
+  } else return null;
+  const targets = exactExportTargets(mapping);
+  if (targets === null) {
+    fail(
+      'CONVERSION_PACKAGE_IMPORT_AMBIGUOUS',
+      `Current-package import has an ambiguous conditional export mapping: ${specifier}`,
+      {
+        importer,
+        manifestPath: toPosix(path.relative(projectRoot, packageContext.manifestPath)),
+        specifier,
+        subpath,
+      },
+    );
+  }
+  const target = path.posix.normalize(path.posix.join(
+    packageContext.relativeDirectory || '.',
+    targets[0].slice(2),
+  ));
+  if (target === '..' || target.startsWith('../') || path.posix.isAbsolute(target)) {
+    fail(
+      'CONVERSION_PACKAGE_IMPORT_AMBIGUOUS',
+      `Current-package import resolves outside the project: ${specifier}`,
+      { importer, specifier, target },
+    );
+  }
+  return target;
+}
+
+function manifestValueMatchesTarget(value, candidate) {
+  return flattenManifestTargets(value).some((target) => {
+    if (typeof target !== 'string') return false;
+    const normalized = target.startsWith('./') ? target : `./${target}`;
+    return normalized.includes('*')
+      ? wildcardMatch(normalized, candidate)
+      : normalized === candidate;
+  });
+}
+
+function packageBoundaryDetails(packageContext, projectRoot, file) {
+  if (!packageContext) return null;
+  const candidate = `./${toPosix(path.relative(
+    packageContext.directory,
+    path.join(projectRoot, file),
+  ))}`;
+  const { manifest } = packageContext;
+  const subpaths = [];
+  if (manifest.exports !== undefined) {
+    const exportsValue = manifest.exports;
+    const keys = exportsValue && typeof exportsValue === 'object' && !Array.isArray(exportsValue)
+      ? Object.keys(exportsValue)
+      : [];
+    const subpathMap = keys.some((key) => key.startsWith('.'));
+    if (subpathMap) {
+      for (const subpath of keys) {
+        if (subpath.startsWith('.') && manifestValueMatchesTarget(exportsValue[subpath], candidate)) {
+          subpaths.push(subpath);
+        }
+      }
+    } else if (manifestValueMatchesTarget(exportsValue, candidate)) {
+      subpaths.push('.');
+    }
+  } else if (
+    manifestValueMatchesTarget(manifest.main, candidate)
+    || manifestValueMatchesTarget(manifest.module, candidate)
+  ) {
+    subpaths.push('.');
+  }
+  const commands = [];
+  if (typeof manifest.bin === 'string') {
+    if (manifestValueMatchesTarget(manifest.bin, candidate)) {
+      commands.push(String(manifest.name || '').replace(/^@[^/]+\//u, ''));
+    }
+  } else if (manifest.bin && typeof manifest.bin === 'object' && !Array.isArray(manifest.bin)) {
+    for (const [name, target] of Object.entries(manifest.bin)) {
+      if (manifestValueMatchesTarget(target, candidate)) commands.push(name);
+    }
+  }
+  if (subpaths.length === 0 && commands.length === 0) return null;
+  return {
+    manifestPath: toPosix(path.relative(projectRoot, packageContext.manifestPath)),
+    name: typeof manifest.name === 'string' ? manifest.name : null,
+    target: candidate,
+    subpaths: [...new Set(subpaths)].sort(),
+    commands: [...new Set(commands)].sort(),
+  };
+}
+
+async function sourceGraph(
+  projectRoot,
+  files,
+  {
+    fileDocumentBoundaries = new Set(),
+    visibleFiles = files,
+  } = {},
+) {
   const facts = new Map();
   const diagnostics = [];
+  const testDiagnostics = [];
   for (const file of files) {
+    const testFile = isTestPath(file);
     try {
+      if (testFile) {
+        if (!targetAdapterForPath(file)) {
+          facts.set(file, {
+            imports: [],
+            diagnostics: [{
+              code: 'UNANALYZABLE_TEST',
+              message: `Test path has no installed source analyzer: ${file}.`,
+              details: { file },
+            }],
+          });
+          continue;
+        }
+        const sourceFacts = await sourceFactsForFile(projectRoot, file);
+        // Tests are relationship evidence, never architecture evidence. Keep
+        // only imports and bounded unresolved-load diagnostics. The latter
+        // cannot establish a boundary, but must remain visible so a changed
+        // implementation cannot silently outrun unanalyzable test coverage.
+        const fileDiagnostics = (sourceFacts.diagnostics || []).filter((entry) => (
+          entry.code === 'DYNAMIC_SOURCE_IMPORT'
+          || entry.code === 'DYNAMIC_SOURCE_REQUIRE'
+          || entry.code === 'POTENTIAL_DYNAMIC_MODULE_URL_REFERENCE'
+          || entry.code === 'UNANALYZABLE_TEST'
+        ));
+        if (fileDiagnostics.length > MAX_TEST_ANALYSIS_DIAGNOSTICS_PER_FILE) {
+          fail(
+            'CONVERSION_TEST_ANALYSIS_TOO_LARGE',
+            `Test analysis exceeds the per-file diagnostic bound: ${file}`,
+            {
+              path: file,
+              maximumDiagnostics: MAX_TEST_ANALYSIS_DIAGNOSTICS_PER_FILE,
+              observedDiagnostics: fileDiagnostics.length,
+            },
+          );
+        }
+        facts.set(file, {
+          imports: sourceFacts.imports || [],
+          diagnostics: fileDiagnostics,
+        });
+        continue;
+      }
       const [sourceFacts, source] = await Promise.all([
         sourceFactsForFile(
           projectRoot,
@@ -366,10 +611,19 @@ async function sourceGraph(projectRoot, files) {
         generatorMarkers,
       });
     } catch (error) {
-      diagnostics.push({
-        ...asDiagnostic(error),
-        details: { ...(error?.details || {}), path: file },
-      });
+      if (testFile) {
+        const value = asDiagnostic(error);
+        testDiagnostics.push({
+          code: 'TEST_SOURCE_ANALYSIS_FAILED',
+          message: `Test source could not be analyzed: ${file}.`,
+          details: { path: file, causeCode: value.code },
+        });
+      } else {
+        diagnostics.push({
+          ...asDiagnostic(error),
+          details: { ...(error?.details || {}), path: file },
+        });
+      }
       facts.set(file, {
         ambientNames: [],
         diagnostics: [],
@@ -382,33 +636,115 @@ async function sourceGraph(projectRoot, files) {
     }
   }
   const known = new Set(facts.keys());
+  const visible = new Set(visibleFiles);
   const edges = [];
   for (const [from, value] of facts) {
     for (const imported of value.imports || []) {
-      const to = relativeImportTargets(from, imported.source).find((candidate) => known.has(candidate));
+      const exactExecutionTarget = (
+        imported.execution === 'node-script'
+        && typeof imported.projectTarget === 'string'
+        && known.has(imported.projectTarget)
+      ) ? imported.projectTarget : null;
+      const relativeTarget = exactExecutionTarget || (
+        imported.url
+          ? moduleUrlTargets(from, imported.source)
+          : relativeImportTargets(from, imported.source)
+      )
+        .find((candidate) => known.has(candidate));
+      const packageTarget = relativeTarget
+        ? null
+        : await currentPackageImportTarget(projectRoot, from, imported.source);
+      const to = relativeTarget || (known.has(packageTarget) ? packageTarget : null);
       if (!to) continue;
       edges.push({
         from,
         to,
         names: imported.names.map((entry) => entry.imported).sort(),
         test: isTestPath(from),
+        ...(exactExecutionTarget ? { execution: 'node-script' } : {}),
       });
     }
+  }
+  const resourceEdges = [];
+  for (const [from, value] of facts) {
+    if (isTestPath(from)) continue;
+    for (const to of value.resources || []) {
+      if (
+        !visible.has(to)
+        || isGeneratedPath(to)
+        || to.startsWith('genesis/')
+        || to.startsWith('.genesis/')
+      ) continue;
+      resourceEdges.push({ from, to });
+    }
+  }
+  for (const [file, value] of facts) {
+    if (!isTestPath(file)) continue;
+    for (const diagnostic of value.diagnostics || []) {
+      const target = typeof diagnostic.details?.source === 'string'
+        ? moduleUrlTargets(file, diagnostic.details.source).find(
+          (candidate) => known.has(candidate) && !isTestPath(candidate),
+        ) || null
+        : null;
+      testDiagnostics.push({
+        code: diagnostic.code,
+        message: diagnostic.message,
+        details: {
+          ...diagnostic.details,
+          path: file,
+          ...(target ? { target } : {}),
+        },
+      });
+    }
+  }
+  if (testDiagnostics.length > MAX_TEST_ANALYSIS_DIAGNOSTICS) {
+    fail(
+      'CONVERSION_TEST_ANALYSIS_TOO_LARGE',
+      'Test analysis exceeds the whole-project diagnostic bound.',
+      {
+        maximumDiagnostics: MAX_TEST_ANALYSIS_DIAGNOSTICS,
+        observedDiagnostics: testDiagnostics.length,
+      },
+    );
   }
   edges.sort((left, right) => (
     left.from.localeCompare(right.from)
     || left.to.localeCompare(right.to)
     || JSON.stringify(left.names).localeCompare(JSON.stringify(right.names))
   ));
+  resourceEdges.sort((left, right) => (
+    left.from.localeCompare(right.from)
+    || left.to.localeCompare(right.to)
+  ));
   const evidence = [];
   for (const [file, value] of facts) {
+    const testFile = isTestPath(file);
+    if (testFile) continue;
     const packageContext = await nearestPackageContext(projectRoot, file);
     const packageBoundary = manifestExposesTarget(packageContext, projectRoot, file);
+    const packageBoundaryDetailsValue = packageBoundaryDetails(
+      packageContext,
+      projectRoot,
+      file,
+    );
     const commandBoundary = Boolean(value.entrypoint) || file.startsWith('bin/');
     const descriptorBoundary = file.endsWith('package.descriptor.mjs');
+    const packageDescriptor = descriptorBoundary
+      ? {
+        manifestPath: packageContext
+          ? toPosix(path.relative(projectRoot, packageContext.manifestPath))
+          : null,
+      }
+      : null;
     const processBoundary = commandBoundary || descriptorBoundary;
     const componentCandidate = file.endsWith('.vue');
-    const documentBoundary = file.endsWith('.html');
+    const documentBoundary = (
+      file.endsWith('.html')
+      || (
+        targetAdapterForPath(file)?.id === 'document'
+        && fileDocumentBoundaries.has(file)
+      )
+    );
     const consumers = edges.filter((edge) => edge.to === file);
     const productionConsumers = [...new Set(
       consumers.filter((edge) => !edge.test).map((edge) => edge.from),
@@ -493,6 +829,8 @@ async function sourceGraph(projectRoot, files) {
             ? 'document entrypoint'
             : null,
       boundaryEvidence,
+      packageBoundary: packageBoundaryDetailsValue,
+      packageDescriptor,
       candidateKind: componentCandidate ? 'component' : null,
       exports: value.exports.map((item) => ({
         name: item.name,
@@ -509,7 +847,45 @@ async function sourceGraph(projectRoot, files) {
     });
   }
   evidence.sort((left, right) => left.path.localeCompare(right.path));
-  return { diagnostics, edges, files: evidence };
+  testDiagnostics.sort((left, right) => (
+    left.details.path.localeCompare(right.details.path)
+    || left.code.localeCompare(right.code)
+  ));
+  return {
+    diagnostics,
+    testDiagnostics,
+    edges,
+    resourceEdges,
+    files: evidence,
+  };
+}
+
+async function linkedFileDocumentClosure(projectRoot, seeds, visibleFiles) {
+  const visible = new Set(visibleFiles);
+  const selected = new Set(seeds);
+  const queue = [...selected].sort();
+  while (queue.length > 0) {
+    const file = queue.shift();
+    let facts;
+    try {
+      facts = await sourceFactsForFile(projectRoot, file);
+    } catch {
+      continue;
+    }
+    for (const imported of facts.imports || []) {
+      const target = relativeImportTargets(file, imported.source).find((candidate) => (
+        visible.has(candidate)
+        && !candidate.startsWith('genesis/')
+        && !candidate.startsWith('.genesis/')
+        && targetAdapterForPath(candidate)?.id === 'document'
+      ));
+      if (!target || selected.has(target)) continue;
+      selected.add(target);
+      queue.push(target);
+      queue.sort();
+    }
+  }
+  return selected;
 }
 
 async function projectionCurrent(projectRoot, module) {
@@ -544,11 +920,21 @@ async function moduleClassifications(projectRoot, project) {
   const missingOwnedFiles = [];
   const ownedPrimaries = [];
   const ownedAuxiliaries = [];
+  const ownedResources = [];
   for (const module of project.modules) {
     if (!module.target.targetFile) continue;
     const moduleDiagnostics = project.ownership.diagnosticsByProgram.get(module.programPath) || [];
     const projection = await projectionCurrent(projectRoot, module);
     const primaryState = await pathState(path.join(projectRoot, module.target.targetFile), false);
+    const packageContext = await nearestPackageContext(
+      projectRoot,
+      module.target.targetFile,
+    );
+    const packageBoundary = packageBoundaryDetails(
+      packageContext,
+      projectRoot,
+      module.target.targetFile,
+    );
     const reasons = [];
     if (!module.parsed.valid) reasons.push('invalid Genesis Markdown');
     if (!module.ownership) reasons.push('missing or invalid ownership');
@@ -562,15 +948,20 @@ async function moduleClassifications(projectRoot, project) {
     }
     if (module.ownership) {
       for (const file of module.ownership.files) {
-        (file.role === 'primary' ? ownedPrimaries : ownedAuxiliaries).push({
+        const collection = file.role === 'primary'
+          ? ownedPrimaries
+          : file.role === 'resource'
+            ? ownedResources
+            : ownedAuxiliaries;
+        collection.push({
           path: file.path,
           genesisFile: module.programPath,
         });
       }
     }
     const summary = {
-      genesisFile: module.programPath,
-      primary: module.target.targetFile,
+      ...programContractSummary(module),
+      packageBoundary,
       ownershipPath: module.ownershipPath,
       projectionPath: projection.path,
       reasons,
@@ -585,6 +976,7 @@ async function moduleClassifications(projectRoot, project) {
   orphaned.sort(sortPath);
   ownedPrimaries.sort((left, right) => left.path.localeCompare(right.path));
   ownedAuxiliaries.sort((left, right) => left.path.localeCompare(right.path));
+  ownedResources.sort((left, right) => left.path.localeCompare(right.path));
   missingOwnedFiles.sort((left, right) => left.path.localeCompare(right.path));
   return {
     complete,
@@ -593,6 +985,7 @@ async function moduleClassifications(projectRoot, project) {
     missingOwnedFiles,
     ownedPrimaries,
     ownedAuxiliaries,
+    ownedResources,
   };
 }
 
@@ -617,6 +1010,132 @@ function programContractSummary(module) {
     primary: module.target.targetFile,
     targetAdapter: module.target.targetAdapter || null,
   };
+}
+
+function acceptedProgramModules(project, programReceipt) {
+  if (
+    programReceipt.valid !== true
+    || programReceipt.programCurrent !== true
+    || !programReceipt.receipt
+  ) return [];
+  const accepted = new Set(
+    programReceipt.receipt.programFiles.map((entry) => entry.path),
+  );
+  let totalContractCharacters = 0;
+  return project.modules
+    .filter((module) => accepted.has(module.programPath))
+    .sort((left, right) => left.programPath.localeCompare(right.programPath))
+    .map((module) => {
+      const machineBindingRequired = (
+        isOrdinaryProgramModulePath(module.programPath)
+        && !module.test
+      );
+      const resolvedDefaults = (
+        project.program?.resolvedDefaultsByPath?.get(module.programPath) || []
+      ).filter((reference) => Object.hasOwn(reference, 'semanticHash'));
+      const semanticDefaultIds = new Set(resolvedDefaults.flatMap((reference) => [
+        reference.id,
+        ...(reference.includedDefaults || []),
+      ]));
+      const semanticDefaultCatalog = project.program?.semanticDefaultCatalog || null;
+      const behaviorContract = {
+        preamble: module.parsed.preamble,
+        externalConsumers: module.parsed.externalConsumers || null,
+        contracts: module.parsed.provides.map((provide) => ({
+          name: provide.name,
+          kind: provide.kind,
+          owner: provide.owner || null,
+          memberKind: provide.memberKind || null,
+          description: provide.description,
+          typeReferences: [...(provide.typeReferences || [])],
+        })),
+        semanticDefaults: {
+          catalogVersion: semanticDefaultCatalog?.catalogVersion || null,
+          references: resolvedDefaults,
+          definitions: semanticDefaultCatalog
+            ? semanticDefaultCatalog.entries
+              .filter((entry) => semanticDefaultIds.has(entry.id))
+              .map((entry) => ({
+                id: entry.id,
+                semanticHash: semanticDefaultHash(
+                  semanticDefaultCatalog,
+                  entry.id,
+                ),
+                includeClosure: [...semanticDefaultIncludeClosure(
+                  semanticDefaultCatalog,
+                  entry.id,
+                )],
+                definition: semanticDefaultEntry(
+                  semanticDefaultCatalog,
+                  entry.id,
+                  { required: true },
+                ),
+              }))
+            : [],
+        },
+      };
+      const contractCharacters = stableJson(behaviorContract).length;
+      if (contractCharacters > MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS) {
+        fail(
+          'CONVERSION_ACCEPTED_PROGRAM_CONTEXT_TOO_LARGE',
+          `Accepted Program behavior exceeds the per-module conversion-planner bound: ${module.programPath}`,
+          {
+            genesisFile: module.programPath,
+            maximumCharacters: MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS,
+            observedCharacters: contractCharacters,
+          },
+        );
+      }
+      totalContractCharacters += contractCharacters;
+      if (totalContractCharacters > MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS) {
+        fail(
+          'CONVERSION_ACCEPTED_PROGRAM_CONTEXT_TOO_LARGE',
+          'Accepted Program behavior exceeds the total conversion-planner authority bound.',
+          {
+            genesisFile: module.programPath,
+            maximumCharacters: MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS,
+            observedCharacters: totalContractCharacters,
+          },
+        );
+      }
+      return {
+        ...programContractSummary(module),
+        ...behaviorContract,
+        machineBindingRequired,
+        machineBindingEstablished: machineBindingRequired
+          ? Boolean(module.ownership)
+          : null,
+      };
+    });
+}
+
+function controllerAccountedChangeRecords({
+  acceptedPrograms,
+  programReceipt,
+  runtimeResourcePaths = new Set(),
+  workingTreeChanges,
+}) {
+  const acceptedPaths = new Set(acceptedPrograms.map((entry) => entry.genesisFile));
+  const acceptedProgramCurrent = acceptedPrograms.length > 0
+    && programReceipt.valid === true
+    && programReceipt.programCurrent === true;
+  return workingTreeChanges.flatMap((entry) => {
+    let reason = null;
+    if (entry.status === 'deleted') reason = 'deleted-absence';
+    else if (acceptedPaths.has(entry.path)) reason = 'accepted-program-authority';
+    else if (acceptedProgramCurrent && entry.path === PROGRAM_RECEIPT_PATH) {
+      reason = 'accepted-program-receipt';
+    } else if (
+      acceptedProgramCurrent
+      && programReceipt.blueprintCurrent === true
+      && entry.path === programReceipt.receipt.blueprint.path
+    ) {
+      reason = 'accepted-blueprint-authority';
+    } else if (runtimeResourcePaths.has(entry.path)) {
+      reason = 'runtime-resource-authority';
+    }
+    return reason === null ? [] : [{ ...entry, reason }];
+  });
 }
 
 function anchoredProgramModules(scopes, project, visibleFiles) {
@@ -718,7 +1237,16 @@ export async function discoverConversion({
   stackContextPaths = [],
 }) {
   const root = path.resolve(projectRoot);
-  const [project, finalArtifactConfig, scopes, listedFiles, ignored] = await Promise.all([
+  const [
+    blueprint,
+    project,
+    finalArtifactConfig,
+    scopes,
+    listedFiles,
+    ignored,
+    programReceipt,
+  ] = await Promise.all([
+    readBlueprint(root),
     readProjectIndex(root),
     readFinalArtifactConfig(root),
     scopeDefinitions === null
@@ -726,12 +1254,16 @@ export async function discoverConversion({
       : Promise.resolve(scopeDefinitions),
     gitVisibleFiles(gitContext),
     gitIgnoredEntries(gitContext),
+    readProgramReceipt(root),
   ]);
   const fileAnchors = scopes
     .filter((scope) => !scope.directory)
     .map((scope) => scope.path)
     .sort();
-  const workingTreeChanges = await changedGitPaths(gitContext, gitContext.head);
+  const selectedFileDocuments = new Set(
+    fileAnchors.filter((file) => targetAdapterForPath(file)?.id === 'document'),
+  );
+  const workingTreeChanges = await changedGitEntries(gitContext, gitContext.head);
   const visibleFiles = [];
   for (const file of listedFiles) {
     if ((await pathState(path.join(root, file), false)).exists) visibleFiles.push(file);
@@ -747,6 +1279,33 @@ export async function discoverConversion({
     visibleFileSet,
     anchoredPrograms,
   );
+  let acceptedPrograms = acceptedProgramModules(project, programReceipt);
+  if (acceptedPrograms.some((entry) => entry.machineBindingRequired === true)) {
+    const stack = await readTechnologyStack(root, { required: true });
+    const bindings = new Map((await inspectMachineBindings({
+      analysis: project.program,
+      modules: project.modules,
+      ownershipDiagnosticsByProgram: project.ownership.diagnosticsByProgram,
+      projectRoot: root,
+      stack,
+    })).map((entry) => [entry.programPath, entry]));
+    acceptedPrograms = acceptedPrograms.map((entry) => ({
+      ...entry,
+      machineBindingStatus: entry.machineBindingRequired
+        ? bindings.get(entry.genesisFile)?.status || 'unbound'
+        : null,
+    }));
+  } else {
+    acceptedPrograms = acceptedPrograms.map((entry) => ({
+      ...entry,
+      machineBindingStatus: null,
+    }));
+  }
+  let controllerAccountedChanges = controllerAccountedChangeRecords({
+    acceptedPrograms,
+    programReceipt,
+    workingTreeChanges,
+  });
   const unestablishedProgramAnchors = anchoredPrograms.filter(
     (module) => !module.established,
   );
@@ -758,6 +1317,16 @@ export async function discoverConversion({
   );
   const inScope = scopeMatcher(scopes, project);
   const modules = await moduleClassifications(root, project);
+  const orphanedOwnershipManifests = [
+    ...(project.ownership.orphanedManifests || new Map()).values(),
+  ].map((entry) => ({
+    manifestPath: entry.manifestPath,
+    programFile: entry.value.programFile || entry.value.genesisFile,
+    files: entry.value.files.map(({ path: file, role }) => ({
+      path: file,
+      role,
+    })),
+  })).sort((left, right) => left.manifestPath.localeCompare(right.manifestPath));
   const claims = implementationClaims(project);
   const supportedUnowned = [];
   const unsupportedProduction = [];
@@ -777,6 +1346,7 @@ export async function discoverConversion({
     if (
       file.startsWith('genesis/')
       || file.startsWith('.genesis/ownership/')
+      || file === PACKAGE_CURRENTNESS_METADATA
       || file === FINAL_ARTIFACT_CONFIG
     ) {
       metadata.push(file);
@@ -792,10 +1362,18 @@ export async function discoverConversion({
     if (isGeneratedPath(file)) {
       generatedOrIgnored.push({ path: file, reason: 'generated directory' });
     } else if (isTestPath(file)) {
-      tests.push({ path: file, supported: supportedImplementation(file), inScope: inScope(file) });
+      tests.push({
+        path: file,
+        supported: supportedImplementation(file, {
+          selectedFileDocument: selectedFileDocuments.has(file),
+        }),
+        inScope: inScope(file),
+      });
     } else if (explicitlyFinal(file, finalArtifactConfig.paths)) {
       finalArtifacts.push({ path: file, reason: 'explicit final-artifact exception' });
-    } else if (supportedImplementation(file)) {
+    } else if (supportedImplementation(file, {
+      selectedFileDocument: selectedFileDocuments.has(file),
+    })) {
       supportedUnowned.push({ path: file, inScope: inScope(file) });
     } else if (unsupportedProductionPath(file)) {
       unsupportedProduction.push({
@@ -817,8 +1395,13 @@ export async function discoverConversion({
     ...supportedUnowned.map((entry) => entry.path),
     ...unsupportedProduction.map((entry) => entry.path),
     ...unclassified.map((entry) => entry.path),
+    ...tests.map((entry) => entry.path),
     ...modules.ownedPrimaries.map((entry) => entry.path),
     ...modules.ownedAuxiliaries.map((entry) => entry.path),
+    ...modules.ownedResources.map((entry) => entry.path),
+    ...anchoredPrograms
+      .map((entry) => entry.primary)
+      .filter(Boolean),
     ...semanticProgramAnchors
       .map((entry) => entry.primary)
       .filter(Boolean),
@@ -826,10 +1409,106 @@ export async function discoverConversion({
       .map((entry) => entry.primary)
       .filter(Boolean),
   ]);
+  const fileDocumentBoundaries = new Set([
+    ...selectedFileDocuments,
+    ...modules.ownedPrimaries
+      .map(({ path: file }) => file)
+      .filter((file) => targetAdapterForPath(file)?.id === 'document'),
+    ...semanticProgramAnchors
+      .map(({ primary }) => primary)
+      .filter((file) => file && targetAdapterForPath(file)?.id === 'document'),
+    ...unestablishedPrograms
+      .map(({ primary }) => primary)
+      .filter((file) => file && targetAdapterForPath(file)?.id === 'document'),
+  ]);
+  const linkedFileDocuments = await linkedFileDocumentClosure(
+    root,
+    fileDocumentBoundaries,
+    visibleFiles,
+  );
+  for (const file of linkedFileDocuments) sourceCandidates.add(file);
   const source = await sourceGraph(
     root,
     visibleFiles.filter((file) => sourceCandidates.has(file)),
+    { fileDocumentBoundaries, visibleFiles },
   );
+  const runtimeResourceConsumers = new Map();
+  for (const edge of source.resourceEdges || []) {
+    if (!runtimeResourceConsumers.has(edge.to)) {
+      runtimeResourceConsumers.set(edge.to, new Set());
+    }
+    runtimeResourceConsumers.get(edge.to).add(edge.from);
+  }
+  const selectedSourceClosure = new Set(
+    (source.files || []).filter(({ path: file }) => inScope(file)).map(({ path: file }) => file),
+  );
+  let closureChanged = true;
+  while (closureChanged) {
+    closureChanged = false;
+    for (const edge of source.edges || []) {
+      if (edge.test || !selectedSourceClosure.has(edge.from) || selectedSourceClosure.has(edge.to)) {
+        continue;
+      }
+      selectedSourceClosure.add(edge.to);
+      closureChanged = true;
+    }
+  }
+  const runtimeResources = [...runtimeResourceConsumers]
+    .map(([file, consumers]) => {
+      const orderedConsumers = [...consumers].sort();
+      return {
+        path: file,
+        consumers: orderedConsumers,
+        inScope: inScope(file) || orderedConsumers.some((consumer) => (
+          selectedSourceClosure.has(consumer)
+        )),
+      };
+    })
+    .sort((left, right) => left.path.localeCompare(right.path));
+  const runtimeResourcePlanningRequired = runtimeResources.some((entry) => {
+    if (!entry.inScope) return false;
+    const resourceClaims = (claims.get(entry.path) || []).filter(
+      (claim) => claim.role === 'resource',
+    );
+    if (resourceClaims.length !== 1) return true;
+    const owner = resourceClaims[0].genesisFile;
+    return entry.consumers.some((consumer) => {
+      const consumerOwners = new Set(
+        (claims.get(consumer) || []).map((claim) => claim.genesisFile),
+      );
+      return consumerOwners.size !== 1 || !consumerOwners.has(owner);
+    });
+  });
+  const runtimeResourcePaths = new Set(runtimeResources.map(({ path: file }) => file));
+  controllerAccountedChanges = controllerAccountedChangeRecords({
+    acceptedPrograms,
+    programReceipt,
+    runtimeResourcePaths: new Set(
+      runtimeResources.filter((entry) => entry.inScope).map((entry) => entry.path),
+    ),
+    workingTreeChanges,
+  });
+  for (const collection of [
+    supportedUnowned,
+    unsupportedProduction,
+    unclassified,
+    finalArtifacts,
+  ]) {
+    for (let index = collection.length - 1; index >= 0; index -= 1) {
+      if (runtimeResourcePaths.has(collection[index].path)) {
+        collection.splice(index, 1);
+      }
+    }
+  }
+  const validOrphanManifestPaths = new Set(
+    orphanedOwnershipManifests.map((entry) => entry.manifestPath),
+  );
+  const unsafeOrphanManifestPaths = project.ownership.diagnostics
+    .filter((entry) => entry.code === 'OWNERSHIP_MANIFEST_ORPHANED')
+    .map((entry) => entry.details?.path)
+    .filter((file) => (
+      typeof file === 'string' && !validOrphanManifestPaths.has(file)
+    ));
   const conflicts = project.ownership.diagnostics.filter((entry) => (
     entry.code === 'OWNERSHIP_CONFLICT'
     || entry.code === 'OWNERSHIP_PATH_SYMBOLIC'
@@ -838,6 +1517,53 @@ export async function discoverConversion({
     || entry.code === 'OWNERSHIP_PRIMARY_INVALID'
     || entry.code === 'OWNERSHIP_AUXILIARY_INVALID'
     || entry.code === 'OWNERSHIP_PATH_INVALID'
+    || entry.code === 'OWNERSHIP_MANIFEST_ORPHAN_UNSAFE'
+  ));
+  for (const resource of modules.ownedResources) {
+    if (runtimeResourcePaths.has(resource.path)) continue;
+    const missing = !visibleFileSet.has(resource.path);
+    conflicts.push({
+      code: missing
+        ? 'CONVERSION_RUNTIME_RESOURCE_MISSING'
+        : 'CONVERSION_RUNTIME_RESOURCE_RETIREMENT_UNPROVEN',
+      message: missing
+        ? `Owned runtime resource is missing: ${resource.path}`
+        : `Owned runtime resource is no longer derived from its production consumer: ${resource.path}`,
+      details: {
+        path: resource.path,
+        genesisFile: resource.genesisFile,
+        guidance: missing
+          ? 'Restore the exact runtime resource before conversion or use an explicit reviewed module workflow.'
+          : 'Preserve the runtime read relationship or use an explicit reviewed module workflow to retire the resource.',
+      },
+    });
+  }
+  for (const program of acceptedPrograms.filter(
+    (entry) => entry.machineBindingStatus === 'invalid',
+  )) {
+    conflicts.push({
+      code: 'CONVERSION_ACCEPTED_BINDING_INVALID',
+      message: `Accepted Machine binding is invalid and cannot be replaced safely: ${program.genesisFile}`,
+      details: {
+        genesisFile: program.genesisFile,
+        guidance: 'Repair or remove the invalid ownership metadata through an explicit recovery workflow before conversion.',
+      },
+    });
+  }
+  for (const manifestPath of unsafeOrphanManifestPaths) {
+    if (conflicts.some((entry) => entry.details?.path === manifestPath)) continue;
+    conflicts.push({
+      code: 'OWNERSHIP_MANIFEST_ORPHAN_UNSAFE',
+      message: `Orphaned ownership manifest cannot be retired safely: ${manifestPath}`,
+      details: {
+        path: manifestPath,
+        guidance: 'Restore or repair the old Program and ownership record before conversion, or remove the malformed metadata through an explicit recovery workflow.',
+      },
+    });
+  }
+  conflicts.sort((left, right) => (
+    left.code.localeCompare(right.code)
+    || left.message.localeCompare(right.message)
   ));
   const deterministicActions = [];
   for (const module of modules.partial) {
@@ -877,7 +1603,12 @@ export async function discoverConversion({
   generatedOrIgnored.sort((left, right) => left.path.localeCompare(right.path));
   const inspectedPaths = [...new Set([
     ...stackContextPaths,
-    ...workingTreeChanges,
+    ...workingTreeChanges.map((entry) => entry.path),
+    ...orphanedOwnershipManifests.flatMap((entry) => [
+      entry.manifestPath,
+      entry.programFile,
+      ...entry.files.map((file) => file.path),
+    ]),
     ...visibleFiles.filter((file) => (
       !isGeneratedPath(file)
       && !file.startsWith('.genesis/index/')
@@ -888,17 +1619,33 @@ export async function discoverConversion({
     partialModules: modules.partial,
     ownedPrimaries: modules.ownedPrimaries,
     ownedAuxiliaries: modules.ownedAuxiliaries,
+    ownedResources: modules.ownedResources,
     supportedUnowned,
     unsupportedProduction,
     unclassified,
     finalArtifacts,
+    runtimeResources,
     tests,
     generatedOrIgnored,
     missingOwnedFiles: modules.missingOwnedFiles,
     ownershipConflicts: conflicts,
     orphanedGenesisModules: modules.orphaned,
+    orphanedOwnershipManifests,
     anchoredPrograms,
     unestablishedPrograms,
+    acceptedPrograms,
+    packageDescriptors: source.files.flatMap((file) => (
+      file.packageDescriptor
+        ? [{ path: file.path, ...file.packageDescriptor }]
+        : []
+    )),
+    programAuthority: {
+      accepted: programReceipt.valid === true && programReceipt.programCurrent === true,
+      blueprintCurrent: programReceipt.blueprintCurrent === true,
+      blueprintContentHash: blueprint?.contentHash || null,
+      blueprintSourceHash: blueprint?.sourceHash || null,
+      receiptStatus: programReceipt.status,
+    },
     metadata,
   };
   const states = await inputStates(root, inspectedPaths);
@@ -921,6 +1668,7 @@ export async function discoverConversion({
     scopes,
     fileAnchors,
     workingTreeChanges,
+    controllerAccountedChanges,
     stackContextPaths: [...stackContextPaths].sort(),
     deterministicActions,
     semanticPlanningRequired: [
@@ -928,7 +1676,9 @@ export async function discoverConversion({
       ...unsupportedProduction,
       ...unclassified,
     ].some((file) => file.inScope)
-      || semanticProgramAnchors.length > 0,
+      || runtimeResourcePlanningRequired
+      || semanticProgramAnchors.length > 0
+      || orphanedOwnershipManifests.length > 0,
     anchorDiagnostics,
     blocked: conflicts.length > 0 || anchorDiagnostics.length > 0,
   };
@@ -941,12 +1691,15 @@ export function conversionDiscoveryHash(discovery) {
     scopes: discovery.scopes,
     fileAnchors: discovery.fileAnchors,
     workingTreeChanges: discovery.workingTreeChanges,
+    controllerAccountedChanges: discovery.controllerAccountedChanges,
     deterministicActions: discovery.deterministicActions,
   }));
 }
 
 export {
   FINAL_ARTIFACT_CONFIG,
+  MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS,
+  MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS,
   isTestPath,
   supportedImplementation,
 };

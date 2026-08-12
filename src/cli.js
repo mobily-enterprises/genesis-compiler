@@ -5,9 +5,11 @@ import {
   authorProgram,
   checkProgram,
   convertProject,
+  createProjectAppServerRunner,
   initializeBlueprint,
   initializeStack,
   inspectBinding,
+  interruptProjectActiveRun,
   listStackPieces,
   moveModule,
   nextProject,
@@ -19,8 +21,10 @@ import {
   statusFile,
   syncChanged,
   synchronizeFile,
+  swayProjectActiveRun,
   updateProject,
 } from "./index.js";
+import { connectSharedCodexAppServer } from "./index/shared-codex-app-server.js";
 
 const USAGE = `Usage:
   genesis <program-or-implementation>
@@ -51,6 +55,8 @@ const USAGE = `Usage:
   genesis update --abort
   genesis next
   genesis next --resolve-from <blueprint|program>
+  genesis sway <guidance...>
+  genesis interrupt
   genesis stack init
   genesis stack list
   genesis stack add <piece...>
@@ -65,6 +71,10 @@ const USAGE = `Usage:
 
 Options:
   --project-root <path>  Set the project root (default: current directory)
+  --codex-app-server <unix://...>
+                         Reuse an existing Codex app-server
+  --codex-session <thread-id>
+                         Resume an existing Codex thread on that server
   --base <revision>      Compare with an explicit Git revision
   --hint <text>          Add ordered Machine evidence for one module or conversion plan
   --target <path>        Select the exact primary implementation for rebind
@@ -133,6 +143,16 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
     usage: "genesis next --resolve-from <blueprint|program>",
     description:
       "Executes exactly one explicitly selected proposal transition when Blueprint and Program both changed; it is rejected in every other state.",
+  },
+  {
+    usage: "genesis sway <guidance...>",
+    description:
+      "Forwards guidance to the exact currently active Genesis app-server turn for this project. It never starts a new turn when the original turn has ended.",
+  },
+  {
+    usage: "genesis interrupt",
+    description:
+      "Interrupts the exact currently active Genesis app-server turn for this project without changing the stateless project workflow.",
   },
   {
     usage: "genesis stack init",
@@ -291,6 +311,7 @@ const COMMANDS = new Set([
   "compile",
   "convert",
   "import",
+  "interrupt",
   "move",
   "next",
   "program",
@@ -301,11 +322,14 @@ const COMMANDS = new Set([
   "stack",
   "status",
   "sync",
+  "sway",
   "update",
 ]);
 
 const OPTION_NAMES = new Map([
   ["--project-root", "projectRoot"],
+  ["--codex-app-server", "codexAppServer"],
+  ["--codex-session", "codexSession"],
   ["--base", "base"],
   ["--hint", "compilationHints"],
   ["--target", "targetPath"],
@@ -323,6 +347,8 @@ const OPTION_NAMES = new Map([
 
 const OPTIONS_WITH_VALUES = new Set([
   "--project-root",
+  "--codex-app-server",
+  "--codex-session",
   "--base",
   "--hint",
   "--target",
@@ -384,6 +410,8 @@ function parseArguments(argv) {
     abort: false,
     base: undefined,
     changed: false,
+    codexAppServer: undefined,
+    codexSession: undefined,
     compilationHints: [],
     dryRun: false,
     environment: undefined,
@@ -570,6 +598,18 @@ function parseArguments(argv) {
   }
 
   if (
+    options.codexSession !== undefined
+    && options.codexAppServer === undefined
+  ) {
+    throw argumentDiagnostic(
+      "CLI_CODEX_SESSION_REQUIRES_APP_SERVER",
+      "Option --codex-session requires --codex-app-server",
+      "--codex-session",
+      { requiredArgument: "--codex-app-server" },
+    );
+  }
+
+  if (
     options.resolveFrom !== undefined
     && !["blueprint", "program"].includes(options.resolveFrom)
   ) {
@@ -612,6 +652,23 @@ function parseArguments(argv) {
         `Unexpected extra module path: ${inputPaths[1]}`,
         inputPaths[1],
         { firstPath: inputPaths[0] },
+      );
+    }
+  } else if (command === "sway") {
+    if (inputPaths.length === 0) {
+      throw argumentDiagnostic(
+        "CLI_MISSING_GUIDANCE",
+        "Command sway requires guidance for the active Genesis turn",
+        "sway",
+      );
+    }
+  } else if (command === "interrupt") {
+    if (inputPaths.length > 0) {
+      throw argumentDiagnostic(
+        "CLI_EXTRA_PATH",
+        `Command interrupt does not accept an argument: ${inputPaths[0]}`,
+        inputPaths[0],
+        { command },
       );
     }
   } else if (command === "convert") {
@@ -805,9 +862,11 @@ const COMMAND_OPTIONS = Object.freeze({
   "author-prompt": ["--json", "--jsonl"],
   binding: ["--project-root", "--json", "--jsonl"],
   check: ["--project-root", "--realized", "--write", "--json", "--jsonl"],
-  compile: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl"],
+  compile: ["--project-root", "--codex-app-server", "--codex-session", "--base", "--hint", "--dry-run", "--json", "--jsonl"],
   convert: [
     "--project-root",
+    "--codex-app-server",
+    "--codex-session",
     "--hint",
     "--write",
     "--dry-run",
@@ -816,13 +875,16 @@ const COMMAND_OPTIONS = Object.freeze({
     "--resume",
     "--abort",
   ],
-  import: ["--project-root", "--base", "--hint", "--dry-run", "--write", "--json", "--jsonl"],
-  move: ["--project-root", "--dry-run", "--json", "--jsonl"],
-  next: ["--project-root", "--resolve-from", "--json", "--jsonl"],
-  program: ["--project-root", "--write", "--json", "--jsonl", "--abort"],
-  realize: ["--project-root", "--write", "--json", "--jsonl", "--abort"],
+  import: ["--project-root", "--codex-app-server", "--codex-session", "--base", "--hint", "--dry-run", "--write", "--json", "--jsonl"],
+  interrupt: ["--project-root", "--json", "--jsonl"],
+  move: ["--project-root", "--codex-app-server", "--codex-session", "--dry-run", "--json", "--jsonl"],
+  next: ["--project-root", "--codex-app-server", "--codex-session", "--resolve-from", "--json", "--jsonl"],
+  program: ["--project-root", "--codex-app-server", "--codex-session", "--write", "--json", "--jsonl", "--abort"],
+  realize: ["--project-root", "--codex-app-server", "--codex-session", "--write", "--json", "--jsonl", "--abort"],
   rebind: [
     "--project-root",
+    "--codex-app-server",
+    "--codex-session",
     "--target",
     "--environment",
     "--write",
@@ -834,8 +896,9 @@ const COMMAND_OPTIONS = Object.freeze({
   remove: ["--project-root", "--write", "--json", "--jsonl"],
   blueprint: ["--project-root", "--dry-run", "--json", "--jsonl"],
   status: ["--project-root", "--base", "--json", "--jsonl"],
-  sync: ["--project-root", "--base", "--hint", "--dry-run", "--json", "--jsonl", "--changed"],
-  update: ["--project-root", "--resolve-from", "--write", "--json", "--jsonl", "--abort"],
+  sync: ["--project-root", "--codex-app-server", "--codex-session", "--base", "--hint", "--dry-run", "--json", "--jsonl", "--changed"],
+  sway: ["--project-root", "--json", "--jsonl"],
+  update: ["--project-root", "--codex-app-server", "--codex-session", "--resolve-from", "--write", "--json", "--jsonl", "--abort"],
 });
 
 function applicableOptions(command, action = null, options = {}) {
@@ -1109,8 +1172,13 @@ function formatProgress(event, color = false) {
   if (label !== undefined) {
     const text = String(label);
     if (event.code === "CODEX_REASONING_SUMMARY") {
-      const plain = text.replace(/\*\*/gu, "");
-      return styleTerminal(plain, TERMINAL_STYLE.progress, color);
+      const bullets = text
+        .replace(/\*\*/gu, "")
+        .split(/\r?\n/u)
+        .filter((line) => /\S/u.test(line))
+        .map((line) => `• ${line.trim()}`)
+        .join("\n");
+      return styleTerminal(bullets, TERMINAL_STYLE.progress, color);
     }
     return text;
   }
@@ -1591,6 +1659,15 @@ function writeStackListResult(result) {
   );
 }
 
+function writeActiveRunControlResult(command, result) {
+  const state = result?.state || result?.accepted || {};
+  const action = command === "sway" ? "Sway accepted" : "Interrupt accepted";
+  writeLine(
+    process.stdout,
+    `${action}: ${state.phase || "unknown phase"} (${state.runId || "unknown run"}, ${state.threadId || "no thread"}/${state.turnId || "no turn"})`,
+  );
+}
+
 function writeHumanResult(command, result) {
   if (typeof result === "string") {
     writeText(process.stdout, result);
@@ -1633,6 +1710,10 @@ function writeHumanResult(command, result) {
       break;
     case "next":
       writeNextResult(result);
+      break;
+    case "sway":
+    case "interrupt":
+      writeActiveRunControlResult(command, result);
       break;
     case "blueprint":
       writeBlueprintInitResult(result);
@@ -1725,6 +1806,27 @@ function resultStatus(command, result) {
 async function executeCommand(parsed) {
   const { command, inputPath, inputPaths, options } = parsed;
   const onEvent = createProgressWriter(options.json, options.jsonl);
+  const projectRoot = options.projectRoot ?? process.cwd();
+  let sharedAppServerRunner = null;
+  const appServerRunner = () => {
+    sharedAppServerRunner ||= createProjectAppServerRunner({
+      projectRoot,
+      ...(options.codexAppServer === undefined
+        ? {}
+        : {
+            appServer: {
+              mode: "shared",
+              connect: () => connectSharedCodexAppServer({
+                endpoint: options.codexAppServer,
+              }),
+            },
+          }),
+      ...(options.codexSession === undefined
+        ? {}
+        : { sessionId: options.codexSession }),
+    });
+    return sharedAppServerRunner;
+  };
 
   switch (command) {
     case "agent-prompt":
@@ -1746,12 +1848,27 @@ async function executeCommand(parsed) {
           write: options.write,
         }),
       };
+    case "sway":
+      return {
+        outputCommand: command,
+        result: await swayProjectActiveRun({
+          projectRoot,
+          text: inputPaths.join(" "),
+        }),
+      };
+    case "interrupt":
+      return {
+        outputCommand: command,
+        result: await interruptProjectActiveRun({ projectRoot }),
+      };
     case "next":
       return {
         outputCommand: command,
         result: await nextProject({
+          deslopRunner: appServerRunner(),
           onEvent,
-          projectRoot: options.projectRoot ?? process.cwd(),
+          projectRoot,
+          runner: appServerRunner(),
           ...(options.resolveFrom === undefined
             ? {}
             : { resolveFrom: options.resolveFrom }),
@@ -1764,6 +1881,7 @@ async function executeCommand(parsed) {
           abort: options.abort,
           onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
+          runner: appServerRunner(),
           ...(options.resolveFrom === undefined
             ? {}
             : { resolveFrom: options.resolveFrom }),
@@ -1780,6 +1898,8 @@ async function executeCommand(parsed) {
           paths: inputPaths,
           projectRoot: options.projectRoot ?? process.cwd(),
           resume: options.resume,
+          deslopRunner: appServerRunner(),
+          runner: appServerRunner(),
           write: options.resume || (options.write && !options.dryRun),
         }),
       };
@@ -1790,6 +1910,7 @@ async function executeCommand(parsed) {
           abort: options.abort,
           onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
+          runner: appServerRunner(),
           write: options.write,
         }),
       };
@@ -1797,8 +1918,10 @@ async function executeCommand(parsed) {
       return {
         outputCommand: command,
         result: await moveModule({
+          deslopRunner: appServerRunner(),
           destinationProgramPath: inputPaths[1],
           inputPath: inputPaths[0],
+          onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
           write: !options.dryRun,
         }),
@@ -1808,11 +1931,13 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await rebindModule({
           abort: options.abort,
+          deslopRunner: appServerRunner(),
           environment: options.environment,
           inputPath,
           onEvent,
           projectRoot: options.projectRoot ?? process.cwd(),
           resume: options.resume,
+          runner: appServerRunner(),
           targetPath: options.targetPath,
           write: options.write,
         }),
@@ -1831,9 +1956,11 @@ async function executeCommand(parsed) {
         outputCommand: command,
         result: await realizeProject({
           abort: options.abort,
+          deslopRunner: appServerRunner(),
           onEvent,
           programPaths: inputPath === null ? [] : [inputPath],
           projectRoot: options.projectRoot ?? process.cwd(),
+          runner: appServerRunner(),
           write: options.write,
         }),
       };
@@ -1902,8 +2029,10 @@ async function executeCommand(parsed) {
           outputCommand: "changed",
           result: await syncChanged({
             base: options.base,
+            deslopRunner: appServerRunner(),
             onEvent,
             projectRoot: options.projectRoot ?? process.cwd(),
+            runner: appServerRunner(),
             write: !options.dryRun,
           }),
         };
@@ -1913,10 +2042,12 @@ async function executeCommand(parsed) {
         result: await synchronizeFile({
           base: options.base,
           compilationHints: options.compilationHints,
+          deslopRunner: appServerRunner(),
           inputPath,
           onEvent,
           operation: "sync",
           projectRoot: options.projectRoot ?? process.cwd(),
+          runner: appServerRunner(),
           write: !options.dryRun,
         }),
       };
@@ -1926,10 +2057,12 @@ async function executeCommand(parsed) {
         result: await synchronizeFile({
           base: options.base,
           compilationHints: options.compilationHints,
+          deslopRunner: appServerRunner(),
           inputPath,
           onEvent,
           operation: "import",
           projectRoot: options.projectRoot ?? process.cwd(),
+          runner: appServerRunner(),
           write: options.write && !options.dryRun,
         }),
       };
@@ -1939,10 +2072,12 @@ async function executeCommand(parsed) {
         result: await synchronizeFile({
           base: options.base,
           compilationHints: options.compilationHints,
+          deslopRunner: appServerRunner(),
           inputPath,
           onEvent,
           operation: "compile",
           projectRoot: options.projectRoot ?? process.cwd(),
+          runner: appServerRunner(),
           write: !options.dryRun,
         }),
       };

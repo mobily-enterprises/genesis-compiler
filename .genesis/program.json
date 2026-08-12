@@ -1,30 +1,26 @@
 {
   "blueprint": {
-    "contentHash": "sha256:5ad5c61c921da91242076b27f9f59da255607b5f82e8903eada6d9d0ada5d5c1",
+    "contentHash": "sha256:3a67e8f9ca6fe87b94750469e1df4b5b0fd331dc4246df06eb1e833159ffdb98",
     "path": "genesis/blueprint.md"
   },
   "defaultCatalogVersion": 1,
   "defaultReferences": [],
   "programFiles": [
     {
-      "contentHash": "sha256:08c0a24d07adaabdb75c209905e11838402d63628fee23e4e8bb2e5e6ecd7bcc",
-      "path": "genesis/cli.md"
+      "contentHash": "sha256:2bede1ea2aa4a007322e2bf41452fe674280c3779ab00c8492e72d41a5f286ca",
+      "path": "genesis/entrypoint.md"
     },
     {
-      "contentHash": "sha256:8222c8960e0825dee5ac9a810a25595c03078bcca55a26d9b6de9483003ee5f1",
-      "path": "genesis/command.md"
+      "contentHash": "sha256:a1b88ff17952ead0f49838f400e466c9dfadd85476d87b60897032521045eab8",
+      "path": "genesis/guide.md"
     },
     {
-      "contentHash": "sha256:ee140cd4d3c2bd728985a82f2d99829592b7bfaf61219ae847d46b764e1b68e9",
-      "path": "genesis/library.md"
+      "contentHash": "sha256:6c788b4bae0e4e7fdb8096d1fd529347086b73b02f00e5d4fa7d80f27d889769",
+      "path": "genesis/stewardship.md"
     },
     {
-      "contentHash": "sha256:30c872bcaeb838de2eff872e665f20d0af28d04d717c372b3669b52ffe1378e6",
+      "contentHash": "sha256:694033c78eb8863ac4584140e51de17f877f4601666bc9ad1ea61805cb71b281",
       "path": "genesis/types.md"
-    },
-    {
-      "contentHash": "sha256:c8fc65584a0ae1f9b563d53809ec673d6477ded2092b26b0a0b1033fe78dcd9c",
-      "path": "genesis/vibe64-integration.md"
     }
   ],
   "programLanguageVersion": 2,

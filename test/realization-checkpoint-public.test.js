@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { statusFile, synchronizeFile } from '../src/index.js';
+import { statusFile, synchronizeFile as synchronizeFilePublic } from '../src/index.js';
 import { checkpointVerifiedRealization } from '../src/index/sync.js';
 import {
   GREETING_PROGRAM,
   createGitProject,
+  noChangeDeslopRunner,
 } from './oracle-helpers.js';
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
 
 test('verified whole-realization checkpointing records accepted pairs without AI', async (t) => {
   const root = await createGitProject(t, {

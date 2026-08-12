@@ -113,6 +113,32 @@ const definitions = [
       pathReferenceRewrite: true,
     },
   },
+  {
+    id: 'document',
+    extensions: ['.md'],
+    promptAsset: 'document',
+    validation: 'document',
+    operations: {
+      targetRecognition: 'extension',
+      programToImplementation: 'atomic-agent',
+      implementationToProgram: 'atomic-agent',
+      reconciliation: 'atomic-agent',
+      syntaxValidation: 'document',
+      publicSurfaceExtraction: 'document',
+      linkageValidation: 'document-references',
+      candidateDiagnostics: 'structural',
+      pathReferenceRewrite: null,
+    },
+    capabilities: {
+      programToImplementation: true,
+      implementationToProgram: true,
+      reconciliation: true,
+      syntaxValidation: true,
+      publicSurfaceExtraction: true,
+      linkageValidation: true,
+      pathReferenceRewrite: false,
+    },
+  },
 ];
 
 function freezeAdapter(value) {

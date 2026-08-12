@@ -41,6 +41,10 @@ function validCheckpointModule(value) {
     || !validFileState(value.snapshot.program)
     || !validFileState(value.snapshot.implementation)
     || !plainObject(value.snapshot.auxiliaries)
+    || (
+      value.snapshot.resources !== undefined
+      && !plainObject(value.snapshot.resources)
+    )
   ) return false;
   try {
     normalizeRelative(value.pair.programPath);
@@ -49,7 +53,7 @@ function validCheckpointModule(value) {
   } catch {
     return false;
   }
-  return Object.entries(value.snapshot.auxiliaries).every(([file, state]) => {
+  const validOwnedState = ([file, state]) => {
     try {
       const canonical = normalizeRelative(file);
       return canonical === file
@@ -64,7 +68,32 @@ function validCheckpointModule(value) {
     } catch {
       return false;
     }
-  });
+  };
+  if (!Object.entries(value.snapshot.auxiliaries).every(validOwnedState)) return false;
+  const resources = value.snapshot.resources || {};
+  if (!Object.entries(resources).every(validOwnedState)) return false;
+  if (Object.keys(resources).some((file) => Object.hasOwn(value.snapshot.auxiliaries, file))) {
+    return false;
+  }
+  if (
+    value.pair.resourcePaths !== undefined
+    && (
+      !Array.isArray(value.pair.resourcePaths)
+      || value.pair.resourcePaths.some((file) => typeof file !== 'string')
+    )
+  ) return false;
+  let resourcePaths;
+  try {
+    resourcePaths = [...new Set((value.pair.resourcePaths || []).map((file) => {
+      const canonical = normalizeRelative(file);
+      if (canonical !== file) throw new Error('Non-canonical resource path.');
+      return canonical;
+    }))].sort();
+  } catch {
+    return false;
+  }
+  if (resourcePaths.length !== (value.pair.resourcePaths || []).length) return false;
+  return JSON.stringify(resourcePaths) === JSON.stringify(Object.keys(resources).sort());
 }
 
 function validCheckpointState(value) {
@@ -528,6 +557,7 @@ export async function applicableCheckpoint(context, pair) {
     auxiliaryRoot: module.pair.auxiliaryRoot,
     environment: module.pair.environment,
     auxiliaryPaths: [...(module.pair.auxiliaryPaths || [])].sort(),
+    resourcePaths: [...(module.pair.resourcePaths || [])].sort(),
     targetAdapter: module.pair.target?.adapter || null,
   };
   const currentArchitecture = {
@@ -536,6 +566,7 @@ export async function applicableCheckpoint(context, pair) {
     auxiliaryRoot: pair.auxiliaryRoot,
     environment: pair.environment,
     auxiliaryPaths: [...(pair.auxiliaryPaths || [])].sort(),
+    resourcePaths: [...(pair.resourcePaths || [])].sort(),
     targetAdapter: pair.target?.adapter || null,
   };
   if (JSON.stringify(recordedArchitecture) !== JSON.stringify(currentArchitecture)) {
@@ -572,6 +603,115 @@ export function removeCheckpoints(context, programPaths) {
       moduleState: null,
     })),
   );
+}
+
+function projectRelativeGitPath(context, repositoryRelative) {
+  if (!context.subtree) return repositoryRelative;
+  const prefix = `${context.subtree}/`;
+  return repositoryRelative.startsWith(prefix)
+    ? repositoryRelative.slice(prefix.length)
+    : null;
+}
+
+function gitChangeStatus(code, file) {
+  if (code === 'A') return 'added';
+  if (code === 'D') return 'deleted';
+  if (code === 'M' || code === 'T') return 'modified';
+  throw new GenesisError(
+    'GIT_WORKTREE_STATUS_UNSUPPORTED',
+    `Git reports an unresolved or unsupported worktree status for ${file}.`,
+    {
+      path: file,
+      status: code,
+      guidance: 'Resolve Git conflicts and unusual index states before planning conversion.',
+    },
+  );
+}
+
+function gitPathOrder(left, right) {
+  if (left.path === right.path) return 0;
+  return left.path < right.path ? -1 : 1;
+}
+
+export async function changedGitEntries(context, base = 'HEAD') {
+  if (base === null) {
+    const result = await runGit(context.repositoryRoot, [
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+    ]);
+    return [...new Set(
+      result.stdout.toString('utf8').split('\0').filter(Boolean),
+    )]
+      .map((entry) => projectRelativeGitPath(context, entry))
+      .filter((entry) => entry !== null)
+      .map((entry) => ({ path: entry, status: 'added' }))
+      .sort(gitPathOrder);
+  }
+  let trackedResult;
+  try {
+    trackedResult = await runGit(context.repositoryRoot, [
+      'diff',
+      '--no-ext-diff',
+      '--name-status',
+      '-z',
+      '--find-renames',
+      '--diff-filter=ACDMRTUXB',
+      base,
+      '--',
+    ]);
+  } catch (error) {
+    throw new GenesisError('INVALID_GIT_BASE', `Git revision cannot be compared: ${base}`, {
+      revision: base,
+      cause: error.message,
+    });
+  }
+  const trackedTokens = trackedResult.stdout.toString('utf8').split('\0');
+  const trackedChanges = [];
+  for (let index = 0; index < trackedTokens.length;) {
+    const status = trackedTokens[index++];
+    if (!status) continue;
+    const first = trackedTokens[index++];
+    const code = status[0];
+    if (code === 'R' || code === 'C') {
+      const second = trackedTokens[index++];
+      if (!first || !second) {
+        throw new GenesisError(
+          'GIT_WORKTREE_STATUS_UNSUPPORTED',
+          'Git returned an incomplete rename or copy status.',
+          { status },
+        );
+      }
+      if (code === 'R') trackedChanges.push({ path: first, status: 'deleted' });
+      trackedChanges.push({ path: second, status: 'added' });
+      continue;
+    }
+    if (first) trackedChanges.push({ path: first, status: gitChangeStatus(code, first) });
+  }
+  const untrackedResult = await runGit(context.repositoryRoot, [
+    'ls-files', '-z', '--others', '--exclude-standard',
+  ]);
+  const untrackedPaths = untrackedResult.stdout.toString('utf8').split('\0').filter(Boolean);
+  const records = [
+    ...trackedChanges,
+    ...untrackedPaths.map((entry) => ({ path: entry, status: 'added' })),
+  ].flatMap((entry) => {
+    const projectPath = projectRelativeGitPath(context, entry.path);
+    return projectPath === null ? [] : [{ path: projectPath, status: entry.status }];
+  }).sort(gitPathOrder);
+  const duplicate = records.find((entry, index) => (
+    records.findIndex((candidate) => candidate.path === entry.path) !== index
+  ));
+  if (duplicate) {
+    throw new GenesisError(
+      'GIT_WORKTREE_STATUS_UNSUPPORTED',
+      `Git reports more than one worktree status for ${duplicate.path}.`,
+      { path: duplicate.path },
+    );
+  }
+  return records;
 }
 
 export async function changedGitPaths(context, base = 'HEAD') {

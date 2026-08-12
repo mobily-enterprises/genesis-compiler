@@ -67,7 +67,7 @@ const STACK_SOURCE = `# Stack
 
 ## Components
 
-- \`nodejs\` from \`builtin:nodejs\` at \`sha256:e6c5df3434556b5e462eef8387d2c7f2b5362a26dca1472d8a30bcb7a68f56f2\`
+- \`nodejs\` from \`builtin:nodejs\` at \`sha256:f325722f2c8cc87a4afe378cd1e43e08abfedbe338808863b14731db00f9d109\`
 `;
 
 async function writeFiles(root, files) {
@@ -112,8 +112,11 @@ async function createGitProject(t, files = {}, packageManifest = {}) {
   return root;
 }
 
-async function writeFixtureProgramReceipt(root, description) {
-  const blueprintSource = `# Blueprint\n\n${description}\n`;
+async function writeFixtureProgramReceipt(root, description, { lineEnding = "\n" } = {}) {
+  const blueprintSource = `# Blueprint\n\n${description}\n`.replaceAll(
+    "\n",
+    lineEnding
+  );
   await writeFiles(root, { "genesis/blueprint.md": blueprintSource });
   const [blueprint, modules, semanticDefaultCatalog] = await Promise.all([
     readBlueprint(root, { required: true, requireDescription: true }),
@@ -131,8 +134,8 @@ async function writeFixtureProgramReceipt(root, description) {
   return blueprintSource;
 }
 
-async function acceptFixtureProgramAuthority(root, description) {
-  const blueprintSource = await writeFixtureProgramReceipt(root, description);
+async function acceptFixtureProgramAuthority(root, description, options = {}) {
+  const blueprintSource = await writeFixtureProgramReceipt(root, description, options);
   await git(root, ["add", "genesis/blueprint.md", PROGRAM_RECEIPT_PATH]);
   await git(root, [
     "-c", "user.name=Genesis Oracle",
@@ -165,6 +168,16 @@ function report(
       ? ["Compared the complete public Program surface and managed implementation."]
       : [],
     verificationStillRequired: []
+  };
+}
+
+export async function noChangeDeslopRunner({ writePaths, inspectionPaths = writePaths }) {
+  return {
+    schemaVersion: 1,
+    summary: "The fixture Machine source already follows its Deslop policy.",
+    inspectedFiles: inspectionPaths,
+    changedFiles: [],
+    findings: []
   };
 }
 

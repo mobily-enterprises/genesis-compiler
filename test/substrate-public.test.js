@@ -78,8 +78,17 @@ test('substrate strategy registries reject duplicates and unavailable identities
   );
   const registry = createSubstrateStrategyRegistry([strategy]);
   assert.equal(registry.resolve('test-substrate@1').id, 'test-substrate@1');
+  assert.deepEqual(registry.resolve('test-substrate@1').editableSharedKinds, []);
   assert.throws(
     () => registry.resolve('missing-substrate@1'),
     (error) => error.code === 'SUBSTRATE_STRATEGY_UNAVAILABLE',
+  );
+  assert.throws(
+    () => createSubstrateStrategyRegistry([{
+      ...strategy,
+      editableSharedKinds: ['ledger'],
+    }]),
+    (error) => error.code === 'SUBSTRATE_STRATEGY_INVALID'
+      && /only the container kind/u.test(error.message),
   );
 });

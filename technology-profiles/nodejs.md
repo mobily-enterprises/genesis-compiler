@@ -11,6 +11,7 @@ ownership owns concrete files.
 | Program boundary | Node.js realization | Environment |
 | --- | --- | --- |
 | `command` | One executable registered by an exact root `package.json#bin` key | `command-line` |
+| `document` | One human-readable Markdown primary exposed at its exact project file path | `project` |
 | `library` | One public package entrypoint registered by `package.json#exports` | `node-library` |
 
 A command's public identity is its single-token Program symbol and the matching
@@ -19,9 +20,16 @@ surface. A library's external consumer declaration determines whether the root
 export or a named export subpath owns the contract; do not expose implementation
 paths as substitute public identities.
 
+A standalone Markdown document uses one `file-document` surface whose identity
+is exactly its primary path, such as `README.md`. That identity maps the one
+named document Provide; it is not a browser route. Supporting Markdown files
+directly referenced by the primary may remain fixed-path auxiliaries, but
+source, manifests, configuration, and unrelated documents do not become
+document auxiliaries.
+
 ## Grouping and ownership
 
-- Give each accepted command or library primary one exact ownership manifest.
+- Give each accepted command, document, or library primary one exact ownership manifest.
 - Keep argument parsing, formatting, adapters, and other single-consumer support
   with the command that owns their observable behavior.
 - Keep internal modules, schemas, and helpers with the library primary that
@@ -50,6 +58,7 @@ paths as substitute public identities.
 
 - Make every accepted command and library boundary statically discoverable
   through its exact `bin` or `exports` registration, with no sample surfaces.
+  Make every accepted document discoverable at its exact Markdown primary path.
 - During construction, return the complete realization proposal once those
   mappings and owned implementation files are in place. Do not spend the model
   turn invoking commands, importing libraries, or running project checks.

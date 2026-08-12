@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +20,29 @@ import {
 const executeFile = promisify(execFile);
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const executable = path.join(packageRoot, "bin/genesis.js");
+
+function executeWithEarlyStdoutClose(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [executable, ...args], {
+      cwd: packageRoot,
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let stdoutBytes = 0;
+    const stderr = [];
+    child.stdout.once("data", (chunk) => {
+      stdoutBytes += chunk.length;
+      child.stdout.destroy();
+    });
+    child.stderr.on("data", (chunk) => stderr.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code, signal) => resolve({
+      code,
+      signal,
+      stderr: Buffer.concat(stderr).toString("utf8"),
+      stdoutBytes
+    }));
+  });
+}
 
 async function createAgentDocsNodePath(t) {
   const dependencyRoot = await fs.mkdtemp(
@@ -93,6 +116,8 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis update --resolve-from <blueprint\|program>/u);
   assert.match(result.stdout, /^\s*genesis next$/mu);
   assert.match(result.stdout, /genesis next --resolve-from <blueprint\|program>/u);
+  assert.match(result.stdout, /genesis sway <guidance\.\.\.>/u);
+  assert.match(result.stdout, /^\s*genesis interrupt$/mu);
   assert.match(result.stdout, /genesis stack init/u);
   assert.match(result.stdout, /genesis stack list/u);
   assert.match(result.stdout, /genesis stack add <piece\.\.\.>/u);
@@ -102,6 +127,8 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis check --realized/u);
   assert.match(result.stdout, /genesis agent-prompt/u);
   assert.match(result.stdout, /--hint <text>/u);
+  assert.match(result.stdout, /--codex-app-server <unix:\/\/\.\.\.>/u);
+  assert.match(result.stdout, /--codex-session <thread-id>/u);
   assert.doesNotMatch(
     result.stdout,
     /bounded realization evidence|different explicit realization|Missing realization/u,
@@ -110,6 +137,39 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /--jsonl/u);
   assert.match(result.stdout, /genesis help --verbose/u);
   assert.equal(result.stderr, "");
+});
+
+test("the executable treats an early stdout consumer close as a clean pipe end", async () => {
+  const result = await executeWithEarlyStdoutClose(["help", "--verbose"]);
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.signal, null);
+  assert.equal(result.stdoutBytes > 0, true);
+  assert.doesNotMatch(result.stderr, /EPIPE|Unhandled 'error' event|node:events/u);
+});
+
+test("the executable does not swallow genuine stdout errors", async () => {
+  const injected = [
+    `process.argv = [process.execPath, ${JSON.stringify(executable)}, "--help"];`,
+    "setImmediate(() => {",
+    "  const error = Object.assign(new Error('synthetic stdout failure'), { code: 'EIO' });",
+    "  process.stdout.emit('error', error);",
+    "});",
+    `await import(${JSON.stringify(new URL("../bin/genesis.js", import.meta.url).href)});`,
+    ""
+  ].join("\n");
+
+  await assert.rejects(
+    executeFile(process.execPath, ["--input-type=module", "--eval", injected], {
+      cwd: packageRoot,
+      encoding: "utf8"
+    }),
+    (error) => (
+      error.code === 1
+      && /synthetic stdout failure/u.test(error.stderr)
+      && /code: 'EIO'/u.test(error.stderr)
+    )
+  );
 });
 
 test("verbose help explains every command and provides miniature tutorials", async () => {
@@ -136,6 +196,8 @@ test("verbose help explains every command and provides miniature tutorials", asy
     "genesis update --abort",
     "genesis next",
     "genesis next --resolve-from <blueprint|program>",
+    "genesis sway <guidance...>",
+    "genesis interrupt",
     "genesis stack init",
     "genesis stack list",
     "genesis stack add <piece...>",
@@ -664,8 +726,32 @@ test("the executable returns the project-agent workflow prompt", async () => {
   );
   assert.match(result.stdout, /After every direct managed-implementation change/u);
   assert.match(result.stdout, /run synchronization again and require it to[\s\S]*converge/u);
+  assert.match(result.stdout, /`CODEX_REASONING_SUMMARY`[\s\S]*prefixed with `genesis:`/u);
+  assert.match(result.stdout, /`genesis sway <guidance>`[\s\S]*exact active turn/u);
   assert.doesNotMatch(result.stdout, /For a feature[^\n]*edit Program first/u);
   assert.doesNotMatch(result.stdout, /`## Seeding`|`## Development`|`## Context`|Genesis structure/u);
+});
+
+test("sway and interrupt fail clearly when no app-server turn is active", async (t) => {
+  const root = await createGitProject(t);
+  for (const command of [["sway", "Keep categories optional."], ["interrupt"]]) {
+    await assert.rejects(
+      executeFile(process.execPath, [
+        executable,
+        ...command,
+        "--project-root",
+        root,
+        "--jsonl",
+      ], { encoding: "utf8" }),
+      (error) => {
+        assert.equal(error.code, 1);
+        const response = JSON.parse(error.stdout.trim());
+        assert.equal(response.type, "genesis.error");
+        assert.equal(response.diagnostic.code, "GENESIS_ACTIVE_RUN_NOT_FOUND");
+        return true;
+      },
+    );
+  }
 });
 
 test("JSON-lines mode emits one machine-readable final result", async (t) => {
@@ -720,16 +806,39 @@ test("binding replaces the old read-only realization command", async (t) => {
   );
 });
 
-test("realize uses the simplified public operation without granting CLI-only AI or executor authority", async (t) => {
+test("CLI model transitions share the published app-server runner and Machine Deslop runner", async (t) => {
   const source = await fs.readFile(new URL("../src/cli.js", import.meta.url), "utf8");
   const executionSource = source.slice(source.indexOf("async function executeCommand"));
   const commandBody = /case "realize":(?<body>[\s\S]*?)case "blueprint":/u.exec(executionSource)?.groups?.body;
   assert.match(commandBody, /realizeProject\(\{/u);
   assert.match(commandBody, /programPaths: inputPath === null \? \[\] : \[inputPath\]/u);
+  assert.match(commandBody, /runner: appServerRunner\(\)/u);
+  assert.match(commandBody, /deslopRunner: appServerRunner\(\)/u);
   assert.doesNotMatch(
     commandBody,
-    /\brunner\b|\bresume\b|\bregisteredNodeRuntimeRoot\b/u,
+    /\bresume\b|\bregisteredNodeRuntimeRoot\b/u,
   );
+  const expected = new Map([
+    ["next", ["runner", "deslopRunner"]],
+    ["update", ["runner"]],
+    ["convert", ["runner", "deslopRunner"]],
+    ["program", ["runner"]],
+    ["move", ["deslopRunner"]],
+    ["rebind", ["runner", "deslopRunner"]],
+    ["sync", ["runner", "deslopRunner"]],
+    ["import", ["runner", "deslopRunner"]],
+    ["compile", ["runner", "deslopRunner"]],
+  ]);
+  for (const [command, properties] of expected) {
+    const body = new RegExp(
+      `case "${command}":[\\s\\S]*?(?=\\n    case "|\\n    default:)`,
+      "u",
+    ).exec(executionSource)?.[0];
+    assert.equal(typeof body, "string", `missing ${command} CLI case`);
+    for (const property of properties) {
+      assert.match(body, new RegExp(`${property}: appServerRunner\\(\\)`, "u"));
+    }
+  }
 
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,
@@ -751,6 +860,111 @@ test("realize uses the simplified public operation without granting CLI-only AI 
   assert.equal(records.at(-1).type, "genesis.result");
   assert.equal(records.at(-1).command, "realize");
   assert.equal(records.at(-1).result.status, "unchanged");
+});
+
+test("CLI model workflows can reuse one explicit app-server and optional session", async (t) => {
+  const root = await createGitProject(t);
+  const endpoint = `unix://${path.join(root, "codex-app-server.sock")}`;
+  const sessionId = "existing_codex_thread_123";
+
+  for (const extraArguments of [
+    ["--codex-app-server", endpoint],
+    [
+      "--codex-app-server",
+      endpoint,
+      "--codex-session",
+      sessionId,
+    ],
+  ]) {
+    const result = await executeFile(process.execPath, [
+      executable,
+      "realize",
+      "--abort",
+      "--project-root",
+      root,
+      ...extraArguments,
+      "--json",
+    ], { encoding: "utf8" });
+    assert.equal(result.stderr, "");
+    assert.equal(JSON.parse(result.stdout).status, "unchanged");
+  }
+
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "realize",
+      "--abort",
+      "--project-root",
+      root,
+      "--codex-session",
+      sessionId,
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 1
+      && /^CLI_CODEX_SESSION_REQUIRES_APP_SERVER:/u.test(error.stderr)
+      && /--codex-session requires --codex-app-server/u.test(error.stderr)
+    ),
+  );
+
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "check",
+      "--project-root",
+      root,
+      "--codex-app-server",
+      endpoint,
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 1
+      && /^CLI_OPTION_NOT_APPLICABLE:/u.test(error.stderr)
+    ),
+  );
+
+  await assert.rejects(
+    executeFile(process.execPath, [
+      executable,
+      "program",
+      "--codex-app-server",
+    ], { encoding: "utf8" }),
+    (error) => (
+      error.code === 1
+      && /^CLI_MISSING_OPTION_VALUE:/u.test(error.stderr)
+    ),
+  );
+
+  const source = await fs.readFile(
+    new URL("../src/cli.js", import.meta.url),
+    "utf8",
+  );
+  const runnerSetupStart = source.indexOf("const appServerRunner = () =>");
+  const runnerSetup = source.slice(
+    runnerSetupStart,
+    source.indexOf("switch (command)", runnerSetupStart),
+  );
+  assert.match(runnerSetup, /mode: "shared"/u);
+  assert.match(
+    runnerSetup,
+    /connectSharedCodexAppServer\(\{[\s\S]*endpoint: options\.codexAppServer/u,
+  );
+  assert.match(runnerSetup, /sessionId: options\.codexSession/u);
+});
+
+test("human Codex reasoning summaries render one bullet per nonblank line", async () => {
+  const source = await fs.readFile(
+    new URL("../src/cli.js", import.meta.url),
+    "utf8",
+  );
+  const formatter = source.slice(
+    source.indexOf("function formatProgress"),
+    source.indexOf("function createProgressWriter"),
+  );
+
+  assert.match(formatter, /event\.code === "CODEX_REASONING_SUMMARY"/u);
+  assert.match(formatter, /\.split\(\/\\r\?\\n\/u\)/u);
+  assert.match(formatter, /\.filter\(\(line\) => \/\\S\/u\.test\(line\)\)/u);
+  assert.match(formatter, /\.map\(\(line\) => `• \$\{line\.trim\(\)\}`\)/u);
+  assert.match(formatter, /\.join\("\\n"\)/u);
 });
 
 test("check distinguishes valid Program from a complete Machine through the CLI", async (t) => {

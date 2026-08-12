@@ -121,6 +121,34 @@ test('resolves an edit default from Program facts and writes the resolved projec
   assert.equal(Object.hasOwn(resolved, 'technology'), false);
 });
 
+test('create v2 sends a created Book to its detail page but cancels without requiring bookId', async (t) => {
+  const root = await project(t, {
+    'genesis/types.md': BOOK_TYPES,
+    'genesis/book-detail-page.md': detailProgram(),
+    'genesis/add-book-page.md': componentProgram({
+      title: 'Add Book page',
+      symbol: 'AddBookPage',
+      uses: '- [`BookDetailPage`](@/book-detail-page.md#bookdetailpage)',
+      body: `The browser opens \`/books/new\` to add one book.
+
+It is a [standard creation form](default:form.create@2) for [Book].`,
+    }),
+  });
+
+  const indexed = await readSemanticProjectIndex(root);
+  assert.deepEqual(codes(indexed.program, 'genesis/add-book-page.md'), []);
+  const addBook = indexed.modules.find(({ programPath }) => (
+    programPath === 'genesis/add-book-page.md'
+  ));
+  const [resolved] = addBook.projection.defaultReferences;
+  assert.equal(resolved.id, 'form.create@2');
+  assert.deepEqual(resolved.selectedFields, ['title', 'author']);
+  assert.deepEqual(resolved.navigation, {
+    afterSave: '@/book-detail-page.md#bookdetailpage',
+    onCancel: 'stay',
+  });
+});
+
 test('selects create fields deterministically and applies only exact allowed overrides', async (t) => {
   const accountTypes = BOOK_TYPES.replace(
     /### `Book`[\s\S]*$/u,

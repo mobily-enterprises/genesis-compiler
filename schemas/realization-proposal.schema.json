@@ -31,7 +31,7 @@
       "required": ["kind", "identity", "provideIds"],
       "properties": {
         "kind": {
-          "enum": ["browser", "command", "document", "http", "package-export", "plugin"]
+          "enum": ["browser", "command", "document", "file-document", "http", "package-export", "plugin"]
         },
         "identity": {
           "type": "string",

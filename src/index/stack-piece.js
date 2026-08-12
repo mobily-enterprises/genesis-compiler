@@ -21,6 +21,7 @@ export const STACK_PIECE_SECTIONS = Object.freeze([
   'Environment',
   'Seeding',
   'Development',
+  'Deslop',
   'Semantic defaults',
   'Boundary harness',
   'Commands',
@@ -172,7 +173,7 @@ function pieceSections(source, piecePath) {
       ...markdownSection(lines, headings, heading),
     },
   ]));
-  for (const required of ['Description', 'Requires']) {
+  for (const required of ['Description', 'Requires', 'Deslop']) {
     if (!sections.has(required)) {
       pieceDiagnostic(piecePath, `A stack piece requires ## ${required}.`, {
         missingSection: required,
@@ -346,6 +347,13 @@ export function parseStackPieceSource(value, {
       path,
     ),
   ]));
+  if (!contributions.deslop) {
+    pieceDiagnostic(
+      path,
+      'The ## Deslop section must contain package-owned guidance or `- Nothing beyond the universal policy.`.',
+      { section: 'Deslop' },
+    );
+  }
   const commandSection = parsed.sections.get('Commands');
   const commands = commandSection
     ? parseStackCommandLines(

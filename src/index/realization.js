@@ -31,6 +31,13 @@ export function realizationAuxiliaries(value) {
     .sort();
 }
 
+export function realizationResources(value) {
+  return (value?.files || [])
+    .filter((entry) => entry.role === 'resource')
+    .map((entry) => entry.path)
+    .sort();
+}
+
 export function realizationIdentity(programPath, value) {
   const canonicalProgram = normalizeRelative(programPath);
   const primary = realizationPrimary(value);
@@ -47,6 +54,10 @@ export function realizationIdentity(programPath, value) {
       ...realizationAuxiliaries(value).map((file) => ({
         path: file,
         role: 'auxiliary',
+      })),
+      ...realizationResources(value).map((file) => ({
+        path: file,
+        role: 'resource',
       })),
     ],
   };
@@ -101,6 +112,7 @@ export function pairFromRealization(
     implementationPath,
     auxiliaryRoot: conventionalAuxiliaryRoot(implementationPath),
     auxiliaryPaths: realizationAuxiliaries(value),
+    resourcePaths: realizationResources(value),
     environment: realizationEnvironment(value),
     realizationPath: ownershipPathFor(canonicalProgram),
     realizationSchemaVersion: value.schemaVersion,
@@ -144,11 +156,13 @@ export function buildRealizationIndex(modules) {
     const programFile = module.programPath;
     const environment = realizationEnvironment(realization);
     const auxiliaryPaths = realizationAuxiliaries(realization);
+    const resourcePaths = realizationResources(realization);
     records.push({
       programFile,
       environment,
       primary,
       auxiliaries: auxiliaryPaths,
+      resources: resourcePaths,
       targetAdapter: descriptor?.adapter || null,
       bindingPath: ownershipPathFor(programFile),
       implicit: Boolean(realization.implicit),
@@ -165,6 +179,13 @@ export function buildRealizationIndex(modules) {
         role: 'auxiliary',
       });
     }
+    for (const resource of resourcePaths) {
+      files.push({
+        path: resource,
+        programFile,
+        role: 'resource',
+      });
+    }
   }
   records.sort((left, right) => left.programFile.localeCompare(right.programFile));
   files.sort((left, right) => (
@@ -172,9 +193,12 @@ export function buildRealizationIndex(modules) {
     || left.programFile.localeCompare(right.programFile)
     || left.role.localeCompare(right.role)
   ));
+  const hasResources = files.some(({ role }) => role === 'resource');
   return {
-    schemaVersion: 2,
-    modules: records,
+    schemaVersion: hasResources ? 3 : 2,
+    modules: hasResources
+      ? records
+      : records.map(({ resources, ...record }) => record),
     files,
   };
 }

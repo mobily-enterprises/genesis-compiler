@@ -83,7 +83,7 @@ async function knowledgeFixture(t) {
   };
 }
 
-test('stack install emits schema 7 with exact skill-directory, profile, and substrate identities', async (t) => {
+test('stack install emits schema 8 with exact skill-directory, profile, substrate, and Deslop identities', async (t) => {
   const root = await createGitProject(t);
   await fs.rm(path.join(root, 'genesis', 'stack.md'));
   const fixture = await knowledgeFixture(t);
@@ -98,7 +98,7 @@ test('stack install emits schema 7 with exact skill-directory, profile, and subs
     path.join(root, '.genesis', 'stack.json'),
     'utf8',
   ));
-  assert.equal(projection.schemaVersion, 7);
+  assert.equal(projection.schemaVersion, 8);
   assert.deepEqual(projection.substrate, {
     component: 'jskit',
     strategy: 'jskit-substrate@1',
@@ -235,7 +235,7 @@ test('a standalone Node.js stack freezes the package-owned standard skill and pr
     path.join(root, '.genesis', 'stack.json'),
     'utf8',
   ));
-  assert.equal(projection.schemaVersion, 6);
+  assert.equal(projection.schemaVersion, 8);
   assert.equal(projection.components.length, 1);
   const [nodejs] = projection.components;
   assert.equal(nodejs.id, 'nodejs');

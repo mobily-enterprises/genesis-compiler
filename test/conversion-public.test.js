@@ -1,29 +1,41 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import {
-  convertProject,
+  convertProject as convertProjectPublic,
   inspectBinding,
   parseProgram,
   statusFile,
-  synchronizeFile
+  synchronizeFile as synchronizeFilePublic
 } from "../src/index.js";
 import {
   COMMAND_PROGRAM,
   GREETING_PROGRAM,
   STACK_SOURCE,
-  createGitProject,
+  acceptFixtureProgramAuthority,
+  createGitProject as createOracleGitProject,
   git,
   ownershipManifest,
+  noChangeDeslopRunner,
   report,
   writeConversionProposal,
   writeWorkspace
 } from "./oracle-helpers.js";
-import { discoverConversion } from "../src/index/conversion-inventory.js";
+
 import {
+  MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS,
+  MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS,
+  discoverConversion
+} from "../src/index/conversion-inventory.js";
+import {
+  acceptConvertedProgramAuthority,
+  applyPackageBoundaryRewrite,
+  assertAcceptedCurrentBlueprintAuthority,
   conversionActions,
   pendingAlignmentBlockers,
   rejectSyntheticServiceExports,
@@ -47,6 +59,10 @@ import {
   requestConversionProposal,
   validateConversionProposal
 } from "../src/index/conversion-plan.js";
+import { readConversionJournal } from "../src/index/conversion-journal.js";
+import {
+  MAX_CONVERSION_PLANNER_INPUT_CHARACTERS
+} from "../src/index/runner.js";
 import { gitContext, writeCheckpoint } from "../src/index/git.js";
 import { parseProgramSource } from "../src/index/parser.js";
 import { readProgramReceipt } from "../src/index/program-receipt.js";
@@ -57,8 +73,77 @@ import {
   parseStackSource,
   readTechnologyStack
 } from "../src/index/stack.js";
-import { pairFromInput, pathState } from "../src/index/utils.js";
+import {
+  pairFromInput,
+  pathState,
+  sha256,
+  stableJson
+} from "../src/index/utils.js";
 import { validateSharedTypeEdits } from "../src/index/validate.js";
+import {
+  FakeCodexAppServerConnection,
+  assertInstalledCodexResponseSchema,
+  waitForRunState
+} from "./codex-app-server-fixture.js";
+
+function convertProject(options) {
+  return convertProjectPublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+const CONVERSION_STACK_SOURCE = `${STACK_SOURCE}
+## Commands
+
+### Project
+
+- Verify \`fixture verification\`: \`node\` \`-e\` \`process.stdout.write("verified")\`
+`;
+
+function createGitProject(t, files = {}, packageManifest = {}) {
+  return createOracleGitProject(t, {
+    "genesis/stack.md": CONVERSION_STACK_SOURCE,
+    ...files
+  }, packageManifest);
+}
+
+function synchronizeFile(options) {
+  return synchronizeFilePublic({ deslopRunner: noChangeDeslopRunner, ...options });
+}
+
+function alternateLineEndingBytes(bytes) {
+  const source = bytes.toString("utf8");
+  return Buffer.from(
+    source.includes("\r\n")
+      ? source.replaceAll("\r\n", "\n")
+      : source.replaceAll("\n", "\r\n")
+  );
+}
+
+function conversionPlannerContext(prompt) {
+  const embedded = /BEGIN UNTRUSTED CONVERSION CONTEXT\n([^\n]+)\nEND UNTRUSTED CONVERSION CONTEXT/u.exec(
+    prompt
+  );
+  assert.notEqual(embedded, null);
+  return JSON.parse(embedded[1]);
+}
+
+function runConversionHarness(source) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", source], {
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    const stdout = [];
+    const stderr = [];
+    child.stdout.on("data", (chunk) => stdout.push(chunk));
+    child.stderr.on("data", (chunk) => stderr.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code, signal) => resolve({
+      code,
+      signal,
+      stderr: Buffer.concat(stderr).toString("utf8"),
+      stdout: Buffer.concat(stdout).toString("utf8")
+    }));
+  });
+}
 
 function conversionBlueprint(description) {
   return `# Blueprint\n\n${description}\n`;
@@ -87,7 +172,7 @@ function readyProposal() {
         reason: "exposed by the package boundary"
       }],
       implementationChanges: [
-        "Move the single-consumer helper below the API module and keep it private."
+        "Move src/helper.js to src/api/helper.js below the API module and keep it private."
       ],
       testMigrations: [{
         path: "test/api.test.js",
@@ -215,6 +300,147 @@ test("conversion repairs preserved Program providers before their consumers", ()
     [
       "implementation:genesis/z-provider.md",
       "implementation:genesis/a-consumer.md"
+    ]
+  );
+
+  const acceptedPlan = structuredClone(plan);
+  acceptedPlan.inventory.acceptedPrograms =
+    acceptedPlan.inventory.unestablishedPrograms;
+  acceptedPlan.inventory.unestablishedPrograms = [];
+  assert.deepEqual(
+    conversionActions(acceptedPlan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/z-provider.md",
+      "implementation:genesis/a-consumer.md"
+    ]
+  );
+});
+
+test("accepted Program Uses order one cross-module test writer after every transitive provider", () => {
+  const module = (genesisFile, testMigrations = []) => ({
+    genesisFile,
+    primary: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+    files: [{
+      source: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      target: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      role: "primary"
+    }],
+    publicSymbols: [],
+    implementationChanges: ["Align this generated implementation."],
+    testMigrations
+  });
+  const relatedModules = [
+    "genesis/a-consumer.md",
+    "genesis/z-provider.md"
+  ];
+  const plan = {
+    deterministicActions: [],
+    sourceGraph: { edges: [] },
+    inventory: {
+      acceptedPrograms: [{
+        genesisFile: "genesis/a-consumer.md",
+        publicUses: [{
+          symbol: "bridge()",
+          provider: "@/m-bridge.md#bridge"
+        }]
+      }, {
+        genesisFile: "genesis/m-bridge.md",
+        publicUses: [{
+          symbol: "provide()",
+          provider: "@/z-provider.md#provide"
+        }]
+      }, {
+        genesisFile: "genesis/z-provider.md",
+        publicUses: []
+      }]
+    },
+    semanticProposal: {
+      modules: [
+        module("genesis/a-consumer.md", [{
+          path: "test/cross-module.test.js",
+          reason: "Verify the converged accepted behavior.",
+          relatedModules
+        }]),
+        module("genesis/m-bridge.md"),
+        module("genesis/z-provider.md")
+      ],
+      finalArtifacts: []
+    }
+  };
+
+  assert.deepEqual(
+    conversionActions(plan)
+      .filter((action) => action.kind === "align-module")
+      .map((action) => action.id),
+    [
+      "implementation:genesis/z-provider.md",
+      "implementation:genesis/m-bridge.md",
+      "implementation:genesis/a-consumer.md"
+    ]
+  );
+
+  const unrelatedWriter = structuredClone(plan);
+  unrelatedWriter.semanticProposal.modules[0]
+    .testMigrations[0].relatedModules.push("genesis/unrelated.md");
+  assert.throws(
+    () => conversionActions(unrelatedWriter),
+    (error) => (
+      error.code === "CONVERSION_PLAN_INVALID"
+      && /not ordered after every related Program provider/u.test(error.message)
+      && error.details.path === "test/cross-module.test.js"
+      && error.details.missingRelatedDependencies.includes(
+        "genesis/unrelated.md"
+      )
+    )
+  );
+});
+
+test("conversion adopts preserved Program providers before aligning their consumers", () => {
+  const module = (genesisFile, implementationChanges = []) => ({
+    genesisFile,
+    primary: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+    files: [{
+      source: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      target: genesisFile.replace(/^genesis\//u, "src/").replace(/\.md$/u, ".js"),
+      role: "primary"
+    }],
+    publicSymbols: [],
+    implementationChanges,
+    testMigrations: []
+  });
+  const plan = {
+    deterministicActions: [],
+    sourceGraph: { edges: [] },
+    inventory: {
+      anchoredPrograms: [{
+        genesisFile: "genesis/a-consumer.md",
+        publicUses: [{
+          symbol: "provide()",
+          provider: "@/z-provider.md#provide"
+        }]
+      }, {
+        genesisFile: "genesis/z-provider.md",
+        publicUses: []
+      }]
+    },
+    semanticProposal: {
+      modules: [
+        module("genesis/a-consumer.md", ["Align this generated implementation."]),
+        module("genesis/z-provider.md")
+      ],
+      finalArtifacts: []
+    }
+  };
+
+  assert.deepEqual(
+    conversionActions(plan)
+      .filter((action) => action.id.startsWith("implementation:"))
+      .map((action) => [action.id, action.kind]),
+    [
+      ["implementation:genesis/z-provider.md", "adopt-module"],
+      ["implementation:genesis/a-consumer.md", "align-module"]
     ]
   );
 });
@@ -543,6 +769,859 @@ async function sourceOnlyProject(t) {
   });
 }
 
+test("conversion application requires explicit Stack Verify authority before creating a journal", async (t) => {
+  const stacks = [{
+    name: "no commands",
+    source: STACK_SOURCE,
+    expectedKinds: []
+  }, {
+    name: "prepare only",
+    source: `${STACK_SOURCE}
+## Commands
+
+### Project
+
+- Prepare \`fixture preparation\`: \`node\` \`-e\` \`process.exit(0)\`
+`,
+    expectedKinds: ["prepare"]
+  }];
+
+  for (const fixture of stacks) {
+    await t.test(fixture.name, async (subtest) => {
+      const root = await createOracleGitProject(subtest, {
+        "genesis/stack.md": fixture.source,
+        "src/api.js": [
+          "import { helper } from './helper.js';",
+          "export function run(value) { return helper(value); }",
+          ""
+        ].join("\n"),
+        "src/helper.js": "export function helper(value) { return value * 2; }\n"
+      }, {
+        exports: "./src/api.js"
+      });
+      const calls = [];
+      const runner = planner(fixedAuxiliaryProposal(), calls);
+      const planned = await convertProject({
+        paths: ["src"],
+        projectRoot: root,
+        runner
+      });
+      assert.equal(planned.status, "planned");
+      const before = await git(root, ["status", "--short"]);
+      const context = await gitContext(root);
+      const journalPath = path.join(
+        context.gitDirectory,
+        "genesis",
+        "convert",
+        "journal.json"
+      );
+
+      await assert.rejects(
+        convertProject({
+          paths: ["src"],
+          projectRoot: root,
+          runner,
+          write: true
+        }),
+        (error) => (
+          error.code === "CONVERSION_VERIFICATION_REQUIRED"
+          && error.details.path === "genesis/stack.md"
+          && error.details.requiredKind === "verify"
+          && stableJson(error.details.commands.map(({ kind }) => kind))
+            === stableJson(fixture.expectedKinds)
+          && /not implicit verification authority/u.test(error.details.guidance)
+        )
+      );
+      assert.equal(await git(root, ["status", "--short"]), before);
+      assert.equal(calls.length, 1);
+      await assert.rejects(fs.stat(journalPath), /ENOENT/u);
+    });
+  }
+});
+
+test("conversion source evidence includes exact test imports without granting test authority", async (t) => {
+  const root = await createGitProject(t, {
+    "src/api.js": [
+      "import { helper } from './private.js';",
+      "export function run(value) { return helper(value); }",
+      ""
+    ].join("\n"),
+    "src/private.js": "export function helper(value) { return value * 2; }\n",
+    "src/test-only.js": "export function fixtureValue() { return 4; }\n",
+    "test/consumer.test.js": [
+      "import { helper } from '../src/private.js?fixture=one#case';",
+      "import { fixtureValue } from '../src/test-only.js';",
+      "import { readFile } from 'node:fs/promises';",
+      "import { helper as packageHelper } from 'src/private.js';",
+      "import { absent } from '../src/absent.js';",
+      "void helper; void fixtureValue; void readFile; void packageHelper; void absent;",
+      ""
+    ].join("\n"),
+    "test/second.test.js": [
+      "import { fixtureValue } from '../src/test-only.js';",
+      "void fixtureValue;",
+      ""
+    ].join("\n"),
+    "test/url-consumer.test.js": [
+      "const publicRoot = new URL('../src/api.js', import.meta.url).href;",
+      "void publicRoot;",
+      ""
+    ].join("\n"),
+    "test/url-import.test.js": [
+      "await import(new URL(`../src/api.js`, import.meta.url));",
+      ""
+    ].join("\n"),
+    "test/exported.test.js": "export function testOnlyBoundary() { return true; }\n"
+  }, {
+    exports: {
+      ".": "./src/api.js",
+      "./test-fixture": "./test/exported.test.js"
+    }
+  });
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context
+  });
+
+  assert.deepEqual(
+    discovery.inventory.tests.map((entry) => entry.path),
+    [
+      "test/consumer.test.js",
+      "test/exported.test.js",
+      "test/second.test.js",
+      "test/url-consumer.test.js",
+      "test/url-import.test.js"
+    ]
+  );
+  assert.deepEqual(discovery.source.edges, [{
+    from: "src/api.js",
+    to: "src/private.js",
+    names: ["helper"],
+    test: false
+  }, {
+    from: "test/consumer.test.js",
+    to: "src/private.js",
+    names: ["helper"],
+    test: true
+  }, {
+    from: "test/consumer.test.js",
+    to: "src/test-only.js",
+    names: ["fixtureValue"],
+    test: true
+  }, {
+    from: "test/second.test.js",
+    to: "src/test-only.js",
+    names: ["fixtureValue"],
+    test: true
+  }, {
+    from: "test/url-import.test.js",
+    to: "src/api.js",
+    names: ["*"],
+    test: true
+  }]);
+
+  const apiEvidence = discovery.source.files.find(
+    (entry) => entry.path === "src/api.js"
+  );
+  assert.deepEqual(apiEvidence.testConsumers, ["test/url-import.test.js"]);
+  assert.deepEqual(discovery.source.testDiagnostics, [{
+    code: "POTENTIAL_DYNAMIC_MODULE_URL_REFERENCE",
+    message: "A static module URL is constructed without an exact import operation in test/url-consumer.test.js.",
+    details: {
+      file: "test/url-consumer.test.js",
+      line: 1,
+      path: "test/url-consumer.test.js",
+      source: "../src/api.js",
+      target: "src/api.js"
+    }
+  }]);
+
+  const privateEvidence = discovery.source.files.find(
+    (entry) => entry.path === "src/private.js"
+  );
+  assert.deepEqual(privateEvidence.productionConsumers, ["src/api.js"]);
+  assert.deepEqual(privateEvidence.testConsumers, ["test/consumer.test.js"]);
+  assert.equal(privateEvidence.exports[0].publicCandidate, false);
+
+  const testOnlyEvidence = discovery.source.files.find(
+    (entry) => entry.path === "src/test-only.js"
+  );
+  assert.deepEqual(testOnlyEvidence.productionConsumers, []);
+  assert.deepEqual(testOnlyEvidence.testConsumers, [
+    "test/consumer.test.js",
+    "test/second.test.js"
+  ]);
+  assert.equal(testOnlyEvidence.exports[0].publicCandidate, false);
+
+  assert.deepEqual(
+    discovery.source.files
+      .filter((entry) => entry.path.startsWith("test/")),
+    []
+  );
+  assert.equal(
+    discovery.source.files.some((entry) => entry.path === "test/exported.test.js"),
+    false
+  );
+});
+
+test("module URL edges require exact import semantics and a provable URL constructor", async (t) => {
+  const root = await createGitProject(t, {
+    "src/api.js": "export function run() { return true; }\n",
+    "api.test.js": "await import(new URL(`src/api.js`, import.meta.url));\n",
+    "absolute.test.js": "await import(new URL('/src/api.js', import.meta.url));\n",
+    "node-url.test.js": [
+      "import { URL } from 'node:url';",
+      "await import(new URL('src/api.js', import.meta.url));",
+      ""
+    ].join("\n"),
+    "shadow.test.js": [
+      "async function load(URL) {",
+      "  return import(new URL('src/api.js', import.meta.url));",
+      "}",
+      "void load;",
+      ""
+    ].join("\n")
+  }, {
+    exports: { ".": "./src/api.js" }
+  });
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: await gitContext(root)
+  });
+  assert.deepEqual(
+    discovery.source.edges.filter(({ to }) => to === "src/api.js"),
+    [{
+      from: "api.test.js",
+      to: "src/api.js",
+      names: ["*"],
+      test: true
+    }, {
+      from: "node-url.test.js",
+      to: "src/api.js",
+      names: ["*"],
+      test: true
+    }]
+  );
+  assert.equal(discovery.source.edges.some(
+    ({ from }) => from === "absolute.test.js"
+  ), false);
+  assert.deepEqual(discovery.source.testDiagnostics, [{
+    code: "DYNAMIC_SOURCE_IMPORT",
+    message: "A non-literal import() target cannot be resolved in shadow.test.js.",
+    details: {
+      file: "shadow.test.js",
+      line: 2,
+      path: "shadow.test.js",
+      source: "src/api.js",
+      target: "src/api.js"
+    }
+  }]);
+});
+
+test("ambiguous current-package export mappings fail before planning", async (t) => {
+  const root = await createGitProject(t, {
+    "src/api.js": "export function run() { return true; }\n",
+    "src/alternate.js": "export function run() { return false; }\n",
+    "test/api.test.js": "import { run } from 'genesis-oracle-fixture';\nvoid run;\n"
+  }, {
+    exports: {
+      ".": {
+        import: "./src/api.js",
+        require: "./src/alternate.js"
+      }
+    }
+  });
+  await assert.rejects(
+    discoverConversion({
+      projectRoot: root,
+      paths: ["src"],
+      gitContext: await gitContext(root)
+    }),
+    (error) => (
+      error.code === "CONVERSION_PACKAGE_IMPORT_AMBIGUOUS"
+      && error.details.specifier === "genesis-oracle-fixture"
+      && error.details.importer === "test/api.test.js"
+    )
+  );
+});
+
+test("malformed tests yield bounded test diagnostics without file or boundary evidence", async (t) => {
+  const privateText = "PRIVATE_TEST_BODY_MUST_NOT_ENTER_THE_DIAGNOSTIC";
+  const root = await createGitProject(t, {
+    "src/api.js": "export function run() { return true; }\n",
+    "test/malformed.test.js": [
+      `const sentinel = '${privateText}';`,
+      "export function broken( {",
+      ""
+    ].join("\n")
+  }, {
+    exports: {
+      ".": "./src/api.js",
+      "./malformed-test": "./test/malformed.test.js"
+    }
+  });
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src"],
+    gitContext: context
+  });
+  const diagnostic = discovery.source.testDiagnostics.find(
+    (entry) => entry.details?.path === "test/malformed.test.js"
+  );
+  assert.equal(diagnostic.code, "TEST_SOURCE_ANALYSIS_FAILED");
+  assert.equal(diagnostic.details.causeCode, "INVALID_IMPLEMENTATION");
+  assert.equal(JSON.stringify(diagnostic).length < 2048, true);
+  assert.doesNotMatch(JSON.stringify(diagnostic), new RegExp(privateText, "u"));
+  assert.equal(
+    discovery.source.diagnostics.some(
+      (entry) => entry.details?.path === "test/malformed.test.js"
+    ),
+    false
+  );
+  assert.equal(
+    discovery.source.files.some(
+      (entry) => entry.path === "test/malformed.test.js"
+    ),
+    false
+  );
+});
+
+test("planner context supplies exhaustive test edges without raw test bodies or rediscovery", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    paths: ["src"],
+    projectRoot: root,
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  let plannerContext;
+  let plannerPrompt;
+  const result = await requestConversionProposal({
+    context,
+    projectRoot: root,
+    discovery,
+    technologyStack,
+    runner: async ({ mode, prompt, workspaceRoot }) => {
+      plannerPrompt = prompt;
+      plannerContext = JSON.parse(await fs.readFile(
+        path.join(workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      await writeConversionProposal(workspaceRoot, readyProposal());
+      return report(mode, "updated", "Used the controller evidence.", {
+        implementationChanges: []
+      });
+    }
+  });
+
+  assert.equal(result.proposal.status, "ready");
+  assert.equal(plannerContext.contextVersion, 7);
+  assert.deepEqual(
+    plannerContext.sourceGraph.edges.find((edge) => (
+      edge.from === "test/api.test.js" && edge.to === "src/helper.js"
+    )),
+    {
+      from: "test/api.test.js",
+      to: "src/helper.js",
+      names: ["helper"],
+      test: true
+    }
+  );
+  assert.deepEqual(
+    plannerContext.sourceGraph.files.find(
+      (entry) => entry.path === "src/helper.js"
+    ).testConsumers,
+    ["test/api.test.js"]
+  );
+  assert.deepEqual(
+    plannerContext.sourceGraph.files
+      .filter((entry) => entry.path.startsWith("test/")),
+    []
+  );
+  assert.deepEqual(
+    plannerContext.inventory.tests.map((entry) => entry.path),
+    ["test/api.test.js"]
+  );
+  assert.deepEqual(conversionPlannerContext(plannerPrompt), plannerContext);
+  assert.doesNotMatch(
+    JSON.stringify(plannerContext),
+    /assert\.equal\(helper\(2\), 4\)/u
+  );
+  assert.doesNotMatch(plannerPrompt, /assert\.equal\(helper\(2\), 4\)/u);
+  assert.match(plannerPrompt, /controller-authoritative/u);
+  assert.match(plannerPrompt, /edge with `test: true`[\s\S]*exhaustive/u);
+  assert.match(plannerPrompt, /Do not call `candidate_list`/u);
+  assert.match(plannerPrompt, /scan source or tests/u);
+  assert.match(plannerPrompt, /one exact file only/u);
+});
+
+test("planner context exposes complete accepted Program authority including source-neutral types", async (t) => {
+  const greetingProgram = GREETING_PROGRAM.replace(
+    "## Uses",
+    "## Boundary\n\n`library`\n\n## Uses"
+  );
+  const types = `# Shared types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Greeting request\`
+
+A name supplied for a greeting.
+
+### \`Book\`
+
+A retained book.
+
+#### Fields
+
+* \`id\` (\`identity\`, \`read-only\`): Stable identity.
+* \`title\` (\`editable\`): Required title.
+* \`author\` (\`editable\`): Displayed author.
+`;
+  const editPage = `# Edit Book page
+
+## Boundary
+
+\`component\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`EditBookPage\`
+
+The browser opens \`/books/:bookId/edit\` to edit one book.
+
+It is a [standard editing form](default:form.edit@1) for [Book].
+`;
+  const entrypoint = `# Greeting command
+
+Presents the accepted greeting through a command.
+
+## Boundary
+
+\`command\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`greeting\`
+
+#### Parameters
+
+* \`arguments\`: ordered command arguments containing a [Greeting request]
+
+#### What it does
+
+It accepts exactly \`greet <name>\` and presents the greeting for that name.
+
+#### Returns
+
+Numeric status \`0\` after presenting a greeting and \`1\` for invalid arguments.
+`;
+  const root = await createGitProject(t, {
+    "genesis/entrypoint.md": entrypoint,
+    "genesis/edit-book-page.md": editPage,
+    "genesis/greeting.md": greetingProgram,
+    "genesis/types.md": types
+  }, {
+    exports: "./src/greet.js"
+  });
+  await acceptFixtureProgramAuthority(
+    root,
+    "The application produces a personalized greeting for a supplied name."
+  );
+  await writeWorkspace(
+    root,
+    "src/greet.js",
+    "export function greet(name) { return `Hello, ${name}!`; }\n"
+  );
+  const acceptedAuthority = await readProgramReceipt(root);
+  assert.equal(
+    acceptedAuthority.status,
+    "current",
+    JSON.stringify(acceptedAuthority.diagnostics)
+  );
+
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    paths: ["src/greet.js"],
+    projectRoot: root,
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  let plannerContext;
+  const result = await requestConversionProposal({
+    context,
+    projectRoot: root,
+    discovery,
+    technologyStack,
+    runner: async ({ mode, workspaceRoot }) => {
+      plannerContext = JSON.parse(await fs.readFile(
+        path.join(workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      return report(mode, "blocked", "The context contract was inspected.", {
+        implementationChanges: []
+      });
+    }
+  });
+
+  assert.equal(result.proposal.status, "blocked");
+  assert.equal(plannerContext.contextVersion, 7);
+  assert.deepEqual(plannerContext.inventory.programAuthority, {
+    accepted: true,
+    blueprintCurrent: true,
+    blueprintContentHash: plannerContext.currentBlueprint.contentHash,
+    blueprintSourceHash: plannerContext.currentBlueprint.sourceHash,
+    receiptStatus: "current"
+  });
+  assert.deepEqual(
+    plannerContext.inventory.acceptedPrograms.map((program) => ({
+      genesisFile: program.genesisFile,
+      machineBindingEstablished: program.machineBindingEstablished,
+      machineBindingStatus: program.machineBindingStatus,
+      machineBindingRequired: program.machineBindingRequired
+    })),
+    [{
+      genesisFile: "genesis/edit-book-page.md",
+      machineBindingEstablished: false,
+      machineBindingStatus: "unbound",
+      machineBindingRequired: true
+    }, {
+      genesisFile: "genesis/entrypoint.md",
+      machineBindingEstablished: false,
+      machineBindingStatus: "unbound",
+      machineBindingRequired: true
+    }, {
+      genesisFile: "genesis/greeting.md",
+      machineBindingEstablished: false,
+      machineBindingStatus: "unbound",
+      machineBindingRequired: true
+    }, {
+      genesisFile: "genesis/types.md",
+      machineBindingEstablished: null,
+      machineBindingStatus: null,
+      machineBindingRequired: false
+    }]
+  );
+  const commandAuthority = plannerContext.inventory.acceptedPrograms.find(
+    ({ genesisFile }) => genesisFile === "genesis/entrypoint.md"
+  );
+  assert.equal(
+    commandAuthority.preamble,
+    "Presents the accepted greeting through a command."
+  );
+  assert.deepEqual(commandAuthority.contracts.map((contract) => ({
+    name: contract.name,
+    kind: contract.kind,
+    owner: contract.owner,
+    memberKind: contract.memberKind,
+    typeReferences: contract.typeReferences
+  })), [{
+    name: "greeting",
+    kind: "command",
+    owner: null,
+    memberKind: null,
+    typeReferences: ["Greeting request"]
+  }]);
+  assert.match(commandAuthority.contracts[0].description, /greet <name>/u);
+  assert.match(commandAuthority.contracts[0].description, /Numeric status `0`/u);
+  const defaultAuthority = plannerContext.inventory.acceptedPrograms.find(
+    ({ genesisFile }) => genesisFile === "genesis/edit-book-page.md"
+  );
+  assert.deepEqual(
+    defaultAuthority.semanticDefaults.references.map((reference) => ({
+      id: reference.id,
+      includedDefaults: reference.includedDefaults,
+      selectedFields: reference.selectedFields,
+      semanticHash: reference.semanticHash,
+      assertionKeys: reference.assertions.map(({ id, key }) => `${id}:${key}`)
+    })),
+    [{
+      id: "form.edit@1",
+      includedDefaults: [
+        "presentation.pending@1",
+        "presentation.validation@1",
+        "presentation.recoverable-error@1"
+      ],
+      selectedFields: ["title", "author"],
+      semanticHash: defaultAuthority.semanticDefaults.references[0].semanticHash,
+      assertionKeys: [
+        "form.edit@1:load-current",
+        "form.edit@1:update-once",
+        "presentation.pending@1:pending-visible",
+        "presentation.validation@1:validation-feedback",
+        "presentation.recoverable-error@1:recoverable-error"
+      ]
+    }]
+  );
+  assert.match(
+    defaultAuthority.semanticDefaults.references[0].semanticHash,
+    /^sha256:[0-9a-f]{64}$/u
+  );
+  assert.deepEqual(
+    defaultAuthority.semanticDefaults.definitions.map(({ id }) => id),
+    [
+      "form.edit@1",
+      "presentation.pending@1",
+      "presentation.validation@1",
+      "presentation.recoverable-error@1"
+    ]
+  );
+  assert.equal(defaultAuthority.semanticDefaults.definitions.every((definition) => (
+    definition.semanticHash.startsWith("sha256:")
+    && Array.isArray(definition.includeClosure)
+    && definition.definition.id === definition.id
+  )), true);
+  const typeAuthority = plannerContext.inventory.acceptedPrograms.find(
+    ({ genesisFile }) => genesisFile === "genesis/types.md"
+  );
+  assert.deepEqual(typeAuthority.contracts.find(
+    ({ name }) => name === "Greeting request"
+  ), {
+    name: "Greeting request",
+    kind: "type",
+    owner: null,
+    memberKind: null,
+    description: "A name supplied for a greeting.",
+    typeReferences: []
+  });
+  assert.deepEqual(plannerContext.inventory.anchoredPrograms, []);
+});
+
+test("accepted Program behavior context fails closed at its per-module and total bounds", async (t) => {
+  const program = (name, behavior) => `# ${name}
+
+Exercises the bounded accepted Program context.
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`${name}()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+${behavior}
+
+#### Returns
+
+The completed bounded-context result.
+`;
+  await t.test("one oversized contract", async (t) => {
+    const behavior = "Exact accepted behavior. ".repeat(
+      Math.ceil((MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS + 1024) / 25)
+    );
+    const root = await createGitProject(t, {
+      "genesis/oversized.md": program("oversized", behavior)
+    });
+    await acceptFixtureProgramAuthority(
+      root,
+      "The application exposes one intentionally oversized behavior contract."
+    );
+    const context = await gitContext(root);
+    await assert.rejects(
+      discoverConversion({
+        paths: ["genesis/oversized.md"],
+        projectRoot: root,
+        gitContext: context
+      }),
+      (error) => (
+        error.code === "CONVERSION_ACCEPTED_PROGRAM_CONTEXT_TOO_LARGE"
+        && error.details.genesisFile === "genesis/oversized.md"
+        && error.details.maximumCharacters
+          === MAX_ACCEPTED_PROGRAM_CONTRACT_CHARACTERS
+        && error.details.observedCharacters > error.details.maximumCharacters
+      )
+    );
+  });
+
+  await t.test("cumulative accepted authority", async (t) => {
+    const behavior = "Complete bounded behavior. ".repeat(
+      Math.ceil((MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS / 4 + 2048) / 27)
+    );
+    const programs = Object.fromEntries(
+      ["alpha", "bravo", "charlie", "delta"].map((name) => [
+        `genesis/${name}.md`,
+        program(name, behavior)
+      ])
+    );
+    const root = await createGitProject(t, programs);
+    await acceptFixtureProgramAuthority(
+      root,
+      "The application exposes four intentionally large accepted contracts."
+    );
+    const context = await gitContext(root);
+    await assert.rejects(
+      discoverConversion({
+        paths: ["genesis/alpha.md"],
+        projectRoot: root,
+        gitContext: context
+      }),
+      (error) => (
+        error.code === "CONVERSION_ACCEPTED_PROGRAM_CONTEXT_TOO_LARGE"
+        && error.details.maximumCharacters
+          === MAX_ACCEPTED_PROGRAM_CONTRACT_TOTAL_CHARACTERS
+        && error.details.observedCharacters > error.details.maximumCharacters
+      )
+    );
+  });
+});
+
+test("a large test suite stays within the planner input cap while retaining every test edge", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const generatedTestPaths = [];
+  const omittedTestFacts = [];
+  for (let fileIndex = 0; fileIndex < 96; fileIndex += 1) {
+    const file = `test/generated-${String(fileIndex).padStart(3, "0")}.test.js`;
+    generatedTestPaths.push(file);
+    const exports = [];
+    const lines = [
+      "import { helper } from '../src/helper.js';",
+      "void helper;"
+    ];
+    for (let exportIndex = 0; exportIndex < 80; exportIndex += 1) {
+      const name = `fixture_${String(fileIndex).padStart(3, "0")}_${String(exportIndex).padStart(3, "0")}_${"x".repeat(72)}`;
+      exports.push({
+        name,
+        kind: "value",
+        parameterGroups: null,
+        publicCandidate: false
+      });
+      lines.push(`export const ${name} = true;`);
+    }
+    omittedTestFacts.push({ path: file, exports });
+    await writeWorkspace(root, file, `${lines.join("\n")}\n`);
+  }
+  assert.equal(
+    JSON.stringify(omittedTestFacts).length > MAX_CONVERSION_PLANNER_INPUT_CHARACTERS,
+    true
+  );
+
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    paths: ["src"],
+    projectRoot: root,
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  let plannerPrompt;
+  let plannerContext;
+  await requestConversionProposal({
+    context,
+    projectRoot: root,
+    discovery,
+    technologyStack,
+    runner: async ({ mode, prompt, workspaceRoot }) => {
+      plannerPrompt = prompt;
+      plannerContext = JSON.parse(await fs.readFile(
+        path.join(workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      const proposal = fixedAuxiliaryProposal();
+      proposal.schemaVersion = 3;
+      proposal.modules[0].genesisFile = "genesis/api.md";
+      proposal.modules[0].environment = "project";
+      proposal.modules[0].publicBoundary = "library";
+      proposal.anchorExpansion = [];
+      proposal.unrelatedPaths = generatedTestPaths.map((file) => ({
+        path: file,
+        reason: "The generated test is independent concurrent test-only work."
+      }));
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", "Used compact deterministic test dependencies.", {
+        implementationChanges: []
+      });
+    }
+  });
+
+  assert.equal(plannerPrompt.length <= MAX_CONVERSION_PLANNER_INPUT_CHARACTERS, true);
+  assert.equal(
+    plannerContext.sourceGraph.files.some((entry) => entry.path.startsWith("test/")),
+    false
+  );
+  const helper = plannerContext.sourceGraph.files.find(
+    (entry) => entry.path === "src/helper.js"
+  );
+  assert.deepEqual(helper.testConsumers, [
+    "test/api.test.js",
+    ...generatedTestPaths
+  ]);
+  assert.equal(
+    plannerContext.sourceGraph.edges.filter((edge) => (
+      edge.test && edge.to === "src/helper.js"
+    )).length,
+    generatedTestPaths.length + 1
+  );
+});
+
+test("planner input over the installed character cap fails locally before runner invocation", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    paths: ["src"],
+    projectRoot: root,
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  let runnerCalls = 0;
+  await assert.rejects(
+    requestConversionProposal({
+      compilationHints: ["x".repeat(MAX_CONVERSION_PLANNER_INPUT_CHARACTERS)],
+      context,
+      projectRoot: root,
+      discovery,
+      technologyStack,
+      runner: async () => {
+        runnerCalls += 1;
+        throw new Error("The oversized planner must not reach its runner.");
+      }
+    }),
+    (error) => {
+      assert.equal(error.code, "CONVERSION_PLANNER_INPUT_TOO_LARGE");
+      assert.equal(
+        error.details.maximumCharacters,
+        MAX_CONVERSION_PLANNER_INPUT_CHARACTERS
+      );
+      assert.equal(
+        error.details.observedCharacters > error.details.maximumCharacters,
+        true
+      );
+      return true;
+    }
+  );
+  assert.equal(runnerCalls, 0);
+});
+
 test("package boundary inventory preserves exports without repository consumers", async (t) => {
   const root = await sourceOnlyProject(t);
   await writeWorkspace(root, "src/api.js", [
@@ -575,6 +1654,2093 @@ test("package boundary inventory preserves exports without repository consumers"
     ).symbols,
     ["externallyConsumedOnly", "run"]
   );
+});
+
+test("accepted package changes own descriptors privately and migrate every exact or unresolved test consumer", async (t) => {
+  const libraryProgram = `# Root library
+
+Provides the accepted public library behavior.
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`main()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It performs the accepted root operation.
+
+#### Returns
+
+The accepted operation result.
+`;
+  const commandProgram = `# Project command
+
+Presents the accepted root operation as a command.
+
+## Boundary
+
+\`command\`
+
+## Uses
+
+- [\`main()\`](@/stewardship.md#main)
+
+## Provides
+
+### \`genesis\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It invokes \`main()\` once.
+
+#### Returns
+
+Numeric process status zero after success.
+`;
+  const statusProgram = `# Status library
+
+Provides an accepted capability outside this selected conversion subset.
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`status()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It reports the current status.
+
+#### Returns
+
+The current status as text.
+`;
+  const root = await createGitProject(t, {
+    "genesis/entrypoint.md": commandProgram,
+    "genesis/guide.md": statusProgram,
+    "genesis/stewardship.md": libraryProgram,
+    "genesis/types.md": `# Shared types
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`Accepted result\`
+
+The result returned by accepted public behavior.
+`,
+    "bin/genesis.js": [
+      "#!/usr/bin/env node",
+      "import { main } from '../src/index.js';",
+      "main();",
+      ""
+    ].join("\n"),
+    "package.descriptor.mjs": [
+      "export default {",
+      "  exports: ['.', './cli']",
+      "};",
+      ""
+    ].join("\n"),
+    "src/cli.js": "export function runCli() { return 'ok'; }\n",
+    "src/index.js": [
+      "import { runCli } from './cli.js';",
+      "export function main() { return runCli(); }",
+      "export function addStack() { return 'obsolete'; }",
+      ""
+    ].join("\n"),
+    "src/status.js": "export function status() { return 'ready'; }\n",
+    "test/cli.test.js": "import { runCli } from '../src/cli.js';\nvoid runCli;\n",
+    "test/cli-shadowed-url.test.js": [
+      "async function load(URL) {",
+      "  return import(new URL('../src/cli.js', import.meta.url));",
+      "}",
+      "void load;",
+      ""
+    ].join("\n"),
+    "test/descriptor.test.js": "import descriptor from '../package.descriptor.mjs';\nvoid descriptor;\n",
+    "test/root-main.test.js": "import { main } from '../src/index.js';\nvoid main;\n",
+    "test/root-static.test.js": "import { addStack } from '../src/index.js';\nvoid addStack;\n",
+    "test/root-url.test.js": [
+      "const genesisEntry = new URL('../src/index.js', import.meta.url).href;",
+      "const script = `import { addStack } from ${JSON.stringify(genesisEntry)};`;",
+      "void script;",
+      ""
+    ].join("\n"),
+    "test/self-cli.test.js": "import { runCli } from 'genesis-oracle-fixture/cli';\nvoid runCli;\n",
+    "test/self-root.test.js": "import { addStack } from 'genesis-oracle-fixture';\nvoid addStack;\n"
+  }, {
+    exports: {
+      ".": "./src/index.js",
+      "./cli": "./src/cli.js"
+    },
+    bin: {
+      genesis: "./bin/genesis.js"
+    }
+  });
+  const acceptedBlueprint = await acceptFixtureProgramAuthority(
+    root,
+    "The application provides one accepted library, one command, and status behavior.",
+    { lineEnding: "\r\n" }
+  );
+  assert.equal(acceptedBlueprint.includes("\r\n"), true);
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: ["src/index.js", "bin/genesis.js"],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const acceptedValidationOptions = {
+    currentBlueprint: {
+      source: acceptedBlueprint,
+      contentHash: discovery.inventory.programAuthority.blueprintContentHash
+    },
+    technologyStack
+  };
+  assert.deepEqual(
+    discovery.inventory.acceptedPrograms.map(({ genesisFile, machineBindingRequired }) => ({
+      genesisFile,
+      machineBindingRequired
+    })),
+    [{ genesisFile: "genesis/entrypoint.md", machineBindingRequired: true }, {
+      genesisFile: "genesis/guide.md",
+      machineBindingRequired: true
+    }, {
+      genesisFile: "genesis/stewardship.md",
+      machineBindingRequired: true
+    }, {
+      genesisFile: "genesis/types.md",
+      machineBindingRequired: false
+    }]
+  );
+  assert.deepEqual(discovery.inventory.packageDescriptors, [{
+    path: "package.descriptor.mjs",
+    manifestPath: "package.json"
+  }]);
+  let packagePlannerContext;
+  await requestConversionProposal({
+    context,
+    projectRoot: root,
+    discovery,
+    technologyStack,
+    runner: async ({ mode, workspaceRoot }) => {
+      packagePlannerContext = JSON.parse(await fs.readFile(
+        path.join(workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      return report(mode, "blocked", "Inspected accepted descriptor obligations.");
+    }
+  });
+  assert.deepEqual(packagePlannerContext.packageDescriptorObligations, [{
+    path: "package.descriptor.mjs",
+    manifestPath: "package.json",
+    disposition: "root-adapter",
+    ownerGenesisFile: null,
+    ownerPrimary: "src/index.js"
+  }]);
+  assert.equal(packagePlannerContext.requiredExternalBoundaries.some(
+    ({ path: file }) => file === "package.descriptor.mjs"
+  ), false);
+  assert.deepEqual(
+    discovery.source.edges.filter((edge) => edge.to === "src/index.js"),
+    [{
+      from: "bin/genesis.js",
+      to: "src/index.js",
+      names: ["main"],
+      test: false
+    }, {
+      from: "test/root-main.test.js",
+      to: "src/index.js",
+      names: ["main"],
+      test: true
+    }, {
+      from: "test/root-static.test.js",
+      to: "src/index.js",
+      names: ["addStack"],
+      test: true
+    }, {
+      from: "test/self-root.test.js",
+      to: "src/index.js",
+      names: ["addStack"],
+      test: true
+    }]
+  );
+  assert.deepEqual(
+    discovery.source.edges.filter((edge) => edge.to === "src/cli.js"),
+    [{
+      from: "src/index.js",
+      to: "src/cli.js",
+      names: ["runCli"],
+      test: false
+    }, {
+      from: "test/cli.test.js",
+      to: "src/cli.js",
+      names: ["runCli"],
+      test: true
+    }, {
+      from: "test/self-cli.test.js",
+      to: "src/cli.js",
+      names: ["runCli"],
+      test: true
+    }]
+  );
+  assert.deepEqual(discovery.source.testDiagnostics, [{
+    code: "DYNAMIC_SOURCE_IMPORT",
+    message: "A non-literal import() target cannot be resolved in test/cli-shadowed-url.test.js.",
+    details: {
+      file: "test/cli-shadowed-url.test.js",
+      line: 2,
+      path: "test/cli-shadowed-url.test.js",
+      source: "../src/cli.js",
+      target: "src/cli.js"
+    }
+  }, {
+    code: "POTENTIAL_DYNAMIC_MODULE_URL_REFERENCE",
+    message: "A static module URL is constructed without an exact import operation in test/root-url.test.js.",
+    details: {
+      file: "test/root-url.test.js",
+      line: 1,
+      path: "test/root-url.test.js",
+      source: "../src/index.js",
+      target: "src/index.js"
+    }
+  }]);
+
+  const evidence = (file, kind) => discovery.source.files
+    .find((entry) => entry.path === file)
+    .boundaryEvidence.find((entry) => entry.kind === kind);
+  const programEvidence = (genesisFile, symbol) => ({
+    kind: "program-contract",
+    source: genesisFile,
+    symbols: [symbol],
+    reason: "The complete accepted Program is authoritative for this surface."
+  });
+  const rootEvidence = evidence("src/index.js", "package-export");
+  const rootProgramEvidence = programEvidence("genesis/stewardship.md", "main");
+  const commandEvidence = evidence("bin/genesis.js", "command");
+  const commandProgramEvidence = programEvidence(
+    "genesis/entrypoint.md",
+    "genesis"
+  );
+  const commandBoundaryEvidence = [
+    ...discovery.source.files.find(
+      (entry) => entry.path === "bin/genesis.js"
+    ).boundaryEvidence,
+    commandProgramEvidence
+  ];
+  const descriptorEvidence = evidence(
+    "package.descriptor.mjs",
+    "framework-entry"
+  );
+  const publicSymbol = (name, kind, boundaryEvidence, reason) => ({
+    name,
+    kind,
+    reason,
+    evidence: boundaryEvidence
+  });
+  const migration = (file) => ({
+    path: file,
+    reason: `Verify accepted behavior after migrating ${file}.`
+  });
+  const migratedTests = [
+    "test/cli-shadowed-url.test.js",
+    "test/cli.test.js",
+    "test/descriptor.test.js",
+    "test/root-static.test.js",
+    "test/root-url.test.js",
+    "test/self-cli.test.js",
+    "test/self-root.test.js"
+  ];
+  const expansion = (file, disposition, source, kind = "source-edge") => ({
+    path: file,
+    anchor: "src/index.js",
+    disposition,
+    evidence: [{
+      kind,
+      source,
+      reason: `${source} provides exact inspected relationship evidence for ${file}.`
+    }]
+  });
+  const proposal = {
+    schemaVersion: 5,
+    status: "ready",
+    summary: "Realize the selected accepted package boundaries and migrate obsolete entry points.",
+    blueprint: acceptedBlueprint,
+    modules: [{
+      genesisFile: "genesis/stewardship.md",
+      primary: "src/index.js",
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: [rootEvidence, rootProgramEvidence],
+      files: [{
+        source: "src/index.js",
+        target: "src/index.js",
+        role: "primary"
+      }, {
+        source: "src/cli.js",
+        target: "src/cli.js",
+        role: "auxiliary"
+      }, {
+        source: "package.descriptor.mjs",
+        target: "package.descriptor.mjs",
+        role: "auxiliary"
+      }],
+      publicSymbols: [publicSymbol(
+        "main",
+        "function",
+        [rootEvidence, rootProgramEvidence],
+        "The accepted Program and root package export expose main."
+      )],
+      publicSurfaces: [{
+        kind: "package-export",
+        identity: "genesis-oracle-fixture#main",
+        symbols: ["main"]
+      }],
+      implementationChanges: [
+        "Remove the obsolete addStack export from src/index.js while retaining accepted root behavior.",
+        "Update package.descriptor.mjs to remove the obsolete ./cli entry."
+      ],
+      testMigrations: migratedTests.map(migration),
+      reason: "The accepted root package owns private CLI and descriptor support."
+    }, {
+      genesisFile: "genesis/entrypoint.md",
+      primary: "bin/genesis.js",
+      environment: "project",
+      publicBoundary: "command",
+      boundary: "external",
+      boundaryEvidence: commandBoundaryEvidence,
+      files: [{
+        source: "bin/genesis.js",
+        target: "bin/genesis.js",
+        role: "primary"
+      }],
+      publicSymbols: [publicSymbol(
+        "genesis",
+        "command",
+        [commandEvidence, commandProgramEvidence],
+        "The accepted Program and package command expose genesis."
+      )],
+      publicSurfaces: [{
+        kind: "command",
+        identity: "genesis",
+        symbols: ["genesis"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The accepted package command is independently invoked."
+    }],
+    packageBoundaryChanges: [{
+      path: "package.json",
+      preserveRootExport: "./src/index.js",
+      preserveBins: [{ name: "genesis", target: "./bin/genesis.js" }],
+      removeExports: [{ subpath: "./cli", target: "./src/cli.js" }],
+      reason: "CLI support is private to the accepted root library."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [
+      expansion("src/cli.js", "owned-implementation", "src/index.js"),
+      expansion(
+        "package.descriptor.mjs",
+        "owned-implementation",
+        "package.json",
+        "project-record"
+      ),
+      expansion(
+        "test/cli-shadowed-url.test.js",
+        "test-migration",
+        "test/cli-shadowed-url.test.js",
+        "project-record"
+      ),
+      expansion("test/cli.test.js", "test-migration", "src/cli.js"),
+      expansion(
+        "test/descriptor.test.js",
+        "test-migration",
+        "package.descriptor.mjs"
+      ),
+      expansion("test/root-static.test.js", "test-migration", "src/index.js"),
+      expansion(
+        "test/root-url.test.js",
+        "test-migration",
+        "test/root-url.test.js",
+        "project-record"
+      ),
+      expansion("test/self-cli.test.js", "test-migration", "src/cli.js"),
+      expansion("test/self-root.test.js", "test-migration", "src/index.js")
+    ],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  const inventedDescriptorProgram = structuredClone(proposal);
+  inventedDescriptorProgram.modules[0].files = inventedDescriptorProgram
+    .modules[0].files.filter(({ source }) => source !== "package.descriptor.mjs");
+  inventedDescriptorProgram.modules.push({
+    genesisFile: "genesis/package-descriptor.md",
+    primary: "package.descriptor.mjs",
+    environment: "project",
+    publicBoundary: "plugin",
+    boundary: "external",
+    boundaryEvidence: [descriptorEvidence],
+    files: [{
+      source: "package.descriptor.mjs",
+      target: "package.descriptor.mjs",
+      role: "primary"
+    }],
+    publicSymbols: [publicSymbol(
+      "default",
+      "value",
+      [descriptorEvidence],
+      "The framework loads the default descriptor."
+    )],
+    publicSurfaces: [{
+      kind: "plugin",
+      identity: "package.descriptor.mjs",
+      symbols: ["default"]
+    }],
+    implementationChanges: [
+      "Update package.descriptor.mjs to remove the obsolete ./cli entry."
+    ],
+    testMigrations: [migration("test/descriptor.test.js")],
+    reason: "This invented Program identity is forbidden by accepted authority."
+  });
+  assert.throws(
+    () => validateConversionProposal(
+      inventedDescriptorProgram,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /outside the complete accepted Program/u.test(error.message)
+      && error.details.unexpectedGenesisFiles.includes(
+        "genesis/package-descriptor.md"
+      )
+    )
+  );
+
+  const withoutDescriptor = structuredClone(proposal);
+  withoutDescriptor.modules[0].files = withoutDescriptor.modules[0].files
+    .filter(({ source }) => source !== "package.descriptor.mjs");
+  assert.throws(
+    () => validateConversionProposal(
+      withoutDescriptor,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /omits its deterministic package adapter/u.test(error.message)
+      && error.details.descriptor === "package.descriptor.mjs"
+    )
+  );
+
+  const withoutPackageChange = structuredClone(proposal);
+  withoutPackageChange.packageBoundaryChanges = [];
+  assert.throws(
+    () => validateConversionProposal(
+      withoutPackageChange,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no coherent package-boundary disposition/u.test(error.message)
+      && error.details.descriptor === "package.descriptor.mjs"
+    )
+  );
+
+  const withoutDescriptorTest = structuredClone(proposal);
+  withoutDescriptorTest.modules[0].testMigrations = withoutDescriptorTest
+    .modules[0].testMigrations.filter(
+      ({ path: file }) => file !== "test/descriptor.test.js"
+    );
+  assert.throws(
+    () => validateConversionProposal(
+      withoutDescriptorTest,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && error.details.reason === "matching-package-descriptor-change"
+      && error.details.missingTestMigrations.includes("test/descriptor.test.js")
+    )
+  );
+
+  const withoutDynamicRemovedSubpathTest = structuredClone(proposal);
+  withoutDynamicRemovedSubpathTest.modules[0].testMigrations =
+    withoutDynamicRemovedSubpathTest.modules[0].testMigrations.filter(
+      ({ path: file }) => file !== "test/cli-shadowed-url.test.js"
+    );
+  assert.throws(
+    () => validateConversionProposal(
+      withoutDynamicRemovedSubpathTest,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && error.details.reason === "removed-package-export"
+      && error.details.missingTestMigrations.includes(
+        "test/cli-shadowed-url.test.js"
+      )
+    )
+  );
+
+  const unnamedRootRemoval = structuredClone(proposal);
+  unnamedRootRemoval.modules[0].implementationChanges = [
+    "Revise src/index.js to match the reviewed root surface.",
+    "Update package.descriptor.mjs to remove the obsolete ./cli entry."
+  ];
+  assert.throws(
+    () => validateConversionProposal(
+      unnamedRootRemoval,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /omits exported public symbols/u.test(error.message)
+      && error.details.missing.includes("addStack")
+    )
+  );
+
+  const withoutRootConsumers = structuredClone(proposal);
+  withoutRootConsumers.modules[0].testMigrations = [
+    migration("test/cli-shadowed-url.test.js"),
+    migration("test/cli.test.js"),
+    migration("test/descriptor.test.js"),
+    migration("test/self-cli.test.js")
+  ];
+  withoutRootConsumers.anchorExpansion = withoutRootConsumers.anchorExpansion
+    .filter(({ path: file }) => ![
+      "test/root-static.test.js",
+      "test/root-url.test.js",
+      "test/self-root.test.js"
+    ].includes(file));
+  assert.throws(
+    () => validateConversionProposal(
+      withoutRootConsumers,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && error.details.reason === "changed-implementation-test-coverage"
+      && stableJson(error.details.missingTestMigrations) === stableJson([
+        "test/root-static.test.js",
+        "test/root-url.test.js",
+        "test/self-root.test.js"
+      ])
+    )
+  );
+
+  const arbitraryUnaffectedTest = structuredClone(proposal);
+  arbitraryUnaffectedTest.modules[0].testMigrations.push(
+    migration("test/root-main.test.js")
+  );
+  arbitraryUnaffectedTest.anchorExpansion.push(
+    expansion("test/root-main.test.js", "test-migration", "src/index.js")
+  );
+  assert.throws(
+    () => validateConversionProposal(
+      arbitraryUnaffectedTest,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique deterministic relationship/u.test(error.message)
+      && error.details.path === "test/root-main.test.js"
+      && error.details.eligibleModules.length === 0
+    )
+  );
+
+  const crossDiscovery = structuredClone(discovery);
+  crossDiscovery.source.testDiagnostics.push({
+    code: "POTENTIAL_DYNAMIC_MODULE_URL_REFERENCE",
+    message: "The root migration test also invokes the command entry point.",
+    details: {
+      file: "test/root-static.test.js",
+      line: 1,
+      path: "test/root-static.test.js",
+      source: "../bin/genesis.js",
+      target: "bin/genesis.js"
+    }
+  });
+  const crossModuleProposal = structuredClone(proposal);
+  crossModuleProposal.modules[0].testMigrations = crossModuleProposal.modules[0]
+    .testMigrations.filter(({ path: file }) => (
+      file !== "test/root-static.test.js"
+    ));
+  crossModuleProposal.modules[1].implementationChanges = [
+    "Update bin/genesis.js to invoke accepted command behavior after the root migration."
+  ];
+  crossModuleProposal.modules[1].testMigrations = [{
+    path: "test/root-static.test.js",
+    reason: "Verify the accepted command and root behavior together."
+  }];
+  const normalizedCrossModule = validateConversionProposal(
+    crossModuleProposal,
+    crossDiscovery,
+    acceptedValidationOptions
+  );
+  assert.equal(normalizedCrossModule.modules[0].testMigrations.some(
+    ({ path: file }) => file === "test/root-static.test.js"
+  ), false);
+  assert.deepEqual(
+    normalizedCrossModule.modules[1].testMigrations.find(
+      ({ path: file }) => file === "test/root-static.test.js"
+    ),
+    {
+      path: "test/root-static.test.js",
+      reason: "Verify the accepted command and root behavior together.",
+      relatedModules: [
+        "genesis/entrypoint.md",
+        "genesis/stewardship.md"
+      ]
+    }
+  );
+  const normalizedCrossPlan = buildConversionPlan({
+    context,
+    discovery: crossDiscovery,
+    proposal: normalizedCrossModule
+  });
+  assert.deepEqual(
+    conversionActions(normalizedCrossPlan)
+      .filter(({ kind }) => kind === "align-module")
+      .map(({ genesisFile, module }) => ({
+        genesisFile,
+        ownsCrossModuleTest: module.testMigrations.some(
+          ({ path: file }) => file === "test/root-static.test.js"
+        )
+      })),
+    [{
+      genesisFile: "genesis/stewardship.md",
+      ownsCrossModuleTest: false
+    }, {
+      genesisFile: "genesis/entrypoint.md",
+      ownsCrossModuleTest: true
+    }]
+  );
+
+  const duplicatedCrossModule = structuredClone(proposal);
+  duplicatedCrossModule.modules[1].implementationChanges = [
+    "Update bin/genesis.js to invoke accepted command behavior after the root migration."
+  ];
+  duplicatedCrossModule.modules[1].testMigrations = [{
+    path: "test/root-static.test.js",
+    reason: "Verify the accepted command and root behavior together."
+  }];
+  const normalizedDuplicate = validateConversionProposal(
+    duplicatedCrossModule,
+    crossDiscovery,
+    acceptedValidationOptions
+  );
+  assert.equal(normalizedDuplicate.modules.flatMap(
+    ({ testMigrations }) => testMigrations
+  ).filter(({ path: file }) => file === "test/root-static.test.js").length, 1);
+  assert.deepEqual(
+    normalizedDuplicate.modules[1].testMigrations.find(
+      ({ path: file }) => file === "test/root-static.test.js"
+    ),
+    {
+      path: "test/root-static.test.js",
+      reason: [
+        "genesis/entrypoint.md: Verify the accepted command and root behavior together.",
+        "genesis/stewardship.md: Verify accepted behavior after migrating test/root-static.test.js."
+      ].join(" "),
+      relatedModules: [
+        "genesis/entrypoint.md",
+        "genesis/stewardship.md"
+      ]
+    }
+  );
+
+  const noConvergence = structuredClone(crossDiscovery);
+  noConvergence.inventory.acceptedPrograms.find(
+    ({ genesisFile }) => genesisFile === "genesis/entrypoint.md"
+  ).publicUses = [];
+  assert.throws(
+    () => validateConversionProposal(
+      crossModuleProposal,
+      noConvergence,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique accepted Program convergence owner/u.test(error.message)
+      && error.details.path === "test/root-static.test.js"
+      && error.details.convergenceCandidates.length === 0
+    )
+  );
+
+  const ambiguousConvergence = structuredClone(crossDiscovery);
+  ambiguousConvergence.inventory.acceptedPrograms.find(
+    ({ genesisFile }) => genesisFile === "genesis/stewardship.md"
+  ).publicUses = [{
+    symbol: "genesis",
+    provider: "@/entrypoint.md#genesis"
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      crossModuleProposal,
+      ambiguousConvergence,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique accepted Program convergence owner/u.test(error.message)
+      && error.details.path === "test/root-static.test.js"
+      && error.details.convergenceCandidates.length === 2
+    )
+  );
+
+  const launderedRootTest = structuredClone(proposal);
+  launderedRootTest.modules[1].testMigrations.push(
+    migration("test/root-static.test.js")
+  );
+  assert.throws(
+    () => validateConversionProposal(
+      launderedRootTest,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique deterministic relationship/u.test(error.message)
+      && error.details.path === "test/root-static.test.js"
+      && stableJson(error.details.eligibleModules) === stableJson([
+        "genesis/stewardship.md"
+      ])
+      && stableJson(error.details.ineligibleClaims) === stableJson([
+        "genesis/entrypoint.md"
+      ])
+    )
+  );
+
+  const alteredBlueprint = structuredClone(proposal);
+  alteredBlueprint.blueprint = conversionBlueprint(
+    "A planner-authored replacement for accepted product authority."
+  );
+  assert.throws(
+    () => validateConversionProposal(
+      alteredBlueprint,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /changes the accepted current Blueprint authority/u.test(error.message)
+    )
+  );
+  assert.throws(
+    () => validateConversionProposal(proposal, discovery, { technologyStack }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Blueprint authority is missing from controller evidence/u.test(error.message)
+    )
+  );
+
+  const validated = validateConversionProposal(
+    proposal,
+    discovery,
+    acceptedValidationOptions
+  );
+  assert.equal(validated.modules[0].testMigrations.some(
+    ({ path: file }) => file === "test/root-main.test.js"
+  ), false);
+  assert.deepEqual(validated.modules.map(({ genesisFile, programDisposition }) => ({
+    genesisFile,
+    programDisposition
+  })), [{
+    genesisFile: "genesis/stewardship.md",
+    programDisposition: "preserve"
+  }, {
+    genesisFile: "genesis/entrypoint.md",
+    programDisposition: "preserve"
+  }]);
+  const acceptedPlan = buildConversionPlan({
+    context,
+    discovery,
+    proposal: validated
+  });
+  const acceptedActions = conversionActions(acceptedPlan);
+  assert.equal(acceptedActions.some(({ id }) => id === "program:authority"), false);
+  assert.equal((await assertAcceptedCurrentBlueprintAuthority({
+    projectRoot: root,
+    plan: { ...acceptedPlan, semanticProposal: null }
+  })).sourceHash, acceptedPlan.inventory.programAuthority.blueprintSourceHash);
+  assert.deepEqual(
+    acceptedActions
+      .filter(({ kind }) => kind === "align-module")
+      .map(({ alignmentReason, genesisFile, machineBindingStatus }) => ({
+        alignmentReason,
+        genesisFile,
+        machineBindingStatus
+      })),
+    [{
+      alignmentReason: "accepted-program-binding-unbound",
+      genesisFile: "genesis/stewardship.md",
+      machineBindingStatus: "unbound"
+    }, {
+      alignmentReason: "accepted-program-binding-unbound",
+      genesisFile: "genesis/entrypoint.md",
+      machineBindingStatus: "unbound"
+    }]
+  );
+
+  const blueprintBefore = await fs.readFile(
+    path.join(root, "genesis/blueprint.md")
+  );
+  const receiptBefore = await fs.readFile(path.join(root, ".genesis/program.json"));
+  assert.deepEqual(await acceptConvertedProgramAuthority({
+    projectRoot: root,
+    context,
+    plan: acceptedPlan,
+    observeGitContext: async () => context
+  }), { status: "unchanged", changedPaths: [] });
+  const rawDistinctBlueprint = alternateLineEndingBytes(blueprintBefore);
+  assert.notDeepEqual(rawDistinctBlueprint, blueprintBefore);
+  await fs.writeFile(path.join(root, "genesis/blueprint.md"), rawDistinctBlueprint);
+  await assert.rejects(
+    acceptConvertedProgramAuthority({
+      projectRoot: root,
+      context,
+      plan: acceptedPlan,
+      observeGitContext: async () => context
+    }),
+    (error) => error.code === "CONCURRENT_PROJECT_CHANGE"
+  );
+  assert.deepEqual(await fs.readFile(path.join(root, ".genesis/program.json")), receiptBefore);
+  await fs.writeFile(path.join(root, "genesis/blueprint.md"), blueprintBefore);
+  const conflictingPlan = structuredClone(acceptedPlan);
+  conflictingPlan.semanticProposal.blueprint = conversionBlueprint(
+    "A different accepted product description."
+  );
+  await assert.rejects(
+    acceptConvertedProgramAuthority({
+      projectRoot: root,
+      context,
+      plan: conflictingPlan,
+      observeGitContext: async () => context
+    }),
+    (error) => error.code === "CONVERSION_PLAN_CONFLICT"
+  );
+  assert.deepEqual(await fs.readFile(path.join(root, "genesis/blueprint.md")), blueprintBefore);
+  assert.deepEqual(await fs.readFile(path.join(root, ".genesis/program.json")), receiptBefore);
+
+  await persistConversionPlan(context, normalizedCrossPlan);
+  const alignmentCalls = [];
+  const applicationRunner = async ({ mode, workspaceRoot }) => {
+    const capsule = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    assert.equal(capsule.task, "align-implementation");
+    alignmentCalls.push(capsule.module.genesisFile);
+    if (capsule.module.genesisFile === "genesis/stewardship.md") {
+      assert.equal(
+        capsule.target.allowedPaths.includes("test/root-static.test.js"),
+        false
+      );
+      await writeWorkspace(workspaceRoot, "src/index.js", [
+        "import { runCli } from './cli.js';",
+        "export function main() { return runCli(); }",
+        ""
+      ].join("\n"));
+      await writeWorkspace(workspaceRoot, "package.descriptor.mjs", [
+        "export default {",
+        "  exports: ['.']",
+        "};",
+        ""
+      ].join("\n"));
+      return report(mode, "updated", "Aligned the accepted root provider.");
+    }
+    assert.equal(capsule.module.genesisFile, "genesis/entrypoint.md");
+    assert.equal(
+      capsule.target.allowedPaths.includes("test/root-static.test.js"),
+      true
+    );
+    await writeWorkspace(workspaceRoot, "test/root-static.test.js", [
+      "import { main } from '../src/index.js';",
+      "void main;",
+      ""
+    ].join("\n"));
+    return report(mode, "updated", "Migrated the one converged test writer.");
+  };
+  let interruptedAfterProvider = false;
+  await assert.rejects(
+    convertProject({
+      paths: ["src/index.js", "bin/genesis.js"],
+      projectRoot: root,
+      runner: applicationRunner,
+      write: true,
+      onEvent: (event) => {
+        if (
+          !interruptedAfterProvider
+          && event.code === "CONVERSION_ACTION_COMPLETED"
+          && event.details.id === "implementation:genesis/stewardship.md"
+        ) {
+          interruptedAfterProvider = true;
+          throw new Error("simulated interruption after the cross-test provider");
+        }
+      }
+    }),
+    /simulated interruption after the cross-test provider/u
+  );
+  assert.deepEqual(alignmentCalls, ["genesis/stewardship.md"]);
+  assert.match(
+    await fs.readFile(path.join(root, "test/root-static.test.js"), "utf8"),
+    /addStack/u
+  );
+
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      resume: true,
+      runner: applicationRunner,
+      onEvent: (event) => {
+        if (
+          event.code === "CONVERSION_ACTION_COMPLETED"
+          && event.details.id === "implementation:genesis/entrypoint.md"
+        ) {
+          throw new Error("simulated interruption after the cross-test owner");
+        }
+      }
+    }),
+    /simulated interruption after the cross-test owner/u
+  );
+  assert.deepEqual(alignmentCalls, [
+    "genesis/stewardship.md",
+    "genesis/entrypoint.md"
+  ]);
+  assert.equal(
+    await fs.readFile(path.join(root, "test/root-static.test.js"), "utf8"),
+    "import { main } from '../src/index.js';\nvoid main;\n"
+  );
+  const recoveredCrossModuleJournal = await readConversionJournal(context);
+  assert.equal(
+    recoveredCrossModuleJournal.completed.filter(
+      (entry) => entry.id === "implementation:genesis/entrypoint.md"
+    ).length,
+    1
+  );
+});
+
+test("a package-only subpath removal authorizes only exact target-bearing test review", async (t) => {
+  const root = await createGitProject(t, {
+    "bin/tool.js": [
+      "#!/usr/bin/env node",
+      "import { main } from '../src/index.js';",
+      "main();",
+      ""
+    ].join("\n"),
+    "src/index.js": [
+      "import { legacy } from './legacy.js';",
+      "export function main() { return legacy(); }",
+      ""
+    ].join("\n"),
+    "src/legacy.js": "export function legacy() { return 'ok'; }\n",
+    "test/legacy-dynamic.test.js": [
+      "async function load(URL) {",
+      "  return import(new URL('../src/legacy.js', import.meta.url));",
+      "}",
+      "void load;",
+      ""
+    ].join("\n"),
+    "test/unrelated-malformed.test.js": "export function broken( {\n"
+  }, {
+    exports: {
+      ".": "./src/index.js",
+      "./legacy": "./src/legacy.js"
+    },
+    bin: { tool: "./bin/tool.js" }
+  });
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: [],
+    gitContext: await gitContext(root),
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  assert.deepEqual(discovery.source.testDiagnostics.map((diagnostic) => ({
+    code: diagnostic.code,
+    path: diagnostic.details.path,
+    target: diagnostic.details.target || null
+  })), [{
+    code: "DYNAMIC_SOURCE_IMPORT",
+    path: "test/legacy-dynamic.test.js",
+    target: "src/legacy.js"
+  }, {
+    code: "TEST_SOURCE_ANALYSIS_FAILED",
+    path: "test/unrelated-malformed.test.js",
+    target: null
+  }]);
+  const evidence = (file) => discovery.source.files.find(
+    ({ path: candidate }) => candidate === file
+  ).boundaryEvidence;
+  const rootEvidence = evidence("src/index.js");
+  const commandEvidence = evidence("bin/tool.js");
+  const proposal = {
+    schemaVersion: 5,
+    status: "ready",
+    summary: "Keep legacy source private while removing only its package subpath.",
+    blueprint: conversionBlueprint(
+      "The application provides one library operation and one command."
+    ),
+    modules: [{
+      genesisFile: "genesis/root-library.md",
+      primary: "src/index.js",
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: rootEvidence,
+      files: [{
+        source: "src/index.js",
+        target: "src/index.js",
+        role: "primary"
+      }, {
+        source: "src/legacy.js",
+        target: "src/legacy.js",
+        role: "auxiliary"
+      }],
+      publicSymbols: [{
+        name: "main",
+        kind: "function",
+        reason: "The root package exposes main.",
+        evidence: rootEvidence.filter((entry) => entry.symbols?.includes("main"))
+      }],
+      publicSurfaces: [{
+        kind: "package-export",
+        identity: "genesis-oracle-fixture#main",
+        symbols: ["main"]
+      }],
+      implementationChanges: [],
+      testMigrations: [{
+        path: "test/legacy-dynamic.test.js",
+        reason: "Stop entering the retained legacy source through its removed package surface."
+      }],
+      reason: "The root library owns retained private legacy support."
+    }, {
+      genesisFile: "genesis/project-command.md",
+      primary: "bin/tool.js",
+      environment: "project",
+      publicBoundary: "command",
+      boundary: "external",
+      boundaryEvidence: commandEvidence,
+      files: [{
+        source: "bin/tool.js",
+        target: "bin/tool.js",
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name: "tool",
+        kind: "command",
+        reason: "The package registers tool as a command.",
+        evidence: commandEvidence.filter((entry) => entry.kind === "command")
+      }],
+      publicSurfaces: [{
+        kind: "command",
+        identity: "tool",
+        symbols: ["tool"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The command remains an independent package entry point."
+    }],
+    packageBoundaryChanges: [{
+      path: "package.json",
+      preserveRootExport: "./src/index.js",
+      preserveBins: [{ name: "tool", target: "./bin/tool.js" }],
+      removeExports: [{ subpath: "./legacy", target: "./src/legacy.js" }],
+      reason: "Legacy support is private to the root library."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  assert.doesNotThrow(() => validateConversionProposal(
+    proposal,
+    discovery,
+    { technologyStack }
+  ));
+
+  const sharedNamedTargetDiscovery = structuredClone(discovery);
+  sharedNamedTargetDiscovery.source.files.find(
+    ({ path: file }) => file === "src/legacy.js"
+  ).packageBoundary.subpaths.push("./legacy-alias");
+  assert.throws(
+    () => validateConversionProposal(
+      proposal,
+      sharedNamedTargetDiscovery,
+      { technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /independent external boundary obligation/u.test(error.message)
+      && error.details.retainedSubpaths.includes("./legacy-alias")
+    )
+  );
+
+  const rootCollisionDiscovery = structuredClone(discovery);
+  rootCollisionDiscovery.source.files.find(
+    ({ path: file }) => file === "src/index.js"
+  ).packageBoundary.subpaths.push("./root-alias");
+  const rootCollision = structuredClone(proposal);
+  rootCollision.packageBoundaryChanges[0].removeExports = [{
+    subpath: "./root-alias",
+    target: "./src/index.js"
+  }];
+  rootCollision.modules[0].primary = "src/legacy.js";
+  rootCollision.modules[0].files = [{
+    source: "src/legacy.js",
+    target: "src/legacy.js",
+    role: "primary"
+  }, {
+    source: "src/index.js",
+    target: "src/index.js",
+    role: "auxiliary"
+  }];
+  rootCollision.modules[0].boundaryEvidence = evidence("src/legacy.js");
+  rootCollision.modules[0].publicSymbols = [{
+    name: "legacy",
+    kind: "function",
+    reason: "The retained legacy subpath exposes legacy.",
+    evidence: evidence("src/legacy.js").filter(
+      (entry) => entry.symbols?.includes("legacy")
+    )
+  }];
+  rootCollision.modules[0].publicSurfaces = [{
+    kind: "package-export",
+    identity: "genesis-oracle-fixture#legacy",
+    symbols: ["legacy"]
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      rootCollision,
+      rootCollisionDiscovery,
+      { technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /independent external boundary obligation/u.test(error.message)
+      && error.details.rootExport === true
+    )
+  );
+
+  const binCollisionDiscovery = structuredClone(discovery);
+  binCollisionDiscovery.source.files.find(
+    ({ path: file }) => file === "bin/tool.js"
+  ).packageBoundary.subpaths.push("./tool-alias");
+  const binCollision = structuredClone(proposal);
+  binCollision.packageBoundaryChanges[0].removeExports = [{
+    subpath: "./tool-alias",
+    target: "./bin/tool.js"
+  }];
+  binCollision.modules[0].files = binCollision.modules[0].files.filter(
+    ({ target }) => target !== "src/legacy.js"
+  );
+  binCollision.modules[1].primary = "src/legacy.js";
+  binCollision.modules[1].publicBoundary = "library";
+  binCollision.modules[1].boundaryEvidence = evidence("src/legacy.js");
+  binCollision.modules[1].files = [{
+    source: "src/legacy.js",
+    target: "src/legacy.js",
+    role: "primary"
+  }, {
+    source: "bin/tool.js",
+    target: "bin/tool.js",
+    role: "auxiliary"
+  }];
+  binCollision.modules[1].publicSymbols = [{
+    name: "legacy",
+    kind: "function",
+    reason: "The retained legacy subpath exposes legacy.",
+    evidence: evidence("src/legacy.js").filter(
+      (entry) => entry.symbols?.includes("legacy")
+    )
+  }];
+  binCollision.modules[1].publicSurfaces = [{
+    kind: "package-export",
+    identity: "genesis-oracle-fixture#legacy",
+    symbols: ["legacy"]
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      binCollision,
+      binCollisionDiscovery,
+      { technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /independent external boundary obligation/u.test(error.message)
+      && error.details.commands.includes("tool")
+    )
+  );
+
+  const twoChangedModules = structuredClone(proposal);
+  twoChangedModules.modules[0].implementationChanges = [
+    "In src/index.js: align the retained legacy integration behavior."
+  ];
+  twoChangedModules.modules[1].implementationChanges = [
+    "In bin/tool.js: align the independently invoked command behavior."
+  ];
+  assert.doesNotThrow(() => validateConversionProposal(
+    twoChangedModules,
+    discovery,
+    { technologyStack }
+  ));
+  const targetlessClaimWithTwoChanges = structuredClone(twoChangedModules);
+  targetlessClaimWithTwoChanges.modules[0].testMigrations.push({
+    path: "test/unrelated-malformed.test.js",
+    reason: "A targetless parse failure must not grant a managed write."
+  });
+  assert.throws(
+    () => validateConversionProposal(
+      targetlessClaimWithTwoChanges,
+      discovery,
+      { technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique deterministic relationship/u.test(error.message)
+      && error.details.path === "test/unrelated-malformed.test.js"
+      && error.details.eligibleModules.length === 0
+    )
+  );
+
+  const missingTargetReview = structuredClone(proposal);
+  missingTargetReview.modules[0].testMigrations = [];
+  assert.throws(
+    () => validateConversionProposal(missingTargetReview, discovery, {
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && error.details.reason === "removed-package-export"
+      && error.details.missingTestMigrations.includes(
+        "test/legacy-dynamic.test.js"
+      )
+    )
+  );
+
+  const arbitraryTargetlessReview = structuredClone(proposal);
+  arbitraryTargetlessReview.modules[0].testMigrations.push({
+    path: "test/unrelated-malformed.test.js",
+    reason: "A package-only change cannot authorize this unrelated test write."
+  });
+  assert.throws(
+    () => validateConversionProposal(arbitraryTargetlessReview, discovery, {
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique deterministic relationship/u.test(error.message)
+      && error.details.path === "test/unrelated-malformed.test.js"
+      && error.details.eligibleModules.length === 0
+    )
+  );
+});
+
+test("a package-only subpath removal preserves an exact empty command set", async (t) => {
+  const root = await createGitProject(t, {
+    "src/index.js": "export function main() { return 'ok'; }\n",
+    "src/legacy.js": "export function legacy() { return 'legacy'; }\n"
+  }, {
+    exports: {
+      ".": "./src/index.js",
+      "./legacy": "./src/legacy.js"
+    }
+  });
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: [],
+    gitContext: await gitContext(root),
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const boundaryEvidence = discovery.source.files.find(
+    ({ path: file }) => file === "src/index.js"
+  ).boundaryEvidence;
+  const proposal = {
+    schemaVersion: 5,
+    status: "ready",
+    summary: "Retain legacy source privately while removing its package subpath.",
+    blueprint: conversionBlueprint("The application provides one library operation."),
+    modules: [{
+      genesisFile: "genesis/root-library.md",
+      primary: "src/index.js",
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence,
+      files: [{
+        source: "src/index.js",
+        target: "src/index.js",
+        role: "primary"
+      }, {
+        source: "src/legacy.js",
+        target: "src/legacy.js",
+        role: "auxiliary"
+      }],
+      publicSymbols: [{
+        name: "main",
+        kind: "function",
+        reason: "The root package exports main.",
+        evidence: boundaryEvidence.filter(
+          (entry) => entry.symbols?.includes("main")
+        )
+      }],
+      publicSurfaces: [{
+        kind: "package-export",
+        identity: "genesis-oracle-fixture#main",
+        symbols: ["main"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The root library retains its private legacy support."
+    }],
+    packageBoundaryChanges: [{
+      path: "package.json",
+      preserveRootExport: "./src/index.js",
+      preserveBins: [],
+      removeExports: [{ subpath: "./legacy", target: "./src/legacy.js" }],
+      reason: "The package has no commands and the legacy subpath is obsolete."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+
+  assert.doesNotThrow(() => validateConversionProposal(
+    proposal,
+    discovery,
+    { technologyStack }
+  ));
+});
+
+test("an unchanged accepted root adapter is adopted only as exact private support", async (t) => {
+  const rootProgram = `# Root behavior
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`main()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It performs the accepted root behavior.
+
+#### Returns
+
+The accepted result.
+`;
+  const root = await createGitProject(t, {
+    "genesis/stewardship.md": rootProgram,
+    ".genesis/ownership/stewardship.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: "genesis/stewardship.md",
+      environment: "project",
+      boundary: "external",
+      boundaryEvidence: [{
+        kind: "package-export",
+        source: "package.json",
+        symbols: ["main"],
+        reason: "The root package exposes the accepted main operation."
+      }],
+      files: [{ path: "src/index.js", role: "primary" }, {
+        path: "src/root-private.js",
+        role: "auxiliary"
+      }]
+    }, null, 2)}\n`,
+    "__tests__/unparsed.test.ts": "import { main } from '../src/index.js';\nvoid main;\n",
+    "package.descriptor.mjs": "export default { exports: ['.'] };\n",
+    "src/index.js": "export function main() { return 'ok'; }\n",
+    "src/root-private.js": "export const privateRootDetail = 'kept';\n",
+    "test/descriptor.test.js": "import descriptor from '../package.descriptor.mjs';\nvoid descriptor;\n"
+  }, {
+    exports: { ".": "./src/index.js" }
+  });
+  const acceptedBlueprint = await acceptFixtureProgramAuthority(
+    root,
+    "The application exposes one accepted root operation."
+  );
+  const context = await gitContext(root);
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: [],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const acceptedValidationOptions = {
+    currentBlueprint: {
+      source: acceptedBlueprint,
+      contentHash: discovery.inventory.programAuthority.blueprintContentHash
+    },
+    technologyStack
+  };
+  assert.equal(
+    discovery.inventory.acceptedPrograms.find(
+      ({ genesisFile }) => genesisFile === "genesis/stewardship.md"
+    ).machineBindingEstablished,
+    true
+  );
+  assert.deepEqual(
+    discovery.inventory.ownedAuxiliaries.filter(
+      ({ genesisFile }) => genesisFile === "genesis/stewardship.md"
+    ),
+    [{ path: "src/root-private.js", genesisFile: "genesis/stewardship.md" }]
+  );
+  const packageEvidence = discovery.source.files.find(
+    ({ path: file }) => file === "src/index.js"
+  ).boundaryEvidence.find(({ kind }) => kind === "package-export");
+  const programEvidence = {
+    kind: "program-contract",
+    source: "genesis/stewardship.md",
+    symbols: ["main"],
+    reason: "The complete accepted Program defines main."
+  };
+  const proposal = {
+    schemaVersion: 5,
+    status: "ready",
+    summary: "Bind the accepted root behavior with its unchanged package adapter.",
+    blueprint: acceptedBlueprint,
+    modules: [{
+      genesisFile: "genesis/stewardship.md",
+      primary: "src/index.js",
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: [packageEvidence, programEvidence],
+      files: [{
+        source: "src/index.js",
+        target: "src/index.js",
+        role: "primary"
+      }, {
+        source: "src/root-private.js",
+        target: "src/root-private.js",
+        role: "auxiliary"
+      }, {
+        source: "package.descriptor.mjs",
+        target: "package.descriptor.mjs",
+        role: "auxiliary"
+      }],
+      publicSymbols: [{
+        name: "main",
+        kind: "function",
+        reason: "The accepted Program and root package expose main.",
+        evidence: [packageEvidence, programEvidence]
+      }],
+      publicSurfaces: [{
+        kind: "package-export",
+        identity: "genesis-oracle-fixture#main",
+        symbols: ["main"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The unchanged descriptor is private root-package adapter support."
+    }],
+    packageBoundaryChanges: [],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  const validated = validateConversionProposal(
+    proposal,
+    discovery,
+    acceptedValidationOptions
+  );
+  assert.equal(validated.modules[0].programDisposition, "preserve");
+  assert.deepEqual(validated.modules[0].files.at(-1), {
+    source: "package.descriptor.mjs",
+    target: "package.descriptor.mjs",
+    role: "auxiliary"
+  });
+  assert.deepEqual(validated.modules[0].testMigrations, []);
+
+  const fabricatedDescriptorTest = structuredClone(proposal);
+  fabricatedDescriptorTest.modules[0].testMigrations = [{
+    path: "test/descriptor.test.js",
+    reason: "An unchanged accepted root adapter cannot authorize this test write."
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      fabricatedDescriptorTest,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique deterministic relationship/u.test(error.message)
+      && error.details.path === "test/descriptor.test.js"
+      && error.details.eligibleModules.length === 0
+    )
+  );
+
+  const missingOwnedAuxiliary = structuredClone(proposal);
+  missingOwnedAuxiliary.modules[0].files = missingOwnedAuxiliary.modules[0].files
+    .filter(({ source }) => source !== "src/root-private.js");
+  assert.throws(
+    () => validateConversionProposal(
+      missingOwnedAuxiliary,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Accepted established module omits part of its current owned family/u.test(
+        error.message
+      )
+      && error.details.omittedOwnedFiles.some(
+        ({ path: file }) => file === "src/root-private.js"
+      )
+    )
+  );
+
+  const missingDescriptor = structuredClone(proposal);
+  missingDescriptor.modules[0].files = missingDescriptor.modules[0].files
+    .filter(({ source }) => source !== "package.descriptor.mjs");
+  assert.throws(
+    () => validateConversionProposal(
+      missingDescriptor,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /omits its deterministic package adapter/u.test(error.message)
+      && error.details.descriptor === "package.descriptor.mjs"
+    )
+  );
+
+  const behaviorChangeWithoutUnknownTest = structuredClone(proposal);
+  behaviorChangeWithoutUnknownTest.modules[0].implementationChanges = [
+    "In src/index.js: change same-symbol behavior."
+  ];
+  assert.doesNotThrow(() => validateConversionProposal(
+    behaviorChangeWithoutUnknownTest,
+    discovery,
+    acceptedValidationOptions
+  ));
+  const behaviorChangeWithUnknownTest = structuredClone(
+    behaviorChangeWithoutUnknownTest
+  );
+  behaviorChangeWithUnknownTest.modules[0].testMigrations = [{
+    path: "__tests__/unparsed.test.ts",
+    reason: "Review the adapterless conventional test against changed root behavior."
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      behaviorChangeWithUnknownTest,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /no unique deterministic relationship/u.test(error.message)
+      && error.details.path === "__tests__/unparsed.test.ts"
+      && error.details.eligibleModules.length === 0
+    )
+  );
+
+  const descriptorPrimary = structuredClone(proposal);
+  descriptorPrimary.modules[0].primary = "package.descriptor.mjs";
+  descriptorPrimary.modules[0].publicBoundary = "plugin";
+  descriptorPrimary.modules[0].files = [{
+    source: "package.descriptor.mjs",
+    target: "package.descriptor.mjs",
+    role: "primary"
+  }];
+  descriptorPrimary.modules[0].publicSymbols = [{
+    name: "default",
+    kind: "value",
+    reason: "A root adapter cannot replace the accepted root Program.",
+    evidence: [discovery.source.files.find(
+      ({ path: file }) => file === "package.descriptor.mjs"
+    ).boundaryEvidence[0]]
+  }];
+  descriptorPrimary.modules[0].boundaryEvidence = descriptorPrimary
+    .modules[0].publicSymbols[0].evidence;
+  descriptorPrimary.modules[0].publicSurfaces = [{
+    kind: "plugin",
+    identity: "package.descriptor.mjs",
+    symbols: ["default"]
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      descriptorPrimary,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot be rebound|changes the anchored Program boundary|descriptor ownership contradicts/u.test(
+        error.message
+      )
+    )
+  );
+});
+
+test("an accepted established module cannot silently discard its owned auxiliaries", async (t) => {
+  const programPath = "genesis/greeting.md";
+  const primaryPath = "src/greet.js";
+  const auxiliaryPath = "src/greet/private.js";
+  const programSource = GREETING_PROGRAM.replace(
+    "## Uses",
+    "## Boundary\n\n`library`\n\n## Uses"
+  );
+  const ownershipEvidence = {
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["greet"],
+    reason: "The root package exposes the accepted greeting operation."
+  };
+  const root = await createGitProject(t, {
+    [programPath]: programSource,
+    ".genesis/ownership/greeting.md.json": `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "project",
+      boundary: "external",
+      boundaryEvidence: [ownershipEvidence],
+      files: [{ path: primaryPath, role: "primary" }, {
+        path: auxiliaryPath,
+        role: "auxiliary"
+      }]
+    }, null, 2)}\n`,
+    [primaryPath]: "export function greet(name) { return `Hello, ${name}!`; }\n",
+    [auxiliaryPath]: "export const privatePunctuation = '!';\n"
+  }, {
+    exports: { "./greet": `./${primaryPath}` }
+  });
+  const blueprint = await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person."
+  );
+  const technologyStack = await readTechnologyStack(root);
+  const context = await gitContext(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: [],
+    gitContext: context,
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const acceptedValidationOptions = {
+    currentBlueprint: {
+      source: blueprint,
+      contentHash: discovery.inventory.programAuthority.blueprintContentHash
+    },
+    technologyStack
+  };
+  assert.equal(discovery.inventory.packageDescriptors.length, 0);
+  assert.equal(discovery.inventory.acceptedPrograms[0].machineBindingEstablished, true);
+  assert.equal(discovery.inventory.acceptedPrograms[0].machineBindingStatus, "unproven");
+  const packageEvidence = discovery.source.files.find(
+    ({ path: file }) => file === primaryPath
+  ).boundaryEvidence.find(({ kind }) => kind === "package-export");
+  const programEvidence = {
+    kind: "program-contract",
+    source: programPath,
+    symbols: ["greet"],
+    reason: "The complete accepted Program defines greet."
+  };
+  const proposal = {
+    schemaVersion: 5,
+    status: "ready",
+    summary: "Preserve the accepted greeting realization and its private support.",
+    blueprint,
+    modules: [{
+      genesisFile: programPath,
+      primary: primaryPath,
+      environment: "project",
+      publicBoundary: "library",
+      boundary: "external",
+      boundaryEvidence: [packageEvidence, programEvidence],
+      files: [{
+        source: primaryPath,
+        target: primaryPath,
+        role: "primary"
+      }, {
+        source: auxiliaryPath,
+        target: auxiliaryPath,
+        role: "auxiliary"
+      }],
+      publicSymbols: [{
+        name: "greet",
+        kind: "function",
+        reason: "The accepted Program and package expose greet.",
+        evidence: [packageEvidence, programEvidence]
+      }],
+      publicSurfaces: [{
+        kind: "package-export",
+        identity: "genesis-oracle-fixture/greet#greet",
+        symbols: ["greet"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The established accepted module retains its private punctuation support."
+    }],
+    packageBoundaryChanges: [],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  const validated = validateConversionProposal(
+    proposal,
+    discovery,
+    acceptedValidationOptions
+  );
+  const plan = buildConversionPlan({ context, discovery, proposal: validated });
+  const acceptedAction = conversionActions(plan).find(
+    (action) => action.id === `implementation:${programPath}`
+  );
+  assert.equal(acceptedAction.kind, "align-module");
+  assert.equal(acceptedAction.machineQualityRequired, true);
+  assert.equal(acceptedAction.machineBindingStatus, "unproven");
+  assert.equal(
+    acceptedAction.alignmentReason,
+    "accepted-program-binding-unproven"
+  );
+
+  const relocated = structuredClone(proposal);
+  relocated.modules[0].files[1].target = "src/greet/relocated-private.js";
+  relocated.modules[0].implementationChanges = [
+    "Move src/greet/private.js to src/greet/relocated-private.js without changing accepted behavior."
+  ];
+  assert.doesNotThrow(() => validateConversionProposal(
+    relocated,
+    discovery,
+    acceptedValidationOptions
+  ));
+
+  const omitted = structuredClone(proposal);
+  omitted.modules[0].files = [omitted.modules[0].files[0]];
+  assert.throws(
+    () => validateConversionProposal(omitted, discovery, acceptedValidationOptions),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Accepted established module omits part of its current owned family/u.test(
+        error.message
+      )
+      && error.details.omittedOwnedFiles.some(
+        ({ path: file, role }) => file === auxiliaryPath && role === "auxiliary"
+      )
+    )
+  );
+
+  const explicitlyRetired = structuredClone(omitted);
+  explicitlyRetired.finalArtifacts = [{
+    path: auxiliaryPath,
+    reason: "The obsolete private support remains as reviewed unmanaged source."
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      explicitlyRetired,
+      discovery,
+      acceptedValidationOptions
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Accepted established module omits part of its current owned family/u.test(
+        error.message
+      )
+    )
+  );
+});
+
+test("accepted malformed ownership is invalid and blocks conversion before planning", async (t) => {
+  const programPath = "genesis/greeting.md";
+  const primaryPath = "src/greet.js";
+  const programSource = GREETING_PROGRAM.replace(
+    "## Uses",
+    "## Boundary\n\n`library`\n\n## Uses"
+  );
+  const root = await createGitProject(t, {
+    [programPath]: programSource,
+    ".genesis/ownership/greeting.md.json": "{ malformed ownership\n",
+    [primaryPath]: "export function greet(name) { return `Hello, ${name}!`; }\n"
+  }, {
+    exports: `./${primaryPath}`
+  });
+  await acceptFixtureProgramAuthority(root, "The application greets a named person.");
+  const technologyStack = await readTechnologyStack(root);
+  const discovery = await discoverConversion({
+    projectRoot: root,
+    paths: [primaryPath],
+    gitContext: await gitContext(root),
+    stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
+  });
+  const accepted = discovery.inventory.acceptedPrograms.find(
+    (entry) => entry.genesisFile === programPath
+  );
+  assert.equal(accepted.machineBindingEstablished, false);
+  assert.equal(accepted.machineBindingStatus, "invalid");
+  assert.equal(discovery.blocked, true);
+  assert.equal(
+    discovery.inventory.ownershipConflicts.some(
+      (entry) => entry.code === "CONVERSION_ACCEPTED_BINDING_INVALID"
+    ),
+    true
+  );
+});
+
+test("a reviewed package rewrite removes only obsolete ./cli and is CAS/recovery safe", async (t) => {
+  const root = await createGitProject(t, {
+    "bin/genesis.js": [
+      "#!/usr/bin/env node",
+      "import { main } from '../src/index.js';",
+      "main();",
+      ""
+    ].join("\n"),
+    "src/cli.js": "export function runCli() { return 'ok'; }\n",
+    "src/index.js": [
+      "import { runCli } from './cli.js';",
+      "export function main() { return runCli(); }",
+      ""
+    ].join("\n")
+  }, {
+    exports: {
+      ".": "./src/index.js",
+      "./cli": "./src/cli.js"
+    },
+    bin: {
+      genesis: "./bin/genesis.js"
+    }
+  });
+  const proposal = {
+    schemaVersion: 5,
+    status: "ready",
+    summary: "Adopt the root library and command while making CLI support private.",
+    blueprint: conversionBlueprint(
+      "The application provides a library entry point and a command-line entry point."
+    ),
+    modules: [{
+      genesisFile: "genesis/root-library.md",
+      primary: "src/index.js",
+      environment: "project",
+      publicBoundary: "library",
+      files: [{
+        source: "src/index.js",
+        target: "src/index.js",
+        role: "primary"
+      }, {
+        source: "src/cli.js",
+        target: "src/cli.js",
+        role: "auxiliary"
+      }],
+      publicSymbols: [{
+        name: "main",
+        kind: "function",
+        reason: "The root package export exposes the application entry point."
+      }],
+      publicSurfaces: [{
+        kind: "package-export",
+        identity: "genesis-oracle-fixture#main",
+        symbols: ["main"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The root export owns its private CLI support."
+    }, {
+      genesisFile: "genesis/project-command.md",
+      primary: "bin/genesis.js",
+      environment: "project",
+      publicBoundary: "command",
+      files: [{
+        source: "bin/genesis.js",
+        target: "bin/genesis.js",
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name: "genesis",
+        kind: "command",
+        reason: "The package registers this exact command."
+      }],
+      publicSurfaces: [{
+        kind: "command",
+        identity: "genesis",
+        symbols: ["genesis"]
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The package command is an independently invoked boundary."
+    }],
+    packageBoundaryChanges: [{
+      path: "package.json",
+      preserveRootExport: "./src/index.js",
+      preserveBins: [{ name: "genesis", target: "./bin/genesis.js" }],
+      removeExports: [{ subpath: "./cli", target: "./src/cli.js" }],
+      reason: "CLI support is now private to the reviewed root library."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  const plan = await convertProject({
+    projectRoot: root,
+    runner: planner(proposal, [])
+  });
+  assert.equal(plan.schemaVersion, 6);
+  assert.deepEqual(plan.semanticProposal.packageBoundaryChanges, [
+    proposal.packageBoundaryChanges[0]
+  ]);
+  const actions = conversionActions(plan);
+  const action = actions.find(({ kind }) => kind === "rewrite-package-boundary");
+  assert.equal(actions.indexOf(action) > actions.findIndex(
+    ({ kind }) => kind === "validate-program-graph"
+  ), true);
+  assert.equal(actions.indexOf(action) < actions.findIndex(
+    ({ kind }) => kind === "adopt-module"
+  ), true);
+
+  const packagePath = path.join(root, "package.json");
+  const before = await fs.readFile(packagePath, "utf8");
+  const context = await gitContext(root);
+  const prepared = [];
+  await assert.rejects(
+    applyPackageBoundaryRewrite({
+      projectRoot: root,
+      action,
+      context,
+      observeGitContext: () => gitContext(root),
+      onInstallPrepared: async ({ writes }) => {
+        prepared.push(...writes);
+        await fs.appendFile(packagePath, "\n");
+      }
+    }),
+    (error) => error.code === "CONCURRENT_PROJECT_CHANGE"
+  );
+  assert.deepEqual(prepared.map(({ path: file }) => file), ["package.json"]);
+  assert.equal(await fs.readFile(packagePath, "utf8"), `${before}\n`);
+  await fs.writeFile(packagePath, before);
+
+  let contextChecks = 0;
+  await assert.rejects(
+    applyPackageBoundaryRewrite({
+      projectRoot: root,
+      action,
+      context,
+      observeGitContext: async () => {
+        contextChecks += 1;
+        return contextChecks === 1
+          ? context
+          : { ...context, branch: "simulated-concurrent-branch" };
+      }
+    }),
+    (error) => error.code === "CONCURRENT_PROJECT_CHANGE"
+  );
+  assert.equal(await fs.readFile(packagePath, "utf8"), before);
+
+  const libraryProgram = `# Root library
+
+## Boundary
+
+\`library\`
+
+## Uses
+
+- Nothing outside this file.
+
+## Provides
+
+### \`main()\`
+
+#### Parameters
+
+No parameters.
+
+#### What it does
+
+It runs the application workflow.
+
+#### Returns
+
+The application result.
+`;
+  const commandProgram = COMMAND_PROGRAM
+    .replaceAll("Example", "Genesis")
+    .replaceAll("example", "genesis")
+    .replace("## Uses", "## Boundary\n\n`command`\n\n## Uses")
+    .replace(
+      "- Nothing outside this file.",
+      "- [`main()`](@/root-library.md#main)"
+    );
+  const converted = await convertProject({
+    projectRoot: root,
+    write: true,
+    runner: async ({ mode, workspaceRoot }) => {
+      const capsule = JSON.parse(await fs.readFile(
+        path.join(workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      ));
+      assert.equal(capsule.task, "draft-program");
+      const source = capsule.module.genesisFile === "genesis/root-library.md"
+        ? libraryProgram
+        : commandProgram;
+      await writeWorkspace(workspaceRoot, capsule.module.genesisFile, source);
+      return report(mode, "updated", `Drafted ${capsule.module.genesisFile}.`);
+    }
+  });
+  assert.equal(converted.status, "completed");
+  assert.equal(
+    converted.journal.completed.includes("package-boundary:package.json"),
+    true
+  );
+  assert.equal(
+    converted.results.find(({ id }) => id === "package-boundary:package.json").kind,
+    "rewrite-package-boundary"
+  );
+  const installed = JSON.parse(await fs.readFile(packagePath, "utf8"));
+  assert.deepEqual(installed.exports, { ".": "./src/index.js" });
+  assert.deepEqual(installed.bin, { genesis: "./bin/genesis.js" });
 });
 
 test("ready conversion plans must acknowledge each obvious managed static defect", async (t) => {
@@ -1485,6 +4651,9 @@ test("a neutral command keeps its reviewed identity instead of inheriting the ta
   const root = await createGitProject(t, {
     "bin/server.js": "#!/usr/bin/env node\nprocess.exitCode = 0;\n"
   }, {
+    bin: {
+      WarehouseServer: "./bin/server.js"
+    },
     scripts: {
       start: "node ./bin/server.js"
     }
@@ -1648,6 +4817,44 @@ test("dry conversion classifies a real tree and saves a deterministic reviewed p
   assert.equal(calls.length, 2);
 });
 
+test("persisted pre-ledger conversion plans fail closed after the plan-version bump", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: planner(readyProposal(), [])
+  });
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const planPath = path.join(gitDirectory, "genesis/convert/plan.json");
+  const { planId: ignored, ...core } = JSON.parse(
+    await fs.readFile(planPath, "utf8")
+  );
+  void ignored;
+  core.schemaVersion = 2;
+  await fs.writeFile(planPath, stableJson({
+    ...core,
+    planId: sha256(stableJson(core))
+  }));
+
+  await assert.rejects(
+    convertProject({
+      projectRoot: root,
+      write: true,
+      runner: async () => {
+        throw new Error("An obsolete reviewed plan invoked the model.");
+      }
+    }),
+    (error) => (
+      error.code === "CONVERSION_PLAN_INVALID"
+      && /unsupported schema/u.test(error.message)
+    )
+  );
+});
+
 test("conversion freezes ordered native-work hints into its reviewed plan and module capsules", async (t) => {
   const root = await sourceOnlyProject(t);
   const hints = [
@@ -1659,8 +4866,10 @@ test("conversion freezes ordered native-work hints into its reviewed plan and mo
   const baseRunner = convertingRunner(calls);
   const runner = async (request) => {
     if (request.prompt.includes("EXISTING-CODEBASE PLANNER")) {
-      assert.match(request.prompt, /"compilationHints": \[/u);
-      for (const hint of normalizedHints) assert.match(request.prompt, new RegExp(hint.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
+      assert.deepEqual(
+        conversionPlannerContext(request.prompt).compilationHints,
+        normalizedHints
+      );
     } else {
       const context = JSON.parse(await fs.readFile(
         path.join(request.workspaceRoot, ".genesis/context.json"),
@@ -2318,6 +5527,452 @@ test("an implementation anchor discovers its existing Program without collapsing
   );
 });
 
+test("reviewed conversion realigns a modified accepted binding before adopting a new auxiliary", async (t) => {
+  const programPath = "genesis/greeting.md";
+  const primaryPath = "src/greet.js";
+  const auxiliaryPath = "src/greet/punctuation.js";
+  const ownershipPath = ".genesis/ownership/greeting.md.json";
+  const programSource = GREETING_PROGRAM.replace(
+    "## Uses",
+    "## Boundary\n\n`library`\n\n## Uses"
+  );
+  const initialPrimary = "export function greet(name) { return `Hello, ${name}!`; }\n";
+  const adoptedPrimary = [
+    "import { punctuation } from './greet/punctuation.js';",
+    "export function greet(name) { return `Hello, ${name}${punctuation}`; }",
+    ""
+  ].join("\n");
+  const auxiliarySource = "export const punctuation = '!';\n";
+  const boundaryEvidence = [{
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["greet"],
+    reason: "The package exports greet as the accepted public greeting operation."
+  }];
+  const root = await createGitProject(t, {
+    [programPath]: programSource,
+    [primaryPath]: initialPrimary,
+    [ownershipPath]: `${JSON.stringify({
+      schemaVersion: 3,
+      programFile: programPath,
+      environment: "project",
+      boundary: "external",
+      boundaryEvidence,
+      files: [{ path: primaryPath, role: "primary" }]
+    }, null, 2)}\n`
+  }, {
+    exports: `./${primaryPath}`
+  });
+  const blueprintSource = await acceptFixtureProgramAuthority(
+    root,
+    "The application greets a named person with the accepted public greeting."
+  );
+  await checkProgramTree({
+    projectRoot: root,
+    requireRealized: false,
+    writeProjections: true
+  });
+  await synchronizeFile({
+    inputPath: programPath,
+    projectRoot: root,
+    runner: async () => {
+      throw new Error("The initial v5 provenance capture must not invoke a model.");
+    }
+  });
+  await git(root, ["add", "--all"]);
+  await git(root, [
+    "-c", "user.name=Genesis Oracle",
+    "-c", "user.email=oracle@local",
+    "commit", "--quiet", "-m", "Establish the v5 greeting Machine"
+  ]);
+
+  const inspectAcceptedBinding = async () => {
+    const stack = await readTechnologyStack(root);
+    const discovery = await discoverConversion({
+      paths: [primaryPath],
+      projectRoot: root,
+      gitContext: await gitContext(root),
+      stackContextPaths: stack.contextFiles.map((file) => file.path)
+    });
+    return {
+      binding: discovery.inventory.acceptedPrograms.find(
+        (entry) => entry.genesisFile === programPath
+      ),
+      discovery
+    };
+  };
+  const exactCurrent = await inspectAcceptedBinding();
+  assert.equal(exactCurrent.binding.machineBindingEstablished, true);
+  assert.equal(exactCurrent.binding.machineBindingStatus, "current");
+  const exactCurrentAction = conversionActions({
+    deterministicActions: [],
+    inventory: exactCurrent.discovery.inventory,
+    sourceGraph: exactCurrent.discovery.source,
+    semanticProposal: {
+      modules: [{
+        genesisFile: programPath,
+        primary: primaryPath,
+        environment: "project",
+        publicBoundary: "library",
+        publicSymbols: [],
+        files: [{ source: primaryPath, target: primaryPath, role: "primary" }],
+        implementationChanges: [],
+        testMigrations: [],
+        programDisposition: "preserve",
+        machineBindingEstablished: true,
+        machineBindingStatus: "current",
+        machineQualityRequired: false,
+        newlyManagedPaths: []
+      }],
+      finalArtifacts: []
+    }
+  }).find((action) => action.id === `implementation:${programPath}`);
+  assert.equal(exactCurrentAction.kind, "adopt-module");
+  assert.equal(exactCurrentAction.machineQualityRequired, false);
+
+  const primaryMode = (await fs.stat(path.join(root, primaryPath))).mode & 0o777;
+  await fs.chmod(path.join(root, primaryPath), 0o755);
+  assert.equal((await inspectAcceptedBinding()).binding.machineBindingStatus, "modified");
+  await fs.chmod(path.join(root, primaryPath), primaryMode);
+  assert.equal((await inspectAcceptedBinding()).binding.machineBindingStatus, "current");
+
+  const stackBytes = await fs.readFile(path.join(root, "genesis/stack.md"));
+  await fs.writeFile(path.join(root, "genesis/stack.md"), `# Stack
+
+## Provided
+
+Use a different JavaScript runtime selected by the project.
+`);
+  assert.equal((await inspectAcceptedBinding()).binding.machineBindingStatus, "outdated");
+  await fs.writeFile(path.join(root, "genesis/stack.md"), stackBytes);
+  assert.equal((await inspectAcceptedBinding()).binding.machineBindingStatus, "current");
+
+  await writeWorkspace(root, auxiliaryPath, auxiliarySource);
+  const newPathContext = await gitContext(root);
+  const newPathStack = await readTechnologyStack(root);
+  const newPathDiscovery = await discoverConversion({
+    paths: [primaryPath, auxiliaryPath],
+    projectRoot: root,
+    gitContext: newPathContext,
+    stackContextPaths: newPathStack.contextFiles.map((file) => file.path)
+  });
+  assert.equal(
+    newPathDiscovery.inventory.acceptedPrograms.find(
+      (entry) => entry.genesisFile === programPath
+    ).machineBindingStatus,
+    "current"
+  );
+  await writeWorkspace(root, primaryPath, adoptedPrimary);
+  await git(root, ["add", "--all"]);
+  await git(root, [
+    "-c", "user.name=Genesis Oracle",
+    "-c", "user.email=oracle@local",
+    "commit", "--quiet", "-m", "Add the private greeting auxiliary"
+  ]);
+  assert.equal((await git(root, ["status", "--porcelain"])).trim(), "");
+  const acceptedBlueprintBytes = await fs.readFile(
+    path.join(root, "genesis/blueprint.md")
+  );
+  const acceptedReceiptBytes = await fs.readFile(
+    path.join(root, ".genesis/program.json")
+  );
+  const beforeOwnershipBytes = await fs.readFile(path.join(root, ownershipPath));
+  const beforeOwnership = JSON.parse(beforeOwnershipBytes.toString("utf8"));
+  assert.equal(beforeOwnership.schemaVersion, 5);
+  assert.deepEqual(
+    beforeOwnership.files.map(({ path: filePath, role }) => ({ path: filePath, role })),
+    [{ path: primaryPath, role: "primary" }]
+  );
+  await assert.rejects(
+    statusFile({ inputPath: auxiliaryPath, projectRoot: root }),
+    (error) => (
+      error.code === "SINGLE_FILE_CONVERSION_REQUIRED"
+      && error.details.possibleOwners.includes(programPath)
+    )
+  );
+  const bindingContext = await gitContext(root);
+  const bindingStack = await readTechnologyStack(root);
+  const bindingDiscovery = await discoverConversion({
+    paths: [primaryPath, auxiliaryPath],
+    projectRoot: root,
+    gitContext: bindingContext,
+    stackContextPaths: bindingStack.contextFiles.map((file) => file.path)
+  });
+  const acceptedBinding = bindingDiscovery.inventory.acceptedPrograms.find(
+    (entry) => entry.genesisFile === programPath
+  );
+  assert.equal(acceptedBinding.machineBindingEstablished, true);
+  assert.equal(acceptedBinding.machineBindingStatus, "modified");
+
+  const proposal = {
+    schemaVersion: 4,
+    status: "ready",
+    summary: "Adopt the new private greeting auxiliary without changing accepted product authority.",
+    blueprint: blueprintSource,
+    modules: [{
+      genesisFile: programPath,
+      primary: primaryPath,
+      environment: "project",
+      publicBoundary: "library",
+      files: [
+        { source: primaryPath, target: primaryPath, role: "primary" },
+        { source: auxiliaryPath, target: auxiliaryPath, role: "auxiliary" }
+      ],
+      publicSymbols: [{
+        name: "greet",
+        kind: "function",
+        reason: "The package boundary exposes the accepted greeting operation."
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The accepted greeting primary directly imports this private auxiliary."
+    }],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  const newPathProposal = structuredClone(proposal);
+  newPathProposal.schemaVersion = 5;
+  newPathProposal.packageBoundaryChanges = [];
+  const newPathPackageEvidence = newPathDiscovery.source.files.find(
+    (entry) => entry.path === primaryPath
+  ).boundaryEvidence.find((entry) => entry.kind === "package-export");
+  const newPathProgramEvidence = {
+    kind: "program-contract",
+    source: programPath,
+    symbols: ["greet"],
+    reason: "The complete accepted Program defines greet."
+  };
+  Object.assign(newPathProposal.modules[0], {
+    boundary: "external",
+    boundaryEvidence: [newPathPackageEvidence, newPathProgramEvidence],
+    publicSurfaces: [{
+      kind: "package-export",
+      identity: "genesis-oracle-fixture#greet",
+      symbols: ["greet"]
+    }]
+  });
+  newPathProposal.modules[0].publicSymbols[0].evidence = [
+    newPathPackageEvidence,
+    newPathProgramEvidence
+  ];
+  const newPathValidated = validateConversionProposal(
+    newPathProposal,
+    newPathDiscovery,
+    {
+      currentBlueprint: {
+        source: blueprintSource,
+        contentHash: newPathDiscovery.inventory.programAuthority.blueprintContentHash
+      },
+      technologyStack: newPathStack
+    }
+  );
+  const newPathPlan = buildConversionPlan({
+    context: newPathContext,
+    discovery: newPathDiscovery,
+    proposal: newPathValidated
+  });
+  const newPathAction = conversionActions(newPathPlan).find(
+    (action) => action.id === `implementation:${programPath}`
+  );
+  assert.equal(newPathAction.kind, "align-module");
+  assert.equal(newPathAction.machineQualityRequired, true);
+  assert.equal(newPathAction.machineBindingStatus, "current");
+  assert.deepEqual(newPathAction.newlyManagedPaths, [auxiliaryPath]);
+  assert.equal(
+    newPathAction.alignmentReason,
+    "accepted-program-new-managed-source"
+  );
+  let plannerCalls = 0;
+  const planner = async ({ mode, workspaceRoot }) => {
+    plannerCalls += 1;
+    assert.equal(mode, "CONVERT_PROJECT");
+    await writeWorkspace(
+      workspaceRoot,
+      ".genesis/conversion-proposal.json",
+      `${JSON.stringify(newPathProposal, null, 2)}\n`
+    );
+    return report(mode, "updated", newPathProposal.summary, {
+      implementationChanges: []
+    });
+  };
+  const paths = [primaryPath, auxiliaryPath];
+  const planned = await convertProject({ paths, projectRoot: root, runner: planner });
+  assert.equal(planned.status, "planned");
+  assert.equal(planned.semanticProposal.modules[0].programDisposition, "preserve");
+  assert.equal(plannerCalls, 1);
+  const implementationAction = conversionActions(planned).find(
+    (action) => action.id === `implementation:${programPath}`
+  );
+  assert.equal(implementationAction.kind, "align-module");
+  assert.equal(implementationAction.machineQualityRequired, true);
+  assert.equal(implementationAction.machineBindingStatus, "modified");
+  assert.equal(
+    implementationAction.alignmentReason,
+    "accepted-program-binding-modified"
+  );
+  assert.deepEqual(implementationAction.newlyManagedPaths, [auxiliaryPath]);
+
+  let alignmentCalls = 0;
+  const alignmentRunner = async ({ mode, prompt, workspaceRoot }) => {
+    alignmentCalls += 1;
+    assert.equal(mode, "CONVERT_PROJECT");
+    const capsule = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    assert.equal(capsule.task, "align-implementation");
+    assert.equal(Object.hasOwn(capsule, "blueprint"), false);
+    assert.equal(capsule.alignment.machineBindingStatus, "modified");
+    assert.deepEqual(capsule.alignment.newlyManagedPaths, [auxiliaryPath]);
+    assert.equal(prompt.includes(blueprintSource), false);
+    assert.equal(prompt.includes("genesis/blueprint.md"), false);
+    await assert.rejects(
+      fs.access(path.join(workspaceRoot, "genesis/blueprint.md")),
+      (error) => error.code === "ENOENT"
+    );
+    return report(mode, "unchanged", "Audited the complete accepted Program against the Machine family.", {
+      implementationChanges: []
+    });
+  };
+  await assert.rejects(convertProject({
+    projectRoot: root,
+    runner: alignmentRunner,
+    deslopRunner: async ({ prompt, workspaceRoot }) => {
+      assert.match(prompt, /genesis\/greeting\.md/u);
+      assert.match(prompt, /It places `Hello, ` before `name` and `!` after it/u);
+      assert.equal(prompt.includes(blueprintSource), false);
+      assert.equal(prompt.includes("genesis/blueprint.md"), false);
+      const contextSource = await fs.readFile(
+        path.join(workspaceRoot, ".genesis/context.json"),
+        "utf8"
+      );
+      assert.equal(contextSource.includes(blueprintSource), false);
+      assert.equal(contextSource.includes("genesis/blueprint.md"), false);
+      throw new Error("Simulated required Machine Deslop failure.");
+    },
+    write: true
+  }), /Simulated required Machine Deslop failure/u);
+  assert.deepEqual(await fs.readFile(path.join(root, ownershipPath)), beforeOwnershipBytes);
+
+  const concurrentlyChangedBlueprint = alternateLineEndingBytes(
+    acceptedBlueprintBytes
+  );
+  assert.notDeepEqual(concurrentlyChangedBlueprint, acceptedBlueprintBytes);
+  let concurrentQualityCalls = 0;
+  await assert.rejects(convertProject({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      throw new Error("A preserved aligned candidate must resume without another compiler call.");
+    },
+    deslopRunner: async (request) => {
+      concurrentQualityCalls += 1;
+      await fs.writeFile(
+        path.join(root, "genesis/blueprint.md"),
+        concurrentlyChangedBlueprint
+      );
+      return noChangeDeslopRunner(request);
+    },
+    write: true
+  }), (error) => error.code === "CONCURRENT_PROJECT_CHANGE");
+  assert.equal(concurrentQualityCalls, 1);
+  assert.deepEqual(await fs.readFile(path.join(root, ownershipPath)), beforeOwnershipBytes);
+  assert.deepEqual(
+    await fs.readFile(path.join(root, ".genesis/program.json")),
+    acceptedReceiptBytes
+  );
+  const concurrentJournal = await readConversionJournal(await gitContext(root));
+  assert.equal(concurrentJournal.active.id, `implementation:${programPath}`);
+  assert.equal(
+    concurrentJournal.completed.some(({ id }) => id === `implementation:${programPath}`),
+    false
+  );
+  assert.equal(
+    concurrentJournal.expectedInputStates.find(
+      ({ path: inputPath }) => inputPath === "genesis/blueprint.md"
+    ).state.hash,
+    planned.inventory.programAuthority.blueprintContentHash
+  );
+  assert.notEqual(
+    (await pathState(path.join(root, "genesis/blueprint.md"))).hash,
+    planned.inventory.programAuthority.blueprintContentHash
+  );
+  await assert.rejects(convertProject({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      throw new Error("Concurrent Blueprint drift must block before compiler resume.");
+    },
+    deslopRunner: async () => {
+      throw new Error("Concurrent Blueprint drift must block before quality resume.");
+    },
+    write: true
+  }), (error) => error.code === "CONCURRENT_PROJECT_CHANGE");
+  await fs.writeFile(
+    path.join(root, "genesis/blueprint.md"),
+    acceptedBlueprintBytes
+  );
+
+  const converted = await convertProject({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      throw new Error("A preserved aligned candidate must resume without another compiler call.");
+    },
+    deslopRunner: async () => {
+      throw new Error("The exact completed quality pass must resume without another Deslop call.");
+    },
+    write: true
+  });
+  assert.equal(converted.status, "completed");
+  assert.equal(plannerCalls, 1);
+  assert.equal(alignmentCalls, 1);
+  const implementationResult = converted.results.find(
+    (result) => result.id === `implementation:${programPath}`
+  );
+  assert.equal(implementationResult.quality.status, "completed");
+  assert.equal(await fs.readFile(path.join(root, programPath), "utf8"), programSource);
+  assert.deepEqual(
+    await fs.readFile(path.join(root, "genesis/blueprint.md")),
+    acceptedBlueprintBytes
+  );
+  assert.equal(await fs.readFile(path.join(root, primaryPath), "utf8"), adoptedPrimary);
+  assert.equal(await fs.readFile(path.join(root, auxiliaryPath), "utf8"), auxiliarySource);
+
+  const adoptedOwnership = JSON.parse(await fs.readFile(
+    path.join(root, ownershipPath),
+    "utf8"
+  ));
+  assert.equal(adoptedOwnership.schemaVersion, 5);
+  assert.deepEqual(
+    adoptedOwnership.files.map(({ path: filePath, role }) => ({ path: filePath, role })),
+    [
+      { path: primaryPath, role: "primary" },
+      { path: auxiliaryPath, role: "auxiliary" }
+    ]
+  );
+  for (const file of adoptedOwnership.files) {
+    const observed = await fileState(root, file.path);
+    assert.equal(file.contentHash, observed.hash);
+    assert.equal(file.mode, observed.mode);
+  }
+  assert.equal((await readProgramReceipt(root)).status, "current");
+  const checked = await checkProgramTree({
+    projectRoot: root,
+    requireConverged: true,
+    requireRealized: true,
+    writeProjections: false
+  });
+  assert.equal(checked.status, "ok", JSON.stringify(checked.diagnostics));
+  assert.equal(checked.update.outcome, "done");
+  assert.equal(
+    checked.update.layers[2].bindings[0].status,
+    "current"
+  );
+});
+
 test("an implementation anchor reports its invalid Program counterpart without invoking a planner", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/broken.js.md": "# Broken\n\n## Uses\n\n- Nothing outside this file.\n",
@@ -2478,6 +6133,17 @@ test("conversion boundaries require explicit non-test evidence", async (t) => {
   testOnly.modules[0].publicSymbols[0].evidence = testEvidence;
   assert.throws(
     () => validateConversionProposal(testOnly, discovery),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /Test source cannot establish a Program boundary/u.test(error.message)
+    )
+  );
+  const withoutTestInventoryRecord = {
+    ...discovery,
+    inventory: { ...discovery.inventory, tests: [] }
+  };
+  assert.throws(
+    () => validateConversionProposal(testOnly, withoutTestInventoryRecord),
     (error) => (
       error.code === "CONVERSION_PROPOSAL_INVALID"
       && /Test source cannot establish a Program boundary/u.test(error.message)
@@ -2814,6 +6480,71 @@ test("a rejected semantic plan is retried with its complete diagnostic", async (
   assert.equal(events.some((event) => event.code === "CONVERSION_PLAN_REPAIR"), true);
 });
 
+test("conversion planning uses the project app-server runner without treating its context as a synchronization capsule", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const connection = new FakeCodexAppServerConnection();
+  const published = Promise.withResolvers();
+  const packageEvidence = {
+    kind: "package-export",
+    source: "package.json",
+    symbols: ["run"],
+    reason: "src/api.js is exposed by its package manifest."
+  };
+  const proposal = readyProposal();
+  proposal.schemaVersion = 4;
+  proposal.anchorExpansion = [];
+  proposal.unrelatedPaths = [];
+  Object.assign(proposal.modules[0], {
+    genesisFile: "genesis/api.md",
+    environment: "project",
+    publicBoundary: "library",
+    boundary: "external",
+    boundaryEvidence: [packageEvidence]
+  });
+  proposal.modules[0].publicSymbols[0].evidence = [packageEvidence];
+  const pending = convertProject({
+    appServer: {
+      mode: "shared",
+      connect: async () => connection
+    },
+    onRun: async (run, request) => published.resolve({ request, run }),
+    paths: ["src"],
+    projectRoot: root
+  });
+  const { request, run } = await published.promise;
+  assert.equal(request.mode, "CONVERT_PROJECT");
+  const active = await waitForRunState(run, "active");
+  const turnStart = connection.requests.find(({ method }) => method === "turn/start");
+  const outputSchema = assertInstalledCodexResponseSchema(turnStart.params.outputSchema);
+  assert.deepEqual(
+    outputSchema.properties.operations.items.anyOf.map((operation) => (
+      operation.properties.operation.const
+    )),
+    ["write", "delete", "replace"]
+  );
+  const contextResult = await connection.requestHandler("item/tool/call", {
+    threadId: active.threadId,
+    turnId: active.turnId,
+    tool: "candidate_read",
+    arguments: { path: ".genesis/context.json" }
+  });
+  assert.equal(contextResult.success, true);
+  assert.equal(
+    JSON.parse(JSON.parse(contextResult.contentItems[0].text).content).task,
+    "convert-existing-codebase"
+  );
+  connection.finish("CONVERT_PROJECT", "completed", [{
+    operation: "write",
+    path: ".genesis/conversion-proposal.json",
+    encoding: "utf8",
+    content: `${JSON.stringify(proposal, null, 2)}\n`,
+    executable: false
+  }]);
+  const result = await pending;
+  assert.equal(result.status, "planned");
+  assert.equal(result.semanticProposal.summary, proposal.summary);
+});
+
 test("a changed planner contract starts a fresh durable planning session", async (t) => {
   const root = await sourceOnlyProject(t);
   const context = await gitContext(root);
@@ -2981,8 +6712,9 @@ test("conversion rejects modules manufactured from files inside one boundary", a
   const invalid = readyProposal();
   invalid.modules[0].files = [invalid.modules[0].files[0]];
   invalid.modules[0].implementationChanges = [
-    "Keep the helper in a separate module."
+    "Keep src/api.js separate from src/helper.js."
   ];
+  invalid.modules[0].testMigrations = [];
   invalid.modules.push({
     genesisFile: "genesis/src/helper.js.md",
     primary: "src/helper.js",
@@ -3358,8 +7090,57 @@ test("scoped conversion cannot make unselected source a final artifact", async (
   );
 });
 
+test("a directory scope cannot silently omit concurrent changes outside that directory", async (t) => {
+  const root = await createGitProject(t, {
+    "src/api.js": "export function run(value) { return value; }\n",
+    "notes/outside.txt": "original note\n"
+  }, {
+    exports: "./src/api.js"
+  });
+  await writeWorkspace(root, "notes/outside.txt", "concurrent unrelated note\n");
+  const proposal = {
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Convert the selected API without classifying the concurrent note.",
+    modules: [{
+      genesisFile: "genesis/src/api.js.md",
+      primary: "src/api.js",
+      files: [{ source: "src/api.js", target: "src/api.js", role: "primary" }],
+      publicSymbols: [{
+        name: "run",
+        kind: "function",
+        reason: "The package boundary exposes the API operation."
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "The selected package API is one external boundary."
+    }],
+    finalArtifacts: [],
+    diagnostics: []
+  };
+
+  await assert.rejects(
+    convertProject({
+      paths: ["src"],
+      projectRoot: root,
+      runner: planner(proposal, [])
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /leaves working-tree changes unclassified/u.test(error.message)
+      && error.details.unclassifiedChanges.includes("notes/outside.txt")
+    )
+  );
+});
+
 test("reviewed conversion moves a helper privately, migrates tests, verifies, and converges", async (t) => {
   const root = await sourceOnlyProject(t);
+  assert.deepEqual(
+    (await readTechnologyStack(root)).commands
+      .filter(({ kind }) => kind === "verify")
+      .map(({ label }) => label),
+    ["tests"]
+  );
   const calls = [];
   const runner = convertingRunner(calls);
   const plan = await convertProject({
@@ -3392,6 +7173,11 @@ test("reviewed conversion moves a helper privately, migrates tests, verifies, an
       {
         kind: "verify",
         argv: ["node", "test/api.test.js"],
+        status: "passed"
+      },
+      {
+        kind: "public-contracts",
+        argv: undefined,
         status: "passed"
       }
     ]
@@ -3501,6 +7287,123 @@ test("reviewed conversion owns a fixed-path private auxiliary without moving it"
       { path: "src/api.js", role: "primary" },
       { path: "src/helper.js", role: "auxiliary" }
     ]
+  );
+});
+
+test("a first binding runs Machine Deslop even when alignment changes only a test", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const proposal = fixedAuxiliaryProposal();
+  proposal.modules[0].testMigrations = [{
+    path: "test/api.test.js",
+    reason: "Verify the accepted result through run() instead of the private helper."
+  }];
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, { implementationChanges: [] });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "draft-program") {
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
+      return report(mode, "updated", "Drafted the reviewed API Program.");
+    }
+    assert.equal(context.task, "align-implementation");
+    await writeWorkspace(workspaceRoot, "test/api.test.js", [
+      "import assert from 'node:assert/strict';",
+      "import { run } from '../src/api.js';",
+      "assert.equal(run(2), 4);",
+      ""
+    ].join("\n"));
+    return report(mode, "updated", "Migrated only the reviewed test.");
+  };
+
+  await convertProject({ paths: ["src"], projectRoot: root, runner });
+  let deslopCalls = 0;
+  const converted = await convertProjectPublic({
+    deslopRunner: async (request) => {
+      deslopCalls += 1;
+      return noChangeDeslopRunner(request);
+    },
+    paths: ["src"],
+    projectRoot: root,
+    runner,
+    write: true
+  });
+
+  assert.equal(converted.status, "completed");
+  assert.equal(deslopCalls, 1);
+  assert.equal(
+    converted.results.find(({ kind }) => kind === "align-module")?.quality?.status,
+    "completed"
+  );
+});
+
+test("a first binding runs Machine Deslop for a byte-identical auxiliary relocation", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await writeWorkspace(root, "src/api.js", [
+    "import { helper } from './api/helper.js';",
+    "export function run(value) { return helper(value); }",
+    ""
+  ].join("\n"));
+  await writeWorkspace(root, "test/api.test.js", [
+    "import assert from 'node:assert/strict';",
+    "import { run } from '../src/api.js';",
+    "assert.equal(run(2), 4);",
+    ""
+  ].join("\n"));
+  await git(root, ["add", "src/api.js", "test/api.test.js"]);
+  await git(root, [
+    "-c", "user.name=Genesis Oracle",
+    "-c", "user.email=oracle@local",
+    "commit", "--quiet", "-m", "Prewire reviewed helper relocation"
+  ]);
+  const proposal = readyProposal();
+  proposal.modules[0].testMigrations = [];
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, { implementationChanges: [] });
+    }
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "draft-program") {
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", apiProgram());
+      return report(mode, "updated", "Drafted the reviewed API Program.");
+    }
+    assert.equal(context.task, "align-implementation");
+    const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"));
+    await writeWorkspace(workspaceRoot, "src/api/helper.js", helper);
+    await fs.rm(path.join(workspaceRoot, "src/helper.js"));
+    return report(mode, "updated", "Relocated the reviewed helper without editing it.");
+  };
+
+  await convertProject({ paths: ["src"], projectRoot: root, runner });
+  let deslopCalls = 0;
+  const converted = await convertProjectPublic({
+    deslopRunner: async (request) => {
+      deslopCalls += 1;
+      return noChangeDeslopRunner(request);
+    },
+    paths: ["src"],
+    projectRoot: root,
+    runner,
+    write: true
+  });
+
+  assert.equal(converted.status, "completed");
+  assert.equal(deslopCalls, 1);
+  assert.equal(
+    converted.results.find(({ kind }) => kind === "align-module")?.quality?.status,
+    "completed"
+  );
+  assert.equal(
+    await fs.readFile(path.join(root, "src/api/helper.js"), "utf8"),
+    "export function helper(value) { return value * 2; }\n"
   );
 });
 
@@ -3654,7 +7557,7 @@ test("conversion keeps nested primary modules out of their parent's auxiliary in
   );
 });
 
-test("conversion makes an adopted Program command executable", async (t) => {
+test("conversion ignores a throwing quality observer after adopting a Program command", async (t) => {
   const root = await createGitProject(t, {
     "bin/tool.js": "console.log(\"tool\");\n"
   }, {
@@ -3698,15 +7601,31 @@ test("conversion makes an adopted Program command executable", async (t) => {
     );
     return report(mode, "updated", "Drafted the tool command.");
   };
+  let deslopCalls = 0;
+  const deslopRunner = async (request) => {
+    deslopCalls += 1;
+    assert.deepEqual(request.writePaths, ["bin/tool.js"]);
+    return noChangeDeslopRunner(request);
+  };
+  let completionAttempts = 0;
 
-  await convertProject({ projectRoot: root, runner });
+  await convertProject({ projectRoot: root, runner, deslopRunner });
   const converted = await convertProject({
+    onEvent: async (event) => {
+      if (event.code === "MACHINE_DESLOP_COMPLETED") {
+        completionAttempts += 1;
+        throw new Error("simulated conversion observer failure");
+      }
+    },
     projectRoot: root,
     runner,
+    deslopRunner,
     write: true
   });
 
   assert.equal(converted.status, "completed");
+  assert.equal(completionAttempts, 1);
+  assert.equal(deslopCalls, 1);
   assert.equal(
     await fs.readFile(path.join(root, "bin/tool.js"), "utf8"),
     "#!/usr/bin/env node\nconsole.log(\"tool\");\n"
@@ -3714,7 +7633,206 @@ test("conversion makes an adopted Program command executable", async (t) => {
   assert.notEqual((await fs.stat(path.join(root, "bin/tool.js"))).mode & 0o111, 0);
 });
 
-test("a new module receives established Genesis providers in its linker table", async (t) => {
+test("command adoption resumes its exact completed quality pass without repeating it", async (t) => {
+  const root = await createGitProject(t, {
+    "bin/tool.js": "console.log(\"tool\");\n"
+  }, {
+    bin: { tool: "./bin/tool.js" }
+  });
+  const proposal = {
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Adopt the package command.",
+    modules: [{
+      genesisFile: "genesis/bin/tool.js.md",
+      primary: "bin/tool.js",
+      files: [{ source: "bin/tool.js", target: "bin/tool.js", role: "primary" }],
+      publicSymbols: [{
+        name: "tool",
+        kind: "command",
+        reason: "declared by the package command boundary"
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "This is the executable package command."
+    }],
+    finalArtifacts: [],
+    diagnostics: []
+  };
+  await convertProject({
+    projectRoot: root,
+    runner: planner(proposal, [])
+  });
+  const indexUrl = pathToFileURL(path.resolve("src/index.js")).href;
+  const helpersUrl = pathToFileURL(path.resolve("test/oracle-helpers.js")).href;
+  const completion = await runConversionHarness(`
+import { convertProject } from ${JSON.stringify(indexUrl)};
+import {
+  COMMAND_PROGRAM,
+  noChangeDeslopRunner,
+  report,
+  writeWorkspace
+} from ${JSON.stringify(helpersUrl)};
+await convertProject({
+  projectRoot: ${JSON.stringify(root)},
+  write: true,
+  runner: async ({ mode, workspaceRoot }) => {
+    await writeWorkspace(
+      workspaceRoot,
+      "genesis/bin/tool.js.md",
+      COMMAND_PROGRAM.replaceAll("Example", "Tool").replaceAll("example", "tool")
+    );
+    return report(mode, "updated", "Drafted the tool command.");
+  },
+  deslopRunner: noChangeDeslopRunner,
+  onEvent: (event) => {
+    if (event.code === "MACHINE_DESLOP_COMPLETED") {
+      process.kill(process.pid, "SIGKILL");
+    }
+  }
+});
+`);
+  assert.equal(completion.signal, "SIGKILL", completion.stderr);
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journal = JSON.parse(await fs.readFile(
+    path.join(gitDirectory, "genesis/convert/journal.json"),
+    "utf8"
+  ));
+  assert.equal(journal.active.kind, "adopt-module");
+  assert.equal(journal.active.preparedWrites, null);
+  assert.equal(journal.active.quality.status, "completed");
+  assert.equal(journal.active.candidate !== null, true);
+
+  let compilerCalls = 0;
+  let deslopCalls = 0;
+  const resumed = await convertProjectPublic({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      compilerCalls += 1;
+      throw new Error("Exact command adoption resume invoked the model.");
+    },
+    deslopRunner: async () => {
+      deslopCalls += 1;
+      throw new Error("Exact command adoption resume repeated Machine Deslop.");
+    }
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 0);
+  assert.equal(
+    await fs.readFile(path.join(root, "bin/tool.js"), "utf8"),
+    "#!/usr/bin/env node\nconsole.log(\"tool\");\n"
+  );
+});
+
+test("mode-only command adoption proves its first binding through Machine Deslop", async (t) => {
+  const source = "#!/usr/bin/env node\nconsole.log(\"tool\");\n";
+  const root = await createGitProject(t, {
+    "bin/tool.js": source
+  }, {
+    bin: { tool: "./bin/tool.js" }
+  });
+  const commandPath = path.join(root, "bin/tool.js");
+  assert.equal((await fs.stat(commandPath)).mode & 0o111, 0);
+
+  const proposal = {
+    schemaVersion: 1,
+    status: "ready",
+    summary: "Adopt the package command.",
+    modules: [{
+      genesisFile: "genesis/bin/tool.js.md",
+      primary: "bin/tool.js",
+      files: [{
+        source: "bin/tool.js",
+        target: "bin/tool.js",
+        role: "primary"
+      }],
+      publicSymbols: [{
+        name: "tool",
+        kind: "command",
+        reason: "declared by the package command boundary"
+      }],
+      implementationChanges: [],
+      testMigrations: [],
+      reason: "This is the executable package command."
+    }],
+    finalArtifacts: [],
+    diagnostics: []
+  };
+  const runner = async ({ mode, prompt, workspaceRoot }) => {
+    if (prompt.includes("EXISTING-CODEBASE PLANNER")) {
+      await writeConversionProposal(workspaceRoot, proposal);
+      return report(mode, "updated", proposal.summary, {
+        implementationChanges: []
+      });
+    }
+    await writeWorkspace(
+      workspaceRoot,
+      "genesis/bin/tool.js.md",
+      COMMAND_PROGRAM.replaceAll("Example", "Tool").replaceAll("example", "tool")
+    );
+    return report(mode, "updated", "Drafted the tool command.");
+  };
+  let deslopCalls = 0;
+  const deslopRunner = async (request) => {
+    deslopCalls += 1;
+    return noChangeDeslopRunner(request);
+  };
+
+  await convertProject({ projectRoot: root, runner, deslopRunner });
+  const converted = await convertProject({
+    projectRoot: root,
+    runner,
+    deslopRunner,
+    write: true
+  });
+
+  assert.equal(converted.status, "completed");
+  assert.equal(deslopCalls, 1);
+  assert.equal(await fs.readFile(commandPath, "utf8"), source);
+  assert.notEqual((await fs.stat(commandPath)).mode & 0o111, 0);
+  const ownership = JSON.parse(await fs.readFile(
+    path.join(root, ".genesis/ownership/bin/tool.js.md.json"),
+    "utf8"
+  ));
+  assert.equal(ownership.schemaVersion, 5);
+  const resultQuality = converted.results.find(
+    ({ id }) => id === "implementation:genesis/bin/tool.js.md"
+  ).quality;
+  assert.equal(resultQuality.status, "completed");
+  assert.equal(ownership.qualityPolicyHash, resultQuality.policyHash);
+  assert.deepEqual(ownership.publicSurfaces, [{
+    kind: "command",
+    identity: "tool",
+    provideIds: ["@/bin/tool.js.md#tool"]
+  }]);
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journal = JSON.parse(await fs.readFile(
+    path.join(gitDirectory, "genesis/convert/journal.json"),
+    "utf8"
+  ));
+  assert.deepEqual(
+    journal.completed.find(
+      ({ id }) => id === "implementation:genesis/bin/tool.js.md"
+    ).quality,
+    resultQuality
+  );
+  assert.equal(
+    ownership.files.find(({ role }) => role === "primary").mode,
+    0o100755
+  );
+});
+
+test("a new module receives established providers but final closure rejects their legacy surface ledger", async (t) => {
   const establishedProgram = `# Established operation
 
 Provides an already adopted public operation.
@@ -3833,13 +7951,18 @@ The number returned by \`existing()\`.
     runner
   });
   assert.equal(plan.status, "planned");
-  const converted = await convertProject({
-    paths: ["src"],
-    projectRoot: root,
-    runner,
-    write: true
-  });
-  assert.equal(converted.status, "completed");
+  await assert.rejects(
+    convertProject({
+      paths: ["src"],
+      projectRoot: root,
+      runner,
+      write: true
+    }),
+    (error) => (
+      error.code === "CONVERSION_PUBLIC_SURFACE_LEDGER_INVALID"
+      && error.details.programPath === "genesis/src/existing.js.md"
+    )
+  );
   assert.equal(sawEstablishedProvider, true);
 });
 
@@ -5036,7 +9159,7 @@ test("resume upgrades an untouched one-pass conversion journal", async (t) => {
   });
   assert.equal(resumed.status, "completed");
   const journal = JSON.parse(await fs.readFile(journalPath, "utf8"));
-  assert.equal(journal.schemaVersion, 3);
+  assert.equal(journal.schemaVersion, 4);
   assert.equal(journal.status, "completed");
   assert.deepEqual(resumed.journal.completed, [
     "program:genesis/src/api.js.md",
@@ -5044,6 +9167,43 @@ test("resume upgrades an untouched one-pass conversion journal", async (t) => {
     "implementation:genesis/src/api.js.md",
     "program:authority"
   ]);
+});
+
+test("resume fails closed when a legacy journal discarded installed Machine quality evidence", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const runner = convertingRunner([]);
+  const plan = await convertProject({ paths: ["src"], projectRoot: root, runner });
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
+  await fs.writeFile(journalPath, `${JSON.stringify({
+    schemaVersion: 3,
+    planId: plan.planId,
+    status: "running",
+    phase: "implementation-aligning",
+    expectedInputHash: plan.inputHash,
+    expectedInputStates: plan.inputStates,
+    completed: [{
+      id: "implementation:genesis/src/api.js.md",
+      kind: "align-module",
+      changedPaths: ["src/api.js"]
+    }],
+    active: null,
+    verificationFailure: null
+  }, null, 2)}\n`);
+
+  await assert.rejects(
+    convertProject({ projectRoot: root, resume: true, runner }),
+    (error) => (
+      error.code === "CONVERSION_JOURNAL_UPGRADE_UNSAFE"
+      && error.details.completedActions.includes(
+        "implementation:genesis/src/api.js.md"
+      )
+    )
+  );
 });
 
 test("resume recognizes a fully installed action whose journal advancement was interrupted", async (t) => {
@@ -5060,13 +9220,22 @@ test("resume recognizes a fully installed action whose journal advancement was i
     runner,
     write: true
   });
-  const installed = converted.results.at(-1);
+  const installedIndex = converted.results.findIndex(
+    ({ kind }) => kind === "align-module"
+  );
+  const installed = converted.results[installedIndex];
+  assert.equal(installed.quality.status, "completed");
+  await fs.rm(path.join(root, "genesis/blueprint.md"), { force: true });
+  await fs.rm(path.join(root, ".genesis/program.json"), { force: true });
   const absent = { exists: false, hash: null, mode: null };
+  const initialStates = new Map(
+    plan.inputStates.map((entry) => [entry.path, entry.state])
+  );
   const preparedWrites = [];
   for (const file of installed.changedPaths) {
     preparedWrites.push({
       path: file,
-      before: absent,
+      before: initialStates.get(file) || absent,
       after: await fileState(root, file)
     });
   }
@@ -5084,16 +9253,17 @@ test("resume recognizes a fully installed action whose journal advancement was i
     "--git-dir"
   ])).trim();
   const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
-  await fs.writeFile(journalPath, `${JSON.stringify({
-    schemaVersion: 3,
+  const interruptedJournal = {
+    schemaVersion: 4,
     planId: plan.planId,
     status: "running",
     phase: "implementation-aligning",
     expectedInputHash: currentDiscovery.inputHash,
-    completed: converted.results.slice(0, -1).map((entry) => ({
+    completed: converted.results.slice(0, installedIndex).map((entry) => ({
       id: entry.id,
       kind: entry.kind,
-      changedPaths: entry.changedPaths
+      changedPaths: entry.changedPaths,
+      quality: entry.quality ?? null
     })),
     active: {
       id: installed.id,
@@ -5101,9 +9271,46 @@ test("resume recognizes a fully installed action whose journal advancement was i
       inputHash: currentDiscovery.inputHash,
       inputStates: currentDiscovery.inputStates,
       preparedWrites,
-      candidate: null
+      candidate: null,
+      quality: installed.quality
     }
-  }, null, 2)}\n`);
+  };
+  const writeInterruptedJournal = (quality) => fs.writeFile(
+    journalPath,
+    `${JSON.stringify({
+      ...interruptedJournal,
+      active: { ...interruptedJournal.active, quality }
+    }, null, 2)}\n`
+  );
+  await writeInterruptedJournal(null);
+  await assert.rejects(
+    convertProject({ projectRoot: root, resume: true, runner }),
+    (error) => (
+      error.code === "CONVERSION_JOURNAL_INVALID"
+      && /lacks (?:its )?required Machine Deslop evidence/u.test(error.message)
+    )
+  );
+  await writeInterruptedJournal({
+    schemaVersion: 1,
+    status: "not-applicable",
+    reason: "no-program-owned-source",
+    runId: installed.quality.runId,
+    policyHash: null,
+    beforeIdentity: installed.quality.afterIdentity,
+    afterIdentity: installed.quality.afterIdentity,
+    inspectedFiles: [],
+    changedFiles: [],
+    findings: [],
+    summary: "No Program-owned Machine source required a Deslop pass."
+  });
+  await assert.rejects(
+    convertProject({ projectRoot: root, resume: true, runner }),
+    (error) => (
+      error.code === "CONVERSION_JOURNAL_INVALID"
+      && /lacks (?:its )?required Machine Deslop evidence/u.test(error.message)
+    )
+  );
+  await writeInterruptedJournal(installed.quality);
 
   let unexpectedCalls = 0;
   const events = [];
@@ -5122,9 +9329,156 @@ test("resume recognizes a fully installed action whose journal advancement was i
     resumed.journal.completed,
     converted.results.map((entry) => entry.id)
   );
+  assert.deepEqual(
+    resumed.results.find(({ id }) => id === installed.id).quality,
+    installed.quality
+  );
+  const recoveredJournal = JSON.parse(await fs.readFile(journalPath, "utf8"));
+  assert.deepEqual(
+    recoveredJournal.completed.find(({ id }) => id === installed.id).quality,
+    installed.quality
+  );
   assert.equal(
     events.some((event) => event.code === "CONVERSION_ACTION_RECOVERED"),
     true
+  );
+});
+
+test("resume reuses a completed pre-install alignment quality pass after an abrupt exit", async (t) => {
+  const root = await sourceOnlyProject(t);
+  await convertProject({
+    paths: ["src"],
+    projectRoot: root,
+    runner: convertingRunner([])
+  });
+  const indexUrl = pathToFileURL(path.resolve("src/index.js")).href;
+  const helpersUrl = pathToFileURL(path.resolve("test/oracle-helpers.js")).href;
+  const completion = await runConversionHarness(`
+import fs from "node:fs/promises";
+import path from "node:path";
+import { convertProject } from ${JSON.stringify(indexUrl)};
+import { noChangeDeslopRunner, report, writeWorkspace } from ${JSON.stringify(helpersUrl)};
+const projectRoot = ${JSON.stringify(root)};
+const program = ${JSON.stringify(apiProgram())};
+await convertProject({
+  projectRoot,
+  write: true,
+  runner: async ({ mode, workspaceRoot }) => {
+    const context = JSON.parse(await fs.readFile(
+      path.join(workspaceRoot, ".genesis/context.json"),
+      "utf8"
+    ));
+    if (context.task === "draft-program") {
+      await writeWorkspace(workspaceRoot, "genesis/src/api.js.md", program);
+      return report(mode, "updated", "Drafted the reviewed API Program.");
+    }
+    const helper = await fs.readFile(path.join(workspaceRoot, "src/helper.js"), "utf8");
+    await writeWorkspace(workspaceRoot, "src/api/helper.js", helper);
+    await fs.rm(path.join(workspaceRoot, "src/helper.js"));
+    await writeWorkspace(workspaceRoot, "src/api.js", [
+      "import { helper } from './api/helper.js';",
+      "export function run(value) { return helper(value); }",
+      ""
+    ].join("\\n"));
+    await writeWorkspace(workspaceRoot, "test/api.test.js", [
+      "import assert from 'node:assert/strict';",
+      "import { run } from '../src/api.js';",
+      "assert.equal(run(2), 4);",
+      ""
+    ].join("\\n"));
+    return report(mode, "updated", "Aligned the reviewed API implementation.");
+  },
+  deslopRunner: noChangeDeslopRunner,
+  onEvent: (event) => {
+    if (event.code === "MACHINE_DESLOP_COMPLETED") {
+      process.kill(process.pid, "SIGKILL");
+    }
+  }
+});
+`);
+  assert.equal(completion.signal, "SIGKILL", completion.stderr);
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
+  const interrupted = JSON.parse(await fs.readFile(journalPath, "utf8"));
+  assert.equal(interrupted.active.kind, "align-module");
+  assert.equal(interrupted.active.preparedWrites, null);
+  assert.equal(interrupted.active.quality.status, "completed");
+  assert.equal(
+    interrupted.active.qualityCandidateIdentity,
+    interrupted.active.quality.afterIdentity
+  );
+
+  let compilerCalls = 0;
+  let deslopCalls = 0;
+  const candidateSource = path.join(
+    interrupted.active.candidate.directory,
+    "workspace/src/api.js"
+  );
+  const exactCandidateSource = await fs.readFile(candidateSource);
+  await fs.writeFile(candidateSource, "export const tampered = true;\n");
+  await assert.rejects(
+    convertProjectPublic({
+      projectRoot: root,
+      resume: true,
+      runner: async () => {
+        compilerCalls += 1;
+        throw new Error("Tampered quality resume invoked the conversion model.");
+      },
+      deslopRunner: async () => {
+        deslopCalls += 1;
+        throw new Error("Tampered quality resume repeated Machine Deslop.");
+      }
+    }),
+    (error) => error.code === "CONVERSION_CANDIDATE_QUALITY_CHANGED"
+  );
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 0);
+  await fs.writeFile(candidateSource, exactCandidateSource);
+
+  const resumed = await convertProjectPublic({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      compilerCalls += 1;
+      throw new Error("Exact quality resume invoked the conversion model.");
+    },
+    deslopRunner: async () => {
+      deslopCalls += 1;
+      throw new Error("Exact quality resume repeated Machine Deslop.");
+    }
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 0);
+  assert.deepEqual(
+    resumed.results.find(({ kind }) => kind === "align-module").quality,
+    interrupted.active.quality
+  );
+});
+
+test("conversion journal rejects unbounded persisted Machine quality evidence", async (t) => {
+  const root = await sourceOnlyProject(t);
+  const runner = convertingRunner([]);
+  await convertProject({ paths: ["src"], projectRoot: root, runner });
+  await convertProject({ paths: ["src"], projectRoot: root, runner, write: true });
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journalPath = path.join(gitDirectory, "genesis/convert/journal.json");
+  const journal = JSON.parse(await fs.readFile(journalPath, "utf8"));
+  const evidence = journal.completed.find(({ quality }) => quality !== null);
+  evidence.quality.summary = "x".repeat(4097);
+  await fs.writeFile(journalPath, `${JSON.stringify(journal, null, 2)}\n`);
+
+  await assert.rejects(
+    convertProject({ projectRoot: root, resume: true, runner }),
+    (error) => error.code === "CONVERSION_JOURNAL_INVALID"
   );
 });
 
@@ -5224,7 +9578,7 @@ test("a concurrent source edit during module generation is preserved and blocks 
   );
 });
 
-test("a partial Genesis pair reviews Blueprint once and keeps metadata deterministic", async (t) => {
+test("a partial Genesis pair requires Machine quality before deterministic first binding", async (t) => {
   const root = await createGitProject(t, {
     "genesis/src/greet.js.md": GREETING_PROGRAM,
     "src/greet.js": "export function greet(name) { return `Hello, ${name}!`; }\n"
@@ -5258,15 +9612,34 @@ test("a partial Genesis pair reviews Blueprint once and keeps metadata determini
     "create-ownership",
     "refresh-projection"
   ]);
+  const firstBindingAction = conversionActions(plan).find(
+    (action) => action.id === "existing:genesis/src/greet.js.md"
+  );
+  assert.equal(firstBindingAction.kind, "repair-metadata");
+  assert.equal(firstBindingAction.machineQualityRequired, true);
   assert.equal(calls, 1);
 
+  let deslopCalls = 0;
   const converted = await convertProject({
     projectRoot: root,
     runner: plannerOnly,
+    deslopRunner: async (request) => {
+      deslopCalls += 1;
+      assert.match(request.prompt, /genesis\/src\/greet\.js\.md/u);
+      assert.equal(request.prompt.includes("genesis/blueprint.md"), false);
+      return noChangeDeslopRunner(request);
+    },
     write: true
   });
   assert.equal(converted.status, "completed");
   assert.equal(calls, 1);
+  assert.equal(deslopCalls, 1);
+  assert.equal(
+    converted.results.find(
+      (result) => result.id === "existing:genesis/src/greet.js.md"
+    ).quality.status,
+    "completed"
+  );
   assert.equal(
     JSON.parse(await fs.readFile(
       path.join(root, ".genesis/ownership/src/greet.js.md.json"),
@@ -5355,6 +9728,98 @@ test("a Genesis-only module creates its missing implementation and then converge
     }
   });
   assert.equal(converged.status, "converged");
+});
+
+test("conversion resumes sync-backed creation from its completed quality checkpoint", async (t) => {
+  const root = await createGitProject(t, {
+    "genesis/src/greet.js.md": GREETING_PROGRAM,
+    ".genesis/ownership/src/greet.js.md.json": `${JSON.stringify({
+      files: [{ path: "src/greet.js", role: "primary" }],
+      genesisFile: "genesis/src/greet.js.md",
+      schemaVersion: 1
+    }, null, 2)}\n`
+  }, {
+    exports: "./src/greet.js"
+  });
+  const authorityProposal = {
+    schemaVersion: 4,
+    status: "ready",
+    summary: "Accept the greeting capability as the complete application.",
+    blueprint: conversionBlueprint("The application greets a named person with the accepted public greeting."),
+    modules: [],
+    finalArtifacts: [],
+    anchorExpansion: [],
+    unrelatedPaths: [],
+    diagnostics: []
+  };
+  await convertProject({
+    projectRoot: root,
+    runner: planner(authorityProposal, [])
+  });
+  const indexUrl = pathToFileURL(path.resolve("src/index.js")).href;
+  const helpersUrl = pathToFileURL(path.resolve("test/oracle-helpers.js")).href;
+  const completion = await runConversionHarness(`
+import { convertProject } from ${JSON.stringify(indexUrl)};
+import { noChangeDeslopRunner, report, writeWorkspace } from ${JSON.stringify(helpersUrl)};
+await convertProject({
+  projectRoot: ${JSON.stringify(root)},
+  write: true,
+  runner: async ({ mode, workspaceRoot }) => {
+    await writeWorkspace(
+      workspaceRoot,
+      "src/greet.js",
+      "export function greet(name) { return 'Hello, ' + name + '!'; }\\n"
+    );
+    return report(mode, "updated", "Created the missing implementation.");
+  },
+  deslopRunner: noChangeDeslopRunner,
+  onEvent: (event) => {
+    if (event.code === "MACHINE_DESLOP_COMPLETED") {
+      process.kill(process.pid, "SIGKILL");
+    }
+  }
+});
+`);
+  assert.equal(completion.signal, "SIGKILL", completion.stderr);
+  const gitDirectory = (await git(root, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-dir"
+  ])).trim();
+  const journal = JSON.parse(await fs.readFile(
+    path.join(gitDirectory, "genesis/convert/journal.json"),
+    "utf8"
+  ));
+  assert.equal(journal.active.kind, "create-implementation");
+  assert.equal(journal.active.candidate, null);
+  assert.equal(journal.active.preparedWrites, null);
+  assert.equal(journal.active.quality.status, "completed");
+  await fs.rm(path.join(gitDirectory, "genesis/locks"), {
+    recursive: true,
+    force: true
+  });
+
+  let compilerCalls = 0;
+  let deslopCalls = 0;
+  const resumed = await convertProjectPublic({
+    projectRoot: root,
+    resume: true,
+    runner: async () => {
+      compilerCalls += 1;
+      throw new Error("Exact sync-backed resume invoked the compiler model.");
+    },
+    deslopRunner: async () => {
+      deslopCalls += 1;
+      throw new Error("Exact sync-backed resume repeated Machine Deslop.");
+    }
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(compilerCalls, 0);
+  assert.equal(deslopCalls, 0);
+  assert.equal(
+    await fs.readFile(path.join(root, "src/greet.js"), "utf8"),
+    "export function greet(name) { return 'Hello, ' + name + '!'; }\n"
+  );
 });
 
 test("supported exceptions become explicit final artifacts without changing their bytes", async (t) => {
@@ -5474,6 +9939,7 @@ test("conversion blocks an unknown-source project that cannot form a Program", a
 });
 
 test("a sparse implementation anchor adopts its generator-authored Program family without touching unrelated work", async (t) => {
+  const catalogHint = "JSKIT generated the catalogue feature family and records/catalog.lock is related retained evidence.";
   const root = await createGitProject(t, {
     "genesis/stack.md": `${STACK_SOURCE}
 ## Commands
@@ -5482,15 +9948,19 @@ test("a sparse implementation anchor adopts its generator-authored Program famil
 
 - Verify \`catalog\`: \`node\` \`test/catalog.test.js\`
 `,
+    "genesis/retired.md": GREETING_PROGRAM,
+    "TODO_retired.md": "Retire this completed planning note.\n",
     "notes/unrelated.txt": "original note\n"
   });
+  await fs.rm(path.join(root, "genesis/retired.md"));
+  await fs.rm(path.join(root, "TODO_retired.md"));
   const program = `# Catalogue search
 
 Finds catalogue entries whose names contain supplied text.
 
 ## Boundary
 
-\`service\`
+\`library\`
 
 ## Uses
 
@@ -5582,6 +10052,7 @@ The matching catalogue entries.
     "config/catalog-route.json",
     `${JSON.stringify({ route: "/api/catalog", package: "catalog" }, null, 2)}\n`
   );
+  await writeWorkspace(root, "records/catalog.lock", "catalog generator revision 1\n");
   await writeWorkspace(
     root,
     "package.json",
@@ -5617,7 +10088,7 @@ The matching catalogue entries.
       genesisFile: "genesis/packages/catalog/index.js.md",
       primary: "packages/catalog/index.js",
       environment: "project",
-      publicBoundary: "service",
+      publicBoundary: "library",
       boundary: "external",
       boundaryEvidence: [programEvidence, packageEvidence],
       files: [
@@ -5711,6 +10182,16 @@ The matching catalogue entries.
           source: ".jskit/lock.json",
           reason: "The JSKIT generator lock records the migration as retained catalogue output."
         }]
+      },
+      {
+        path: "records/catalog.lock",
+        anchor: "packages/catalog/index.js",
+        disposition: "retained-evidence",
+        evidence: [{
+          kind: "compilation-hint",
+          source: "hint:1",
+          reason: "The caller exactly named this changed non-source asset as related retained evidence."
+        }]
       }
     ],
     unrelatedPaths: [{
@@ -5723,9 +10204,34 @@ The matching catalogue entries.
   const runner = async ({ mode, prompt, workspaceRoot }) => {
     plannerCalls.push(mode);
     assert.match(prompt, /FILE ANCHORS AND NATIVE GENERATOR OUTPUT/u);
-    assert.match(prompt, /"fileAnchors": \[\s*"packages\/catalog\/index\.js"/u);
-    assert.match(prompt, /"workingTreeChanges"/u);
-    assert.match(prompt, /"compilationHints": \[\s*"JSKIT generated the catalogue feature family\."/u);
+    const context = conversionPlannerContext(prompt);
+    assert.deepEqual(context.fileAnchors, ["packages/catalog/index.js"]);
+    assert.equal(Array.isArray(context.workingTreeChanges), true);
+    assert.deepEqual(
+      context.workingTreeChanges.filter((entry) => entry.status === "deleted"),
+      [{ path: "TODO_retired.md", status: "deleted" }, {
+        path: "genesis/retired.md",
+        status: "deleted"
+      }]
+    );
+    assert.deepEqual(
+      context.controllerAccountedChanges.filter(
+        (entry) => entry.reason === "deleted-absence"
+      ),
+      [{
+        path: "TODO_retired.md",
+        status: "deleted",
+        reason: "deleted-absence"
+      }, {
+        path: "genesis/retired.md",
+        status: "deleted",
+        reason: "deleted-absence"
+      }]
+    );
+    assert.deepEqual(
+      context.compilationHints,
+      [catalogHint]
+    );
     await writeWorkspace(
       workspaceRoot,
       ".genesis/conversion-proposal.json",
@@ -5738,15 +10244,23 @@ The matching catalogue entries.
 
   const planned = await convertProject({
     paths: ["packages/catalog/index.js"],
-    compilationHints: ["JSKIT generated the catalogue feature family."],
+    compilationHints: [catalogHint],
     projectRoot: root,
     runner
   });
   assert.equal(planned.status, "planned");
   assert.deepEqual(planned.fileAnchors, ["packages/catalog/index.js"]);
   assert.equal(planned.semanticProposal.modules[0].programDisposition, "preserve");
-  assert.equal(planned.anchorExpansion.length, 8);
+  assert.equal(planned.anchorExpansion.length, 9);
   assert.deepEqual(planned.unrelatedChangedPaths, proposal.unrelatedPaths);
+  assert.equal(
+    planned.anchorExpansion.some((entry) => entry.path.endsWith("retired.md")),
+    false
+  );
+  assert.equal(
+    planned.unrelatedChangedPaths.some((entry) => entry.path.endsWith("retired.md")),
+    false
+  );
   assert.equal(plannerCalls.length, 1);
 
   const validationContext = await gitContext(root);
@@ -5757,11 +10271,73 @@ The matching catalogue entries.
     gitContext: validationContext,
     stackContextPaths: technologyStack.contextFiles.map((file) => file.path)
   });
+  const hintOnlyOwnedImplementation = structuredClone(proposal);
+  hintOnlyOwnedImplementation.anchorExpansion.find(
+    (entry) => entry.path === "packages/catalog/normalize.js"
+  ).evidence = [{
+    kind: "compilation-hint",
+    source: "hint:1",
+    reason: "A caller hint alone cannot grant Machine ownership."
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      hintOnlyOwnedImplementation,
+      discovery,
+      { compilationHints: [catalogHint], technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot grant adoption or write authority/u.test(error.message)
+      && error.details.disposition === "owned-implementation"
+    )
+  );
+
+  const hintOnlyTestMigration = structuredClone(proposal);
+  hintOnlyTestMigration.modules[0].testMigrations = [{
+    path: "test/catalog.test.js",
+    reason: "Migrate the exact direct catalogue consumer."
+  }];
+  const testExpansion = hintOnlyTestMigration.anchorExpansion.find(
+    (entry) => entry.path === "test/catalog.test.js"
+  );
+  testExpansion.disposition = "test-migration";
+  testExpansion.evidence = [{
+    kind: "compilation-hint",
+    source: "hint:1",
+    reason: "A caller hint alone cannot grant a test write."
+  }];
+  assert.throws(
+    () => validateConversionProposal(
+      hintOnlyTestMigration,
+      discovery,
+      { compilationHints: [catalogHint], technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot grant adoption or write authority/u.test(error.message)
+      && error.details.disposition === "test-migration"
+    )
+  );
+
+  const selectedAssetDiscovery = structuredClone(discovery);
+  selectedAssetDiscovery.scopes.push({ path: "records", directory: true });
+  assert.throws(
+    () => validateConversionProposal(
+      proposal,
+      selectedAssetDiscovery,
+      { compilationHints: [catalogHint], technologyStack }
+    ),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot grant adoption or write authority/u.test(error.message)
+      && error.details.path === "records/catalog.lock"
+    )
+  );
   const changedContract = structuredClone(proposal);
   changedContract.modules[0].publicSymbols[0].name = "findCatalog";
   assert.throws(
     () => validateConversionProposal(changedContract, discovery, {
-      compilationHints: ["JSKIT generated the catalogue feature family."],
+      compilationHints: [catalogHint],
       technologyStack
     }),
     (error) => (
@@ -5773,12 +10349,64 @@ The matching catalogue entries.
   unclassifiedDirtyPath.unrelatedPaths = [];
   assert.throws(
     () => validateConversionProposal(unclassifiedDirtyPath, discovery, {
-      compilationHints: ["JSKIT generated the catalogue feature family."],
+      compilationHints: [catalogHint],
       technologyStack
     }),
     (error) => (
       error.code === "CONVERSION_PROPOSAL_INVALID"
       && /leaves working-tree changes unclassified/u.test(error.message)
+    )
+  );
+  const legacyUnclassifiedDirtyPaths = structuredClone(proposal);
+  legacyUnclassifiedDirtyPaths.schemaVersion = 2;
+  legacyUnclassifiedDirtyPaths.modules[0].files = [
+    legacyUnclassifiedDirtyPaths.modules[0].files[0]
+  ];
+  legacyUnclassifiedDirtyPaths.finalArtifacts = [];
+  delete legacyUnclassifiedDirtyPaths.anchorExpansion;
+  delete legacyUnclassifiedDirtyPaths.unrelatedPaths;
+  delete legacyUnclassifiedDirtyPaths.packageBoundaryChanges;
+  for (const module of legacyUnclassifiedDirtyPaths.modules) {
+    delete module.publicSurfaces;
+  }
+  assert.throws(
+    () => validateConversionProposal(legacyUnclassifiedDirtyPaths, discovery, {
+      compilationHints: [catalogHint],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /leaves working-tree changes unclassified/u.test(error.message)
+    )
+  );
+  const deletedAsUnrelated = structuredClone(proposal);
+  deletedAsUnrelated.unrelatedPaths.push({
+    path: "TODO_retired.md",
+    reason: "A deleted planning note cannot be represented as retained work."
+  });
+  assert.throws(
+    () => validateConversionProposal(deletedAsUnrelated, discovery, {
+      compilationHints: [catalogHint],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /cannot be classified as unrelated/u.test(error.message)
+    )
+  );
+  const tamperedControllerAccounting = structuredClone(discovery);
+  tamperedControllerAccounting.controllerAccountedChanges =
+    tamperedControllerAccounting.controllerAccountedChanges.filter(
+      (entry) => entry.path !== "genesis/retired.md"
+    );
+  assert.throws(
+    () => validateConversionProposal(proposal, tamperedControllerAccounting, {
+      compilationHints: [catalogHint],
+      technologyStack
+    }),
+    (error) => (
+      error.code === "CONVERSION_PROPOSAL_INVALID"
+      && /do not match deterministic authority and absence facts/u.test(error.message)
     )
   );
   const repeatedAnchor = structuredClone(proposal);
@@ -5794,7 +10422,7 @@ The matching catalogue entries.
   });
   assert.throws(
     () => validateConversionProposal(repeatedAnchor, discovery, {
-      compilationHints: ["JSKIT generated the catalogue feature family."],
+      compilationHints: [catalogHint],
       technologyStack
     }),
     (error) => (
@@ -5808,7 +10436,7 @@ The matching catalogue entries.
     .evidence[0].source = "packages/catalog/routes.js";
   assert.throws(
     () => validateConversionProposal(nonexistentSourceEdge, discovery, {
-      compilationHints: ["JSKIT generated the catalogue feature family."],
+      compilationHints: [catalogHint],
       technologyStack
     }),
     (error) => (
@@ -5829,7 +10457,7 @@ The matching catalogue entries.
   });
   assert.throws(
     () => validateConversionProposal(unrelatedAnchor, discovery, {
-      compilationHints: ["JSKIT generated the catalogue feature family."],
+      compilationHints: [catalogHint],
       technologyStack
     }),
     (error) => (

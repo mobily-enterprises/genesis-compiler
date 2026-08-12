@@ -29,8 +29,20 @@ function normalizedStrategy(value) {
       'A substrate strategy requires an id, inspect(), and validateTransition().',
     );
   }
+  const editableSharedKinds = value.editableSharedKinds ?? [];
+  if (
+    !Array.isArray(editableSharedKinds)
+    || editableSharedKinds.some((kind) => kind !== 'container')
+    || new Set(editableSharedKinds).size !== editableSharedKinds.length
+  ) {
+    throw new GenesisError(
+      'SUBSTRATE_STRATEGY_INVALID',
+      'A substrate strategy may explicitly expose only the container kind as editable shared source.',
+    );
+  }
   return Object.freeze({
     id: normalizeSubstrateStrategyId(value.id),
+    editableSharedKinds: Object.freeze([...editableSharedKinds].sort()),
     inspect: value.inspect,
     validateTransition: value.validateTransition,
   });

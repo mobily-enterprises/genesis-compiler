@@ -17,11 +17,21 @@ import { prepareRealizationCandidate } from '../src/index/realization-candidate.
 import { createSimpleRealizationProjectController } from '../src/index/simple-realization-project.js';
 import { readBuiltinStackPiece } from '../src/index/stack-catalog.js';
 import { createSubstrateStrategyRegistry } from '../src/index/substrate-strategies.js';
+import { SUBSTRATE_QUALITY_PATH } from '../src/index/substrate-quality.js';
 import { sha256 } from '../src/index/utils.js';
 import {
   acceptFixtureProgramAuthority,
   createGitProject,
+  noChangeDeslopRunner,
 } from './oracle-helpers.js';
+
+function createTestRealizationController(services) {
+  const controller = createSimpleRealizationProjectController(services);
+  return (request) => controller({
+    deslopRunner: noChangeDeslopRunner,
+    ...request,
+  });
+}
 
 function ownershipFileIdentities(files) {
   return files.map(({ path: filePath, role }) => ({ path: filePath, role }));
@@ -92,7 +102,7 @@ const ABOUT_PAGE_SOURCE = 'export const AboutPage = { path: "/about", title: "Ab
 const INITIAL_ROUTER_SOURCE = '{"routes":["greet"]}\n';
 const ABOUT_ROUTER_SOURCE = '{"routes":["greet","about"]}\n';
 
-function testSubstrateStrategy() {
+function testSubstrateStrategy({ filePath = 'src/router.json' } = {}) {
   let enabled = false;
   const inspect = async ({ projectRoot }) => {
     if (!enabled) {
@@ -100,7 +110,7 @@ function testSubstrateStrategy() {
     }
     let source;
     try {
-      source = await readFile(path.join(projectRoot, 'src/router.json'), 'utf8');
+      source = await readFile(path.join(projectRoot, filePath), 'utf8');
     } catch (error) {
       if (error?.code === 'ENOENT') {
         return { strategy: 'jskit-substrate@1', complete: true, files: [] };
@@ -112,7 +122,7 @@ function testSubstrateStrategy() {
       strategy: 'jskit-substrate@1',
       complete: true,
       files: [{
-        path: 'src/router.json',
+        path: filePath,
         kind: 'container',
         contentHash: sha256(source),
         remainderHash: sha256('test-router-container@1'),
@@ -121,13 +131,17 @@ function testSubstrateStrategy() {
     };
   };
   return {
+    disable() {
+      enabled = false;
+    },
     enable() {
       enabled = true;
     },
     strategy: {
       id: 'jskit-substrate@1',
+      editableSharedKinds: ['container'],
       inspect,
-      async validateTransition({ previous, next }) {
+      async validateTransition({ operation, previous, next }) {
       const before = new Map(previous.files.map((file) => [file.path, file]));
       const after = new Map(next.files.map((file) => [file.path, file]));
       for (const file of previous.files) {
@@ -135,7 +149,9 @@ function testSubstrateStrategy() {
         assert.ok(retained, `substrate retains ${file.path}`);
         const retainedRecords = new Map((retained.records || []).map((record) => [record.id, record]));
         for (const record of file.records || []) {
-          assert.deepEqual(retainedRecords.get(record.id), record, `substrate retains ${record.id}`);
+          if (operation === 'additive-realization') {
+            assert.deepEqual(retainedRecords.get(record.id), record, `substrate retains ${record.id}`);
+          }
         }
       }
         return {
@@ -159,7 +175,7 @@ function withSession(value, sessionId) {
 
 function promptAuthority(prompt) {
   const invocation = prompt.indexOf('\n\nREALIZE_PROJECT INVOCATION\n\n');
-  const json = prompt.indexOf('\n\n{\n', invocation);
+  const json = prompt.indexOf('\n\n{', invocation);
   assert.notEqual(invocation, -1, 'builder receives the realization invocation');
   assert.notEqual(json, -1, 'builder receives one complete frozen JSON authority');
   return JSON.parse(prompt.slice(json + 2));
@@ -190,7 +206,7 @@ async function acceptedInitialProgram(t, substrateStrategies) {
   const proposal = await authorProgramProject({
     projectRoot: root,
     runner: async () => withSession({
-      schemaVersion: 2,
+      schemaVersion: 3,
       strategy: 'incremental',
       operations: [{
         action: 'write',
@@ -216,7 +232,7 @@ test('fresh realization establishes exact stack substrate seams outside Program 
   testSubstrate.enable();
   const substrateStrategies = createSubstrateStrategyRegistry([testSubstrate.strategy]);
   const root = await acceptedInitialProgram(t, substrateStrategies);
-  const controller = createSimpleRealizationProjectController({
+  const controller = createTestRealizationController({
     prepareRealizationCandidate: (options) => prepareRealizationCandidate({
       ...options,
       verify: false,
@@ -266,6 +282,7 @@ test('fresh realization establishes exact stack substrate seams outside Program 
   });
   assert.equal(checked.status, 'ok', JSON.stringify(checked.diagnostics));
   assert.equal(checked.substrate.migrationRequired, false);
+  assert.equal(checked.substrate.quality.status, 'not-applicable');
   assert.equal((await controller({
     projectRoot: root,
     runner: async () => {
@@ -291,6 +308,221 @@ test('fresh realization establishes exact stack substrate seams outside Program 
     true,
     'check rejects a substrate file hidden from the Git-visible project inventory',
   );
+});
+
+test('shared managed source has separate quality provenance and one reviewed repair transition', async (t) => {
+  const testSubstrate = testSubstrateStrategy({ filePath: 'src/router.js' });
+  testSubstrate.enable();
+  const substrateStrategies = createSubstrateStrategyRegistry([testSubstrate.strategy]);
+  const root = await acceptedInitialProgram(t, substrateStrategies);
+  const controller = createTestRealizationController({
+    prepareRealizationCandidate: (options) => prepareRealizationCandidate({
+      ...options,
+      verify: false,
+    }),
+    substrateStrategies,
+  });
+
+  let sharedAssessmentPrompt = null;
+  let sharedDeslopPrompt = null;
+  let assessmentCalls = 0;
+  const assessmentRunner = async (request) => {
+    assessmentCalls += 1;
+    sharedAssessmentPrompt = request.prompt;
+    await assert.rejects(
+      readFile(path.join(request.workspaceRoot, 'genesis/blueprint.md'), 'utf8'),
+      (error) => error?.code === 'ENOENT',
+    );
+    const current = await readFile(path.join(request.workspaceRoot, 'src/router.js'), 'utf8');
+    const changed = current === ABOUT_ROUTER_SOURCE;
+    if (changed) {
+      await writeFile(path.join(request.workspaceRoot, 'src/router.js'), INITIAL_ROUTER_SOURCE);
+    }
+    return {
+      schemaVersion: 1,
+      summary: changed
+        ? 'Removed the route absent from the complete accepted Program.'
+        : 'The shared route container matches the complete accepted Program.',
+      inspectedFiles: request.writePaths,
+      changedFiles: changed ? request.writePaths : [],
+      programEvidence: [{
+        programPath: 'genesis/greeting.md',
+        relevance: 'relevant',
+        evidence: 'The greet route registration is present in the shared router.',
+        paths: request.writePaths,
+      }],
+      findings: changed ? [{
+        requirement: 'Do not expose behavior absent from the accepted Program.',
+        evidence: 'The about route had no accepted Program module.',
+        paths: request.writePaths,
+        resolution: 'Removed the unauthorized about route registration.',
+      }] : [],
+    };
+  };
+  const deslopRunner = async (request) => {
+    if (request.prompt.includes('"sharedSubstrate"')) {
+      sharedDeslopPrompt = request.prompt;
+      await assert.rejects(
+        readFile(path.join(request.workspaceRoot, 'genesis/blueprint.md'), 'utf8'),
+        (error) => error?.code === 'ENOENT',
+      );
+    }
+    return noChangeDeslopRunner(request);
+  };
+  const ready = await controller({
+    projectRoot: root,
+    deslopRunner,
+    runner: async (request) => {
+      if (request.mode === 'ASSESS_SHARED_MACHINE') return assessmentRunner(request);
+      const { workspaceRoot } = request;
+      await put(workspaceRoot, 'src/greet.mjs', GREETING_SOURCE, 0o755);
+      await put(workspaceRoot, 'src/router.js', INITIAL_ROUTER_SOURCE);
+      return withSession({
+        schemaVersion: 1,
+        modules: [{
+          programPath: 'genesis/greeting.md',
+          environment: 'command-line',
+          primary: 'src/greet.mjs',
+          surfaces: [{
+            kind: 'command',
+            identity: 'greet',
+            provideIds: ['@/greeting.md#greet'],
+          }],
+        }],
+      }, 'shared-quality-source-session');
+    },
+  });
+  assert.equal(ready.status, 'ready', JSON.stringify(ready.diagnostics));
+  assert.match(sharedAssessmentPrompt, /It prints a greeting and completes successfully\./u);
+  assert.match(sharedDeslopPrompt, /It prints a greeting and completes successfully\./u);
+  assert.doesNotMatch(sharedAssessmentPrompt, /genesis\/blueprint\.md/u);
+  assert.doesNotMatch(sharedDeslopPrompt, /genesis\/blueprint\.md/u);
+  assert.equal(assessmentCalls, 1);
+  assert.equal(ready.generation.modelTurns, 4);
+  assert.deepEqual(ready.quality.inspectedFiles, ['src/greet.mjs']);
+  assert.deepEqual(ready.sharedQuality.assessment.inspectedFiles, ['src/router.js']);
+  assert.deepEqual(ready.sharedQuality.deslop.inspectedFiles, ['src/router.js']);
+  assert.notEqual(
+    ready.quality.policyHash,
+    ready.sharedQuality.deslop.policyHash,
+    'Program-owned and shared source use independently selected Stack policy',
+  );
+  assert.equal(ready.changedFiles.includes(SUBSTRATE_QUALITY_PATH), true);
+  assert.equal((await controller({ projectRoot: root, write: true })).status, 'updated');
+
+  const accepted = JSON.parse(await readFile(path.join(root, SUBSTRATE_QUALITY_PATH), 'utf8'));
+  assert.deepEqual(accepted.files.map(({ path: filePath }) => filePath), ['src/router.js']);
+  assert.deepEqual(accepted.assessment.inspectedFiles, ['src/router.js']);
+  assert.deepEqual(accepted.deslop.inspectedFiles, ['src/router.js']);
+  assert.equal(typeof accepted.assessmentHash, 'string');
+  assert.equal(typeof accepted.deslopHash, 'string');
+  let checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: true,
+    substrateStrategies,
+  });
+  assert.equal(checked.substrate.quality.status, 'current');
+  checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: true,
+    substrateStrategies,
+  });
+  assert.equal(checked.update.outcome, 'done');
+
+  await writeFile(path.join(root, 'src/router.js'), ABOUT_ROUTER_SOURCE);
+  checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: false,
+    substrateStrategies,
+    writeProjections: false,
+  });
+  assert.equal(checked.substrate.quality.status, 'modified');
+  assert.equal(checked.update.layers[2].status, 'modified');
+  assert.deepEqual(checked.update.nextAction.operation.argv, ['genesis', 'realize']);
+
+  const qualityReady = await controller({
+    projectRoot: root,
+    deslopRunner,
+    runner: async (request) => {
+      assert.equal(request.mode, 'ASSESS_SHARED_MACHINE');
+      return assessmentRunner(request);
+    },
+  });
+  assert.equal(qualityReady.status, 'ready');
+  assert.equal(qualityReady.generation.modelTurns, 2);
+  assert.deepEqual(qualityReady.selectedModules, []);
+  assert.deepEqual(qualityReady.changedFiles, ['src/router.js', SUBSTRATE_QUALITY_PATH]);
+  assert.equal(
+    await readFile(path.join(root, 'src/router.js'), 'utf8'),
+    ABOUT_ROUTER_SOURCE,
+    'review keeps the public source untouched',
+  );
+  assert.equal(assessmentCalls, 2);
+  let interrupted = false;
+  await assert.rejects(controller({
+    projectRoot: root,
+    write: true,
+    installFaultInjector: async ({ point }) => {
+      if (!interrupted && point === 'operation-applied') {
+        interrupted = true;
+        throw new Error('simulated shared quality install interruption');
+      }
+    },
+  }), /simulated shared quality install interruption/u);
+  assert.equal(interrupted, true);
+  assert.equal(
+    await readFile(path.join(root, 'src/router.js'), 'utf8'),
+    INITIAL_ROUTER_SOURCE,
+    'the first journaled source operation was durable before recovery',
+  );
+  assert.equal((await controller({ projectRoot: root, write: true })).status, 'updated');
+  checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: true,
+    substrateStrategies,
+  });
+  assert.equal(checked.substrate.quality.status, 'current');
+  checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: true,
+    substrateStrategies,
+  });
+  assert.equal(checked.update.outcome, 'done');
+
+  testSubstrate.disable();
+  await rm(path.join(root, 'src/router.js'));
+  await rm(path.join(root, '.genesis/substrate.json'));
+  checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: false,
+    substrateStrategies,
+    writeProjections: false,
+  });
+  assert.equal(checked.substrate.quality.status, 'not-applicable');
+  assert.equal(checked.substrate.quality.cleanupRequired, true);
+  assert.equal(checked.update.layers[2].substrateStatus, 'migration-required');
+  assert.deepEqual(checked.update.nextAction.operation.argv, ['genesis', 'realize']);
+  const cleanupReady = await controller({
+    projectRoot: root,
+    runner: async () => {
+      throw new Error('orphan cleanup must not invoke a model');
+    },
+  });
+  assert.equal(cleanupReady.status, 'ready');
+  assert.equal(cleanupReady.generation.modelTurns, 0);
+  assert.equal(cleanupReady.changedFiles.includes(SUBSTRATE_QUALITY_PATH), true);
+  assert.equal((await controller({ projectRoot: root, write: true })).status, 'updated');
+  await assert.rejects(
+    readFile(path.join(root, SUBSTRATE_QUALITY_PATH), 'utf8'),
+    (error) => error?.code === 'ENOENT',
+  );
+  checked = await checkProgramTree({
+    projectRoot: root,
+    requireRealized: true,
+    substrateStrategies,
+  });
+  assert.equal(checked.substrate.quality.status, 'not-applicable');
+  assert.equal(checked.substrate.quality.cleanupRequired, false);
 });
 
 test('metadata-only substrate migration preserves a schema-v1 accepted boundary', async (t) => {
@@ -344,7 +576,7 @@ test('metadata-only substrate migration preserves a schema-v1 accepted boundary'
     (error) => (error ? reject(error) : resolve()),
   ));
 
-  const controller = createSimpleRealizationProjectController({
+  const controller = createTestRealizationController({
     prepareRealizationCandidate: (options) => prepareRealizationCandidate({
       ...options,
       verify: false,
@@ -383,7 +615,7 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
   const substrateStrategies = createSubstrateStrategyRegistry([testSubstrate.strategy]);
   const root = await acceptedInitialProgram(t, substrateStrategies);
   let technologyExecutions = 0;
-  const controller = createSimpleRealizationProjectController({
+  const controller = createTestRealizationController({
     // This lifecycle regression isolates deterministic selection, preservation,
     // proposal, and promotion. Public inventory/stack execution has its own
     // focused tests, so no native preparation or scaffolder is involved here.
@@ -428,7 +660,7 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
     },
   });
   assert.equal(initialReady.status, 'ready', JSON.stringify(initialReady.diagnostics));
-  assert.equal(initialReady.generation.modelTurns, 1);
+  assert.equal(initialReady.generation.modelTurns, 2);
   assert.equal((await controller({ projectRoot: root, write: true })).status, 'updated');
   const checkedInitial = await checkProgramTree({
     projectRoot: root,
@@ -557,7 +789,7 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
     runner: async () => {
       updateAuthorCalls += 1;
       return withSession({
-        schemaVersion: 2,
+        schemaVersion: 3,
         strategy: 'incremental',
         operations: [{
           action: 'write',
@@ -648,7 +880,7 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
     },
   });
   assert.equal(targetedReady.status, 'ready', JSON.stringify(targetedReady.diagnostics));
-  assert.equal(targetedReady.generation.modelTurns, 1);
+  assert.equal(targetedReady.generation.modelTurns, 2);
   assert.equal(incrementalBuilderCalls, 1, 'targeted realization uses one builder turn');
   assert.deepEqual(targetedReady.selectedModules, ['genesis/about-page.md']);
   assert.deepEqual(targetedReady.changedFiles, [

@@ -18,25 +18,32 @@ function requestInvalid(message, details = undefined) {
 
 function normalizeRequest(options = {}) {
   const {
+    deslopRunner = null,
     onEvent = null,
     projectRoot,
     resolveFrom = null,
     runner = null,
+    runnerForOperation = null,
   } = options;
   if (
     typeof projectRoot !== 'string'
     || !projectRoot
     || ![null, 'blueprint', 'program'].includes(resolveFrom)
+    || (deslopRunner !== null && typeof deslopRunner !== 'function')
     || (runner !== null && typeof runner !== 'function')
+    || (runnerForOperation !== null && typeof runnerForOperation !== 'function')
+    || (runner !== null && runnerForOperation !== null)
     || (onEvent !== null && typeof onEvent !== 'function')
   ) {
     requestInvalid('Next requires one project and, only for an authority conflict, one valid resolution.');
   }
   return Object.freeze({
+    deslopRunner,
     onEvent,
     projectRoot: path.resolve(projectRoot),
     resolveFrom,
     runner,
+    runnerForOperation,
   });
 }
 
@@ -101,6 +108,7 @@ async function executeOperation(request, operation) {
     case 'propose-conversion':
       assertOperation(operation, operation.id, ['genesis', 'convert']);
       return convert({
+        deslopRunner: request.deslopRunner,
         onEvent: request.onEvent,
         paths: [],
         projectRoot: request.projectRoot,
@@ -110,6 +118,7 @@ async function executeOperation(request, operation) {
     case 'install-conversion':
       assertOperation(operation, operation.id, ['genesis', 'convert', '--write']);
       return convert({
+        deslopRunner: request.deslopRunner,
         onEvent: request.onEvent,
         paths: [],
         projectRoot: request.projectRoot,
@@ -119,6 +128,7 @@ async function executeOperation(request, operation) {
     case 'resume-conversion':
       assertOperation(operation, operation.id, ['genesis', 'convert', '--resume']);
       return convert({
+        deslopRunner: request.deslopRunner,
         onEvent: request.onEvent,
         paths: [],
         projectRoot: request.projectRoot,
@@ -213,6 +223,7 @@ async function executeOperation(request, operation) {
     case 'propose-machine':
       assertOperation(operation, operation.id, ['genesis', 'realize']);
       return realizeProject({
+        deslopRunner: request.deslopRunner,
         onEvent: request.onEvent,
         programPaths: [],
         projectRoot: request.projectRoot,
@@ -222,6 +233,7 @@ async function executeOperation(request, operation) {
     case 'install-machine':
       assertOperation(operation, operation.id, ['genesis', 'realize', '--write']);
       return realizeProject({
+        deslopRunner: request.deslopRunner,
         onEvent: request.onEvent,
         programPaths: [],
         projectRoot: request.projectRoot,
@@ -252,6 +264,7 @@ async function executeOperation(request, operation) {
       }
       return synchronize({
         compilationHints: [],
+        deslopRunner: request.deslopRunner,
         inputPath: operation.argv[2],
         onEvent: request.onEvent,
         operation: 'sync',
@@ -274,6 +287,21 @@ async function executeOperation(request, operation) {
         { observed: operation },
       );
   }
+}
+
+async function executeSelectedOperation(request, operation) {
+  if (request.runnerForOperation === null) {
+    return executeOperation(request, operation);
+  }
+  const runner = await request.runnerForOperation(operation);
+  if (runner !== null && runner !== undefined && typeof runner !== 'function') {
+    throw new GenesisError(
+      'NEXT_REQUEST_INVALID',
+      'The current-operation runner selector returned an invalid runner.',
+      { operation: operation?.id || null },
+    );
+  }
+  return executeOperation({ ...request, runner: runner || null }, operation);
 }
 
 function selectedDecisionOperation(update, direction) {
@@ -312,7 +340,7 @@ export async function nextProject(options = {}) {
   if (update.outcome === 'decision') {
     if (request.resolveFrom === null) return blockedResult(update);
     const transition = selectedDecisionOperation(update, request.resolveFrom);
-    const result = await executeOperation(request, transition);
+    const result = await executeSelectedOperation(request, transition);
     return resultEnvelope({
       status: result.status,
       transition,
@@ -337,7 +365,7 @@ export async function nextProject(options = {}) {
   }
 
   const transition = update.nextAction.operation;
-  const result = await executeOperation(request, transition);
+  const result = await executeSelectedOperation(request, transition);
   return resultEnvelope({
     status: result.status,
     transition,

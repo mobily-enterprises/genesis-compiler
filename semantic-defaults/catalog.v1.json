@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": 1,
+  "catalogVersion": 2,
   "entries": [
     {
       "id": "form.create@1",
@@ -33,6 +33,54 @@
       "navigation": {
         "afterSave": "unique-used-detail-if-present",
         "onCancel": "unique-used-detail-if-present"
+      },
+      "overrideSlots": [
+        "fields",
+        "afterSave",
+        "onCancel"
+      ],
+      "assertions": [
+        {
+          "key": "collect-editable-values",
+          "text": "The form collects one value for every selected editable subject field."
+        },
+        {
+          "key": "create-once",
+          "text": "A valid submission creates the subject once."
+        }
+      ]
+    },
+    {
+      "id": "form.create@2",
+      "title": "Standard create form with safe cancellation",
+      "exclusiveGroup": "form",
+      "appliesTo": {
+        "boundaryKinds": [
+          "component",
+          "document"
+        ],
+        "provideKinds": [
+          "component",
+          "document"
+        ],
+        "subject": "semantic-type",
+        "requiresStructuredFields": true,
+        "minimumFields": 1,
+        "minimumIdentityFields": 0,
+        "minimumEditableFields": 1
+      },
+      "includes": [
+        "presentation.pending@1",
+        "presentation.validation@1",
+        "presentation.recoverable-error@1"
+      ],
+      "fieldSelection": {
+        "mode": "default-writable",
+        "excludeIdentity": false
+      },
+      "navigation": {
+        "afterSave": "unique-used-detail-if-present",
+        "onCancel": "stay"
       },
       "overrideSlots": [
         "fields",

@@ -222,6 +222,61 @@ test('placement changes cannot alter baseline records or add unmarked records', 
   );
 });
 
+test('quality review may clean shared placement source but cannot change its structure or projections', async (t) => {
+  const beforeRoot = await fixture(t);
+  const cleanedRoot = await fixture(t);
+  await put(
+    cleanedRoot,
+    'src/placement.js',
+    BASE_PLACEMENT
+      .replace('const registry = createPlacementRegistry();', 'const placementRegistry = createPlacementRegistry();')
+      .replace('const { addPlacement } = registry;', 'const { addPlacement } = placementRegistry;'),
+  );
+  const strategy = createJskitSubstrateStrategy();
+  const previous = await strategy.inspect({ projectRoot: beforeRoot });
+  assert.deepEqual(await strategy.validateTransition({
+    beforeRoot,
+    afterRoot: cleanedRoot,
+    operation: 'quality-review',
+    previous,
+    next: await strategy.inspect({ projectRoot: cleanedRoot }),
+  }), {
+    status: 'valid',
+    changedPaths: ['src/placement.js'],
+  });
+
+  const structuralRoot = await fixture(t);
+  await put(
+    structuralRoot,
+    'src/placement.js',
+    BASE_PLACEMENT.replace('home:/books', 'home:/catalog'),
+  );
+  await assert.rejects(strategy.validateTransition({
+    beforeRoot,
+    afterRoot: structuralRoot,
+    operation: 'quality-review',
+    previous,
+    next: await strategy.inspect({ projectRoot: structuralRoot }),
+  }), /preserve every established shared record identity/u);
+
+  const projectionRoot = await fixture(t);
+  await put(
+    projectionRoot,
+    'src/typed-router.d.ts',
+    (await readFile(path.join(projectionRoot, 'src/typed-router.d.ts'), 'utf8')).replace(
+      "import type { RouteRecordInfo } from 'vue-router'",
+      "import type { RouteRecordInfo } from 'vue-router';",
+    ),
+  );
+  await assert.rejects(strategy.validateTransition({
+    beforeRoot,
+    afterRoot: projectionRoot,
+    operation: 'quality-review',
+    previous,
+    next: await strategy.inspect({ projectRoot: projectionRoot }),
+  }), /cannot rewrite generated or package-ledger substrate/u);
+});
+
 test('typed-router projection changes require route inputs and preserve prior route records', async (t) => {
   const beforeRoot = await fixture(t);
   const afterRoot = await fixture(t);

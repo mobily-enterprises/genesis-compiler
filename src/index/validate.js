@@ -5,6 +5,10 @@ import { parse as parseVueTemplate } from '@vue/compiler-dom';
 
 import { GenesisError, fail } from './errors.js';
 import {
+  directFileDocumentTargets,
+  validateFileDocumentSource,
+} from './file-document.js';
+import {
   nearestPackageContext,
   provideIdentity,
   reachableProgramModules,
@@ -2279,6 +2283,73 @@ async function validateHtmlAdapter({
   );
 }
 
+async function validateDocumentAdapter({
+  candidateRoot,
+  includeOwnershipAuxiliaries,
+  ownedAuxiliaryPaths,
+  pair,
+  parsed,
+  source,
+}) {
+  if (
+    parsed.boundaryKind !== 'document'
+    || parsed.provides.length !== 1
+    || parsed.provides[0].owner
+    || parsed.provides[0].kind !== 'document'
+  ) {
+    fail(
+      'PAIR_SURFACE_MISMATCH',
+      `File-document target ${pair.implementationPath} requires exactly one named document Provide.`,
+      {
+        file: pair.implementationPath,
+        boundary: parsed.boundaryKind,
+        provides: parsed.provides.map(({ kind, name, owner }) => ({ kind, name, owner })),
+      },
+    );
+  }
+  validateFileDocumentSource(source, pair.implementationPath);
+  const project = await readProjectIndex(candidateRoot, { reportMissing: false });
+  const otherOwnedPaths = new Set(project.modules.flatMap((module) => (
+    module.programPath === pair.programPath
+      ? []
+      : (module.ownership?.files || []).map(({ path: filePath }) => filePath)
+  )));
+  const expected = directFileDocumentTargets(source, pair.implementationPath)
+    .filter((filePath) => !otherOwnedPaths.has(filePath))
+    .sort();
+  const observed = [...new Set([
+    ...(includeOwnershipAuxiliaries ? pair.auxiliaryPaths || [] : []),
+    ...ownedAuxiliaryPaths,
+  ])].sort();
+  if (JSON.stringify(observed) !== JSON.stringify(expected)) {
+    fail(
+      'INVALID_IMPLEMENTATION',
+      `File document must own exactly its directly referenced Markdown support: ${pair.implementationPath}`,
+      {
+        file: pair.implementationPath,
+        expectedAuxiliaries: expected,
+        observedAuxiliaries: observed,
+      },
+    );
+  }
+  for (const filePath of expected) {
+    try {
+      await readRegularFileInside(candidateRoot, filePath, 'INVALID_IMPLEMENTATION');
+    } catch (error) {
+      if (error?.code === 'INVALID_IMPLEMENTATION') throw error;
+      fail(
+        'INVALID_IMPLEMENTATION',
+        `File document references missing or unsafe Markdown support: ${filePath}`,
+        {
+          file: pair.implementationPath,
+          referencedPath: filePath,
+          cause: error?.code || error?.message || String(error),
+        },
+      );
+    }
+  }
+}
+
 async function validateVueAdapter({
   candidateRoot,
   includeOwnershipAuxiliaries,
@@ -2369,6 +2440,7 @@ const adapterValidators = new Map([
   ['javascript', validateJavaScriptAdapter],
   ['python', validatePythonAdapter],
   ['html', validateHtmlAdapter],
+  ['document', validateDocumentAdapter],
   ['vue', validateVueAdapter],
 ]);
 

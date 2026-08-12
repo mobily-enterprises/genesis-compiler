@@ -2,8 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { assetUrls } from '../src/index/assets.js';
+import {
+  installedAssetNames,
+  installedAssetUrl,
+} from '../src/index/assets.js';
 import { buildCodexResponseFormatSchema } from '../src/index/runner.js';
+
+const assetUrls = Object.fromEntries(
+  installedAssetNames().map((name) => [name, installedAssetUrl(name)]),
+);
 
 // These are the only schemas selected as Codex --output-schema values by the
 // Blueprint -> Program -> Machine lifecycle. Synchronization and
@@ -152,4 +159,116 @@ test('unsupported result schemas fail locally with the stable schema diagnostic'
       && error.details.properties[0] === 'optional'
     ),
   );
+});
+
+test('a discriminator-exclusive oneOf becomes an idempotent installed response anyOf', () => {
+  const strict = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['operations'],
+    properties: {
+      operations: {
+        type: 'array',
+        maxItems: 3,
+        items: {
+          oneOf: ['write', 'delete', 'replace'].map((operation) => ({
+            type: 'object',
+            additionalProperties: false,
+            required: ['operation', 'path'],
+            properties: {
+              operation: { const: operation },
+              path: { type: 'string', minLength: 1 },
+            },
+          })),
+        },
+      },
+    },
+  };
+  const frozenInput = structuredClone(strict);
+  const projected = buildCodexResponseFormatSchema(strict, 'Atomic runner result schema');
+  assert.deepEqual(strict, frozenInput);
+  assert.equal(Object.hasOwn(projected.properties.operations, 'maxItems'), false);
+  assert.equal(Object.hasOwn(projected.properties.operations.items, 'oneOf'), false);
+  assert.deepEqual(
+    projected.properties.operations.items.anyOf.map((operation) => (
+      operation.properties.operation.const
+    )),
+    ['write', 'delete', 'replace'],
+  );
+  assert.equal(
+    projected.properties.operations.items.anyOf.every((operation) => (
+      operation.properties.operation.type === 'string'
+      && operation.additionalProperties === false
+    )),
+    true,
+  );
+  assert.deepEqual(
+    buildCodexResponseFormatSchema(projected, 'Projected atomic runner result schema'),
+    projected,
+  );
+});
+
+test('response projection fails closed for overlapping or unsupported composition', () => {
+  const variant = (kind) => ({
+    type: 'object',
+    additionalProperties: false,
+    required: ['kind'],
+    properties: { kind: { type: 'string', const: kind } },
+  });
+  assert.throws(
+    () => buildCodexResponseFormatSchema({
+      type: 'object',
+      additionalProperties: false,
+      required: ['value'],
+      properties: {
+        value: { oneOf: [variant('same'), variant('same')] },
+      },
+    }, 'Overlapping result schema'),
+    (error) => (
+      error.code === 'CODEX_RESULT_SCHEMA_UNSUPPORTED'
+      && error.details.keyword === 'oneOf'
+      && error.details.location === '$.properties.value.oneOf'
+    ),
+  );
+  assert.throws(
+    () => buildCodexResponseFormatSchema({
+      type: 'object',
+      additionalProperties: false,
+      required: ['value'],
+      properties: {
+        value: {
+          oneOf: [variant('one')],
+          anyOf: [variant('two')],
+        },
+      },
+    }, 'Ambiguous result schema'),
+    (error) => (
+      error.code === 'CODEX_RESULT_SCHEMA_UNSUPPORTED'
+      && error.details.keyword === 'oneOf'
+    ),
+  );
+  for (const keyword of [
+    'allOf',
+    'dependentRequired',
+    'dependentSchemas',
+    'if',
+    'then',
+    'else',
+    'not',
+  ]) {
+    assert.throws(
+      () => buildCodexResponseFormatSchema({
+        type: 'object',
+        additionalProperties: false,
+        required: ['value'],
+        properties: { value: { [keyword]: [] } },
+      }, `${keyword} result schema`),
+      (error) => (
+        error.code === 'CODEX_RESULT_SCHEMA_UNSUPPORTED'
+        && error.details.keyword === keyword
+        && error.details.location === '$.properties.value'
+      ),
+      keyword,
+    );
+  }
 });

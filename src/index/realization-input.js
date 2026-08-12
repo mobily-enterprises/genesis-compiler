@@ -1,8 +1,9 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
-import { assetUrls, readInstalledAsset } from './assets.js';
+import { installedAssetUrl, readInstalledAsset } from './assets.js';
 import { GenesisError } from './errors.js';
+import { substrateDeslopAuthority } from './deslop-policy.js';
 import {
   analyzeProgramGraph,
   provideIdentity,
@@ -22,6 +23,7 @@ import {
   buildStackProjection,
   readTechnologyStack,
   STACK_PROJECTION_PATH,
+  technologyStackContext,
 } from './stack.js';
 import {
   assertSubstrateOwnershipPartition,
@@ -29,6 +31,11 @@ import {
   inspectSubstrate,
   SUBSTRATE_MANIFEST_PATH,
 } from './substrate.js';
+import {
+  inspectSubstrateQuality,
+  readSubstrateQuality,
+  SUBSTRATE_QUALITY_PATH,
+} from './substrate-quality.js';
 import { normalizeNodePackageCommandIdentity } from './public-surface.js';
 import {
   compareText,
@@ -41,7 +48,7 @@ import {
   textDecoder,
 } from './utils.js';
 
-export const REALIZATION_INPUT_SCHEMA_VERSION = 2;
+export const REALIZATION_INPUT_SCHEMA_VERSION = 3;
 export const REALIZATION_INPUT_MAX_FILES = 20_000;
 export const REALIZATION_INPUT_MAX_FILE_BYTES = 32 * 1024 * 1024;
 export const REALIZATION_INPUT_MAX_TOTAL_BYTES = 512 * 1024 * 1024;
@@ -328,6 +335,14 @@ async function stackEvidence(projectRoot, stack, knowledge) {
     capabilities: stack.capabilities || [],
     bindingDirectives: stack.bindingDirectives || [],
     contextFiles: stack.contextFiles || [],
+    deslopAuthority: {
+      project: technologyStackContext(stack, null).deslop,
+      shared: substrateDeslopAuthority(stack),
+      environments: stack.executionEnvironments.map(({ id }) => ({
+        environment: id,
+        authority: technologyStackContext(stack, id).deslop,
+      })),
+    },
   };
 }
 
@@ -361,6 +376,9 @@ async function assertAuthorityEvidence(projectRoot, snapshot) {
     ...snapshot.programFiles,
     ...snapshot.ownership,
     ...(snapshot.substrate.manifest === null ? [] : [snapshot.substrate.manifest]),
+    ...(snapshot.substrate.quality.authority === null
+      ? []
+      : [snapshot.substrate.quality.authority]),
   ];
   for (const authority of expected) {
     let observedHash = null;
@@ -399,6 +417,19 @@ async function assertAuthorityEvidence(projectRoot, snapshot) {
       );
     }
   }
+  if (snapshot.substrate.quality.authority === null) {
+    const state = await pathState(path.join(
+      projectRoot,
+      ...SUBSTRATE_QUALITY_PATH.split('/'),
+    ));
+    if (state.exists) {
+      throw new GenesisError(
+        'REALIZATION_INPUT_CHANGED',
+        'Shared source quality authority appeared during realization inspection.',
+        { path: SUBSTRATE_QUALITY_PATH },
+      );
+    }
+  }
 }
 
 function identityCore(snapshot) {
@@ -424,9 +455,21 @@ function identityCore(snapshot) {
     })),
     substrate: {
       selection: snapshot.substrate.selection,
+      editableSharedKinds: snapshot.substrate.editableSharedKinds,
       manifestHash: snapshot.substrate.manifest?.contentHash || null,
       inventoryHash: snapshot.substrate.inventory?.inventoryHash || null,
       legacyOwnership: snapshot.substrate.legacyOwnership,
+      quality: {
+        status: snapshot.substrate.quality.status,
+        authorityHash: snapshot.substrate.quality.authority?.contentHash || null,
+        cleanupRequired: snapshot.substrate.quality.cleanupRequired || false,
+        expectedSemanticInputHash:
+          snapshot.substrate.quality.expectedSemanticInputHash || null,
+        expectedAssessmentPolicyHash:
+          snapshot.substrate.quality.expectedAssessmentPolicyHash || null,
+        expectedPolicyHash: snapshot.substrate.quality.expectedPolicyHash || null,
+        sourceRevision: snapshot.substrate.quality.sourceRevision || null,
+      },
     },
     request: snapshot.request,
     git: snapshot.git,
@@ -463,7 +506,7 @@ export async function inspectRealizationInput({
     ? (await readRealizationBuilderAssets()).identities
     : assets;
   const semanticDefaultCatalogSource = await readFile(
-    assetUrls.semanticDefaultCatalog,
+    installedAssetUrl('semanticDefaultCatalog'),
     'utf8',
   );
   const requestedProgramPaths = canonicalProgramSelection(programPaths);
@@ -551,6 +594,16 @@ export async function inspectRealizationInput({
     substrateInspection,
     ownershipRecords,
   ).map(({ path: filePath, programPath }) => ({ path: filePath, programPath }));
+  const [substrateQuality, substrateQualityAuthority] = await Promise.all([
+    inspectSubstrateQuality({
+      editableSharedKinds: substrateInspection.editableSharedKinds,
+      inventory: substrateInspection.inventory,
+      programFiles: receiptState.receipt.programFiles,
+      projectRoot: root,
+      stack,
+    }),
+    readSubstrateQuality(root, { acceptLegacy: true }),
+  ]);
   const dirtySubstratePaths = substrateInspection.manifest === null
     ? substrateInspection.inventory?.files
       .map(({ path: filePath }) => filePath)
@@ -607,9 +660,14 @@ export async function inspectRealizationInput({
     ownership: ownershipRecords,
     substrate: {
       selection: substrateInspection.selection,
+      editableSharedKinds: substrateInspection.editableSharedKinds,
       manifest: substrateInspection.manifest,
       inventory: substrateInspection.inventory,
       legacyOwnership,
+      quality: {
+        ...substrateQuality,
+        authority: substrateQualityAuthority,
+      },
     },
     request: {
       programPaths: requestedProgramPaths,

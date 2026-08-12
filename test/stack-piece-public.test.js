@@ -70,6 +70,7 @@ test("the built-in stack catalog resolves the JSKIT MySQL dependency closure", a
   assert.equal(jskit.technologyProfile, "jskit");
   assert.deepEqual(jskit.semanticDefaults, [
     "form.create@1",
+    "form.create@2",
     "form.edit@1",
     "page.list@1",
     "page.detail@1",
@@ -148,7 +149,12 @@ test("stack add writes only a compact ledger and resolves package manifest facts
     path.join(root, ".genesis/stack.json"),
     "utf8"
   ));
-  assert.equal(projection.schemaVersion, 7);
+  assert.equal(projection.schemaVersion, 8);
+  assert.equal(projection.deslop.schemaVersion, 1);
+  assert.deepEqual(
+    projection.deslop.components.map(({ component }) => component),
+    ["nodejs", "jskit", "mysql", "jskit-mysql"]
+  );
   assert.deepEqual(projection.substrate, {
     component: "jskit",
     strategy: "jskit-substrate@1"
@@ -321,6 +327,10 @@ A compact package-owned component manifest.
 ## Capabilities
 
 - \`technology:compact-runtime\`
+
+## Deslop
+
+- Nothing beyond the universal policy.
 `);
   assert.equal(manifest.agentSkill, "compact-runtime");
   assert.equal(manifest.technologyProfile, "compact-runtime");
@@ -346,12 +356,34 @@ An example runtime.
 ### Genesis structure
 
 - Keep helpers private.
+
+## Deslop
+
+- Keep the implementation direct.
 `, {
     expectedId: "example",
     source: "test:example"
   });
   assert.equal(piece.id, "example");
   assert.match(piece.contributions.development, /Keep helpers private/u);
+  assert.match(piece.contributions.deslop, /implementation direct/u);
+
+  assert.throws(
+    () => parseStackPieceSource(`# Stack piece: missing-deslop
+
+## Description
+
+Missing mandatory quality guidance.
+
+## Requires
+
+- Nothing.
+`),
+    (error) => (
+      error.code === "STACK_PIECE_INVALID"
+      && error.details.missingSection === "Deslop"
+    )
+  );
 
   assert.throws(
     () => parseStackPieceSource(`# Stack piece: broken
@@ -371,6 +403,10 @@ A broken example.
 ## Development
 
 - Develop it.
+
+## Deslop
+
+- Nothing beyond the universal policy.
 `),
     (error) => error.code === "STACK_PIECE_INVALID"
   );
@@ -390,6 +426,10 @@ An empty-requirement example.
 ## Development
 
 - Develop it.
+
+## Deslop
+
+- Nothing beyond the universal policy.
 `),
     (error) => (
       error.code === "STACK_PIECE_INVALID"
@@ -414,6 +454,10 @@ A badly nested example.
 ## Development
 
 - Develop it.
+
+## Deslop
+
+- Nothing beyond the universal policy.
 `),
     (error) => (
       error.code === "STACK_PIECE_INVALID"
@@ -477,6 +521,10 @@ An example browser runtime.
 ## Development
 
 - Keep private helpers private.
+
+## Deslop
+
+- Keep the implementation direct.
 
 ## Semantic defaults
 
@@ -557,6 +605,10 @@ An invalid version.
 ## Development
 
 - Develop it.
+
+## Deslop
+
+- Nothing beyond the universal policy.
 `),
     (error) => error.code === "STACK_CAPABILITY_INVALID"
   );
@@ -578,6 +630,10 @@ Unknown default guidance.
 ## Development
 
 - Develop it.
+
+## Deslop
+
+- Nothing beyond the universal policy.
 
 ## Semantic defaults
 
@@ -605,6 +661,10 @@ Invalid harness guidance.
 ## Development
 
 - Develop it.
+
+## Deslop
+
+- Nothing beyond the universal policy.
 
 ## Boundary harness
 
@@ -832,6 +892,7 @@ Build a JSKIT application with MySQL.
     stack.semanticDefaults.map(({ id, component }) => ({ id, component })),
     [
       "form.create@1",
+      "form.create@2",
       "form.edit@1",
       "page.list@1",
       "page.detail@1",
@@ -852,13 +913,13 @@ Build a JSKIT application with MySQL.
     path.join(root, ".genesis/stack.json"),
     "utf8"
   ));
-  assert.equal(projection.schemaVersion, 7);
+  assert.equal(projection.schemaVersion, 8);
   assert.equal(projection.substrate.strategy, "jskit-substrate@1");
   assert.deepEqual(
     projection.components.map(({ id }) => id),
     stack.components.map(({ id }) => id)
   );
-  assert.equal(projection.semanticDefaults.length, 8);
+  assert.equal(projection.semanticDefaults.length, 9);
   assert.equal(
     projection.semanticDefaults.some((entry) => Object.hasOwn(entry, "content")),
     false

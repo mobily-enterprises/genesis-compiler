@@ -35,6 +35,7 @@ const PROVIDE_KINDS = Object.freeze([
 const SUBJECT_KINDS = Object.freeze(['semantic-type', 'inherited', 'none']);
 const FIELD_SELECTION_MODES = Object.freeze(['all-declared', 'default-writable']);
 const OVERRIDE_SLOTS = Object.freeze(['fields', 'afterSave', 'onCancel']);
+const NAVIGATION_RULES = Object.freeze(['unique-used-detail-if-present', 'stay']);
 
 const catalogState = new WeakMap();
 
@@ -183,7 +184,7 @@ function validateNavigation(value, id) {
   const label = `Semantic-default navigation for ${id}`;
   exactKeys(value, ['afterSave', 'onCancel'], label);
   for (const key of ['afterSave', 'onCancel']) {
-    if (value[key] !== 'unique-used-detail-if-present') {
+    if (!NAVIGATION_RULES.includes(value[key])) {
       invalid(`${label} ${key} is invalid.`, { id, key, actual: value[key] });
     }
   }

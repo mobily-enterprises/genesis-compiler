@@ -88,6 +88,7 @@ export function isNeutralProgramProposalPath(value) {
   if (value === TYPES_PATH) return true;
   const relative = value.slice(PROGRAM_PREFIX.length);
   const segments = relative.split('/');
+  if (relative.endsWith('.md.md')) return false;
   if (segments.slice(0, -1).some((segment) => (
     IMPLEMENTATION_MIRROR_DIRECTORIES.has(segment)
   ))) return false;

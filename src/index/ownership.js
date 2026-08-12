@@ -6,9 +6,11 @@ import {
   expectedProgramRevision,
   expectedProgramRevisionAtRoot,
 } from './machine-provenance.js';
+import { machineDeslopPolicyIdentity } from './machine-quality-policy.js';
 import { isOrdinaryProgramModulePath } from './program-paths.js';
 import {
   httpRouteTemplateIsInFamily,
+  normalizeFileDocumentIdentity,
   normalizeHttpRouteMethod,
   normalizeHttpRoutePathTemplate,
 } from './public-surface.js';
@@ -55,7 +57,7 @@ const VERSION_FOUR_KEYS = [
   'schemaVersion',
 ];
 const VERSION_FOUR_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_FOUR_KEYS];
-const VERSION_FIVE_KEYS = [
+const LEGACY_VERSION_FIVE_KEYS = [
   'boundaryEvidence',
   'environment',
   'files',
@@ -64,16 +66,28 @@ const VERSION_FIVE_KEYS = [
   'publicSurfaces',
   'schemaVersion',
 ];
-const VERSION_FIVE_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_FIVE_KEYS];
+const LEGACY_VERSION_FIVE_KEYS_WITH_BOUNDARY = [
+  'boundary',
+  ...LEGACY_VERSION_FIVE_KEYS,
+];
+const VERSION_FIVE_KEYS = [
+  ...LEGACY_VERSION_FIVE_KEYS,
+  'qualityPolicyHash',
+].sort();
+const VERSION_FIVE_KEYS_WITH_BOUNDARY = ['boundary', ...VERSION_FIVE_KEYS].sort();
+const VERSION_SIX_KEYS = VERSION_FIVE_KEYS;
+const VERSION_SIX_KEYS_WITH_BOUNDARY = VERSION_FIVE_KEYS_WITH_BOUNDARY;
 const FILE_KEYS = ['path', 'role'];
 const VERSION_FIVE_FILE_KEYS = ['contentHash', 'mode', 'path', 'role'];
 const PUBLIC_SURFACE_KEYS = ['identity', 'kind', 'provideIds'];
 const ROLES = new Set(['auxiliary', 'primary']);
+const VERSION_SIX_ROLES = new Set([...ROLES, 'resource']);
 const BOUNDARIES = new Set(['external', 'shared']);
 const PUBLIC_SURFACE_KINDS = new Set([
   'browser',
   'command',
   'document',
+  'file-document',
   'http',
   'package-export',
   'plugin',
@@ -399,6 +413,8 @@ function normalizedPublicSurfaces(value, label = 'Ownership public surfaces') {
     try {
       if (entry.kind === 'browser' || entry.kind === 'document') {
         identity = normalizeHttpRoutePathTemplate(identity);
+      } else if (entry.kind === 'file-document') {
+        identity = normalizeFileDocumentIdentity(identity);
       } else if (entry.kind === 'http') {
         const match = /^(\S+)\s+(.+)$/u.exec(identity);
         if (!match) throw new Error('Expected METHOD /path.');
@@ -488,7 +504,7 @@ function normalizedFileProvenance(value, expectedPaths) {
   if (stableJson(expected) !== stableJson(observed)) {
     fail(
       'OWNERSHIP_PROVENANCE_INVALID',
-      'Machine-file provenance must cover exactly the bound primary and auxiliaries.',
+      'Machine-file provenance must cover exactly the bound primary, auxiliaries, and resources.',
       { expected, observed },
     );
   }
@@ -507,14 +523,19 @@ export function buildOwnershipManifest(
     fileProvenance = null,
     primaryPath = null,
     programRevision = null,
+    qualityPolicyHash = null,
+    resourcePaths = [],
   } = options;
-  const hasProvenance = programRevision !== null || fileProvenance !== null;
+  const hasProvenance = programRevision !== null
+    || fileProvenance !== null
+    || qualityPolicyHash !== null;
   if (
     hasProvenance
     && (
       typeof programRevision !== 'string'
       || !HASH.test(programRevision)
       || fileProvenance === null
+      || (qualityPolicyHash !== null && !HASH.test(qualityPolicyHash))
     )
   ) {
     fail(
@@ -545,11 +566,34 @@ export function buildOwnershipManifest(
   }
   const selectedEnvironment = normalizedEnvironment(environment);
   const auxiliaries = [...new Set(auxiliaryPaths.map(strictProjectPath))].sort();
+  const resources = [...new Set(resourcePaths.map(strictProjectPath))].sort();
   if (auxiliaries.includes(primary)) {
     fail(
       'OWNERSHIP_PATH_DUPLICATE',
       `The primary implementation cannot also be an auxiliary: ${primary}`,
       { path: primary },
+    );
+  }
+  if (resources.includes(primary)) {
+    fail(
+      'OWNERSHIP_PATH_DUPLICATE',
+      `The primary implementation cannot also be a resource: ${primary}`,
+      { path: primary },
+    );
+  }
+  const auxiliaryResourceOverlap = resources.find((file) => auxiliaries.includes(file));
+  if (auxiliaryResourceOverlap) {
+    fail(
+      'OWNERSHIP_PATH_DUPLICATE',
+      `An auxiliary implementation cannot also be a resource: ${auxiliaryResourceOverlap}`,
+      { path: auxiliaryResourceOverlap },
+    );
+  }
+  if (resources.length > 0 && !hasProvenance) {
+    fail(
+      'OWNERSHIP_PROVENANCE_INVALID',
+      'Resource ownership requires version-six exact Machine-file provenance.',
+      { resources },
     );
   }
   if (boundary !== null && !BOUNDARIES.has(boundary)) {
@@ -574,7 +618,7 @@ export function buildOwnershipManifest(
     );
   }
   const provenanceByPath = hasProvenance
-    ? normalizedFileProvenance(fileProvenance, [primary, ...auxiliaries])
+    ? normalizedFileProvenance(fileProvenance, [primary, ...auxiliaries, ...resources])
     : null;
   const ownershipFile = (file, role) => ({
     path: file,
@@ -585,16 +629,18 @@ export function buildOwnershipManifest(
     } : {}),
   });
   return {
-    schemaVersion: hasProvenance ? 5 : hasPublicSurfaces ? 4 : 3,
+    schemaVersion: resources.length > 0 ? 6 : hasProvenance ? 5 : hasPublicSurfaces ? 4 : 3,
     programFile: canonicalProgram,
     environment: selectedEnvironment,
     ...(hasProvenance ? { programRevision } : {}),
+    ...(qualityPolicyHash === null ? {} : { qualityPolicyHash }),
     ...(boundary === null ? {} : { boundary }),
     boundaryEvidence: evidence,
     ...(hasPublicSurfaces ? { publicSurfaces } : {}),
     files: [
       ownershipFile(primary, 'primary'),
       ...auxiliaries.map((file) => ownershipFile(file, 'auxiliary')),
+      ...resources.map((file) => ownershipFile(file, 'resource')),
     ],
   };
 }
@@ -608,6 +654,15 @@ export function ownershipAuxiliaryPaths(ownership) {
   if (!value || !Array.isArray(value.files)) return [];
   return value.files
     .filter((entry) => entry.role === 'auxiliary')
+    .map((entry) => entry.path)
+    .sort();
+}
+
+export function ownershipResourcePaths(ownership) {
+  const value = ownership?.value || ownership;
+  if (!value || !Array.isArray(value.files)) return [];
+  return value.files
+    .filter((entry) => entry.role === 'resource')
     .map((entry) => entry.path)
     .sort();
 }
@@ -680,16 +735,35 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
   const versionThree = exactKeys(value, VERSION_THREE_KEYS) || versionThreeBoundary;
   const versionFourBoundary = exactKeys(value, VERSION_FOUR_KEYS_WITH_BOUNDARY);
   const versionFour = exactKeys(value, VERSION_FOUR_KEYS) || versionFourBoundary;
-  const versionFiveBoundary = exactKeys(value, VERSION_FIVE_KEYS_WITH_BOUNDARY);
-  const versionFive = exactKeys(value, VERSION_FIVE_KEYS) || versionFiveBoundary;
-  const explicit = versionThree || versionFour || versionFive;
+  const legacyVersionFiveBoundary = value?.schemaVersion === 5 && exactKeys(
+    value,
+    LEGACY_VERSION_FIVE_KEYS_WITH_BOUNDARY,
+  );
+  const legacyVersionFive = value?.schemaVersion === 5 && (
+    exactKeys(value, LEGACY_VERSION_FIVE_KEYS)
+    || legacyVersionFiveBoundary
+  );
+  const versionFiveBoundary = value?.schemaVersion === 5
+    && exactKeys(value, VERSION_FIVE_KEYS_WITH_BOUNDARY);
+  const versionFive = value?.schemaVersion === 5 && (
+    exactKeys(value, VERSION_FIVE_KEYS)
+    || versionFiveBoundary
+    || legacyVersionFive
+  );
+  const versionSixBoundary = value?.schemaVersion === 6
+    && exactKeys(value, VERSION_SIX_KEYS_WITH_BOUNDARY);
+  const versionSix = value?.schemaVersion === 6 && (
+    exactKeys(value, VERSION_SIX_KEYS)
+    || versionSixBoundary
+  );
+  const proven = versionFive || versionSix;
+  const explicit = versionThree || versionFour || proven;
   if (
-    (!versionOne && !versionTwo && !versionThree && !versionFour && !versionFive)
+    (!versionOne && !versionTwo && !versionThree && !versionFour && !proven)
     || (versionOne && value.schemaVersion !== 1)
     || (versionTwo && value.schemaVersion !== 2)
     || (versionThree && value.schemaVersion !== 3)
     || (versionFour && value.schemaVersion !== 4)
-    || (versionFive && value.schemaVersion !== 5)
     || (
       (
         versionOneBoundary
@@ -697,6 +771,8 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
         || versionThreeBoundary
         || versionFourBoundary
         || versionFiveBoundary
+        || legacyVersionFiveBoundary
+        || versionSixBoundary
       )
       && !BOUNDARIES.has(value.boundary)
     )
@@ -707,14 +783,25 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       { path: manifestPath },
     );
   }
-  const publicSurfaces = versionFour || versionFive
+  const publicSurfaces = versionFour || proven
     ? normalizedPublicSurfaces(value.publicSurfaces, `Ownership public surfaces in ${manifestPath}`)
     : null;
-  if (versionFive && (typeof value.programRevision !== 'string' || !HASH.test(value.programRevision))) {
+  if (proven && (typeof value.programRevision !== 'string' || !HASH.test(value.programRevision))) {
     fail(
       'OWNERSHIP_PROVENANCE_INVALID',
-      `Version-five ownership has no valid Program revision: ${manifestPath}`,
+      `Proven ownership has no valid Program revision: ${manifestPath}`,
       { path: manifestPath, programRevision: value.programRevision },
+    );
+  }
+  if (
+    proven
+    && !legacyVersionFive
+    && (typeof value.qualityPolicyHash !== 'string' || !HASH.test(value.qualityPolicyHash))
+  ) {
+    fail(
+      'OWNERSHIP_PROVENANCE_INVALID',
+      `Proven ownership has no valid Machine quality policy identity: ${manifestPath}`,
+      { path: manifestPath, qualityPolicyHash: value.qualityPolicyHash },
     );
   }
   const declaredProgram = explicit ? value.programFile : value.genesisFile;
@@ -748,7 +835,14 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
     )
     : [];
   if (
-    (versionTwoBoundary || versionThreeBoundary || versionFourBoundary || versionFiveBoundary)
+    (
+      versionTwoBoundary
+      || versionThreeBoundary
+      || versionFourBoundary
+      || versionFiveBoundary
+      || legacyVersionFiveBoundary
+      || versionSixBoundary
+    )
     && boundaryEvidence.length === 0
   ) {
     fail(
@@ -770,13 +864,14 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
     );
   }
   const seen = new Set();
+  const roles = versionSix ? VERSION_SIX_ROLES : ROLES;
   const files = value.files.map((entry) => {
     if (
-      !exactKeys(entry, versionFive ? VERSION_FIVE_FILE_KEYS : FILE_KEYS)
+      !exactKeys(entry, proven ? VERSION_FIVE_FILE_KEYS : FILE_KEYS)
       || typeof entry.path !== 'string'
-      || !ROLES.has(entry.role)
+      || !roles.has(entry.role)
       || (
-        versionFive
+        proven
         && (
           typeof entry.contentHash !== 'string'
           || !HASH.test(entry.contentHash)
@@ -802,7 +897,7 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
     return {
       path: file,
       role: entry.role,
-      ...(versionFive ? {
+      ...(proven ? {
         contentHash: entry.contentHash,
         mode: entry.mode,
       } : {}),
@@ -825,6 +920,13 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       },
     );
   }
+  if (versionSix && !files.some((entry) => entry.role === 'resource')) {
+    fail(
+      'OWNERSHIP_MANIFEST_MALFORMED',
+      `Version-six ownership has no immutable Machine resources: ${manifestPath}`,
+      { path: manifestPath },
+    );
+  }
   const environment = explicit
     ? normalizedEnvironment(
       value.environment,
@@ -842,12 +944,17 @@ function parseManifestValue(value, manifestPath, expectedProgramPath) {
       || versionThreeBoundary
       || versionFourBoundary
       || versionFiveBoundary
+      || legacyVersionFiveBoundary
+      || versionSixBoundary
     )
       ? { boundary: value.boundary }
       : {}),
     ...((versionTwo || explicit) ? { boundaryEvidence } : {}),
-    ...((versionFour || versionFive) ? { publicSurfaces } : {}),
-    ...(versionFive ? { programRevision: value.programRevision } : {}),
+    ...((versionFour || proven) ? { publicSurfaces } : {}),
+    ...(proven ? { programRevision: value.programRevision } : {}),
+    ...(proven && !legacyVersionFive
+      ? { qualityPolicyHash: value.qualityPolicyHash }
+      : {}),
     files,
   };
 }
@@ -861,7 +968,7 @@ export function migrateOwnershipManifest(
   } = {},
 ) {
   const parsed = parseManifestValue(value, manifestPath, expectedProgramPath);
-  if ([3, 4, 5].includes(parsed.schemaVersion)) {
+  if ([3, 4, 5, 6].includes(parsed.schemaVersion)) {
     return buildOwnershipManifest(
       parsed.programFile,
       ownershipAuxiliaryPaths(parsed),
@@ -870,17 +977,23 @@ export function migrateOwnershipManifest(
         boundaryEvidence: parsed.boundaryEvidence || [],
         environment: parsed.environment,
         primaryPath: parsed.files.find((entry) => entry.role === 'primary').path,
-        ...([4, 5].includes(parsed.schemaVersion)
+        ...([4, 5, 6].includes(parsed.schemaVersion)
           ? { publicSurfaces: parsed.publicSurfaces }
           : {}),
-        ...(parsed.schemaVersion === 5 ? {
+        ...([5, 6].includes(parsed.schemaVersion) ? {
           programRevision: parsed.programRevision,
+          ...(parsed.qualityPolicyHash
+            ? { qualityPolicyHash: parsed.qualityPolicyHash }
+            : {}),
           fileProvenance: parsed.files.map(({ path: file, contentHash, mode }) => ({
             path: file,
             contentHash,
             mode,
           })),
         } : {}),
+        ...(parsed.schemaVersion === 6
+          ? { resourcePaths: ownershipResourcePaths(parsed) }
+          : {}),
       },
     );
   }
@@ -985,7 +1098,7 @@ export async function captureOwnershipFileProvenance(sourceRoot, files) {
   return values;
 }
 
-async function expectedRevisionAtRoot({
+async function expectedBindingAuthorityAtRoot({
   environment,
   programPath,
   sourceRoot,
@@ -997,14 +1110,24 @@ async function expectedRevisionAtRoot({
   const analysis = await analyzeProgramGraph(sourceRoot, modules, {
     realizationEvidence: false,
   });
-  return expectedProgramRevisionAtRoot({
-    analysis,
-    environment,
-    modules,
-    programPath,
-    projectRoot: sourceRoot,
-    stack,
-  });
+  const [programRevision, policy] = await Promise.all([
+    expectedProgramRevisionAtRoot({
+      analysis,
+      environment,
+      modules,
+      programPath,
+      projectRoot: sourceRoot,
+      stack,
+    }),
+    machineDeslopPolicyIdentity({
+      environments: [environment],
+      stack,
+    }),
+  ]);
+  return {
+    programRevision,
+    qualityPolicyHash: policy.policyHash,
+  };
 }
 
 export async function assertOwnershipFilesOutsideSubstrate(
@@ -1058,10 +1181,12 @@ export async function prepareOwnershipWrite({
   pair,
   changedFiles = [],
   auxiliaryPaths = [],
+  resourcePaths = [],
   boundary = null,
   boundaryEvidence = [],
   discoverConventionalAuxiliaries = true,
   preserveExistingAuxiliaries = true,
+  preserveExistingResources = true,
   publicSurfaces = undefined,
 }) {
   const relative = ownershipPathFor(pair.programPath);
@@ -1083,14 +1208,26 @@ export async function prepareOwnershipWrite({
   }
   auxiliaries.push(...auxiliaryPaths.map(strictProjectPath));
   auxiliaries = [...new Set(auxiliaries)].sort();
-  for (const file of auxiliaries) {
-    const state = await pathState(path.join(sourceRoot, file));
-    if (!state.exists || state.symlink || state.special) {
-      fail(
-        'OWNERSHIP_FILE_MISSING',
-        `Candidate ownership refers to a missing or invalid auxiliary: ${file}`,
-        { path: file, genesisFile: pair.programPath },
-      );
+  const resources = [
+    ...(existing && preserveExistingResources
+      ? ownershipResourcePaths(existing)
+      : []),
+    ...resourcePaths.map(strictProjectPath),
+  ];
+  const selectedResources = [...new Set(resources)].sort();
+  for (const [role, paths] of [
+    ['auxiliary', auxiliaries],
+    ['resource', selectedResources],
+  ]) {
+    for (const file of paths) {
+      const state = await pathState(path.join(sourceRoot, file));
+      if (!state.exists || state.symlink || state.special) {
+        fail(
+          'OWNERSHIP_FILE_MISSING',
+          `Candidate ownership refers to a missing or invalid ${role}: ${file}`,
+          { path: file, genesisFile: pair.programPath, role },
+        );
+      }
     }
   }
   const selectedBoundary = discoverConventionalAuxiliaries
@@ -1112,11 +1249,11 @@ export async function prepareOwnershipWrite({
   if (acceptedLegacyBoundary) {
     selectedEvidence = legacyBindingBoundaryEvidence(pair.programPath);
   }
-  const ownedFiles = [pair.implementationPath, ...auxiliaries];
+  const ownedFiles = [pair.implementationPath, ...auxiliaries, ...selectedResources];
   await assertOwnershipFilesOutsideSubstrate(sourceRoot, ownedFiles);
   const environment = pair.environment || existing?.value.environment || 'project';
-  const [programRevision, fileProvenance] = await Promise.all([
-    expectedRevisionAtRoot({
+  const [bindingAuthority, fileProvenance] = await Promise.all([
+    expectedBindingAuthorityAtRoot({
       environment,
       programPath: pair.programPath,
       sourceRoot,
@@ -1129,8 +1266,10 @@ export async function prepareOwnershipWrite({
     environment,
     primaryPath: pair.implementationPath,
     publicSurfaces: selectedPublicSurfaces ?? [],
-    programRevision,
+    programRevision: bindingAuthority.programRevision,
+    qualityPolicyHash: bindingAuthority.qualityPolicyHash,
     fileProvenance,
+    resourcePaths: selectedResources,
   });
   const expectedState = await pathState(path.join(projectRoot, relative));
   let observed = null;
@@ -1147,6 +1286,8 @@ export async function prepareOwnershipWrite({
     mode: 0o644,
     changed: observed !== content,
     expectedState,
+    programRevision: bindingAuthority.programRevision,
+    qualityPolicyHash: bindingAuthority.qualityPolicyHash,
   };
 }
 
@@ -1172,6 +1313,7 @@ export async function readOwnershipIndex(
   ]));
   const diagnostics = { all: [], byProgram: new Map() };
   const manifests = new Map();
+  const orphanedManifests = new Map();
 
   let discovered = [];
   try {
@@ -1221,6 +1363,41 @@ export async function readOwnershipIndex(
           { path: entry.path },
         ),
       );
+      const relativeManifest = entry.path.slice(`${OWNERSHIP_ROOT}/`.length);
+      const expectedProgramPath = `genesis/${relativeManifest.slice(0, -'.json'.length)}`;
+      const programState = await pathState(
+        path.join(root, expectedProgramPath),
+        false,
+      );
+      if (
+        isOrdinaryProgramModulePath(expectedProgramPath)
+        && !programState.exists
+      ) {
+        try {
+          const parsed = await parseManifestFile(
+            root,
+            entry.path,
+            expectedProgramPath,
+          );
+          if (parsed) orphanedManifests.set(expectedProgramPath, parsed);
+        } catch (error) {
+          recordDiagnostic(diagnostics, null, asDiagnostic(error));
+        }
+      } else if (programState.exists) {
+        recordDiagnostic(
+          diagnostics,
+          null,
+          diagnostic(
+            'OWNERSHIP_MANIFEST_ORPHAN_UNSAFE',
+            `Ownership manifest cannot be treated as retired while its Genesis module still exists: ${entry.path}`,
+            undefined,
+            {
+              path: entry.path,
+              genesisFile: expectedProgramPath,
+            },
+          ),
+        );
+      }
       continue;
     }
     try {
@@ -1322,5 +1499,6 @@ export async function readOwnershipIndex(
     diagnostics: diagnostics.all,
     diagnosticsByProgram: diagnostics.byProgram,
     manifests,
+    orphanedManifests,
   };
 }

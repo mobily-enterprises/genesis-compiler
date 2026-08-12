@@ -26,6 +26,15 @@ the existing managed source, module bindings, substrate, and native manifests
 viewed as one runnable result. Machine is not a new authored file, receipt,
 index, or competing authority.
 
+The Blueprint is a concise, high-level English description of the whole
+product—not a technical specification. It describes capabilities, workflows,
+information concepts, constraints, meaningful failures, and user-visible
+reasons. API names, command syntax, schemas, transports, modules, files,
+framework choices, and implementation algorithms belong in later layers, not
+in the Blueprint. A successful Machine may therefore be architecturally very
+different from an earlier implementation as long as it preserves the accepted
+product behavior.
+
 `genesis check` is the deterministic whole-project navigator. Its structured
 `update` value reports Blueprint, Program, and Machine as three ordered layers,
 then reports ordered operations with stable ids, argv, and review requirements.
@@ -52,7 +61,10 @@ the normal Blueprint-to-Program-to-Machine loop.
 > root-owned cgroup, and does not claim to contain malicious same-user code.
 > Normal lifecycles stop direct processes and perform exact registered cleanup;
 > interruption reports the private run and resource identity for user-owned
-> recovery.
+> recovery. Built-in standalone no-tool and Atomic Codex roles retain their
+> separately probed outer Linux bubblewrap boundary. Tool-enabled realization,
+> shared assessment, and Deslop intentionally run Codex with ordinary user
+> authority in their disposable candidate workspace.
 
 ### The actors: who is doing the work?
 
@@ -89,10 +101,12 @@ The installed prompts divide the AI work:
 | --- | --- |
 | Help a conversational project AI develop the application | `prompts/agent.txt`, printed by `genesis agent-prompt`. Genesis does not run that project AI itself. |
 | Help an AI write Program correctly | `prompts/program-author.txt`, printed by `genesis author-prompt` and also included in conversion's Program-drafting pass. |
-| Turn the living Blueprint into Program | One `AUTHOR_PROGRAM` role uses `prompts/program-author.txt` and returns bounded operations from which Genesis assembles the complete Program required by `schemas/program-proposal.schema.json`. Program authoring never reads stack or Machine. |
+| Turn the living Blueprint into Program | One `AUTHOR_PROGRAM` role uses `prompts/program-author.txt` and returns bounded schema-v3 `rewrite`, `write`, or `delete` operations from which Genesis assembles the complete Program required by `schemas/program-proposal.schema.json`. Program authoring never reads stack or Machine. |
 | Reconcile a deliberately selected complete Program back into Blueprint | One `RECONCILE_BLUEPRINT_FROM_PROGRAM` role uses `prompts/blueprint-reconciler.txt` and returns the complete application Blueprint required by `schemas/blueprint-proposal.schema.json`. It receives no prior Blueprint, Machine, stack, ownership, substrate, or source. |
 | Synchronize, import, compile, or build a rebind candidate | `prompts/atomic-base.txt` plus exactly one target prompt: `prompts/javascript.txt`, `prompts/python.txt`, `prompts/vue.txt`, or `prompts/html.txt`. The controller supplies one bounded snapshot of the private candidate; the default agent has no candidate mount or local tools. |
 | Realize accepted Program as Machine | One `REALIZE_PROJECT` role uses `prompts/realization-builder.txt`, the selected technology's standards-compliant Agent Skill, and Genesis's technology profile. It returns only the selected modules' environments, primaries, and public surfaces through `schemas/realization-proposal.schema.json`; Genesis derives the file inventory and Machine bindings. |
+| Simplify a completed Machine candidate | The mandatory `DESLOP_MACHINE` role uses `prompts/deslop.txt`, the universal policy, and only applicable Stack-piece `## Deslop` guidance. It may edit only exact existing Program-owned source and returns concrete findings through `schemas/deslop-result.schema.json`; Genesis independently proves every changed byte and mode before acceptance. |
+| Reconcile Stack-managed shared source | One `ASSESS_SHARED_MACHINE` role uses `prompts/shared-machine-assessor.txt` and `schemas/shared-machine-result.schema.json` to assess the strategy's exact editable shared containers against every accepted Program file. It receives no Blueprint. A separate shared-only `DESLOP_MACHINE` pass follows. |
 | Convert existing implementation | `prompts/conversion-planner.txt`, then `conversion-program.txt` plus the Program-author prompt, followed where necessary by `conversion-implementation.txt`. |
 
 Known technology guidance is not rewritten by AI. Genesis reads the Markdown
@@ -311,9 +325,12 @@ One `AUTHOR_PROGRAM` specialist returns a bounded operation envelope from which
 Genesis assembles the complete Program.
 **What:** the command produces a private reviewable proposal and complete diff,
 but changes no project file. **How:** the role uses `program-author.txt` and
-may return exact replacements for existing files, complete writes for new
-files, and deletions through `program-proposal.schema.json`; omitted accepted
-files remain byte-identical. It cannot read stack, implementation,
+returns one `rewrite` with the existing path and complete corrected source for
+each changed existing file, complete `write` operations for new files, and
+`delete` operations through `program-proposal.schema.json`; omitted accepted
+files remain byte-identical. The model never returns frozen `before` bytes:
+Genesis binds each rewrite to the exact frozen file mechanically.
+It cannot read stack, implementation,
 generator output, Machine bindings, tests, or implementation evidence.
 
 Read the proposed modules. They should say only essential public meaning:
@@ -321,6 +338,15 @@ boundaries, public operations or components, semantic data flow, effects,
 meaningful failures, constraints, and important reasons. Equivalent prose is
 fine; private files, framework mechanics, validation boilerplate, layout, and
 algorithms do not belong there.
+
+An empty Program diff is not silent success. It is an explicit
+`semanticDisposition: "already-current"` assertion from `AUTHOR_PROGRAM` that
+the complete accepted Program already expresses every guarantee in the changed
+Blueprint. Human output says the same thing. Review the complete Program against
+the changed Blueprint and run `genesis program --write` only when that semantic
+assertion is correct; otherwise run `genesis program --abort`. Genesis does not
+force a meaningless prose edit merely to manufacture a diff, and it does not
+pretend that semantic equivalence can be proved mechanically.
 
 For example, once [Book] is a shared type, ordinary editing behavior can stay
 this short in an accepted Program component:
@@ -367,12 +393,16 @@ Genesis parses every returned module and deterministically validates paths,
 size bounds, the complete public graph, dependency cycles, and named defaults.
 It may return compact diagnostics for repair in the same session, with three
 model turns maximum. The built-in Program role receives no local tools; its
-turns share fifteen minutes of model time and a 2 MiB raw JSONL bound. If
-generation is interrupted, run `genesis program`
-again; the initial release starts generation fresh rather than resuming a model
-session. An unchanged ready proposal is reused with zero model turns and remains
-available to `genesis program --write`. Discard a generating or ready Program
-proposal with `genesis program --abort` while no installation journal exists.
+turns each receive thirty minutes of model time and a 24 MiB raw JSONL bound. A
+rewrite of an absent frozen path is rejected, every path may appear at most
+once, and the complete assembled candidate remains independently bounded and
+validated. Repair prompts do not repeat frozen Program files. Unchanged
+deterministic failures stop early. If generation is interrupted, run
+`genesis program` again; the initial release starts generation fresh rather
+than resuming a model session. An
+unchanged ready proposal is reused with zero model turns and remains available
+to `genesis program --write`. Discard a generating or ready Program proposal
+with `genesis program --abort` while no installation journal exists.
 
 `genesis/blueprint.md` is living product prose, not a one-use bootstrap file. Edit it
 as the application description grows. If the accepted Program and default
@@ -1104,14 +1134,17 @@ result readable.
 
 When the active Codex transport supplies a short model-authored reasoning
 summary, Genesis emits it as a structured progress record with
-`code: "CODEX_REASONING_SUMMARY"`. Human output shows the summary sentence as
-it arrives; JSONL consumers receive that same bounded sentence in `message`,
-along with the operation mode in `details`. Controller lifecycle, completed
+`code: "CODEX_REASONING_SUMMARY"`. Human output renders each nonblank summary
+line as a bullet as it arrives; JSONL consumers receive the original bounded
+summary in `message`, with its run and phase attribution and the active
+thread/turn identities in
+`details`. Controller lifecycle, completed
 candidate commands, prepared file changes, native Prepare/Verify commands,
 repairs, and turn completion have their own progress records. Some specialist
 roles expose only lifecycle/usage progress, so a controller must not assume
 that every model turn produces a reasoning-summary event. These are concise
-status summaries, not hidden chain-of-thought.
+status summaries, not hidden chain-of-thought. An outer Codex or IDE should
+relay the exact `message` without embellishment as `genesis: <message>`.
 
 A Vibe64-style host can therefore render a live activity feed without scraping
 terminal prose:
@@ -1127,7 +1160,7 @@ const child = spawn("genesis", ["next", "--jsonl"], {
 for await (const line of createInterface({ input: child.stdout })) {
   const event = JSON.parse(line);
   if (event.code === "CODEX_REASONING_SUMMARY") {
-    showActivity(event.message);
+    showActivity(`genesis: ${event.message}`);
   } else if (event.type === "genesis.result") {
     showResult(event.result);
   } else if (event.type === "genesis.error") {
@@ -1138,15 +1171,46 @@ for await (const line of createInterface({ input: child.stdout })) {
 }
 ```
 
-The current CLI stream is deliberately one-way. Genesis sends the frozen job
-to the specialist and closes that process's input; there is no command-line
-operation for injecting a new instruction into an active turn. A host may show
-progress and offer **Stop**, then let the user change Blueprint, Program,
-Stack, or an allowed `--hint` before starting the appropriate command again.
-It must not label a text box as live steering. Adding real steering later would
-need a controller-owned, recorded interaction protocol with the same authority,
-input-currentness, validation, and proposal-review rules as the original job;
-it is not an undocumented property of JSONL.
+Genesis runs every model-assisted role through a Codex app-server turn. By
+default, the ordinary CLI owns a standalone app-server for each active run. To
+reuse an existing Codex app-server instead, pass its Unix socket to any
+model-assisted command. Start one separately when a host has not already
+provided it:
+
+```bash
+codex app-server --listen unix://
+genesis next --codex-app-server unix:// --jsonl
+genesis next --codex-app-server unix:///absolute/path/to/codex.sock --jsonl
+```
+
+Managed standalone Codex installations may use `codex app-server daemon start`
+instead. `unix://` selects the default socket. Shared mode starts a new Genesis
+thread on that server unless `--codex-session <thread-id>` is also supplied.
+That option resumes exactly the supplied idle thread for the command's first
+model role and requires `--codex-app-server`; it never guesses or silently
+replaces a missing thread. A later distinct role in the same command starts a
+fresh thread. Genesis closes only its WebSocket/proxy connection when the run ends, not
+the shared app-server.
+
+A single command may use several runs sequentially—for example, Machine
+construction followed by mandatory Deslop—but exactly one project run and one
+exact turn is published as active at a time. While the JSONL-producing command
+remains active, a second process may forward a correction or stop that exact
+turn:
+
+```bash
+genesis sway "Keep categories optional."
+genesis interrupt
+```
+
+`sway` uses app-server `turn/steer` with the exact active thread and expected
+turn id. The CLI snapshots the active run/thread/turn and the project control
+endpoint rejects the request if any identity changes before delivery. It
+cannot enqueue text for a later turn or start a replacement after the current
+one finishes. `interrupt` has the same exact-turn boundary. Both
+commands are project-scoped, fail clearly when no run is active, and leave the
+stateless `check`/`next` workflow unchanged. A host should enable its steering
+box only while the published run reports `steerable: true`.
 
 A minimal Node.js controller looks like this:
 
@@ -1181,21 +1245,191 @@ token, expected-state value, cached multi-step plan, or “run everything” mod
 Proposal stores and install journals protect only the transaction currently
 being reviewed or recovered. Every later step comes from a fresh `check`.
 
+For a typical review-required proposal/install pair, the complete controller
+loop is deliberately repetitive:
+
+```bash
+genesis check              # inspect the fresh nextAction
+genesis next --jsonl       # create one proposal, then stop
+# review the reported complete proposal or candidate diff
+genesis check              # confirm that installation is now the nextAction
+genesis next --jsonl       # install that exact reviewed proposal, then stop
+genesis check              # discover the next layer; do not chain it
+```
+
+The direct stage command shown by `nextAction.argv` may spell the installation
+as `genesis program --write`, `genesis update --write`,
+`genesis realize --write`, or another operation-specific write/resume command.
+Executing `genesis next` is only a stateless dispatch to that one fresh action;
+it does not weaken the review boundary. Machine proposal generation includes
+its mandatory Deslop phase before the candidate can become ready.
+
 For in-process embedding, use the same rule:
 
 ```js
-import { checkProgram, nextProject } from "genesis-compiler";
+import {
+  checkProgram,
+  createProjectAppServerRunner,
+  nextProject,
+} from "genesis-compiler";
+
+let activeRun = null;
+const runner = createProjectAppServerRunner({
+  projectRoot,
+  // Omit appServer and sessionId for the default owned standalone server.
+  // A host can instead supply a dedicated connection to its existing server.
+  appServer: {
+    mode: "shared",
+    connect: () => openDedicatedGenesisConnection(),
+  },
+  // Optional: continue this exact idle thread for the first model role.
+  sessionId: existingCodexThreadId ?? null,
+  onRun(run, request) {
+    activeRun = run;
+    const unsubscribe = run.onState((state) => showGenesisState(state));
+    const clear = () => {
+      unsubscribe();
+      if (activeRun === run) activeRun = null;
+    };
+    void run.result.then(clear, clear);
+    showGenesisPhase(run.phase, request.mode);
+  },
+});
 
 const state = await checkProgram({ projectRoot });
 if (state.update.nextAction) {
-  const result = await nextProject({ projectRoot });
+  const transition = nextProject({
+    projectRoot,
+    runner,
+    deslopRunner: runner,
+    onEvent(event) {
+      if (event.code === "CODEX_REASONING_SUMMARY") {
+        showActivity(`genesis: ${event.message}`);
+      } else {
+        showProgress(event);
+      }
+    },
+  });
+  // A UI event may call activeRun.steer(...) while transition is pending.
+  const result = await transition;
   // Present result, stop, then call checkProgram() again later.
 }
 ```
 
+While `transition` is pending and `activeRun?.state.steerable` is true, a UI
+event may call `await activeRun.steer("Keep categories optional.")` or
+`await activeRun.interrupt()`. Do not wait for `nextProject()` to finish before
+forwarding the user's correction. `onRun` is called again if the same
+transition starts a later sequential role; replace the displayed active handle
+rather than steering the completed predecessor.
+
+Shared and standalone modes expose the same attributed event, state, steering,
+interruption, and result contract. A shared host normally keeps its outer
+user-facing Codex conversation in a different thread while Genesis starts a
+dedicated inner role thread. Supplying an exact idle session explicitly resumes
+that thread for the first role without changing Genesis's private candidate or
+review boundary.
+
+Connection/setup RPCs have a 15-second default deadline; the role's bounded
+app-server active-turn deadline begins only after its exact turn starts. Every
+model turn retains that bounded deadline. Disconnect recovery must prove and
+resume the same thread/turn or fail closed.
+
+See `docs/vibe64-app-server-integration.md` for the planned host adapter. This
+repository does not modify or deploy Vibe64.
+
 Normal success exits `0`. Expected blocked/invalid project states exit `2`.
 Invocation, execution, or internal failures exit `1`. Controllers should parse
 the structured result rather than infer state from prose or elapsed time.
+
+## Tutorial 9: understand the mandatory Machine Deslop pass
+
+Deslop is not a separate cleanup command that can be forgotten. Whenever a
+Genesis workflow creates or reconciles Program-owned Machine source—including
+an assessment prompted by changed Machine bytes—Genesis owns a bounded quality
+pass in that same operation after candidate construction and before
+deterministic verification and acceptance. This applies to realization,
+synchronization/compilation, conversion, rebind, and a module move that rewrites
+owned source. A relocation or generated-state repair with no applicable source
+change is explicitly not applicable and starts no quality model.
+
+Every selected Stack component contains a package-owned `## Deslop` section.
+Genesis combines only the environment-relevant component guidance with its
+single universal policy. That policy requires concrete improvements such as
+consolidating genuine duplicate logic, removing unnecessary tiny wrappers and
+dead or contradictory code, clarifying control flow, and using established
+technology facilities. It forbids speculative abstraction, formatting churn,
+unrelated cleanup, and any change to accepted Program meaning or public
+architecture.
+
+For Program-owned modules, the controller supplies the exact existing primary
+and source-like auxiliary paths and independently compares their before/after
+bytes and modes. The module quality role may edit no other path—not tests,
+Blueprint, Program, Stack, generated projections, native ledgers, locks,
+unrelated source, or Stack-managed shared source. Every changed file must be
+attached to a concrete finding. Sound code may return no findings and no
+changes.
+
+Some Machine source cannot truthfully belong to one Program module. Placement
+or routing composition can instead be one deliberately coarse shared Machine
+unit. This is opt-in at the substrate strategy boundary: the strategy must
+explicitly declare `container` as an editable shared kind. Source-like files of
+that kind are the complete shared write set. `ledger` and `projection` files
+are never eligible, even when they use a source extension.
+
+Genesis records this unit in `.genesis/substrate-quality.json` schema version
+2. Its semantic input is the complete accepted Program file identity plus the
+selected strategy and relevant substrate-owning Stack component closure. It
+also records the shared assessment prompt/schema identity, shared Deslop policy
+identity, exact file content hashes and modes, and both pieces of evidence.
+This gives the shared unit the following explicit currency:
+
+- Missing or legacy evidence is `unproven`.
+- Changed Program, relevant Stack, assessment policy, or Deslop policy is
+  `outdated`.
+- Changed shared bytes, mode, strategy inventory, or path set is `modified`.
+- Exact matching input, policy, evidence, and output is `current`.
+- No explicitly eligible source is `not-applicable`; an orphaned old receipt is
+  removed by one reviewed Machine proposal, while malformed authority fails
+  closed.
+
+An `outdated`, `modified`, or `unproven` shared unit is never re-certified by a
+cleanup prompt alone. Genesis first runs the dedicated Program-driven shared
+assessment/rebuild against every accepted Program file and requires exact
+per-Program evidence. It then runs a separate Deslop pass over only the same
+shared paths. The Blueprint remains frozen in the outer controller solely to
+prove proposal currency; neither role receives it in its prompt or staged
+workspace.
+
+Module and shared policies and receipts stay separate. When both need work,
+`check` lists Program modules in dependency order first and exposes only the
+first `sync` command. After that one transition is installed, a fresh `check`
+eventually exposes `genesis realize` for the shared unit. `next` likewise
+recomputes and performs only one transition.
+
+During a live run, human output and JSONL show:
+
+```text
+Genesis started the mandatory Machine Deslop pass.
+Consolidating repeated date normalization logic.
+Removed the duplicate normalization wrapper.
+```
+
+The middle sentence is a bounded `CODEX_REASONING_SUMMARY`, not hidden
+chain-of-thought. The completion record contains exact inspected and changed
+paths; realization candidates and synchronization/conversion results retain
+the validated quality evidence. Shared assessment, shared Deslop, and module
+Deslop publish separate attributed runs. The quality policy and applicable Stack
+guidance also participate in version-five Machine input provenance, so a
+relevant policy change makes the affected module `outdated` instead of letting
+old code appear current.
+
+There is intentionally no `genesis deslop` lifecycle and no Git-based
+`--changed` quality scope. The ordinary Machine transition owns the mandatory
+pass; exact Program ownership or explicit substrate strategy inventory owns its
+scope; and `genesis check` determines the next operation afterward. Package authors should follow
+`docs/stack-piece-authoring.md` when adding the required technology-specific
+section to a Stack piece.
 
 ## Recovery, automation, and safe operation
 
@@ -1596,6 +1830,15 @@ references, command argv, and structured mechanics before composition. The
 component seed hash binds that exact source. Updating a package skill or
 technology profile changes stack knowledge and therefore invalidates any stale
 ready Machine proposal without rewriting the compact ledger.
+
+Every package-owned piece also has one non-empty `## Deslop` section after
+`## Development` and before `## Semantic defaults`. It contains only
+technology-specific implementation-quality guidance; the universal policy,
+phase ordering, exact Program-owned write set, and deterministic validation
+remain controller authority. A piece with no extra rules states “Nothing
+beyond the universal policy.” Projects cannot override the policy in
+`genesis/stack.md`. See `docs/stack-piece-authoring.md` for the authoring
+contract and selective version-five provenance behavior.
 
 ## Program source in brief
 
@@ -2005,7 +2248,7 @@ genesis program --write
 The ordinary command is non-writing. A valid proposal is kept privately and an
 unchanged ordinary call reuses it with no model turn. One proposal invocation
 has at most three high-reasoning turns in the same session. The built-in runner
-shares a fifteen-minute model-time bound and 2 MiB of raw JSONL, with tools
+gives each bounded turn thirty minutes of model time and 24 MiB of raw JSONL, with tools
 disabled.
 `--write` installs only the exact
 ready proposal and starts no AI; a small journal rolls an interrupted install
@@ -2085,6 +2328,34 @@ of work behind one result.
 
 ---
 
+### `genesis sway <guidance>` and `genesis interrupt`
+
+**Who:** deterministic active-run control plus the current Codex app-server
+turn. **What:** add a correction to, or stop, only the exact currently active
+Genesis model turn. **How:** a second process snapshots the project's active
+run/thread/turn identities and sends a bounded request to its private local
+control socket; Genesis then uses app-server `turn/steer` with
+`expectedTurnId`, or `turn/interrupt` with that exact turn.
+
+```bash
+genesis sway "Keep categories optional."
+genesis interrupt
+```
+
+These commands start no replacement operation and perform no direct project
+write. Accepted sway guidance can affect only the current private role. Its
+proposed result or candidate remains subject to the same schema,
+write-boundary, verification, and review checks. The commands are valid only
+while another Genesis command has published an active steerable turn for the
+same project. If the turn completes
+or a sequential phase replaces it between status and delivery, the request
+fails—including `GENESIS_ACTIVE_RUN_CHANGED` for a phase handoff—and is never
+applied to the successor. `--json` returns the accepted identity/state as one
+object; the running command's `--jsonl` stream remains the source of attributed
+progress and completion events.
+
+---
+
 ### `genesis realize [Program]`
 
 **Who:** deterministic controller code, one `REALIZE_PROJECT` builder, and
@@ -2109,8 +2380,9 @@ before those lifecycle commands: only an exact single-token
 npm script.
 
 The built-in builder's at most three high-reasoning turns share one 18-minute
-wall-clock bound and 2 MiB of raw JSONL. A repair receives only the remaining
-byte/time allowance. There is no model-started, command/tool, file-change, or
+model-execution budget and 8 MiB of raw JSONL. A repair receives only the
+remaining byte/time allowance. App-server setup RPCs are separately bounded,
+with a 15-second default. There is no model-started, command/tool, file-change, or
 tool-result-content quota. Action counts and deduplicated completed tool-result
 bytes are informational telemetry only. Exhausting a built-in time or raw-JSONL
 bound returns one bounded diagnostic and can never publish a ready proposal.
@@ -2119,7 +2391,7 @@ A failed native Prepare or Verify command contributes one bounded,
 sensitive-value-redacted output tail to the repair diagnostic. The builder
 repairs from that evidence instead of rerunning controller-owned verification.
 
-The initial model-visible task view is capped at 48 KiB and contains only the
+The initial model-visible task view is capped at 60 KiB and contains only the
 selected Program closure, applicable defaults, compact stack facts, activated
 skill/profile instructions, and relevant ownership. Genesis still hashes the
 complete receipt, stack projection, knowledge, ownership, and Git-visible tree
@@ -2127,10 +2399,18 @@ into the controller-side input identity, so omitted duplicate metadata cannot
 make a stale proposal current.
 
 The direct runner uses strict typed configuration and disables every recognized
-capability except Machine construction's explicit ordinary shell and unified-execution
-tools. That finite tool profile is the best interface the installed Codex CLI
-supports; streamed byte bounds, wall-clock termination, and same-group cleanup
-remain built-in-runner mechanics, not a malicious-code security boundary.
+capability except Machine construction's explicit deferred executor, ordinary
+shell, and unified-execution tools. In standalone mode, Genesis starts one
+ordinary `codex app-server` in the disposable candidate directory with the
+invoking environment. Tool-enabled threads and turns use `danger-full-access`,
+so realization, shared assessment, and Deslop have the same practical YOLO
+access as running Codex directly there while retaining app-server reasoning
+events, live steering, and interruption. Genesis still validates the candidate
+and the role's exact reported result before accepting it. Shared mode sends the
+same role configuration through a dedicated proxy connection to the existing
+app-server and leaves that server running when the connection closes. Streamed
+byte bounds, model-deadline termination, and connection cleanup remain runner
+mechanics.
 
 ```bash
 genesis realize
@@ -2234,16 +2514,18 @@ unavailable, Atomic compilation fails closed before a model turn.
 Synchronization candidates are durable, not ephemeral. Genesis keeps an
 unfinished candidate workspace, its isolated Git metadata, raw Codex events,
 structured reports, accumulated validation diagnostics, and Codex thread
-identity below the project's private Git directory. A Codex turn has no
-Genesis-imposed wall-clock time limit. If it is interrupted, the runner fails,
-or all in-process validation repairs are exhausted, Genesis installs nothing
-and reports the preserved candidate directory. Repeating the same `sync` or
+identity below the project's private Git directory. The app-server runner
+bounds setup RPCs independently (15 seconds by default) and imposes an
+18-minute model-execution deadline plus a bounded event stream on each Atomic
+run. If it is interrupted, a bound is exhausted, the runner fails, or all
+in-process validation repairs are exhausted, Genesis installs nothing and
+reports the preserved candidate directory. Repeating the same `sync` or
 `compile` command against unchanged inputs automatically resumes that workspace
-and Codex thread; no separate `--resume` flag is used for module
-synchronization. A changed Program, implementation, dependency, stack, Git
-context, operation, or selected mode invalidates the old run and starts a fresh
-candidate. Successful completion, a valid blocked result, and a completed dry
-run remove the private candidate.
+and exact Codex thread when the app-server accepts it; no separate `--resume`
+flag is used for module synchronization. A changed Program, implementation,
+dependency, stack, Git context, operation, or selected mode invalidates the old
+run and starts a fresh candidate. Successful completion, a valid blocked
+result, and a completed dry run remove the private candidate.
 
 If one Codex thread fills its model context window, Genesis does not discard
 the candidate or ask that exhausted thread to continue. It records the
@@ -3235,8 +3517,9 @@ verbatim; `--json` emits that text as a JSON string.
 **Who:** Genesis code reads a packaged text file; the host application,
 developer, or conversational project AI consumes it. **What:** teach that
 outside AI how to develop a Genesis-managed project correctly. **How:** print
-`prompts/agent.txt` exactly. Genesis itself remains non-interactive and does
-not start or steer that project AI.
+`prompts/agent.txt` exactly. Genesis does not become, start, or steer that
+outer project AI; it exposes only its own bounded inner compiler turns through
+the app-server run handle and project-scoped sway/interrupt commands.
 
 Prints the canonical low-level workflow for the external AI that talks to the
 user and develops a Genesis-managed project:
@@ -3294,8 +3577,13 @@ For a supported forward change, it then requires synchronization, a second
 unchanged synchronization that converges without another patch, structural
 checks, and the project's normal behavioral or browser verification before
 declaring the change complete.
-Genesis itself remains non-interactive; this prompt is the contract between
-the low-level CLI and a conversational controller such as Vibe64.
+
+It also tells the outer AI to relay each inner `CODEX_REASONING_SUMMARY`
+verbatim as `genesis: ...`, forward a live correction only to the exact
+currently steerable turn, and never retarget late guidance to a successor
+phase. This prompt is the contract between the low-level CLI and a
+conversational controller; the Vibe64 adapter described in
+`docs/vibe64-app-server-integration.md` remains future integration work.
 
 It requires no project and invokes no AI. It prints the installed prompt
 verbatim; `--json` emits that text as a JSON string.
@@ -3455,22 +3743,28 @@ import {
   buildProgramProjection,
   checkProgram,
   convertProject,
+  createProjectAppServerRunner,
   definePromptRunner,
   initializeBlueprint,
   initializeStack,
   inspectBinding,
+  inspectProjectActiveRun,
+  interruptProjectActiveRun,
   listStackPieces,
   moveModule,
   nextProject,
   parseProgram,
+  publishProjectAppServerRun,
   readAgentPrompt,
   readProgramAuthorPrompt,
   realizeProject,
   rebindModule,
   removeModule,
+  startProjectAppServerRun,
   statusFile,
   syncChanged,
   synchronizeFile,
+  swayProjectActiveRun,
   updateProject
 } from "genesis-compiler";
 ```
@@ -3490,12 +3784,32 @@ import {
   turn and returns its structured result plus a stable session id; Genesis
   still validates the result and candidate mechanically. Framework execution
   limits remain framework-owned.
+- `createProjectAppServerRunner(request)` creates the unified runner used by
+  Atomic and direct roles. It owns a standalone app-server by default or uses
+  `appServer: { mode: "shared", connect }` to reuse an existing one. An
+  optional `sessionId` resumes that exact idle thread for the first role.
+  `onRun(handle, roleRequest)` receives each exact run before activation; a
+  multi-phase operation may call it several times sequentially, with only one
+  active handle at a time. See `docs/vibe64-app-server-integration.md` for the
+  small shared-connection contract and the explicitly deferred Vibe64 adapter.
+- `startProjectAppServerRun(request)` starts and publishes one low-level
+  app-server role, returning a live handle with `state`, `onState`, `steer`,
+  `interrupt`, and `result`. `publishProjectAppServerRun(request)` publishes an
+  existing compatible handle under the same sole-active-run project control.
+  Most integrations should use `createProjectAppServerRunner()` so reservation,
+  activation, role selection, and result cleanup stay aligned.
+- `inspectProjectActiveRun(request)`, `swayProjectActiveRun(request)`, and
+  `interruptProjectActiveRun(request)` use the private project control endpoint
+  from another process. Sway and interrupt snapshot and require the exact
+  current run/thread/turn; a completion or phase handoff fails instead of
+  targeting a successor.
 - `initializeBlueprint(request)` creates the minimal Blueprint skeleton
   deterministically and never overwrites an existing Blueprint.
 - `authorProgram(request)` asks one `AUTHOR_PROGRAM` role for the complete
   replacement Program and validates it mechanically. It makes at most three
-  same-session turns. Its built-in runner shares fifteen minutes of model time and
-  2 MiB of raw JSONL with tools disabled and no action-count guard; an unchanged
+  same-session turns. Its built-in runner gives every bounded turn thirty
+  minutes of model time and 24 MiB of raw JSONL, with tools disabled and no
+  action-count guard; an unchanged
   ready proposal or accepted Program uses zero
   model turns. `write: true` installs only the ready proposal with roll-forward
   journal recovery, while `abort: true` discards pre-install private Program
@@ -3646,6 +3960,9 @@ Genesis currently ships installed target adapters for:
   structural analyzer.
 - HTML documents and fragments `.html`, using `prompts/html.txt` and the HTML
   structural analyzer.
+- Human-readable Markdown file documents `.md`, using `prompts/document.txt`
+  and a structural analyzer that binds one exact primary path to one named
+  document Provide.
 
 A neutral Program can bind to any of those exact primaries:
 
@@ -3664,6 +3981,7 @@ genesis/src/orders.js.md → src/orders.js
 genesis/server/job.py.md → server/job.py
 genesis/src/App.vue.md    → src/App.vue
 genesis/index.html.md     → index.html
+genesis/guide.md          → README.md
 ```
 
 Adapter details:
@@ -3691,6 +4009,9 @@ Adapter details:
 - HTML supports one complete document or declared fragment. Separate scripts
   or styles are normally allocated beneath that document's auxiliary root;
   existing reviewed fixed-path auxiliaries remain in place.
+- Markdown supports one complete file document with one meaningful top-level
+  title. Its exact primary path is the public identity, and its owned support
+  is exactly the safe Markdown files directly referenced by that primary.
 
 There is not yet an installed adapter for C, C++, Rust/WASM, TypeScript,
 Ruby, PHP, or other targets. This does not make those languages invalid.

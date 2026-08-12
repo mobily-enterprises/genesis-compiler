@@ -4,12 +4,20 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  moveModule,
   removeModule
 } from "../src/index.js";
+import { moveModule as moveEstablishedModule } from "../src/index/lifecycle.js";
 import {
-  createGitProject
+  createGitProject,
+  noChangeDeslopRunner
 } from "./oracle-helpers.js";
+
+function moveModule(options) {
+  return moveEstablishedModule({
+    deslopRunner: noChangeDeslopRunner,
+    ...options
+  });
+}
 
 const FORMAT_PROGRAM = `# Text formatting
 

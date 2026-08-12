@@ -8,6 +8,7 @@ import {
   implicitRealization,
   pairFromRealization,
 } from './realization.js';
+import { normalizeFileDocumentIdentity } from './public-surface.js';
 import {
   ensureNoSymlink,
   relativeInside,
@@ -100,7 +101,23 @@ export async function resolveRealizationInput({
       { inputPath: selectedPath },
     );
   }
+  let selectedFileDocument = false;
   if (!selectedProgram && selectedPath.endsWith('.md')) {
+    try {
+      selectedFileDocument = normalizeFileDocumentIdentity(selectedPath) === selectedPath;
+    } catch {
+      selectedFileDocument = false;
+    }
+  }
+  if (
+    !selectedProgram
+    && selectedPath.endsWith('.md')
+    && (
+      selectedPath === 'program'
+      || selectedPath.startsWith('program/')
+      || !selectedFileDocument
+    )
+  ) {
     throw new GenesisError(
       'UNSUPPORTED_INPUT_PATH',
       `Path is not a supported Program or implementation file: ${selectedPath}`,
