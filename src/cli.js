@@ -61,6 +61,7 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis realize [Program]
+  genesis realize [Program] --in-place
   genesis realize --write
   genesis realize --abort
   genesis check
@@ -81,6 +82,7 @@ Options:
   --environment <id>     Select a declared execution environment for rebind
   --resolve-from <layer> Resolve a Blueprint/Program conflict from blueprint or program
   --dry-run              Generate changes without installing them
+  --in-place             Let realization edit the current clean worktree directly
   --write                Install reviewed Program, authority, Machine, or conversion work, or repair derived check state
   --json                 Emit machine-readable JSON
   --jsonl                Stream progress and the final result as JSON lines
@@ -173,6 +175,11 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
     usage: "genesis realize [Program]",
     description:
       "Creates a durable reviewed Machine proposal for every unbound neutral Program module, or for one eligible Program and its required dependency closure. The real project is not changed.",
+  },
+  {
+    usage: "genesis realize [Program] --in-place",
+    description:
+      "Runs the same realization builder directly in the current clean worktree. Changes remain visible after success or failure; there is no separate --write step.",
   },
   {
     usage: "genesis realize --write",
@@ -336,6 +343,7 @@ const OPTION_NAMES = new Map([
   ["--environment", "environment"],
   ["--resolve-from", "resolveFrom"],
   ["--dry-run", "dryRun"],
+  ["--in-place", "inPlace"],
   ["--write", "write"],
   ["--json", "json"],
   ["--jsonl", "jsonl"],
@@ -414,6 +422,7 @@ function parseArguments(argv) {
     codexSession: undefined,
     compilationHints: [],
     dryRun: false,
+    inPlace: false,
     environment: undefined,
     json: false,
     jsonl: false,
@@ -530,6 +539,14 @@ function parseArguments(argv) {
         { conflictingArgument: lifecycleOptions[1][0] },
       );
     }
+  }
+
+  if (command === "realize" && options.inPlace && (options.write || options.abort)) {
+    throw argumentDiagnostic(
+      "CLI_CONFLICTING_OPTIONS",
+      `Option --in-place cannot be combined with --${options.write ? "write" : "abort"}`,
+      "--in-place",
+    );
   }
 
   if (
@@ -880,7 +897,7 @@ const COMMAND_OPTIONS = Object.freeze({
   move: ["--project-root", "--codex-app-server", "--codex-session", "--dry-run", "--json", "--jsonl"],
   next: ["--project-root", "--codex-app-server", "--codex-session", "--resolve-from", "--json", "--jsonl"],
   program: ["--project-root", "--codex-app-server", "--codex-session", "--write", "--json", "--jsonl", "--abort"],
-  realize: ["--project-root", "--codex-app-server", "--codex-session", "--write", "--json", "--jsonl", "--abort"],
+  realize: ["--project-root", "--codex-app-server", "--codex-session", "--in-place", "--write", "--json", "--jsonl", "--abort"],
   rebind: [
     "--project-root",
     "--codex-app-server",
@@ -1957,6 +1974,7 @@ async function executeCommand(parsed) {
         result: await realizeProject({
           abort: options.abort,
           deslopRunner: appServerRunner(),
+          inPlace: options.inPlace,
           onEvent,
           programPaths: inputPath === null ? [] : [inputPath],
           projectRoot: options.projectRoot ?? process.cwd(),

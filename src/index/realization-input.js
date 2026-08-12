@@ -335,6 +335,15 @@ async function stackEvidence(projectRoot, stack, knowledge) {
     capabilities: stack.capabilities || [],
     bindingDirectives: stack.bindingDirectives || [],
     contextFiles: stack.contextFiles || [],
+    realizationResources: (stack.boundaryHarness || [])
+      .filter(({ mechanics }) => mechanics.role === 'resource')
+      .flatMap(({ component = 'project', kind, mechanics }) => (
+        mechanics.resources.map((resource) => ({
+          component,
+          harnessKind: kind,
+          resource,
+        }))
+      )),
     deslopAuthority: {
       project: technologyStackContext(stack, null).deslop,
       shared: substrateDeslopAuthority(stack),
@@ -367,7 +376,7 @@ async function receiptEvidence(projectRoot, state) {
   };
 }
 
-async function assertAuthorityEvidence(projectRoot, snapshot) {
+export async function assertRealizationAuthorityCurrent(projectRoot, snapshot) {
   const expected = [
     snapshot.blueprint,
     snapshot.receipt,
@@ -683,7 +692,7 @@ export async function inspectRealizationInput({
     dirtyProjectPaths: dirtyProjectPaths.map(canonicalVisiblePath),
     assets: [...selectedAssets].sort((left, right) => compareText(left.id, right.id)),
   };
-  await assertAuthorityEvidence(root, snapshot);
+  await assertRealizationAuthorityCurrent(root, snapshot);
   const frozen = deepFreeze(snapshot);
   return deepFreeze({
     ...frozen,
@@ -694,4 +703,36 @@ export async function inspectRealizationInput({
 /** Convenience name used by the ready-proposal controller before any model call. */
 export function inspectRealizationProposalInput(options = {}) {
   return inspectRealizationInput(options);
+}
+
+/**
+ * Revalidates a retained frozen input without re-inspecting implementation
+ * source. This is the authority check used by an in-place retry, whose source
+ * is expected to contain the prior failed construction work.
+ */
+export async function validateRetainedRealizationInput(projectRoot, snapshot) {
+  if (
+    !snapshot
+    || snapshot.schemaVersion !== REALIZATION_INPUT_SCHEMA_VERSION
+    || !HASH.test(snapshot.inputIdentity || '')
+    || snapshot.inputIdentity !== sha256(stableJson(identityCore(snapshot)))
+  ) fail('The retained realization input has an invalid frozen identity.');
+  const root = await realpath(path.resolve(projectRoot));
+  const context = await gitContext(root);
+  if (
+    context.projectRoot !== root
+    || context.head !== snapshot.git.head
+    || context.branch !== snapshot.git.branch
+  ) {
+    throw new GenesisError(
+      'REALIZATION_INPUT_CHANGED',
+      'Git, Program, or Stack authority changed since the retained realization began.',
+      {
+        expected: snapshot.git,
+        observed: { head: context.head, branch: context.branch },
+      },
+    );
+  }
+  await assertRealizationAuthorityCurrent(root, snapshot);
+  return deepFreeze(snapshot);
 }

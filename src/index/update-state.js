@@ -204,7 +204,7 @@ function normalizedReady(ready) {
   const status = ready.status || 'ready';
   if (status === 'absent') return null;
   if (status === 'invalid') return { ...ready, kind: 'invalid', status };
-  if (!['generating', 'ready'].includes(status)) {
+  if (!['failed', 'generating', 'ready'].includes(status)) {
     return { ...ready, kind: 'invalid', status: 'invalid' };
   }
   const currency = ready.currency || (status === 'ready' ? 'current' : 'generating');
@@ -235,6 +235,19 @@ function readyProposal(layers, ready) {
   }
   if (ready.status === 'generating') {
     return blocked(layers, readyLayer(ready), 'proposal-generation-in-progress');
+  }
+  if (ready.status === 'failed' && ready.currency === 'failed') {
+    const resume = ready.kind === 'machine'
+      ? operation('resume-machine', [
+        'genesis',
+        'realize',
+        ...(ready.workspace === 'in-place' ? ['--in-place'] : []),
+      ])
+      : null;
+    if (resume === null) return blocked(layers, readyLayer(ready), 'repair-ready-proposal');
+    return result('command', layers, [step(1, readyLayer(ready), resume)], {
+      selectedOperation: resume,
+    });
   }
   if (ready.currency === 'stale') {
     const aborts = {

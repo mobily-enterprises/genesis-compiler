@@ -14,10 +14,14 @@ import { authorProgramProject } from '../src/index/program-authoring.js';
 import { checkProgramTree } from '../src/index/check.js';
 import { GenesisError } from '../src/index/errors.js';
 import { gitContext } from '../src/index/git.js';
-import { readyProposalStoreRoot } from '../src/index/ready-proposal-store.js';
+import {
+  inspectReadyProposalState,
+  readyProposalStoreRoot,
+} from '../src/index/ready-proposal-store.js';
 import { inventoryJskitRuntimeSurfaces } from '../src/index/simple-jskit-inventory.js';
 import { createSimpleRealizationProjectController as createController } from '../src/index/simple-realization-project.js';
 import { readBuiltinStackPiece } from '../src/index/stack-catalog.js';
+import { runGit } from '../src/index/process.js';
 import { sha256, stableJson } from '../src/index/utils.js';
 import {
   createGitProject,
@@ -134,6 +138,43 @@ test('an npm lifecycle script identity is rejected before the realization model 
       && /npm scripts/u.test(error.message),
   );
   assert.equal(modelCalls, 0);
+});
+
+test('Stack resource preflight blocks before creating a candidate or calling the model', async (t) => {
+  const root = await acceptedFixture(t);
+  let preflightCalls = 0;
+  let modelCalls = 0;
+  const controller = createSimpleRealizationProjectController({
+    preflightRealizationStack: async ({ input, projectRoot }) => {
+      preflightCalls += 1;
+      assert.equal(projectRoot, root);
+      assert.deepEqual(input.request.selectedProgramPaths, ['genesis/greeting.md']);
+      return {
+        code: 'STACK_REALIZATION_RESOURCE_MISSING',
+        message: 'The selected Stack requires a runtime resource that is not available.',
+      };
+    },
+  });
+
+  const result = await controller({
+    projectRoot: root,
+    runner: async () => {
+      modelCalls += 1;
+      throw new Error('preflight failure must prevent the model call');
+    },
+  });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.phase, 'preflight');
+  assert.equal(result.generation.modelTurns, 0);
+  assert.deepEqual(result.diagnostics, [{
+    code: 'STACK_REALIZATION_RESOURCE_MISSING',
+    message: 'The selected Stack requires a runtime resource that is not available.',
+  }]);
+  assert.equal(preflightCalls, 1);
+  assert.equal(modelCalls, 0);
+  const storeRoot = await readyProposalStoreRoot(await gitContext(root));
+  assert.equal((await inspectReadyProposalState({ storeRoot })).status, 'absent');
 });
 
 test('one whole realization stays private, reuses ready state, installs, and converges without AI', async (t) => {
@@ -548,7 +589,205 @@ test('a candidate exposing an unrequested package command is blocked before read
   await assert.rejects(access(path.join(root, 'src/greet.mjs')));
   await assert.rejects(access(path.join(root, 'src/debug.mjs')));
   const storeRoot = await readyProposalStoreRoot(await gitContext(root));
-  await assert.rejects(access(path.join(storeRoot, 'current')), { code: 'ENOENT' });
+  const failed = await inspectReadyProposalState({ storeRoot });
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.sessionId, 'realization-negative-session');
+  assert.equal(failed.diagnostic.code, 'REALIZATION_PUBLIC_SURFACE_UNREQUESTED');
+  assert.equal(
+    await readFile(path.join(failed.workspaceRoot, 'src/greet.mjs'), 'utf8'),
+    'console.log("Hello!");\n',
+  );
+  await assert.rejects(access(path.join(storeRoot, 'current', 'candidate', 'src/greet.mjs')));
+});
+
+test('a failed private realization resumes its exact workspace and saved session', async (t) => {
+  const root = await acceptedFixture(t);
+  const controller = createSimpleRealizationProjectController();
+  let firstWorkspace = null;
+  const first = await controller({
+    projectRoot: root,
+    runner: async ({ workspaceRoot }) => {
+      firstWorkspace = workspaceRoot;
+      await writeFile(path.join(workspaceRoot, 'retained-marker.txt'), 'keep this work\n');
+      return withSession({
+        schemaVersion: 1,
+        status: 'blocked',
+        code: 'FIXTURE_PREREQUISITE_MISSING',
+        message: 'The deterministic fixture prerequisite is missing.',
+      }, 'private-retained-session');
+    },
+  });
+  assert.equal(first.status, 'blocked');
+
+  let resumedCalls = 0;
+  const resumed = await controller({
+    projectRoot: root,
+    runner: async ({ prompt, sessionId, workspaceRoot }) => {
+      resumedCalls += 1;
+      assert.equal(workspaceRoot, firstWorkspace);
+      assert.equal(sessionId, 'private-retained-session');
+      assert.match(prompt, /retained this exact workspace/u);
+      assert.equal(
+        await readFile(path.join(workspaceRoot, 'retained-marker.txt'), 'utf8'),
+        'keep this work\n',
+      );
+      return withSession({
+        schemaVersion: 1,
+        status: 'blocked',
+        code: 'FIXTURE_STILL_BLOCKED',
+        message: 'The retained fixture remains blocked.',
+      }, 'private-retained-session');
+    },
+  });
+  assert.equal(resumed.status, 'blocked');
+  assert.equal(resumedCalls, 1);
+  const storeRoot = await readyProposalStoreRoot(await gitContext(root));
+  const failed = await inspectReadyProposalState({ storeRoot });
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.workspaceRoot, firstWorkspace);
+  assert.equal(failed.sessionId, 'private-retained-session');
+  assert.equal(failed.diagnostic.code, 'FIXTURE_STILL_BLOCKED');
+});
+
+test('in-place realization retains edits and session, then abort forgets only Genesis state', async (t) => {
+  const root = await acceptedFixture(t);
+  await runGit(root, ['add', '--all']);
+  await runGit(root, [
+    '-c', 'user.name=Genesis Test',
+    '-c', 'user.email=genesis-test@localhost',
+    'commit', '--quiet', '-m', 'accept fixture Program',
+  ]);
+  const controller = createSimpleRealizationProjectController();
+  let calls = 0;
+  const first = await controller({
+    projectRoot: root,
+    inPlace: true,
+    runner: async ({ prompt, sessionId, workspaceRoot }) => {
+      calls += 1;
+      assert.equal(workspaceRoot, root);
+      assert.equal(sessionId, null);
+      assert.doesNotMatch(prompt, /retained this exact workspace/u);
+      await writeFile(path.join(root, 'in-place-marker.txt'), 'retained in current tree\n');
+      return withSession({
+        schemaVersion: 1,
+        status: 'blocked',
+        code: 'IN_PLACE_FIXTURE_BLOCKED',
+        message: 'The in-place fixture stopped deliberately.',
+      }, 'in-place-retained-session');
+    },
+  });
+  assert.equal(first.status, 'blocked');
+  assert.equal(await readFile(path.join(root, 'in-place-marker.txt'), 'utf8'), 'retained in current tree\n');
+
+  const second = await controller({
+    projectRoot: root,
+    inPlace: true,
+    runner: async ({ prompt, sessionId, workspaceRoot }) => {
+      calls += 1;
+      assert.equal(workspaceRoot, root);
+      assert.equal(sessionId, 'in-place-retained-session');
+      assert.match(prompt, /retained this exact workspace/u);
+      assert.equal(
+        await readFile(path.join(root, 'in-place-marker.txt'), 'utf8'),
+        'retained in current tree\n',
+      );
+      return withSession({
+        schemaVersion: 1,
+        status: 'blocked',
+        code: 'IN_PLACE_FIXTURE_STILL_BLOCKED',
+        message: 'The in-place fixture remains deliberately blocked.',
+      }, 'in-place-retained-session');
+    },
+  });
+  assert.equal(second.status, 'blocked');
+  assert.equal(calls, 2);
+  const storeRoot = await readyProposalStoreRoot(await gitContext(root));
+  const failed = await inspectReadyProposalState({ storeRoot });
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.workspace, 'in-place');
+  assert.equal(failed.workspaceRoot, null);
+  assert.equal(failed.sessionId, 'in-place-retained-session');
+
+  const aborted = await controller({ projectRoot: root, abort: true });
+  assert.equal(aborted.status, 'aborted');
+  assert.equal((await inspectReadyProposalState({ storeRoot })).status, 'absent');
+  assert.equal(
+    await readFile(path.join(root, 'in-place-marker.txt'), 'utf8'),
+    'retained in current tree\n',
+  );
+});
+
+test('in-place realization completes directly and recovers interrupted metadata installation', async (t) => {
+  const root = await acceptedFixture(t);
+  await runGit(root, ['add', '--all']);
+  await runGit(root, [
+    '-c', 'user.name=Genesis Test',
+    '-c', 'user.email=genesis-test@localhost',
+    'commit', '--quiet', '-m', 'accept fixture Program',
+  ]);
+  let modelCalls = 0;
+  const controller = createSimpleRealizationProjectController();
+  const runner = async ({ workspaceRoot }) => {
+    modelCalls += 1;
+    assert.equal(workspaceRoot, root);
+    const manifestPath = path.join(root, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    manifest.bin = { greet: './src/greet.mjs' };
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    await mkdir(path.join(root, 'src'), { recursive: true });
+    await writeFile(path.join(root, 'src/greet.mjs'), 'console.log("Hello in place!");\n');
+    return withSession({
+      schemaVersion: 1,
+      modules: [{
+        programPath: 'genesis/greeting.md',
+        environment: 'command-line',
+        primary: 'src/greet.mjs',
+        surfaces: [{
+          kind: 'command',
+          identity: 'greet',
+          provideIds: ['@/greeting.md#greet'],
+        }],
+      }],
+    }, 'in-place-complete-session');
+  };
+  let interrupted = false;
+  await assert.rejects(
+    controller({
+      projectRoot: root,
+      inPlace: true,
+      runner,
+      installFaultInjector: async ({ point }) => {
+        if (!interrupted && point === 'operation-applied') {
+          interrupted = true;
+          throw new Error('simulated in-place metadata interruption');
+        }
+      },
+    }),
+    /simulated in-place metadata interruption/u,
+  );
+  assert.equal(interrupted, true);
+  const storeRoot = await readyProposalStoreRoot(await gitContext(root));
+  const retained = await inspectReadyProposalState({ storeRoot });
+  assert.equal(retained.status, 'failed');
+  assert.equal(retained.workspace, 'in-place');
+  assert.equal(retained.installInProgress, true);
+
+  const result = await controller({ projectRoot: root, inPlace: true, runner });
+  assert.equal(result.status, 'updated', JSON.stringify(result.diagnostics));
+  assert.equal(result.applied, true);
+  assert.equal(modelCalls, 2);
+  assert.equal(
+    await readFile(path.join(root, 'src/greet.mjs'), 'utf8'),
+    'console.log("Hello in place!");\n',
+  );
+  await access(path.join(root, '.genesis/ownership/greeting.md.json'));
+  assert.equal((await inspectReadyProposalState({ storeRoot })).status, 'absent');
+
+  const unchanged = await controller({
+    projectRoot: root,
+    runner: async () => { throw new Error('completed in-place work must not rerun the model'); },
+  });
+  assert.equal(unchanged.status, 'unchanged');
 });
 
 test('a lifecycle repair receives bounded redacted command output without rerunning verification', async (t) => {

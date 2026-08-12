@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 
+import { isCodexThreadId } from './codex-identities.js';
 import { GenesisError } from './errors.js';
 import { acquirePrivateRunLock } from './private-run-lock.js';
 import {
@@ -29,6 +30,7 @@ export const MAX_READY_PROPOSAL_BYTES = 4 * 1024 * 1024;
 export const MAX_READY_CANDIDATE_FILE_BYTES = 64 * 1024 * 1024;
 export const MAX_READY_CANDIDATE_TOTAL_BYTES = 512 * 1024 * 1024;
 export const MAX_READY_CANDIDATE_ENTRIES = 20_000;
+export const MAX_RETAINED_REALIZATION_INPUT_BYTES = 32 * 1024 * 1024;
 
 const SCHEMA_VERSION = 1;
 const HASH = /^sha256:[0-9a-f]{64}$/u;
@@ -40,8 +42,11 @@ const KINDS = new Set([
 ]);
 const STORE_LOCK_NAME = 'lifecycle.lock';
 const PROPOSAL_FILE = 'proposal.json';
+const FROZEN_INPUT_FILE = 'frozen-input.json';
 const INSTALL_JOURNAL = 'install/journal.json';
 const COMMON_DIRECTORY_FILE = 'commondir';
+const FAILED_WORKSPACES = new Set(['work', 'in-place']);
+const MAX_FAILED_DIAGNOSTIC_MESSAGE_BYTES = 16 * 1024;
 
 function invalid(message, details = undefined) {
   throw new GenesisError('READY_PROPOSAL_INVALID', message, details);
@@ -91,6 +96,20 @@ function normalizedIdentity(kind, inputIdentity) {
     });
   }
   return Object.freeze({ kind: normalized, inputIdentity });
+}
+
+function normalizedFailedDiagnostic(value) {
+  exactKeys(value, ['code', 'message'], 'Failed proposal diagnostic');
+  if (
+    typeof value.code !== 'string'
+    || !/^[A-Z][A-Z0-9_]*$/u.test(value.code)
+    || typeof value.message !== 'string'
+    || value.message.trim() !== value.message
+    || value.message.length === 0
+    || Buffer.byteLength(value.message, 'utf8') > MAX_FAILED_DIAGNOSTIC_MESSAGE_BYTES
+    || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value.message)
+  ) invalid('A failed proposal requires one bounded canonical diagnostic.');
+  return Object.freeze({ code: value.code, message: value.message });
 }
 
 async function directoryInfo(directory, label, { missing = false } = {}) {
@@ -219,6 +238,7 @@ function rawStoreCoordinates(storeRootValue) {
     storeRoot: storeRootValue,
     currentRoot,
     candidateRoot: path.join(currentRoot, 'candidate'),
+    frozenInputPath: path.join(currentRoot, FROZEN_INPUT_FILE),
     proposalPath: path.join(currentRoot, PROPOSAL_FILE),
     installRoot: path.join(currentRoot, 'install'),
     installJournalPath: path.join(currentRoot, ...INSTALL_JOURNAL.split('/')),
@@ -346,6 +366,45 @@ function normalizedProposal(value) {
   if (value.status === 'generating') {
     exactKeys(value, ['schemaVersion', 'status', 'kind', 'inputIdentity'], 'Generating proposal');
     return deepFreeze({ schemaVersion: SCHEMA_VERSION, status: 'generating', ...identity });
+  }
+  if (value.status === 'failed') {
+    exactKeys(
+      value,
+      [
+        'schemaVersion',
+        'status',
+        'kind',
+        'inputIdentity',
+        'workspace',
+        'sessionId',
+        'diagnostic',
+        'programPaths',
+      ],
+      'Failed proposal',
+    );
+    if (identity.kind !== 'realization' || !FAILED_WORKSPACES.has(value.workspace)) {
+      invalid('Only realization may retain one failed worktree.', {
+        kind: identity.kind,
+        workspace: value.workspace,
+      });
+    }
+    if (value.sessionId !== null && !isCodexThreadId(value.sessionId)) {
+      invalid('A failed realization has an invalid Codex session identity.');
+    }
+    if (
+      !Array.isArray(value.programPaths)
+      || value.programPaths.length > 1
+      || value.programPaths.some((entry) => typeof entry !== 'string' || !entry)
+    ) invalid('A failed realization has an invalid Program selection.');
+    return deepFreeze({
+      schemaVersion: SCHEMA_VERSION,
+      status: 'failed',
+      ...identity,
+      workspace: value.workspace,
+      sessionId: value.sessionId,
+      diagnostic: normalizedFailedDiagnostic(value.diagnostic),
+      programPaths: [...value.programPaths],
+    });
   }
   if (value.status !== 'ready') invalid('The ready-proposal status is invalid.', {
     status: value.status,
@@ -506,7 +565,59 @@ function proposalRecord(coordinates, proposal) {
     candidateRoot: coordinates.candidateRoot,
     proposalPath: coordinates.proposalPath,
     installJournalPath: coordinates.installJournalPath,
+    ...(proposal.status === 'failed'
+      ? {
+        workspaceRoot: proposal.workspace === 'work'
+          ? path.join(coordinates.currentRoot, 'work')
+          : null,
+        frozenInputPath: coordinates.frozenInputPath,
+      }
+      : {}),
   });
+}
+
+async function removeAbandonedFailed(coordinates) {
+  let entries;
+  try {
+    entries = await readdir(coordinates.abandonedRoot, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return;
+    throw error;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    const root = path.join(coordinates.abandonedRoot, entry.name);
+    let value;
+    try {
+      const source = await readRegularFileInside(
+        root,
+        PROPOSAL_FILE,
+        'READY_PROPOSAL_INVALID',
+        MAX_READY_PROPOSAL_BYTES,
+      );
+      value = normalizedProposal(JSON.parse(textDecoder.decode(source)));
+    } catch {
+      continue;
+    }
+    if (value.status === 'failed') await removePrivateTree(root);
+  }
+  await syncDirectory(coordinates.abandonedRoot).catch(() => {});
+}
+
+async function pruneAbandoned(coordinates) {
+  let entries;
+  try {
+    entries = await readdir(coordinates.abandonedRoot, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return;
+    throw error;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory() && !entry.isSymbolicLink()) {
+      await removePrivateTree(path.join(coordinates.abandonedRoot, entry.name));
+    }
+  }
+  await syncDirectory(coordinates.abandonedRoot).catch(() => {});
 }
 
 async function installJournalExists(coordinates) {
@@ -672,18 +783,26 @@ async function withStoreLock(storeRoot, operation) {
 }
 
 /**
- * Starts one non-resumable proposal attempt while holding the single
+ * Starts one proposal attempt while holding the single
  * project-scoped Program/realization lock. A matching ready proposal bypasses
  * the callback. Every other safe current attempt is detached before a fresh
  * generating state is created. When the callback completes or throws without
  * making the proposal ready, its generating tree is retired before the lock is
- * released. Ready proposals and trees containing an install journal are never
- * retired by that completed-attempt cleanup.
+ * released. A failed realization remains current and resumes in the same
+ * workspace when its frozen input identity still matches. Ready, failed, and
+ * install-journal trees are never mistaken for one another.
  */
 export async function withReadyProposalAttempt(options, operation) {
   if (typeof operation !== 'function') invalid('A ready-proposal attempt requires an operation.');
   const identity = normalizedIdentity(options?.kind, options?.inputIdentity);
+  const workspace = options?.workspace ?? (identity.kind === 'realization' ? 'work' : null);
+  if (
+    (identity.kind === 'realization' && !FAILED_WORKSPACES.has(workspace))
+    || (identity.kind !== 'realization' && workspace !== null)
+  ) invalid('Only realization accepts an exact retained-workspace mode.', { kind: identity.kind, workspace });
   return withStoreLock(options?.storeRoot, async (coordinates, lock) => {
+    let resumedProposal = null;
+    let replacedFailed = false;
     if (await currentDirectory(coordinates)) {
       let proposal = null;
       try {
@@ -706,14 +825,39 @@ export async function withReadyProposalAttempt(options, operation) {
             observedKind: proposal.kind,
           });
         }
+        if (
+          proposal?.status === 'failed'
+          && proposal.kind === identity.kind
+          && proposal.inputIdentity === identity.inputIdentity
+          && proposal.workspace === workspace
+        ) resumedProposal = proposal;
       } catch (error) {
         if (error?.code !== 'READY_PROPOSAL_INVALID') throw error;
       }
-      await detachCurrent(coordinates);
+      if (resumedProposal === null) {
+        if (proposal?.status === 'failed') {
+          await pruneAbandoned(coordinates);
+          await detachCurrent(coordinates);
+          replacedFailed = true;
+        } else {
+          await detachCurrent(coordinates);
+        }
+      }
     }
 
-    let proposal = await createGeneratingProposal(coordinates, identity);
+    let proposal;
+    if (resumedProposal) {
+      proposal = normalizedProposal({
+        schemaVersion: SCHEMA_VERSION,
+        status: 'generating',
+        ...identity,
+      });
+      await atomicJsonWrite(coordinates.proposalPath, proposal);
+    } else {
+      proposal = await createGeneratingProposal(coordinates, identity);
+    }
     let markedReady = false;
+    let completedInPlace = false;
     const markReady = async (
       candidateManifestValue,
       { installationPlanHash = null } = {},
@@ -721,7 +865,10 @@ export async function withReadyProposalAttempt(options, operation) {
       if (markedReady) conflict('This proposal attempt is already ready.');
       await lock.assertOwned();
       const disk = await readProposal(coordinates);
-      if (stableJson(disk) !== stableJson(proposal) || disk.status !== 'generating') {
+      if (
+        stableJson(disk) !== stableJson(proposal)
+        || disk.status !== 'generating'
+      ) {
         conflict('The generating proposal changed before it became ready.');
       }
       const candidateManifest = normalizedManifest(candidateManifestValue);
@@ -747,12 +894,97 @@ export async function withReadyProposalAttempt(options, operation) {
       markedReady = true;
       return proposalRecord(coordinates, proposal);
     };
+    const markFailed = async ({
+      sessionId = null,
+      diagnostic,
+      programPaths = [],
+      workspace = 'work',
+    } = {}) => {
+      if (markedReady) conflict('A ready proposal cannot become failed.');
+      await lock.assertOwned();
+      const disk = await readProposal(coordinates);
+      if (
+        stableJson(disk) !== stableJson(proposal)
+        || disk.status !== 'generating'
+      ) conflict('The proposal changed before its failed state was retained.');
+      if (workspace !== (options?.workspace ?? 'work')) {
+        conflict('The failed realization workspace differs from the requested lifecycle mode.', {
+          expected: options?.workspace ?? 'work',
+          observed: workspace,
+        });
+      }
+      proposal = normalizedProposal({
+        schemaVersion: SCHEMA_VERSION,
+        status: 'failed',
+        ...identity,
+        workspace,
+        sessionId,
+        diagnostic,
+        programPaths,
+      });
+      await atomicJsonWrite(coordinates.proposalPath, proposal);
+      return proposalRecord(coordinates, proposal);
+    };
+    const completeInPlace = async () => {
+      if (identity.kind !== 'realization' || workspace !== 'in-place') {
+        conflict('Only an explicit in-place realization may complete without a ready proposal.');
+      }
+      if (markedReady || completedInPlace) {
+        conflict('This in-place realization attempt is already complete.');
+      }
+      await lock.assertOwned();
+      const disk = await readProposal(coordinates);
+      if (
+        stableJson(disk) !== stableJson(proposal)
+        || disk.status !== 'generating'
+      ) conflict('The in-place proposal changed before completion.');
+      completedInPlace = true;
+    };
+    const saveFrozenInput = async (value) => {
+      if (identity.kind !== 'realization') {
+        conflict('Only realization retains a frozen input snapshot.');
+      }
+      await lock.assertOwned();
+      const source = stableJson(value);
+      if (Buffer.byteLength(source, 'utf8') > MAX_RETAINED_REALIZATION_INPUT_BYTES) {
+        invalid('The frozen realization input is too large to retain.', {
+          maximumBytes: MAX_RETAINED_REALIZATION_INPUT_BYTES,
+        });
+      }
+      let observed = null;
+      try {
+        observed = textDecoder.decode(await readRegularFileInside(
+          coordinates.currentRoot,
+          FROZEN_INPUT_FILE,
+          'READY_PROPOSAL_INVALID',
+          MAX_RETAINED_REALIZATION_INPUT_BYTES,
+        ));
+      } catch (error) {
+        if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+      }
+      if (observed === null) await atomicJsonWrite(coordinates.frozenInputPath, value);
+      else if (observed !== source) {
+        conflict('The retained realization input differs from this attempt.');
+      }
+      return coordinates.frozenInputPath;
+    };
     const attempt = Object.freeze({
       kind: identity.kind,
       inputIdentity: identity.inputIdentity,
       candidateRoot: coordinates.candidateRoot,
       installJournalPath: coordinates.installJournalPath,
+      workspaceRoot: path.join(coordinates.currentRoot, 'work'),
+      frozenInputPath: coordinates.frozenInputPath,
+      workspace,
+      resumed: resumedProposal !== null,
+      replacedFailed,
+      sessionId: resumedProposal?.sessionId || null,
+      diagnostic: resumedProposal?.diagnostic || null,
+      programPaths: resumedProposal?.programPaths || [],
       markReady,
+      markFailed,
+      completeInPlace,
+      saveFrozenInput,
     });
     let operationError = null;
     let value;
@@ -763,15 +995,22 @@ export async function withReadyProposalAttempt(options, operation) {
     }
     await lock.assertOwned();
     proposal = await readProposal(coordinates);
-    if (proposal.status === 'ready') {
+    const retainedRecord = proposalRecord(coordinates, proposal);
+    if (completedInPlace && operationError === null) {
+      await finalizeCurrent(coordinates);
+      await removeAbandonedFailed(coordinates);
+    } else if (proposal.status === 'ready') {
       await assertCandidateManifest(coordinates, proposal.candidateManifest);
+      await removeAbandonedFailed(coordinates);
+    } else if (proposal.status === 'failed') {
+      await removeAbandonedFailed(coordinates);
     } else {
       await discardCompletedGeneratingCurrent(coordinates, proposal);
     }
     if (operationError) throw operationError;
     return Object.freeze({
       started: true,
-      proposal: proposalRecord(coordinates, proposal),
+      proposal: retainedRecord,
       value,
     });
   });
@@ -1047,6 +1286,18 @@ export async function inspectReadyProposalState({ storeRoot } = {}) {
     installInProgress: after.journal.present,
     inputIdentity: proposal.inputIdentity,
     proposalHash: proposal.status === 'ready' ? proposal.proposalHash : null,
+    ...(proposal.status === 'failed'
+      ? {
+        sessionId: proposal.sessionId,
+        workspace: proposal.workspace,
+        workspaceRoot: proposal.workspace === 'work'
+          ? path.join(coordinates.currentRoot, proposal.workspace)
+          : null,
+        frozenInputPath: coordinates.frozenInputPath,
+        diagnostic: proposal.diagnostic,
+        programPaths: proposal.programPaths,
+      }
+      : {}),
   });
 }
 
@@ -1055,7 +1306,7 @@ export async function inspectReadyProposalKind({ storeRoot } = {}) {
   const state = await inspectReadyProposalState({ storeRoot });
   if (state.status === 'absent') return null;
   if (state.status !== 'ready') {
-    required('The current proposal is still generating.', {
+    required('The current proposal is not ready.', {
       kind: state.kind,
       direction: state.direction,
     });
@@ -1063,14 +1314,13 @@ export async function inspectReadyProposalKind({ storeRoot } = {}) {
   return Object.freeze({ kind: state.kind, direction: state.direction });
 }
 
-/** Discards a valid generating or ready current proposal before install. */
+/** Discards one explicit current proposal lifecycle state. */
 export async function abortReadyProposal(options) {
   const kind = normalizedKind(options?.kind);
   return withStoreLock(options?.storeRoot, async (coordinates) => {
     if (!await currentDirectory(coordinates)) {
       return Object.freeze({ discarded: false, proposal: null });
     }
-    await assertDetachable(coordinates);
     const proposal = await readProposal(coordinates);
     if (proposal.kind !== kind) {
       conflict('The current proposal has a different kind and was not discarded.', {
@@ -1078,10 +1328,22 @@ export async function abortReadyProposal(options) {
         observedKind: proposal.kind,
       });
     }
-    if (!['generating', 'ready'].includes(proposal.status)) {
-      invalid('Only generating or ready proposals may be aborted.', {
+    if (!['generating', 'failed', 'ready'].includes(proposal.status)) {
+      invalid('Only generating, failed, or ready proposals may be aborted.', {
         status: proposal.status,
       });
+    }
+    // A failed or interrupted in-place realization may have a roll-forward
+    // metadata journal beside its retained lifecycle state. Explicit abort
+    // discards that private state but cannot and does not revert source edits
+    // already made directly in the user's worktree. Ready installs retain the
+    // stricter journal guard.
+    if (!(
+      proposal.kind === 'realization'
+      && proposal.status === 'failed'
+      && proposal.workspace === 'in-place'
+    )) {
+      await assertDetachable(coordinates);
     }
     await removePrivateTree(coordinates.currentRoot);
     await syncDirectory(coordinates.storeRoot);

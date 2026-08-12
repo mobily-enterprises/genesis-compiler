@@ -434,6 +434,152 @@ test('pre-ready failures are discarded but ready proposals and install journals 
   await fs.access(path.join(journalRoot, 'current', 'install', 'journal.json'));
 });
 
+test('one failed realization retains and resumes its exact workspace, input, diagnostic, and session', async (t) => {
+  const storeRoot = await fixture(t, 'genesis-ready-failed-realization-');
+  const selected = options(storeRoot, {
+    kind: 'realization',
+    inputIdentity: REALIZATION_INPUT,
+    workspace: 'work',
+  });
+  const frozen = { schemaVersion: 1, inputIdentity: REALIZATION_INPUT, marker: 'frozen' };
+
+  const first = await withReadyProposalAttempt(selected, async (attempt) => {
+    assert.equal(attempt.resumed, false);
+    assert.equal(attempt.replacedFailed, false);
+    await attempt.saveFrozenInput(frozen);
+    await fs.mkdir(attempt.workspaceRoot, { recursive: true });
+    await fs.writeFile(path.join(attempt.workspaceRoot, 'partial.txt'), 'retained bytes');
+    await attempt.markFailed({
+      sessionId: 'thread-retained-1',
+      diagnostic: { code: 'REALIZATION_BLOCKED', message: 'Needs one prerequisite.' },
+      programPaths: ['genesis/notes.md'],
+      workspace: 'work',
+    });
+    return 'failed';
+  });
+  assert.equal(first.proposal.status, 'failed');
+  assert.equal(first.proposal.workspaceRoot, path.join(storeRoot, 'current', 'work'));
+  assert.deepEqual(await inspectReadyProposalState({ storeRoot }), {
+    status: 'failed',
+    kind: 'machine',
+    direction: null,
+    installInProgress: false,
+    inputIdentity: REALIZATION_INPUT,
+    proposalHash: null,
+    sessionId: 'thread-retained-1',
+    workspace: 'work',
+    workspaceRoot: path.join(storeRoot, 'current', 'work'),
+    frozenInputPath: path.join(storeRoot, 'current', 'frozen-input.json'),
+    diagnostic: { code: 'REALIZATION_BLOCKED', message: 'Needs one prerequisite.' },
+    programPaths: ['genesis/notes.md'],
+  });
+  await assert.rejects(
+    loadReadyProposal(selected),
+    (error) => error?.code === 'READY_PROPOSAL_REQUIRED',
+  );
+
+  const second = await withReadyProposalAttempt(selected, async (attempt) => {
+    assert.equal(attempt.resumed, true);
+    assert.equal(attempt.sessionId, 'thread-retained-1');
+    assert.deepEqual(attempt.diagnostic, {
+      code: 'REALIZATION_BLOCKED',
+      message: 'Needs one prerequisite.',
+    });
+    assert.equal(
+      await fs.readFile(path.join(attempt.workspaceRoot, 'partial.txt'), 'utf8'),
+      'retained bytes',
+    );
+    assert.equal(
+      await fs.readFile(attempt.frozenInputPath, 'utf8'),
+      stableJson(frozen),
+    );
+    await attempt.markFailed({
+      sessionId: 'thread-retained-1',
+      diagnostic: { code: 'STILL_BLOCKED', message: 'Still needs the prerequisite.' },
+      programPaths: ['genesis/notes.md'],
+      workspace: 'work',
+    });
+  });
+  assert.equal(second.proposal.status, 'failed');
+  assert.deepEqual(await fs.readdir(path.join(storeRoot, 'abandoned')).catch(() => []), []);
+
+  const aborted = await abortReadyProposal({ storeRoot, kind: 'realization' });
+  assert.equal(aborted.discarded, true);
+  assert.equal(aborted.proposal.status, 'failed');
+  await assert.rejects(fs.access(path.join(storeRoot, 'current')), { code: 'ENOENT' });
+});
+
+test('changed realization input archives the old failure and retains only the newest failure', async (t) => {
+  const storeRoot = await fixture(t, 'genesis-ready-changed-realization-');
+  const original = options(storeRoot, {
+    kind: 'realization',
+    inputIdentity: REALIZATION_INPUT,
+    workspace: 'work',
+  });
+  await withReadyProposalAttempt(original, async (attempt) => {
+    await attempt.saveFrozenInput({ inputIdentity: REALIZATION_INPUT });
+    await fs.mkdir(attempt.workspaceRoot, { recursive: true });
+    await fs.writeFile(path.join(attempt.workspaceRoot, 'old.txt'), 'old attempt');
+    await attempt.markFailed({
+      diagnostic: { code: 'OLD_FAILURE', message: 'Old input failed.' },
+      workspace: 'work',
+    });
+  });
+
+  const changedIdentity = sha256('changed realization inputs');
+  const changed = { ...original, inputIdentity: changedIdentity };
+  const replacement = await withReadyProposalAttempt(changed, async (attempt) => {
+    assert.equal(attempt.resumed, false);
+    assert.equal(attempt.replacedFailed, true);
+    assert.deepEqual(await fs.readdir(attempt.workspaceRoot).catch(() => []), []);
+    const archived = await fs.readdir(path.join(storeRoot, 'abandoned'));
+    assert.equal(archived.length, 1);
+    assert.equal(
+      await fs.readFile(path.join(storeRoot, 'abandoned', archived[0], 'work', 'old.txt'), 'utf8'),
+      'old attempt',
+    );
+    await attempt.saveFrozenInput({ inputIdentity: changedIdentity });
+    await fs.mkdir(attempt.workspaceRoot, { recursive: true });
+    await attempt.markFailed({
+      diagnostic: { code: 'NEW_FAILURE', message: 'New input failed.' },
+      workspace: 'work',
+    });
+  });
+  assert.equal(replacement.proposal.status, 'failed');
+  assert.deepEqual(await fs.readdir(path.join(storeRoot, 'abandoned')), []);
+  const state = await inspectReadyProposalState({ storeRoot });
+  assert.equal(state.inputIdentity, changedIdentity);
+  assert.equal(state.diagnostic.code, 'NEW_FAILURE');
+});
+
+test('explicit abort clears a failed in-place attempt even with retained install progress', async (t) => {
+  const storeRoot = await fixture(t, 'genesis-ready-in-place-abort-');
+  const selected = options(storeRoot, {
+    kind: 'realization',
+    inputIdentity: REALIZATION_INPUT,
+    workspace: 'in-place',
+  });
+  await withReadyProposalAttempt(selected, async (attempt) => {
+    await attempt.saveFrozenInput({ inputIdentity: REALIZATION_INPUT });
+    await fs.mkdir(path.dirname(attempt.installJournalPath), { recursive: true });
+    await fs.writeFile(attempt.installJournalPath, '{"retained":"install progress"}\n');
+    await attempt.markFailed({
+      sessionId: 'thread-in-place-abort',
+      diagnostic: { code: 'IN_PLACE_INTERRUPTED', message: 'Metadata installation stopped.' },
+      workspace: 'in-place',
+    });
+  });
+
+  const before = await inspectReadyProposalState({ storeRoot });
+  assert.equal(before.status, 'failed');
+  assert.equal(before.workspace, 'in-place');
+  assert.equal(before.installInProgress, true);
+  const aborted = await abortReadyProposal({ storeRoot, kind: 'realization' });
+  assert.equal(aborted.discarded, true);
+  assert.equal(aborted.proposal.status, 'failed');
+  await assert.rejects(fs.access(path.join(storeRoot, 'current')), { code: 'ENOENT' });
+});
+
 test('the one store lock excludes Program and realization attempts from each other', async (t) => {
   const storeRoot = await fixture(t);
   let entered;

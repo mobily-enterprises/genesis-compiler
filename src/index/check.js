@@ -25,6 +25,7 @@ import {
 import {
   captureGitVisibleProjectState,
   inspectRealizationProposalInput,
+  validateRetainedRealizationInput,
 } from './realization-input.js';
 import { gitContext } from './git.js';
 import { inspectMachineBindings } from './machine-binding-status.js';
@@ -38,6 +39,7 @@ import { readProgramReceipt } from './program-receipt.js';
 import { inspectProgramProposalInput } from './program-proposer.js';
 import {
   inspectReadyProposalState,
+  MAX_RETAINED_REALIZATION_INPUT_BYTES,
   readyProposalStoreRoot,
 } from './ready-proposal-store.js';
 import { resolveStackKnowledge } from './stack-knowledge.js';
@@ -61,6 +63,7 @@ import {
   readRegularFileInside,
   sha256,
   stableJson,
+  textDecoder,
 } from './utils.js';
 
 async function inspectBlueprintForUpdate(projectRoot) {
@@ -127,6 +130,35 @@ async function inspectReadyProposalForUpdate(projectRoot, {
     const state = await inspectReadyProposalState({ storeRoot });
     if (state.status === 'absent') return { ...state, currency: 'absent' };
     if (state.status === 'generating') return { ...state, currency: 'generating' };
+    if (state.status === 'failed') {
+      if (state.kind !== 'machine') return { ...state, currency: 'stale' };
+      try {
+        let current;
+        if (state.workspace === 'in-place') {
+          const source = await readRegularFileInside(
+            path.dirname(state.frozenInputPath),
+            path.basename(state.frozenInputPath),
+            'READY_PROPOSAL_INVALID',
+            MAX_RETAINED_REALIZATION_INPUT_BYTES,
+          );
+          current = JSON.parse(textDecoder.decode(source));
+          await validateRetainedRealizationInput(projectRoot, current);
+        } else {
+          current = await inspectRealizationProposalInput({
+            packageRoots,
+            programPaths: state.programPaths,
+            projectRoot,
+            substrateStrategies,
+          });
+        }
+        return {
+          ...state,
+          currency: current.inputIdentity === state.inputIdentity ? 'failed' : 'stale',
+        };
+      } catch (error) {
+        return { ...state, currency: 'stale', diagnostic: asDiagnostic(error) };
+      }
+    }
     if (state.installInProgress) return { ...state, currency: 'installing' };
     try {
       const currentInputIdentity = await currentReadyInputIdentity({

@@ -27,8 +27,8 @@ check, not permission to invent omitted behavior and not a reason to run tests,
 servers, browsers, or a synthesized behavioral scenario.
 
 This is a bounded construction task, not a verification task. The built-in
-direct runner shares an 18-minute wall-clock allowance and finite output-byte
-bounds across the proposal and any repair calls. No tool-action quota applies.
+direct runner has no fixed model-time deadline and shares one finite output-byte
+bound across the proposal and any repair calls. No tool-action quota applies.
 A framework-supplied runner owns its own execution policy.
 
 Read task-relevant authority and project files purposefully. The activated
@@ -50,8 +50,13 @@ For a selected disposable resource, use only the exact environment-variable
 references supplied by the technology profile. Keep those references in the
 native command. Never invent or probe fallback credentials, substitute a root
 account, inspect or manually write secret values or `.env`, report credentials,
-or invoke `sudo` to bypass the declared resource authority. The exact selected
-package operation may manage its normal ignored local environment file.
+or invoke `sudo` to bypass the declared resource authority. Never replace a
+missing value with a literal shell placeholder such as `$NAME` or `${NAME}`.
+If a required resource or exact stack-native command is unavailable, return the
+schema's `blocked` result immediately. Do not substitute a different persistence
+mechanism, generator family, transport, repository, or hand-built framework
+surface merely to finish. The exact selected package operation may manage its
+normal ignored local environment file.
 
 Use ordinary file inspection, the normal scaffolder once when needed, focused
 technology discovery/generator commands, required package installation, and a
@@ -77,7 +82,9 @@ in shared containers, ledgers, and projections, while preserving every
 unrelated existing registration. Preserve unrelated project
 files. Preserve stack-native lifecycle, readiness, and
 inventory surfaces: they are infrastructure, not starter product behavior.
-Remove only scaffold demo/product surfaces absent from Program. Remove or
+Never delete or rename a path recorded as managed in `.jskit/lock.json` while
+its owning package remains installed; adapt or redirect an app-owned managed
+path in place. Remove only unmanaged scaffold demo/product surfaces absent from Program. Remove or
 adapt generated tests that still name
 any starter surface you replace; do not leave known-stale scaffold tests. Do
 not run those tests yourself. Do not invent a public command, package export,

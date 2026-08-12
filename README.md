@@ -1473,8 +1473,9 @@ summary reports `attempts`, `modelTurns`, `repairCount`,
 `modelMilliseconds`, and `deterministicToolMilliseconds` for that invocation.
 Machine-building activity includes deduplicated completed tool-result bytes as
 telemetry, never as a quota. Ready-proposal reuse,
-accepted unchanged state, write, and abort report zero model work. Machine construction
-uses the same bounded, non-resumable generation contract.
+accepted unchanged state, write, and abort report zero model work. Machine
+construction retains one failed workspace and resumes it when its Program and
+Stack identity remain current; elapsed metrics remain scoped to each invocation.
 
 Compilation hints can pass concise, already-known Machine evidence:
 
@@ -2254,8 +2255,8 @@ gives each turn no fixed model-time deadline and 24 MiB of raw JSONL, with tools
 disabled.
 `--write` installs only the exact
 ready proposal and starts no AI; a small journal rolls an interrupted install
-forward on the next `--write`. Model generation itself is not resumable:
-interruption before ready starts fresh on the next ordinary command.
+forward on the next `--write`. Program generation itself is not resumable:
+interruption before ready starts fresh on the next ordinary `program` command.
 `program --abort` discards generating or ready private work only before an
 install journal exists. Lifecycle forms accept no path and cannot be combined.
 
@@ -2417,6 +2418,7 @@ mechanics.
 ```bash
 genesis realize
 genesis realize genesis/books-service.md
+genesis realize --in-place
 genesis realize --write
 ```
 
@@ -2424,12 +2426,19 @@ No operand selects the whole unbound Program. One operand selects one eligible
 neutral module and its required closure. An already-bound module directs the
 caller to `sync` or `rebind`; target-bound compatibility uses `compile`.
 The ordinary command changes no project file. `--write` installs only the
-unchanged ready candidate and starts no fresh AI.
+unchanged ready candidate and starts no fresh AI. `--in-place` is an explicit
+alternative: it requires a clean Git-visible worktree on its first invocation,
+lets Codex edit that worktree directly, and has no later `--write` step.
 
-Generation is not resumable. After interruption, repeat the ordinary command
-to start one fresh attempt. `realize --abort` discards the current private
-proposal and accepts no Program operand. Machine construction has no `--dry-run`: its
-ordinary proposal is already non-writing.
+A failed realization remains non-installable and retains its frozen input,
+diagnostic, workspace, and last Codex thread identity. Repeating the same
+command with unchanged Program and Stack resumes that workspace and first tries
+the exact thread. If that thread cannot resume, Genesis continues the same
+workspace in one fresh thread. Changed inputs archive the old private attempt
+and start fresh. `realize --abort` explicitly deletes the retained private
+attempt; for `--in-place`, it forgets Genesis state but deliberately does not
+revert current-worktree edits. Genesis retains at most one failed realization.
+Machine construction has no `--dry-run`.
 
 ---
 
@@ -3707,7 +3716,7 @@ history.
 | `.genesis/final-artifacts.json` | Exact reviewed files/directories intentionally retained outside Genesis conversion. | Yes, when used. |
 | `refs/worktree/genesis/state` | Per-worktree accepted snapshots, dependency/context hashes, and module checkpoints. | No; it is a private Git ref and is not ordinary branch or push history. |
 | `<git-dir>/genesis/synchronization/` | Unfinished atomic module candidates, isolated candidate Git metadata, raw Codex events, reports, validation diagnostics, and resumable Codex thread identities. Successful, blocked, or completed dry-run candidates are removed. | No; private operational state. |
-| `<git-common-dir>/genesis/proposals/<project-identity>/` | The one project-scoped current Program, Blueprint/Program-update, or Machine proposal: frozen input identity, exact candidate manifest and proposal hash, installation-plan identity, and small roll-forward install journal. Read-only inspection never creates this path or its lock. Model-generation sessions and failed pre-ready attempts are not resumed. | No; private operational state. |
+| `<git-common-dir>/genesis/proposals/<project-identity>/` | The one project-scoped current Program, Blueprint/Program-update, or Machine proposal: frozen input identity, exact candidate manifest and proposal hash, installation-plan identity, and small roll-forward install journal. A failed Machine attempt also retains one non-installable workspace, last diagnostic, and Codex thread identity for an unchanged retry. Read-only inspection never creates this path or its lock. | No; private operational state. |
 | `<git-dir>/genesis/convert/` | Reviewed conversion plan, phased recovery journal, rejected per-action candidates, accumulated diagnostics, and resumable Codex session identities. | No; private operational and diagnostic state. |
 | `<git-dir>/genesis/rebind/` | Frozen proposal inputs, durable alternative Machine binding, verification evidence, recovery journal, diagnostics, and resumable Codex session identity. | No; private operational and diagnostic state. |
 | `<git-dir>/genesis/locks/` | Per-module process locks. | No; temporary operational state. |

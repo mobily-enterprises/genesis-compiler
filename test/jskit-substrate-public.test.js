@@ -176,6 +176,50 @@ test('inspection inventories only ledgers, shared containers, and projections', 
   );
 });
 
+test('inspection requires every managed path while allowing app-owned customization', async (t) => {
+  const root = await fixture(t);
+  const lockPath = path.join(root, '.jskit/lock.json');
+  const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+  lock.installedPackages['@jskit-ai/shell-web'].managed.files.push({
+    path: 'src/components/ManagedShell.vue',
+    ownership: 'app',
+    hash: 'a'.repeat(64),
+  });
+  await put(root, 'src/components/ManagedShell.vue', '<template>Customized shell</template>\n');
+  await put(root, '.jskit/lock.json', `${JSON.stringify(lock, null, 2)}\n`);
+  await assert.doesNotReject(inspectJskitSubstrate({ projectRoot: root }));
+  await rm(path.join(root, 'src/components/ManagedShell.vue'));
+  await assert.rejects(
+    inspectJskitSubstrate({ projectRoot: root }),
+    (error) => error?.code === 'JSKIT_SUBSTRATE_UNSUPPORTED'
+      && error.details?.path === 'src/components/ManagedShell.vue'
+      && /managed file is missing/u.test(error.message),
+  );
+});
+
+test('inspection verifies package-owned managed bytes against lock authority', async (t) => {
+  const root = await fixture(t);
+  const lockPath = path.join(root, '.jskit/lock.json');
+  const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+  const relative = 'knexfile.js';
+  const original = 'export default {};\n';
+  lock.installedPackages['@jskit-ai/shell-web'].managed.files.push({
+    path: relative,
+    ownership: 'package',
+    hash: sha256(original).replace(/^sha256:/u, ''),
+  });
+  await put(root, relative, original);
+  await put(root, '.jskit/lock.json', `${JSON.stringify(lock, null, 2)}\n`);
+  await assert.doesNotReject(inspectJskitSubstrate({ projectRoot: root }));
+  await put(root, relative, 'export default { changed: true };\n');
+  await assert.rejects(
+    inspectJskitSubstrate({ projectRoot: root }),
+    (error) => error?.code === 'JSKIT_SUBSTRATE_UNSUPPORTED'
+      && error.details?.path === relative
+      && /package-owned/u.test(error.message),
+  );
+});
+
 test('an About generator transition preserves baseline records and attests exact shared changes', async (t) => {
   const beforeRoot = await fixture(t);
   const afterRoot = await fixture(t);

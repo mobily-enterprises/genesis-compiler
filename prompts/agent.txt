@@ -217,8 +217,9 @@ For a new project, keep definition and Machine construction separate:
    private worktree. One generation has at most three turns and stops with a
    reviewable private proposal. Install that exact ready proposal with
    `genesis realize --write` or discard it with `genesis realize --abort`.
-   Interrupted generation is not resumable; run ordinary `genesis realize`
-   again to start fresh.
+   A failed Machine attempt retains one non-installable workspace. Run ordinary
+   `genesis realize` again to continue it when Program and Stack are unchanged,
+   or `genesis realize --abort` to discard the retained private attempt.
 
 Never replace these two review boundaries with one chained command, and never
 bypass the Blueprint proposal by directly authoring Program for an ordinary

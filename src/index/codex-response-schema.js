@@ -87,6 +87,14 @@ function alternativesAreProvablyDisjoint(left, right) {
   ) return false;
   const leftRequired = new Set(Array.isArray(left.required) ? left.required : []);
   const rightRequired = new Set(Array.isArray(right.required) ? right.required : []);
+  if (
+    left.additionalProperties === false
+    && [...rightRequired].some((property) => !Object.hasOwn(left.properties || {}, property))
+  ) return true;
+  if (
+    right.additionalProperties === false
+    && [...leftRequired].some((property) => !Object.hasOwn(right.properties || {}, property))
+  ) return true;
   for (const property of leftRequired) {
     if (!rightRequired.has(property)) continue;
     const leftValues = finitePrimitiveValues(left.properties?.[property]);

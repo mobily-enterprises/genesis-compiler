@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import {
   DIRECT_CODEX_MAX_JSONL_BYTES,
 } from '../src/index/direct-codex-role.js';
+import { GenesisError } from '../src/index/errors.js';
 import {
   REALIZATION_BUILDER_MAX_PROMPT_BYTES,
   REALIZATION_PROPOSAL_MAX_TURNS,
@@ -26,6 +27,7 @@ import { REALIZATION_CANDIDATE_INVENTORY_CHANGED_REASON } from '../src/index/rea
 import {
   inspectRealizationInput,
   inspectRealizationProposalInput,
+  validateRetainedRealizationInput,
 } from '../src/index/realization-input.js';
 import { buildOwnershipManifest, ownershipPathFor } from '../src/index/ownership.js';
 import { readBuiltinStackPiece } from '../src/index/stack-catalog.js';
@@ -409,9 +411,16 @@ test('realization proposal schema is strict, bounded, and model-response compati
     new URL('../schemas/realization-proposal.schema.json', import.meta.url),
     'utf8',
   ));
-  assert.deepEqual(schema.required, ['schemaVersion', 'modules']);
-  assert.equal(schema.additionalProperties, false);
-  assert.equal(schema.properties.modules.maxItems, 64);
+  assert.equal(schema.type, 'object');
+  assert.equal(schema.oneOf.length, 2);
+  assert.deepEqual(schema.oneOf[0].required, ['schemaVersion', 'modules']);
+  assert.equal(schema.oneOf[0].additionalProperties, false);
+  assert.equal(schema.oneOf[0].properties.modules.maxItems, 64);
+  assert.deepEqual(
+    schema.oneOf[1].required,
+    ['schemaVersion', 'status', 'code', 'message'],
+  );
+  assert.equal(schema.oneOf[1].properties.status.const, 'blocked');
   assert.deepEqual(schema.$defs.module.required, [
     'programPath',
     'environment',
@@ -540,6 +549,24 @@ test('realization input freezes all authority and an unchanged dirty file cannot
       packageRoots: knowledge.packageRoots,
     }),
     (error) => error.code === 'STACK_PROJECTION_STALE',
+  );
+});
+
+test('retained input accepts implementation work but rejects changed Program authority', async (t) => {
+  const { projectRoot, knowledge } = await projectFixture(t);
+  const input = await inspectRealizationInput({
+    projectRoot,
+    packageRoots: knowledge.packageRoots,
+  });
+  await put(projectRoot, 'src/partial.js', 'export const partial = true;\n');
+  assert.equal(
+    (await validateRetainedRealizationInput(projectRoot, structuredClone(input))).inputIdentity,
+    input.inputIdentity,
+  );
+  await put(projectRoot, 'genesis/page.md', `${PAGE_SOURCE}\nChanged accepted behavior.\n`);
+  await assert.rejects(
+    validateRetainedRealizationInput(projectRoot, structuredClone(input)),
+    (error) => error?.code === 'REALIZATION_INPUT_CHANGED',
   );
 });
 
@@ -779,7 +806,9 @@ test('one REALIZE_PROJECT turn edits the private worktree and returns a controll
       assert.equal(request.workspaceRoot, candidateRoot);
       assert.match(request.inputIdentity, /^sha256:[0-9a-f]{64}$/u);
       assert.deepEqual(request.allowedOutputPaths, [request.resultPath]);
-      assert.equal(JSON.parse(await readFile(request.outputSchemaPath, 'utf8')).properties.schemaVersion.const, 1);
+      const responseSchema = JSON.parse(await readFile(request.outputSchemaPath, 'utf8'));
+      assert.equal(responseSchema.anyOf[0].properties.schemaVersion.const, 1);
+      assert.equal(responseSchema.anyOf[1].properties.status.const, 'blocked');
       assert.match(request.prompt, /BLUEPRINT_REALIZATION_SENTINEL/u);
       assert.doesNotMatch(request.prompt, /AGENT_SKILL_RESOURCE_SENTINEL/u);
       assert.match(request.prompt, /TECHNOLOGY_PROFILE_SENTINEL/u);
@@ -801,7 +830,12 @@ test('one REALIZE_PROJECT turn edits the private worktree and returns a controll
       assert.match(request.prompt, /empty `write_stdin` poll with `yield_time_ms: 300000`/u);
       assert.match(request.prompt, /Never invent or probe fallback credentials/u);
       assert.match(request.prompt, /inspect or manually write secret values or `.env`/u);
-      assert.match(request.prompt, /package operation may manage its normal ignored local/u);
+      assert.match(
+        request.prompt,
+        /exact selected package operation may manage its\s+normal ignored local environment file/u,
+      );
+      assert.match(request.prompt, /return the\s+schema's `blocked` result immediately/u);
+      assert.match(request.prompt, /literal shell placeholder such as `\$NAME` or `\$\{NAME\}`/u);
       assert.match(request.prompt, /invoke `sudo` to bypass the\s+declared resource authority/u);
       assert.match(request.prompt, /one single-token executable name/u);
       assert.match(request.prompt, /exact\s+key in the root Node package's `package\.json#bin` map/u);
@@ -1250,6 +1284,47 @@ test('deterministic diagnostics repair the same private worktree in one preserve
     outputTokens: 80,
     reasoningOutputTokens: 25,
   });
+});
+
+test('a retained workspace falls back to one fresh session when exact resume is unavailable', async (t) => {
+  const { projectRoot, knowledge } = await projectFixture(t);
+  const candidateRoot = await candidateFixture(t, projectRoot);
+  await put(candidateRoot, 'src/retained.js', 'export const retained = true;\n');
+  const requests = [];
+  const events = [];
+  const result = await proposeRealization({
+    projectRoot,
+    candidateRoot,
+    packageRoots: knowledge.packageRoots,
+    initialSessionId: 'retained-thread',
+    resume: true,
+    onEvent: async (event) => events.push(event),
+    runner: async (request) => {
+      requests.push(request);
+      assert.equal(await readFile(path.join(candidateRoot, 'src/retained.js'), 'utf8'), (
+        'export const retained = true;\n'
+      ));
+      if (request.sessionId === 'retained-thread') {
+        throw new GenesisError(
+          'CODEX_APP_SERVER_SESSION_RESUME_FAILED',
+          'The retained thread is unavailable.',
+        );
+      }
+      assert.equal(request.sessionId, null);
+      await put(candidateRoot, 'src/page.js', 'export const page = true;\n');
+      await put(candidateRoot, 'src/service.js', 'export const service = true;\n');
+      return withSession(completeManifest(), 'fresh-thread');
+    },
+  });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.sessionId, 'fresh-thread');
+  assert.deepEqual(requests.map(({ sessionId }) => sessionId), ['retained-thread', null]);
+  assert.equal(requests[0].workspaceRoot, candidateRoot);
+  assert.equal(requests[1].workspaceRoot, candidateRoot);
+  assert.equal(
+    events.some(({ code }) => code === 'REALIZATION_SESSION_ROLLED_OVER'),
+    true,
+  );
 });
 
 test('framework-reported activity and output bytes are informational', async (t) => {

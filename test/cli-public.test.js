@@ -104,6 +104,7 @@ test("the executable prints help without requiring a project", async () => {
   assert.match(result.stdout, /genesis remove <module> --write/u);
   assert.match(result.stdout, /genesis realize \[Program\]/u);
   assert.match(result.stdout, /genesis realize --write/u);
+  assert.match(result.stdout, /genesis realize \[Program\] --in-place/u);
   assert.doesNotMatch(result.stdout, /genesis realize --resume/u);
   assert.match(result.stdout, /genesis realize --abort/u);
   assert.doesNotMatch(result.stdout, /^\s*genesis init(?:\s|$)/mu);
@@ -202,6 +203,7 @@ test("verbose help explains every command and provides miniature tutorials", asy
     "genesis stack list",
     "genesis stack add <piece...>",
     "genesis realize [Program]",
+    "genesis realize [Program] --in-place",
     "genesis realize --write",
     "genesis realize --abort",
     "genesis import <implementation>",
@@ -1059,7 +1061,11 @@ test("invalid CLI options fail with a stable readable diagnostic", async () => {
   );
   for (const [command, lifecyclePairs] of [
     ["program", [["--write", "--abort"]]],
-    ["realize", [["--write", "--abort"]]],
+    ["realize", [
+      ["--write", "--abort"],
+      ["--in-place", "--write"],
+      ["--in-place", "--abort"],
+    ]],
   ]) {
     for (const lifecycle of lifecyclePairs) {
       await assert.rejects(

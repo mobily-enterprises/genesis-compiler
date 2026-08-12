@@ -21,6 +21,7 @@ import { gitContext } from './git.js';
 import { provideIdentity } from './graph.js';
 import {
   buildOwnershipManifest,
+  ownershipPathFor,
   preferredAuxiliaryOwner,
 } from './ownership.js';
 import { parseProgramSource } from './parser.js';
@@ -678,11 +679,22 @@ function changedCandidatePaths(input, files) {
   });
 }
 
-function assertProtectedInputs(input, candidateFiles, missingCandidatePaths) {
+function assertProtectedInputs(input, candidateFiles, missingCandidatePaths, {
+  inPlace = false,
+} = {}) {
   const before = new Map(input.projectFiles.map((file) => [file.path, file]));
   const after = new Map(candidateFiles.map((file) => [file.path, file]));
+  const controllerOwnedPaths = new Set([
+    ...input.ownership.map(({ path: filePath }) => filePath),
+    ...input.request.selectedProgramPaths.map(ownershipPathFor),
+    '.genesis/index/realizations.json',
+    '.genesis/substrate.json',
+    '.genesis/substrate-quality.json',
+  ]);
   const protectedPaths = [...before.keys()].filter((filePath) => (
-    filePath.startsWith('genesis/') || filePath.startsWith('.genesis/')
+    filePath.startsWith('genesis/')
+    || filePath.startsWith('.genesis/')
+      && !(inPlace && controllerOwnedPaths.has(filePath))
   ));
   const changed = protectedPaths.find((filePath) => {
     const left = before.get(filePath);
@@ -694,10 +706,12 @@ function assertProtectedInputs(input, candidateFiles, missingCandidatePaths) {
   const added = candidateFiles.find(({ path: filePath }) => (
     (filePath.startsWith('genesis/') || filePath.startsWith('.genesis/'))
     && !before.has(filePath)
+    && !(inPlace && controllerOwnedPaths.has(filePath))
   ));
   const missingAdded = missingCandidatePaths.find((filePath) => (
     (filePath.startsWith('genesis/') || filePath.startsWith('.genesis/'))
     && !input.missingProjectPaths.includes(filePath)
+    && !(inPlace && controllerOwnedPaths.has(filePath))
   ));
   if (changed || added || missingAdded) {
     proposalInvalid('The realization builder changed frozen Genesis authority.', {
@@ -713,12 +727,30 @@ function assertProtectedInputs(input, candidateFiles, missingCandidatePaths) {
 export function validateRealizationProposal(value, {
   candidateFiles,
   documentAuxiliaryAnchors = new Map(),
+  inPlace = false,
   input,
   missingCandidatePaths = [],
   substrateTransition = null,
 } = {}) {
   if (!input || !HASH.test(input.inputIdentity || '')) {
     requestInvalid('Realization proposal validation requires one frozen input snapshot.');
+  }
+  if (value?.status === 'blocked') {
+    exactKeys(value, ['schemaVersion', 'status', 'code', 'message'], 'Blocked realization report');
+    if (
+      value.schemaVersion !== REALIZATION_PROPOSAL_SCHEMA_VERSION
+      || typeof value.code !== 'string'
+      || !/^[A-Z][A-Z0-9_]*$/u.test(value.code)
+      || typeof value.message !== 'string'
+      || !value.message.trim()
+      || value.message.trim() !== value.message
+      || Buffer.byteLength(value.message, 'utf8') > 4_096
+    ) proposalInvalid('The blocked realization report is malformed.');
+    return deepFreeze({
+      status: 'blocked',
+      code: value.code,
+      message: value.message,
+    });
   }
   exactKeys(value, ['schemaVersion', 'modules'], 'Realization proposal');
   if (value.schemaVersion !== REALIZATION_PROPOSAL_SCHEMA_VERSION) {
@@ -745,7 +777,7 @@ export function validateRealizationProposal(value, {
   }
 
   const files = candidateInventory(candidateFiles);
-  assertProtectedInputs(input, candidateFiles, missingCandidatePaths);
+  assertProtectedInputs(input, candidateFiles, missingCandidatePaths, { inPlace });
   const candidateByPath = new Map(files.map((file) => [file.path, file]));
   const existingOwners = new Map(input.ownership.flatMap((entry) => (
     entry.value.files.map((file) => [file.path, entry.programPath])
@@ -1575,9 +1607,6 @@ async function canonicalRoots(projectRoot, candidateRoot) {
       cause: error?.code || error?.message || String(error),
     });
   }
-  if (project === candidate) {
-    requestInvalid('Realization builder candidateRoot must be a private Git worktree, not the real project.');
-  }
   const candidateGit = await gitContext(candidate);
   if (candidateGit.projectRoot !== candidate) {
     requestInvalid('candidateRoot must be the exact root of its private Git worktree.', {
@@ -1752,6 +1781,7 @@ function candidateStabilizationError() {
 async function candidateValidation({
   candidateGit,
   finalizeCandidate,
+  inPlace,
   input,
   projectRoot,
   returned,
@@ -1759,6 +1789,18 @@ async function candidateValidation({
   validateCandidate,
   turn,
 }) {
+  if (returned?.status === 'blocked') {
+    const blocked = validateRealizationProposal(returned, {
+      candidateFiles: [],
+      input,
+    });
+    return {
+      proposal: null,
+      diagnostics: boundedDiagnostics([new GenesisError(blocked.code, blocked.message)]),
+      state: await captureGitVisibleProjectState(candidateGit.projectRoot, { context: candidateGit }),
+      terminal: true,
+    };
+  }
   const diagnostics = [];
   let proposal = null;
   let quality = null;
@@ -1793,6 +1835,7 @@ async function candidateValidation({
     });
     proposal = validateRealizationProposal(returned, {
       input,
+      inPlace,
       candidateFiles: state.files,
       documentAuxiliaryAnchors: await deriveDocumentAuxiliaryAnchors(
         candidateGit.projectRoot,
@@ -1827,6 +1870,7 @@ async function candidateValidation({
       });
       proposal = validateRealizationProposal(returned, {
         input,
+        inPlace,
         candidateFiles: state.files,
         documentAuxiliaryAnchors: await deriveDocumentAuxiliaryAnchors(
           candidateGit.projectRoot,
@@ -1893,6 +1937,7 @@ async function candidateValidation({
         });
         proposal = validateRealizationProposal(returned, {
           input,
+          inPlace,
           candidateFiles: state.files,
           documentAuxiliaryAnchors: await deriveDocumentAuxiliaryAnchors(
             candidateGit.projectRoot,
@@ -1958,14 +2003,19 @@ function proposalResult({ attempts, diagnostics, input, proposal, quality = null
 }
 
 /**
- * Runs the one bounded REALIZE_PROJECT role. Every repair uses the same model
- * session and the same private Git worktree; no generation phase is persisted
- * or resumable after this call returns.
+ * Runs the REALIZE_PROJECT role. Repairs use the same model session and
+ * workspace. The caller may retain both after a failed invocation and resume
+ * them through `initialSessionId` and `resume`.
  */
 export async function proposeRealization({
   candidateRoot,
   expectedInputIdentity = null,
   finalizeCandidate = null,
+  frozenInput = null,
+  inPlace = false,
+  allowDirtyInPlace = false,
+  initialSessionId = null,
+  resume = false,
   onEvent = null,
   packageRoots,
   programPaths = [],
@@ -1980,6 +2030,11 @@ export async function proposeRealization({
     || typeof candidateRoot !== 'string'
     || !candidateRoot
     || (expectedInputIdentity !== null && !HASH.test(expectedInputIdentity))
+    || (frozenInput !== null && frozenInput?.inputIdentity !== expectedInputIdentity)
+    || typeof inPlace !== 'boolean'
+    || typeof allowDirtyInPlace !== 'boolean'
+    || (initialSessionId !== null && !isCodexThreadId(initialSessionId))
+    || typeof resume !== 'boolean'
     || (onEvent !== null && typeof onEvent !== 'function')
     || (finalizeCandidate !== null && typeof finalizeCandidate !== 'function')
     || (runner !== null && typeof runner !== 'function')
@@ -2006,7 +2061,13 @@ export async function proposeRealization({
   };
   const roots = await canonicalRoots(projectRoot, candidateRoot);
   const assets = await readRealizationBuilderAssets();
-  const input = await inspectRealizationInput({
+  if (!inPlace && roots.project === roots.candidate) {
+    requestInvalid('Realization builder candidateRoot must be a private Git worktree unless inPlace is explicit.');
+  }
+  if (inPlace && roots.project !== roots.candidate) {
+    requestInvalid('In-place realization must use the exact real project as its candidate root.');
+  }
+  const input = frozenInput || await inspectRealizationInput({
     projectRoot: roots.project,
     programPaths,
     packageRoots,
@@ -2020,11 +2081,18 @@ export async function proposeRealization({
       { expectedInputIdentity, observedInputIdentity: input.inputIdentity },
     );
   }
+  if (inPlace && !resume && !allowDirtyInPlace && input.dirtyProjectPaths.length > 0) {
+    throw new GenesisError(
+      'REALIZATION_IN_PLACE_DIRTY',
+      'In-place realization requires a clean Git-visible worktree before its first turn.',
+      { paths: input.dirtyProjectPaths },
+    );
+  }
   const initialCandidateState = await captureGitVisibleProjectState(
     roots.candidate,
     { context: roots.candidateGit },
   );
-  exactCandidateBaseline(input, initialCandidateState);
+  if (!resume) exactCandidateBaseline(input, initialCandidateState);
   await assertCandidateAuthorities(
     roots.candidate,
     input,
@@ -2084,7 +2152,7 @@ export async function proposeRealization({
   const usesBuiltInRunner = runner === null;
   const invokeBuilder = runner || defaultRealizationBuilderRunner;
   let attempts = 0;
-  let sessionId = null;
+  let sessionId = initialSessionId;
   let previousFailureHash = null;
   let prompt = null;
   let lastProposal = null;
@@ -2092,7 +2160,12 @@ export async function proposeRealization({
   let lastDiagnostics = deepFreeze([]);
   const exhaustedBudgetObserved = {};
   try {
-    prompt = initialPrompt({ assets, input });
+    prompt = resume
+      ? repairPrompt(null, [{
+        code: 'REALIZATION_RESUMED',
+        message: 'Genesis retained this exact workspace after the prior attempt failed. Inspect all existing work, continue from it, and return one complete corrected proposal.',
+      }])
+      : initialPrompt({ assets, input });
     const blockedByBudget = (error) => {
       const partialActivity = thrownRunnerCounts(error, REALIZATION_ACTIVITY_COUNTS);
       for (const name of REALIZATION_ACTIVITY_COUNTS) {
@@ -2159,14 +2232,33 @@ export async function proposeRealization({
         }));
       } catch (error) {
         modelMilliseconds += performance.now() - modelStartedAt;
-        if (!usesBuiltInRunner) throw error;
-        const mapped = remapRealizationBudgetError(error, consumedBudget);
+        const mapped = usesBuiltInRunner
+          ? remapRealizationBudgetError(error, consumedBudget)
+          : error;
         if (
           mapped?.code === 'DIRECT_CODEX_BUDGET_EXCEEDED'
           && Object.hasOwn(REALIZATION_BUDGET_LIMITS, mapped.details?.budget)
         ) {
           return blockedByBudget(mapped);
         }
+        if (
+          sessionId !== null
+          && [
+            'CODEX_APP_SERVER_SESSION_RESUME_FAILED',
+            'CODEX_CONTEXT_EXHAUSTED',
+          ].includes(mapped?.code)
+        ) {
+          sessionId = null;
+          attempts -= 1;
+          await observeEvent({
+            type: 'genesis.realization',
+            code: 'REALIZATION_SESSION_ROLLED_OVER',
+            message: 'Genesis is continuing the retained realization workspace in a fresh Codex session.',
+            details: { reason: mapped.code },
+          });
+          continue;
+        }
+        if (!usesBuiltInRunner) throw error;
         throw mapped;
       }
       modelMilliseconds += performance.now() - modelStartedAt;
@@ -2206,6 +2298,7 @@ export async function proposeRealization({
       const validated = await candidateValidation({
         candidateGit: roots.candidateGit,
         finalizeCandidate,
+        inPlace,
         input,
         projectRoot: roots.project,
         returned,
@@ -2217,13 +2310,21 @@ export async function proposeRealization({
       lastQuality = validated.quality;
       lastDiagnostics = validated.diagnostics;
       if (lastDiagnostics.length === 0 && lastProposal) {
-        await assertInputCurrent({
-          expected: input.inputIdentity,
-          packageRoots,
-          programPaths,
-          projectRoot: roots.project,
-          substrateStrategies,
-        });
+        if (!inPlace) {
+          await assertInputCurrent({
+            expected: input.inputIdentity,
+            packageRoots,
+            programPaths,
+            projectRoot: roots.project,
+            substrateStrategies,
+          });
+        } else {
+          await assertCandidateAuthorities(
+            roots.candidate,
+            input,
+            'REALIZATION_BUILDER_INPUT_CHANGED',
+          );
+        }
         return proposalResult({
           status: 'ready',
           attempts,
@@ -2269,6 +2370,14 @@ export async function proposeRealization({
         status: 'blocked',
       }),
     });
+  } catch (error) {
+    if (error && typeof error === 'object' && sessionId !== null) {
+      error.details = {
+        ...(error.details && typeof error.details === 'object' ? error.details : {}),
+        sessionId,
+      };
+    }
+    throw error;
   } finally {
     await Promise.all([
       rm(stageRoot, { recursive: true, force: true }),

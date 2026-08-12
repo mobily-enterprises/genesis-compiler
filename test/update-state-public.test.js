@@ -255,6 +255,32 @@ test("project update state blocks generation, aborts stale review, and rolls ins
     "proposal-generation-in-progress",
   );
 
+  const failedMachine = buildProjectUpdateState(currentProject({
+    ready: {
+      status: "failed",
+      kind: "machine",
+      direction: null,
+      currency: "failed",
+      workspace: "work",
+    },
+  }));
+  assertNext(failedMachine, "resume-machine", ["genesis", "realize"]);
+
+  const failedInPlace = buildProjectUpdateState(currentProject({
+    ready: {
+      status: "failed",
+      kind: "machine",
+      direction: null,
+      currency: "failed",
+      workspace: "in-place",
+    },
+  }));
+  assertNext(
+    failedInPlace,
+    "resume-machine",
+    ["genesis", "realize", "--in-place"],
+  );
+
   const stale = buildProjectUpdateState(currentProject({
     ready: {
       status: "ready",

@@ -30,8 +30,12 @@ import {
   realizationCandidateManifest,
 } from './realization-candidate.js';
 import { proposeRealization } from './realization-builder.js';
-import { inspectRealizationInput } from './realization-input.js';
+import {
+  inspectRealizationInput,
+  validateRetainedRealizationInput,
+} from './realization-input.js';
 import { inspectSubstrateTransition } from './substrate.js';
+import { preflightRealizationStack } from './stack-realization-preflight.js';
 import {
   sharedMachineSemanticInputHash,
   sharedMachineStackAuthority,
@@ -39,7 +43,9 @@ import {
 } from './substrate-quality.js';
 import {
   abortReadyProposal,
+  inspectReadyProposalState,
   loadReadyProposalForInstall,
+  MAX_RETAINED_REALIZATION_INPUT_BYTES,
   readyProposalStoreRoot,
   withReadyProposalAttempt,
 } from './ready-proposal-store.js';
@@ -50,6 +56,7 @@ import {
   pathState,
   readRegularFileInside,
   statesEqual,
+  textDecoder,
 } from './utils.js';
 
 const MODE = 'REALIZE_PROJECT';
@@ -62,6 +69,7 @@ function normalizeRequest(options = {}) {
   const {
     abort = false,
     deslopRunner = null,
+    inPlace = false,
     installFaultInjector = null,
     onEvent = null,
     programPaths = [],
@@ -73,8 +81,10 @@ function normalizeRequest(options = {}) {
     typeof projectRoot !== 'string'
     || !projectRoot
     || typeof abort !== 'boolean'
+    || typeof inPlace !== 'boolean'
     || typeof write !== 'boolean'
     || abort && write
+    || inPlace && (abort || write)
     || !Array.isArray(programPaths)
     || programPaths.length > 1
     || programPaths.some((entry) => typeof entry !== 'string' || !entry)
@@ -91,6 +101,7 @@ function normalizeRequest(options = {}) {
   return Object.freeze({
     abort,
     deslopRunner,
+    inPlace,
     installFaultInjector,
     onEvent,
     programPaths: [...programPaths],
@@ -152,8 +163,27 @@ function blockedResult(value) {
     changedFiles: value.changedPaths,
     diff: '',
     diagnostics: value.diagnostics,
-    guidance: 'Clarify Program or stack authority, then run genesis realize again for a fresh attempt.',
+    guidance: value.workspaceRoot
+      ? `Correct the reported blocker, then run genesis realize again to continue the retained workspace at ${value.workspaceRoot}. Use genesis realize --abort to discard it.`
+      : 'Correct the reported blocker, then run genesis realize again.',
     generation: generation(value.usage),
+  };
+}
+
+function preflightBlockedResult(input, preflight) {
+  return {
+    status: 'blocked',
+    mode: MODE,
+    summary: preflight.message,
+    applied: false,
+    runId: null,
+    phase: 'preflight',
+    selectedModules: input.request.selectedProgramPaths,
+    changedFiles: [],
+    diff: '',
+    diagnostics: [{ code: preflight.code, message: preflight.message }],
+    guidance: 'Provide the Stack-required runtime resources, then run genesis realize again.',
+    generation: emptyGeneration(),
   };
 }
 
@@ -372,6 +402,22 @@ function diagnostic(error) {
     message: outputTail ? `${message} Command output (tail): ${outputTail}` : message,
     ...(typeof error?.details?.path === 'string' ? { path: error.details.path } : {}),
     ...(typeof error?.details?.reason === 'string' ? { reason: error.details.reason } : {}),
+  };
+}
+
+function retainedDiagnostic(error) {
+  const value = diagnostic(error);
+  const code = /^[A-Z][A-Z0-9_]*$/u.test(value.code)
+    ? value.code
+    : 'REALIZATION_VALIDATION_FAILED';
+  const message = value.message
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, 16 * 1024);
+  return {
+    code,
+    message: message || 'The retained realization attempt failed.',
   };
 }
 
@@ -638,20 +684,78 @@ async function buildSubstrateQualityProposal(request, input, attempt, services) 
 
 async function buildProposal(request, input, attempt, services) {
   const currentRoot = path.dirname(attempt.candidateRoot);
-  const workRoot = path.join(currentRoot, 'work');
-  await createPrivateWorktree(request.projectRoot, workRoot, input);
+  const workRoot = request.inPlace ? request.projectRoot : attempt.workspaceRoot;
+  await attempt.saveFrozenInput(input);
   let prepared = null;
+  let retained = false;
+  let lifecycleComplete = false;
+  let workspaceReady = request.inPlace;
+  let observedSessionId = attempt.sessionId;
   let qualityGeneration = { modelTurns: 0, modelMilliseconds: 0, tokenUsage: null };
+  const retainFailure = async (error) => {
+    if (retained || lifecycleComplete || !workspaceReady) return;
+    await attempt.markFailed({
+      diagnostic: retainedDiagnostic(error),
+      programPaths: request.programPaths,
+      sessionId: error?.details?.sessionId || observedSessionId,
+      workspace: request.inPlace ? 'in-place' : 'work',
+    });
+    retained = true;
+  };
   const validateCandidate = async ({ candidateRoot, input: frozen, proposal, quality }) => {
     if (prepared) {
       await rm(prepared.root, { recursive: true, force: true });
       prepared = null;
     }
     const temporary = await mkdtemp(path.join(currentRoot, 'validated-'));
+    let validationCopyRoot = null;
     try {
+      let validationWorkRoot = candidateRoot;
+      if (request.inPlace && attempt.resumed && await readProjectInstallJournal(
+        attempt.installJournalPath,
+      ) !== null) {
+        validationCopyRoot = await mkdtemp(path.join(currentRoot, 'resume-validation-'));
+        await rm(validationCopyRoot, { recursive: true, force: true });
+        await runGit(candidateRoot, [
+          'worktree',
+          'add',
+          '--detach',
+          validationCopyRoot,
+          'HEAD',
+        ]);
+        for (const [relative] of await gitVisibleFileStates(candidateRoot)) {
+          await rm(path.join(validationCopyRoot, ...relative.split('/')), { force: true });
+        }
+        await copyFileStates(
+          candidateRoot,
+          validationCopyRoot,
+          await gitVisibleFileStates(candidateRoot),
+        );
+        for (const filePath of [
+          '.genesis/index/realizations.json',
+          '.genesis/substrate.json',
+          '.genesis/substrate-quality.json',
+          ...frozen.request.selectedProgramPaths.map((programPath) => (
+            `.genesis/ownership/${programPath.slice('genesis/'.length)}.json`
+          )),
+        ]) {
+          const baseline = frozen.projectFiles.find(({ path: inputPath }) => inputPath === filePath);
+          const target = path.join(validationCopyRoot, ...filePath.split('/'));
+          if (baseline) {
+            const bytes = await readRegularFileInside(
+              request.projectRoot,
+              filePath,
+              'REALIZATION_INPUT_CHANGED',
+            );
+            await mkdir(path.dirname(target), { recursive: true });
+            await writeFile(target, bytes, { mode: baseline.mode & 0o777 });
+          } else await rm(target, { force: true });
+        }
+        validationWorkRoot = validationCopyRoot;
+      }
       const result = await services.prepareRealizationCandidate({
         projectRoot: request.projectRoot,
-        workRoot: candidateRoot,
+        workRoot: validationWorkRoot,
         candidateRoot: temporary,
         input: frozen,
         manifest: candidateManifest(proposal),
@@ -666,13 +770,34 @@ async function buildProposal(request, input, attempt, services) {
     } catch (error) {
       await rm(temporary, { recursive: true, force: true });
       return [diagnostic(error)];
+    } finally {
+      if (validationCopyRoot) {
+        await runGit(request.projectRoot, [
+          'worktree',
+          'remove',
+          '--force',
+          validationCopyRoot,
+        ]).catch(() => {});
+        await rm(validationCopyRoot, { recursive: true, force: true });
+        await runGit(request.projectRoot, ['worktree', 'prune']).catch(() => {});
+      }
     }
   };
-  const built = await services.proposeRealization({
-    projectRoot: request.projectRoot,
-    candidateRoot: workRoot,
-    expectedInputIdentity: input.inputIdentity,
-    finalizeCandidate: async ({ candidateRoot, input: frozen, proposal, turn }) => {
+  try {
+    if (!attempt.resumed && !request.inPlace) {
+      await createPrivateWorktree(request.projectRoot, workRoot, input);
+    }
+    workspaceReady = true;
+    const built = await services.proposeRealization({
+      projectRoot: request.projectRoot,
+      candidateRoot: workRoot,
+      expectedInputIdentity: input.inputIdentity,
+      frozenInput: request.inPlace ? input : null,
+      inPlace: request.inPlace,
+      allowDirtyInPlace: request.inPlace && attempt.replacedFailed,
+      initialSessionId: attempt.sessionId,
+      resume: attempt.resumed,
+      finalizeCandidate: async ({ candidateRoot, input: frozen, proposal, turn }) => {
       const quality = await runStagedRealizationQuality({
         candidateRoot,
         currentRoot,
@@ -691,34 +816,110 @@ async function buildProposal(request, input, attempt, services) {
         ).tokenUsage,
       };
       return quality;
-    },
-    packageRoots: services.packageRoots,
-    programPaths: request.programPaths,
-    runner: request.runner,
-    substrateStrategies: services.substrateStrategies,
-    onEvent: request.onEvent,
-    validateCandidate,
-  });
-  if (built.status !== 'ready') {
+      },
+      packageRoots: services.packageRoots,
+      programPaths: request.programPaths,
+      runner: request.runner,
+      substrateStrategies: services.substrateStrategies,
+      onEvent: request.onEvent,
+      validateCandidate,
+    });
+    observedSessionId = built.sessionId || observedSessionId;
+    if (built.status !== 'ready') {
+      if (prepared) {
+        await rm(prepared.root, { recursive: true, force: true });
+        prepared = null;
+      }
+      await retainFailure(built.diagnostics?.[0] || {
+        code: 'REALIZATION_PROPOSAL_BLOCKED',
+        message: 'The realization candidate did not pass deterministic validation.',
+      });
+      return { ...built, workspaceRoot: workRoot };
+    }
+    if (!prepared) {
+      throw new GenesisError(
+        'REALIZATION_CANDIDATE_INVALID',
+        'The ready builder result has no matching deterministically validated candidate.',
+      );
+    }
+    const completedUsage = mergeQualityGeneration(generation(built.usage), qualityGeneration);
+    const installationPlanHash = prepared.result.installationPlanHash;
+    if (request.inPlace) {
+      let journal = await readProjectInstallJournal(attempt.installJournalPath);
+      if (journal !== null) {
+        journal = await recoverProjectInstall({
+          projectRoot: request.projectRoot,
+          journalPath: attempt.installJournalPath,
+          runId: input.inputIdentity,
+          inputIdentity: input.inputIdentity,
+          planHash: journal.planHash,
+          faultInjector: request.installFaultInjector,
+        });
+      } else if (prepared.result.operations.length > 0) {
+        journal = await installProjectOperations({
+          projectRoot: request.projectRoot,
+          journalPath: attempt.installJournalPath,
+          runId: input.inputIdentity,
+          inputIdentity: input.inputIdentity,
+          planHash: prepared.result.installationPlanHash,
+          operations: prepared.result.operations,
+          faultInjector: request.installFaultInjector,
+        });
+        assertCompletedFileInstallJournal(
+          journal,
+          'REALIZATION_IN_PLACE_INSTALL_INVALID',
+          'In-place realization metadata did not reach its completed state.',
+        );
+      }
+      const installed = await services.prepareRealizationCandidate({
+        projectRoot: request.projectRoot,
+        candidateRoot: prepared.root,
+        input,
+        substrateStrategies: services.substrateStrategies,
+        verify: false,
+      });
+      if (installed.operations.length !== 0) {
+        throw new GenesisError(
+          'REALIZATION_IN_PLACE_CONCURRENT_CHANGE',
+          'The current project differs from the exact validated in-place result.',
+          { changedFiles: installed.changedFiles },
+        );
+      }
+      await rm(prepared.root, { recursive: true, force: true });
+      prepared = null;
+      await attempt.completeInPlace();
+      lifecycleComplete = true;
+      return {
+        ...built,
+        status: 'in-place-complete',
+        appliedPaths: journal?.operations.map(({ path: filePath }) => filePath) || [],
+        usage: completedUsage,
+      };
+    }
+    await rm(attempt.candidateRoot, { recursive: true, force: true });
+    await rename(prepared.root, attempt.candidateRoot);
+    prepared = null;
+    const manifest = await realizationCandidateManifest(attempt.candidateRoot);
+    await attempt.markReady(manifest, {
+      installationPlanHash,
+    });
+    lifecycleComplete = true;
+    return {
+      ...built,
+      usage: completedUsage,
+    };
+  } catch (error) {
     if (prepared) await rm(prepared.root, { recursive: true, force: true });
-    return built;
+    await retainFailure(error);
+    if (error && typeof error === 'object') {
+      error.details = {
+        ...(error.details && typeof error.details === 'object' ? error.details : {}),
+        retained: retained || undefined,
+        workspaceRoot: workRoot,
+      };
+    }
+    throw error;
   }
-  if (!prepared) {
-    throw new GenesisError(
-      'REALIZATION_CANDIDATE_INVALID',
-      'The ready builder result has no matching deterministically validated candidate.',
-    );
-  }
-  await rm(attempt.candidateRoot, { recursive: true, force: true });
-  await rename(prepared.root, attempt.candidateRoot);
-  const manifest = await realizationCandidateManifest(attempt.candidateRoot);
-  await attempt.markReady(manifest, {
-    installationPlanHash: prepared.result.installationPlanHash,
-  });
-  return {
-    ...built,
-    usage: mergeQualityGeneration(generation(built.usage), qualityGeneration),
-  };
 }
 
 async function buildSubstrateMigrationProposal(request, input, attempt, services) {
@@ -829,19 +1030,87 @@ async function readyResult(request, input, attempted, services) {
 }
 
 async function propose(request, storeRoot, input, services) {
-  const attempted = await withReadyProposalAttempt({
+  const options = {
     storeRoot,
     kind: 'realization',
     inputIdentity: input.inputIdentity,
-  }, (attempt) => buildProposal(request, input, attempt, services));
+    workspace: request.inPlace ? 'in-place' : 'work',
+  };
+  const attempted = await withReadyProposalAttempt(
+    options,
+    (attempt) => buildProposal(request, input, attempt, services),
+  );
   if (attempted.value?.status === 'blocked') {
-    const result = blockedResult(attempted.value);
+    const result = blockedResult({
+      ...attempted.value,
+      workspaceRoot: attempted.proposal.workspaceRoot || request.projectRoot,
+    });
     await emit(request.onEvent, 'REALIZATION_PROPOSAL_BLOCKED', result.summary, {
       modelTurns: result.generation.modelTurns,
     });
     return result;
   }
+  if (attempted.value?.status === 'in-place-complete') {
+    const result = {
+      status: 'updated',
+      mode: MODE,
+      summary: 'Completed the whole-project Machine realization in the current worktree.',
+      applied: true,
+      runId: input.inputIdentity,
+      phase: 'completed',
+      selectedModules: attempted.value.modules.map(({ programPath }) => programPath),
+      changedFiles: attempted.value.changedPaths,
+      diff: '',
+      diagnostics: [],
+      quality: attempted.value.quality,
+      guidance: 'Review and commit the current worktree.',
+      generation: generation(attempted.value.usage),
+    };
+    await emit(request.onEvent, 'REALIZATION_IN_PLACE_COMPLETED', result.summary, {
+      selectedModules: result.selectedModules,
+      changedFiles: result.changedFiles,
+    });
+    return result;
+  }
   return readyResult(request, input, attempted, services);
+}
+
+async function retainedInPlaceInput(request, storeRoot) {
+  if (!request.inPlace) return null;
+  const state = await inspectReadyProposalState({ storeRoot });
+  if (
+    state.status !== 'failed'
+    || state.kind !== 'machine'
+    || state.workspace !== 'in-place'
+    || JSON.stringify(state.programPaths) !== JSON.stringify(request.programPaths)
+  ) return null;
+  const source = await readRegularFileInside(
+    path.dirname(state.frozenInputPath),
+    path.basename(state.frozenInputPath),
+    'READY_PROPOSAL_INVALID',
+    MAX_RETAINED_REALIZATION_INPUT_BYTES,
+  );
+  let input;
+  try {
+    input = JSON.parse(textDecoder.decode(source));
+  } catch {
+    throw new GenesisError(
+      'READY_PROPOSAL_INVALID',
+      'The retained in-place realization input is malformed.',
+    );
+  }
+  if (input.inputIdentity !== state.inputIdentity) {
+    throw new GenesisError(
+      'READY_PROPOSAL_INVALID',
+      'The retained in-place realization input identity differs from its failed state.',
+    );
+  }
+  try {
+    return await validateRetainedRealizationInput(request.projectRoot, input);
+  } catch (error) {
+    if (error?.code === 'REALIZATION_INPUT_CHANGED') return null;
+    throw error;
+  }
 }
 
 async function proposeSubstrateMigration(request, storeRoot, input, services) {
@@ -996,7 +1265,7 @@ async function abortProposal(request, storeRoot) {
     changedFiles: [],
     diff: '',
     diagnostics: [],
-    guidance: 'Run genesis realize to start one fresh non-resumable builder attempt.',
+    guidance: 'Run genesis realize to start a new builder attempt.',
     generation: emptyGeneration(),
   };
   await emit(request.onEvent, 'REALIZATION_ABORTED', result.summary);
@@ -1007,6 +1276,7 @@ const DEFAULT_SERVICES = Object.freeze({
   inspectRealizationInput,
   packageRoots: undefined,
   prepareRealizationCandidate,
+  preflightRealizationStack,
   processRunner: undefined,
   proposeRealization,
   runMachineDeslop,
@@ -1023,12 +1293,13 @@ export function createSimpleRealizationProjectController(overrides = {}) {
     const storeRoot = await readyProposalStoreRoot(context);
     if (normalized.abort) return abortProposal(normalized, storeRoot);
     if (normalized.write) return installReady(normalized, storeRoot, services);
-    const input = await services.inspectRealizationInput({
-      projectRoot: normalized.projectRoot,
-      programPaths: normalized.programPaths,
-      packageRoots: services.packageRoots,
-      substrateStrategies: services.substrateStrategies,
-    });
+    const input = await retainedInPlaceInput(normalized, storeRoot)
+      || await services.inspectRealizationInput({
+        projectRoot: normalized.projectRoot,
+        programPaths: normalized.programPaths,
+        packageRoots: services.packageRoots,
+        substrateStrategies: services.substrateStrategies,
+      });
     if (input.request.selectedProgramPaths.length === 0) {
       if (
         input.substrate.selection !== null
@@ -1048,6 +1319,18 @@ export function createSimpleRealizationProjectController(overrides = {}) {
       }
       const result = unchangedResult(input);
       await emit(normalized.onEvent, 'REALIZATION_UNCHANGED', result.summary);
+      return result;
+    }
+    const preflight = await services.preflightRealizationStack({
+      input,
+      processRunner: services.processRunner,
+      projectRoot: normalized.projectRoot,
+    });
+    if (preflight !== null) {
+      const result = preflightBlockedResult(input, preflight);
+      await emit(normalized.onEvent, 'REALIZATION_STACK_PREFLIGHT_BLOCKED', result.summary, {
+        selectedModules: result.selectedModules,
+      });
       return result;
     }
     return propose(normalized, storeRoot, input, services);

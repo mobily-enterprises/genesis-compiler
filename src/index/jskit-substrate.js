@@ -316,7 +316,7 @@ function validateLock(lock) {
   const unknownTopManagedKey = Object.keys(lock.managed || {}).find((key) => key !== 'ciWorkflow');
   if (unknownTopManagedKey) fail('Unsupported top-level JSKIT managed channel.', { path: LOCK_PATH, channel: unknownTopManagedKey });
   const placementTargets = new Set();
-  const managedFiles = new Set();
+  const managedFiles = new Map();
   let hasVite = false;
   for (const [packageId, entry] of Object.entries(lock.installedPackages)) {
     if (!plainObject(entry) || entry.packageId !== packageId || !plainObject(entry.managed)) fail('Malformed installed JSKIT package record.', { packageId });
@@ -358,7 +358,25 @@ function validateLock(lock) {
     if (!Array.isArray(managed.files ?? [])) fail('Malformed managed.files list.', { packageId });
     for (const managedFile of managed.files ?? []) {
       if (!plainObject(managedFile) || typeof managedFile.path !== 'string') fail('Malformed managed file record.', { packageId });
-      managedFiles.add(canonicalPath(managedFile.path, 'managed file'));
+      const managedPath = canonicalPath(managedFile.path, 'managed file');
+      const ownership = managedFile.ownership ?? 'app';
+      if (!['app', 'package'].includes(ownership)) {
+        fail('Managed file ownership must be app or package.', { packageId, path: managedPath, ownership });
+      }
+      if (
+        managedFile.hash !== undefined
+        && (typeof managedFile.hash !== 'string' || !/^(?:sha256:)?[0-9a-f]{64}$/u.test(managedFile.hash))
+      ) fail('Managed file hash is malformed.', { packageId, path: managedPath });
+      const prior = managedFiles.get(managedPath);
+      const record = {
+        packageId,
+        ownership,
+        hash: managedFile.hash?.replace(/^sha256:/u, '') || null,
+      };
+      if (prior && stableJson(prior) !== stableJson(record)) {
+        fail('Managed file path has conflicting package authority.', { path: managedPath });
+      }
+      managedFiles.set(managedPath, record);
     }
   }
   return { placementTargets, managedFiles, hasVite };
@@ -497,6 +515,25 @@ async function inspectDetailed(projectRoot) {
   if (!packageBytes) fail('A JSKIT lock requires root package.json.', { path: PACKAGE_PATH });
   const lockLedger = inspectJsonLedger(lockBytes, LOCK_PATH, 'lock:');
   const lockShape = validateLock(lockLedger.value);
+  for (const [managedPath, authority] of lockShape.managedFiles) {
+    const bytes = await optionalBytes(projectRoot, managedPath);
+    if (!bytes) {
+      fail('A JSKIT-managed file is missing while its owning package remains installed.', {
+        path: managedPath,
+        packageId: authority.packageId,
+      });
+    }
+    if (
+      authority.ownership === 'package'
+      && authority.hash !== null
+      && sha256(bytes).replace(/^sha256:/u, '') !== authority.hash
+    ) {
+      fail('A package-owned JSKIT-managed file differs from its installed hash.', {
+        path: managedPath,
+        packageId: authority.packageId,
+      });
+    }
+  }
   const packageLedger = inspectJsonLedger(packageBytes, PACKAGE_PATH, 'package:');
   const files = [lockLedger.file, packageLedger.file];
   const packageLockBytes = await optionalBytes(projectRoot, PACKAGE_LOCK_PATH);

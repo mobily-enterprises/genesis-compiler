@@ -1,10 +1,9 @@
 # Genesis technology profile: JSKIT
 
-This Genesis-only profile maps accepted, technology-neutral Program boundaries
-into the selected JSKIT stack. Program and its explicitly selected semantic
-defaults own product behavior. The stack owns the substrate and lifecycle, and
-the activated `jskit` Agent Skill owns reusable operations. This profile adds
-only the mapping between them. Block on a conflict or a required missing fact.
+This maps accepted Program boundaries into JSKIT.
+Program and its explicitly selected semantic defaults own product behavior;
+the stack and activated `jskit` Skill own substrate operations. Block on a
+conflict or required missing fact.
 
 Do not infer a conventional workflow, route family, field, control, message,
 navigation outcome, pending state, failure state, or persistence rule from the
@@ -16,18 +15,18 @@ behavior remains omitted.
 For a fresh candidate, scaffold once at its root:
 
 ```bash
-npx @jskit-ai/create-app <program-derived-app-name> --target . --force --tenancy-mode <derived-tenancy-mode>
+npx @jskit-ai/create-app <program-derived-app-name> --target . --force --tenancy-mode <derived-tenancy-mode> [--minimal]
 ```
 
-Do not create a nested application directory or select a reduced scaffold.
-Derive a safe application name without adding product meaning. Use `none` for
+Do not create a nested application directory. Use `--minimal` unless Program
+requires the stock starter surfaces. Derive a safe name without adding product
+meaning. Use `none` for
 `<derived-tenancy-mode>` only when the accepted Program explicitly describes a
 public application with no authentication, account, or workspace boundary and
 the selected stack permits that mapping. Otherwise use the tenancy mode named
 by accepted authority; block if none is supplied.
 
-Add a registered package only when the selected stack or the exact Program
-closure requires it:
+Add a package only when selected Stack or exact Program closure requires it:
 
 ```bash
 npx jskit add package <registered-package> <exact-derived-options>
@@ -45,10 +44,11 @@ npx jskit add package database-runtime-mysql \
   --db-password "$DB_PASSWORD"
 ```
 
-Keep those environment references intact. Never invent connection values,
-substitute an administrator account, inspect or print their values, manually
-write their ignored environment file, or report them. Let the registered
-package operation manage that file.
+Keep references intact. Never invent connection values. Never inspect or print their values.
+Never write them manually, use an administrator account, or pass
+literal environment-variable text as data. If binding or package setup fails,
+return a blocked result; do not substitute storage, routes, or a database layer.
+Let the registered package operation manage that file.
 
 Invoke a registered generator only when the Program, a selected semantic
 default, and the stack require the operation and the activated Skill documents
@@ -101,10 +101,12 @@ may consume a genuine shared contract. Build code may consume browser sources.
   the selected surface's `pagesRoot` to the empty root and use a target relative
   to that root. Never generate beneath a prefixed directory and declare the
   corresponding unprefixed route.
-- Adjust an installed routing root only when required to expose the exact
-  Program routes. Remove generated starter public surfaces that Program does
-  not declare. Preserve stack-native lifecycle, readiness, and inventory
-  surfaces; they are infrastructure, not starter product behavior.
+- Adjust routing only for exact Program routes. Remove generated starter public surfaces that Program does
+  not declare only when unmanaged. Never delete or
+  rename a `.jskit/lock.json` managed path while its package remains; adapt
+  app-owned paths in place.
+  Preserve stack-native lifecycle, readiness, and inventory surfaces; they are
+  infrastructure, not starter product behavior.
 - Derive normalized browser identities from installed routing configuration and
   runtime inventory. A route filename alone is not authority.
 - HTTP identity is method plus normalized route; browser identity is normalized

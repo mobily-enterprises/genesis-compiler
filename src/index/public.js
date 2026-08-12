@@ -164,6 +164,7 @@ export function realizeProject({
   abort = false,
   appServer,
   deslopRunner,
+  inPlace = false,
   onEvent,
   onRun,
   programPaths = [],
@@ -182,6 +183,7 @@ export function realizeProject({
   return realizeProgramProject({
     abort,
     deslopRunner: selected.deslopRunner,
+    inPlace,
     onEvent,
     programPaths,
     projectRoot,

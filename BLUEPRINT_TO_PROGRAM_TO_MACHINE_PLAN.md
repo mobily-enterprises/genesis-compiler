@@ -24,8 +24,9 @@ The initial release therefore has these mandatory decisions:
    Genesis-specific and is not an Agent Skill.
 5. Program creation is one whole-Program author/repair loop.
 6. Machine construction is one whole-closure builder/repair loop.
-7. Interrupted generation is not resumable in the initial release. A later
-   invocation abandons the old private attempt and starts again.
+7. Failed Machine construction retains one non-installable workspace and its
+   Codex thread identity. An unchanged invocation resumes it; changed inputs
+   archive it and start fresh. Program authoring retains only ready proposals.
 8. `genesis check` derives one structured Blueprint -> Program -> Machine state;
    `genesis next` recomputes it and performs exactly one transition.
 9. Blueprint/Program divergence never invokes a merge. Simultaneous divergence
@@ -397,6 +398,7 @@ release rather than triggering another research agent.
 ```text
 genesis realize
 genesis realize genesis/new-module.md
+genesis realize --in-place
 genesis realize --abort
 genesis realize --write
 ```
@@ -404,12 +406,20 @@ genesis realize --write
 - No operand realizes all unbound Program modules.
 - One operand realizes that module and its mechanically affected closure.
 - `--write` installs an already-ready unchanged proposal with no model call.
-- `--abort` discards the current private proposal.
-- There is no `realize --resume` in the initial release.
+- `--in-place` edits an initially clean current worktree directly and needs no
+  later `--write`.
+- `--abort` deletes retained realization state; it never reverts in-place Git
+  changes.
+- There is no separate `realize --resume` flag: the ordinary matching command
+  resumes automatically.
 
-If realizing Machine is interrupted, the next invocation starts a fresh proposal
-from the accepted real project. It may reuse installed substrate and ownership,
-but never an incomplete model phase.
+A controlled failed realization is retained as `failed`, never `ready`, with
+its frozen input, diagnostic, workspace, and Codex thread identity. Unchanged
+Program and Stack resume that workspace and exact thread when possible; an
+unavailable thread rolls over to a fresh thread in the same workspace. Changed
+inputs archive the old attempt and start fresh. Only the newest failed attempt
+is retained by default. A hard-killed unclassified attempt remains `abandoned`
+for diagnosis and is never installable.
 
 ## Transaction A: Blueprint to Program
 
@@ -729,7 +739,7 @@ the JSKIT technology profile.
 - Replace classifier/planner/per-module-author/checker/reviewer orchestration
   with one whole-Program proposal role.
 - Reuse existing Program parser, graph, defaults, diff, and install journal.
-- Store only a ready proposal, not resumable phase state.
+- Store only a ready Program proposal, not resumable Program phase state.
 - Delete obsolete prompts, schemas, roles, diagnostics, and tests.
 
 Gate: the Book Blueprint reaches a reviewable valid Program in at most three turns.
