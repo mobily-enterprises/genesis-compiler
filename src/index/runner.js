@@ -2472,8 +2472,6 @@ function normalizeDirectAppServerRole(value) {
     || !Number.isSafeInteger(value.maxJsonlBytes)
     || value.maxJsonlBytes < 1
     || value.maxJsonlBytes > maximumOutputBytes
-    || !Number.isSafeInteger(value.maxMilliseconds)
-    || value.maxMilliseconds < 1
   ) {
     throw new GenesisError(
       'CODEX_APP_SERVER_REQUEST_INVALID',
@@ -2569,7 +2567,9 @@ export function startCodexAppServerRun({
 
   const transportMode = appServer.mode;
   let maxEventBytes = directRole?.maxJsonlBytes ?? MAX_CODEX_OUTPUT_BYTES;
-  const maxMilliseconds = directRole?.maxMilliseconds ?? (18 * 60 * 1000);
+  // Direct roles have no model-time deadline. Atomic compiler runs retain the
+  // established fixed deadline independently of direct-role execution.
+  const maxMilliseconds = directRole === null ? 18 * 60 * 1000 : null;
   let state = activeRunState({
     phase,
     runId,
@@ -2767,7 +2767,13 @@ export function startCodexAppServerRun({
     void cancelTurnAndFail(error).catch(() => {});
   };
   const startModelDeadline = () => {
-    if (deadlineTimer || completed || terminalTurn !== null || !state.turnId) return;
+    if (
+      maxMilliseconds === null
+      || deadlineTimer
+      || completed
+      || terminalTurn !== null
+      || !state.turnId
+    ) return;
     deadlineTimer = setTimeout(() => {
       failBudget('modelMilliseconds', maxMilliseconds, maxMilliseconds);
     }, maxMilliseconds);
@@ -3938,7 +3944,6 @@ export function startDirectCodexAppServerRun({
   enabledCapabilities = [],
   failureCode,
   maxJsonlBytes,
-  maxMilliseconds,
   mode,
   model,
   onEvent,
@@ -3970,7 +3975,6 @@ export function startDirectCodexAppServerRun({
       enabledCapabilities,
       failureCode,
       maxJsonlBytes,
-      maxMilliseconds,
       model,
       outputSchema,
       resultInvalidCode,

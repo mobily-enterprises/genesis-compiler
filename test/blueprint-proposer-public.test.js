@@ -16,7 +16,6 @@ import { readBlueprint } from '../src/index/blueprint.js';
 import { buildCodexResponseFormatSchema } from '../src/index/codex-response-schema.js';
 import {
   DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-  DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
 } from '../src/index/direct-codex-role.js';
 import { readProgramGraph } from '../src/index/graph.js';
 import { buildProgramReceipt } from '../src/index/program-receipt.js';
@@ -165,11 +164,7 @@ test('Program-winner inspection and proposal exclude Blueprint, Machine, Stack, 
     requests[0].availableBounds.jsonlBytes,
     DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
   );
-  assert.equal(
-    requests[0].availableBounds.modelMilliseconds <= DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-    true,
-  );
-  assert.equal(requests[0].availableBounds.modelMilliseconds > 0, true);
+  assert.equal(Object.hasOwn(requests[0].availableBounds, 'modelMilliseconds'), false);
   assert.deepEqual(requests[0].allowedOutputPaths, ['output/blueprint-proposal.json']);
   assert.match(requests[0].prompt, /Welcome/u);
   assert.match(requests[0].prompt, /do not transcribe or paraphrase it provision by provision/u);
@@ -217,10 +212,7 @@ test('deterministic Blueprint repair stays bounded in one session', async (t) =>
     requests[1].availableBounds.jsonlBytes,
     DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
   );
-  assert.equal(
-    requests[1].availableBounds.modelMilliseconds,
-    DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-  );
+  assert.equal(Object.hasOwn(requests[1].availableBounds, 'modelMilliseconds'), false);
   assert.match(requests[1].prompt, /DETERMINISTIC DIAGNOSTICS/u);
   assert.match(requests[1].prompt, /not a patch or provision-by-provision Program restatement/u);
   assert.equal(requests.length <= BLUEPRINT_PROPOSAL_MAX_TURNS, true);

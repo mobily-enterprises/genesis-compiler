@@ -535,15 +535,15 @@ deterministic repair limit. They are not a tool-action quota: one framework
 turn may contain as many model/tool cycles as its owner permits.
 
 - The built-in Program runner uses `gpt-5.6-sol` at high reasoning, disables
-  tools, and gives each of its at most three turns thirty minutes of model time
-  plus 24 MiB of raw JSONL.
+  tools, gives each of its at most three turns no fixed model-time deadline,
+  and bounds each response to 24 MiB of raw JSONL.
 - The built-in `REALIZE_PROJECT` runner uses `gpt-5.5` at high reasoning and shares
-  eighteen model-execution minutes and 8 MiB of raw JSONL across its responses.
+  8 MiB of raw JSONL across its responses, with no fixed model-time deadline.
 - Neither built-in role has a model-started, command/tool, file-change, or
   tool-result-content limit. Action counts and deduplicated completed
   tool-result bytes may be observed as informational activity only.
 - A framework-supplied prompt runner owns its execution policy. Genesis exposes
-  only the built-in runner's remaining raw-JSONL/time bounds as advisory
+  only the built-in runner's remaining raw-JSONL bound as advisory
   `availableBounds`, but does not reject a framework result for elapsed time,
   reported output bytes, action counts, or tool-result-byte telemetry.
 - The Machine builder's model-visible task view is at most 48 KiB. It contains only
@@ -555,9 +555,10 @@ turn may contain as many model/tool cycles as its owner permits.
   commands already named by the activated Skill/profile. Generic help/list/show
   and tool-source inspection do not reconfirm a frozen operating lane.
 
-The built-in runner's bounds cover the initial call and every repair call
-together and never reset inside one proposal. Exceeding one returns a bounded
-blocked proposal; it never publishes ready state.
+The Program raw-JSONL bound applies separately to each response. The Machine
+builder's raw-JSONL bound covers the initial call and every repair call together
+and never resets inside one proposal. Exceeding the applicable bound returns a
+bounded blocked proposal; it never publishes ready state.
 
 Codex's strict typed configuration and finite capability gates are the best
 supported tool-surface approximation: Program disables every recognized local

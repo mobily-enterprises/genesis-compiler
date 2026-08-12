@@ -28,7 +28,6 @@ import {
 } from '../src/index/program-paths.js';
 import {
   DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-  DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
 } from '../src/index/direct-codex-role.js';
 import { buildCodexResponseFormatSchema } from '../src/index/runner.js';
 
@@ -514,7 +513,6 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
   assert.equal(result.sessionId, 'author-program-session');
   assert.deepEqual(result.usage.budget.limits, {
     jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-    modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   });
   assert.equal(result.usage.budget.limitScope, 'per-turn');
   assert.equal(result.usage.budget.observedScope, 'operation');
@@ -531,13 +529,7 @@ test('one AUTHOR_PROGRAM call returns a privately validated complete Program wit
   assert.deepEqual(requests[0].allowedOutputPaths, ['output/program-proposal.json']);
   assert.deepEqual(requests[0].availableBounds, {
     jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-    modelMilliseconds: requests[0].availableBounds.modelMilliseconds,
   });
-  assert.equal(
-    requests[0].availableBounds.modelMilliseconds <= DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-    true,
-  );
-  assert.equal(requests[0].availableBounds.modelMilliseconds > 0, true);
   assert.equal(Object.isFrozen(requests[0].availableBounds), true);
   assert.match(requests[0].prompt, /BLUEPRINT_PRODUCT_SENTINEL/u);
   assert.match(requests[0].prompt, /Greeting service/u);
@@ -634,10 +626,7 @@ test('deterministic graph diagnostics repair the complete candidate in the same 
   assert.equal(requests[0].mode, 'AUTHOR_PROGRAM');
   assert.equal(requests[1].mode, 'AUTHOR_PROGRAM');
   assert.equal(requests[1].sessionId, 'author-program-session');
-  assert.equal(
-    requests[1].availableBounds.modelMilliseconds,
-    DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-  );
+  assert.equal(Object.hasOwn(requests[1].availableBounds, 'modelMilliseconds'), false);
   assert.match(requests[1].prompt, /UNRESOLVED_PROGRAM_USE/u);
   assert.match(requests[1].prompt, /genesis\/home-page\.md/u);
   assert.match(requests[1].prompt, /@\/missing\.md#missing/u);
@@ -814,7 +803,6 @@ test('target-bound paths and implementation prose are repaired before a proposal
   for (const request of requests) {
     assert.deepEqual(request.availableBounds, {
       jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-      modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
     });
   }
   assert.match(requests[1].prompt, /PROGRAM_PATH_NOT_NEUTRAL/u);

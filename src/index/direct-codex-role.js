@@ -14,8 +14,6 @@ import { runProcess } from './process.js';
 import { startDirectCodexAppServerRun } from './runner.js';
 
 const LINUX_SETPRIV = '/usr/bin/setpriv';
-export const DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS = 30 * 60 * 1000;
-export const DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS = 18 * 60 * 1000;
 // A direct Program or Blueprint proposal may contain 1 MiB of validated source,
 // while app-server reports that source incrementally and again in terminal item
 // inventories.
@@ -268,15 +266,10 @@ export async function runDirectCodexRole({
   sessionId = null,
   workspaceRoot,
   maxJsonlBytes = null,
-  maxMilliseconds = null,
 } = {}) {
-  const millisecondsCeiling = disableTools
-    ? DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS
-    : DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS;
   const jsonlBytesCeiling = disableTools
     ? DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES
     : DIRECT_CODEX_MAX_JSONL_BYTES;
-  const millisecondsLimit = maxMilliseconds ?? millisecondsCeiling;
   const jsonlByteLimit = maxJsonlBytes ?? jsonlBytesCeiling;
   const model = disableTools ? 'gpt-5.6-sol' : 'gpt-5.5';
   const disabledCapabilities = disableTools
@@ -299,9 +292,6 @@ export async function runDirectCodexRole({
     || typeof disableTools !== 'boolean'
     || typeof processRunner !== 'function'
     || typeof persistent !== 'boolean'
-    || !Number.isSafeInteger(millisecondsLimit)
-    || millisecondsLimit < 1
-    || millisecondsLimit > millisecondsCeiling
     || !Number.isSafeInteger(jsonlByteLimit)
     || jsonlByteLimit < 1
     || jsonlByteLimit > jsonlBytesCeiling
@@ -345,7 +335,6 @@ export async function runDirectCodexRole({
       enabledCapabilities,
       failureCode,
       maxJsonlBytes: jsonlByteLimit,
-      maxMilliseconds: millisecondsLimit,
       mode,
       model,
       onEvent,
@@ -427,7 +416,7 @@ export async function runDirectCodexRole({
       env: { ...process.env, CODEX_HOME: path.resolve(roleStateDirectory) },
       input: prompt,
       maxBytes: jsonlByteLimit,
-      timeout: millisecondsLimit,
+      timeout: 0,
       detached: process.platform !== 'win32',
       onStdoutChunk: outputMonitor.observe,
       code: failureCode,
@@ -439,15 +428,6 @@ export async function runDirectCodexRole({
         ...error.details,
         counts: outputCountsWithObservedBytes(outputMonitor, error.details?.observedBytes),
       });
-    }
-    if (error?.code === failureCode && error.details?.timedOut === true) {
-      throw budgetExceeded(
-        mode,
-        'modelMilliseconds',
-        millisecondsLimit,
-        millisecondsLimit,
-        outputCountsWithObservedBytes(outputMonitor, error.details?.observedBytes),
-      );
     }
     if (error?.code === failureCode && error.details?.overflow === true) {
       throw budgetExceeded(
@@ -574,7 +554,6 @@ export function createDirectCodexAppServerRunner({
       ...profile,
       appServer,
       maxJsonlBytes: available.jsonlBytes ?? request.maxJsonlBytes,
-      maxMilliseconds: available.modelMilliseconds ?? request.maxMilliseconds,
       onRunHandle: (handle) => onRunHandle(handle, request),
       // Controller run identities are provenance (for example a candidate
       // hash plus an attempt). A live app-server handle always receives its

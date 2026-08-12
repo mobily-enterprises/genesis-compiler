@@ -1882,7 +1882,7 @@ test('a timed-out new turn start is cancelled on its exact thread before cleanup
   );
 });
 
-test('a turn-started notification begins the model deadline before the start RPC responds', async (t) => {
+test('a direct turn-started notification adds no model deadline before the start RPC responds', async (t) => {
   const root = await workspace(t, 'AUTHOR_PROGRAM');
   const privateRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'genesis-start-deadline-'));
   t.after(() => fs.rm(privateRoot, { recursive: true, force: true }));
@@ -1904,11 +1904,10 @@ test('a turn-started notification begins the model deadline before the start RPC
     appServer: {
       mode: 'shared',
       connect: async () => connection,
-      rpcTimeoutMilliseconds: 200,
+      rpcTimeoutMilliseconds: 30,
     },
     disableTools: true,
     failureCode: 'PROGRAM_AUTHORING_ROLE_FAILED',
-    maxMilliseconds: 20,
     mode: 'AUTHOR_PROGRAM',
     outputSchemaPath: schemaPath,
     prompt: 'Return the proposal.',
@@ -1919,8 +1918,8 @@ test('a turn-started notification begins the model deadline before the start RPC
   await assert.rejects(
     result,
     (error) => (
-      error.code === 'DIRECT_CODEX_BUDGET_EXCEEDED'
-      && error.details?.budget === 'modelMilliseconds'
+      error.code === 'CODEX_APP_SERVER_TIMEOUT'
+      && error.details?.operation === 'turn/start'
     ),
   );
   assert.equal(connection.requests.some(({ method }) => method === 'turn/interrupt'), true);
@@ -2136,7 +2135,6 @@ test('the public direct factory adapts the real Blueprint reconciliation mode', 
   const resultPromise = runner({
     availableBounds: {
       jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-      modelMilliseconds: 60_000,
     },
     mode: 'RECONCILE_BLUEPRINT_FROM_PROGRAM',
     outputSchemaPath: schemaPath,

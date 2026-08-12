@@ -13,7 +13,6 @@ import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
 import { isCodexThreadId } from './codex-identities.js';
 import {
   DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-  DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   runDirectCodexRole,
 } from './direct-codex-role.js';
 import { GenesisError } from './errors.js';
@@ -978,7 +977,6 @@ async function defaultProgramAuthorRunner({
     disableTools: true,
     failureCode: 'PROGRAM_AUTHORING_ROLE_FAILED',
     maxJsonlBytes: availableBounds.jsonlBytes,
-    maxMilliseconds: availableBounds.modelMilliseconds,
     mode,
     onEvent,
     outputSchemaPath,
@@ -1004,7 +1002,6 @@ function remapProgramBudgetError(error) {
   const budget = error.details?.budget;
   const limits = {
     jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-    modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   };
   if (!Object.hasOwn(limits, budget)) return error;
   return programBudgetExceeded(
@@ -1096,7 +1093,6 @@ function usageCounter() {
           maxTurns: PROGRAM_PROPOSAL_MAX_TURNS,
           limits: {
             jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-            modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
           },
           observed: { ...budgetObserved },
         },
@@ -1141,7 +1137,6 @@ export async function proposeProgram({
   let modelMilliseconds = 0;
   const budgetObserved = {
     jsonlBytes: 0,
-    modelMilliseconds: 0,
   };
   const activityObserved = {
     modelStartedActions: 0,
@@ -1224,7 +1219,6 @@ export async function proposeProgram({
           allowedOutputPaths: Object.freeze([RESULT_PATH]),
           availableBounds: Object.freeze({
             jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-            modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
           }),
           onEvent: observeEvent,
           persistent: true,
@@ -1235,7 +1229,6 @@ export async function proposeProgram({
         }));
       } catch (error) {
         modelMilliseconds += performance.now() - modelStartedAt;
-        budgetObserved.modelMilliseconds = Math.ceil(modelMilliseconds);
         if (!usesBuiltInRunner) throw error;
         const mapped = remapProgramBudgetError(error);
         if (mapped?.code === 'DIRECT_CODEX_BUDGET_EXCEEDED') {
@@ -1244,7 +1237,6 @@ export async function proposeProgram({
         throw mapped;
       }
       modelMilliseconds += performance.now() - modelStartedAt;
-      budgetObserved.modelMilliseconds = Math.ceil(modelMilliseconds);
       for (const name of Object.keys(activityObserved)) {
         activityObserved[name] += returnedRunnerCount(returned, name);
       }

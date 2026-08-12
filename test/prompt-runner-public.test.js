@@ -30,7 +30,6 @@ test('definePromptRunner exposes one frozen synchronous framework handoff', asyn
     inputIdentity: INPUT_IDENTITY,
     availableBounds: Object.freeze({
       jsonlBytes: 2_048,
-      modelMilliseconds: 10_000,
     }),
     allowedOutputPaths: Object.freeze(['output/result.json']),
     onEvent: async (event) => events.push(event),
@@ -61,7 +60,6 @@ test('definePromptRunner exposes one frozen synchronous framework handoff', asyn
   ]);
   assert.deepEqual(observed.availableBounds, {
     jsonlBytes: 2_048,
-    modelMilliseconds: 10_000,
   });
   assert.deepEqual(returned, { schemaVersion: 1, files: [] });
   assert.deepEqual(returned.runner, { sessionId: 'framework-session' });
@@ -90,15 +88,16 @@ test('definePromptRunner rejects malformed handlers and completions', async () =
       turn: 1,
       sessionId: null,
       inputIdentity: INPUT_IDENTITY,
-      availableBounds: { jsonlBytes: 1, modelMilliseconds: 1 },
+      availableBounds: { jsonlBytes: 1 },
     }),
     (error) => error.code === 'PROMPT_RUNNER_INVALID',
   );
 
   const mustNotRun = definePromptRunner(async () => assert.fail('invalid bounds must fail first'));
   for (const availableBounds of [
-    { jsonlBytes: 1 },
-    { jsonlBytes: 1, modelMilliseconds: 1, toolResultBytes: 1 },
+    {},
+    { jsonlBytes: 1, modelMilliseconds: 1 },
+    { jsonlBytes: 1, modelMilliseconds: null, toolResultBytes: 1 },
   ]) {
     await assert.rejects(
       mustNotRun({

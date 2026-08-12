@@ -15,7 +15,6 @@ import { promisify } from 'node:util';
 
 import {
   DIRECT_CODEX_MAX_JSONL_BYTES,
-  DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
 } from '../src/index/direct-codex-role.js';
 import {
   REALIZATION_BUILDER_MAX_PROMPT_BYTES,
@@ -833,14 +832,10 @@ test('one REALIZE_PROJECT turn edits the private worktree and returns a controll
         ),
         SKILL_RESOURCE_SOURCE,
       );
-      assert.equal(
-        request.availableBounds.modelMilliseconds <= DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
-        true,
-      );
+      assert.equal(Object.hasOwn(request.availableBounds, 'modelMilliseconds'), false);
       assert.equal(request.availableBounds.jsonlBytes, DIRECT_CODEX_MAX_JSONL_BYTES);
       assert.deepEqual(Object.keys(request.availableBounds).sort(), [
         'jsonlBytes',
-        'modelMilliseconds',
       ]);
       assert.equal(Object.isFrozen(request.availableBounds), true);
       assert.match(
@@ -1203,11 +1198,7 @@ test('deterministic diagnostics repair the same private worktree in one preserve
           request.availableBounds.jsonlBytes,
           DIRECT_CODEX_MAX_JSONL_BYTES - 200,
         );
-        assert.equal(
-          request.availableBounds.modelMilliseconds
-            <= requests[0].availableBounds.modelMilliseconds,
-          true,
-        );
+        assert.equal(Object.hasOwn(request.availableBounds, 'modelMilliseconds'), false);
       }
       await request.onEvent({
         code: 'CODEX_TURN_COMPLETED',
@@ -1291,6 +1282,8 @@ test('framework-reported activity and output bytes are informational', async (t)
     toolResultBytes: 300_000,
   });
   assert.equal(result.usage.budget.observed.jsonlBytes, DIRECT_CODEX_MAX_JSONL_BYTES + 1);
+  assert.equal(Object.hasOwn(result.usage.budget.limits, 'modelMilliseconds'), false);
+  assert.equal(Object.hasOwn(result.usage.budget.observed, 'modelMilliseconds'), false);
   assert.equal(Object.hasOwn(result.usage.budget.limits, 'toolResultBytes'), false);
   assert.equal(Object.hasOwn(result.usage.budget.observed, 'toolResultBytes'), false);
   assert.equal(result.usage.modelMilliseconds >= 0, true);

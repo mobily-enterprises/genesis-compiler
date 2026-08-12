@@ -76,7 +76,7 @@ Genesis uses several different workers. They are intentionally separate:
 | --- | --- |
 | **You, or your project AI** | Understand the product request, decide whether meaning or implementation should change, edit the appropriate project source, review proposals and diffs, run Genesis, and commit accepted work. |
 | **Genesis controller** | Ordinary deterministic JavaScript. It reads Git and metadata, resolves ownership, chooses a mode, assembles bounded context, validates results, installs files atomically, updates projections, and records private checkpoints. It does not invent behavior. |
-| **A specialist Codex agent** | One pinned role with one narrow job: author one complete Program, build one complete Machine, plan conversion, align implementation, or synchronize one module. Program uses `gpt-5.6-sol`; Machine construction uses the ordinary-tool-capable `gpt-5.5`; both use high reasoning. Their built-in runners have shared time/output bounds but no tool-action quota. Established Atomic, conversion, and synchronization roles retain their documented xhigh profile. Stack selection is deterministic and explicit. Program authoring and Machine construction may each repair for at most three turns in one session; neither generation run resumes across commands. |
+| **A specialist Codex agent** | One pinned role with one narrow job: author one complete Program, build one complete Machine, plan conversion, align implementation, or synchronize one module. Program uses `gpt-5.6-sol`; Machine construction uses the ordinary-tool-capable `gpt-5.5`; both use high reasoning. Their built-in direct runners have raw-output bounds but no fixed model-time or tool-action quota. Established Atomic, conversion, and synchronization roles retain their documented xhigh profile. Stack selection is deterministic and explicit. Program authoring and Machine construction may each repair for at most three turns in one session; neither generation run resumes across commands. |
 | **Native stack tools** | The real generator, package manager, compiler, test runner, browser tool, migration tool, or other executable selected by the stack. The Machine builder follows the activated technology Agent Skill and may invoke its normal scaffolder in the disposable candidate. Prepare and Verify run only the argv written in `genesis/stack.md`. |
 | **Git** | Supplies accepted comparison bases and changed-file evidence to compatibility synchronization. Whole-project Machine currency does not infer meaning from Git history or dirty status: version-five bindings compare exact semantic-input and owned-file hashes instead. Genesis stores private ready proposals and small install journals in Git metadata, but it never stages or commits the user's branch. |
 
@@ -395,7 +395,7 @@ Genesis parses every returned module and deterministically validates paths,
 size bounds, the complete public graph, dependency cycles, and named defaults.
 It may return compact diagnostics for repair in the same session, with three
 model turns maximum. The built-in Program role receives no local tools; its
-turns each receive thirty minutes of model time and a 24 MiB raw JSONL bound. A
+turns have no fixed model-time deadline and each has a 24 MiB raw JSONL bound. A
 rewrite of an absent frozen path is rejected, every path may appear at most
 once, and the complete assembled candidate remains independently bounded and
 validated. Repair prompts do not repeat frozen Program files. Unchanged
@@ -1332,10 +1332,10 @@ dedicated inner role thread. Supplying an exact idle session explicitly resumes
 that thread for the first role without changing Genesis's private candidate or
 review boundary.
 
-Connection/setup RPCs have a 15-second default deadline; the role's bounded
-app-server active-turn deadline begins only after its exact turn starts. Every
-model turn retains that bounded deadline. Disconnect recovery must prove and
-resume the same thread/turn or fail closed.
+Connection/setup RPCs have a 15-second default deadline. Direct-role model
+turns have no fixed model-time deadline; the separate Atomic compiler retains
+its documented active-turn deadline. Disconnect recovery must prove and resume
+the same thread/turn or fail closed.
 
 See `docs/vibe64-app-server-integration.md` for the planned host adapter. This
 repository does not modify or deploy Vibe64.
@@ -2250,7 +2250,7 @@ genesis program --write
 The ordinary command is non-writing. A valid proposal is kept privately and an
 unchanged ordinary call reuses it with no model turn. One proposal invocation
 has at most three high-reasoning turns in the same session. The built-in runner
-gives each bounded turn thirty minutes of model time and 24 MiB of raw JSONL, with tools
+gives each turn no fixed model-time deadline and 24 MiB of raw JSONL, with tools
 disabled.
 `--write` installs only the exact
 ready proposal and starts no AI; a small journal rolls an interrupted install
@@ -2381,13 +2381,13 @@ before those lifecycle commands: only an exact single-token
 `package.json#bin` identity with an owned JavaScript target is public, never an
 npm script.
 
-The built-in builder's at most three high-reasoning turns share one 18-minute
-model-execution budget and 8 MiB of raw JSONL. A repair receives only the
-remaining byte/time allowance. App-server setup RPCs are separately bounded,
+The built-in builder's at most three high-reasoning turns have no fixed
+model-time deadline and share 8 MiB of raw JSONL. A repair receives only the
+remaining byte allowance. App-server setup RPCs are separately bounded,
 with a 15-second default. There is no model-started, command/tool, file-change, or
 tool-result-content quota. Action counts and deduplicated completed tool-result
-bytes are informational telemetry only. Exhausting a built-in time or raw-JSONL
-bound returns one bounded diagnostic and can never publish a ready proposal.
+bytes are informational telemetry only. Exhausting the raw-JSONL bound returns
+one bounded diagnostic and can never publish a ready proposal.
 
 A failed native Prepare or Verify command contributes one bounded,
 sensitive-value-redacted output tail to the repair diagnostic. The builder
@@ -2411,7 +2411,7 @@ events, live steering, and interruption. Genesis still validates the candidate
 and the role's exact reported result before accepting it. Shared mode sends the
 same role configuration through a dedicated proxy connection to the existing
 app-server and leaves that server running when the connection closes. Streamed
-byte bounds, model-deadline termination, and connection cleanup remain runner
+byte bounds, explicit interruption, and connection cleanup remain runner
 mechanics.
 
 ```bash
@@ -3782,7 +3782,7 @@ import {
   containing absolute workspace/schema/result paths, the complete prompt,
   mode, turn, prior session id, frozen input identity, and advisory
   `availableBounds` containing only the built-in runner's remaining
-  `jsonlBytes` and `modelMilliseconds` hard bounds. The handler completes that
+  `jsonlBytes` hard bound. The handler completes that
   turn and returns its structured result plus a stable session id; Genesis
   still validates the result and candidate mechanically. Framework execution
   limits remain framework-owned.
@@ -3809,8 +3809,8 @@ import {
   deterministically and never overwrites an existing Blueprint.
 - `authorProgram(request)` asks one `AUTHOR_PROGRAM` role for the complete
   replacement Program and validates it mechanically. It makes at most three
-  same-session turns. Its built-in runner gives every bounded turn thirty
-  minutes of model time and 24 MiB of raw JSONL, with tools disabled and no
+  same-session turns. Its built-in runner gives every turn no fixed model-time
+  deadline and 24 MiB of raw JSONL, with tools disabled and no
   action-count guard; an unchanged
   ready proposal or accepted Program uses zero
   model turns. `write: true` installs only the ready proposal with roll-forward
@@ -3828,8 +3828,9 @@ import {
   from the frozen Blueprint, Program, stack, skills, profile, bindings, and source.
   Genesis derives the exact file ownership and transport evidence. It accepts
   zero or one Program path, makes at most three turns, and its built-in runner
-  shares the 18-minute and raw-JSONL bounds described above without an action or
-  tool-result-content quota. It has no resume control. `write: true` installs
+  has no fixed model-time deadline and shares the raw-JSONL bound described
+  above without an action or tool-result-content quota. It has no resume
+  control. `write: true` installs
   only the ready proposal; `abort: true` discards it.
 - `inspectBinding(request)` returns the authoritative environment, primary,
   auxiliaries, adapter, and normalized Machine binding without AI or writes.

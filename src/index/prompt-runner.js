@@ -50,13 +50,12 @@ function promptHandoff(request) {
     !availableBounds
     || typeof availableBounds !== 'object'
     || Array.isArray(availableBounds)
-    || Object.values(availableBounds).some((value) => (
-      !Number.isSafeInteger(value) || value < 0
-    ))
+    || !Number.isSafeInteger(availableBounds.jsonlBytes)
+    || availableBounds.jsonlBytes < 0
   ) invalid('Genesis supplied malformed built-in-runner bounds.');
   exactKeys(
     availableBounds,
-    ['jsonlBytes', 'modelMilliseconds'],
+    ['jsonlBytes'],
     'Built-in-runner bounds',
   );
 
@@ -73,8 +72,8 @@ function promptHandoff(request) {
     turn: request.turn,
     sessionId: request.sessionId,
     inputIdentity: request.inputIdentity,
-    // These describe the remaining bounds used by Genesis's built-in direct
-    // runner. An injected framework owns its own execution policy.
+    // This describes the remaining output bound used by Genesis's built-in
+    // direct runner. An injected framework owns its own execution policy.
     availableBounds: Object.freeze({ ...availableBounds }),
     allowedOutputPaths: Object.freeze((request.allowedOutputPaths || []).map((value) => (
       absoluteFile(request.workspaceRoot, value, 'Allowed output path')

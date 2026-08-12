@@ -16,8 +16,6 @@ import {
   DIRECT_CODEX_MAX_JSONL_BYTES,
   DIRECT_CODEX_NO_TOOL_CAPABILITIES,
   DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-  DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
-  DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
   createDirectCodexAppServerRunner,
   createDirectCodexOutputMonitor,
   runDirectCodexRole,
@@ -185,7 +183,7 @@ test('a direct role never stops on action count and reports activity', async (t)
   });
 });
 
-test('direct Program and realization calls wire high reasoning and their hard process caps', async (t) => {
+test('direct Program and realization calls wire high reasoning, output caps, and no time deadline', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-direct-codex-role-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const inheritedMarker = process.env.GENESIS_DIRECT_ROLE_TEST_ENV;
@@ -202,14 +200,12 @@ test('direct Program and realization calls wire high reasoning and their hard pr
       disableTools: true,
       mode: 'AUTHOR_PROGRAM',
       model: 'gpt-5.6-sol',
-      timeout: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
       maxBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
     },
     {
       disableTools: false,
       mode: 'REALIZE_PROJECT',
       model: 'gpt-5.5',
-      timeout: DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
       maxBytes: DIRECT_CODEX_MAX_JSONL_BYTES,
     },
   ]) {
@@ -252,7 +248,7 @@ test('direct Program and realization calls wire high reasoning and their hard pr
       assert.equal(invocation.command, 'codex');
       assert.equal(invocation.args[0], 'exec');
     }
-    assert.equal(invocation.options.timeout, input.timeout);
+    assert.equal(invocation.options.timeout, 0);
     assert.equal(invocation.options.maxBytes, input.maxBytes);
     assert.equal(invocation.options.detached, process.platform !== 'win32');
     assert.equal(invocation.options.cwd, root);
@@ -286,22 +282,18 @@ test('direct Program and realization calls wire high reasoning and their hard pr
     assert.equal(returned.runner.modelStartedActions, 0);
   }
 
-  assert.equal(DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS, 30 * 60 * 1000);
   assert.equal(DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES, 24 * 1024 * 1024);
-  assert.equal(DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS, 18 * 60 * 1000);
   assert.equal(DIRECT_CODEX_MAX_JSONL_BYTES, 8 * 1024 * 1024);
 
   for (const input of [
     {
       disableTools: true,
       maxJsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES + 1,
-      maxMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
       mode: 'AUTHOR_PROGRAM',
     },
     {
       disableTools: false,
       maxJsonlBytes: DIRECT_CODEX_MAX_JSONL_BYTES + 1,
-      maxMilliseconds: DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
       mode: 'REALIZE_PROJECT',
     },
   ]) {
@@ -367,6 +359,7 @@ test('standalone tool profiles retain the app-server handle path', async () => {
   for (const request of observed) {
     assert.equal(request.appServer, appServer);
     assert.equal(request.disableTools, false);
+    assert.equal(Object.hasOwn(request, 'maxMilliseconds'), false);
     assert.equal(typeof request.onRunHandle, 'function');
   }
   assert.deepEqual(
@@ -399,6 +392,7 @@ test('standalone Program authority profiles route through the no-tool app-server
   for (const request of observed) {
     assert.equal(request.appServer, appServer);
     assert.equal(request.disableTools, true);
+    assert.equal(Object.hasOwn(request, 'maxMilliseconds'), false);
     assert.equal(typeof request.onRunHandle, 'function');
   }
 });

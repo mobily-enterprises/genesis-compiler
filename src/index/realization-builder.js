@@ -10,7 +10,6 @@ import { performance } from 'node:perf_hooks';
 
 import {
   DIRECT_CODEX_MAX_JSONL_BYTES,
-  DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
   runDirectCodexRole,
 } from './direct-codex-role.js';
 import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
@@ -1067,10 +1066,7 @@ function usageCounter() {
         activity: { ...activityObserved },
         budget: {
           limits: { ...REALIZATION_BUDGET_LIMITS },
-          observed: {
-            modelMilliseconds: Math.ceil(modelMilliseconds),
-            ...budgetObserved,
-          },
+          observed: { ...budgetObserved },
         },
       });
     },
@@ -1452,7 +1448,7 @@ function repairPrompt(proposal, diagnostics) {
     }
     : '(The prior response was not a structurally usable realization proposal.)';
   return boundedBuilderPrompt(
-    `Your previous implementation candidate remains in this same private worktree and failed deterministic validation. Inspect and repair it in place. Return the entire corrected realization proposal, not a patch. Do not change frozen Genesis authority or already-owned modules. For the built-in runner, the initial call's time and raw-JSONL bounds continue; they do not reset.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${typeof previous === 'string' ? previous : stableJson(previous)}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`,
+    `Your previous implementation candidate remains in this same private worktree and failed deterministic validation. Inspect and repair it in place. Return the entire corrected realization proposal, not a patch. Do not change frozen Genesis authority or already-owned modules. For the built-in runner, the initial call's raw-JSONL bound continues; it does not reset.\n\nPREVIOUS CANDIDATE IDENTITY\n\n${typeof previous === 'string' ? previous : stableJson(previous)}\nDETERMINISTIC DIAGNOSTICS\n\n${stableJson(diagnostics)}`,
     'repair',
   );
 }
@@ -1481,7 +1477,6 @@ async function defaultRealizationBuilderRunner({
     disableTools: false,
     failureCode: 'REALIZATION_BUILDER_ROLE_FAILED',
     maxJsonlBytes: availableBounds.jsonlBytes,
-    maxMilliseconds: availableBounds.modelMilliseconds,
     mode,
     onEvent,
     outputSchemaPath,
@@ -1496,7 +1491,6 @@ async function defaultRealizationBuilderRunner({
 
 const REALIZATION_BUDGET_LIMITS = Object.freeze({
   jsonlBytes: DIRECT_CODEX_MAX_JSONL_BYTES,
-  modelMilliseconds: DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS,
 });
 const REALIZATION_COUNT_BUDGETS = Object.freeze([
   'jsonlBytes',
@@ -2132,14 +2126,6 @@ export async function proposeRealization({
       });
     };
     while (attempts < REALIZATION_PROPOSAL_MAX_TURNS) {
-      const remainingMilliseconds = Math.floor(
-        DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS - modelMilliseconds,
-      );
-      if (usesBuiltInRunner && remainingMilliseconds < 1) {
-        return blockedByBudget(
-          realizationBudgetExceeded('modelMilliseconds', Math.ceil(modelMilliseconds)),
-        );
-      }
       const remainingJsonlBytes = DIRECT_CODEX_MAX_JSONL_BYTES
         - consumedBudget.jsonlBytes;
       if (usesBuiltInRunner && remainingJsonlBytes < 1) {
@@ -2152,7 +2138,6 @@ export async function proposeRealization({
       const resultPath = path.join(stageRoot, `realization-proposal-turn-${attempts}.json`);
       const availableBounds = deepFreeze({
         jsonlBytes: Math.max(0, remainingJsonlBytes),
-        modelMilliseconds: Math.max(0, remainingMilliseconds),
       });
       const modelStartedAt = performance.now();
       let returned;
@@ -2173,13 +2158,9 @@ export async function proposeRealization({
           inputIdentity: input.inputIdentity,
         }));
       } catch (error) {
-        const priorModelMilliseconds = modelMilliseconds;
         modelMilliseconds += performance.now() - modelStartedAt;
         if (!usesBuiltInRunner) throw error;
-        const mapped = remapRealizationBudgetError(error, {
-          ...consumedBudget,
-          modelMilliseconds: priorModelMilliseconds,
-        });
+        const mapped = remapRealizationBudgetError(error, consumedBudget);
         if (
           mapped?.code === 'DIRECT_CODEX_BUDGET_EXCEEDED'
           && Object.hasOwn(REALIZATION_BUDGET_LIMITS, mapped.details?.budget)
@@ -2189,11 +2170,6 @@ export async function proposeRealization({
         throw mapped;
       }
       modelMilliseconds += performance.now() - modelStartedAt;
-      if (usesBuiltInRunner && modelMilliseconds > DIRECT_CODEX_REALIZATION_MAX_MILLISECONDS) {
-        return blockedByBudget(
-          realizationBudgetExceeded('modelMilliseconds', Math.ceil(modelMilliseconds)),
-        );
-      }
       const turnActivity = returnedRunnerCounts(returned, REALIZATION_ACTIVITY_COUNTS);
       for (const name of REALIZATION_ACTIVITY_COUNTS) {
         observedActivity[name] += turnActivity[name];

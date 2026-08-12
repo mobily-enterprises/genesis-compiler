@@ -13,7 +13,6 @@ import { buildCodexResponseFormatSchema } from './codex-response-schema.js';
 import { isCodexThreadId } from './codex-identities.js';
 import {
   DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-  DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
   runDirectCodexRole,
 } from './direct-codex-role.js';
 import { GenesisError } from './errors.js';
@@ -294,7 +293,6 @@ async function defaultRunner({
     disableTools: true,
     failureCode: 'BLUEPRINT_RECONCILIATION_ROLE_FAILED',
     maxJsonlBytes: availableBounds.jsonlBytes,
-    maxMilliseconds: availableBounds.modelMilliseconds,
     mode,
     onEvent,
     outputSchemaPath,
@@ -356,7 +354,6 @@ export async function proposeBlueprint({
         allowedOutputPaths: [RESULT_PATH],
         availableBounds: {
           jsonlBytes: DIRECT_CODEX_PROGRAM_MAX_JSONL_BYTES,
-          modelMilliseconds: DIRECT_CODEX_PROGRAM_MAX_MILLISECONDS,
         },
         onEvent,
         persistent: true,
