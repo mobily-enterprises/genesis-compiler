@@ -1,12 +1,13 @@
 import { readFile } from 'node:fs/promises';
 
 const root = new URL('../../', import.meta.url);
-const assets = Object.freeze({
-  companionBuild: new URL('prompts/companion-build.txt', root),
-  companionDeslop: new URL('prompts/companion-deslop.txt', root),
-  companionProgram: new URL('prompts/companion-program.txt', root),
-  companionResultSchema: new URL('schemas/companion-result.schema.json', root),
-});
+const assets = {
+  work: new URL('prompts/work.txt', root),
+  deslop: new URL('prompts/deslop.txt', root),
+  program: new URL('prompts/program.txt', root),
+  blueprint: new URL('prompts/blueprint.txt', root),
+  review: new URL('prompts/review.txt', root),
+};
 
 export async function readInstalledAsset(name) {
   const location = assets[name];

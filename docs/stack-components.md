@@ -42,12 +42,15 @@ What this component contributes.
 - Verify `tests`: `npm` `test`
 ````
 
-`Requires` forms dependency closure. Optional `Conflicts` uses the same list
+`Description` and `Requires` are the only required sections. `Requires` forms
+dependency closure. Optional `Conflicts` uses the same list
 format. `Knowledge` paths are relative either to Genesis or to the declared npm
-package; selected knowledge is loaded only for build. `Resources` declares
-generic alternative environment-name sets that core checks before a build
-turn. `allowEmpty` may name a required variable whose empty string is valid.
-`Commands` accepts only argument-safe `Verify` entries and runs after Deslop.
+package; selected knowledge is included in work prompts. `Resources` declares
+generic alternative environment-name sets reported by prompt generation and
+checked before verification. `allowEmpty` may name a required variable whose
+empty string is valid. `Deslop` contributes only to an explicitly requested
+cleanup prompt. `Commands` accepts only argument-safe `Verify` entries and runs
+only through `genesis verify`.
 
 A project selects component ids in `genesis/stack.md` and may replace component
 Verify defaults with its own `## Commands`. Adding Laravel, Python, PostgreSQL,

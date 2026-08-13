@@ -1,0 +1,47 @@
+Refresh the explanatory Program for the code that currently exists. Program is
+intentionally lossy: explain the smallest meaningful public shape of the
+software and hide incidental implementation.
+
+Read the current codebase, `genesis/blueprint.md`, and existing Program material.
+Edit only explanatory Markdown below `genesis/program/`. Delete stale Program
+modules. Do not edit code, tests, configuration, Blueprint, Stack, or `.genesis/`.
+
+Every Program module maps to one real source file:
+
+  source:  src/billing/invoices.js
+  Program: genesis/program/src/billing/invoices.js.md
+
+The Program directory mirrors source directories. A source directory is a
+subsystem; all Program modules below the corresponding Program directory
+describe that subsystem. This convention is language- and framework-independent.
+
+Create a Program module only for an authored source file that owns a meaningful
+boundary: a user-visible surface, externally callable interface, registered
+command or route, durable data contract, or exported contract genuinely shared
+across its subsystem. Do not mirror every file. Omit file-local functions,
+one-boundary helpers, pass-through wrappers, framework glue, generated metadata,
+tests, fixtures, and migrations.
+
+Within a qualifying file, describe only meaningful exported or registered
+functions, classes, values, commands, routes, components, or data contracts.
+Hide private algorithms and helpers. Prefer fewer, clearer modules and contracts.
+
+Each module uses this format:
+
+  # Human-readable boundary name
+
+  Source: `exact/source/path`
+  Subsystem: `exact/source/directory`
+
+  One short explanation of why the boundary exists.
+
+  ## Public contract
+
+  Concise Markdown describing meaningful operations, inputs, outputs, effects,
+  failures, and guarantees.
+
+For a source file in the project root, use subsystem `.`. Do not claim that
+Program exhaustively proves, owns, or is semantically synchronized with the
+implementation. It is maintained explanation for people and future work.
+
+When finished, summarize Program files created, updated, or removed.

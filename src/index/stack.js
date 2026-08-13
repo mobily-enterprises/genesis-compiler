@@ -6,42 +6,57 @@ import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { resolveStackPieces } from './stack-composition.js';
 import { normalizeStackPieceId } from './stack-piece.js';
-import { STACK_PATH } from './program-paths.js';
+import { STACK_PATH } from './paths.js';
 import { sha256, stableJson } from './utils.js';
 
-const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`(?:\s.*)?$/u;
-const COMPANION_STACK_SKELETON = '# Stack\n\n## Components\n';
+const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
+const STACK_SKELETON = '# Stack\n\n## Components\n';
+const STACK_SECTIONS = new Set(['Components', 'Commands']);
 
-function section(lines, name) {
-  const start = lines.findIndex((line) => line.trim() === `## ${name}`);
-  if (start === -1) return [];
-  let end = lines.length;
-  for (let index = start + 1; index < lines.length; index += 1) {
-    if (/^##\s+/u.test(lines[index])) {
-      end = index;
-      break;
+function parseSections(source) {
+  const lines = source.replace(/\r\n?/gu, '\n').split('\n');
+  if (lines.filter((line) => line.trim() === '# Stack').length !== 1) {
+    throw new GenesisError('STACK_INVALID', `${STACK_PATH} needs exactly one \`# Stack\` title.`);
+  }
+  const sections = new Map();
+  let current = null;
+  for (const line of lines) {
+    const heading = line.match(/^##\s+(.+?)\s*$/u);
+    if (heading) {
+      if (!STACK_SECTIONS.has(heading[1]) || sections.has(heading[1])) {
+        throw new GenesisError('STACK_INVALID', `Unknown or duplicate Stack section: ${heading[1]}.`);
+      }
+      current = [];
+      sections.set(heading[1], current);
+    } else if (current) current.push(line);
+    else if (line.trim() && line.trim() !== '# Stack') {
+      throw new GenesisError('STACK_INVALID', `${STACK_PATH} contains content outside a Stack section.`);
     }
   }
-  return lines.slice(start + 1, end);
+  return sections;
 }
 
-function componentIds(lines) {
-  const componentLines = section(lines, 'Components').filter((line) => line.trim());
-  return componentLines.map((line) => {
+function componentIds(sections) {
+  const componentLines = (sections.get('Components') || []).filter((line) => line.trim());
+  const ids = componentLines.map((line) => {
     const match = line.trim().match(COMPONENT_LINE);
     if (!match) {
       throw new GenesisError(
         'STACK_INVALID',
-        'Each Stack component must be one bullet beginning with its backticked component id.',
+        'Each Stack component must be exactly one bullet containing its backticked component id.',
         { path: STACK_PATH, observed: line },
       );
     }
     return normalizeStackPieceId(match[1]);
   });
+  if (new Set(ids).size !== ids.length) {
+    throw new GenesisError('STACK_INVALID', 'Stack contains a duplicate component id.', { path: STACK_PATH });
+  }
+  return ids;
 }
 
-function requestedComponents(lines) {
-  const ids = componentIds(lines);
+function requestedComponents(sections) {
+  const ids = componentIds(sections);
   if (ids.length === 0) {
     throw new GenesisError(
       'STACK_REQUIRED',
@@ -51,8 +66,7 @@ function requestedComponents(lines) {
   return ids;
 }
 
-function resolveComponents(catalog, requested) {
-  const resolution = resolveStackPieces({ catalog, requested });
+function knownPieces(resolution) {
   if (resolution.unknown.length > 0) {
     throw new GenesisError(
       'STACK_PIECE_UNKNOWN',
@@ -74,7 +88,7 @@ function renderStack(componentIdsValue, commandLines = []) {
   ].join('\n');
 }
 
-export async function addCompanionStackPieces({ pieces, projectRoot }) {
+export async function addStackPieces({ pieces, projectRoot }) {
   if (!Array.isArray(pieces) || pieces.length === 0) {
     throw new GenesisError('STACK_PIECE_REQUIRED', 'genesis stack add requires at least one component.');
   }
@@ -88,39 +102,32 @@ export async function addCompanionStackPieces({ pieces, projectRoot }) {
     source = await readFile(location, 'utf8');
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
-    source = COMPANION_STACK_SKELETON;
+    source = STACK_SKELETON;
   }
-  const lines = source.replace(/\r\n?/gu, '\n').split('\n');
-  const existing = componentIds(lines);
+  const sections = parseSections(source);
+  const existing = componentIds(sections);
   const catalog = await readBuiltinStackCatalog();
-  const resolution = resolveStackPieces({ catalog, existing, requested });
-  if (resolution.unknown.length > 0) {
-    throw new GenesisError(
-      'STACK_PIECE_UNKNOWN',
-      `No installed Stack component exists for ${resolution.unknown.join(', ')}.`,
-      { components: resolution.unknown },
-    );
-  }
-  const selected = resolution.pieces.map(({ id }) => id);
-  const commandLines = section(lines, 'Commands')
-    .filter((line) => line.trimStart().startsWith('- Verify '));
+  const selected = knownPieces(resolveStackPieces({ catalog, existing, requested }))
+    .map(({ id }) => id);
+  const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
+    .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const rendered = renderStack(selected, commandLines);
   if (rendered === source) {
-    return Object.freeze({
+    return {
       status: 'unchanged',
       summary: 'Every requested Stack component is already selected.',
       components: selected,
       changedFiles: [],
-    });
+    };
   }
   await mkdir(path.dirname(location), { recursive: true });
   await writeFile(location, rendered);
-  return Object.freeze({
+  return {
     status: 'updated',
     summary: `Selected Stack components: ${selected.join(', ')}.`,
     components: selected,
     changedFiles: [STACK_PATH],
-  });
+  };
 }
 
 function distinctCommands(commands) {
@@ -134,20 +141,13 @@ function distinctCommands(commands) {
 }
 
 function resourceDeclarations(components) {
-  const seen = new Set();
   return components.flatMap((piece) => piece.resources.map((resource) => ({
     component: piece.id,
     resource,
-  })))
-    .filter((declaration) => {
-      const key = JSON.stringify([declaration.component, declaration.resource]);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  })));
 }
 
-export async function readCompanionStack(projectRoot) {
+export async function readStack(projectRoot) {
   const location = path.join(projectRoot, STACK_PATH);
   let source;
   try {
@@ -161,22 +161,20 @@ export async function readCompanionStack(projectRoot) {
     }
     throw error;
   }
-  if (!/^# Stack[ \t]*$/mu.test(source)) {
-    throw new GenesisError('STACK_INVALID', `${STACK_PATH} needs one \`# Stack\` title.`);
-  }
-  const lines = source.replace(/\r\n?/gu, '\n').split('\n');
+  const sections = parseSections(source);
   const catalog = await readBuiltinStackCatalog();
-  const components = resolveComponents(catalog, requestedComponents(lines));
+  const components = knownPieces(resolveStackPieces({
+    catalog,
+    requested: requestedComponents(sections),
+  }));
   const projectCommands = parseStackCommandLines(
-    section(lines, 'Commands').filter((line) => (
-      !line.trim() || line.trimStart().startsWith('- Verify ')
-    )),
+    sections.get('Commands') || [],
     { path: STACK_PATH },
   ).map(({ line: _line, ...command }) => command);
   const componentCommands = components.flatMap((piece) => piece.commands);
   const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
   const resources = resourceDeclarations(components);
-  return Object.freeze({
+  return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
       components: components.map(({ id, sourceHash }) => ({ id, sourceHash })),
@@ -190,10 +188,10 @@ export async function readCompanionStack(projectRoot) {
       .map((piece) => piece.deslop || '')
       .filter(Boolean)
       .join('\n\n'),
-  });
+  };
 }
 
-export function companionStackModel(stack) {
+export function stackPromptContext(stack) {
   return {
     components: stack.components.map((piece) => ({
       id: piece.id,

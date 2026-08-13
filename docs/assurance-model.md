@@ -1,18 +1,19 @@
 # Assurance model
 
-Genesis reports four different things without conflating them:
+Genesis reports only facts it can establish mechanically:
 
-1. **Observed:** exact Git-visible file identities and process exit statuses.
-2. **Model-assessed:** implementation, Deslop, and explanatory Program results.
-3. **Behaviorally exercised:** a named Stack Verify command exited successfully.
-4. **Human-reviewed:** the ordinary Git diff was accepted and committed by a person.
+1. Blueprint, Stack, and Program files satisfy their small structural formats.
+2. Program modules refer to real source files and matching source directories.
+3. Stack-declared environment inputs are present and non-placeholder. This does
+   not prove that an external service is reachable; a verification command must
+   establish that when it matters.
+4. Named verification commands exited successfully against one exact code and
+   Stack identity.
 
-`current` means recorded identities match. `passed` names one command. Neither
-means the entire product is correct, exhaustively explained, or semantically
-converged. Program is deliberately lossy and may be wrong. The code and tests
-remain the implementation evidence; Git remains the review boundary.
+Prompt text, Program prose, and agent output are not assurance evidence.
+Genesis does not claim that product intent and code have converged, that Program
+is complete or semantically current, or that passing checks prove the whole
+product correct.
 
-A failed explanatory Program refresh is a warning after code and declared
-verification have completed. It preserves a resumable Program phase but does
-not reject the implementation. Only construction, verification, or a Program
-attempt that changed files outside `genesis/program/` blocks the workflow.
+Git remains the review and recovery boundary. The host running the generated
+prompt owns the agent and its interaction.

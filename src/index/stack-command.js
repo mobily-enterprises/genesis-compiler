@@ -14,10 +14,7 @@ function commandDiagnostic(stackPath, message, line, details = {}) {
   );
 }
 
-export function parseStackCommandLines(lines, {
-  path: stackPath,
-  requireCommands = false,
-} = {}) {
+export function parseStackCommandLines(lines, { path: stackPath } = {}) {
   const commands = [];
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -51,7 +48,7 @@ export function parseStackCommandLines(lines, {
     const argv = matches.map((match) => match[1]);
     const command = argv[0];
     if (
-      command.includes('\0')
+      argv.some((value) => value.includes('\0'))
       || /\s/u.test(command)
       || path.isAbsolute(command)
       || command.split(/[\\/]/u).includes('..')
@@ -71,11 +68,5 @@ export function parseStackCommandLines(lines, {
     });
   }
 
-  if (requireCommands && commands.length === 0) {
-    commandDiagnostic(
-      stackPath,
-      'The Commands section must contain at least one command.',
-    );
-  }
   return commands;
 }

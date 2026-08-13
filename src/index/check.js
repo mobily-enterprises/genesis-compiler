@@ -1,0 +1,89 @@
+import { readBlueprint } from './blueprint.js';
+import { readStack } from './stack.js';
+import { asDiagnostic } from './errors.js';
+import { gitContext } from './git.js';
+import { inspectProgram } from './program.js';
+import { inspectVerification } from './project-state.js';
+import { missingStackResources } from './stack-preflight.js';
+
+function invalidResult(area, error) {
+  return {
+    status: 'invalid',
+    blueprint: area === 'blueprint' ? 'invalid' : 'valid',
+    stack: area === 'stack' ? 'invalid' : 'unknown',
+    program: 'unknown',
+    resources: 'unknown',
+    verification: 'unknown',
+    programFiles: [],
+    subsystems: [],
+    diagnostics: [asDiagnostic(error)],
+    guidance: error.message,
+  };
+}
+
+export async function checkProject({ environment = process.env, projectRoot } = {}) {
+  const root = (await gitContext(projectRoot)).projectRoot;
+  try {
+    await readBlueprint(root, { required: true, requireDescription: true });
+  } catch (error) {
+    return invalidResult('blueprint', error);
+  }
+
+  let stack;
+  try {
+    stack = await readStack(root);
+  } catch (error) {
+    return invalidResult('stack', error);
+  }
+
+  let program;
+  try {
+    program = await inspectProgram(root);
+  } catch (error) {
+    program = {
+      status: 'invalid',
+      files: [],
+      subsystems: [],
+      diagnostic: asDiagnostic(error),
+    };
+  }
+  const missingResources = missingStackResources({ environment, resources: stack.resources });
+  const verification = await inspectVerification({ projectRoot: root, stack });
+  const diagnostics = [
+    ...(program.diagnostic ? [program.diagnostic] : []),
+    ...missingResources,
+    ...(verification.status === 'invalid' ? [{
+      code: 'VERIFICATION_EVIDENCE_INVALID',
+      message: 'Saved verification evidence is malformed.',
+    }] : []),
+  ];
+
+  const guidance = [];
+  if (program.status === 'missing') guidance.push('Generate an explanatory Program prompt with genesis prompt --task program.');
+  if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
+  if (missingResources.length > 0) {
+    guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
+  }
+  if (['missing', 'stale'].includes(verification.status)) guidance.push('Run genesis verify to refresh concrete evidence.');
+  if (verification.status === 'unconfigured') guidance.push('Add project verification commands to genesis/stack.md.');
+  guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
+
+  const needsAttention = program.status === 'missing'
+    || missingResources.length > 0
+    || ['missing', 'stale', 'unconfigured'].includes(verification.status);
+
+  return {
+    status: program.status === 'invalid' || verification.status === 'invalid'
+      ? 'invalid'
+      : needsAttention ? 'attention' : 'ok',
+    blueprint: 'valid',
+    stack: 'valid',
+    program: program.status,
+    resources: missingResources.length > 0 ? 'missing' : 'inputs-present',
+    verification: verification.status,
+    programFiles: program.files,
+    subsystems: program.subsystems,
+    diagnostics,
+    guidance: guidance.join(' '),
+  };
+}

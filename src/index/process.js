@@ -1,17 +1,10 @@
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import { GenesisError } from './errors.js';
 
 const MAX_DIAGNOSTIC_OUTPUT = 16_384;
-
-export function processAlive(pid) {
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error?.code === 'EPERM';
-  }
-}
+const executeFile = promisify(execFile);
 
 function boundedDiagnosticOutput(buffer) {
   const source = buffer.toString('utf8');
@@ -33,80 +26,32 @@ function cleanGitEnvironment(overrides = {}) {
 export async function runProcess(command, args, {
   cwd,
   env = process.env,
-  input,
   maxBytes = 32 * 1024 * 1024,
   code = 'PROCESS_EXEC_FAILED',
 } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+  try {
+    const { stdout, stderr } = await executeFile(command, args, {
       cwd,
       env,
+      encoding: 'buffer',
+      maxBuffer: maxBytes,
       shell: false,
-      stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
-    const stdout = [];
-    const stderr = [];
-    let size = 0;
-    let overflow = false;
-    let settled = false;
-    let inputError = null;
-    const collect = (destination) => (chunk) => {
-      size += chunk.length;
-      if (size > maxBytes && !overflow) {
-        overflow = true;
-        child.kill('SIGKILL');
-      }
-      if (!overflow) destination.push(chunk);
-    };
-    child.stdout.on('data', collect(stdout));
-    child.stderr.on('data', collect(stderr));
-    child.on('error', (error) => {
-      if (settled) return;
-      settled = true;
-      reject(new GenesisError(code, `${command} could not be started: ${error.message}`, {
-        command,
-        args,
-        cause: error.code,
-      }));
+    return { status: 0, signal: null, stdout, stderr };
+  } catch (error) {
+    const stdout = Buffer.isBuffer(error.stdout) ? error.stdout : Buffer.from(error.stdout || '');
+    const stderr = Buffer.isBuffer(error.stderr) ? error.stderr : Buffer.from(error.stderr || '');
+    throw new GenesisError(code, `${command} failed: ${error.message}`, {
+      command,
+      args,
+      status: typeof error.code === 'number' ? error.code : null,
+      signal: error.signal || null,
+      cause: typeof error.code === 'string' ? error.code : undefined,
+      stdout: boundedDiagnosticOutput(stdout),
+      stderr: boundedDiagnosticOutput(stderr),
     });
-    child.on('close', (status, signal) => {
-      if (settled) return;
-      settled = true;
-      const result = {
-        status,
-        signal,
-        stdout: Buffer.concat(stdout),
-        stderr: Buffer.concat(stderr),
-        overflow,
-        observedBytes: size,
-      };
-      if (inputError) {
-        reject(new GenesisError(code, `${command} input or termination failed.`, {
-          command,
-          args,
-          cause: inputError.message,
-        }));
-      } else if (status === 0 && !overflow) resolve(result);
-      else reject(new GenesisError(code, `${command} exited unsuccessfully.`, {
-        command,
-        args,
-        status,
-        signal,
-        overflow,
-        observedBytes: size,
-        stdout: boundedDiagnosticOutput(result.stdout),
-        stderr: boundedDiagnosticOutput(result.stderr),
-      }));
-    });
-    child.stdin.on('error', (error) => {
-      if ((error?.code === 'EPIPE' && input === undefined) || settled) return;
-      inputError = error;
-      child.kill('SIGKILL');
-    });
-    if (input === undefined) child.stdin.end();
-    else child.stdin.end(input);
-  });
+  }
 }
 
 export async function runGit(cwd, args, options = {}) {
@@ -122,7 +67,6 @@ export async function runGit(cwd, args, options = {}) {
       GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
       ...options.env,
     }),
-    input: options.input,
     maxBytes: options.maxBytes,
     code: options.code || 'GIT_EXEC_FAILED',
   });

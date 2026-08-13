@@ -5,12 +5,6 @@ import path from 'node:path';
 
 import { fail } from './errors.js';
 
-export function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value) || ArrayBuffer.isView(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
-
 export function normalizeSource(source) {
   return String(source).replace(/\r\n?/gu, '\n');
 }
@@ -31,7 +25,7 @@ export function stableJson(value) {
   return `${JSON.stringify(stable(value), null, 2)}\n`;
 }
 
-export function toPosix(value) {
+function toPosix(value) {
   return value.split(path.sep).join('/');
 }
 
@@ -51,7 +45,7 @@ export function normalizeRelative(value) {
   return normalized === '.' ? '' : normalized;
 }
 
-export async function pathState(filePath, includeContent = true) {
+export async function pathState(filePath) {
   let handle;
   try {
     const info = await lstat(filePath);
@@ -61,13 +55,11 @@ export async function pathState(filePath, includeContent = true) {
     if (!info.isFile()) return { exists: true, special: true, mode: null, hash: null };
     handle = await open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0));
     const content = await handle.readFile();
-    const result = {
+    return {
       exists: true,
       hash: sha256(content),
       mode: (info.mode & 0o111) === 0 ? 0o100644 : 0o100755,
     };
-    if (includeContent) result.content = content.toString('base64');
-    return result;
   } catch (error) {
     if (error?.code === 'ELOOP') return { exists: true, symlink: true, mode: null, hash: null };
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return { exists: false, hash: null, mode: null };
@@ -75,11 +67,4 @@ export async function pathState(filePath, includeContent = true) {
   } finally {
     await handle?.close().catch(() => {});
   }
-}
-
-export function statesEqual(left, right) {
-  return Boolean(left?.exists) === Boolean(right?.exists)
-    && Boolean(left?.symlink) === Boolean(right?.symlink)
-    && Boolean(left?.special) === Boolean(right?.special)
-    && (!left?.exists || (left.hash === right.hash && left.mode === right.mode));
 }

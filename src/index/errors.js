@@ -11,7 +11,7 @@ export function fail(code, message, details = undefined) {
   throw new GenesisError(code, message, details);
 }
 
-export function diagnostic(code, message, line = undefined, details = undefined) {
+function diagnostic(code, message, line = undefined, details = undefined) {
   const value = { code, message };
   if (line !== undefined) value.line = line;
   if (details !== undefined) value.details = details;

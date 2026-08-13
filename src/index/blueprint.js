@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
-import { BLUEPRINT_PATH } from './program-paths.js';
-import { normalizeSource, sha256 } from './utils.js';
+import { BLUEPRINT_PATH } from './paths.js';
+import { normalizeSource } from './utils.js';
 
 export const BLUEPRINT_SKELETON_SOURCE = '# Blueprint\n\n';
 
@@ -20,7 +20,7 @@ export function parseBlueprintSource(value, { requireDescription = false } = {})
       path: BLUEPRINT_PATH,
     });
   }
-  return Object.freeze({ path: BLUEPRINT_PATH, source, description, sourceHash: sha256(source) });
+  return { path: BLUEPRINT_PATH, source, description };
 }
 
 export async function readBlueprint(projectRoot, { required = false, requireDescription = false } = {}) {

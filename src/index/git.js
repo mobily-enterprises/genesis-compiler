@@ -5,7 +5,7 @@ import { fail } from './errors.js';
 import { runGitText } from './process.js';
 
 /** Resolve one explicit project directory; Genesis never guesses another tree. */
-export async function gitContext(projectRoot) {
+export async function gitContext(projectRoot = process.cwd()) {
   let root;
   try { root = await realpath(path.resolve(projectRoot)); } catch (error) {
     fail('GIT_REPOSITORY_REQUIRED', `Project root does not exist: ${projectRoot}.`, {
@@ -22,5 +22,5 @@ export async function gitContext(projectRoot) {
   if (relative === '..' || relative.startsWith(`..${path.sep}`)) {
     fail('GIT_REPOSITORY_REQUIRED', `Project root is outside its reported Git worktree: ${projectRoot}.`);
   }
-  return Object.freeze({ projectRoot: root, repositoryRoot });
+  return { projectRoot: root, repositoryRoot };
 }

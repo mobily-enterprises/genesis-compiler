@@ -1,8 +1,8 @@
 {
   "name": "genesis-compiler",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "A local-first codebase companion for controlled AI changes, concrete checks, and concise Program explanations.",
+  "description": "An agent-independent prompt and verification companion for local codebases.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"
@@ -25,12 +25,13 @@
     "bin",
     "docs/assurance-model.md",
     "docs/stack-components.md",
-    "docs/vibe64-app-server-integration.md",
+    "docs/prompt-integration.md",
     "package.descriptor.mjs",
-    "prompts/companion-build.txt",
-    "prompts/companion-deslop.txt",
-    "prompts/companion-program.txt",
-    "schemas/companion-result.schema.json",
+    "prompts/blueprint.txt",
+    "prompts/deslop.txt",
+    "prompts/program.txt",
+    "prompts/review.txt",
+    "prompts/work.txt",
     "skills",
     "src",
     "stacks/pieces"

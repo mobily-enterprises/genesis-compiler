@@ -12,7 +12,7 @@ export async function testProject(t, {
   stack = ['nodejs'],
   commands = [],
 } = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-companion-test-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await exec('git', ['init', '--quiet'], { cwd: root });
   await mkdir(path.join(root, 'genesis'), { recursive: true });
@@ -30,20 +30,4 @@ export async function testProject(t, {
     await writeFile(path.join(root, file), source);
   }
   return root;
-}
-
-export function roleResult(summary = 'done') {
-  return {
-    status: 'completed',
-    summary,
-    diagnostic: '',
-  };
-}
-
-export function attachSession(result, sessionId) {
-  Object.defineProperty(result, 'runner', {
-    enumerable: false,
-    value: { sessionId },
-  });
-  return result;
 }

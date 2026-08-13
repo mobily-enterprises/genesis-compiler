@@ -11,37 +11,51 @@ import { testProject } from './helpers.js';
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
-test('CLI exposes only the small local companion command set', async () => {
+test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['blueprint init', 'stack add', 'realize', 'program', 'check', 'sway', 'interrupt']) {
+  for (const command of ['blueprint init', 'stack add', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
-  for (const retired of ['convert', 'sync', 'rebind', 'stack init', 'genesis next', '--write', '--in-place']) {
-    assert.equal(stdout.includes(retired), false, retired);
-  }
-  assert.match(stdout, /local Git worktree/u);
+  assert.match(stdout, /never starts or manages an AI agent/u);
 });
 
-test('missing Stack resource blocks in CLI before Codex starts', async (t) => {
+test('CLI prints a directly usable prompt and accepts an improvement request', async (t) => {
+  const root = await testProject(t, { blueprint: 'People can keep notes.' });
+  const { stdout } = await exec(process.execPath, [
+    cli, 'prompt', '--project-root', root, 'Add title filtering.',
+  ]);
+  assert.match(stdout, /^You are implementing/u);
+  assert.match(stdout, /Add title filtering\./u);
+  assert.match(stdout, /People can keep notes\./u);
+});
+
+test('missing Stack resources remain visible in prompts and block only verification', async (t) => {
   const root = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
   const env = { ...process.env };
   for (const name of ['DATABASE_URL', 'DB_CLIENT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']) delete env[name];
-  const result = await exec(process.execPath, [cli, 'realize', '--project-root', root, '--json'], {
-    env,
-  }).catch((error) => error);
-  assert.equal(result.code, 2);
-  const value = JSON.parse(result.stdout);
-  assert.equal(value.phase, 'preflight');
-  assert.equal(Object.hasOwn(value, 'applied'), false);
-  assert.match(value.summary, /DATABASE_URL OR DB_CLIENT/u);
-  await assert.rejects(readFile(path.join(root, '.genesis/run.json'), 'utf8'));
+
+  const prompt = await exec(process.execPath, [cli, 'prompt', '--project-root', root, '--json'], { env });
+  const promptResult = JSON.parse(prompt.stdout);
+  assert.equal(promptResult.status, 'ready');
+  assert.equal(promptResult.warnings[0].code, 'STACK_RESOURCE_MISSING');
+
+  const verification = await exec(process.execPath, [cli, 'verify', '--project-root', root, '--json'], { env })
+    .catch((error) => error);
+  assert.equal(verification.code, 2);
+  assert.equal(JSON.parse(verification.stdout).status, 'blocked');
+  await assert.rejects(readFile(path.join(root, '.genesis/verification.json'), 'utf8'));
 });
 
-test('CLI rejects session reuse without an addressable shared app-server', async (t) => {
-  const root = await testProject(t);
-  const result = await exec(process.execPath, [
-    cli, 'program', '--project-root', root, '--codex-session', 'thread-one', '--json',
-  ]).catch((error) => error);
-  assert.equal(result.code, 1);
-  assert.match(result.stderr, /requires --codex-app-server/u);
+test('CLI verify runs declared commands and records passing evidence', async (t) => {
+  const root = await testProject(t, {
+    commands: ['- Verify `focused`: `node` `-e` `process.exit(0)`'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const { stdout, stderr } = await exec(process.execPath, [
+    cli, 'verify', '--project-root', root,
+  ]);
+  assert.match(stderr, /Verifying: focused/u);
+  assert.match(stdout, /verify: passed/u);
+  const evidence = JSON.parse(await readFile(path.join(root, '.genesis/verification.json'), 'utf8'));
+  assert.equal(evidence.commands[0].label, 'focused');
 });

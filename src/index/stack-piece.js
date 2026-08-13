@@ -84,11 +84,11 @@ function knowledge(all, piecePath) {
     }
   }
   if (!values.skill) invalid(piecePath, '## Knowledge references require one Skill path.');
-  return Object.freeze({
+  return {
     package: values.package || null,
     skill: values.skill,
-    references: Object.freeze(values.references || []),
-  });
+    references: values.references || [],
+  };
 }
 
 function resources(all, piecePath) {
@@ -130,9 +130,9 @@ function resources(all, piecePath) {
         || new Set(required).size !== required.length
         || new Set(allowEmpty).size !== allowEmpty.length
       ) invalid(piecePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
-      return Object.freeze({ required: Object.freeze([...required]), allowEmpty: Object.freeze([...allowEmpty]) });
+      return { required: [...required], allowEmpty: [...allowEmpty] };
     });
-    return Object.freeze({ id: resource.id, environmentAlternatives: Object.freeze(environmentAlternatives) });
+    return { id: resource.id, environmentAlternatives };
   });
   if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
     invalid(piecePath, '## Resources contains a duplicate resource id.');
@@ -156,17 +156,17 @@ export function parseStackPieceSource(value, {
   const all = sections(source);
   const description = textSection(all, 'Description');
   const deslop = textSection(all, 'Deslop');
-  if (!description || !deslop) invalid(piecePath, 'Stack piece needs Description and Deslop guidance.');
+  if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
-  return Object.freeze({
+  return {
     id,
     sourceHash: sha256(source),
     description,
-    requires: Object.freeze(idList(all, 'Requires', piecePath, { required: true })),
-    conflicts: Object.freeze(idList(all, 'Conflicts', piecePath)),
+    requires: idList(all, 'Requires', piecePath, { required: true }),
+    conflicts: idList(all, 'Conflicts', piecePath),
     knowledge: knowledge(all, piecePath),
-    resources: Object.freeze(resources(all, piecePath)),
-    commands: Object.freeze(commands.map(({ line: _line, ...command }) => Object.freeze(command))),
+    resources: resources(all, piecePath),
+    commands: commands.map(({ line: _line, ...command }) => command),
     deslop,
-  });
+  };
 }

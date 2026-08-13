@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { GenesisError } from './errors.js';
-import { BLUEPRINT_PATH } from './program-paths.js';
+import { BLUEPRINT_PATH } from './paths.js';
 
-export async function initializeBlueprintFile({ onEvent, projectRoot }) {
+export async function initializeBlueprintFile({ projectRoot }) {
   const root = path.resolve(projectRoot);
   const location = path.join(root, BLUEPRINT_PATH);
   try {
@@ -17,30 +17,23 @@ export async function initializeBlueprintFile({ onEvent, projectRoot }) {
         { path: BLUEPRINT_PATH },
       );
     }
-    return Object.freeze({
+    return {
       status: 'unchanged',
       summary: `${BLUEPRINT_PATH} already contains the empty Blueprint.`,
       blueprintPath: BLUEPRINT_PATH,
       changedFiles: [],
-      guidance: 'Describe the product after the title, then run genesis realize.',
-    });
+      guidance: 'Describe the product after the title, then generate work with genesis prompt.',
+    };
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
   await mkdir(path.dirname(location), { recursive: true });
   await writeFile(location, BLUEPRINT_SKELETON_SOURCE, { flag: 'wx' });
-  const result = Object.freeze({
+  return {
     status: 'updated',
     summary: `Created ${BLUEPRINT_PATH}.`,
     blueprintPath: BLUEPRINT_PATH,
     changedFiles: [BLUEPRINT_PATH],
-    guidance: 'Describe the product after the title, then run genesis realize.',
-  });
-  await onEvent?.({
-    type: 'genesis.blueprint',
-    code: 'BLUEPRINT_INITIALIZED',
-    message: result.summary,
-    details: { path: BLUEPRINT_PATH },
-  });
-  return result;
+    guidance: 'Describe the product after the title, then generate work with genesis prompt.',
+  };
 }

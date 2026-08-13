@@ -5,25 +5,21 @@ function present(environment, name, allowEmpty) {
   return value.length > 0 || allowEmpty.includes(name);
 }
 
-function satisfied(environment, resource) {
-  return resource.environmentAlternatives.some(({ required, allowEmpty }) => (
-    required.every((name) => present(environment, name, allowEmpty))
-  ));
-}
-
-/** Core evaluates declarations; each Stack component defines their meaning. */
-export function preflightStackResources({ environment = process.env, resources = [] } = {}) {
+/** Core reports declarations; each Stack component defines their meaning. */
+export function missingStackResources({ environment = process.env, resources = [] } = {}) {
   if (!environment || typeof environment !== 'object' || !Array.isArray(resources)) {
-    throw new TypeError('Stack preflight requires an environment object and resource declarations.');
+    throw new TypeError('Stack resource inspection requires an environment object and resource declarations.');
   }
-  for (const { component, resource } of resources) {
-    if (satisfied(environment, resource)) continue;
+  return resources.flatMap(({ component, resource }) => {
+    const satisfied = resource.environmentAlternatives.some(({ required, allowEmpty }) => (
+      required.every((name) => present(environment, name, allowEmpty))
+    ));
+    if (satisfied) return [];
     const alternatives = resource.environmentAlternatives.map(({ required }) => required.join(' + '));
-    return Object.freeze({
+    return [{
       code: 'STACK_RESOURCE_MISSING',
       message: `Stack component ${component} requires ${resource.id}: ${alternatives.join(' OR ')}.`,
-      details: Object.freeze({ component, resource: resource.id, alternatives }),
-    });
-  }
-  return null;
+      details: { component, resource: resource.id, alternatives },
+    }];
+  });
 }

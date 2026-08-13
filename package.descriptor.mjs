@@ -1,10 +1,10 @@
-const descriptor = Object.freeze({
+const descriptor = {
   packageVersion: 1,
   packageId: "genesis-compiler",
-  version: "0.2.0",
+  version: "0.3.0",
   kind: "runtime",
   description:
-    "Provides a local-first codebase companion with direct Codex execution, steering, concrete Stack checks, failure continuation, and concise Program explanations.",
+    "Provides agent-independent prompts, concrete Stack checks, and concise Program explanations for local codebases.",
   dependsOn: [],
   capabilities: {
     provides: ["library.genesis"],
@@ -19,11 +19,11 @@ const descriptor = Object.freeze({
       surfaces: [
         {
           subpath: ".",
-          summary: "Exposes local Blueprint, Stack, code changes, Program refresh, currentness, progress, steering, and interruption operations."
+          summary: "Generates work, cleanup, review, Blueprint, and Program prompts and exposes local Stack verification and structural checks."
         },
         {
           subpath: "./cli",
-          summary: "Exposes the standalone Genesis command with stdin steering and optional shared Codex app-server reuse."
+          summary: "Exposes prompt generation and deterministic project inspection and verification commands."
         }
       ],
       containerTokens: { server: [], client: [] }
@@ -44,6 +44,6 @@ const descriptor = Object.freeze({
     files: [],
     text: []
   }
-});
+};
 
 export default descriptor;

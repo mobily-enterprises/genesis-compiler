@@ -30,7 +30,7 @@ function skillBody(source) {
 
 async function componentKnowledge(component) {
   if (!component.knowledge) {
-    return Object.freeze({ component: component.id, skill: null, references: [] });
+    return { component: component.id, skill: null, references: [] };
   }
   const knowledgeRoot = component.knowledge.package
     ? path.dirname(require.resolve(`${component.knowledge.package}/package.json`))
@@ -38,16 +38,16 @@ async function componentKnowledge(component) {
   const skillPath = path.join(knowledgeRoot, component.knowledge.skill);
   const [skill, references] = await Promise.all([
     readGuidance(skillPath, `${component.id} skill`),
-    Promise.all(component.knowledge.references.map(async (relative) => Object.freeze({
+    Promise.all(component.knowledge.references.map(async (relative) => ({
       path: relative,
       source: await readGuidance(path.join(knowledgeRoot, relative), `${component.id} reference`),
     }))),
   ]);
-  return Object.freeze({
+  return {
     component: component.id,
     skill: skillBody(skill),
-    references: Object.freeze(references),
-  });
+    references,
+  };
 }
 
 /** Loads only the package-relative guidance declared by selected Stack pieces. */
@@ -55,7 +55,5 @@ export async function resolveStackKnowledge(stack) {
   if (!stack || !Array.isArray(stack.components)) {
     throw new GenesisError('STACK_KNOWLEDGE_STACK_INVALID', 'Stack knowledge requires selected components.');
   }
-  return Object.freeze({
-    components: Object.freeze(await Promise.all(stack.components.map(componentKnowledge))),
-  });
+  return { components: await Promise.all(stack.components.map(componentKnowledge)) };
 }

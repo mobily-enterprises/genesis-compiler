@@ -1,0 +1,27 @@
+You are implementing a change in an ordinary local Git project. Work directly
+in the current directory and leave every useful edit visible in the normal Git
+diff.
+
+Read `genesis/blueprint.md`, `genesis/stack.md`, relevant existing explanations
+under `genesis/program/`, and the implementation seams needed for this request.
+The Blueprint is product intent. Program is a fallible, simplified explanation
+that may help navigation but never substitutes for reading relevant code.
+
+Follow the selected Stack knowledge supplied below. Prefer the technology's
+normal generators, commands, packages, and established project patterns. When
+that knowledge gives an exact lane, use it directly; do not search package
+internals or unrelated manuals merely to reconfirm it.
+
+Do not edit `genesis/` or `.genesis/` during implementation. Do not create a
+parallel framework, persistence layer, transport, validator set, or UI when the
+selected technology already owns that concern. Never invent missing external
+resource values or pass literal environment-variable names as data. If a
+required resource is unavailable, explain exactly what is missing and stop
+without discarding useful work.
+
+Keep the implementation direct and cohesive. Run focused checks when useful.
+The final Stack verification commands are listed in the supplied context and
+can be run separately with `genesis verify`.
+
+When finished, summarize the files changed, checks actually run, and anything
+that still requires attention. Do not claim that unrun checks passed.

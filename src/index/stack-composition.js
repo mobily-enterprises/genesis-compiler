@@ -34,5 +34,5 @@ export function resolveStackPieces({ catalog, existing = [], requested = [] } = 
       );
     }
   }
-  return Object.freeze({ pieces: Object.freeze(pieces), unknown: Object.freeze([...unknown].sort()) });
+  return { pieces, unknown: [...unknown].sort() };
 }

@@ -13,24 +13,6 @@ function builtinStackPiecePath(id) {
   return path.join(catalogRoot, `${id}.md`);
 }
 
-export async function readBuiltinStackPiece(id) {
-  const pieceId = normalizeStackPieceId(id, {
-    code: 'STACK_PIECE_UNKNOWN',
-  });
-  const piecePath = builtinStackPiecePath(pieceId);
-  let source;
-  try {
-    source = await readFile(piecePath, 'utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
-    throw error;
-  }
-  return parseStackPieceSource(source, {
-    expectedId: pieceId,
-    path: `builtin:${pieceId}`,
-  });
-}
-
 export async function readBuiltinStackCatalog() {
   let entries;
   try {

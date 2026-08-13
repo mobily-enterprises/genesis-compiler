@@ -1,0 +1,14 @@
+{
+  "codeHash": "sha256:f8c8066338905e1ee744892c4d07a658aaa5703b8ca16032f41f0599dd8d419b",
+  "commands": [
+    {
+      "argv": [
+        "npm",
+        "test"
+      ],
+      "label": "tests"
+    }
+  ],
+  "schemaVersion": 1,
+  "stackHash": "sha256:e77577122dede274284ae236c827224602ee0ca34e4bbbf5523a926c6597e119"
+}
