@@ -545,7 +545,10 @@ async function discoverTypedRouter(projectRoot) {
   };
 }
 
-async function assertTypedRouterProjection(projectRoot) {
+export async function assertJskitGeneratedProjections({ projectRoot } = {}) {
+  if (typeof projectRoot !== 'string' || !projectRoot) {
+    throw new TypeError('JSKIT generated projection validation requires projectRoot.');
+  }
   const router = await discoverTypedRouter(projectRoot);
   if (router === null) return;
   const bytes = await optionalBytes(projectRoot, router.dts);
@@ -668,9 +671,6 @@ export async function validateJskitSubstrateTransition({
 } = {}) {
   const before = await inspectDetailed(path.resolve(beforeRoot));
   const after = await inspectDetailed(path.resolve(afterRoot));
-  if (operation === 'additive-realization' && selectedProgramPaths.length > 0) {
-    await assertTypedRouterProjection(path.resolve(afterRoot));
-  }
   if (identity(before.inventory) !== identity(previous) || identity(after.inventory) !== identity(next)) {
     fail('JSKIT substrate transition inventories are stale or incomplete.');
   }

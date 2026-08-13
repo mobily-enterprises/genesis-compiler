@@ -12,6 +12,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  assertJskitGeneratedProjections,
   createJskitSubstrateStrategy,
   inspectJskitSubstrate,
   JSKIT_SUBSTRATE_STRATEGY_ID,
@@ -286,7 +287,7 @@ export default { plugins: [VueRouter({
   );
 });
 
-test('an ignored typed-router output may be absent until verification regenerates it', async (t) => {
+test('an ignored typed-router output is deferred until post-build validation', async (t) => {
   const root = await fixture(t);
   await rm(path.join(root, 'src/typed-router.d.ts'));
   const inventory = await inspectJskitSubstrate({ projectRoot: root });
@@ -295,14 +296,15 @@ test('an ignored typed-router output may be absent until verification regenerate
   const beforeRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-before-generated-router-'));
   t.after(() => rm(beforeRoot, { recursive: true, force: true }));
   const strategy = createJskitSubstrateStrategy();
+  await assert.doesNotReject(strategy.validateTransition({
+    beforeRoot,
+    afterRoot: root,
+    previous: await strategy.inspect({ projectRoot: beforeRoot }),
+    next: inventory,
+    selectedProgramPaths: ['genesis/books.md'],
+  }));
   await assert.rejects(
-    strategy.validateTransition({
-      beforeRoot,
-      afterRoot: root,
-      previous: await strategy.inspect({ projectRoot: beforeRoot }),
-      next: inventory,
-      selectedProgramPaths: ['genesis/books.md'],
-    }),
+    assertJskitGeneratedProjections({ projectRoot: root }),
     (error) => error?.code === 'JSKIT_SUBSTRATE_UNSUPPORTED'
       && /was not generated during verification/u.test(error.message),
   );
@@ -376,14 +378,7 @@ test('quality review may clean shared placement source but cannot change its str
 
 test('verification requires typed-router records to name every real route page', async (t) => {
   const root = await fixture(t);
-  const strategy = createJskitSubstrateStrategy();
-  const verify = async () => strategy.validateTransition({
-    beforeRoot: root,
-    afterRoot: root,
-    previous: await strategy.inspect({ projectRoot: root }),
-    next: await strategy.inspect({ projectRoot: root }),
-    selectedProgramPaths: ['genesis/books.md'],
-  });
+  const verify = async () => assertJskitGeneratedProjections({ projectRoot: root });
   await put(root, 'src/typed-router.d.ts', typedRouter([
     { file: 'src/pages/missing.vue', route: '/missing' },
   ]));

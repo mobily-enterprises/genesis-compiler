@@ -5,6 +5,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { GenesisError } from './errors.js';
+import { assertJskitGeneratedProjections } from './jskit-substrate.js';
 import { boundedDiagnosticOutput, runProcess } from './process.js';
 import {
   httpRouteSurfaceIdentity,
@@ -637,6 +638,10 @@ export async function inventoryJskitRuntimeSurfaces({
     throw new TypeError('JSKIT runtime inventory requires projectRoot.');
   }
   const root = path.resolve(projectRoot);
+  // Stack Prepare/Verify runs before public inventory. Validate generated
+  // projections here, after their native producer has had a chance to run,
+  // rather than during the earlier source/substrate transition.
+  await assertJskitGeneratedProjections({ projectRoot: root });
   const start = exactStartHarness(harnesses);
   const resources = uniqueResources(resourceHarnesses);
   const runId = randomBytes(12).toString('hex');
