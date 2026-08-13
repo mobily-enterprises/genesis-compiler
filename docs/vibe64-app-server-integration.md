@@ -122,13 +122,22 @@ events with `code: "CODEX_REASONING_SUMMARY"`. Human terminal output renders
 each nonblank summary line as a bullet. JSONL preserves the original bounded
 `message` and includes its run, phase, thread, and turn attribution.
 
-While the published run reports `steerable: true`, a host can call:
+The primary steering interface is newline-delimited stdin on the foreground
+CLI. A person may type one correction and press Enter; a process owner such as Vibe64 may
+write the same line to the child process pipe. Genesis snapshots the exact run
+when the complete line arrives, so queued input cannot spill into a successor
+role. Human mode acknowledges on stderr; JSONL mode emits a
+`genesis.steering` record. Keeping stdin open does not keep Genesis alive.
+
+An embedded host that does not use the CLI may instead call the published run
+while it reports `steerable: true`:
 
 ```js
 await active.steer("Keep categories optional.");
 ```
 
-The standalone CLI exposes the same exact-turn operation to a second process:
+The standalone CLI keeps `sway` as the fallback for a second process that does
+not own the foreground command's stdin:
 
 ```bash
 genesis sway "Keep categories optional."
@@ -149,7 +158,8 @@ needs to:
 3. Create one shared Genesis runner and register each `onRun` handle before the
    corresponding role becomes active.
 4. Render attributed progress, including reasoning-summary bullets.
-5. Forward correction and Stop actions to the exact current handle.
+5. Write newline-delimited corrections to Genesis stdin, and use the exact
+   current handle for Stop or richer embedded control.
 6. Present Genesis proposals for review and ask `checkProgram()` again before
    starting another transition.
 

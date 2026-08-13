@@ -1194,11 +1194,19 @@ replaces a missing thread. A later distinct role in the same command starts a
 fresh thread. Genesis closes only its WebSocket/proxy connection when the run ends, not
 the shared app-server.
 
+The primary steering interface is the foreground command's stdin. It accepts
+one steering message per newline while its published turn is steerable. Type
+the guidance and press Enter; Genesis
+forwards it to that exact run and prints `Steering accepted.` or a rejection.
+Controllers such as Vibe64 may keep the child process stdin open and write the
+same newline-delimited messages. With `--jsonl`, acknowledgements are emitted as
+`genesis.steering` records; `--json` suppresses acknowledgements.
+
 A single command may use several runs sequentially—for example, Machine
 construction followed by mandatory Deslop—but exactly one project run and one
 exact turn is published as active at a time. While the JSONL-producing command
-remains active, a second process may forward a correction or stop that exact
-turn:
+remains active, `genesis sway` is the fallback when a separate process does not
+own its stdin; `genesis interrupt` stops that exact turn:
 
 ```bash
 genesis sway "Keep categories optional."

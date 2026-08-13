@@ -80,9 +80,10 @@ PROJECT NAVIGATION AND AUTHORITY RECOVERY
   update prefixed with `genesis:`. These are concise model-authored progress
   summaries, not hidden chain-of-thought. Do not replace them with your own
   account of the inner model's reasoning.
-- If the user corrects an active app-server-backed transition, immediately run
-  `genesis sway <guidance>` for the same project, preserving the user's exact
-  guidance as one argument. This forwards the text to the exact active turn.
+- If the user corrects an active app-server-backed transition, write the user's
+  exact guidance plus a newline to the running Genesis process's stdin. Use
+  `genesis sway <guidance>` only when you do not own that stdin. Both forms
+  forward the text to the exact active turn.
   If Genesis reports that the turn is no longer steerable, tell the user and
   do not silently start a replacement turn. Use `genesis interrupt` only when
   the user asks to stop that exact active turn.

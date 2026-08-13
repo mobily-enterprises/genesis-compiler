@@ -25,6 +25,7 @@ import {
   updateProject,
 } from "./index.js";
 import { connectSharedCodexAppServer } from "./index/shared-codex-app-server.js";
+import { createStdinSteering } from "./index/stdin-steering.js";
 
 const USAGE = `Usage:
   genesis <program-or-implementation>
@@ -92,6 +93,9 @@ Options:
   --abort                Discard safe unfinished Program, Machine, conversion, or rebind work
   -h, --help             Show this help
 
+During a running model turn, type steering guidance and press Enter.
+Use genesis sway <guidance...> only from a separate process.
+
 Run \`genesis help --verbose\` for command explanations and examples.
 `;
 
@@ -149,7 +153,7 @@ const VERBOSE_COMMAND_HELP = Object.freeze([
   {
     usage: "genesis sway <guidance...>",
     description:
-      "Forwards guidance to the exact currently active Genesis app-server turn for this project. It never starts a new turn when the original turn has ended.",
+      "Fallback for a separate process: forwards guidance to the exact active turn. Normally type guidance into the running Genesis command and press Enter.",
   },
   {
     usage: "genesis interrupt",
@@ -1820,7 +1824,7 @@ function resultStatus(command, result) {
   return 0;
 }
 
-async function executeCommand(parsed) {
+async function executeCommand(parsed, { stdinSteering = null } = {}) {
   const { command, inputPath, inputPaths, options } = parsed;
   const onEvent = createProgressWriter(options.json, options.jsonl);
   const projectRoot = options.projectRoot ?? process.cwd();
@@ -1828,6 +1832,9 @@ async function executeCommand(parsed) {
   const appServerRunner = () => {
     sharedAppServerRunner ||= createProjectAppServerRunner({
       projectRoot,
+      ...(stdinSteering === null
+        ? {}
+        : { onRun: stdinSteering.onRun }),
       ...(options.codexAppServer === undefined
         ? {}
         : {
@@ -2108,6 +2115,17 @@ async function executeCommand(parsed) {
   }
 }
 
+function writeStdinSteeringResult(steering, { json, jsonl }) {
+  if (jsonl) {
+    writeLine(process.stdout, JSON.stringify({
+      type: "genesis.steering",
+      ...steering,
+    }));
+  } else if (!json) {
+    writeLine(process.stderr, steering.message);
+  }
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
   let json = false;
   let jsonl = false;
@@ -2128,7 +2146,19 @@ export async function runCli(argv = process.argv.slice(2)) {
 
     json = parsed.options.json;
     jsonl = parsed.options.jsonl;
-    const { outputCommand, result } = await executeCommand(parsed);
+    const stdinSteering = COMMAND_OPTIONS[parsed.command]?.includes("--codex-app-server") !== true
+      ? null
+      : createStdinSteering({
+          input: process.stdin,
+          onResult: (steering) => writeStdinSteeringResult(steering, { json, jsonl }),
+        });
+    let commandResult;
+    try {
+      commandResult = await executeCommand(parsed, { stdinSteering });
+    } finally {
+      await stdinSteering?.close();
+    }
+    const { outputCommand, result } = commandResult;
     if (json) {
       writeJsonResult(result);
     } else if (jsonl) {

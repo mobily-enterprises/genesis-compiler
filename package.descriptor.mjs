@@ -38,7 +38,7 @@ const descriptor = deepFreeze({
         },
         {
           subpath: "./cli",
-          summary: "Exposes command-line checking, update, one-step next, live reasoning summaries, sway, and interruption through the standalone Genesis entrypoint.",
+          summary: "Exposes command-line checking, update, one-step next, live reasoning summaries, stdin-first steering, sway fallback, and interruption through the standalone Genesis entrypoint.",
         },
       ],
       containerTokens: {

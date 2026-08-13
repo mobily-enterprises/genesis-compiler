@@ -24,6 +24,7 @@ import {
 } from './runner.js';
 
 const CONTROL_PROTOCOL = 'genesis-active-run-v1';
+export const MAX_GENESIS_SWAY_BYTES = 16 * 1024;
 const MAX_CONTROL_BYTES = 20 * 1024;
 // A control client must outlive the longest permitted app-server RPC. Ending
 // the socket first would let `sway` report a timeout even though the exact-turn
@@ -43,12 +44,12 @@ function exactProjectRoot(projectRoot) {
   return path.resolve(projectRoot);
 }
 
-function exactGuidance(text) {
+export function exactGenesisSwayGuidance(text) {
   if (
     typeof text !== 'string'
     || !text.trim()
     || text.includes('\0')
-    || Buffer.byteLength(text, 'utf8') > 16 * 1024
+    || Buffer.byteLength(text, 'utf8') > MAX_GENESIS_SWAY_BYTES
   ) {
     throw controlError(
       'GENESIS_SWAY_INVALID',
@@ -165,7 +166,7 @@ function parseControlRequest(line) {
       'Genesis active-run control received an unsupported request.',
     );
   }
-  if (value.action === 'sway') exactGuidance(value.text);
+  if (value.action === 'sway') exactGenesisSwayGuidance(value.text);
   if (value.action !== 'status') {
     const expected = value.expected;
     if (
@@ -628,7 +629,7 @@ async function requestActiveRun({ action, projectRoot, text = undefined }) {
   return requestControl(project, {
     protocol: CONTROL_PROTOCOL,
     action,
-    ...(action === 'sway' ? { text: exactGuidance(text) } : {}),
+    ...(action === 'sway' ? { text: exactGenesisSwayGuidance(text) } : {}),
     ...(expected === null ? {} : {
       expected: {
         runId: expected.runId,
