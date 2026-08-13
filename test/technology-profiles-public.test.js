@@ -13,7 +13,7 @@ import { sha256 } from '../src/index/utils.js';
 
 const PROFILE = `# Genesis technology profile: JSKIT\r\n\r\nMap neutral Program boundaries into the selected JSKIT environments.\r\n`;
 const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const INSTALLED_JSKIT_PROFILE_MAX_BYTES = 7_000;
+const INSTALLED_JSKIT_PROFILE_MAX_BYTES = 8_000;
 
 async function packageFixture(t, source = PROFILE) {
   const packageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'genesis-profile-'));
@@ -88,12 +88,18 @@ test('the installed JSKIT profile is a generic conditional Program-to-stack mapp
   assert.match(profile.instructions, /Do not spend actions on `help`, `list`, `show`, `list-placements`/u);
   assert.match(profile.instructions, /Use discovery only when a required fact is\s+genuinely absent or the exact command fails/u);
   assert.match(profile.instructions, /Leave preparation,\s+lifecycle checks, builds, and public verification to the caller/u);
+  assert.match(profile.instructions, /run `crud-server-generator scaffold`, then run `npm install`/u);
+  assert.match(profile.instructions, /run `crud-ui-generator crud` from the generated\s+shared resource/u);
+  assert.match(profile.instructions, /route-id parameter, displayed fields, and\s+navigation role from Program/u);
+  assert.match(profile.instructions, /Do not substitute `feature-server-generator`, raw HTTP\s+routes/u);
+  assert.match(profile.instructions, /exclude it through\s+Vue Router's literal `exclude` configuration/u);
+  assert.match(profile.instructions, /`src\/typed-router\.d\.ts` is generated verification output and may remain\s+ignored/u);
   assert.match(profile.instructions, /Never assume a\s+surface name or prefix/u);
   assert.match(profile.instructions, /A nonempty `pagesRoot` is a real URL prefix/u);
   assert.match(profile.instructions, /Program\s+declares root-level routes that omit the installed prefix/u);
   assert.match(profile.instructions, /set\s+the selected surface's `pagesRoot` to the empty root/u);
   assert.match(profile.instructions, /Never generate beneath a prefixed directory and declare the\s+corresponding unprefixed route/u);
-  assert.match(profile.instructions, /Remove generated starter public surfaces that Program does\s+not declare/u);
+  assert.match(profile.instructions, /Remove an undeclared starter\s+surface only when unmanaged/u);
   assert.match(profile.instructions, /Preserve stack-native lifecycle, readiness, and inventory\s+surfaces/u);
   assert.match(profile.instructions, /infrastructure, not starter product behavior/u);
   assert.match(profile.instructions, /A directory, package descriptor, package manifest, lockfile,\s+configuration file, launcher, or generated metadata is not a primary/u);
@@ -120,7 +126,6 @@ test('the installed JSKIT profile is a generic conditional Program-to-stack mapp
 
   for (const [label, forbidden] of [
     ['Book product names', /\bbooks?\b/iu],
-    ['fixed CRUD policy', /\bcrud\b|crud-(?:ui|server)-generator|generate\s+crud/iu],
     ['fixed home surface', /\bhome\b|surfaceDefinitions\.home|src\/pages\/home|\/home\b|surfaceId:\s*["']home/iu],
     ['fixed route or file names', /bookResource|bookId|packages\/books|registerRoutes|package\.descriptor\.mjs|\/api\b/iu],
     ['fixed generator options', /--resource-file|--id-param|--parent-title/iu],

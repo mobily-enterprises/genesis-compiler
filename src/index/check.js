@@ -156,7 +156,11 @@ async function inspectReadyProposalForUpdate(projectRoot, {
           currency: current.inputIdentity === state.inputIdentity ? 'failed' : 'stale',
         };
       } catch (error) {
-        return { ...state, currency: 'stale', diagnostic: asDiagnostic(error) };
+        return {
+          ...state,
+          currency: 'stale',
+          currencyDiagnostic: asDiagnostic(error),
+        };
       }
     }
     if (state.installInProgress) return { ...state, currency: 'installing' };

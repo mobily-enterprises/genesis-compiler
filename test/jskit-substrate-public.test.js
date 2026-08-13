@@ -149,7 +149,7 @@ test('the factory exposes the frozen JSKIT substrate strategy contract', () => {
   assert.equal(typeof strategy.validateTransition, 'function');
 });
 
-test('inspection inventories only ledgers, shared containers, and projections', async (t) => {
+test('inspection inventories durable substrate but not the generated typed-router output', async (t) => {
   const root = await fixture(t);
   const inventory = await inspectJskitSubstrate({ projectRoot: root });
   assert.deepEqual(inventory.files.map(({ path: filePath, kind }) => `${kind} ${filePath}`), [
@@ -158,7 +158,6 @@ test('inspection inventories only ledgers, shared containers, and projections', 
     'ledger package.json',
     'container src/placement.js',
     'container src/placementTopology.js',
-    'projection src/typed-router.d.ts',
   ]);
   assert.equal(inventory.files.some(({ path: filePath }) => filePath === '.env'), false);
   assert.equal(
@@ -167,6 +166,7 @@ test('inspection inventories only ledgers, shared containers, and projections', 
   );
   assert.equal(inventory.files.some(({ path: filePath }) => filePath === 'vite.config.mjs'), false);
   assert.equal(inventory.files.some(({ path: filePath }) => filePath === 'src/pages/books/index.vue'), false);
+  assert.equal(inventory.files.some(({ path: filePath }) => filePath === 'src/typed-router.d.ts'), false);
   assert.deepEqual(
     inventory.files.find(({ path: filePath }) => filePath === 'src/placement.js').records.map(({ id }) => id),
     [
@@ -232,10 +232,80 @@ test('an About generator transition preserves baseline records and attests exact
   const strategy = createJskitSubstrateStrategy();
   const previous = await strategy.inspect({ projectRoot: beforeRoot });
   const next = await strategy.inspect({ projectRoot: afterRoot });
-  assert.deepEqual(await strategy.validateTransition({ beforeRoot, afterRoot, previous, next }), {
+  assert.deepEqual(await strategy.validateTransition({
+    beforeRoot,
+    afterRoot,
+    previous,
+    next,
+    selectedProgramPaths: ['genesis/about-page.md'],
+  }), {
     status: 'valid',
-    changedPaths: ['src/placement.js', 'src/typed-router.d.ts'],
+    changedPaths: ['src/placement.js'],
   });
+});
+
+test('typed-router excludes preserve managed support pages without making them routes', async (t) => {
+  const root = await fixture(t);
+  const lockPath = path.join(root, '.jskit/lock.json');
+  const lock = JSON.parse(await readFile(lockPath, 'utf8'));
+  for (const managedPath of [
+    'src/pages/home.vue',
+    'src/pages/home/index.vue',
+    'src/pages/home/settings/index.vue',
+  ]) {
+    lock.installedPackages['@jskit-ai/shell-web'].managed.files.push({
+      path: managedPath,
+      ownership: 'app',
+    });
+    await put(root, managedPath, '<template><RouterView /></template>\n');
+  }
+  await put(root, '.jskit/lock.json', `${JSON.stringify(lock, null, 2)}\n`);
+  await put(root, 'vite.config.mjs', `import VueRouter from "vue-router/vite";
+export default { plugins: [VueRouter({
+  routesFolder: "src/pages",
+  exclude: ["src/pages/home.vue", "src/pages/home/**"],
+  dts: "src/typed-router.d.ts"
+})] };
+`);
+
+  const strategy = createJskitSubstrateStrategy();
+  const inventory = await strategy.inspect({ projectRoot: root });
+  await assert.doesNotReject(strategy.validateTransition({
+    beforeRoot: root,
+    afterRoot: root,
+    previous: inventory,
+    next: inventory,
+    selectedProgramPaths: ['genesis/books.md'],
+  }));
+  await rm(path.join(root, 'src/pages/home/settings/index.vue'));
+  await assert.rejects(
+    inspectJskitSubstrate({ projectRoot: root }),
+    (error) => error?.code === 'JSKIT_SUBSTRATE_UNSUPPORTED'
+      && error.details?.path === 'src/pages/home/settings/index.vue'
+      && /managed file is missing/u.test(error.message),
+  );
+});
+
+test('an ignored typed-router output may be absent until verification regenerates it', async (t) => {
+  const root = await fixture(t);
+  await rm(path.join(root, 'src/typed-router.d.ts'));
+  const inventory = await inspectJskitSubstrate({ projectRoot: root });
+  assert.equal(inventory.files.some(({ path: filePath }) => filePath === 'src/typed-router.d.ts'), false);
+
+  const beforeRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-before-generated-router-'));
+  t.after(() => rm(beforeRoot, { recursive: true, force: true }));
+  const strategy = createJskitSubstrateStrategy();
+  await assert.rejects(
+    strategy.validateTransition({
+      beforeRoot,
+      afterRoot: root,
+      previous: await strategy.inspect({ projectRoot: beforeRoot }),
+      next: inventory,
+      selectedProgramPaths: ['genesis/books.md'],
+    }),
+    (error) => error?.code === 'JSKIT_SUBSTRATE_UNSUPPORTED'
+      && /was not generated during verification/u.test(error.message),
+  );
 });
 
 test('placement changes cannot alter baseline records or add unmarked records', async (t) => {
@@ -266,7 +336,7 @@ test('placement changes cannot alter baseline records or add unmarked records', 
   );
 });
 
-test('quality review may clean shared placement source but cannot change its structure or projections', async (t) => {
+test('quality review may clean shared placement source but cannot change its structure', async (t) => {
   const beforeRoot = await fixture(t);
   const cleanedRoot = await fixture(t);
   await put(
@@ -302,51 +372,23 @@ test('quality review may clean shared placement source but cannot change its str
     previous,
     next: await strategy.inspect({ projectRoot: structuralRoot }),
   }), /preserve every established shared record identity/u);
-
-  const projectionRoot = await fixture(t);
-  await put(
-    projectionRoot,
-    'src/typed-router.d.ts',
-    (await readFile(path.join(projectionRoot, 'src/typed-router.d.ts'), 'utf8')).replace(
-      "import type { RouteRecordInfo } from 'vue-router'",
-      "import type { RouteRecordInfo } from 'vue-router';",
-    ),
-  );
-  await assert.rejects(strategy.validateTransition({
-    beforeRoot,
-    afterRoot: projectionRoot,
-    operation: 'quality-review',
-    previous,
-    next: await strategy.inspect({ projectRoot: projectionRoot }),
-  }), /cannot rewrite generated or package-ledger substrate/u);
 });
 
-test('typed-router projection changes require route inputs and preserve prior route records', async (t) => {
-  const beforeRoot = await fixture(t);
-  const afterRoot = await fixture(t);
-  await put(afterRoot, 'src/pages/books/index.vue', '<template>Edited books content</template>\n');
-  await put(afterRoot, 'src/typed-router.d.ts', typedRouter([
-    { file: 'src/pages/books/index.vue', route: '/renamed' },
-  ]));
-  const strategy = createJskitSubstrateStrategy();
-  await assert.rejects(
-    strategy.validateTransition({
-      beforeRoot,
-      afterRoot,
-      previous: await strategy.inspect({ projectRoot: beforeRoot }),
-      next: await strategy.inspect({ projectRoot: afterRoot }),
-    }),
-    (error) => error.code === 'JSKIT_SUBSTRATE_UNSUPPORTED',
-  );
-});
-
-test('typed-router records must name real route pages and topology identity includes owner', async (t) => {
+test('verification requires typed-router records to name every real route page', async (t) => {
   const root = await fixture(t);
+  const strategy = createJskitSubstrateStrategy();
+  const verify = async () => strategy.validateTransition({
+    beforeRoot: root,
+    afterRoot: root,
+    previous: await strategy.inspect({ projectRoot: root }),
+    next: await strategy.inspect({ projectRoot: root }),
+    selectedProgramPaths: ['genesis/books.md'],
+  });
   await put(root, 'src/typed-router.d.ts', typedRouter([
     { file: 'src/pages/missing.vue', route: '/missing' },
   ]));
   await assert.rejects(
-    inspectJskitSubstrate({ projectRoot: root }),
+    verify(),
     (error) => error.code === 'JSKIT_SUBSTRATE_UNSUPPORTED' && /no regular route-page input/u.test(error.message),
   );
 
@@ -355,13 +397,18 @@ test('typed-router records must name real route pages and topology identity incl
     { file: 'src/pages/books/index.vue', route: '/books/' },
   ]));
   await assert.rejects(
-    inspectJskitSubstrate({ projectRoot: root }),
+    verify(),
     (error) => error.code === 'JSKIT_SUBSTRATE_UNSUPPORTED' && /complete route-page projection/u.test(error.message),
   );
   await put(root, 'src/typed-router.d.ts', typedRouter([
     { file: 'src/pages/about.vue', route: '/about' },
     { file: 'src/pages/books/index.vue', route: '/books/' },
   ]));
+  await assert.doesNotReject(verify());
+});
+
+test('topology record identity includes its owner', async (t) => {
+  const root = await fixture(t);
   await put(root, 'src/placementTopology.js', `const placements = [];
 function addPlacementTopology(value = {}) { placements.push(value); }
 addPlacementTopology({ id: "page.section-nav", owner: "account" });
@@ -419,7 +466,13 @@ test('one fresh scaffold may establish only the fixed validated JSKIT substrate 
   const strategy = createJskitSubstrateStrategy();
   const previous = await strategy.inspect({ projectRoot: beforeRoot });
   const next = await strategy.inspect({ projectRoot: afterRoot });
-  assert.deepEqual(await strategy.validateTransition({ beforeRoot, afterRoot, previous, next }), {
+  assert.deepEqual(await strategy.validateTransition({
+    beforeRoot,
+    afterRoot,
+    previous,
+    next,
+    selectedProgramPaths: ['genesis/books.md'],
+  }), {
     status: 'valid',
     changedPaths: [
       '.jskit/lock.json',
@@ -427,7 +480,6 @@ test('one fresh scaffold may establish only the fixed validated JSKIT substrate 
       'package.json',
       'src/placement.js',
       'src/placementTopology.js',
-      'src/typed-router.d.ts',
     ],
   });
   assert.equal(
@@ -473,7 +525,6 @@ test('generic substrate transition accepts the exact fresh fixed-scaffold bootst
     'package.json',
     'src/placement.js',
     'src/placementTopology.js',
-    'src/typed-router.d.ts',
   ]);
   assert.equal(transition.transitionHash, sha256(stableJson({
     strategy: 'jskit-substrate@1',

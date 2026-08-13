@@ -1,0 +1,163 @@
+Genesis Notes realization incident, 2026-08-13
+
+Scope
+-----
+
+Project: /home/merc/testingGenesis
+Operation: genesis realize
+Retained candidate:
+  /home/merc/testingGenesis/.git/genesis/proposals/
+  41780a13b186ad6bcfdea1d284860b235c2df1401c17fd477072edfbffe487c4/
+  current/work
+Codex thread: 019ff8ec-574e-7891-baa4-7f1c61140e78
+Frozen input:
+  sha256:d01870c65f54880d2e20c50aa2a61b04a62a06b839ddbdeaf8b30b34628058bf
+Final diagnostic:
+  REALIZATION_PROPOSAL_INVALID
+  JSKIT_SUBSTRATE_UNSUPPORTED: Typed router file records are not a complete
+  route-page projection.
+
+The public project remained clean and unchanged. The failed private workspace,
+diagnostic, input identity, and Codex thread were retained and cannot be
+installed. This is the first live proof that retained-failure recovery works.
+
+What worked
+-----------
+
+1. Genesis supplied the selected JSKIT knowledge and database environment.
+2. Codex checked the DB variables without printing their values.
+3. Codex used the minimal JSKIT scaffold.
+4. Codex installed database-runtime-mysql and created only the live notes table
+   needed for generator introspection.
+5. Codex ran crud-server-generator and crud-ui-generator rather than replacing
+   them with raw Fastify, fetch, Knex, or file persistence.
+6. Personalization stayed mostly in generated app-owned seams: Note labels and
+   fields, noteId route naming, delete confirmation, and shell presentation.
+7. JSKIT Doctor, lint, server tests, client tests, production build, and six
+   browser smoke checks passed before Genesis rejected the candidate.
+8. Module Deslop made two small deduplications and did not delete managed files.
+
+Where time and tokens went
+--------------------------
+
+The surviving transcript contains 769 records, 144 shell calls, and 74
+reasoning-summary records. That is excessive for this small app.
+
+The main sources of avoidable work were:
+
+1. Codex reread broad JSKIT documentation and searched package implementation
+   internals after Genesis had already supplied the exact command lane.
+2. The CRUD server generator initially collided with shell-web ownership of
+   src/placement.js because routing/surface configuration was changed before
+   package composition was complete. Codex recovered with JSKIT commands, but
+   only after several exploratory passes.
+3. crud-ui-generator was invoked without the Program-derived noteId option, so
+   Codex later renamed recordId routes manually.
+4. Codex deleted scaffold tests, including one JSKIT-managed path, and then
+   spent time recovering them. A steer corrected this before final validation.
+5. JSKIT generated src/typed-router.d.ts during build but create-app explicitly
+   gitignored it. Genesis inventories Git-visible candidate files, so this
+   caused a deterministic repair turn whose only useful edit was removing that
+   ignore rule.
+6. shell-web requires five managed home/settings page files. Those files would
+   expose routes not accepted by the Notes Program. Codex correctly preserved
+   the managed files and used Vue Router's supported exclude option to keep
+   them out of the runtime route table.
+7. Genesis's JSKIT substrate adapter ignored Vue Router's exclude option. It
+   treated every physical .vue file below src/pages as an active route input,
+   then rejected the generated typed-router declaration for correctly omitting
+   the excluded managed home/settings pages. This was the terminal failure.
+
+The final failure was therefore deterministic controller/framework contract
+drift, not a broken Notes implementation and not a random model failure.
+
+Genericity boundary
+-------------------
+
+The controller must not know Vue, JSKIT, Laravel, MySQL variable names, or any
+other framework convention. It owns generic frozen inputs, candidate lifecycle,
+strategy selection, and comparison of Program-owned, stack-native, and observed
+public surfaces. A selected stack adapter owns its framework-specific facts.
+
+For JSKIT, that adapter may parse Vue Router configuration, JSKIT ledgers, and
+JSKIT-generated projections. A future Laravel adapter can inspect Laravel's
+registered routes and framework ledgers while returning the same generic
+substrate and public-surface contracts. The mechanism is shared; the framework
+parsers are not.
+
+Required fixes before retry
+---------------------------
+
+The fixes below are implemented in the accompanying Genesis change.
+
+1. The JSKIT substrate adapter must parse a literal VueRouter exclude array and
+   remove matching files from the expected typed-router projection. Excluded
+   files must still exist when .jskit/lock.json says they are managed.
+2. genesis check must show retained failure state, the exact diagnostic,
+   workspace, and recovery choices. Merely printing "Machine incomplete" hides
+   the most important current state.
+3. The JSKIT realization instructions should make the exact CRUD generator
+   options prominent, including the Program-derived route id parameter, and
+   prohibit package-source archaeology unless the exact documented command
+   fails.
+4. Generated typed-router handoff should be deterministic. The JSKIT scaffold
+   says the file is generated and intentionally ignored. Genesis should
+   validate it when Verify generates it, but must not inventory, install, or
+   force-commit that generated output.
+5. Managed starter pages are support files, not automatically product routes.
+   Preserve them, and exclude or redirect them through a stack-supported
+   mechanism when Program does not expose them.
+
+Route and Program authority
+---------------------------
+
+Implementation must not silently rewrite accepted Program. Otherwise a typo,
+debug screen, generator starter page, or compromised dependency could become
+product authority merely because it appeared in code.
+
+Use three classifications:
+
+1. Program-owned product route: must match an accepted Program surface.
+2. Stack/package-owned support route: allowed only when the selected Stack
+   explicitly declares it as a native surface.
+3. Unexpected product route: preserve the failed candidate. The immediate
+   recovery is to resume the same workspace/thread and steer it to remove the
+   route, or deliberately update the Blueprint and review the resulting full
+   Program before restarting realization. A future candidate-to-Program review
+   may shorten that flow, but Genesis must not silently rewrite Program.
+
+Router-excluded managed files are not routes and belong to none of those public
+surface sets.
+
+User recovery contract
+----------------------
+
+After a failed realization, Genesis should always print:
+
+- that the candidate is failed and non-installable;
+- the exact diagnostic and phase;
+- whether the workspace and Codex thread were retained;
+- genesis realize to resume unchanged inputs;
+- genesis realize --abort to discard;
+- a warning when Program or Stack changed and the old attempt will be archived;
+- for unexpected product behavior, clear guidance to remove it on resume or to
+  update and review product authority deliberately.
+
+For larger applications, validation should be checkpointed after deterministic
+construction stages. A cheap controller or stack-contract failure should be
+reported before another model turn whenever possible. Model repair remains for
+semantic code changes, not for predictable generated-file visibility,
+configured route exclusions, or known generator arguments.
+
+Retry acceptance
+----------------
+
+Before retrying with real Codex:
+
+1. Focused tests reproduce and pass the excluded-managed-page projection case.
+2. A focused CLI/check test proves retained failure details are visible.
+3. Existing JSKIT substrate and retained-realization tests remain green.
+4. The old failed attempt is removed only through genesis realize --abort.
+5. The retry begins from a fresh candidate and is observed for exact JSKIT
+   generator usage, unnecessary source archaeology, managed-file deletion, and
+   route-policy drift.

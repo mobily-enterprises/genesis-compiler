@@ -262,9 +262,33 @@ test("project update state blocks generation, aborts stale review, and rolls ins
       direction: null,
       currency: "failed",
       workspace: "work",
+      workspaceRoot: "/project/.git/genesis/current/work",
+      sessionId: "019ff8ec-574e-7891-baa4-7f1c61140e78",
+      diagnostic: {
+        code: "REALIZATION_PROPOSAL_INVALID",
+        message: "Typed router projection disagrees with its configured routes.",
+      },
     },
   }));
   assertNext(failedMachine, "resume-machine", ["genesis", "realize"]);
+  assert.deepEqual(failedMachine.recovery, {
+    status: "failed",
+    installable: false,
+    inputStatus: "current",
+    diagnostic: {
+      code: "REALIZATION_PROPOSAL_INVALID",
+      message: "Typed router projection disagrees with its configured routes.",
+    },
+    currencyDiagnostic: null,
+    workspace: "work",
+    workspaceRoot: "/project/.git/genesis/current/work",
+    sessionId: "019ff8ec-574e-7891-baa4-7f1c61140e78",
+  });
+  assert.deepEqual(failedMachine.choices, [{
+    id: "abort-machine",
+    argv: ["genesis", "realize", "--abort"],
+    reviewRequired: true,
+  }]);
 
   const failedInPlace = buildProjectUpdateState(currentProject({
     ready: {
@@ -280,6 +304,24 @@ test("project update state blocks generation, aborts stale review, and rolls ins
     "resume-machine",
     ["genesis", "realize", "--in-place"],
   );
+
+  const staleFailedMachine = buildProjectUpdateState(currentProject({
+    ready: {
+      status: "failed",
+      kind: "machine",
+      direction: null,
+      currency: "stale",
+      workspace: "work",
+      diagnostic: { code: "FAILED", message: "Old failure." },
+      currencyDiagnostic: { code: "INPUT_CHANGED", message: "Stack changed." },
+    },
+  }));
+  assertNext(staleFailedMachine, "restart-machine", ["genesis", "realize"]);
+  assert.equal(staleFailedMachine.recovery.inputStatus, "changed");
+  assert.equal(staleFailedMachine.recovery.installable, false);
+  assert.equal(staleFailedMachine.recovery.diagnostic.code, "FAILED");
+  assert.equal(staleFailedMachine.recovery.currencyDiagnostic.code, "INPUT_CHANGED");
+  assert.equal(staleFailedMachine.choices[0].id, "abort-machine");
 
   const stale = buildProjectUpdateState(currentProject({
     ready: {

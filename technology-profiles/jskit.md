@@ -72,6 +72,17 @@ application-owned seams that the accepted Program requires. Leave preparation,
 lifecycle checks, builds, and public verification to the caller when the
 realization protocol assigns them there.
 
+When Program selects conventional persisted CRUD, follow the activated CRUD
+reference exactly: create the validated live table in the supplied disposable
+database, run `crud-server-generator scaffold`, then run `npm install`. When
+Program also owns browser CRUD, run `crud-ui-generator crud` from the generated
+shared resource. Derive its target, route-id parameter, displayed fields, and
+navigation role from Program before running it. Extend only generated
+app-owned seams for accepted behavior the generators omit. If the lane fails,
+return its diagnostic. Do not substitute `feature-server-generator`, raw HTTP
+routes, `fetch()`, a custom Knex repository, file persistence, or a second
+migration for the generator-owned baseline.
+
 ## Boundary mapping
 
 | Program boundary | JSKIT realization | Environment |
@@ -101,10 +112,13 @@ may consume a genuine shared contract. Build code may consume browser sources.
   the selected surface's `pagesRoot` to the empty root and use a target relative
   to that root. Never generate beneath a prefixed directory and declare the
   corresponding unprefixed route.
-- Adjust routing only for exact Program routes. Remove generated starter public surfaces that Program does
-  not declare only when unmanaged. Never delete or
-  rename a `.jskit/lock.json` managed path while its package remains; adapt
-  app-owned paths in place.
+- Adjust routing only for exact Program routes. Remove an undeclared starter
+  surface only when unmanaged. Never delete or rename a `.jskit/lock.json`
+  managed path while its package remains; adapt app-owned paths in place. Keep
+  a managed support page that is not a Program route and exclude it through
+  Vue Router's literal `exclude` configuration; do not expose or adopt it.
+  `src/typed-router.d.ts` is generated verification output and may remain
+  ignored exactly as the scaffold configures it.
   Preserve stack-native lifecycle, readiness, and inventory surfaces; they are
   infrastructure, not starter product behavior.
 - Derive normalized browser identities from installed routing configuration and

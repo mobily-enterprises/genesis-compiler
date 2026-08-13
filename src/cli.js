@@ -1355,6 +1355,37 @@ function writeProjectUpdateState(update) {
     const label = `${layer.layer[0].toUpperCase()}${layer.layer.slice(1)}`;
     writeLine(process.stdout, `${label} state: ${layer.status}`);
   }
+  const recovery = update.recovery;
+  if (recovery?.status === "failed") {
+    writeLine(process.stdout, "Retained Machine attempt: failed (not installable)");
+    if (recovery.diagnostic?.code && recovery.diagnostic?.message) {
+      writeLine(
+        process.stdout,
+        `Failure: ${recovery.diagnostic.code}: ${recovery.diagnostic.message}`,
+      );
+    }
+    if (recovery.workspaceRoot) {
+      writeLine(process.stdout, `Retained workspace: ${recovery.workspaceRoot}`);
+    } else if (recovery.workspace === "in-place") {
+      writeLine(process.stdout, "Retained workspace: current project (--in-place)");
+    }
+    writeLine(
+      process.stdout,
+      `Codex session: ${recovery.sessionId || "not available; a new thread will be used"}`,
+    );
+    if (recovery.inputStatus === "changed") {
+      writeLine(
+        process.stdout,
+        "Frozen inputs changed; a normal retry archives this attempt and starts fresh.",
+      );
+      if (recovery.currencyDiagnostic?.code && recovery.currencyDiagnostic?.message) {
+        writeLine(
+          process.stdout,
+          `Input change: ${recovery.currencyDiagnostic.code}: ${recovery.currencyDiagnostic.message}`,
+        );
+      }
+    }
+  }
   const steps = Array.isArray(update.steps) ? update.steps : [];
   if (steps.length > 0) {
     writeLine(process.stdout, "Ordered steps:");

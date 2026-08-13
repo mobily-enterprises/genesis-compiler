@@ -164,6 +164,7 @@ function displayAction(selected) {
 
 function result(outcome, layers, steps, {
   choices = [],
+  recovery = null,
   selectedOperation = null,
 } = {}) {
   const selected = nextAction(selectedOperation);
@@ -175,6 +176,7 @@ function result(outcome, layers, steps, {
     nextAction: selected,
     nextCommand: displayAction(selected),
     choices,
+    ...(recovery === null ? {} : { recovery }),
   };
 }
 
@@ -236,18 +238,37 @@ function readyProposal(layers, ready) {
   if (ready.status === 'generating') {
     return blocked(layers, readyLayer(ready), 'proposal-generation-in-progress');
   }
-  if (ready.status === 'failed' && ready.currency === 'failed') {
-    const resume = ready.kind === 'machine'
-      ? operation('resume-machine', [
+  if (ready.status === 'failed' && ready.kind === 'machine') {
+    const abort = operation('abort-machine', ['genesis', 'realize', '--abort'], true);
+    const recovery = {
+      status: 'failed',
+      installable: false,
+      inputStatus: ready.currency === 'failed' ? 'current' : 'changed',
+      diagnostic: ready.diagnostic || null,
+      currencyDiagnostic: ready.currencyDiagnostic || null,
+      workspace: ready.workspace,
+      workspaceRoot: ready.workspaceRoot || null,
+      sessionId: ready.sessionId || null,
+    };
+    let selected = null;
+    if (ready.currency === 'failed') {
+      selected = operation('resume-machine', [
         'genesis',
         'realize',
         ...(ready.workspace === 'in-place' ? ['--in-place'] : []),
-      ])
-      : null;
-    if (resume === null) return blocked(layers, readyLayer(ready), 'repair-ready-proposal');
-    return result('command', layers, [step(1, readyLayer(ready), resume)], {
-      selectedOperation: resume,
-    });
+      ]);
+    } else if (ready.currency === 'stale') {
+      selected = ready.workspace === 'work'
+        ? operation('restart-machine', ['genesis', 'realize'])
+        : abort;
+    }
+    if (selected !== null) {
+      return result('command', layers, [step(1, readyLayer(ready), selected)], {
+        choices: selected === abort ? [] : [abort],
+        recovery,
+        selectedOperation: selected,
+      });
+    }
   }
   if (ready.currency === 'stale') {
     const aborts = {

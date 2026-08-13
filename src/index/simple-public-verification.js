@@ -638,7 +638,11 @@ export function comparePublicSurfaceInventory({
     )).join('; ');
     fail(
       'REALIZATION_PUBLIC_SURFACE_UNREQUESTED',
-      `The candidate exposes surfaces that are neither Program-owned nor stack-native: ${summary}`,
+      [
+        `The candidate exposes surfaces that are neither Program-owned nor stack-native: ${summary}.`,
+        'Resume the retained realization and remove accidental surfaces, or deliberately',
+        'update Blueprint and review Program before starting a fresh realization.',
+      ].join(' '),
       {
         surfaces: unexpected.map(({ kind, identity, strategy }) => ({ kind, identity, strategy })),
       },

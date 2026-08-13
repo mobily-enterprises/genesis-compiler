@@ -90,7 +90,7 @@ function walk(node, visit, seen = new Set()) {
   }
 }
 
-function literalProperty(object, name, { required = false } = {}) {
+function literalPropertyValue(object, name, { required = false } = {}) {
   const matches = object.properties.filter((property) => (
     property.type === 'ObjectProperty'
     && !property.computed
@@ -101,9 +101,68 @@ function literalProperty(object, name, { required = false } = {}) {
     if (required) fail(`JSKIT object requires literal ${name}.`);
     return null;
   }
-  const value = matches[0].value;
+  return matches[0].value;
+}
+
+function literalProperty(object, name, { required = false } = {}) {
+  const value = literalPropertyValue(object, name, { required });
+  if (value === null) return null;
   if (value.type !== 'StringLiteral') fail(`JSKIT ${name} must be one string literal.`);
   return value.value;
+}
+
+function literalStringListProperty(object, name) {
+  const value = literalPropertyValue(object, name);
+  if (value === null) return [];
+  if (value.type === 'StringLiteral') return [value.value];
+  if (
+    value.type !== 'ArrayExpression'
+    || value.elements.some((entry) => entry?.type !== 'StringLiteral')
+  ) {
+    fail(`JSKIT ${name} must contain only string literals.`);
+  }
+  const values = value.elements.map((entry) => entry.value);
+  if (new Set(values).size !== values.length) fail(`JSKIT ${name} repeats a value.`);
+  return values;
+}
+
+function routeExclusions(options, routesFolder) {
+  const exclusions = literalStringListProperty(options, 'exclude').map((pattern) => {
+    const tree = pattern.endsWith('/**');
+    const sourcePath = tree ? pattern.slice(0, -3) : pattern;
+    if (!sourcePath || /[*?\[\]{}()!+@]/u.test(sourcePath)) {
+      fail('Vue Router exclude supports literal paths and literal directory/** trees.', {
+        pattern,
+      });
+    }
+    const excludedPath = canonicalPath(sourcePath, 'Vue Router exclude');
+    if (
+      excludedPath !== routesFolder
+      && !excludedPath.startsWith(`${routesFolder}/`)
+    ) {
+      fail('Vue Router exclude must remain inside its literal routes folder.', {
+        pattern,
+        routesFolder,
+      });
+    }
+    return { kind: tree ? 'tree' : 'exact', path: excludedPath };
+  }).sort((left, right) => compareText(
+    `${left.kind}:${left.path}`,
+    `${right.kind}:${right.path}`,
+  ));
+  if (new Set(exclusions.map(({ kind, path: excludedPath }) => (
+    `${kind}:${excludedPath}`
+  ))).size !== exclusions.length) {
+    fail('Vue Router exclude repeats a normalized path.');
+  }
+  return exclusions;
+}
+
+function routeIsExcluded(relative, exclusions) {
+  return exclusions.some(({ kind, path: excludedPath }) => (
+    relative === excludedPath
+    || (kind === 'tree' && relative.startsWith(`${excludedPath}/`))
+  ));
 }
 
 function maskRemainder(source, ranges) {
@@ -471,19 +530,36 @@ async function discoverTypedRouter(projectRoot) {
   }
   const routesFolder = canonicalPath(literalProperty(calls[0].arguments[0], 'routesFolder', { required: true }), 'Vue Router routesFolder');
   const dts = canonicalPath(literalProperty(calls[0].arguments[0], 'dts', { required: true }), 'Vue Router dts');
+  const exclusions = routeExclusions(calls[0].arguments[0], routesFolder);
   const routeFiles = await listRegularFiles(projectRoot, routesFolder);
-  const routeIdentity = [];
+  const routeInputPaths = [];
   for (const file of routeFiles.filter(({ path: filePath }) => filePath.endsWith('.vue'))) {
     if (file.symlink || file.special) fail('A typed-router input is not a regular file.', { path: file.path });
     await readRegularFileInside(projectRoot, file.path, 'JSKIT_SUBSTRATE_UNSUPPORTED', 8 * 1024 * 1024);
-    routeIdentity.push({ path: file.path });
+    if (!routeIsExcluded(file.path, exclusions)) routeInputPaths.push(file.path);
   }
   return {
     dts,
     routesFolder,
-    routeInputPaths: routeIdentity.map(({ path: filePath }) => filePath),
-    routeInputHash: sha256(stableJson(routeIdentity)),
+    routeInputPaths,
   };
+}
+
+async function assertTypedRouterProjection(projectRoot) {
+  const router = await discoverTypedRouter(projectRoot);
+  if (router === null) return;
+  const bytes = await optionalBytes(projectRoot, router.dts);
+  if (!bytes) {
+    fail('Configured typed-router projection was not generated during verification.', {
+      path: router.dts,
+    });
+  }
+  inspectTypedRouter(
+    bytes,
+    router.dts,
+    router.routesFolder,
+    new Set(router.routeInputPaths),
+  );
 }
 
 async function hasNativeMarker(projectRoot) {
@@ -509,7 +585,7 @@ async function inspectDetailed(projectRoot) {
   const lockBytes = await optionalBytes(projectRoot, LOCK_PATH);
   if (!lockBytes) {
     if (await hasNativeMarker(projectRoot)) fail('JSKIT authority markers exist without .jskit/lock.json.', { path: LOCK_PATH });
-    return { inventory: { strategy: JSKIT_SUBSTRATE_STRATEGY_ID, complete: true, files: [] }, routeInputHash: null };
+    return { inventory: { strategy: JSKIT_SUBSTRATE_STRATEGY_ID, complete: true, files: [] } };
   }
   const packageBytes = await optionalBytes(projectRoot, PACKAGE_PATH);
   if (!packageBytes) fail('A JSKIT lock requires root package.json.', { path: PACKAGE_PATH });
@@ -555,19 +631,9 @@ async function inspectDetailed(projectRoot) {
     if (!plainObject(value) || value.version !== 1 || !Array.isArray(value.entries)) fail('Unsupported managed Vite proxy projection.', { path: VITE_PROXY_PATH });
     files.push({ path: VITE_PROXY_PATH, kind: 'projection', contentHash: sha256(bytes) });
   }
-  const router = await discoverTypedRouter(projectRoot);
-  if (router) {
-    const bytes = await optionalBytes(projectRoot, router.dts);
-    if (!bytes) fail('Configured typed-router projection is missing.', { path: router.dts });
-    files.push(inspectTypedRouter(bytes, router.dts, router.routesFolder, new Set(router.routeInputPaths)));
-  }
   files.sort((left, right) => compareText(left.path, right.path));
   if (new Set(files.map(({ path: filePath }) => filePath)).size !== files.length) fail('JSKIT substrate inventory repeats a path.');
-  return {
-    inventory: { strategy: JSKIT_SUBSTRATE_STRATEGY_ID, complete: true, files },
-    routeInputHash: router?.routeInputHash || null,
-    typedRouterPath: router?.dts || null,
-  };
+  return { inventory: { strategy: JSKIT_SUBSTRATE_STRATEGY_ID, complete: true, files } };
 }
 
 function identity(value) {
@@ -598,9 +664,13 @@ export async function validateJskitSubstrateTransition({
   next,
   operation = 'additive-realization',
   previous,
+  selectedProgramPaths = [],
 } = {}) {
   const before = await inspectDetailed(path.resolve(beforeRoot));
   const after = await inspectDetailed(path.resolve(afterRoot));
+  if (operation === 'additive-realization' && selectedProgramPaths.length > 0) {
+    await assertTypedRouterProjection(path.resolve(afterRoot));
+  }
   if (identity(before.inventory) !== identity(previous) || identity(after.inventory) !== identity(next)) {
     fail('JSKIT substrate transition inventories are stale or incomplete.');
   }
@@ -664,9 +734,6 @@ export async function validateJskitSubstrateTransition({
       } else if (![LOCK_PATH, PACKAGE_PATH].includes(relative) && added.length > 0) {
         fail('A lock-managed container gained records outside its frozen lock authority.', { path: relative });
       }
-    } else if (relative === before.typedRouterPath && relative === after.typedRouterPath) {
-      assertPriorRecords(prior, following);
-      if (before.routeInputHash === after.routeInputHash) fail('Typed-router projection changed without a route-page input change.', { path: relative });
     } else if (relative === PACKAGE_LOCK_PATH) {
       if (beforeFiles.get(PACKAGE_PATH)?.contentHash === afterFiles.get(PACKAGE_PATH)?.contentHash) fail('package-lock.json changed without package.json.', { path: relative });
     } else if (relative === VITE_PROXY_PATH) {
@@ -679,16 +746,6 @@ export async function validateJskitSubstrateTransition({
     if (!beforeFiles.has(relative)) {
       fail('The additive realization cannot adopt a new substrate path.', { path: relative });
     }
-  }
-  if (
-    before.routeInputHash !== after.routeInputHash
-    && before.typedRouterPath
-    && before.typedRouterPath === after.typedRouterPath
-    && beforeFiles.get(before.typedRouterPath)?.contentHash === afterFiles.get(after.typedRouterPath)?.contentHash
-  ) {
-    fail('Typed-router route inputs changed without regenerating the projection.', {
-      path: before.typedRouterPath,
-    });
   }
   changedPaths.sort(compareText);
   return { status: 'valid', changedPaths };

@@ -313,6 +313,8 @@ test('surface comparison requires one owner, every expected surface, and no unre
     (error) => (
       error.code === 'REALIZATION_PUBLIC_SURFACE_UNREQUESTED'
       && error.message.includes('browser /sample observed by fixture-runtime@1')
+      && error.message.includes('Resume the retained realization')
+      && error.message.includes('update Blueprint and review Program')
     ),
   );
 });
