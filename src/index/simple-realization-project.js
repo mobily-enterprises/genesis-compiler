@@ -17,6 +17,7 @@ import {
   projectFileStates,
 } from './initialization-tree.js';
 import { runMachineDeslop } from './machine-quality.js';
+import { ownershipPathFor } from './ownership.js';
 import { runSharedMachineAssessment } from './shared-machine-assessment.js';
 import {
   assertCompletedFileInstallJournal,
@@ -30,15 +31,20 @@ import {
   realizationCandidateManifest,
 } from './realization-candidate.js';
 import { proposeRealization } from './realization-builder.js';
+import { REALIZATION_INDEX_PATH } from './realization.js';
 import {
   inspectRealizationInput,
   validateRetainedRealizationInput,
 } from './realization-input.js';
-import { inspectSubstrateTransition } from './substrate.js';
+import {
+  inspectSubstrateTransition,
+  SUBSTRATE_MANIFEST_PATH,
+} from './substrate.js';
 import { preflightRealizationStack } from './stack-realization-preflight.js';
 import {
   sharedMachineSemanticInputHash,
   sharedMachineStackAuthority,
+  SUBSTRATE_QUALITY_PATH,
   substrateSourcePaths,
 } from './substrate-quality.js';
 import {
@@ -421,6 +427,210 @@ function retainedDiagnostic(error) {
   };
 }
 
+function controllerMetadataPaths(input) {
+  return [
+    REALIZATION_INDEX_PATH,
+    SUBSTRATE_MANIFEST_PATH,
+    SUBSTRATE_QUALITY_PATH,
+    ...input.request.selectedProgramPaths.map(ownershipPathFor),
+  ];
+}
+
+async function discardPreparedCandidate(prepared) {
+  if (prepared !== null) {
+    await rm(prepared.root, { recursive: true, force: true });
+  }
+}
+
+async function withCandidateValidationWorkspace({
+  attempt,
+  candidateRoot,
+  currentRoot,
+  input,
+  projectRoot,
+}, operation) {
+  const recoveringInPlaceInstall = attempt.workspace === 'in-place'
+    && attempt.resumed
+    && await readProjectInstallJournal(attempt.installJournalPath) !== null;
+  if (!recoveringInPlaceInstall) return operation(candidateRoot);
+
+  const validationRoot = await mkdtemp(path.join(currentRoot, 'resume-validation-'));
+  await rm(validationRoot, { recursive: true, force: true });
+  await runGit(candidateRoot, [
+    'worktree',
+    'add',
+    '--detach',
+    validationRoot,
+    'HEAD',
+  ]);
+  try {
+    const sourceStates = await gitVisibleFileStates(candidateRoot);
+    for (const [relative] of sourceStates) {
+      await rm(path.join(validationRoot, ...relative.split('/')), { force: true });
+    }
+    await copyFileStates(candidateRoot, validationRoot, sourceStates);
+
+    // A prior in-place run may have stopped during controller-metadata
+    // installation. Hide that partial installation while rebuilding the exact
+    // candidate plan; source work remains intact and the journal is recovered
+    // only after the candidate passes deterministic validation again.
+    for (const filePath of controllerMetadataPaths(input)) {
+      const baseline = input.projectFiles.find(({ path: inputPath }) => inputPath === filePath);
+      const target = path.join(validationRoot, ...filePath.split('/'));
+      if (baseline === undefined) {
+        await rm(target, { force: true });
+        continue;
+      }
+      const bytes = await readRegularFileInside(
+        projectRoot,
+        filePath,
+        'REALIZATION_INPUT_CHANGED',
+      );
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, bytes, { mode: baseline.mode & 0o777 });
+    }
+    return await operation(validationRoot);
+  } finally {
+    await runGit(projectRoot, [
+      'worktree',
+      'remove',
+      '--force',
+      validationRoot,
+    ]).catch(() => {});
+    await rm(validationRoot, { recursive: true, force: true });
+    await runGit(projectRoot, ['worktree', 'prune']).catch(() => {});
+  }
+}
+
+async function prepareBuilderCandidate({
+  attempt,
+  candidateRoot,
+  currentRoot,
+  input,
+  manifest,
+  quality,
+  request,
+  services,
+}) {
+  const temporary = await mkdtemp(path.join(currentRoot, 'validated-'));
+  try {
+    const result = await withCandidateValidationWorkspace({
+      attempt,
+      candidateRoot,
+      currentRoot,
+      input,
+      projectRoot: request.projectRoot,
+    }, (workRoot) => services.prepareRealizationCandidate({
+      projectRoot: request.projectRoot,
+      workRoot,
+      candidateRoot: temporary,
+      input,
+      manifest,
+      quality: quality?.module || null,
+      sharedQuality: quality?.shared || null,
+      processRunner: services.processRunner,
+      substrateStrategies: services.substrateStrategies,
+      verify: true,
+    }));
+    return { root: temporary, result };
+  } catch (error) {
+    await rm(temporary, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function realizationFailureRecorder({ attempt, request, workspaceRoot }) {
+  // A private workspace becomes retainable only after Git creates it. An
+  // in-place workspace already exists when the attempt begins. Completion
+  // disables retention so post-completion bookkeeping cannot relabel success.
+  let recorded = false;
+  let enabled = request.inPlace;
+  let sessionId = attempt.sessionId;
+  return {
+    workspaceReady() {
+      enabled = true;
+    },
+    observeSession(nextSessionId) {
+      sessionId = nextSessionId || sessionId;
+    },
+    complete() {
+      enabled = false;
+    },
+    async record(error) {
+      if (recorded || !enabled) return;
+      await attempt.markFailed({
+        diagnostic: retainedDiagnostic(error),
+        programPaths: request.programPaths,
+        sessionId: error?.details?.sessionId || sessionId,
+        workspace: attempt.workspace,
+      });
+      recorded = true;
+    },
+    annotate(error) {
+      if (!error || typeof error !== 'object') return;
+      error.details = {
+        ...(error.details && typeof error.details === 'object' ? error.details : {}),
+        retained: recorded || undefined,
+        workspaceRoot,
+      };
+    },
+  };
+}
+
+async function installInPlaceMetadata({ attempt, input, prepared, request, services }) {
+  let journal = await readProjectInstallJournal(attempt.installJournalPath);
+  if (journal !== null) {
+    journal = await recoverProjectInstall({
+      projectRoot: request.projectRoot,
+      journalPath: attempt.installJournalPath,
+      runId: input.inputIdentity,
+      inputIdentity: input.inputIdentity,
+      planHash: journal.planHash,
+      faultInjector: request.installFaultInjector,
+    });
+  } else if (prepared.result.operations.length > 0) {
+    journal = await installProjectOperations({
+      projectRoot: request.projectRoot,
+      journalPath: attempt.installJournalPath,
+      runId: input.inputIdentity,
+      inputIdentity: input.inputIdentity,
+      planHash: prepared.result.installationPlanHash,
+      operations: prepared.result.operations,
+      faultInjector: request.installFaultInjector,
+    });
+    assertCompletedFileInstallJournal(
+      journal,
+      'REALIZATION_IN_PLACE_INSTALL_INVALID',
+      'In-place realization metadata did not reach its completed state.',
+    );
+  }
+
+  const remaining = await services.prepareRealizationCandidate({
+    projectRoot: request.projectRoot,
+    candidateRoot: prepared.root,
+    input,
+    substrateStrategies: services.substrateStrategies,
+    verify: false,
+  });
+  if (remaining.operations.length !== 0) {
+    throw new GenesisError(
+      'REALIZATION_IN_PLACE_CONCURRENT_CHANGE',
+      'The current project differs from the exact validated in-place result.',
+      { changedFiles: remaining.changedFiles },
+    );
+  }
+  return journal;
+}
+
+async function promotePreparedCandidate(attempt, prepared) {
+  await rm(attempt.candidateRoot, { recursive: true, force: true });
+  await rename(prepared.root, attempt.candidateRoot);
+  const manifest = await realizationCandidateManifest(attempt.candidateRoot);
+  await attempt.markReady(manifest, {
+    installationPlanHash: prepared.result.installationPlanHash,
+  });
+}
+
 async function runStagedRealizationQuality({
   candidateRoot,
   currentRoot,
@@ -687,107 +897,32 @@ async function buildProposal(request, input, attempt, services) {
   const workRoot = request.inPlace ? request.projectRoot : attempt.workspaceRoot;
   await attempt.saveFrozenInput(input);
   let prepared = null;
-  let retained = false;
-  let lifecycleComplete = false;
-  let workspaceReady = request.inPlace;
-  let observedSessionId = attempt.sessionId;
-  let qualityGeneration = { modelTurns: 0, modelMilliseconds: 0, tokenUsage: null };
-  const retainFailure = async (error) => {
-    if (retained || lifecycleComplete || !workspaceReady) return;
-    await attempt.markFailed({
-      diagnostic: retainedDiagnostic(error),
-      programPaths: request.programPaths,
-      sessionId: error?.details?.sessionId || observedSessionId,
-      workspace: request.inPlace ? 'in-place' : 'work',
-    });
-    retained = true;
-  };
+  let qualityGeneration = emptyGeneration();
+  const failure = realizationFailureRecorder({ attempt, request, workspaceRoot: workRoot });
   const validateCandidate = async ({ candidateRoot, input: frozen, proposal, quality }) => {
-    if (prepared) {
-      await rm(prepared.root, { recursive: true, force: true });
-      prepared = null;
-    }
-    const temporary = await mkdtemp(path.join(currentRoot, 'validated-'));
-    let validationCopyRoot = null;
+    await discardPreparedCandidate(prepared);
+    prepared = null;
     try {
-      let validationWorkRoot = candidateRoot;
-      if (request.inPlace && attempt.resumed && await readProjectInstallJournal(
-        attempt.installJournalPath,
-      ) !== null) {
-        validationCopyRoot = await mkdtemp(path.join(currentRoot, 'resume-validation-'));
-        await rm(validationCopyRoot, { recursive: true, force: true });
-        await runGit(candidateRoot, [
-          'worktree',
-          'add',
-          '--detach',
-          validationCopyRoot,
-          'HEAD',
-        ]);
-        for (const [relative] of await gitVisibleFileStates(candidateRoot)) {
-          await rm(path.join(validationCopyRoot, ...relative.split('/')), { force: true });
-        }
-        await copyFileStates(
-          candidateRoot,
-          validationCopyRoot,
-          await gitVisibleFileStates(candidateRoot),
-        );
-        for (const filePath of [
-          '.genesis/index/realizations.json',
-          '.genesis/substrate.json',
-          '.genesis/substrate-quality.json',
-          ...frozen.request.selectedProgramPaths.map((programPath) => (
-            `.genesis/ownership/${programPath.slice('genesis/'.length)}.json`
-          )),
-        ]) {
-          const baseline = frozen.projectFiles.find(({ path: inputPath }) => inputPath === filePath);
-          const target = path.join(validationCopyRoot, ...filePath.split('/'));
-          if (baseline) {
-            const bytes = await readRegularFileInside(
-              request.projectRoot,
-              filePath,
-              'REALIZATION_INPUT_CHANGED',
-            );
-            await mkdir(path.dirname(target), { recursive: true });
-            await writeFile(target, bytes, { mode: baseline.mode & 0o777 });
-          } else await rm(target, { force: true });
-        }
-        validationWorkRoot = validationCopyRoot;
-      }
-      const result = await services.prepareRealizationCandidate({
-        projectRoot: request.projectRoot,
-        workRoot: validationWorkRoot,
-        candidateRoot: temporary,
+      prepared = await prepareBuilderCandidate({
+        attempt,
+        candidateRoot,
+        currentRoot,
         input: frozen,
         manifest: candidateManifest(proposal),
-        quality: quality?.module || null,
-        sharedQuality: quality?.shared || null,
-        processRunner: services.processRunner,
-        substrateStrategies: services.substrateStrategies,
-        verify: true,
+        quality,
+        request,
+        services,
       });
-      prepared = { root: temporary, result };
       return [];
     } catch (error) {
-      await rm(temporary, { recursive: true, force: true });
       return [diagnostic(error)];
-    } finally {
-      if (validationCopyRoot) {
-        await runGit(request.projectRoot, [
-          'worktree',
-          'remove',
-          '--force',
-          validationCopyRoot,
-        ]).catch(() => {});
-        await rm(validationCopyRoot, { recursive: true, force: true });
-        await runGit(request.projectRoot, ['worktree', 'prune']).catch(() => {});
-      }
     }
   };
   try {
     if (!attempt.resumed && !request.inPlace) {
       await createPrivateWorktree(request.projectRoot, workRoot, input);
     }
-    workspaceReady = true;
+    failure.workspaceReady();
     const built = await services.proposeRealization({
       projectRoot: request.projectRoot,
       candidateRoot: workRoot,
@@ -798,24 +933,17 @@ async function buildProposal(request, input, attempt, services) {
       initialSessionId: attempt.sessionId,
       resume: attempt.resumed,
       finalizeCandidate: async ({ candidateRoot, input: frozen, proposal, turn }) => {
-      const quality = await runStagedRealizationQuality({
-        candidateRoot,
-        currentRoot,
-        frozen,
-        proposal,
-        request,
-        services,
-        turn,
-      });
-      qualityGeneration = {
-        modelTurns: qualityGeneration.modelTurns + quality.generation.modelTurns,
-        modelMilliseconds: qualityGeneration.modelMilliseconds + quality.generation.modelMilliseconds,
-        tokenUsage: mergeQualityGeneration(
-          { ...emptyGeneration(), ...qualityGeneration },
-          quality.generation,
-        ).tokenUsage,
-      };
-      return quality;
+        const quality = await runStagedRealizationQuality({
+          candidateRoot,
+          currentRoot,
+          frozen,
+          proposal,
+          request,
+          services,
+          turn,
+        });
+        qualityGeneration = mergeQualityGeneration(qualityGeneration, quality.generation);
+        return quality;
       },
       packageRoots: services.packageRoots,
       programPaths: request.programPaths,
@@ -824,13 +952,11 @@ async function buildProposal(request, input, attempt, services) {
       onEvent: request.onEvent,
       validateCandidate,
     });
-    observedSessionId = built.sessionId || observedSessionId;
+    failure.observeSession(built.sessionId);
     if (built.status !== 'ready') {
-      if (prepared) {
-        await rm(prepared.root, { recursive: true, force: true });
-        prepared = null;
-      }
-      await retainFailure(built.diagnostics?.[0] || {
+      await discardPreparedCandidate(prepared);
+      prepared = null;
+      await failure.record(built.diagnostics?.[0] || {
         code: 'REALIZATION_PROPOSAL_BLOCKED',
         message: 'The realization candidate did not pass deterministic validation.',
       });
@@ -843,52 +969,18 @@ async function buildProposal(request, input, attempt, services) {
       );
     }
     const completedUsage = mergeQualityGeneration(generation(built.usage), qualityGeneration);
-    const installationPlanHash = prepared.result.installationPlanHash;
     if (request.inPlace) {
-      let journal = await readProjectInstallJournal(attempt.installJournalPath);
-      if (journal !== null) {
-        journal = await recoverProjectInstall({
-          projectRoot: request.projectRoot,
-          journalPath: attempt.installJournalPath,
-          runId: input.inputIdentity,
-          inputIdentity: input.inputIdentity,
-          planHash: journal.planHash,
-          faultInjector: request.installFaultInjector,
-        });
-      } else if (prepared.result.operations.length > 0) {
-        journal = await installProjectOperations({
-          projectRoot: request.projectRoot,
-          journalPath: attempt.installJournalPath,
-          runId: input.inputIdentity,
-          inputIdentity: input.inputIdentity,
-          planHash: prepared.result.installationPlanHash,
-          operations: prepared.result.operations,
-          faultInjector: request.installFaultInjector,
-        });
-        assertCompletedFileInstallJournal(
-          journal,
-          'REALIZATION_IN_PLACE_INSTALL_INVALID',
-          'In-place realization metadata did not reach its completed state.',
-        );
-      }
-      const installed = await services.prepareRealizationCandidate({
-        projectRoot: request.projectRoot,
-        candidateRoot: prepared.root,
+      const journal = await installInPlaceMetadata({
+        attempt,
         input,
-        substrateStrategies: services.substrateStrategies,
-        verify: false,
+        prepared,
+        request,
+        services,
       });
-      if (installed.operations.length !== 0) {
-        throw new GenesisError(
-          'REALIZATION_IN_PLACE_CONCURRENT_CHANGE',
-          'The current project differs from the exact validated in-place result.',
-          { changedFiles: installed.changedFiles },
-        );
-      }
-      await rm(prepared.root, { recursive: true, force: true });
+      await discardPreparedCandidate(prepared);
       prepared = null;
       await attempt.completeInPlace();
-      lifecycleComplete = true;
+      failure.complete();
       return {
         ...built,
         status: 'in-place-complete',
@@ -896,28 +988,17 @@ async function buildProposal(request, input, attempt, services) {
         usage: completedUsage,
       };
     }
-    await rm(attempt.candidateRoot, { recursive: true, force: true });
-    await rename(prepared.root, attempt.candidateRoot);
+    await promotePreparedCandidate(attempt, prepared);
     prepared = null;
-    const manifest = await realizationCandidateManifest(attempt.candidateRoot);
-    await attempt.markReady(manifest, {
-      installationPlanHash,
-    });
-    lifecycleComplete = true;
+    failure.complete();
     return {
       ...built,
       usage: completedUsage,
     };
   } catch (error) {
-    if (prepared) await rm(prepared.root, { recursive: true, force: true });
-    await retainFailure(error);
-    if (error && typeof error === 'object') {
-      error.details = {
-        ...(error.details && typeof error.details === 'object' ? error.details : {}),
-        retained: retained || undefined,
-        workspaceRoot: workRoot,
-      };
-    }
+    await discardPreparedCandidate(prepared);
+    await failure.record(error);
+    failure.annotate(error);
     throw error;
   }
 }
