@@ -736,9 +736,15 @@ export function validateRealizationProposal(value, {
     requestInvalid('Realization proposal validation requires one frozen input snapshot.');
   }
   if (value?.status === 'blocked') {
-    exactKeys(value, ['schemaVersion', 'status', 'code', 'message'], 'Blocked realization report');
+    exactKeys(
+      value,
+      ['schemaVersion', 'status', 'modules', 'code', 'message'],
+      'Blocked realization report',
+    );
     if (
       value.schemaVersion !== REALIZATION_PROPOSAL_SCHEMA_VERSION
+      || !Array.isArray(value.modules)
+      || value.modules.length !== 0
       || typeof value.code !== 'string'
       || !/^[A-Z][A-Z0-9_]*$/u.test(value.code)
       || typeof value.message !== 'string'
@@ -752,12 +758,19 @@ export function validateRealizationProposal(value, {
       message: value.message,
     });
   }
-  exactKeys(value, ['schemaVersion', 'modules'], 'Realization proposal');
+  exactKeys(
+    value,
+    ['schemaVersion', 'status', 'modules', 'code', 'message'],
+    'Realization proposal',
+  );
   if (value.schemaVersion !== REALIZATION_PROPOSAL_SCHEMA_VERSION) {
     proposalInvalid('Realization proposal schema version is unsupported.', {
       expected: REALIZATION_PROPOSAL_SCHEMA_VERSION,
       observed: value.schemaVersion,
     });
+  }
+  if (value.status !== 'ready' || value.code !== '' || value.message !== '') {
+    proposalInvalid('A ready realization proposal has invalid status or diagnostic fields.');
   }
   if (
     !Array.isArray(value.modules)

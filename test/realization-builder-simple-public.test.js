@@ -339,6 +339,9 @@ function moduleManifest(programPath, primary, surface) {
 function completeManifest() {
   return {
     schemaVersion: 1,
+    status: 'ready',
+    code: '',
+    message: '',
     modules: [
       moduleManifest('genesis/page.md', 'src/page.js', {
         kind: 'browser',
@@ -412,15 +415,14 @@ test('realization proposal schema is strict, bounded, and model-response compati
     'utf8',
   ));
   assert.equal(schema.type, 'object');
-  assert.equal(schema.oneOf.length, 2);
-  assert.deepEqual(schema.oneOf[0].required, ['schemaVersion', 'modules']);
-  assert.equal(schema.oneOf[0].additionalProperties, false);
-  assert.equal(schema.oneOf[0].properties.modules.maxItems, 64);
+  assert.equal(Object.hasOwn(schema, 'oneOf'), false);
   assert.deepEqual(
-    schema.oneOf[1].required,
-    ['schemaVersion', 'status', 'code', 'message'],
+    schema.required,
+    ['schemaVersion', 'status', 'modules', 'code', 'message'],
   );
-  assert.equal(schema.oneOf[1].properties.status.const, 'blocked');
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.modules.maxItems, 64);
+  assert.deepEqual(schema.properties.status.enum, ['ready', 'blocked']);
   assert.deepEqual(schema.$defs.module.required, [
     'programPath',
     'environment',
@@ -433,6 +435,47 @@ test('realization proposal schema is strict, bounded, and model-response compati
     schema,
     'REALIZE_PROJECT result',
   ));
+});
+
+test('realization result discriminant is enforced after flat model schema validation', async (t) => {
+  const { projectRoot, knowledge } = await projectFixture(t);
+  const input = await inspectRealizationInput({
+    projectRoot,
+    packageRoots: knowledge.packageRoots,
+  });
+  assert.deepEqual(
+    validateRealizationProposal({
+      schemaVersion: 1,
+      status: 'blocked',
+      modules: [],
+      code: 'RESOURCE_UNAVAILABLE',
+      message: 'The selected resource is unavailable.',
+    }, { input, candidateFiles: [] }),
+    {
+      status: 'blocked',
+      code: 'RESOURCE_UNAVAILABLE',
+      message: 'The selected resource is unavailable.',
+    },
+  );
+  assert.throws(
+    () => validateRealizationProposal({
+      ...completeManifest(),
+      code: 'SHOULD_BE_EMPTY',
+    }, { input, candidateFiles: [] }),
+    (error) => error.code === 'REALIZATION_PROPOSAL_INVALID'
+      && /diagnostic fields/u.test(error.message),
+  );
+  assert.throws(
+    () => validateRealizationProposal({
+      schemaVersion: 1,
+      status: 'blocked',
+      modules: [completeManifest().modules[0]],
+      code: 'RESOURCE_UNAVAILABLE',
+      message: 'The selected resource is unavailable.',
+    }, { input, candidateFiles: [] }),
+    (error) => error.code === 'REALIZATION_PROPOSAL_INVALID'
+      && /blocked realization report/u.test(error.message),
+  );
 });
 
 test('realization input freezes all authority and an unchanged dirty file cannot become a primary', async (t) => {
@@ -807,8 +850,9 @@ test('one REALIZE_PROJECT turn edits the private worktree and returns a controll
       assert.match(request.inputIdentity, /^sha256:[0-9a-f]{64}$/u);
       assert.deepEqual(request.allowedOutputPaths, [request.resultPath]);
       const responseSchema = JSON.parse(await readFile(request.outputSchemaPath, 'utf8'));
-      assert.equal(responseSchema.anyOf[0].properties.schemaVersion.const, 1);
-      assert.equal(responseSchema.anyOf[1].properties.status.const, 'blocked');
+      assert.equal(responseSchema.type, 'object');
+      assert.equal(Object.hasOwn(responseSchema, 'anyOf'), false);
+      assert.deepEqual(responseSchema.properties.status.enum, ['ready', 'blocked']);
       assert.match(request.prompt, /BLUEPRINT_REALIZATION_SENTINEL/u);
       assert.doesNotMatch(request.prompt, /AGENT_SKILL_RESOURCE_SENTINEL/u);
       assert.match(request.prompt, /TECHNOLOGY_PROFILE_SENTINEL/u);
@@ -1134,6 +1178,9 @@ test('an About-only prompt discloses Agent Skill reference paths and lets the bu
       await put(candidateRoot, 'src/about.js', 'export const AboutPage = "/about";\n');
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [moduleManifest('genesis/about.md', 'src/about.js', {
           kind: 'browser',
           identity: '/about',
@@ -1179,6 +1226,9 @@ test('a targeted task view includes its owned provider but omits unrelated contr
       await put(candidateRoot, 'src/page.js', 'export const GreetingPage = "/greeting";\n');
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [completeManifest().modules[0]],
       });
     },
@@ -1514,6 +1564,9 @@ test('repeated deterministic failure stops early and proposal validation enforce
   assert.throws(
     () => validateRealizationProposal({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [completeManifest().modules[0]],
     }, {
       input,

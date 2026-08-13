@@ -132,11 +132,8 @@ test('Blueprint, Program, and realization each expose one Codex result schema', 
     const projected = buildCodexResponseFormatSchema(strictSource, `${mode} result schema`);
     assert.equal(projected.type, 'object', `${mode} result root is not an object`);
     if (mode === 'REALIZE_PROJECT') {
-      assert.equal(projected.anyOf.length, 2, 'REALIZE_PROJECT lacks ready/blocked alternatives');
-      assert.deepEqual(
-        projected.anyOf.map((entry) => entry.properties.status?.const || 'ready'),
-        ['ready', 'blocked'],
-      );
+      assert.equal(Object.hasOwn(projected, 'anyOf'), false, 'REALIZE_PROJECT uses a root anyOf');
+      assert.deepEqual(projected.properties.status.enum, ['ready', 'blocked']);
     } else {
       assert.equal(Object.hasOwn(projected, 'anyOf'), false, `${mode} uses a root anyOf`);
     }

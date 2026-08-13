@@ -247,6 +247,9 @@ test('fresh realization establishes exact stack substrate seams outside Program 
       await put(workspaceRoot, 'src/router.json', INITIAL_ROUTER_SOURCE);
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/greeting.md',
           environment: 'command-line',
@@ -379,6 +382,9 @@ test('shared managed source has separate quality provenance and one reviewed rep
       await put(workspaceRoot, 'src/router.js', INITIAL_ROUTER_SOURCE);
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/greeting.md',
           environment: 'command-line',
@@ -646,6 +652,9 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
       await put(workspaceRoot, 'src/router.json', INITIAL_ROUTER_SOURCE);
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/greeting.md',
           environment: 'command-line',
@@ -866,6 +875,9 @@ test('a living-Blueprint page addition realizes only its new unowned closure on 
       await put(workspaceRoot, 'src/router.json', ABOUT_ROUTER_SOURCE);
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/about-page.md',
           environment: 'project',

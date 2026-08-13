@@ -98,7 +98,8 @@ executable owned by that Program module. A `package.json#scripts` entry such as
 `start` is a developer lifecycle convenience, not a public command and never a
 substitute for `bin`.
 
-The proposal must contain exactly the selected Program modules in ascending
+Set `status` to `ready`, `code` and `message` to empty strings, and include
+exactly the selected Program modules in ascending
 ASCII path order. Give each one a stack execution environment, one primary
 implementation path, and its complete sorted public surfaces. Each surface has
 a stable kind and identity plus the exact accepted Program Provide ids it
@@ -122,5 +123,7 @@ module may own Markdown auxiliaries, but it must not absorb source code,
 manifests, configuration, or unrelated changed files. A Markdown auxiliary must
 remain at its exact path and be directly referenced by that primary document.
 
+When blocked, set `status` to `blocked`, return an empty `modules` array, and
+give `code` one stable uppercase diagnostic code plus a concise `message`.
 Finish the implementation and return only the value required by
 `realization-proposal.schema.json`.

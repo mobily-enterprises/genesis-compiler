@@ -105,6 +105,9 @@ function documentProposal(surface = {
 }) {
   return {
     schemaVersion: 1,
+    status: 'ready',
+    code: '',
+    message: '',
     modules: [{
       programPath: PROGRAM_PATH,
       environment: 'project',
@@ -565,6 +568,9 @@ test('realization routes support to its exact document anchor and rejects ambigu
   };
   const proposal = {
     schemaVersion: 1,
+    status: 'ready',
+    code: '',
+    message: '',
     modules: [{
       programPath: PROGRAM_PATH,
       environment: 'project',

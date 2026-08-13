@@ -301,6 +301,9 @@ function commandMachineProposalRunner(sessionId = 'machine-currency-session') {
     await chmod(entry, 0o755);
     return withSession({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [{
         programPath: 'genesis/greeting.md',
         environment: 'command-line',

@@ -204,6 +204,9 @@ test('one whole realization stays private, reuses ready state, installs, and con
     await chmod(entry, 0o755);
     return withSession({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [{
         programPath: 'genesis/greeting.md',
         environment: 'command-line',
@@ -350,6 +353,9 @@ test('realization quality cannot mutate ignored authority in its isolated stagin
     await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
     return withSession({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [{
         programPath: 'genesis/greeting.md',
         environment: 'command-line',
@@ -405,6 +411,9 @@ test('realization quality rejects reserved workspace state even though it is nev
       await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/greeting.md',
           environment: 'command-line',
@@ -463,6 +472,9 @@ test('realization quality rejects a late write to the original builder candidate
       );
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/greeting.md',
           environment: 'command-line',
@@ -526,6 +538,9 @@ test('Stack verification cannot rewrite source after the mandatory Deslop pass',
       await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
       return withSession({
         schemaVersion: 1,
+        status: 'ready',
+        code: '',
+        message: '',
         modules: [{
           programPath: 'genesis/greeting.md',
           environment: 'command-line',
@@ -566,6 +581,9 @@ test('a candidate exposing an unrequested package command is blocked before read
     await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
     return withSession({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [{
         programPath: 'genesis/greeting.md',
         environment: 'command-line',
@@ -612,6 +630,7 @@ test('a failed private realization resumes its exact workspace and saved session
       return withSession({
         schemaVersion: 1,
         status: 'blocked',
+        modules: [],
         code: 'FIXTURE_PREREQUISITE_MISSING',
         message: 'The deterministic fixture prerequisite is missing.',
       }, 'private-retained-session');
@@ -634,6 +653,7 @@ test('a failed private realization resumes its exact workspace and saved session
       return withSession({
         schemaVersion: 1,
         status: 'blocked',
+        modules: [],
         code: 'FIXTURE_STILL_BLOCKED',
         message: 'The retained fixture remains blocked.',
       }, 'private-retained-session');
@@ -671,6 +691,7 @@ test('in-place realization retains edits and session, then abort forgets only Ge
       return withSession({
         schemaVersion: 1,
         status: 'blocked',
+        modules: [],
         code: 'IN_PLACE_FIXTURE_BLOCKED',
         message: 'The in-place fixture stopped deliberately.',
       }, 'in-place-retained-session');
@@ -694,6 +715,7 @@ test('in-place realization retains edits and session, then abort forgets only Ge
       return withSession({
         schemaVersion: 1,
         status: 'blocked',
+        modules: [],
         code: 'IN_PLACE_FIXTURE_STILL_BLOCKED',
         message: 'The in-place fixture remains deliberately blocked.',
       }, 'in-place-retained-session');
@@ -738,6 +760,9 @@ test('in-place realization completes directly and recovers interrupted metadata 
     await writeFile(path.join(root, 'src/greet.mjs'), 'console.log("Hello in place!");\n');
     return withSession({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [{
         programPath: 'genesis/greeting.md',
         environment: 'command-line',
@@ -810,6 +835,9 @@ test('a lifecycle repair receives bounded redacted command output without rerunn
     await writeFile(path.join(workspaceRoot, 'src/greet.mjs'), 'console.log("Hello!");\n');
     return withSession({
       schemaVersion: 1,
+      status: 'ready',
+      code: '',
+      message: '',
       modules: [{
         programPath: 'genesis/greeting.md',
         environment: 'command-line',
