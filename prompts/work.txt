@@ -5,7 +5,8 @@ diff.
 Read `genesis/blueprint.md`, `genesis/stack.md`, relevant existing explanations
 under `genesis/program/`, and the implementation seams needed for this request.
 The Blueprint is product intent. Program is a fallible, simplified explanation
-that may help navigation but never substitutes for reading relevant code.
+of subsystem operations. Its optional implementation maps may help navigation
+but never substitute for reading relevant code.
 
 Follow the selected Stack knowledge supplied below. Prefer the technology's
 normal generators, commands, packages, and established project patterns. When

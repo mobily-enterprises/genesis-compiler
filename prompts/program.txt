@@ -6,41 +6,58 @@ Read the current codebase, `genesis/blueprint.md`, and existing Program material
 Edit only explanatory Markdown below `genesis/program/`. Delete stale Program
 modules. Do not edit code, tests, configuration, Blueprint, Stack, or `.genesis/`.
 
-Every Program module maps to one real source file:
+Organize Program by conceptual subsystem, independently of language and source
+layout:
 
-  source:  src/billing/invoices.js
-  Program: genesis/program/src/billing/invoices.js.md
+  genesis/program/billing/invoices.md
+  genesis/program/authentication/sessions.md
 
-The Program directory mirrors source directories. A source directory is a
-subsystem; all Program modules below the corresponding Program directory
-describe that subsystem. This convention is language- and framework-independent.
+Every module belongs to at least one subsystem directory. The directory name
+expresses a product or architectural subsystem, not a programming language,
+framework, extension, or copied source directory. Nest subsystem directories
+only when that makes the explanation materially clearer.
 
-Create a Program module only for an authored source file that owns a meaningful
-boundary: a user-visible surface, externally callable interface, registered
-command or route, durable data contract, or exported contract genuinely shared
-across its subsystem. Do not mirror every file. Omit file-local functions,
-one-boundary helpers, pass-through wrappers, framework glue, generated metadata,
-tests, fixtures, and migrations.
+Create one Program module for each meaningful public operation provided by a
+subsystem. “Operation” is language-independent: it may be an exported method or
+function, API action, route, command, UI operation, or equivalent observable
+entry point. Do not mirror source files. Do not create Program modules for
+file-local helpers, pass-through wrappers, framework glue, generated metadata,
+tests, fixtures, or migrations.
 
-Within a qualifying file, describe only meaningful exported or registered
-functions, classes, values, commands, routes, components, or data contracts.
-Hide private algorithms and helpers. Prefer fewer, clearer modules and contracts.
+Within each Program module, describe only the one meaningful public operation
+and the shared data contracts needed to understand it. Hide private algorithms
+and incidental helpers. Prefer fewer, clearer modules and contracts.
 
 Each module uses this format:
 
   # Human-readable boundary name
 
-  Source: `exact/source/path`
-  Subsystem: `exact/source/directory`
-
   One short explanation of why the boundary exists.
+
+  ## Sources
+
+  - `exact/source/path`
+  - `another/source/path`
 
   ## Public contract
 
   Concise Markdown describing meaningful operations, inputs, outputs, effects,
   failures, and guarantees.
 
-For a source file in the project root, use subsystem `.`. Do not claim that
+  ## Implementation map
+
+  - `importantHelper()` — why this helper matters when changing the operation.
+  - `another/source/path:registeredName` — where a non-local implementation
+    seam lives and what role it serves.
+
+`## Implementation map` is optional. Include only internal helpers or seams that
+materially help a future agent change, trace, or debug this operation. Give each
+one a short role; do not dump every private symbol. The map is informational,
+not part of the public guarantee.
+
+Sources provide evidence and navigation, not a 1:1 mapping. One operation may
+cite several real authored source files. Helper and glue files may appear in no
+Program module. A source may support more than one operation. Do not claim that
 Program exhaustively proves, owns, or is semantically synchronized with the
 implementation. It is maintained explanation for people and future work.
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -52,22 +52,124 @@ test('check validates Program structure without claiming semantic currency', asy
   assert.equal(missing.program, 'missing');
   assert.equal(missing.status, 'attention');
 
-  await mkdir(path.join(root, 'genesis/program/src'), { recursive: true });
-  await writeFile(path.join(root, 'genesis/program/src/value.js.md'), `# Value
-
-Source: \`src/value.js\`
-Subsystem: \`src\`
+  await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/example/read-value.md'), `# Read value
 
 Provides one public value.
+
+## Sources
+
+- \`src/value.js\`
 
 ## Public contract
 
 \`value\` is the exported value.
+
+## Implementation map
+
+- \`value\` — stores the exported value.
 `);
   const result = await check({ projectRoot: root });
   assert.equal(result.program, 'valid');
   assert.equal(Object.hasOwn(result, 'programCurrent'), false);
-  assert.deepEqual(result.subsystems, ['src']);
+  assert.deepEqual(result.subsystems, ['example']);
+});
+
+test('Program groups public operations by conceptual subsystem without source-file correspondence', async (t) => {
+  const root = await testProject(t, {
+    files: {
+      'src/notes.js': 'export function listNotes() { return []; }\nexport function getNote() {}\n',
+      'src/storage.js': 'export function readRows() { return []; }\n',
+    },
+  });
+  await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
+
+Lists persistent notes.
+
+## Sources
+
+- \`src/notes.js\`
+- \`src/storage.js\`
+
+## Public contract
+
+\`listNotes()\` returns the available notes.
+
+## Implementation map
+
+- \`readRows()\` — reads persisted rows.
+`);
+  await writeFile(path.join(root, 'genesis/program/notes/get-note.md'), `# Get note
+
+Finds one note.
+
+## Sources
+
+- \`src/notes.js\`
+
+## Public contract
+
+\`getNote()\` returns the selected note when it exists.
+`);
+
+  const result = await check({ projectRoot: root });
+  assert.equal(result.program, 'valid');
+  assert.deepEqual(result.programFiles, [
+    'genesis/program/notes/get-note.md',
+    'genesis/program/notes/list-notes.md',
+  ]);
+  assert.deepEqual(result.subsystems, ['notes']);
+});
+
+test('Program modules require a subsystem directory and real cited source files', async (t) => {
+  const root = await testProject(t, { files: { 'src/value.js': 'export const value = 1;\n' } });
+  await mkdir(path.join(root, 'genesis/program'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/read-value.md'), `# Read value
+
+## Sources
+
+- \`src/value.js\`
+
+## Public contract
+
+Returns the value.
+  `);
+  const rootLevel = await check({ projectRoot: root });
+  assert.equal(rootLevel.program, 'invalid');
+  assert.equal(rootLevel.diagnostics[0].code, 'PROGRAM_INVALID');
+
+  await rm(path.join(root, 'genesis/program/read-value.md'));
+  await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/example/value.js.md'), `# Read value
+
+## Sources
+
+- \`src/value.js\`
+
+## Public contract
+
+Returns the value.
+`);
+  const languageNamed = await check({ projectRoot: root });
+  assert.equal(languageNamed.program, 'invalid');
+  assert.equal(languageNamed.diagnostics[0].code, 'PROGRAM_INVALID');
+
+  await rm(path.join(root, 'genesis/program/example/value.js.md'));
+  await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/example/read-value.md'), `# Read value
+
+## Sources
+
+- \`src/missing.js\`
+
+## Public contract
+
+  Returns the value.
+`);
+  const missingSource = await check({ projectRoot: root });
+  assert.equal(missingSource.program, 'invalid');
+  assert.equal(missingSource.diagnostics[0].code, 'PROGRAM_SOURCE_MISSING');
 });
 
 test('check rejects malformed verification evidence instead of calling it stale', async (t) => {

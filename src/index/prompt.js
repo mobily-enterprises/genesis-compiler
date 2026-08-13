@@ -47,7 +47,12 @@ function programContext(program) {
     status: program.status,
     files: program.files,
     subsystems: program.subsystems,
-    modules: program.modules.map(({ path, sourcePath, subsystem }) => ({ path, sourcePath, subsystem })),
+    modules: program.modules.map(({ path, name, sources, subsystem }) => ({
+      path,
+      name,
+      sources,
+      subsystem,
+    })),
     ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
   };
 }

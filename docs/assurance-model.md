@@ -3,7 +3,8 @@
 Genesis reports only facts it can establish mechanically:
 
 1. Blueprint, Stack, and Program files satisfy their small structural formats.
-2. Program modules refer to real source files and matching source directories.
+2. Program operations live in conceptual subsystem directories and cite real
+   source files. Optional helper maps are not mechanically certified.
 3. Stack-declared environment inputs are present and non-placeholder. This does
    not prove that an external service is reachable; a verification command must
    establish that when it matters.

@@ -12,17 +12,22 @@ test('work prompt combines request, Blueprint, Program, Stack knowledge, and con
     stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'],
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
   });
-  await mkdir(path.join(root, 'genesis/program/src'), { recursive: true });
-  await writeFile(path.join(root, 'genesis/program/src/notes.js.md'), `# Notes
-
-Source: \`src/notes.js\`
-Subsystem: \`src\`
+  await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
 
 Lists notes.
+
+## Sources
+
+- \`src/notes.js\`
 
 ## Public contract
 
 \`listNotes()\` returns notes.
+
+## Implementation map
+
+- \`listNotes()\` — reads the current note collection.
 `);
 
   const result = await generatePrompt({
@@ -35,7 +40,7 @@ Lists notes.
   assert.equal(result.task, 'work');
   assert.match(result.prompt, /Add title filtering\./u);
   assert.match(result.prompt, /People keep a persistent collection of notes\./u);
-  assert.match(result.prompt, /genesis\/program\/src\/notes\.js\.md/u);
+  assert.match(result.prompt, /genesis\/program\/notes\/list-notes\.md/u);
   assert.match(result.prompt, /selected Stack knowledge/iu);
   assert.match(result.prompt, /DB_CLIENT \+ DB_HOST/u);
   assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
@@ -56,8 +61,8 @@ test('deslop is explicit and uses Stack cleanup guidance', async (t) => {
 
 test('Program prompt repairs invalid explanation without blocking prompt generation', async (t) => {
   const root = await testProject(t, { files: { 'src/value.js': 'export const value = 1;\n' } });
-  await mkdir(path.join(root, 'genesis/program/src'), { recursive: true });
-  await writeFile(path.join(root, 'genesis/program/src/value.js.md'), '# Broken\n');
+  await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/example/value.md'), '# Broken\n');
   const result = await generatePrompt({ projectRoot: root, task: 'program' });
   assert.equal(result.status, 'ready');
   assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');

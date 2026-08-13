@@ -13,9 +13,11 @@ may use an existing Program explanation, but code and executable checks remain
 the implementation evidence.
 
 Program is maintained through an explicit prompt. It explains only meaningful
-source boundaries while hiding private helpers and framework plumbing. Source
-directories form explanatory subsystems. Program is ordinary reviewable
-Markdown, not authority or a claim of semantic currency.
+public operations while hiding incidental helpers and framework plumbing.
+Conceptual directories form explanatory subsystems independently of language
+or source layout. A Program module may also record a short informational map of
+the important helpers needed to change its operation. Program is ordinary
+reviewable Markdown, not authority or a claim of semantic currency.
 
 People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,

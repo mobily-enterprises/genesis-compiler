@@ -5,8 +5,8 @@ import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
 import { normalizeRelative } from './utils.js';
 
-const SOURCE_LINE = /^Source: `([^`]+)`$/mu;
-const SUBSYSTEM_LINE = /^Subsystem: `([^`]+)`$/mu;
+const SOURCE_LINE = /^- `([^`]+)`$/u;
+const CONCEPT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 async function markdownFiles(projectRoot) {
   const root = path.join(projectRoot, PROGRAM_ROOT);
@@ -42,14 +42,6 @@ async function markdownFiles(projectRoot) {
   return { files, found };
 }
 
-function expectedProgramPath(sourcePath) {
-  return `${PROGRAM_ROOT}/${sourcePath}.md`;
-}
-
-function sourceSubsystem(sourcePath) {
-  return path.posix.dirname(sourcePath);
-}
-
 async function sourceExists(projectRoot, sourcePath) {
   try {
     return (await stat(path.join(projectRoot, sourcePath))).isFile();
@@ -57,6 +49,64 @@ async function sourceExists(projectRoot, sourcePath) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return false;
     throw error;
   }
+}
+
+function moduleIdentity(programPath) {
+  const relative = programPath.slice(`${PROGRAM_ROOT}/`.length, -3);
+  const normalized = normalizeRelative(relative);
+  const segments = normalized.split('/');
+  if (segments.length < 2 || segments.some((segment) => !CONCEPT_NAME.test(segment))) {
+    throw new GenesisError(
+      'PROGRAM_INVALID',
+      `Program module needs lowercase conceptual subsystem and operation names: ${programPath}.`,
+      { path: programPath },
+    );
+  }
+  return {
+    name: segments.at(-1),
+    subsystem: segments.slice(0, -1).join('/'),
+  };
+}
+
+function moduleSources(source, programPath) {
+  const lines = source.replace(/\r\n?/gu, '\n').split('\n');
+  const headings = lines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => /^##\s+/u.test(line));
+  const sourcesHeading = headings.filter(({ line }) => line === '## Sources');
+  const contractHeading = headings.filter(({ line }) => line === '## Public contract');
+  if (
+    sourcesHeading.length !== 1
+    || contractHeading.length !== 1
+    || sourcesHeading[0].index >= contractHeading[0].index
+  ) {
+    throw new GenesisError(
+      'PROGRAM_INVALID',
+      `Program module needs one Sources section before one Public contract: ${programPath}.`,
+      { path: programPath },
+    );
+  }
+  const sourceLines = lines
+    .slice(sourcesHeading[0].index + 1, contractHeading[0].index)
+    .filter((line) => line.trim());
+  const sources = sourceLines.map((line) => line.match(SOURCE_LINE)?.[1]);
+  const nextHeading = headings.find(({ index }) => index > contractHeading[0].index);
+  const contractLines = lines
+    .slice(contractHeading[0].index + 1, nextHeading?.index ?? lines.length)
+    .filter((line) => line.trim());
+  if (
+    sources.length === 0
+    || sources.some((sourcePath) => sourcePath === undefined)
+    || new Set(sources).size !== sources.length
+    || contractLines.length === 0
+  ) {
+    throw new GenesisError(
+      'PROGRAM_INVALID',
+      `Program module needs distinct backticked source bullets and a non-empty public contract: ${programPath}.`,
+      { path: programPath },
+    );
+  }
+  return sources.map((sourcePath) => normalizeRelative(sourcePath));
 }
 
 export async function inspectProgram(projectRoot) {
@@ -68,38 +118,27 @@ export async function inspectProgram(projectRoot) {
   const modules = [];
   for (const programPath of files) {
     const source = await readFile(path.join(projectRoot, programPath), 'utf8');
-    const sourceMatch = source.match(SOURCE_LINE);
-    const subsystemMatch = source.match(SUBSYSTEM_LINE);
-    if (!sourceMatch || !subsystemMatch || !/^#\s+\S/mu.test(source) || !/^## Public contract$/mu.test(source)) {
+    if ((source.match(/^#\s+\S.*$/gmu) || []).length !== 1) {
       throw new GenesisError('PROGRAM_INVALID', `Program module has an invalid explanatory format: ${programPath}.`, {
         path: programPath,
       });
     }
-    const sourcePath = normalizeRelative(sourceMatch[1]);
-    const subsystem = subsystemMatch[1] === '.' ? '.' : normalizeRelative(subsystemMatch[1]);
-    if (
-      !sourcePath
-      || !isProjectContentPath(sourcePath)
-      || programPath !== expectedProgramPath(sourcePath)
-      || subsystem !== sourceSubsystem(sourcePath)
-    ) {
-      throw new GenesisError(
-        'PROGRAM_INVALID',
-        `Program module does not mirror its exact source file and subsystem: ${programPath}.`,
-        { path: programPath, sourcePath, subsystem },
-      );
-    }
-    if (!await sourceExists(projectRoot, sourcePath)) {
-      throw new GenesisError(
-        'PROGRAM_SOURCE_MISSING',
-        `Program module describes a missing source file: ${sourcePath}.`,
-        { path: programPath, sourcePath },
-      );
+    const identity = moduleIdentity(programPath);
+    const sources = moduleSources(source, programPath);
+    for (const sourcePath of sources) {
+      if (!sourcePath || !isProjectContentPath(sourcePath) || !await sourceExists(projectRoot, sourcePath)) {
+        throw new GenesisError(
+          'PROGRAM_SOURCE_MISSING',
+          `Program module cites a missing or ineligible source file: ${sourcePath}.`,
+          { path: programPath, sourcePath },
+        );
+      }
     }
     modules.push({
       path: programPath,
-      sourcePath,
-      subsystem,
+      name: identity.name,
+      sources,
+      subsystem: identity.subsystem,
     });
   }
 

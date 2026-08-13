@@ -14,20 +14,30 @@ interaction.
 genesis/
   blueprint.md       non-technical product intent
   stack.md           selected technology guidance and checks
-  program/           concise explanations mirroring meaningful source paths
+  program/           concise explanations grouped into conceptual subsystems
 ```
 
-Program mirrors only meaningful source boundaries:
+Program paths describe public operations rather than languages or source
+layout:
 
 ```text
-src/billing/invoices.js
-genesis/program/src/billing/invoices.js.md
+genesis/program/notes/list-notes.md
+genesis/program/notes/create-note.md
 ```
 
-The source directory is the subsystem. Program omits file-local helpers,
-pass-through wrappers, framework glue, generated files, tests, fixtures, and
-migrations. It is useful documentation, not proof that it completely or
-correctly explains the implementation.
+The directory is a conceptual subsystem. Each file describes one public
+operation provided by that subsystem: an exported method, API action, route,
+command, UI operation, or equivalent entry point. Each module cites one or more
+real files under `## Sources`. There is no 1:1 source mapping: one operation may
+span several files, helper files may be omitted, and one source may support
+multiple operations.
+
+An optional `## Implementation map` records only the internal helpers and seams
+that materially help a future agent change or debug that operation. It is
+informational, not part of the public contract, and `check` does not pretend to
+prove it current. Program omits incidental framework glue, generated files,
+tests, fixtures, and migrations. It is useful documentation, not proof that it
+completely or correctly explains the implementation.
 
 ## Start
 

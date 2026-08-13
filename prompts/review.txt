@@ -10,6 +10,8 @@ modules under `genesis/program/`. Compare them in both directions:
   be intentional product behavior;
 - Program explanations that are stale, misleading, unnecessarily detailed, or
   missing a meaningful public boundary;
+- informational implementation maps whose named helpers no longer serve the
+  described operation, or which omit a seam necessary to change it safely;
 - code whose public shape is unnecessarily difficult to explain because of
   repeated helpers, wrappers, divided ownership, or parallel abstractions;
 - tests and declared verification that do not exercise important behavior.
