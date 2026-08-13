@@ -1,66 +1,8 @@
 import { GenesisError } from './errors.js';
-import {
-  markdownSection,
-  normalizedMarkdownSection,
-  scanMarkdownHeadings,
-} from './markdown.js';
-import {
-  parseStackBoundaryHarnessGuidance,
-  parseStackCapabilities,
-  parseStackSemanticDefaultGuidance,
-} from './stack-capabilities.js';
-import { assertHarnessEnvironmentAuthority } from './boundary-harness.js';
 import { parseStackCommandLines } from './stack-command.js';
-import { normalizeSubstrateStrategyId } from './substrate-strategies.js';
 import { normalizeSource, sha256 } from './utils.js';
 
-export const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-export const STACK_PIECE_SECTIONS = Object.freeze([
-  'Capabilities',
-  'Execution environments',
-  'Environment',
-  'Seeding',
-  'Development',
-  'Deslop',
-  'Semantic defaults',
-  'Boundary harness',
-  'Commands',
-]);
-export function stackPieceSectionKey(name) {
-  return ({
-    'Boundary harness': 'boundaryHarness',
-    'Execution environments': 'executionEnvironments',
-    'Semantic defaults': 'semanticDefaults',
-  })[name] || name.toLowerCase();
-}
-const METADATA_SECTIONS = new Set([
-  'Description',
-  'Requires',
-  'Conflicts',
-  'Agent skill',
-  'Technology profile',
-  'Substrate strategy',
-]);
-const ALLOWED_SECTIONS = new Set([
-  ...METADATA_SECTIONS,
-  ...STACK_PIECE_SECTIONS,
-]);
-const SECTION_ORDER = Object.freeze([
-  'Description',
-  'Requires',
-  'Conflicts',
-  'Agent skill',
-  'Technology profile',
-  'Substrate strategy',
-  ...STACK_PIECE_SECTIONS,
-]);
-
-function pieceDiagnostic(piecePath, message, details = {}) {
-  throw new GenesisError('STACK_PIECE_INVALID', message, {
-    path: piecePath,
-    ...details,
-  });
-}
+const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 export function normalizeStackPieceId(value, {
   code = 'STACK_PIECE_INVALID',
@@ -77,358 +19,154 @@ export function normalizeStackPieceId(value, {
   return id;
 }
 
-function parsePieceReferences(lines, section, piecePath, label) {
-  if (!section) return [];
-  const content = lines.slice(section.start, section.end);
-  const nonblank = content
-    .map((line, index) => ({
-      line,
-      number: section.start + index + 1,
-    }))
-    .filter((entry) => entry.line.trim());
-  if (nonblank.length === 0) {
-    pieceDiagnostic(
-      piecePath,
-      `${label} must explicitly list piece ids or use \`- Nothing.\`.`,
-      { section: label },
-    );
+function invalid(piecePath, message, details = {}) {
+  throw new GenesisError('STACK_PIECE_INVALID', message, { path: piecePath, ...details });
+}
+
+function sections(source) {
+  const lines = source.split('\n');
+  const result = new Map();
+  let current = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const heading = lines[index].match(/^##\s+(.+?)\s*$/u);
+    if (heading) {
+      current = heading[1];
+      if (!result.has(current)) result.set(current, []);
+    } else if (current) result.get(current).push(lines[index]);
   }
-  if (
-    nonblank.length === 1
-    && /^- Nothing\.[ \t]*$/u.test(nonblank[0].line)
-  ) {
+  return result;
+}
+
+function textSection(all, name) {
+  return (all.get(name) || []).join('\n').trim();
+}
+
+function idList(all, name, piecePath, { required = false } = {}) {
+  const lines = (all.get(name) || []).filter((line) => line.trim());
+  if (lines.length === 0) {
+    if (required) invalid(piecePath, `Stack piece requires ## ${name}.`);
     return [];
   }
-
-  const ids = nonblank.map((entry) => {
-    const match = entry.line.match(/^- `([a-z0-9]+(?:-[a-z0-9]+)*)`[ \t]*$/u);
-    if (!match) {
-      pieceDiagnostic(
-        piecePath,
-        `${label} entries must use \`- \\\`piece-id\\\`\` or \`- Nothing.\`.`,
-        { line: entry.number, observed: entry.line },
-      );
-    }
+  if (lines.length === 1 && /^- Nothing\.[ \t]*$/u.test(lines[0])) return [];
+  const ids = lines.map((line) => {
+    const match = line.match(/^- `([a-z0-9]+(?:-[a-z0-9]+)*)`[ \t]*$/u);
+    if (!match) invalid(piecePath, `## ${name} must list backticked component ids or \`- Nothing.\`.`);
     return match[1];
   });
-  const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
-  if (duplicate) {
-    pieceDiagnostic(piecePath, `${label} contains a duplicate stack piece.`, {
-      piece: duplicate,
-    });
-  }
+  if (new Set(ids).size !== ids.length) invalid(piecePath, `## ${name} contains a duplicate id.`);
   return ids;
 }
 
-function pieceSections(source, piecePath) {
-  const { headings, lines } = scanMarkdownHeadings(source);
-  const h1 = headings.filter((heading) => heading.level === 1);
-  const h2 = headings.filter((heading) => heading.level === 2);
-  if (h1.length !== 1) {
-    pieceDiagnostic(piecePath, 'A stack piece must contain exactly one H1 title.');
-  }
-  const title = h1[0].name.match(/^Stack piece: ([a-z0-9]+(?:-[a-z0-9]+)*)$/u);
-  if (!title) {
-    pieceDiagnostic(
-      piecePath,
-      'A stack piece title must use `# Stack piece: piece-id`.',
-      { line: h1[0].index + 1, observed: h1[0].name },
-    );
-  }
-  if (h1[0].index > h2[0]?.index) {
-    pieceDiagnostic(piecePath, 'The stack piece title must precede its sections.');
-  }
-
-  const unexpected = h2.filter((heading) => !ALLOWED_SECTIONS.has(heading.name));
-  if (unexpected.length > 0) {
-    pieceDiagnostic(piecePath, 'A stack piece contains an unsupported H2 section.', {
-      line: unexpected[0].index + 1,
-      section: unexpected[0].name,
-      allowedSections: [...ALLOWED_SECTIONS],
-    });
-  }
-  const duplicate = h2.find((heading, index) => (
-    h2.findIndex((candidate) => candidate.name === heading.name) !== index
-  ));
-  if (duplicate) {
-    pieceDiagnostic(piecePath, 'A stack piece may contain each H2 section only once.', {
-      line: duplicate.index + 1,
-      section: duplicate.name,
-    });
-  }
-  const positions = h2.map((heading) => SECTION_ORDER.indexOf(heading.name));
-  if (positions.some((position, index) => (
-    index > 0 && position < positions[index - 1]
-  ))) {
-    pieceDiagnostic(piecePath, 'Stack piece sections are not in canonical order.', {
-      observed: h2.map((heading) => heading.name),
-      expected: SECTION_ORDER,
-    });
-  }
-
-  const sections = new Map(h2.map((heading) => [
-    heading.name,
-    {
-      heading,
-      ...markdownSection(lines, headings, heading),
-    },
-  ]));
-  for (const required of ['Description', 'Requires', 'Deslop']) {
-    if (!sections.has(required)) {
-      pieceDiagnostic(piecePath, `A stack piece requires ## ${required}.`, {
-        missingSection: required,
-      });
+function knowledge(all, piecePath) {
+  const lines = (all.get('Knowledge') || []).filter((line) => line.trim());
+  if (lines.length === 0) return null;
+  const values = {};
+  for (const line of lines) {
+    const match = line.match(/^- (Package|Skill|Reference): `([^`\r\n]+)`[ \t]*$/u);
+    if (!match) invalid(piecePath, '## Knowledge entries must be Package, Skill, or Reference.');
+    if (match[1] === 'Package') {
+      if (values.package || !/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/u.test(match[2])) {
+        invalid(piecePath, '## Knowledge accepts one npm package name.');
+      }
+      values.package = match[2];
+      continue;
+    }
+    if (match[2].includes('\0') || match[2].startsWith('/') || match[2].split('/').includes('..')) {
+      invalid(piecePath, '## Knowledge accepts relative Skill and Reference paths only.');
+    }
+    const key = match[1] === 'Skill' ? 'skill' : 'references';
+    if (key === 'skill') {
+      if (values.skill) invalid(piecePath, '## Knowledge accepts one Skill path.');
+      values.skill = match[2];
+    } else {
+      values.references ||= [];
+      values.references.push(match[2]);
     }
   }
-  return {
-    headings,
-    id: title[1],
-    lines,
-    sections,
-  };
+  if (!values.skill) invalid(piecePath, '## Knowledge references require one Skill path.');
+  return Object.freeze({
+    package: values.package || null,
+    skill: values.skill,
+    references: Object.freeze(values.references || []),
+  });
 }
 
-function parseOptionalIdentity(lines, section, piecePath, label) {
-  if (!section) return null;
-  const content = lines.slice(section.start, section.end)
-    .map((line, index) => ({
-      source: line,
-      line: section.start + index + 1,
-    }))
-    .filter((entry) => entry.source.trim());
-  const match = content.length === 1
-    ? content[0].source.match(/^- `([a-z0-9]+(?:-[a-z0-9]+)*)`[ \t]*$/u)
-    : null;
-  if (!match) {
-    pieceDiagnostic(
-      piecePath,
-      `The ## ${label} section must contain exactly one canonical backticked name.`,
-      {
-        section: label,
-        ...(content[0] ? { line: content[0].line } : {}),
-      },
-    );
+function resources(all, piecePath) {
+  const source = textSection(all, 'Resources');
+  if (!source) return [];
+  const blocks = [...source.matchAll(/```json genesis-resource\s*\n([\s\S]*?)\n```/gu)];
+  const outside = source.replace(/```json genesis-resource\s*\n[\s\S]*?\n```/gu, '').trim();
+  if (outside || blocks.length === 0) {
+    invalid(piecePath, '## Resources may contain only `json genesis-resource` fenced objects.');
   }
-  return match[1];
-}
-
-function parseOptionalSubstrateStrategy(lines, section, piecePath) {
-  if (!section) return null;
-  const content = lines.slice(section.start, section.end)
-    .map((line, index) => ({
-      source: line,
-      line: section.start + index + 1,
-    }))
-    .filter((entry) => entry.source.trim());
-  const match = content.length === 1
-    ? content[0].source.match(/^- `([^`]+)`[ \t]*$/u)
-    : null;
-  if (!match) {
-    pieceDiagnostic(
-      piecePath,
-      'The ## Substrate strategy section must contain exactly one canonical backticked versioned identity.',
-      {
-        section: 'Substrate strategy',
-        ...(content[0] ? { line: content[0].line } : {}),
-      },
-    );
-  }
-  try {
-    return normalizeSubstrateStrategyId(match[1]);
-  } catch (error) {
-    pieceDiagnostic(piecePath, error.message, {
-      section: 'Substrate strategy',
-      strategy: match[1],
-      line: content[0].line,
+  const parsed = blocks.map((match) => {
+    let resource;
+    try { resource = JSON.parse(match[1]); } catch (error) {
+      invalid(piecePath, `A Stack resource is invalid JSON: ${error.message}`);
+    }
+    if (
+      !resource
+      || typeof resource.id !== 'string'
+      || !STACK_PIECE_ID_PATTERN.test(resource.id)
+      || !Array.isArray(resource.environmentAlternatives)
+      || resource.environmentAlternatives.length === 0
+    ) {
+      invalid(piecePath, 'A Stack resource needs an id and at least one environment alternative.');
+    }
+    const environmentAlternatives = resource.environmentAlternatives.map((alternative) => {
+      const required = alternative?.required;
+      const allowEmpty = alternative?.allowEmpty || [];
+      if (
+        !Array.isArray(required)
+        || !Array.isArray(allowEmpty)
+      ) {
+        invalid(piecePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
+      }
+      const names = [...required, ...allowEmpty];
+      if (
+        required.length === 0
+        || names.some((name) => typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name))
+        || allowEmpty.some((name) => !required.includes(name))
+        || new Set(required).size !== required.length
+        || new Set(allowEmpty).size !== allowEmpty.length
+      ) invalid(piecePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
+      return Object.freeze({ required: Object.freeze([...required]), allowEmpty: Object.freeze([...allowEmpty]) });
     });
+    return Object.freeze({ id: resource.id, environmentAlternatives: Object.freeze(environmentAlternatives) });
+  });
+  if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
+    invalid(piecePath, '## Resources contains a duplicate resource id.');
   }
+  return parsed;
 }
 
-function contribution(sourceLines, headings, section, piecePath) {
-  if (!section) return '';
-  const invalidHeading = headings.find((heading) => (
-    heading.index >= section.start
-    && heading.index < section.end
-    && (heading.level < 3 || heading.level === 6)
-  ));
-  if (invalidHeading) {
-    pieceDiagnostic(
-      piecePath,
-      'Stack piece contribution headings must be H3 through H5 so they remain valid when nested beneath a component.',
-      { line: invalidHeading.index + 1, level: invalidHeading.level },
-    );
-  }
-  return normalizedMarkdownSection(sourceLines, section);
-}
-
+/**
+ * Stack pieces are guidance, not a second programming language. Genesis reads
+ * only the few sections it uses and deliberately ignores explanatory sections.
+ */
 export function parseStackPieceSource(value, {
-  expectedId = null,
-  path = '<stack-piece>',
-  source = null,
+  expectedId,
+  path: piecePath = 'stack piece',
 } = {}) {
-  const normalized = normalizeSource(value);
-  const parsed = pieceSections(normalized, path);
-  if (expectedId !== null && parsed.id !== normalizeStackPieceId(expectedId)) {
-    pieceDiagnostic(path, 'The stack piece title does not match its catalog id.', {
-      expectedId,
-      actualId: parsed.id,
-    });
-  }
-
-  const description = normalizedMarkdownSection(
-    parsed.lines,
-    parsed.sections.get('Description'),
-  );
-  if (
-    !description
-    || description.includes('\n')
-    || /^[-#>*]/u.test(description)
-  ) {
-    pieceDiagnostic(
-      path,
-      'The ## Description section must contain one concise plain-text paragraph.',
-    );
-  }
-
-  const requires = parsePieceReferences(
-    parsed.lines,
-    parsed.sections.get('Requires'),
-    path,
-    'Requires',
-  );
-  const conflicts = parsePieceReferences(
-    parsed.lines,
-    parsed.sections.get('Conflicts'),
-    path,
-    'Conflicts',
-  );
-  if (requires.includes(parsed.id)) {
-    pieceDiagnostic(path, 'A stack piece cannot require itself.', {
-      piece: parsed.id,
-    });
-  }
-
-  const agentSkill = parseOptionalIdentity(
-    parsed.lines,
-    parsed.sections.get('Agent skill'),
-    path,
-    'Agent skill',
-  );
-  const technologyProfile = parseOptionalIdentity(
-    parsed.lines,
-    parsed.sections.get('Technology profile'),
-    path,
-    'Technology profile',
-  );
-  const substrateStrategy = parseOptionalSubstrateStrategy(
-    parsed.lines,
-    parsed.sections.get('Substrate strategy'),
-    path,
-  );
-  if (conflicts.includes(parsed.id)) {
-    pieceDiagnostic(path, 'A stack piece cannot conflict with itself.', {
-      piece: parsed.id,
-    });
-  }
-  const contradictory = requires.find((id) => conflicts.includes(id));
-  if (contradictory) {
-    pieceDiagnostic(path, 'A stack piece cannot both require and conflict with another piece.', {
-      piece: parsed.id,
-      contradictory,
-    });
-  }
-
-  const contributions = Object.fromEntries(STACK_PIECE_SECTIONS.map((name) => [
-    stackPieceSectionKey(name),
-    contribution(
-      parsed.lines,
-      parsed.headings,
-      parsed.sections.get(name),
-      path,
-    ),
-  ]));
-  if (!contributions.deslop) {
-    pieceDiagnostic(
-      path,
-      'The ## Deslop section must contain package-owned guidance or `- Nothing beyond the universal policy.`.',
-      { section: 'Deslop' },
-    );
-  }
-  const commandSection = parsed.sections.get('Commands');
-  const commands = commandSection
-    ? parseStackCommandLines(
-      parsed.lines.slice(commandSection.start, commandSection.end),
-      {
-        path,
-        lineOffset: commandSection.start,
-        requireCommands: true,
-      },
-    )
-    : [];
-  const capabilitiesSection = parsed.sections.get('Capabilities');
-  const capabilities = capabilitiesSection
-    ? parseStackCapabilities(
-      parsed.lines.slice(
-        capabilitiesSection.start,
-        capabilitiesSection.end,
-      ).join('\n'),
-      {
-        path,
-        lineOffset: capabilitiesSection.start,
-        requireCapabilities: true,
-        source: { kind: 'component', component: parsed.id },
-      },
-    )
-    : [];
-  const semanticDefaultsSection = parsed.sections.get('Semantic defaults');
-  const semanticDefaults = semanticDefaultsSection
-    ? parseStackSemanticDefaultGuidance(
-      parsed.lines.slice(
-        semanticDefaultsSection.start,
-        semanticDefaultsSection.end,
-      ).join('\n'),
-      {
-        path,
-        lineOffset: semanticDefaultsSection.start,
-        entryLevel: 3,
-        component: parsed.id,
-        requireGuidance: true,
-      },
-    )
-    : [];
-  const boundaryHarnessSection = parsed.sections.get('Boundary harness');
-  const boundaryHarness = boundaryHarnessSection
-    ? parseStackBoundaryHarnessGuidance(
-      parsed.lines.slice(
-        boundaryHarnessSection.start,
-        boundaryHarnessSection.end,
-      ).join('\n'),
-      {
-        path,
-        lineOffset: boundaryHarnessSection.start,
-        entryLevel: 3,
-        component: parsed.id,
-        requireGuidance: true,
-      },
-    )
-    : [];
-  assertHarnessEnvironmentAuthority(boundaryHarness, contributions.environment);
-
-  return {
-    id: parsed.id,
+  const source = normalizeSource(value);
+  const title = source.match(/^# Stack piece: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/mu);
+  if (!title) invalid(piecePath, 'Stack piece needs `# Stack piece: piece-id`.');
+  const id = normalizeStackPieceId(title[1]);
+  if (expectedId && id !== expectedId) invalid(piecePath, `Stack piece id must be ${expectedId}.`);
+  const all = sections(source);
+  const description = textSection(all, 'Description');
+  const deslop = textSection(all, 'Deslop');
+  if (!description || !deslop) invalid(piecePath, 'Stack piece needs Description and Deslop guidance.');
+  const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
+  return Object.freeze({
+    id,
+    sourceHash: sha256(source),
     description,
-    source: normalized,
-    sourceHash: sha256(normalized),
-    origin: source,
-    requires,
-    conflicts,
-    agentSkill,
-    technologyProfile,
-    substrateStrategy,
-    contributions,
-    commands,
-    capabilities,
-    semanticDefaults,
-    boundaryHarness,
-  };
+    requires: Object.freeze(idList(all, 'Requires', piecePath, { required: true })),
+    conflicts: Object.freeze(idList(all, 'Conflicts', piecePath)),
+    knowledge: knowledge(all, piecePath),
+    resources: Object.freeze(resources(all, piecePath)),
+    commands: Object.freeze(commands.map(({ line: _line, ...command }) => Object.freeze(command))),
+    deslop,
+  });
 }

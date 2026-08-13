@@ -2,7 +2,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { installedAssetPath } from './assets.js';
 import { GenesisError } from './errors.js';
 import {
   normalizeStackPieceId,
@@ -10,15 +9,8 @@ import {
 } from './stack-piece.js';
 
 const catalogRoot = fileURLToPath(new URL('../../stacks/pieces/', import.meta.url));
-const namedPiecePaths = new Map([
-  ['nodejs', installedAssetPath('nodejsStackPiece')],
-  ['mysql', installedAssetPath('mysqlStackPiece')],
-  ['jskit', installedAssetPath('jskitStackPiece')],
-  ['jskit-mysql', installedAssetPath('jskitMysqlStackPiece')],
-]);
-
 function builtinStackPiecePath(id) {
-  return namedPiecePaths.get(id) || path.join(catalogRoot, `${id}.md`);
+  return path.join(catalogRoot, `${id}.md`);
 }
 
 export async function readBuiltinStackPiece(id) {
@@ -36,7 +28,6 @@ export async function readBuiltinStackPiece(id) {
   return parseStackPieceSource(source, {
     expectedId: pieceId,
     path: `builtin:${pieceId}`,
-    source: `builtin:${pieceId}`,
   });
 }
 
@@ -65,7 +56,6 @@ export async function readBuiltinStackCatalog() {
     return parseStackPieceSource(source, {
       expectedId: id,
       path: `builtin:${id}`,
-      source: `builtin:${id}`,
     });
   }));
   const catalog = new Map();
@@ -92,15 +82,7 @@ export async function listBuiltinStackPieces() {
       description: piece.description,
       requires: piece.requires,
       conflicts: piece.conflicts,
-      agentSkill: piece.agentSkill,
-      technologyProfile: piece.technologyProfile,
-      substrateStrategy: piece.substrateStrategy,
-      capabilities: piece.capabilities.map(({ id, version }) => ({
-        id,
-        version,
-      })),
-      semanticDefaults: piece.semanticDefaults.map(({ id }) => id),
-      boundaryHarness: piece.boundaryHarness.map(({ kind }) => kind),
-      sourceHash: piece.sourceHash,
+      knowledge: piece.knowledge === null ? null : piece.knowledge.skill,
+      resources: piece.resources.map(({ id }) => id),
     }));
 }

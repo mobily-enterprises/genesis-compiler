@@ -16,39 +16,25 @@ function commandDiagnostic(stackPath, message, line, details = {}) {
 
 export function parseStackCommandLines(lines, {
   path: stackPath,
-  lineOffset = 0,
-  allowComponentHeadings = false,
   requireCommands = false,
 } = {}) {
   const commands = [];
-  let component = null;
 
   for (let index = 0; index < lines.length; index += 1) {
     const source = lines[index];
-    const line = lineOffset + index + 1;
+    const line = index + 1;
     if (!source.trim()) continue;
-
-    if (allowComponentHeadings) {
-      const componentHeading = source.match(/^### (`([a-z0-9]+(?:-[a-z0-9]+)*)`|Project)[ \t]*$/u);
-      if (componentHeading) {
-        component = componentHeading[2] || 'project';
-        continue;
-      }
-    }
-
-    const entry = source.match(
-      /^- (Prepare|Develop|Verify) `([^`\r\n]+)`:[ \t]+(.+)$/u,
-    );
+    const entry = source.match(/^- Verify `([^`\r\n]+)`:[ \t]+(.+)$/u);
     if (!entry) {
       commandDiagnostic(
         stackPath,
-        'Every Commands entry must use `- Prepare|Develop|Verify `label`: `command` `argument`...`.',
+        'Every Commands entry must use `- Verify `label`: `command` `argument`...`.',
         line,
         { observed: source },
       );
     }
 
-    const tokenSource = entry[3].trim();
+    const tokenSource = entry[2].trim();
     const matches = [...tokenSource.matchAll(/`([^`\r\n]+)`/gu)];
     if (
       matches.length === 0
@@ -79,11 +65,9 @@ export function parseStackCommandLines(lines, {
     }
 
     commands.push({
-      kind: entry[1].toLowerCase(),
-      label: entry[2],
+      label: entry[1],
       argv,
       line,
-      ...(component === null ? {} : { component }),
     });
   }
 

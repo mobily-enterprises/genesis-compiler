@@ -1,5 +1,8 @@
 node_modules/
 coverage/
+.genesis/run.json
+.genesis/run.lock
+.genesis/*.tmp
 .genesis/index/
 .genesis/stack.json
 *.log
