@@ -338,6 +338,26 @@ function blockedResult(error, phase) {
   });
 }
 
+async function programWarningResult({ before, error, projectRoot, summary, verification }) {
+  const changedFiles = compareFileStates(
+    before,
+    await gitVisibleFileStates(projectRoot),
+  ).changed;
+  return deepFreeze({
+    status: 'completed-with-warning',
+    summary,
+    phase: 'program',
+    changedFiles,
+    verification,
+    diagnostics: [asDiagnostic(error)],
+    guidance: 'The implementation was not rejected. Review its Git diff, then run genesis program or genesis realize to retry only the saved Program phase.',
+  });
+}
+
+function isProgramOnlyFailure(error, phase) {
+  return phase === 'program' && error?.code !== 'COMPANION_PHASE_WRITE_BOUNDARY_VIOLATED';
+}
+
 function preflightBlocked(preflight) {
   return deepFreeze({
     status: 'blocked',
@@ -463,10 +483,20 @@ async function realizeLocked({ abort, onEvent, root, runner }) {
       guidance: 'Review the ordinary Git diff and commit it when satisfied.',
     });
   } catch (error) {
+    const failedPhase = state.phase;
     if (state.phase === 'verify') state.phase = 'build';
     state.status = 'failed';
     state.diagnostic = error.message;
     await writeCompanionRun(root, state);
+    if (isProgramOnlyFailure(error, failedPhase)) {
+      return programWarningResult({
+        before,
+        error,
+        projectRoot: root,
+        summary: 'Code changes and declared verification completed, but the explanatory Program refresh did not.',
+        verification,
+      });
+    }
     return blockedResult(error, state.phase);
   }
 }
@@ -518,6 +548,15 @@ async function refreshProgramLocked({ onEvent, root, runner }) {
     state.status = 'failed';
     state.diagnostic = error.message;
     await writeCompanionRun(root, state);
+    if (isProgramOnlyFailure(error, 'program')) {
+      return programWarningResult({
+        before,
+        error,
+        projectRoot: root,
+        summary: 'The explanatory Program refresh did not complete; the codebase was not rejected.',
+        verification: state.verification,
+      });
+    }
     return blockedResult(error, 'program');
   }
 }

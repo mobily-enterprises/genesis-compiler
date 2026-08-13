@@ -135,6 +135,14 @@ generator commands belong to the build turn because they are construction.
 
 Genesis never deletes local work after a failure.
 
+Results have three deliberately narrow meanings:
+
+- `completed`: code, declared verification, and Program refresh completed.
+- `completed-with-warning`: code and declared verification completed, but the
+  explanatory Program refresh did not. The implementation is not rejected.
+- `blocked`: construction or declared verification genuinely could not
+  complete.
+
 `.genesis/run.json` is ignored local continuation state. It stores only:
 
 - Blueprint/Stack identity;
@@ -149,6 +157,12 @@ and Stack, it resumes the failed phase in the same worktree and asks Codex to
 resume the same thread. If that thread cannot resume, Genesis starts a fresh
 thread in the preserved worktree. If Blueprint or Stack changed, it starts at
 build with fresh phase threads but still leaves local files alone.
+
+A failed Program refresh remains as the saved `program` phase. Retry it with
+`genesis program` or `genesis realize`; it never turns verified implementation
+work into a blocked result. A Program-phase attempt that changes implementation
+or authority files is different: verification no longer describes the local
+tree, so Genesis reports that boundary violation as blocked.
 
 ```bash
 genesis realize --abort

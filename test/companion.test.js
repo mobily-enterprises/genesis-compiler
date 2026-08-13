@@ -282,3 +282,73 @@ test('failed verification returns to the build thread for repair', async (t) => 
     { phase: 'build', sessionId: 'thread-build' },
   ]);
 });
+
+test('a failed Program refresh warns without rejecting verified implementation', async (t) => {
+  const root = await testProject(t, {
+    files: {
+      'src/notes.js': 'export const notes = [];\n',
+      'verify.js': 'process.exit(0);\n',
+    },
+    commands: ['- Verify `focused`: `node` `verify.js`'],
+  });
+  const calls = [];
+  const runner = async (request) => {
+    calls.push({ phase: request.phase, sessionId: request.sessionId });
+    if (request.phase === 'build') {
+      await writeFile(path.join(root, 'src/notes.js'), 'export const notes = ["verified"];\n');
+    }
+    if (request.phase === 'program' && request.sessionId === null) {
+      const error = new Error('Program explanation unavailable');
+      error.details = { sessionId: 'thread-program' };
+      throw error;
+    }
+    if (request.phase === 'program') await writeProgram(root);
+    return attachSession(roleResult(), `thread-${request.phase}`);
+  };
+
+  const warned = await realizeCompanion({ projectRoot: root, runner });
+  assert.equal(warned.status, 'completed-with-warning');
+  assert.equal(warned.phase, 'program');
+  assert.deepEqual(warned.verification, [{ label: 'focused', argv: ['node', 'verify.js'] }]);
+  assert.match(warned.summary, /implementation was not rejected|Code changes/u);
+  const saved = JSON.parse(await readFile(path.join(root, '.genesis/run.json'), 'utf8'));
+  assert.equal(saved.phase, 'program');
+  assert.equal(saved.status, 'failed');
+  assert.equal(saved.sessions.program, 'thread-program');
+
+  const completed = await realizeCompanion({ projectRoot: root, runner });
+  assert.equal(completed.status, 'completed');
+  assert.deepEqual(calls.filter(({ phase }) => phase === 'program'), [
+    { phase: 'program', sessionId: null },
+    { phase: 'program', sessionId: 'thread-program' },
+  ]);
+});
+
+test('standalone Program failure is a resumable warning', async (t) => {
+  const root = await testProject(t, { files: { 'src/notes.js': 'export const notes = [];\n' } });
+  const result = await refreshCompanionProgram({
+    projectRoot: root,
+    runner: async () => {
+      const error = new Error('Program model disconnected');
+      error.details = { sessionId: 'thread-program' };
+      throw error;
+    },
+  });
+  assert.equal(result.status, 'completed-with-warning');
+  const saved = JSON.parse(await readFile(path.join(root, '.genesis/run.json'), 'utf8'));
+  assert.equal(saved.phase, 'program');
+  assert.equal(saved.sessions.program, 'thread-program');
+});
+
+test('Program changing implementation remains blocked because verification is invalidated', async (t) => {
+  const root = await testProject(t, { files: { 'src/notes.js': 'before\n' } });
+  const result = await refreshCompanionProgram({
+    projectRoot: root,
+    runner: async () => {
+      await writeFile(path.join(root, 'src/notes.js'), 'changed by Program phase\n');
+      return attachSession(roleResult(), 'thread-program');
+    },
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.diagnostics[0].code, 'COMPANION_PHASE_WRITE_BOUNDARY_VIOLATED');
+});

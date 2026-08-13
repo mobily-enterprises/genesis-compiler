@@ -11,3 +11,8 @@ Genesis reports four different things without conflating them:
 means the entire product is correct, exhaustively explained, or semantically
 converged. Program is deliberately lossy and may be wrong. The code and tests
 remain the implementation evidence; Git remains the review boundary.
+
+A failed explanatory Program refresh is a warning after code and declared
+verification have completed. It preserves a resumable Program phase but does
+not reject the implementation. Only construction, verification, or a Program
+attempt that changed files outside `genesis/program/` blocks the workflow.
