@@ -730,8 +730,17 @@ test('in-place realization retains edits and session, then abort forgets only Ge
   assert.equal(failed.workspaceRoot, null);
   assert.equal(failed.sessionId, 'in-place-retained-session');
 
-  const aborted = await controller({ projectRoot: root, abort: true });
+  const abortEvents = [];
+  const aborted = await controller({
+    projectRoot: root,
+    abort: true,
+    onEvent: (event) => abortEvents.push(event),
+  });
   assert.equal(aborted.status, 'aborted');
+  assert.deepEqual(abortEvents.map(({ code, message }) => ({ code, message })), [{
+    code: 'REALIZATION_ABORT_STARTED',
+    message: 'Discarding the private Machine proposal...',
+  }]);
   assert.equal((await inspectReadyProposalState({ storeRoot })).status, 'absent');
   assert.equal(
     await readFile(path.join(root, 'in-place-marker.txt'), 'utf8'),

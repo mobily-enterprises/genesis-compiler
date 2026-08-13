@@ -862,6 +862,19 @@ test("CLI model transitions share the published app-server runner and Machine De
   assert.equal(records.at(-1).type, "genesis.result");
   assert.equal(records.at(-1).command, "realize");
   assert.equal(records.at(-1).result.status, "unchanged");
+
+  const humanAbort = await executeFile(process.execPath, [
+    executable,
+    "realize",
+    "--abort",
+    "--project-root",
+    root,
+  ], { encoding: "utf8" });
+  assert.match(humanAbort.stderr, /^Discarding the private Machine proposal\.\.\.$/mu);
+  assert.equal(
+    humanAbort.stdout.match(/There is no private Machine proposal to discard\./gu)?.length,
+    1,
+  );
 });
 
 test("CLI model workflows can reuse one explicit app-server and optional session", async (t) => {

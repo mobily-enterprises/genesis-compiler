@@ -1332,6 +1332,11 @@ async function installReady(request, storeRoot, services) {
 }
 
 async function abortProposal(request, storeRoot) {
+  await emit(
+    request.onEvent,
+    'REALIZATION_ABORT_STARTED',
+    'Discarding the private Machine proposal...',
+  );
   const aborted = await abortReadyProposal({ storeRoot, kind: 'realization' });
   const result = {
     status: aborted.discarded ? 'aborted' : 'unchanged',
@@ -1349,7 +1354,6 @@ async function abortProposal(request, storeRoot) {
     guidance: 'Run genesis realize to start a new builder attempt.',
     generation: emptyGeneration(),
   };
-  await emit(request.onEvent, 'REALIZATION_ABORTED', result.summary);
   return result;
 }
 
