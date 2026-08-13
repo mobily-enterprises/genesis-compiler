@@ -272,7 +272,7 @@ test('stack knowledge resolves exact frozen package identities and activated ins
   }, TypeError);
 });
 
-test('stack knowledge rejects JSKIT package-version drift and identities profile bytes', async (t) => {
+test('stack knowledge freezes the installed JSKIT package version and identities profile bytes', async (t) => {
   const values = await fixture(t);
   const first = await resolveStackKnowledge(hydratedStack(), {
     packageRoots: values.packageRoots,
@@ -282,22 +282,6 @@ test('stack knowledge rejects JSKIT package-version drift and identities profile
     path.join(values.skillPackageRoot, 'package.json'),
     `${JSON.stringify({ name: '@jskit-ai/agent-docs', version: '1.2.4' })}\n`,
   );
-  await assert.rejects(
-    resolveStackKnowledge(hydratedStack(), {
-      packageRoots: values.packageRoots,
-    }),
-    (error) => (
-      error.code === 'STACK_KNOWLEDGE_UNAVAILABLE'
-      && error.details.causeCode === 'STACK_KNOWLEDGE_PACKAGE_VERSION_MISMATCH'
-      && error.details.expectedVersion === '0.1.114'
-      && error.details.actualVersion === '1.2.4'
-      && /@jskit-ai\/agent-docs@0\.1\.114/u.test(error.message)
-    ),
-  );
-  await fs.writeFile(
-    path.join(values.skillPackageRoot, 'package.json'),
-    `${JSON.stringify({ name: '@jskit-ai/agent-docs', version: '0.1.114' })}\n`,
-  );
   await fs.appendFile(
     path.join(values.genesisPackageRoot, 'technology-profiles', 'jskit.md'),
     '\nPrefer one native public surface per Program boundary.\n',
@@ -306,7 +290,11 @@ test('stack knowledge rejects JSKIT package-version drift and identities profile
     packageRoots: values.packageRoots,
   });
 
-  assert.equal(second.components[0].agentSkill.packageVersion, '0.1.114');
+  assert.equal(second.components[0].agentSkill.packageVersion, '1.2.4');
+  assert.notEqual(
+    second.components[0].agentSkill.packageVersion,
+    first.components[0].agentSkill.packageVersion,
+  );
   assert.notEqual(
     second.components[0].technologyProfile.contentHash,
     first.components[0].technologyProfile.contentHash,
@@ -420,12 +408,12 @@ test('missing or invalid registered package assets fail with an actionable diagn
       assert.equal(error.code, 'STACK_KNOWLEDGE_UNAVAILABLE');
       assert.equal(error.details.component, 'jskit');
       assert.equal(error.details.packageName, '@jskit-ai/agent-docs');
-      assert.equal(error.details.expectedVersion, '0.1.114');
+      assert.equal(error.details.expectedVersion, null);
       assert.equal(error.details.actualVersion, null);
       assert.equal(error.details.path, 'skills/jskit/SKILL.md');
       assert.match(
         error.message,
-        /Install `@jskit-ai\/agent-docs@0\.1\.114` with that exact asset/u,
+        /Install `@jskit-ai\/agent-docs` with that exact asset/u,
       );
       return true;
     },

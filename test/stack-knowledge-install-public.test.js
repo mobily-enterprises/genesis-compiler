@@ -221,8 +221,12 @@ test('the public stack API resolves exact JSKIT knowledge through the normal Gen
     'utf8',
   ));
   const component = projection.components.find(({ id }) => id === 'jskit');
+  const installedAgentDocs = JSON.parse(await fs.readFile(
+    new URL('../node_modules/@jskit-ai/agent-docs/package.json', import.meta.url),
+    'utf8',
+  ));
   assert.equal(component.agentSkill.packageName, '@jskit-ai/agent-docs');
-  assert.equal(component.agentSkill.packageVersion, '0.1.114');
+  assert.equal(component.agentSkill.packageVersion, installedAgentDocs.version);
   assert.equal(component.agentSkill.directory, 'skills/jskit');
 });
 

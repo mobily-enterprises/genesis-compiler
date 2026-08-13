@@ -56,7 +56,7 @@ const descriptor = deepFreeze({
     dependencies: {
       runtime: {
         "@babel/parser": "^7.29.3",
-        "@jskit-ai/agent-docs": "0.1.114",
+        "@jskit-ai/agent-docs": "latest",
         "@vue/compiler-dom": "^3.5.34",
         "@vue/compiler-sfc": "^3.5.34",
         "yaml": "^2.9.0",

@@ -41,7 +41,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
           },
           {
             subpath: "./cli",
-            summary: "Exposes command-line checking, update, one-step next, live reasoning summaries, sway, and interruption through the standalone Genesis entrypoint."
+            summary: "Exposes command-line checking, update, one-step next, live reasoning summaries, stdin-first steering, sway fallback, and interruption through the standalone Genesis entrypoint."
           }
         ],
         containerTokens: {
@@ -59,7 +59,7 @@ test("the external Vibe64 descriptor has the exact public package shape", () => 
       dependencies: {
         runtime: {
           "@babel/parser": "^7.29.3",
-          "@jskit-ai/agent-docs": "0.1.114",
+          "@jskit-ai/agent-docs": "latest",
           "@vue/compiler-dom": "^3.5.34",
           "@vue/compiler-sfc": "^3.5.34",
           "yaml": "^2.9.0"
@@ -92,7 +92,7 @@ test("the npm package includes the simplified lifecycle authorities once", async
     ".": "./src/index.js",
     "./cli": "./src/cli.js",
   });
-  assert.equal(manifest.dependencies["@jskit-ai/agent-docs"], "0.1.114");
+  assert.equal(manifest.dependencies["@jskit-ai/agent-docs"], "latest");
   for (const directory of [
     ".genesis/ownership",
     "docs/stack-piece-authoring.md",

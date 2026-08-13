@@ -19,7 +19,6 @@ import {
 const require = createRequire(import.meta.url);
 const genesisPackageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const GENESIS_PACKAGE_NAME = 'genesis-compiler';
-const JSKIT_AGENT_DOCS_VERSION = '0.1.114';
 const MAX_PACKAGE_MANIFEST_BYTES = 64 * 1024;
 const MAX_COMPONENTS = 64;
 const COMPONENT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -42,7 +41,6 @@ const REGISTRATIONS = Object.freeze({
     agentSkill: Object.freeze({
       name: 'jskit',
       packageName: '@jskit-ai/agent-docs',
-      packageVersion: JSKIT_AGENT_DOCS_VERSION,
       directory: 'skills/jskit',
       path: 'skills/jskit/SKILL.md',
     }),
