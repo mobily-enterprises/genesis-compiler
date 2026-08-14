@@ -60,10 +60,10 @@
       "description": "Automatically gives completed code-changing Codex work separate explanation\nand behavior-preserving cleanup turns without starting another agent process.",
       "districtId": "subsystem:codex",
       "id": "operation:codex/cleanup",
-      "implementationMap": "- `recordCodexTurn()` — stores a small per-session baseline below Git metadata.\n- `completeCodexTurn()` — advances the bounded implementation, reconciliation, Deslop, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `reconciliationContinuation()` — supplies changed paths and the explanation-only reconciliation contract.\n- `deslopContinuation()` — combines the cleanup skill entrypoint with optional Stack and technology-skill enrichment.",
+      "implementationMap": "- `recordCodexTurn()` — stores a small per-session baseline below Git metadata.\n- `completeCodexTurn()` — advances the bounded implementation, reconciliation, Deslop, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `reconciliationContinuation()` — supplies changed paths, the explanation-only reconciliation contract, and optional general Stack Guidance.\n- `deslopContinuation()` — combines the cleanup skill entrypoint with optional general Guidance, Deslop guidance, and technology-skill enrichment.",
       "name": "cleanup",
       "path": "genesis/program/codex/cleanup.md",
-      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive a reconciliation continuation that may update the\nnon-technical Blueprint and affected Program explanations from the actual\nchanges. They then receive a distinct Deslop continuation containing the\n`genesis-deslop` skill entrypoint, effective guidance from selected Stack\ncomponents, and applicable technology skill catalog. Genesis, Agent Skill,\nCodex configuration, and verification metadata do not themselves trigger the\nflow. A persisted four-phase sequence refreshes both derived City projections\nafter reconciliation and after Deslop without another model turn, then ends and\ncannot recursively schedule more work.",
+      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive a reconciliation continuation that may update the\nnon-technical Blueprint and affected Program explanations from the actual\nchanges and effective general Guidance from selected Stack components. They then\nreceive a distinct Deslop continuation containing the `genesis-deslop` skill\nentrypoint, the same general Guidance, effective cleanup-only Deslop guidance,\nand applicable technology skill catalog. Genesis, Agent Skill,\nCodex configuration, and verification metadata do not themselves trigger the\nflow. A persisted four-phase sequence refreshes both derived City projections\nafter reconciliation and after Deslop without another model turn, then ends and\ncannot recursively schedule more work.",
       "sourceFileIds": [
         "file:src/cli.js",
         "file:src/index/codex-hooks.js",
@@ -119,7 +119,7 @@
       "implementationMap": "- `contextForProjectPaths()` — normalizes paths, selects citing modules, and renders one context document.\n- `inspectProgram()` — supplies the validated source-to-Program relationships.\n- `inspectProjectSkills()` — validates and lists progressively loadable project skills.\n- `buildProjectIndex()` — derives current path-local function facts without writing the City cache.",
       "name": "load",
       "path": "genesis/program/context/load.md",
-      "publicContract": "`getContext()` and `genesis context <path...>` return the Program modules that\ncite the requested source paths, functions structurally indexed in those paths,\nconcise selected Stack context, the available Agent Skill catalog, and\nconfigured verification commands. An unmapped path is reported without\ninventing a subsystem. The operation reads project material but changes\nnothing.",
+      "publicContract": "`getContext()` and `genesis context <path...>` return the Program modules that\ncite the requested source paths, functions structurally indexed in those paths,\nconcise selected Stack descriptions and effective Guidance, the available Agent\nSkill catalog, and configured verification commands. An unmapped path is\nreported without inventing a subsystem. The operation reads project material\nbut changes nothing.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -201,10 +201,10 @@
       "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
       "districtId": "subsystem:prompts",
       "id": "operation:prompts/generate",
-      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, and guidance.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
       "name": "generate",
       "path": "genesis/program/prompts/generate.md",
-      "publicContract": "`generatePrompt()` returns a directly usable prompt for `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Prompts identify standard project Agent Skill entrypoints and keep\ntheir optional references progressively loadable instead of embedding every\ntechnology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -265,35 +265,78 @@
       "description": "Returns exact declarative launch data to a host without taking ownership of\nexecution.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/inspect-launch",
-      "implementationMap": "- `parseStackLaunchLines()` — validates the strict versioned fenced JSON contract.\n- `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.\n- `missingStackResources()` — reports declared missing inputs without exposing their values.",
+      "implementationMap": "- `parseStackLaunchLines()` — validates the concise Target, step, and optional Preview identity Markdown blocks.\n- `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.\n- `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with Workspace setup.\n- `missingStackResources()` — reports declared missing inputs without exposing their values.",
       "name": "inspect-launch",
       "path": "genesis/program/stack/inspect-launch.md",
-      "publicContract": "`inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or\n`unconfigured` with its identity hash, selected components, abstract runtime\nrequirements, resource declarations and diagnostics, and normalized launch\ntargets. It inspects supplied environment values but never returns them. Each\ntarget contains argument arrays, a project-relative working directory, an\noptional preferred port, an application path, and exactly one final server\nstep. Genesis does not choose a runtime, reserve a port, start or monitor a\nprocess, decide readiness, control a browser, or manage Git and credentials.\nAn explicit project Launch contract replaces component defaults. Otherwise\ncomponent targets compose as complete units; duplicate target ids and multiple\ndefaults are rejected rather than merged or inferred.",
+      "publicContract": "`inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or\n`unconfigured` with its identity hash, selected components, abstract runtime\nrequirements, resource declarations and diagnostics, and normalized launch\ntargets. It inspects supplied environment values but never returns them. Each\ntarget contains argument arrays, a project-relative working directory, an\noptional preferred port, an application path, and exactly one final server\nstep. A target may also expose a normalized application-owned preview identity\ncommand capability: its project-owned command argv, protocol, supported\nidentity types, optional environment variable names, runtimes, and timeout.\nGenesis never reads or returns a value for those names. Genesis does not choose\na runtime, reserve a port, start or monitor a process, decide readiness, run an\nidentity command, supply a secret, control a browser, or manage Git and\ncredentials.\nAn explicit readable project Launch section replaces component defaults.\nOtherwise component targets compose as complete units; duplicate target ids and\nmultiple defaults are rejected rather than merged or inferred. The `jskit`\ncomponent declares build followed by `npm start`; generic `nodejs` and `php`\ndeclare no target.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/index/launch.js",
         "file:src/index/stack.js",
         "file:src/index/stack-launch.js",
-        "file:src/index/stack-preflight.js"
+        "file:src/index/stack-process.js",
+        "file:src/index/stack-preflight.js",
+        "file:stacks/pieces/jskit.md",
+        "file:stacks/pieces/nodejs.md",
+        "file:stacks/pieces/php.md"
       ],
       "sources": [
         "src/index.js",
         "src/index/launch.js",
         "src/index/stack.js",
         "src/index/stack-launch.js",
-        "src/index/stack-preflight.js"
+        "src/index/stack-process.js",
+        "src/index/stack-preflight.js",
+        "stacks/pieces/jskit.md",
+        "stacks/pieces/nodejs.md",
+        "stacks/pieces/php.md"
       ],
       "subsystem": "stack",
       "title": "Inspect Stack launch targets"
     },
     {
+      "description": "Returns one exact dependency-preparation recipe to a host without taking\nownership of execution.",
+      "districtId": "subsystem:stack",
+      "id": "operation:stack/inspect-workspace-setup",
+      "implementationMap": "- `parseStackWorkspaceSetupLines()` — parses readable ordered Prepare entries into safe argv data.\n- `composeStackWorkspaceSetup()` — applies project precedence and reports competing component recipes.\n- `inspectProjectWorkspaceSetup()` — returns the normalized host contract and exact ready-recipe hash without executing it.\n- `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with verification and Launch declarations.",
+      "name": "inspect-workspace-setup",
+      "path": "genesis/program/stack/inspect-workspace-setup.md",
+      "publicContract": "`inspectWorkspaceSetup()` reads the effective Stack and returns `ready`,\n`blocked`, or `unconfigured` with its Stack hash, exact ready-recipe hash,\nselected components, recipe source, distinct abstract runtime requirements, normalized ordered\nsteps, and diagnostics. Each step contains a human label, exact argument array,\nruntime requirements, and canonical project-relative working directory. The\nAPI accepts an environment object for host-boundary consistency but v1 neither\nreads nor returns its values. General Stack resources do not gate workspace\npreparation.\nOne project `## Workspace setup` section replaces every component default.\nWithout it, exactly one component recipe is used, none is unconfigured, and\nseveral are blocked as ambiguous rather than guessed or merged. `jskit`\nprovides `npm install` with the `nodejs` runtime; generic `nodejs` and `php`\nprovide no installer. Genesis never executes a step or owns runtime versions,\ncaches, process isolation, credentials, or session lifecycle.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/index/workspace-setup.js",
+        "file:src/index/stack.js",
+        "file:src/index/stack-workspace-setup.js",
+        "file:src/index/stack-process.js",
+        "file:src/index/stack-piece.js",
+        "file:src/index/utils.js",
+        "file:stacks/pieces/jskit.md",
+        "file:stacks/pieces/nodejs.md",
+        "file:stacks/pieces/php.md"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/index/workspace-setup.js",
+        "src/index/stack.js",
+        "src/index/stack-workspace-setup.js",
+        "src/index/stack-process.js",
+        "src/index/stack-piece.js",
+        "src/index/utils.js",
+        "stacks/pieces/jskit.md",
+        "stacks/pieces/nodejs.md",
+        "stacks/pieces/php.md"
+      ],
+      "subsystem": "stack",
+      "title": "Inspect Stack workspace setup"
+    },
+    {
       "description": "Lists the technology-guidance components bundled with the installed Genesis\npackage.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/list",
-      "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.",
+      "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.\n- `parseStackWorkspaceSetupLines()` — validates optional human-readable preparation recipes.",
       "name": "list",
       "path": "genesis/program/stack/list.md",
-      "publicContract": "`listStackPieces()` returns each installed component's id, description,\ndependencies, conflicts, optional Agent Skill directory, and declared\nresources, structural indexers, and optional launch target ids. The CLI renders\nthe same catalog through `genesis stack list`.",
+      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory, and\ndeclared resources, structural indexers, optional Workspace setup steps, and\noptional launch target ids. The CLI renders the same catalog through\n`genesis stack list`. The built-in `vue` piece depends on `nodejs`, contributes\nsupplemental reactive hydration guidance, and does not own or replace a generic\n`vue` Agent Skill. The concrete `jskit` piece provides workspace installation\nand application Launch recipes; generic `nodejs` and `php` provide neither.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -312,7 +355,8 @@
         "file:stacks/pieces/rust.md",
         "file:stacks/pieces/ruby.md",
         "file:stacks/pieces/kotlin.md",
-        "file:stacks/pieces/shell.md"
+        "file:stacks/pieces/shell.md",
+        "file:stacks/pieces/vue.md"
       ],
       "sources": [
         "src/index.js",
@@ -332,7 +376,8 @@
         "stacks/pieces/rust.md",
         "stacks/pieces/ruby.md",
         "stacks/pieces/kotlin.md",
-        "stacks/pieces/shell.md"
+        "stacks/pieces/shell.md",
+        "stacks/pieces/vue.md"
       ],
       "subsystem": "stack",
       "title": "List Stack components"
@@ -341,16 +386,18 @@
       "description": "Records the technology guidance and checks that apply to the current project.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/select",
-      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `parseStackLaunchLines()` — validates declarative launch targets and argument arrays.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves the stored selection for prompt, check, and verify.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
+      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `parseStackWorkspaceSetupLines()` — validates ordered shell-free preparation steps.\n- `composeStackWorkspaceSetup()` — applies the project override or reports competing component defaults without merging them.\n- `parseStackLaunchLines()` — validates readable Launch targets, argument tokens, and optional Preview identity capabilities.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves and composes the stored selection and effective prose for prompt, context, check, and verify without hashing prose as evidence.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
       "name": "select",
       "path": "genesis/program/stack/select.md",
-      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands or its\noptional Launch contract. Unknown, cyclic, or conflicting selections fail with\na concrete diagnostic. The CLI exposes the operation as `genesis stack add`. A\nmatching `genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description and Deslop guidance. Selection also synchronizes the\ncomplete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
+      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands or its\noptional Workspace setup and Launch contracts or matching customization files.\nUnknown, cyclic, or conflicting selections fail with a concrete diagnostic. The\nCLI exposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description, Guidance, and Deslop prose. Selection also synchronizes\nthe complete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/stack.js",
         "file:src/index/stack-composition.js",
         "file:src/index/stack-command.js",
+        "file:src/index/stack-workspace-setup.js",
+        "file:src/index/stack-process.js",
         "file:src/index/stack-piece.js",
         "file:src/index/agent-skills.js",
         "file:src/index/code-index.js"
@@ -361,6 +408,8 @@
         "src/index/stack.js",
         "src/index/stack-composition.js",
         "src/index/stack-command.js",
+        "src/index/stack-workspace-setup.js",
+        "src/index/stack-process.js",
         "src/index/stack-piece.js",
         "src/index/agent-skills.js",
         "src/index/code-index.js"
@@ -375,7 +424,7 @@
       "implementationMap": "- `missingStackResources()` — checks generic alternatives declared by Stack data.\n- `runProcess()` — executes one bounded command without a shell.\n- `writeVerification()` — atomically records passing evidence.",
       "name": "verify",
       "path": "genesis/program/verification/verify.md",
-      "publicContract": "`verify()` reports missing Stack-declared environment inputs before execution,\nthen runs every declared command directly without a shell. Only a complete\nsuccessful run writes `.genesis/verification.json` for the exact code, Stack,\nand commands; a failed run clears prior passing evidence.",
+      "publicContract": "`verify()` reports missing Stack-declared environment inputs before execution,\nthen runs every declared command directly without a shell. Only a complete\nsuccessful run writes `.genesis/verification.json` for the exact code, Stack,\nand commands; a failed run clears prior passing evidence. The Stack identity\ncovers selected components and concrete resource, Workspace setup, Launch, and\ncommand contracts, not Description, Guidance, Deslop, or Agent Skill prose.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -792,7 +841,77 @@
     {
       "fromId": "operation:stack/inspect-launch",
       "kind": "implemented-by",
+      "toId": "file:src/index/stack-process.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
       "toId": "file:src/index/stack-preflight.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/jskit.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/nodejs.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/php.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/workspace-setup.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-workspace-setup.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-process.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-piece.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/utils.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/jskit.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/nodejs.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-workspace-setup",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/php.md"
     },
     {
       "fromId": "operation:stack/list",
@@ -885,6 +1004,11 @@
       "toId": "file:stacks/pieces/shell.md"
     },
     {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/vue.md"
+    },
+    {
       "fromId": "operation:stack/select",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -908,6 +1032,16 @@
       "fromId": "operation:stack/select",
       "kind": "implemented-by",
       "toId": "file:src/index/stack-command.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-workspace-setup.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-process.js"
     },
     {
       "fromId": "operation:stack/select",
@@ -955,7 +1089,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:5dae4b365c019acd3b6778d0b1a1f2fde40783ad7f036a276febb97e553d1b53",
+  "programHash": "sha256:6b86cd7732e3afc70adbf5cfc2888fb9938150857bbf5b48fab1ac65072df15e",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

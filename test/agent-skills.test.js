@@ -81,6 +81,30 @@ description: Project-owned JSKIT instructions.
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_EXTERNAL'), true);
 });
 
+test('selecting Vue does not install over an unmanaged stock Vue skill', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const directory = path.join(root, '.agents/skills/vue');
+  const source = `---
+name: vue
+description: Stock Vue instructions owned outside Genesis.
+---
+
+# Stock Vue
+`;
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, 'SKILL.md'), source);
+
+  await addStackPieces({ pieces: ['vue'], projectRoot: root });
+
+  assert.equal(await readFile(path.join(directory, 'SKILL.md'), 'utf8'), source);
+  const manifest = JSON.parse(await readFile(
+    path.join(root, '.agents/skills/.genesis-managed.json'),
+    'utf8',
+  ));
+  assert.equal(Object.hasOwn(manifest.skills, 'vue'), false);
+  assert.deepEqual((await readStack(root)).components.map(({ id }) => id), ['nodejs', 'vue']);
+});
+
 test('deselecting a Stack component removes only its unmodified managed skill', async (t) => {
   const root = await testProject(t, { stack: ['nodejs', 'jskit'] });
   await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');

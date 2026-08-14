@@ -25,6 +25,10 @@ export function stableJson(value) {
   return `${JSON.stringify(stable(value), null, 2)}\n`;
 }
 
+export function uniqueSorted(values = []) {
+  return [...new Set(values)].sort();
+}
+
 export async function writeFileAtomic(filePath, source, { mode = 0o644 } = {}) {
   const temporary = `${filePath}.${randomUUID()}.tmp`;
   await mkdir(path.dirname(filePath), { recursive: true });

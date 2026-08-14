@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
+import { listBuiltinStackPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
+
+const REACTIVE_STATE_HYDRATION = `### Reactive state hydration
+
+- Cached query/resource data and route state may already exist when a component is created. Never rely on a default lazy \`watch()\` to initialize writable UI state.
+- Prefer a computed source of truth. When local writable state is necessary, initialize it synchronously and use \`{ immediate: true }\` for watchers that hydrate or validate from resource data, query results, props, or \`route.query\`.
+- Keep genuinely change-only watchers non-immediate.
+- Persist user-selected filters and screen context in the URL when they must survive navigation.
+- Test stateful screens by navigating away and back with a warm query cache, including browser back/forward navigation.`;
 
 test('stack add stores only ids and dependency closure', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
@@ -26,7 +35,39 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   const stack = await readStack(root);
   assert.deepEqual(stack.components, []);
   assert.deepEqual(stack.commands, []);
+  assert.equal(stack.guidance, '');
   assert.equal(stack.deslop, '');
+});
+
+test('Vue is built-in guidance that depends on Node.js without owning a generic skill', async (t) => {
+  const root = await testProject(t, { stack: ['vue'] });
+  const stack = await readStack(root);
+
+  assert.deepEqual(stack.components.map(({ id }) => id), ['nodejs', 'vue']);
+  const vue = stack.components.find(({ id }) => id === 'vue');
+  assert.deepEqual(vue.requires, ['nodejs']);
+  assert.equal(vue.skill, null);
+  assert.equal(vue.guidance, REACTIVE_STATE_HYDRATION);
+  assert.equal(stack.guidance, REACTIVE_STATE_HYDRATION);
+  const listed = (await listBuiltinStackPieces()).find(({ id }) => id === 'vue');
+  assert.equal(listed.guidance, REACTIVE_STATE_HYDRATION);
+  assert.equal(listed.skill, null);
+  await assert.rejects(access(path.join(root, '.agents/skills/vue/SKILL.md')));
+});
+
+test('the Stack catalog exposes concrete host recipes without guessing from languages', async () => {
+  const pieces = await listBuiltinStackPieces();
+  assert.deepEqual(pieces.find(({ id }) => id === 'jskit').workspaceSetup, [{
+    label: 'Install dependencies',
+    argv: ['npm', 'install'],
+    runtimeRequirements: ['nodejs'],
+    workdir: '.',
+  }]);
+  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').workspaceSetup, []);
+  assert.deepEqual(pieces.find(({ id }) => id === 'php').workspaceSetup, []);
+  assert.deepEqual(pieces.find(({ id }) => id === 'jskit').launchTargets, ['app']);
+  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').launchTargets, []);
+  assert.deepEqual(pieces.find(({ id }) => id === 'php').launchTargets, []);
 });
 
 test('common language Stack pieces select shared structural indexers', async (t) => {
@@ -75,7 +116,7 @@ test('project Verify commands replace component defaults', async (t) => {
   }]);
 });
 
-test('matching project Stack files add to or override Description and Deslop', async (t) => {
+test('matching project Stack files add to or override Description, Guidance, and Deslop', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
   const original = await readStack(root);
   await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
@@ -87,6 +128,10 @@ test('matching project Stack files add to or override Description and Deslop', a
 
 Project-specific Node context.
 
+### Guidance
+
+Project-specific Node guidance.
+
 ### Deslop
 
 - Preserve the project's command registry.
@@ -97,6 +142,10 @@ Project-specific Node context.
 
 Node.js as this project actually uses it.
 
+### Guidance
+
+Node.js guidance as this project actually uses it.
+
 ### Deslop
 
 - Keep project process ownership explicit.
@@ -105,6 +154,11 @@ Node.js as this project actually uses it.
   const stack = await readStack(root);
   const [nodejs] = stack.components;
   assert.equal(nodejs.description, 'Node.js as this project actually uses it.\n\nProject-specific Node context.');
+  assert.equal(nodejs.guidance, [
+    'Node.js guidance as this project actually uses it.',
+    'Project-specific Node guidance.',
+  ].join('\n\n'));
+  assert.equal(stack.guidance, nodejs.guidance);
   assert.equal(nodejs.deslop, [
     '- Keep project process ownership explicit.',
     '- Preserve the project\'s command registry.',
@@ -113,8 +167,28 @@ Node.js as this project actually uses it.
   assert.equal(
     stack.identityHash,
     original.identityHash,
-    'explanatory and cleanup guidance does not stale concrete verification evidence',
+    'Description, Guidance, and Deslop prose do not stale concrete verification evidence',
   );
+});
+
+test('stack add preserves project Stack customizations', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const relative = 'genesis/stack/nodejs.md';
+  const customization = `# Stack customization: nodejs
+
+## Add
+
+### Guidance
+
+Keep the project's established hydration boundary.
+`;
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, relative), customization);
+
+  await addStackPieces({ pieces: ['vue'], projectRoot: root });
+
+  assert.equal(await readFile(path.join(root, relative), 'utf8'), customization);
+  assert.match((await readStack(root)).guidance, /established hydration boundary/u);
 });
 
 test('project Stack customization must match the selected component', async (t) => {

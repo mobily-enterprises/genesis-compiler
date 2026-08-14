@@ -14,6 +14,7 @@ export async function testProject(t, {
   files = {},
   stack = ['nodejs'],
   commands = [],
+  workspaceSetup = null,
   launch = null,
   syncSkills = true,
 } = {}) {
@@ -27,6 +28,7 @@ export async function testProject(t, {
     '',
     '## Components',
     ...stack.map((id) => `- \`${id}\``),
+    ...(workspaceSetup === null ? [] : ['', '## Workspace setup', '', ...workspaceSetup]),
     ...(commands.length ? ['', '## Commands', '', ...commands] : []),
     ...(launch === null ? [] : ['', '## Launch', '', ...launch]),
     '',

@@ -30,6 +30,21 @@ test('verification records only exact successful code, Stack, and commands', asy
   await writeFile(skill, `${await readFile(skill, 'utf8')}\nProject cleanup advice.\n`);
   assert.equal((await check({ projectRoot: root })).verification, 'current');
 
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+
+## Add
+
+### Guidance
+
+Project implementation advice.
+`);
+  assert.equal(
+    (await check({ projectRoot: root })).verification,
+    'current',
+    'Stack Guidance is prose, not verification evidence',
+  );
+
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   assert.equal((await check({ projectRoot: root })).verification, 'stale');
 });

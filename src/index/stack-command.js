@@ -1,6 +1,5 @@
-import path from 'node:path';
-
 import { GenesisError } from './errors.js';
+import { isSafeProcessExecutable, parseBacktickedArguments } from './stack-process.js';
 
 function commandDiagnostic(stackPath, message, line, details = {}) {
   throw new GenesisError(
@@ -32,11 +31,8 @@ export function parseStackCommandLines(lines, { path: stackPath } = {}) {
     }
 
     const tokenSource = entry[2].trim();
-    const matches = [...tokenSource.matchAll(/`([^`\r\n]+)`/gu)];
-    if (
-      matches.length === 0
-      || matches.map((match) => match[0]).join(' ') !== tokenSource
-    ) {
+    const argv = parseBacktickedArguments(tokenSource);
+    if (!argv) {
       commandDiagnostic(
         stackPath,
         'Every command and argument must be one separate non-empty backticked value.',
@@ -45,13 +41,10 @@ export function parseStackCommandLines(lines, { path: stackPath } = {}) {
       );
     }
 
-    const argv = matches.map((match) => match[1]);
     const command = argv[0];
     if (
       argv.some((value) => value.includes('\0'))
-      || /\s/u.test(command)
-      || path.isAbsolute(command)
-      || command.split(/[\\/]/u).includes('..')
+      || !isSafeProcessExecutable(command)
     ) {
       commandDiagnostic(
         stackPath,

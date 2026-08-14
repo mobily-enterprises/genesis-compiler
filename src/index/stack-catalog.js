@@ -60,10 +60,12 @@ export async function listBuiltinStackPieces() {
     .map((piece) => ({
       id: piece.id,
       description: piece.description,
+      guidance: piece.guidance,
       requires: piece.requires,
       conflicts: piece.conflicts,
       indexers: piece.indexers,
       launchTargets: piece.launchTargets.map(({ id }) => id),
+      workspaceSetup: piece.workspaceSetupSteps,
       skill: piece.skill === null ? null : piece.skill.path,
       resources: piece.resources.map(({ id }) => id),
     }));

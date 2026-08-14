@@ -27,7 +27,6 @@
     "docs/assurance-model.md",
     "docs/stack-components.md",
     "docs/prompt-integration.md",
-    "package.descriptor.mjs",
     "prompts/blueprint.txt",
     "prompts/describe.txt",
     "prompts/deslop.txt",
@@ -56,7 +55,7 @@
     "@ast-grep/lang-ruby": "^0.0.7",
     "@ast-grep/lang-rust": "^0.0.7",
     "@ast-grep/napi": "^0.45.1",
-    "@jskit-ai/agent-docs": "latest",
+    "@jskit-ai/agent-docs": "0.1.130",
     "yaml": "^2.9.0"
   }
 }

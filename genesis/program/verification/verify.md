@@ -17,7 +17,9 @@ passed.
 `verify()` reports missing Stack-declared environment inputs before execution,
 then runs every declared command directly without a shell. Only a complete
 successful run writes `.genesis/verification.json` for the exact code, Stack,
-and commands; a failed run clears prior passing evidence.
+and commands; a failed run clears prior passing evidence. The Stack identity
+covers selected components and concrete resource, Workspace setup, Launch, and
+command contracts, not Description, Guidance, Deslop, or Agent Skill prose.
 
 ## Implementation map
 

@@ -36,6 +36,18 @@ What this component contributes.
 }
 ```
 
+## Guidance
+
+### Technology-specific behavior
+
+- Concise supplemental guidance used during implementation, explanation,
+  review, and cleanup.
+
+## Workspace setup
+
+- Prepare `Install dependencies` with `example-runtime`: `example-install` `--locked`
+- Prepare `Install web dependencies` with `nodejs` in `web`: `npm` `install`
+
 ## Deslop
 
 - Concise technology-specific cleanup guidance.
@@ -46,30 +58,25 @@ What this component contributes.
 
 ## Launch
 
-```json genesis-launch
-{
-  "version": 1,
-  "targets": [
-    {
-      "id": "app",
-      "label": "Run app",
-      "default": true,
-      "workdir": ".",
-      "preferredPort": 3000,
-      "urlPath": "/",
-      "runtimeRequirements": ["nodejs"],
-      "steps": [
-        { "label": "Build", "argv": ["npm", "run", "build"] },
-        {
-          "label": "Start",
-          "argv": ["npm", "run", "server", "--", "--host", "{host}", "--port", "{port}"],
-          "role": "server"
-        }
-      ]
-    }
-  ]
-}
-```
+### Target `app`: Run app
+
+- Default.
+- Workdir: `.`
+- Preferred port: `3000`
+- URL path: `/`
+- Runtimes: `nodejs`
+- Prepare `Build`: `npm` `run` `build`
+- Serve `Start`: `npm` `run` `server` `--` `--host` `{host}` `--port` `{port}`
+
+#### Preview identity
+
+- Command: `.vibe64/bin/preview-identity`
+- Protocol: `vibe64.preview-identity.command.v1`
+- Identity types: `email` `login` `user-id`
+- Enabled environment: `APP_PREVIEW_IDENTITY_ENABLED`
+- Secret environment: `APP_PREVIEW_IDENTITY_SECRET`
+- Runtimes: `nodejs`
+- Timeout ms: `10000`
 ````
 
 `Description` and `Requires` are the only required sections. `Requires` forms
@@ -81,27 +88,77 @@ from Genesis or from the declared npm package. Its `SKILL.md`, `references/`,
 Genesis expanding every manual into every prompt. `Resources` declares generic
 alternative environment-name sets reported by prompt generation and checked
 before verification. `allowEmpty` may name a required variable whose empty
-string is valid. `Deslop` enriches both explicit cleanup and the automatic
-Codex cleanup continuation. With no selected component, only the
-`genesis-deslop` skill applies. `Commands` accepts only argument-safe `Verify`
-entries and runs only through `genesis verify`.
+string is valid. `Guidance` is supplemental prose used by work, review, Program,
+description, and cleanup prompts, as well as path-focused context. `Deslop`
+adds cleanup-only prose to explicit cleanup and the automatic Codex cleanup
+continuation. With no selected component, only the `genesis-deslop` skill
+applies. `Commands` accepts only argument-safe `Verify` entries and runs only
+through `genesis verify`.
 
-`Launch` is an optional declarative recipe for hosts that need to offer a
-preview without guessing how this technology starts. It is data, not process
-ownership: Genesis validates and reports it but does not select a runtime,
-reserve a port, start a process, decide readiness, or control a browser. Each
-step is an `argv` array, avoiding shell-program strings. A target has exactly
-one final `server` step; earlier steps default to `prepare`. `workdir` is a
-canonical project-relative directory, `preferredPort` is only a hint from 1024
-through 65535, and `urlPath` is an application path rather than a URL. The only
-substitutions are `{host}` and `{port}`, supplied by the host.
+`Workspace setup` is an optional exact, ordered recipe for a host preparing a
+fresh workspace. Each entry uses this readable, shell-free form:
+
+```markdown
+- Prepare `label` with `runtime` `another-runtime` in `optional/workdir`: `command` `argument`
+```
+
+Every command and argument is a separate backticked value and is returned as
+an `argv` array. Runtime names are opaque technology ids. Omitted `in` means
+the project root; otherwise the working directory must be canonical and
+project-relative. `- Nothing.` is valid only as the entire section and lets a
+project explicitly disable component setup. Genesis validates and reports the
+recipe but never chooses a runtime, runs a command, installs a dependency, or
+infers a package manager. Generic language pieces such as `nodejs` and `php`
+therefore declare no installer; a concrete piece such as `jskit` may declare
+one.
+
+Precedence is intentionally small and deterministic:
+
+1. A project `## Workspace setup` section in `genesis/stack.md` replaces every
+   selected component default.
+2. Without a project section, exactly one selected component recipe is used.
+3. With no declaration the result is `unconfigured`; with several component
+   recipes it is `blocked` as ambiguous. Genesis never merges them.
+
+General Stack resources do not gate Workspace setup. In particular, missing
+database variables do not prevent an otherwise independent dependency install.
+
+`Launch` is an optional readable declarative recipe for hosts that need to
+offer a preview without guessing how a concrete technology starts. Repeat a
+``### Target `id`: label`` block to declare several targets. Default, Workdir,
+Preferred port, URL path, and Runtimes are optional; their normalized defaults
+are false, `.`, null, `/`, and no runtime requirements. Every Prepare or Serve
+command and argument is a separate backticked value returned as an `argv`
+array, never a shell program. A target has exactly one final Serve step; any
+earlier steps must be Prepare steps. Workdir is canonical and project-relative,
+Preferred port is only a hint from 1024 through 65535, and URL path is an
+application path rather than a URL. The only substitutions are `{host}` and
+`{port}`, supplied by the host. A project can use `- Nothing.` as its complete
+Launch section to disable component targets.
+
+Genesis validates and reports Launch data but does not select a runtime,
+reserve a port, start a process, decide readiness, or control a browser.
+
+The optional `#### Preview identity` block is specific to hosts that implement
+the declared `vibe64.preview-identity.command.v1` protocol. Its executable is a
+committed, application-owned file immediately below `.vibe64/bin`; the
+normalized command is an argv array, not a shell program. Identity types may
+contain `email`, `login`, and `user-id`. Enabled environment and Secret
+environment are optional variable
+names the application recognizes; Genesis validates and returns names only and
+never reads or returns their values. Runtimes lists opaque runtimes required
+to execute this command, independently of the server target requirements, and
+Timeout ms defaults to 10000 with a maximum of 30000. Genesis does not execute
+the command, select identities, provide secrets, authenticate users, or control
+the browser. Those remain host responsibilities.
 
 `runtimeRequirements` contains opaque technology ids. A host explicitly maps
 the ids it supports to its own pinned runtime packs; for example, it may map
 `nodejs` to its Node 26 pack. Genesis never chooses versions, expands
 dependencies such as `composer`, or treats an unknown id as something similar.
-Declare each independently required runtime. Built-in pieces need not provide a
-Launch recipe, and Genesis does not invent one when they do not.
+Declare each independently required runtime. Generic language pieces such as
+`nodejs` and `php` provide no Launch recipe. A concrete piece such as `jskit`
+may declare one; Genesis does not invent missing targets.
 
 `Indexers` selects installed structural adapters for the derived Machine City.
 The shared ast-grep engine owns traversal, bounds, diagnostics, JSON, and
@@ -114,8 +171,8 @@ discovered.
 Do not create a Genesis-owned generic skill merely because a component is
 named `nodejs`, `php`, or another common technology. Official, user, and host
 skills with those names must coexist normally. Use `## Skill` only for an
-authoritative directory this Stack component selects; put Genesis-specific
-cleanup additions in `## Deslop`.
+authoritative directory this Stack component selects; put concise supplemental
+rules in `## Guidance` and cleanup-only additions in `## Deslop`.
 
 A selected component may have one project customization at
 `genesis/stack/<id>.md`:
@@ -129,6 +186,10 @@ A selected component may have one project customization at
 
 Additional project context.
 
+### Guidance
+
+- Additional implementation, explanation, review, and cleanup guidance.
+
 ### Deslop
 
 - Additional cleanup guidance.
@@ -139,6 +200,10 @@ Additional project context.
 
 Replacement component description.
 
+### Guidance
+
+- Replacement installed general guidance.
+
 ### Deslop
 
 - Replacement cleanup guidance.
@@ -146,18 +211,43 @@ Replacement component description.
 
 Each field is optional. `Override` replaces only that installed field; `Add`
 then follows the installed or overridden value. These files cannot alter
-dependencies, conflicts, Agent Skill source, indexers, resources, or commands.
+dependencies, conflicts, Agent Skill source, indexers, resources, commands,
+Workspace setup, or Launch declarations.
+`genesis stack add` preserves the files and composes their effective prose after
+dependency resolution.
 
 A project may select component ids in `genesis/stack.md`, replace component
-Verify defaults with its own `## Commands`, and replace every component Launch
-target with one project `## Launch` contract. With no project Launch section,
-selected component targets compose; duplicate ids or multiple defaults are
-rejected rather than guessed. `genesis stack add` preserves an existing project
-Launch section. Adding another language, framework, database, or integration is
-therefore an isolated Stack/indexer contribution rather than a prompt or
-controller special case.
+Workspace setup defaults with one project recipe, replace component Verify
+defaults with its own `## Commands`, and replace every component Launch target
+with one project `## Launch` contract. With no project Launch section, selected
+component targets compose; duplicate ids or multiple defaults are rejected
+rather than guessed. `genesis stack add` preserves existing project Workspace
+setup and Launch sections. Adding another language, framework, database, or
+integration is therefore an isolated Stack/indexer contribution rather than a
+prompt or controller special case.
 
-Hosts read the normalized contract from the package root:
+Description, Guidance, Agent Skill, and Deslop prose are instructions, not
+verification evidence. Changes to them do not stale an exact successful
+verification record; selected component ids, resources, Workspace setup,
+launch targets, and verification commands remain part of the Stack identity.
+
+Fresh-workspace hosts read setup from the package root:
+
+```js
+import { inspectWorkspaceSetup } from 'genesis-compiler';
+
+const setup = await inspectWorkspaceSetup({ projectRoot, environment });
+```
+
+The setup result has `status` (`ready`, `blocked`, or `unconfigured`),
+`stackHash`, an exact ready-recipe `recipeHash`, selected `components`, its `source`, distinct
+`runtimeRequirements`, normalized ordered `steps`, and `diagnostics`. Each step
+contains `label`, `argv`, `runtimeRequirements`, and `workdir`. `blocked` means
+component recipes conflict, not that an unrelated Stack resource is absent.
+The optional environment object is accepted for a consistent host inspection
+boundary, but Workspace setup v1 neither reads nor returns its values.
+
+Preview hosts read the normalized Launch contract independently:
 
 ```js
 import { inspectLaunch } from 'genesis-compiler';
@@ -168,10 +258,12 @@ const launch = await inspectLaunch({ projectRoot, environment });
 The result has `status` (`ready`, `blocked`, or `unconfigured`), `stackHash`,
 selected `components`, distinct `runtimeRequirements`, declared `resources`,
 normalized `targets`, and resource `diagnostics`. Each target reports its
-`source`, `available`, and `disabledReason`. Environment values are inspected
+`source`, `available`, and `disabledReason`, plus its normalized
+`previewIdentity` declaration when present. Environment values are inspected
 but never returned. Here, `available` means only that the Stack's declared
 resource inputs are present: the host must still reject runtime requirements it
 cannot map. `unconfigured` means there are no targets, `blocked` means declared
 resource inputs are missing, and `ready` means neither condition applies. The
 caller still owns exact runtimes, port allocation, process lifecycle, readiness
-and proxy policy, browser binaries, Git, and credentials.
+and proxy policy, identity selection and command execution, secrets, browser
+binaries, Git, and credentials.

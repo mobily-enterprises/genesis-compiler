@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import * as api from '../src/index.js';
-import descriptor from '../package.descriptor.mjs';
 
 test('public surface is prompt generation plus deterministic project operations', () => {
   assert.deepEqual(Object.keys(api).sort(), [
@@ -15,6 +14,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'indexCodebase',
     'initialize',
     'inspectLaunch',
+    'inspectWorkspaceSetup',
     'installCodex',
     'listStackPieces',
     'verify',
@@ -26,11 +26,13 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
   assert.equal(manifest.version, '0.3.0');
-  assert.equal(descriptor.version, manifest.version);
+  assert.equal(manifest.dependencies['@jskit-ai/agent-docs'], '0.1.130');
+  assert.equal(Object.hasOwn(manifest, 'jskit'), false);
+  assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
   assert.equal(manifest.files.includes('.agents/plugins/marketplace.json'), true);
   assert.equal(manifest.files.includes('plugins/genesis'), true);
   assert.equal(manifest.files.includes('skills'), true);
-  assert.deepEqual(descriptor.mutations.dependencies.runtime, manifest.dependencies);
+  assert.equal(manifest.files.includes('stacks/pieces'), true);
   assert.deepEqual(manifest.files.filter((entry) => entry.startsWith('prompts/')).sort(), [
     'prompts/blueprint.txt',
     'prompts/describe.txt',

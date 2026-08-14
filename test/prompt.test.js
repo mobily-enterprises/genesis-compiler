@@ -9,7 +9,7 @@ import { testProject } from './helpers.js';
 test('work prompt combines request, explanations, Stack, Agent Skills, and concrete warnings', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People keep a persistent collection of notes.',
-    stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'],
+    stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql', 'vue'],
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
   });
   await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
@@ -45,12 +45,14 @@ Lists notes.
   assert.match(result.prompt, /\.agents\/skills\/jskit\/SKILL\.md/u);
   assert.doesNotMatch(result.prompt, /# JSKIT application operations/u);
   assert.match(result.prompt, /DB_CLIENT \+ DB_HOST/u);
+  assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
+  assert.match(result.prompt, /warm query cache/u);
   assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
   await assert.rejects(access(path.join(root, '.genesis')));
 });
 
-test('deslop prompt uses Stack cleanup guidance', async (t) => {
-  const root = await testProject(t, { stack: ['nodejs'] });
+test('deslop prompt uses general Stack guidance and cleanup guidance', async (t) => {
+  const root = await testProject(t, { stack: ['vue'] });
   const result = await generatePrompt({
     projectRoot: root,
     task: 'deslop',
@@ -58,7 +60,33 @@ test('deslop prompt uses Stack cleanup guidance', async (t) => {
   });
   assert.match(result.prompt, /Review only src\/server\./u);
   assert.match(result.prompt, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
+  assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
+  assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /Keep single-consumer helpers private/u);
+});
+
+test('work prompt carries preview identity declarations but no environment values', async (t) => {
+  const root = await testProject(t, {
+    launch: [
+      '### Target `app`: Run app',
+      '- Default.',
+      '- Serve `Start`: `npm` `start`',
+      '',
+      '#### Preview identity',
+      '- Command: `.vibe64/bin/preview-identity`',
+      '- Protocol: `vibe64.preview-identity.command.v1`',
+      '- Identity types: `email`',
+      '- Secret environment: `APP_PREVIEW_IDENTITY_SECRET`',
+    ],
+  });
+  const result = await generatePrompt({
+    environment: { APP_PREVIEW_IDENTITY_SECRET: 'do-not-return-this' },
+    projectRoot: root,
+  });
+
+  assert.match(result.prompt, /vibe64\.preview-identity\.command\.v1/u);
+  assert.match(result.prompt, /APP_PREVIEW_IDENTITY_SECRET/u);
+  assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });
 
 test('deslop prompt needs no Stack and delegates the default contract to its skill', async (t) => {
@@ -75,8 +103,11 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /junior\s+programmer/u);
 });
 
-test('Program prompt repairs invalid explanation without blocking prompt generation', async (t) => {
-  const root = await testProject(t, { files: { 'src/value.js': 'export const value = 1;\n' } });
+test('Program prompt repairs invalid explanation and includes Stack guidance', async (t) => {
+  const root = await testProject(t, {
+    stack: ['vue'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
   await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/example/value.md'), '# Broken\n');
   const result = await generatePrompt({ projectRoot: root, task: 'program' });
@@ -84,12 +115,13 @@ test('Program prompt repairs invalid explanation without blocking prompt generat
   assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');
   assert.match(result.prompt, /Edit only explanatory Markdown below\s+`genesis\/program\/`/u);
   assert.match(result.prompt, /do not edit code, tests/u);
+  assert.match(result.prompt, /warm query cache/u);
 });
 
 test('describe prompt can create the complete Blueprint and Program from an undescribed codebase', async (t) => {
   const root = await testProject(t, {
     blueprint: '',
-    stack: [],
+    stack: ['vue'],
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
   });
   const result = await generatePrompt({
@@ -106,6 +138,7 @@ test('describe prompt can create the complete Blueprint and Program from an unde
   assert.match(result.prompt, /responsible for one coherent\s+result/u);
   assert.match(result.prompt, /\.agents\/skills\/genesis-program\/SKILL\.md/u);
   assert.match(result.prompt, /"source": "# Blueprint\\n/u);
+  assert.match(result.prompt, /warm query cache/u);
   assert.equal(result.verificationCommands.length, 0);
 });
 
@@ -128,6 +161,7 @@ test('Blueprint prompt requires and preserves explicit user intent', async (t) =
 test('review prompt compares intent, implementation, explanation, and tests without editing', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People can list notes.',
+    stack: ['vue'],
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
   });
   const result = await generatePrompt({ projectRoot: root, task: 'review' });
@@ -137,5 +171,6 @@ test('review prompt compares intent, implementation, explanation, and tests with
   assert.match(result.prompt, /"verificationEvidence": \{/u);
   assert.match(result.prompt, /"status": "unconfigured"/u);
   assert.match(result.prompt, /People can list notes\./u);
+  assert.match(result.prompt, /warm query cache/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });

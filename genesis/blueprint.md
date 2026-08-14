@@ -8,15 +8,25 @@ inspect and verify an ordinary local Git project.
 The person describes the product in a non-technical Blueprint and may select a
 Stack. Stack components contribute technology guidance, external-resource
 requirements, explicit cleanup advice, authoritative Agent Skills, structural
-code indexers, verification commands, and optional declarative launch recipes
-without putting technology-specific behavior in Genesis core. A host may read a
-launch recipe without Genesis choosing a runtime or owning processes, ports,
-browsers, Git, or credentials. Genesis installs its own workflow skills and
-complete selected technology skills below `.agents/skills/` while preserving
+code indexers, verification commands, optional workspace-preparation recipes,
+and optional declarative launch recipes without putting technology-specific
+behavior in Genesis core. A host may read a concrete component's exact
+workspace recipe without Genesis guessing a package manager or executing it. A
+project recipe overrides all component defaults; competing component recipes
+are reported rather than merged, and generic language components declare no
+installer. General external-resource requirements do not block unrelated
+dependency installation. A host may also read a launch recipe without Genesis
+choosing a runtime or owning processes, ports, browsers, Git, or credentials.
+Launch is concise reviewable Markdown: concrete components may provide targets,
+while generic language components do not guess how an application starts.
+Genesis installs its own workflow skills and complete selected technology
+skills below `.agents/skills/` while preserving
 skills owned or customized by the project. It does not replace generic official
-technology skills with Genesis variants. The generated work prompt may use an
-existing Program explanation and function inventory, but code and executable
-checks remain the implementation evidence.
+technology skills with Genesis variants. Concise Stack Guidance supplements
+those skills across implementation, explanation, review, and cleanup without
+becoming verification evidence. The generated work prompt may use an existing
+Program explanation and function inventory, but code and executable checks
+remain the implementation evidence.
 
 Program is maintained through an explicit prompt. It explains only meaningful
 public operations while hiding incidental helpers and framework plumbing.
@@ -24,8 +34,8 @@ Conceptual directories form explanatory subsystems independently of language
 or source layout. A Program module may also record a short informational map of
 the important helpers needed to change its operation. Program is ordinary
 reviewable Markdown, not authority or a claim of semantic currency. Projects
-may add to or override a selected Stack component's Description and Deslop
-guidance through a matching technology file below `genesis/stack/`.
+may add to or override a selected Stack component's Description, Guidance, and
+Deslop fields through a matching technology file below `genesis/stack/`.
 
 Genesis maintains two derived views. Machine City is a detailed structural map
 of source files and the public and internal functions found by selected Stack
@@ -50,13 +60,14 @@ anything left uncertain.
 Running `genesis init` installs Genesis workflow Agent Skills and project-local
 Codex hooks without selecting any technology. Codex receives a short Genesis
 operating guide, can resolve relevant Program and Stack context after locating
-source paths, and receives one bounded behavior-preserving cleanup continuation
-after a turn changes project files. Selected Stack pieces enrich cleanup;
-without them, only the `genesis-deslop` skill applies. Genesis does not start an
-AI agent; the host already in use owns the interaction. The person reviews or
-restores edits with Git. Genesis reports structural facts and exact verification
-commands without claiming universal convergence, exhaustive coverage, or
-whole-product correctness.
+source paths, and receives separate bounded reconciliation and
+behavior-preserving cleanup continuations after a turn changes project files.
+Selected Stack Guidance enriches both; Deslop fields further enrich cleanup.
+Without selected components, only the `genesis-deslop` skill applies to cleanup.
+Genesis does not start an AI agent; the host already in use owns the interaction.
+The person reviews or restores edits with Git. Genesis reports structural facts
+and exact verification commands without claiming universal convergence,
+exhaustive coverage, or whole-product correctness.
 An optional Codex discovery plugin runs at session start and strongly recommends
 adoption when an existing nonempty Git project has no Genesis Blueprint; it
 never performs adoption without the person's approval.

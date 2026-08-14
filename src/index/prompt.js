@@ -76,7 +76,14 @@ function codeIndexContext(index) {
   };
 }
 
-function renderPrompt({ instructions, request, context, skills = '', cleanup = '' }) {
+function renderPrompt({
+  instructions,
+  request,
+  context,
+  skills = '',
+  guidance = '',
+  cleanup = '',
+}) {
   return [
     instructions.trim(),
     '',
@@ -89,6 +96,7 @@ function renderPrompt({ instructions, request, context, skills = '', cleanup = '
     '```json',
     stableJson(context).trimEnd(),
     '```',
+    ...(guidance ? ['', 'SELECTED STACK GUIDANCE', '', guidance] : []),
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
     '',
@@ -100,10 +108,11 @@ async function generateExplanationPrompt({ instructions, program, request, root,
     required: true,
     requireDescription: task === 'program',
   });
-  const [projectSkills, index] = await Promise.all([
-    inspectProjectSkills({ projectRoot: root, stack: null }),
+  const [stack, index] = await Promise.all([
+    readStack(root),
     buildProjectIndex({ projectRoot: root, write: false }),
   ]);
+  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const blueprintContext = task === 'describe'
     ? { path: blueprint.path, source: blueprint.source }
     : { path: blueprint.path, description: blueprint.description };
@@ -117,9 +126,11 @@ async function generateExplanationPrompt({ instructions, program, request, root,
         task,
         projectRoot: root,
         blueprint: blueprintContext,
+        stack: stackPromptContext(stack),
         program: programContext(program),
         codeIndex: codeIndexContext(index),
       },
+      guidance: stack.guidance,
       skills: renderAgentSkillCatalog(projectSkills.skills),
     }),
     warnings: [
@@ -214,6 +225,7 @@ export async function generateProjectPrompt({
     instructions,
     request: userRequest,
     context,
+    guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
     cleanup: task === 'deslop' ? stack.deslop : '',
   });

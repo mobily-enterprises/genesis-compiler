@@ -218,7 +218,7 @@ test('Stop ignores unchanged work and Genesis documentation changes', async (t) 
 
 test('selected Stack pieces enrich but do not replace the default Deslop pass', async (t) => {
   const root = await testProject(t, {
-    stack: ['nodejs'],
+    stack: ['vue'],
     files: { 'src/value.js': 'export const value = 1;\n' },
   });
   const input = hookInput(root, { turn_id: 'turn-stack' });
@@ -227,6 +227,9 @@ test('selected Stack pieces enrich but do not replace the default Deslop pass', 
   const reconciliation = await completeCodexTurn({ input });
   const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
   assert.doesNotMatch(reconciliation.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
+  assert.match(reconciliation.reason, /SELECTED STACK GUIDANCE/u);
+  assert.match(reconciliation.reason, /warm query cache/u);
+  assert.match(deslop.reason, /SELECTED STACK GUIDANCE/u);
   assert.match(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(deslop.reason, /Preserve the package's existing module system/u);
   assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);

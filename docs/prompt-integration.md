@@ -29,16 +29,17 @@ Genesis keeps each instruction at one useful level:
   project's `.agents/skills/` directory.
 - `prompts/<task>.txt` is a short task launcher. It selects the relevant
   workflow skill and states only that turn's edit boundary.
-- `stacks/pieces/<component>.md` supplies concise Description, Resources,
-  Deslop overlays, structural Indexers, verification Commands, and an optional
-  authoritative Agent Skill source.
+- `stacks/pieces/<component>.md` supplies concise Description, supplemental
+  Guidance, Resources, Deslop overlays, structural Indexers, verification
+  Commands, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
 - The generated JSON block contains current structural facts and warnings.
 
 Detailed technology manuals belong in the technology skill's `references/`
-directory. They are not copied into task launchers or eagerly expanded into
-every generated prompt.
+directory. Concise rules Genesis needs beyond that skill belong in Stack
+`Guidance`; they are composed into relevant prompts without creating a
+colliding generic skill.
 
 ## Existing projects
 
@@ -85,5 +86,7 @@ This follows Agent Skills progressive disclosure and keeps official or
 user-installed generic technology skills independent.
 
 Matching files under `genesis/stack/<component>.md` may add to or override that
-selected component's Description and Deslop guidance. The same effective Stack
-Deslop guidance is used by explicit prompt generation and the Codex Stop hook.
+selected component's Description, Guidance, and Deslop fields. Effective
+Guidance is used by work, review, Program, describe, Deslop, and path-context
+generation. The Codex continuation flow also carries it into reconciliation and
+cleanup; effective Deslop guidance remains cleanup-only.

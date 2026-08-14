@@ -29,6 +29,22 @@ function stackSummary(stack) {
   ];
 }
 
+function stackGuidance(stack) {
+  const pieces = stack.components.filter(({ guidance }) => guidance);
+  if (pieces.length === 0) return [];
+  return [
+    '',
+    '## Selected Stack guidance',
+    '',
+    ...pieces.flatMap(({ id, guidance }) => [
+      `### ${id}`,
+      '',
+      guidance,
+      '',
+    ]),
+  ];
+}
+
 function pathMatchesTarget(filePath, target) {
   return !target || filePath === target || filePath.startsWith(`${target}/`);
 }
@@ -83,6 +99,7 @@ export async function contextForProjectPaths({ paths, projectRoot } = {}) {
     '',
     ...programDetails,
     ...stackSummary(stack),
+    ...stackGuidance(stack),
     '',
     '## Existing functions',
     '',

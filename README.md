@@ -13,8 +13,8 @@ interaction.
 ```text
 genesis/
   blueprint.md       non-technical product intent
-  stack.md           selected technology guidance, checks, and optional launch data
-  stack/             optional per-component Description and Deslop customization
+  stack.md           selected technology guidance, checks, setup, and launch data
+  stack/             optional per-component Description, Guidance, and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
 .agents/skills/
   genesis-*          Genesis workflow skills
@@ -101,25 +101,43 @@ Stack components:
 genesis stack add nodejs         # or jskit jskit-mysql
 ```
 
-Genesis does not install substitute generic `nodejs`, `php`, or similar
+Genesis does not install substitute generic `nodejs`, `vue`, `php`, or similar
 skills. Official, user, or host skills retain their normal names. A Stack piece
 may instead name one authoritative technology skill; Genesis copies that
 complete directory into `.agents/skills/`, including its `references/`,
 `scripts/`, `assets/`, and agent metadata. The agent loads those resources only
 when the skill requires them. For example, the JSKIT piece installs the JSKIT
-package's own `jskit` skill.
+package's own `jskit` skill. A piece's optional `## Guidance` is concise
+supplemental project-work guidance; it does not create or replace a generic
+technology skill.
 
 `.agents/skills/.genesis-managed.json` records only copies Genesis owns.
 Genesis never overwrites an unmanaged skill and preserves locally modified
 managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
 or use `genesis stack add`, to synchronize selected skills.
 
+Hosts that create dependency-empty workspaces can call the public
+`inspectWorkspaceSetup()` API. A concrete Stack piece may declare one exact,
+ordered `## Workspace setup` recipe with labels, argument arrays expressed as
+backticked tokens, abstract runtimes, and optional project-relative working
+directories. The built-in `jskit` piece declares `npm install`; generic
+`nodejs` and `php` deliberately declare no installer. One project section in
+`genesis/stack.md` replaces all component defaults, including with
+`- Nothing.`. Without that override, exactly one component recipe is used;
+multiple component recipes are reported as ambiguous and never merged.
+Genesis does not run the recipe. Stack resources such as database variables do
+not gate dependency installation.
+
 Hosts that provide previews can call the public `inspectLaunch()` API. An
-optional `## Launch` fenced JSON object in `genesis/stack.md` declares exact
-argument arrays, relative working directories, abstract runtime requirements,
-and `{host}`/`{port}` substitutions. Genesis supplies no guessed launch default
-and starts nothing itself. The host continues to own pinned runtimes, ports,
-process and readiness policy, browser binaries, Git, and credentials. See
+optional readable `## Launch` section in `genesis/stack.md` declares labeled
+targets, exact backticked argument tokens, relative working directories,
+abstract runtime requirements, `{host}`/`{port}` substitutions, and an optional
+application-owned Preview identity block. Concrete components may provide a
+default: `jskit` declares build followed by `npm start`; generic `nodejs` and
+`php` do not guess. Genesis starts nothing itself. It returns preview identity
+command metadata and environment variable names, never their values. The host
+continues to own pinned runtimes, ports, processes, readiness, identity-command
+execution and secrets, browser binaries, Git, and credentials. See
 [`docs/stack-components.md`](docs/stack-components.md) for the v1 contract.
 
 At session start, Codex receives only a short explanation of how Genesis is
@@ -159,9 +177,10 @@ Codex for two separate, bounded follow-up turns. The first reconciles the
 Blueprint and affected Program explanations from the changed paths and actual
 Git diff, then Genesis deterministically refreshes both City projections. The
 second performs the focused, behavior-preserving Deslop pass, after which both
-Cities are refreshed again to reflect any cleanup. A
-project with no selected Stack uses only the `genesis-deslop` skill. Selected
-Stack components enrich that turn with technology-specific cleanup guidance.
+Cities are refreshed again to reflect any cleanup. A project with no selected
+Stack uses only the `genesis-deslop` skill. Selected Stack components enrich
+reconciliation and cleanup with their general Guidance, and enrich cleanup
+further with technology-specific Deslop guidance.
 
 The hook never starts another Codex process. Its small per-session phase is
 limited to `implementation -> reconcile -> deslop -> done`, so it cannot keep
@@ -179,6 +198,10 @@ as `genesis/stack/jskit.md`:
 
 Additional project-specific context about how JSKIT is used here.
 
+### Guidance
+
+- Additional project-specific implementation and review guidance.
+
 ### Deslop
 
 - Additional project-specific cleanup guidance.
@@ -189,6 +212,10 @@ Additional project-specific context about how JSKIT is used here.
 
 A replacement for the installed JSKIT description.
 
+### Guidance
+
+- Replacement installed implementation and review guidance.
+
 ### Deslop
 
 - Replacement installed cleanup guidance.
@@ -196,9 +223,10 @@ A replacement for the installed JSKIT description.
 
 Every field is optional. For each field, Genesis uses the installed value,
 replaces it when `Override` supplies that field, then appends the corresponding
-`Add` content. Customization affects only `Description` and `Deslop`; component
-dependencies, Agent Skill source, resources, and verification commands retain
-their installed contracts.
+`Add` content. Customization affects only `Description`, `Guidance`, and
+`Deslop`; component dependencies, Agent Skill source, resources, and
+verification commands retain their installed contracts. `genesis stack add`
+preserves these matching customization files.
 
 Prompt generation remains available for other agents and explicit tasks:
 
@@ -234,11 +262,13 @@ The six task types are deliberately explicit:
   Program, selected Stack context, and progressively loaded Agent Skills.
 - `deslop` requests cleanup explicitly. Codex projects also receive a bounded
   automatic Deslop turn after their separate explanatory reconciliation turn.
-- `program` edits only `genesis/program/` to explain the code that exists.
+- `program` edits only `genesis/program/` to explain the code that exists, with
+  selected Stack guidance available for technology-specific correctness.
 - `blueprint` edits only `genesis/blueprint.md` from explicit user intent. It
   must not infer product requirements from accidental implementation behavior.
 - `describe` creates or refreshes both the non-technical Blueprint and the
-  complete useful Program from the current codebase and optional user guidance.
+  complete useful Program from the current codebase, optional user guidance,
+  and selected Stack guidance where it affects accurate explanation.
 - `review` is read-only. It asks the agent to compare Blueprint, code, Program,
   and tests, identify contradictions and gaps, and distinguish evidence from
   inference.
@@ -260,19 +290,21 @@ genesis stack add jskit jskit-mysql
 
 `genesis/stack.md` records component ids and optional project verification
 commands. Selecting no components is valid. Built-in components include the
-eleven common language families listed above, plus MySQL, JSKIT, and JSKIT with
-MySQL. Components may contribute:
+eleven common language families listed above, plus Vue, MySQL, JSKIT, and JSKIT
+with MySQL. Components may contribute:
 
-- concise technology guidance and one authoritative Agent Skill directory;
+- a concise description and supplemental Guidance used across relevant tasks;
+- one authoritative Agent Skill directory when the component owns one;
 - generic external-resource requirements;
 - cleanup advice used by explicit and automatic Deslop prompts;
 - structural code indexers used by Machine City and function lookup;
 - default verification commands.
 
-Technology-specific Deslop rules intentionally remain in Stack pieces. They
-enrich Genesis's dedicated cleanup turn without shadowing an official generic
-technology skill or assuming that an upstream skill contains Genesis's cleanup
-policy.
+Technology-specific supplemental rules intentionally remain in Stack pieces.
+General `Guidance` enriches implementation, review, Program, description, and
+cleanup tasks; `Deslop` adds cleanup-only rules. Neither shadows an official
+generic technology skill nor assumes that an upstream skill contains every rule
+Genesis needs.
 
 Genesis core contains no MySQL, JSKIT, Vue, Laravel, or other platform-specific
 controller behavior. See [Stack components](docs/stack-components.md).
@@ -294,9 +326,9 @@ declared command without a shell. A complete successful run writes only
 - the commands that passed.
 
 The evidence becomes stale when code, selected components, declared resources,
-or verification commands change. Description, Agent Skill, and Deslop prose do
-not rewrite what an already-run command proved. A failed verification removes
-prior passing evidence before running. Verification does not claim
+or verification commands change. Description, Guidance, Agent Skill, and Deslop
+prose do not rewrite what an already-run command proved. A failed verification
+removes prior passing evidence before running. Verification does not claim
 whole-product correctness.
 
 A project can replace component defaults in `genesis/stack.md`:
@@ -344,6 +376,7 @@ import {
   indexCodebase,
   initialize,
   inspectLaunch,
+  inspectWorkspaceSetup,
   installCodex,
   listStackPieces,
   verify,
@@ -358,9 +391,13 @@ codebase. `installCodex()` installs the optional global discovery plugin.
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the
 detailed Machine City and simple Program City projections.
+`inspectWorkspaceSetup()` returns one normalized, shell-free workspace
+preparation recipe—or an explicit unconfigured or ambiguous result—for a host
+to execute with its own pinned runtimes, caches, process isolation, and
+credentials.
 `inspectLaunch()` returns a validated, normalized Stack launch declaration for
-a host to execute with its own runtime, port, process, readiness, and browser
-policy.
+a host to execute with its own runtime, port, process, readiness, preview
+identity, secret, and browser policy.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:
 

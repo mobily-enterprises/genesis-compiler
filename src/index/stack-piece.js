@@ -1,10 +1,12 @@
 import { GenesisError } from './errors.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { parseStackLaunchLines } from './stack-launch.js';
+import { parseStackWorkspaceSetupLines } from './stack-workspace-setup.js';
 import { normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
+const STACK_CUSTOMIZATION_FIELDS = new Set(['Description', 'Guidance', 'Deslop']);
 
 export function normalizeStackPieceId(value, {
   code = 'STACK_PIECE_INVALID',
@@ -74,7 +76,7 @@ function customizationSections(source, piecePath) {
     const fieldHeading = line.match(/^###\s+(.+?)\s*$/u);
     if (fieldHeading) {
       finishField();
-      if (!mode || !['Description', 'Deslop'].includes(fieldHeading[1])) {
+      if (!mode || !STACK_CUSTOMIZATION_FIELDS.has(fieldHeading[1])) {
         invalid(piecePath, `Unknown or misplaced customization field: ${fieldHeading[1]}.`);
       }
       const key = fieldHeading[1].toLowerCase();
@@ -86,11 +88,13 @@ function customizationSections(source, piecePath) {
     }
     if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
     if (field) content.push(line);
-    else if (line.trim()) invalid(piecePath, 'Customization content must be below Description or Deslop.');
+    else if (line.trim()) {
+      invalid(piecePath, 'Customization content must be below Description, Guidance, or Deslop.');
+    }
   }
   finishField();
   if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
-    invalid(piecePath, 'Stack customization must add or override Description or Deslop.');
+    invalid(piecePath, 'Stack customization must add or override Description, Guidance, or Deslop.');
   }
   return result;
 }
@@ -207,15 +211,21 @@ export function parseStackPieceSource(value, {
   if (expectedId && id !== expectedId) invalid(piecePath, `Stack piece id must be ${expectedId}.`);
   const all = sections(source);
   const description = textSection(all, 'Description');
+  const guidance = textSection(all, 'Guidance');
   const deslop = textSection(all, 'Deslop');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
   const launch = parseStackLaunchLines(all.has('Launch') ? all.get('Launch') : undefined, {
     path: piecePath,
   });
+  const workspaceSetup = parseStackWorkspaceSetupLines(
+    all.has('Workspace setup') ? all.get('Workspace setup') : undefined,
+    { path: piecePath },
+  );
   return {
     id,
     description,
+    guidance,
     requires: idList(all, 'Requires', piecePath, { required: true }),
     conflicts: idList(all, 'Conflicts', piecePath),
     indexers: idList(all, 'Indexers', piecePath),
@@ -223,6 +233,7 @@ export function parseStackPieceSource(value, {
     resources: resources(all, piecePath),
     commands: commands.map(({ line: _line, ...command }) => command),
     launchTargets: launch?.targets || [],
+    workspaceSetupSteps: workspaceSetup || [],
     deslop,
   };
 }
@@ -255,6 +266,11 @@ export function applyStackPieceCustomization(piece, customization) {
       piece.description,
       customization.override.description,
       customization.add.description,
+    ),
+    guidance: customizedText(
+      piece.guidance,
+      customization.override.guidance,
+      customization.add.guidance,
     ),
     deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
   };

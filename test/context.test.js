@@ -49,3 +49,16 @@ test('invalid optional Program material does not hide Stack context', async (t) 
   assert.match(result.context, /Program could not be used: PROGRAM_INVALID/u);
   assert.match(result.context, /No Stack components are selected/u);
 });
+
+test('context includes effective selected Stack guidance', async (t) => {
+  const root = await testProject(t, {
+    stack: ['vue'],
+    files: { 'src/screen.js': 'export function showScreen() {}\n' },
+  });
+
+  const result = await getContext({ paths: ['src/screen.js'], projectRoot: root });
+
+  assert.match(result.context, /## Selected Stack guidance/u);
+  assert.match(result.context, /### Reactive state hydration/u);
+  assert.match(result.context, /warm query cache/u);
+});

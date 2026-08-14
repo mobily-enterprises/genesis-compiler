@@ -10,6 +10,7 @@ import { inspectProjectLaunch } from './index/launch.js';
 import { listBuiltinStackPieces } from './index/stack-catalog.js';
 import { addStackPieces } from './index/stack.js';
 import { verifyProject } from './index/verification.js';
+import { inspectProjectWorkspaceSetup } from './index/workspace-setup.js';
 
 function withIndexResult(result, index) {
   const changedFiles = [...new Set([...result.changedFiles, ...index.changedFiles])].sort();
@@ -69,6 +70,10 @@ export function listStackPieces() {
 
 export function inspectLaunch(options) {
   return inspectProjectLaunch(options);
+}
+
+export function inspectWorkspaceSetup(options) {
+  return inspectProjectWorkspaceSetup(options);
 }
 
 export function generatePrompt(options) {

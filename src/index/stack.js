@@ -8,6 +8,10 @@ import { parseStackCommandLines } from './stack-command.js';
 import { resolveStackPieces } from './stack-composition.js';
 import { composeStackLaunchTargets, parseStackLaunchLines } from './stack-launch.js';
 import {
+  composeStackWorkspaceSetup,
+  parseStackWorkspaceSetupLines,
+} from './stack-workspace-setup.js';
+import {
   applyStackPieceCustomization,
   normalizeStackPieceId,
   parseStackPieceCustomizationSource,
@@ -17,7 +21,7 @@ import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
-const STACK_SECTIONS = new Set(['Components', 'Commands', 'Launch']);
+const STACK_SECTIONS = new Set(['Components', 'Workspace setup', 'Commands', 'Launch']);
 const STACK_CUSTOMIZATION_ROOT = 'genesis/stack';
 
 function parseSections(source) {
@@ -80,12 +84,20 @@ function withoutOuterBlankLines(lines = []) {
   return result;
 }
 
-function renderStack(componentIdsValue, commandLines = [], launchLines = null) {
+function renderStack({
+  commandLines = [],
+  componentIds: componentIdsValue,
+  launchLines = null,
+  workspaceSetupLines = null,
+}) {
   return [
     '# Stack',
     '',
     '## Components',
     ...componentIdsValue.map((id) => `- \`${id}\``),
+    ...(workspaceSetupLines === null
+      ? []
+      : ['', '## Workspace setup', '', ...withoutOuterBlankLines(workspaceSetupLines)]),
     ...(commandLines.length > 0 ? ['', '## Commands', ...commandLines] : []),
     ...(launchLines === null ? [] : ['', '## Launch', '', ...withoutOuterBlankLines(launchLines)]),
     '',
@@ -119,7 +131,19 @@ export async function addStackPieces({ pieces, projectRoot }) {
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const launchLines = sections.has('Launch') ? sections.get('Launch') : null;
   parseStackLaunchLines(launchLines === null ? undefined : launchLines, { path: STACK_PATH });
-  const rendered = renderStack(selected, commandLines, launchLines);
+  const workspaceSetupLines = sections.has('Workspace setup')
+    ? sections.get('Workspace setup')
+    : null;
+  parseStackWorkspaceSetupLines(
+    workspaceSetupLines === null ? undefined : workspaceSetupLines,
+    { path: STACK_PATH },
+  );
+  const rendered = renderStack({
+    commandLines,
+    componentIds: selected,
+    launchLines,
+    workspaceSetupLines,
+  });
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
   const skills = await syncProjectSkills({ projectRoot, stack: await readStack(projectRoot) });
@@ -153,6 +177,13 @@ function resourceDeclarations(components) {
     component: piece.id,
     resource,
   })));
+}
+
+function composedProse(components, field) {
+  return components
+    .map((piece) => piece[field] || '')
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 async function customizePiece(projectRoot, piece) {
@@ -202,6 +233,11 @@ export async function readStack(projectRoot) {
     { path: STACK_PATH },
   );
   const launchTargets = composeStackLaunchTargets(components, projectLaunch);
+  const projectWorkspaceSetup = parseStackWorkspaceSetupLines(
+    sections.has('Workspace setup') ? sections.get('Workspace setup') : undefined,
+    { path: STACK_PATH },
+  );
+  const workspaceSetup = composeStackWorkspaceSetup(components, projectWorkspaceSetup);
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
@@ -209,15 +245,15 @@ export async function readStack(projectRoot) {
       commands: commands.map(({ label, argv }) => ({ label, argv })),
       launchTargets,
       resources,
+      workspaceSetup,
     })),
     components,
     commands,
     launchTargets,
+    workspaceSetup,
     resources,
-    deslop: components
-      .map((piece) => piece.deslop || '')
-      .filter(Boolean)
-      .join('\n\n'),
+    guidance: composedProse(components, 'guidance'),
+    deslop: composedProse(components, 'deslop'),
   };
 }
 
@@ -226,9 +262,11 @@ export function stackPromptContext(stack) {
     components: stack.components.map((piece) => ({
       id: piece.id,
       description: piece.description,
+      ...(piece.guidance ? { guidance: piece.guidance } : {}),
       requires: piece.requires,
     })),
     verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
     launchTargets: stack.launchTargets,
+    workspaceSetup: stack.workspaceSetup,
   };
 }

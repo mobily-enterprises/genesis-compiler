@@ -264,8 +264,11 @@ function changedPathLines(changedPaths) {
   ];
 }
 
-async function reconciliationContinuation(changedPaths) {
-  const instructions = await readInstalledAsset('reconcile');
+async function reconciliationContinuation(projectRoot, changedPaths) {
+  const [instructions, stack] = await Promise.all([
+    readInstalledAsset('reconcile'),
+    optionalStack(projectRoot),
+  ]);
   return [
     'This is the automatic Genesis explanation turn for the preceding implementation turn.',
     'Use the same conversation context and the Git-visible changes below. Do not perform Deslop yet.',
@@ -275,6 +278,7 @@ async function reconciliationContinuation(changedPaths) {
     ...changedPathLines(changedPaths),
     '',
     instructions.trim(),
+    ...(stack?.guidance ? ['', 'SELECTED STACK GUIDANCE', '', stack.guidance] : []),
   ].join('\n');
 }
 
@@ -292,6 +296,7 @@ async function deslopContinuation(projectRoot, changedPaths) {
     ...changedPathLines(changedPaths),
     '',
     instructions.trim(),
+    ...(stack?.guidance ? ['', 'SELECTED STACK GUIDANCE', '', stack.guidance] : []),
     ...(stack?.deslop ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', stack.deslop] : []),
     '',
     'PROGRAM CITATION MAINTENANCE',
@@ -326,7 +331,7 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
     });
     return {
       decision: 'block',
-      reason: await reconciliationContinuation(changedPaths),
+      reason: await reconciliationContinuation(root, changedPaths),
     };
   }
 

@@ -1,10 +1,7 @@
 import { gitContext } from './git.js';
 import { missingStackResources } from './stack-preflight.js';
 import { readStack } from './stack.js';
-
-function distinct(values = []) {
-  return [...new Set(values)].sort();
-}
+import { uniqueSorted } from './utils.js';
 
 /** Read the Stack's launch declaration without choosing or starting a runtime. */
 export async function inspectProjectLaunch({
@@ -29,7 +26,7 @@ export async function inspectProjectLaunch({
     status,
     stackHash: stack.identityHash,
     components: stack.components.map(({ id }) => id),
-    runtimeRequirements: distinct(targets.flatMap((target) => target.runtimeRequirements)),
+    runtimeRequirements: uniqueSorted(targets.flatMap((target) => target.runtimeRequirements)),
     resources: stack.resources,
     targets,
     diagnostics,
