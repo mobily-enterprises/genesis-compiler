@@ -14,6 +14,7 @@ export async function testProject(t, {
   files = {},
   stack = ['nodejs'],
   commands = [],
+  launch = null,
   syncSkills = true,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
@@ -27,6 +28,7 @@ export async function testProject(t, {
     '## Components',
     ...stack.map((id) => `- \`${id}\``),
     ...(commands.length ? ['', '## Commands', '', ...commands] : []),
+    ...(launch === null ? [] : ['', '## Launch', '', ...launch]),
     '',
   ].join('\n'));
   for (const [file, source] of Object.entries(files)) {

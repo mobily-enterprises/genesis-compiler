@@ -4,7 +4,7 @@ const descriptor = {
   version: "0.3.0",
   kind: "runtime",
   description:
-    "Provides codebase adoption, managed Agent Skills, multi-language function and City indexes, agent-independent prompts, path-focused context, concrete Stack checks, concise Program explanations, and optional Codex hooks.",
+    "Provides codebase adoption, managed Agent Skills, multi-language function and City indexes, agent-independent prompts, path-focused context, concrete Stack checks and launch data, concise Program explanations, and optional Codex hooks.",
   dependsOn: [],
   capabilities: {
     provides: ["library.genesis"],
@@ -19,7 +19,7 @@ const descriptor = {
       surfaces: [
         {
           subpath: ".",
-          summary: "Adopts existing codebases, installs project Agent Skills and Codex hooks, builds multi-language Machine and Program City projections, resolves path-focused Program, function, and Stack context, generates explicit prompts, and exposes verification and structural checks."
+          summary: "Adopts existing codebases, installs project Agent Skills and Codex hooks, builds multi-language Machine and Program City projections, resolves path-focused Program, function, and Stack context, generates explicit prompts, and exposes verification, launch, and structural inspection."
         },
         {
           subpath: "./cli",

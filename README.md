@@ -13,7 +13,7 @@ interaction.
 ```text
 genesis/
   blueprint.md       non-technical product intent
-  stack.md           selected technology guidance and checks
+  stack.md           selected technology guidance, checks, and optional launch data
   stack/             optional per-component Description and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
 .agents/skills/
@@ -113,6 +113,14 @@ package's own `jskit` skill.
 Genesis never overwrites an unmanaged skill and preserves locally modified
 managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
 or use `genesis stack add`, to synchronize selected skills.
+
+Hosts that provide previews can call the public `inspectLaunch()` API. An
+optional `## Launch` fenced JSON object in `genesis/stack.md` declares exact
+argument arrays, relative working directories, abstract runtime requirements,
+and `{host}`/`{port}` substitutions. Genesis supplies no guessed launch default
+and starts nothing itself. The host continues to own pinned runtimes, ports,
+process and readiness policy, browser binaries, Git, and credentials. See
+[`docs/stack-components.md`](docs/stack-components.md) for the v1 contract.
 
 At session start, Codex receives only a short explanation of how Genesis is
 organized. After it locates the source involved in a request, it can load the
@@ -335,6 +343,7 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectLaunch,
   installCodex,
   listStackPieces,
   verify,
@@ -349,6 +358,9 @@ codebase. `installCodex()` installs the optional global discovery plugin.
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the
 detailed Machine City and simple Program City projections.
+`inspectLaunch()` returns a validated, normalized Stack launch declaration for
+a host to execute with its own runtime, port, process, readiness, and browser
+policy.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:
 

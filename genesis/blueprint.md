@@ -8,10 +8,12 @@ inspect and verify an ordinary local Git project.
 The person describes the product in a non-technical Blueprint and may select a
 Stack. Stack components contribute technology guidance, external-resource
 requirements, explicit cleanup advice, authoritative Agent Skills, structural
-code indexers, and verification commands without putting technology-specific
-behavior in Genesis core. Genesis installs its own workflow skills and complete
-selected technology skills below `.agents/skills/` while preserving skills
-owned or customized by the project. It does not replace generic official
+code indexers, verification commands, and optional declarative launch recipes
+without putting technology-specific behavior in Genesis core. A host may read a
+launch recipe without Genesis choosing a runtime or owning processes, ports,
+browsers, Git, or credentials. Genesis installs its own workflow skills and
+complete selected technology skills below `.agents/skills/` while preserving
+skills owned or customized by the project. It does not replace generic official
 technology skills with Genesis variants. The generated work prompt may use an
 existing Program explanation and function inventory, but code and executable
 checks remain the implementation evidence.

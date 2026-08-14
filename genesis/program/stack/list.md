@@ -28,8 +28,8 @@ package.
 
 `listStackPieces()` returns each installed component's id, description,
 dependencies, conflicts, optional Agent Skill directory, and declared
-resources and structural indexers. The CLI renders the same catalog through
-`genesis stack list`.
+resources, structural indexers, and optional launch target ids. The CLI renders
+the same catalog through `genesis stack list`.
 
 ## Implementation map
 

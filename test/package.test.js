@@ -14,6 +14,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'getContext',
     'indexCodebase',
     'initialize',
+    'inspectLaunch',
     'installCodex',
     'listStackPieces',
     'verify',

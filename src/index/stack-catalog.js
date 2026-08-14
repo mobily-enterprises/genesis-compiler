@@ -63,6 +63,7 @@ export async function listBuiltinStackPieces() {
       requires: piece.requires,
       conflicts: piece.conflicts,
       indexers: piece.indexers,
+      launchTargets: piece.launchTargets.map(({ id }) => id),
       skill: piece.skill === null ? null : piece.skill.path,
       resources: piece.resources.map(({ id }) => id),
     }));

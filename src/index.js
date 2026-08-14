@@ -6,6 +6,7 @@ import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt } from './index/prompt.js';
 import { initializeProject } from './index/init.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
+import { inspectProjectLaunch } from './index/launch.js';
 import { listBuiltinStackPieces } from './index/stack-catalog.js';
 import { addStackPieces } from './index/stack.js';
 import { verifyProject } from './index/verification.js';
@@ -64,6 +65,10 @@ export async function addStack({ pieces, projectRoot = process.cwd() } = {}) {
 
 export function listStackPieces() {
   return listBuiltinStackPieces();
+}
+
+export function inspectLaunch(options) {
+  return inspectProjectLaunch(options);
 }
 
 export function generatePrompt(options) {

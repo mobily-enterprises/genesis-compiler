@@ -6,6 +6,7 @@ import { GenesisError } from './errors.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { resolveStackPieces } from './stack-composition.js';
+import { composeStackLaunchTargets, parseStackLaunchLines } from './stack-launch.js';
 import {
   applyStackPieceCustomization,
   normalizeStackPieceId,
@@ -16,7 +17,7 @@ import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
-const STACK_SECTIONS = new Set(['Components', 'Commands']);
+const STACK_SECTIONS = new Set(['Components', 'Commands', 'Launch']);
 const STACK_CUSTOMIZATION_ROOT = 'genesis/stack';
 
 function parseSections(source) {
@@ -72,13 +73,21 @@ function knownPieces(resolution) {
   return resolution.pieces;
 }
 
-function renderStack(componentIdsValue, commandLines = []) {
+function withoutOuterBlankLines(lines = []) {
+  const result = [...lines];
+  while (result[0]?.trim() === '') result.shift();
+  while (result.at(-1)?.trim() === '') result.pop();
+  return result;
+}
+
+function renderStack(componentIdsValue, commandLines = [], launchLines = null) {
   return [
     '# Stack',
     '',
     '## Components',
     ...componentIdsValue.map((id) => `- \`${id}\``),
     ...(commandLines.length > 0 ? ['', '## Commands', ...commandLines] : []),
+    ...(launchLines === null ? [] : ['', '## Launch', '', ...withoutOuterBlankLines(launchLines)]),
     '',
   ].join('\n');
 }
@@ -108,7 +117,9 @@ export async function addStackPieces({ pieces, projectRoot }) {
   )).map(({ id }) => id);
   const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
-  const rendered = renderStack(selected, commandLines);
+  const launchLines = sections.has('Launch') ? sections.get('Launch') : null;
+  parseStackLaunchLines(launchLines === null ? undefined : launchLines, { path: STACK_PATH });
+  const rendered = renderStack(selected, commandLines, launchLines);
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
   const skills = await syncProjectSkills({ projectRoot, stack: await readStack(projectRoot) });
@@ -186,15 +197,22 @@ export async function readStack(projectRoot) {
   const componentCommands = components.flatMap((piece) => piece.commands);
   const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
   const resources = resourceDeclarations(components);
+  const projectLaunch = parseStackLaunchLines(
+    sections.has('Launch') ? sections.get('Launch') : undefined,
+    { path: STACK_PATH },
+  );
+  const launchTargets = composeStackLaunchTargets(components, projectLaunch);
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
       components: components.map(({ id }) => id),
       commands: commands.map(({ label, argv }) => ({ label, argv })),
+      launchTargets,
       resources,
     })),
     components,
     commands,
+    launchTargets,
     resources,
     deslop: components
       .map((piece) => piece.deslop || '')
@@ -211,5 +229,6 @@ export function stackPromptContext(stack) {
       requires: piece.requires,
     })),
     verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    launchTargets: stack.launchTargets,
   };
 }

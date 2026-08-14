@@ -262,13 +262,38 @@
       "title": "Manage project Agent Skills"
     },
     {
+      "description": "Returns exact declarative launch data to a host without taking ownership of\nexecution.",
+      "districtId": "subsystem:stack",
+      "id": "operation:stack/inspect-launch",
+      "implementationMap": "- `parseStackLaunchLines()` — validates the strict versioned fenced JSON contract.\n- `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.\n- `missingStackResources()` — reports declared missing inputs without exposing their values.",
+      "name": "inspect-launch",
+      "path": "genesis/program/stack/inspect-launch.md",
+      "publicContract": "`inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or\n`unconfigured` with its identity hash, selected components, abstract runtime\nrequirements, resource declarations and diagnostics, and normalized launch\ntargets. It inspects supplied environment values but never returns them. Each\ntarget contains argument arrays, a project-relative working directory, an\noptional preferred port, an application path, and exactly one final server\nstep. Genesis does not choose a runtime, reserve a port, start or monitor a\nprocess, decide readiness, control a browser, or manage Git and credentials.\nAn explicit project Launch contract replaces component defaults. Otherwise\ncomponent targets compose as complete units; duplicate target ids and multiple\ndefaults are rejected rather than merged or inferred.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/index/launch.js",
+        "file:src/index/stack.js",
+        "file:src/index/stack-launch.js",
+        "file:src/index/stack-preflight.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/index/launch.js",
+        "src/index/stack.js",
+        "src/index/stack-launch.js",
+        "src/index/stack-preflight.js"
+      ],
+      "subsystem": "stack",
+      "title": "Inspect Stack launch targets"
+    },
+    {
       "description": "Lists the technology-guidance components bundled with the installed Genesis\npackage.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/list",
       "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.",
       "name": "list",
       "path": "genesis/program/stack/list.md",
-      "publicContract": "`listStackPieces()` returns each installed component's id, description,\ndependencies, conflicts, optional Agent Skill directory, and declared\nresources and structural indexers. The CLI renders the same catalog through\n`genesis stack list`.",
+      "publicContract": "`listStackPieces()` returns each installed component's id, description,\ndependencies, conflicts, optional Agent Skill directory, and declared\nresources, structural indexers, and optional launch target ids. The CLI renders\nthe same catalog through `genesis stack list`.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -316,10 +341,10 @@
       "description": "Records the technology guidance and checks that apply to the current project.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/select",
-      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves the stored selection for prompt, check, and verify.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
+      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `parseStackLaunchLines()` — validates declarative launch targets and argument arrays.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves the stored selection for prompt, check, and verify.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
       "name": "select",
       "path": "genesis/program/stack/select.md",
-      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands. Unknown,\ncyclic, or conflicting selections fail with a concrete diagnostic. The CLI\nexposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description and Deslop guidance. Selection also synchronizes the\ncomplete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
+      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands or its\noptional Launch contract. Unknown, cyclic, or conflicting selections fail with\na concrete diagnostic. The CLI exposes the operation as `genesis stack add`. A\nmatching `genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description and Deslop guidance. Selection also synchronizes the\ncomplete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -745,6 +770,31 @@
       "toId": "file:stacks/pieces/jskit.md"
     },
     {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:src/index/launch.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-launch.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-preflight.js"
+    },
+    {
       "fromId": "operation:stack/list",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -905,7 +955,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:b32dfe6fce3dc05066d05256e0a684a3f442c32b8f533a83572baf173894bd11",
+  "programHash": "sha256:5dae4b365c019acd3b6778d0b1a1f2fde40783ad7f036a276febb97e553d1b53",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"
