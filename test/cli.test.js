@@ -14,11 +14,27 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
   assert.match(stdout, /blueprint\|describe\|review/u);
+});
+
+test('CLI writes both City projections and queries existing functions', async (t) => {
+  const root = await testProject(t, {
+    files: { 'src/notes.js': 'export function listNotes() {}\nfunction normalizeNote() {}\n' },
+  });
+
+  const { stdout } = await exec(process.execPath, [
+    cli, 'index', '--project-root', root, 'normalize',
+  ]);
+
+  assert.match(stdout, /Indexed 2 functions in 1 file/u);
+  assert.match(stdout, /Machine City: \.genesis\/machine-city\.json/u);
+  assert.match(stdout, /Program City: \.genesis\/program-city\.json/u);
+  assert.match(stdout, /internal normalizeNote\(\) — src\/notes\.js:2/u);
+  assert.equal(JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).functions.length, 2);
 });
 
 test('CLI adopt initializes an existing project and returns its description prompt', async (t) => {
@@ -35,7 +51,7 @@ test('CLI adopt initializes an existing project and returns its description prom
   assert.match(stdout, /^Adopted Genesis in this existing project\./u);
   assert.match(stdout, /Follow the generated description prompt now/u);
   assert.match(stdout, /This is a personal notes application\./u);
-  assert.match(stdout, /use subagents\s+as you judge appropriate/u);
+  assert.match(stdout, /use subagents as you judge\s+appropriate/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
 });
@@ -45,7 +61,7 @@ test('CLI prints a directly usable prompt and accepts an improvement request', a
   const { stdout } = await exec(process.execPath, [
     cli, 'prompt', '--project-root', root, 'Add title filtering.',
   ]);
-  assert.match(stdout, /^You are implementing/u);
+  assert.match(stdout, /^Read and follow `\.agents\/skills\/genesis-project\/SKILL\.md`/u);
   assert.match(stdout, /Add title filtering\./u);
   assert.match(stdout, /People can keep notes\./u);
 });
@@ -73,7 +89,7 @@ test('CLI verify runs declared commands and records passing evidence', async (t)
     files: { 'src/value.js': 'export const value = 1;\n' },
   });
   const { stdout, stderr } = await exec(process.execPath, [
-    cli, 'verify', '--project-root', root,
+    cli, 'verify', '--project-root', path.join(root, 'src'),
   ]);
   assert.match(stderr, /Verifying: focused/u);
   assert.match(stdout, /verify: passed/u);

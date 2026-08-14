@@ -1,13 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { readInstalledAsset } from './assets.js';
+import { buildProjectIndex } from './code-index.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
+import { isProjectContentPath } from './paths.js';
 import { runGit, runGitText } from './process.js';
 import { readStack } from './stack.js';
-import { normalizeRelative, pathState, sha256, stableJson } from './utils.js';
+import { normalizeRelative, pathState, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const HOOKS_PATH = '.codex/hooks.json';
 const HOOK_STATE_SCHEMA_VERSION = 2;
@@ -106,14 +107,7 @@ export async function installCodexHooks({ projectRoot } = {}) {
   }
   const rendered = `${JSON.stringify(value, null, 2)}\n`;
   if (source === rendered) return { status: 'unchanged', changedFiles: [] };
-  const temporary = `${location}.${randomUUID()}.tmp`;
-  await mkdir(path.dirname(location), { recursive: true });
-  try {
-    await writeFile(temporary, rendered, { flag: 'wx', mode: 0o644 });
-    await rename(temporary, location);
-  } finally {
-    await rm(temporary, { force: true });
-  }
+  await writeFileAtomic(location, rendered);
   return { status: 'updated', changedFiles: [HOOKS_PATH] };
 }
 
@@ -135,7 +129,10 @@ export async function codexSessionContext({ projectRoot } = {}) {
       '- `genesis/blueprint.md` describes non-technical product intent.',
       '- `genesis/stack.md` selects optional technology guidance and verification.',
       '- `genesis/program/<subsystem>/` explains public operations and useful internal seams.',
+      '- Project Agent Skills live in `.agents/skills/`; load applicable skills progressively.',
       '- After locating relevant source files, run `genesis context <path...>` to load their Program and selected Stack material.',
+      '- Before creating a helper or public operation, run `genesis index <name-or-path>` and reuse an existing function when it already owns the behavior.',
+      '- `.genesis/machine-city.json` is the detailed code/function map; `.genesis/program-city.json` is the simpler subsystem/operation map.',
       '- Program is fallible explanation; code, tests, and runtime behavior remain evidence.',
       '- Keep implementation focused; the Stop hook owns later Blueprint/Program reconciliation and Deslop turns.',
       '- After a code-changing turn, Genesis may request separate explanation and behavior-preserving cleanup turns.',
@@ -152,7 +149,7 @@ export async function codexAdoptionRecommendation({ projectRoot = process.cwd() 
   }
   const files = zeroPaths((await runGit(root, [
     'ls-files', '-z', '--cached', '--others', '--exclude-standard',
-  ])).stdout).filter(cleanupCandidate);
+  ])).stdout).filter(isProjectContentPath);
   if (files.length === 0) return { status: 'not-applicable', output: '' };
   return {
     status: 'ready',
@@ -179,11 +176,6 @@ function zeroPaths(buffer) {
   return buffer.toString('utf8').split('\0').filter(Boolean).map(normalizeRelative);
 }
 
-function cleanupCandidate(file) {
-  const first = file.split('/')[0];
-  return !['.codex', '.genesis', 'genesis'].includes(first);
-}
-
 async function repositorySnapshot(projectRoot) {
   const head = await runGitText(projectRoot, ['rev-parse', '--verify', 'HEAD']).catch(() => null);
   const results = await Promise.all([
@@ -193,7 +185,7 @@ async function repositorySnapshot(projectRoot) {
     runGit(projectRoot, ['ls-files', '-z', '--deleted']),
   ]);
   const dirty = [...new Set(results.flatMap(({ stdout }) => zeroPaths(stdout)))]
-    .filter(cleanupCandidate)
+    .filter(isProjectContentPath)
     .sort();
   return {
     head,
@@ -210,6 +202,14 @@ async function hookStatePath(projectRoot, input) {
   return path.resolve(projectRoot, gitPath);
 }
 
+function writeTurnState(statePath, state) {
+  return writeFileAtomic(statePath, stableJson(state), { mode: 0o600 });
+}
+
+async function refreshProjectIndex(projectRoot) {
+  await buildProjectIndex({ projectRoot }).catch(() => null);
+}
+
 export async function recordCodexTurn({ input, projectRoot } = {}) {
   const root = (await gitContext(projectRoot || input?.cwd)).repositoryRoot;
   const statePath = await hookStatePath(root, input);
@@ -219,8 +219,7 @@ export async function recordCodexTurn({ input, projectRoot } = {}) {
     phase: 'implementation',
     snapshot: await repositorySnapshot(root),
   };
-  await mkdir(path.dirname(statePath), { recursive: true });
-  await writeFile(statePath, stableJson(state), { mode: 0o600 });
+  await writeTurnState(statePath, state);
   return { status: 'recorded' };
 }
 
@@ -238,7 +237,7 @@ async function committedPaths(projectRoot, before, after) {
     const args = before
       ? ['diff', '--no-renames', '--name-only', '-z', before, after]
       : ['diff-tree', '--root', '--no-commit-id', '--no-renames', '--name-only', '-r', '-z', after];
-    return zeroPaths((await runGit(projectRoot, args)).stdout).filter(cleanupCandidate);
+    return zeroPaths((await runGit(projectRoot, args)).stdout).filter(isProjectContentPath);
   } catch {
     return ['repository history changed'];
   }
@@ -320,11 +319,11 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
       await rm(statePath, { force: true });
       return {};
     }
-    await writeFile(statePath, stableJson({
+    await writeTurnState(statePath, {
       ...state,
       phase: 'reconcile',
       changedPaths,
-    }), { mode: 0o600 });
+    });
     return {
       decision: 'block',
       reason: await reconciliationContinuation(changedPaths),
@@ -339,17 +338,19 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
   if (state.phase === 'reconcile') {
     const currentPaths = await changedProjectPaths(root, state.snapshot, await repositorySnapshot(root));
     const changedPaths = [...new Set([...state.changedPaths, ...currentPaths])].sort();
-    await writeFile(statePath, stableJson({
+    await refreshProjectIndex(root);
+    await writeTurnState(statePath, {
       ...state,
       phase: 'deslop',
       changedPaths,
-    }), { mode: 0o600 });
+    });
     return {
       decision: 'block',
       reason: await deslopContinuation(root, changedPaths),
     };
   }
 
+  await refreshProjectIndex(root);
   await rm(statePath, { force: true });
   return {};
 }

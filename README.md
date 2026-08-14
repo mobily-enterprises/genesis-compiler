@@ -1,9 +1,9 @@
 # Genesis
 
-Genesis is an agent-independent prompt and verification companion for local
-codebases. It combines product intent, concise codebase explanation, selected
-technology guidance, and an optional user request into a complete prompt for
-the coding agent you already use.
+Genesis is an agent-independent prompt, code-index, and verification companion
+for local codebases. It combines product intent, concise codebase explanation,
+selected technology guidance, an existing-function inventory, and an optional
+user request into a complete prompt for the coding agent you already use.
 
 Genesis outputs text. The agent or host you already use owns execution and
 interaction.
@@ -16,6 +16,13 @@ genesis/
   stack.md           selected technology guidance and checks
   stack/             optional per-component Description and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
+.agents/skills/
+  genesis-*          Genesis workflow skills
+  <technology>/      authoritative skills installed by selected Stack pieces
+.codex/hooks.json    optional project-local Codex lifecycle integration
+.genesis/
+  machine-city.json  derived detailed source and function map
+  program-city.json  derived simple subsystem and operation map
 ```
 
 Program paths describe public operations rather than languages or source
@@ -82,14 +89,30 @@ assistant reply until the user speaks, so the recommendation appears in its
 first reply. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
-`genesis init` creates an empty Blueprint, an empty optional Stack, and
-project-local Codex hooks. Open `/hooks` once in Codex to review and trust them.
-After that, use Codex normally. No technology is assumed until you explicitly
-select Stack components:
+`genesis init` creates an empty Blueprint, an empty optional Stack, three
+project Agent Skills, and project-local Codex hooks. The skills are ordinary
+[Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
+and `genesis-deslop`, each with standard `SKILL.md` and `agents/openai.yaml`
+metadata. Open `/hooks` once in Codex to review and trust the hooks. After
+that, use Codex normally. No technology is assumed until you explicitly select
+Stack components:
 
 ```bash
 genesis stack add nodejs         # or jskit jskit-mysql
 ```
+
+Genesis does not install substitute generic `nodejs`, `php`, or similar
+skills. Official, user, or host skills retain their normal names. A Stack piece
+may instead name one authoritative technology skill; Genesis copies that
+complete directory into `.agents/skills/`, including its `references/`,
+`scripts/`, `assets/`, and agent metadata. The agent loads those resources only
+when the skill requires them. For example, the JSKIT piece installs the JSKIT
+package's own `jskit` skill.
+
+`.agents/skills/.genesis-managed.json` records only copies Genesis owns.
+Genesis never overwrites an unmanaged skill and preserves locally modified
+managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
+or use `genesis stack add`, to synchronize selected skills.
 
 At session start, Codex receives only a short explanation of how Genesis is
 organized. After it locates the source involved in a request, it can load the
@@ -99,13 +122,38 @@ specific explanatory and technology context with:
 genesis context src/path/to/file
 ```
 
+Before introducing another helper or public operation, query the current
+function inventory:
+
+```bash
+genesis index normalizeNote
+genesis index src/notes
+```
+
+`genesis index` regenerates two deterministic projections. Machine City is the
+detailed physical view: indexed files, line and byte weights, public and
+internal functions or methods, signatures, source/test role, language, and
+extractor provenance. Program City is intentionally smaller: conceptual
+subsystems, Program operations, informational helper maps, and links to their
+implementing source files.
+Both are derived JSON, not receipts, authority, or correctness claims. An
+extractor warning does not stop ordinary work.
+
+The selected Stack decides which structural extractors run. Genesis uses the
+Tree-sitter-backed [ast-grep JavaScript API](https://ast-grep.github.io/guide/api-usage/js-api.html)
+through one shared engine. Built-in adapters cover JavaScript/TypeScript,
+Python, Java, C#, C/C++, PHP, Go, Rust, Ruby, Kotlin, and Shell. A future technology
+adds its adapter through its Stack piece rather than teaching Genesis prompts
+to parse that language.
+
 At the end of a turn that changed Git-visible project files, the Stop hook asks
 Codex for two separate, bounded follow-up turns. The first reconciles the
 Blueprint and affected Program explanations from the changed paths and actual
-Git diff. The second performs the focused, behavior-preserving Deslop pass. A
-project with no selected Stack receives only the default cleanup prompt.
-Selected Stack components enrich the Deslop turn with technology-specific
-cleanup guidance.
+Git diff, then Genesis deterministically refreshes both City projections. The
+second performs the focused, behavior-preserving Deslop pass, after which both
+Cities are refreshed again to reflect any cleanup. A
+project with no selected Stack uses only the `genesis-deslop` skill. Selected
+Stack components enrich that turn with technology-specific cleanup guidance.
 
 The hook never starts another Codex process. Its small per-session phase is
 limited to `implementation -> reconcile -> deslop -> done`, so it cannot keep
@@ -141,7 +189,7 @@ A replacement for the installed JSKIT description.
 Every field is optional. For each field, Genesis uses the installed value,
 replaces it when `Override` supplies that field, then appends the corresponding
 `Add` content. Customization affects only `Description` and `Deslop`; component
-dependencies, knowledge sources, resources, and verification commands retain
+dependencies, Agent Skill source, resources, and verification commands retain
 their installed contracts.
 
 Prompt generation remains available for other agents and explicit tasks:
@@ -175,7 +223,7 @@ genesis prompt --task review                        # compare intent, code, and 
 The six task types are deliberately explicit:
 
 - `work` implements the Blueprint and optional request using current code,
-  Program, and selected Stack knowledge.
+  Program, selected Stack context, and progressively loaded Agent Skills.
 - `deslop` requests cleanup explicitly. Codex projects also receive a bounded
   automatic Deslop turn after their separate explanatory reconciliation turn.
 - `program` edits only `genesis/program/` to explain the code that exists.
@@ -203,13 +251,20 @@ genesis stack add jskit jskit-mysql
 ```
 
 `genesis/stack.md` records component ids and optional project verification
-commands. Selecting no components is valid. Built-in components currently
-include Node.js, MySQL, JSKIT, and JSKIT with MySQL. Components contribute:
+commands. Selecting no components is valid. Built-in components include the
+eleven common language families listed above, plus MySQL, JSKIT, and JSKIT with
+MySQL. Components may contribute:
 
-- concise technology guidance and selected package documentation;
+- concise technology guidance and one authoritative Agent Skill directory;
 - generic external-resource requirements;
 - cleanup advice used by explicit and automatic Deslop prompts;
+- structural code indexers used by Machine City and function lookup;
 - default verification commands.
+
+Technology-specific Deslop rules intentionally remain in Stack pieces. They
+enrich Genesis's dedicated cleanup turn without shadowing an official generic
+technology skill or assuming that an upstream skill contains Genesis's cleanup
+policy.
 
 Genesis core contains no MySQL, JSKIT, Vue, Laravel, or other platform-specific
 controller behavior. See [Stack components](docs/stack-components.md).
@@ -230,9 +285,11 @@ declared command without a shell. A complete successful run writes only
 - the selected Stack hash;
 - the commands that passed.
 
-The evidence becomes stale when code, Stack guidance, or commands change. A
-failed verification removes prior passing evidence before running. Verification
-does not claim whole-product correctness.
+The evidence becomes stale when code, selected components, declared resources,
+or verification commands change. Description, Agent Skill, and Deslop prose do
+not rewrite what an already-run command proved. A failed verification removes
+prior passing evidence before running. Verification does not claim
+whole-product correctness.
 
 A project can replace component defaults in `genesis/stack.md`:
 
@@ -252,6 +309,7 @@ genesis check
 `check` is read-only. It reports only structural or recorded facts:
 
 - Blueprint and Stack validity;
+- selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
 - missing Stack-declared environment inputs (without claiming the service is
   reachable);
@@ -275,6 +333,7 @@ import {
   check,
   generatePrompt,
   getContext,
+  indexCodebase,
   initialize,
   installCodex,
   listStackPieces,
@@ -282,11 +341,14 @@ import {
 } from 'genesis-compiler';
 ```
 
-`initialize()` installs the project files and local Codex hooks.
+`initialize()` installs the project files, Genesis workflow skills, selected
+Stack skills, and local Codex hooks.
 `adoptProject()` also returns the initial `describe` prompt for an existing
 codebase. `installCodex()` installs the optional global discovery plugin.
-`getContext()` resolves source paths to the Program modules that cite them and
-the currently selected Stack guidance.
+`getContext()` resolves source paths to the Program modules that cite them,
+the functions already declared there, selected Stack guidance, available Agent
+Skills, and verification commands. `indexCodebase()` regenerates or returns the
+detailed Machine City and simple Program City projections.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:
 

@@ -20,6 +20,26 @@ Tasks are `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 agent task. The host owns the agent and its interaction. Genesis owns only
 transparent prompt construction and deterministic project operations.
 
+## Instruction sources
+
+Genesis keeps each instruction at one useful level:
+
+- `skills/genesis-project/`, `skills/genesis-program/`, and
+  `skills/genesis-deslop/` are the reusable workflow sources copied into each
+  project's `.agents/skills/` directory.
+- `prompts/<task>.txt` is a short task launcher. It selects the relevant
+  workflow skill and states only that turn's edit boundary.
+- `stacks/pieces/<component>.md` supplies concise Description, Resources,
+  Deslop overlays, structural Indexers, verification Commands, and an optional
+  authoritative Agent Skill source.
+- `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
+  project's own intent, explanation, and selected technical composition.
+- The generated JSON block contains current structural facts and warnings.
+
+Detailed technology manuals belong in the technology skill's `references/`
+directory. They are not copied into task launchers or eagerly expanded into
+every generated prompt.
+
 ## Existing projects
 
 `genesis adopt [product guidance...]` is the explicit starting point for a
@@ -44,11 +64,25 @@ changed project files, then request two bounded continuations: first reconcile
 Blueprint and affected Program explanations from the Git-visible changes, then
 Deslop the implementation. They invoke the same Genesis project operations and
 never start another agent process. A per-session phase permits only
-`implementation -> reconcile -> deslop -> done`.
+`implementation -> reconcile -> deslop -> done`. Genesis refreshes both City
+projections after reconciliation so Deslop sees the current explanation and
+function inventory, then refreshes them again after Deslop in case cleanup
+changed the implementation map.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
-Program modules citing those paths plus selected Stack knowledge and verification
-commands. No model call or semantic subsystem guess is involved.
+Program modules citing those paths plus concise selected Stack context, the
+functions structurally indexed in those paths, available Agent Skill catalog,
+and verification commands. `genesis index <name-or-path>` searches the complete
+current function inventory and refreshes `.genesis/machine-city.json` and
+`.genesis/program-city.json`. No model call or semantic subsystem guess is
+involved.
+
+`genesis init` installs the three Genesis workflow skills under
+`.agents/skills/`. `genesis stack add` also installs any complete authoritative
+Agent Skill directory declared by selected components. Generated prompts name
+matching `SKILL.md` entrypoints rather than eagerly embedding their references.
+This follows Agent Skills progressive disclosure and keeps official or
+user-installed generic technology skills independent.
 
 Matching files under `genesis/stack/<component>.md` may add to or override that
 selected component's Description and Deslop guidance. The same effective Stack

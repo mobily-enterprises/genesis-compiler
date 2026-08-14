@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
-import { lstat, open, readlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readlink, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { fail } from './errors.js';
@@ -23,6 +23,17 @@ function stable(value) {
 
 export function stableJson(value) {
   return `${JSON.stringify(stable(value), null, 2)}\n`;
+}
+
+export async function writeFileAtomic(filePath, source, { mode = 0o644 } = {}) {
+  const temporary = `${filePath}.${randomUUID()}.tmp`;
+  await mkdir(path.dirname(filePath), { recursive: true });
+  try {
+    await writeFile(temporary, source, { flag: 'wx', mode });
+    await rename(temporary, filePath);
+  } finally {
+    await rm(temporary, { force: true });
+  }
 }
 
 function toPosix(value) {

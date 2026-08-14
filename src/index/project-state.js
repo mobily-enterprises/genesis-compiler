@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { isProjectContentPath, VERIFICATION_PATH } from './paths.js';
 import { gitVisibleFileStates } from './project-files.js';
-import { sha256, stableJson } from './utils.js';
+import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const SCHEMA_VERSION = 1;
 const HASH = /^sha256:[0-9a-f]{64}$/u;
@@ -77,19 +76,12 @@ export async function clearVerification(projectRoot) {
 
 export async function writeVerification({ projectRoot, stack }) {
   const location = path.join(projectRoot, VERIFICATION_PATH);
-  const temporary = `${location}.${randomUUID()}.tmp`;
   const evidence = {
     schemaVersion: SCHEMA_VERSION,
     codeHash: await codebaseHash(projectRoot),
     stackHash: stack.identityHash,
     commands: commandRecords(stack),
   };
-  await mkdir(path.dirname(location), { recursive: true });
-  try {
-    await writeFile(temporary, stableJson(evidence), { flag: 'wx', mode: 0o644 });
-    await rename(temporary, location);
-  } finally {
-    await rm(temporary, { force: true });
-  }
+  await writeFileAtomic(location, stableJson(evidence));
   return evidence;
 }

@@ -57,6 +57,12 @@ test('init installs an empty Stack and merges bounded Codex hooks', async (t) =>
   assert.equal(second.status, 'unchanged');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
   assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), '# Stack\n\n## Components\n');
+  for (const skill of ['genesis-project', 'genesis-program', 'genesis-deslop']) {
+    assert.match(
+      await readFile(path.join(root, `.agents/skills/${skill}/SKILL.md`), 'utf8'),
+      new RegExp(`^---\\nname: ${skill}\\n`, 'u'),
+    );
+  }
   assert.equal(hooks.hooks.SessionStart[0].hooks[0].command, 'existing-context');
   assert.deepEqual(Object.keys(hooks.hooks).sort(), ['SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
   for (const command of ['genesis hook session', 'genesis hook begin', 'genesis hook stop', 'genesis hook end']) {
@@ -138,17 +144,62 @@ test('Stop schedules separate reconciliation and Deslop turns, then finishes', a
 
   assert.equal(reconciliation.decision, 'block');
   assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
-  assert.match(reconciliation.reason, /actual Git diff or history/u);
+  assert.match(reconciliation.reason, /actual Git diff or\s+history/u);
   assert.match(reconciliation.reason, /src\/value\.js/u);
-  assert.match(reconciliation.reason, /Program Sources cite authored implementation paths/u);
+  assert.match(reconciliation.reason, /\.agents\/skills\/genesis-program\/SKILL\.md/u);
   assert.doesNotMatch(reconciliation.reason, /junior programmer/u);
   assert.equal(deslop.decision, 'block');
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
   assert.match(deslop.reason, /src\/value\.js/u);
-  assert.match(deslop.reason, /junior programmer/u);
+  assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
   assert.match(deslop.reason, /PROGRAM CITATION MAINTENANCE/u);
   assert.doesNotMatch(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.deepEqual(finished, {});
+});
+
+test('Stop refreshes Cities after reconciliation and again after Deslop', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/value.js': 'export function value() { return 1; }\n' },
+  });
+  const input = hookInput(root, { turn_id: 'turn-city-refresh' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export function value() { return 2; }\n');
+
+  await completeCodexTurn({ input });
+  await mkdir(path.join(root, 'genesis/program/value'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/value/read.md'), [
+    '# Read the value',
+    '',
+    'Explains the public value operation.',
+    '',
+    '## Sources',
+    '',
+    '- `src/value.js`',
+    '',
+    '## Public contract',
+    '',
+    '`value()` returns the current value.',
+    '',
+  ].join('\n'));
+  const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  const reconciledMachine = JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8'));
+  const reconciledProgram = JSON.parse(await readFile(path.join(root, '.genesis/program-city.json'), 'utf8'));
+
+  assert.equal(deslop.decision, 'block');
+  assert.deepEqual(reconciledMachine.functions.map(({ name }) => name), ['value']);
+  assert.deepEqual(reconciledProgram.buildings.map(({ name }) => name), ['read']);
+
+  await writeFile(path.join(root, 'src/value.js'), [
+    'export function value() { return normalize(2); }',
+    'function normalize(input) { return input; }',
+    '',
+  ].join('\n'));
+  await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  const finalMachine = JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8'));
+
+  assert.notEqual(finalMachine.codeHash, reconciledMachine.codeHash);
+  assert.deepEqual(finalMachine.functions.map(({ name }) => name), ['value', 'normalize']);
 });
 
 test('Stop ignores unchanged work and Genesis documentation changes', async (t) => {
@@ -160,6 +211,8 @@ test('Stop ignores unchanged work and Genesis documentation changes', async (t) 
   const second = hookInput(root, { turn_id: 'turn-genesis' });
   await recordCodexTurn({ input: second });
   await writeFile(path.join(root, 'genesis/blueprint.md'), '# Blueprint\n\nChanged intent.\n');
+  const skill = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
+  await writeFile(skill, `${await readFile(skill, 'utf8')}\nProject cleanup guidance.\n`);
   assert.deepEqual(await completeCodexTurn({ input: second }), {});
 });
 
@@ -176,7 +229,7 @@ test('selected Stack pieces enrich but do not replace the default Deslop pass', 
   assert.doesNotMatch(reconciliation.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(deslop.reason, /Preserve the package's existing module system/u);
-  assert.match(deslop.reason, /junior programmer/u);
+  assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
 });
 
 test('automatic cleanup includes matching project Stack additions', async (t) => {

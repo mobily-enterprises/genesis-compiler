@@ -3,10 +3,11 @@ import { parseArgs } from 'node:util';
 
 import {
   addStack,
+  adoptProject,
   check,
   generatePrompt,
   getContext,
-  adoptProject,
+  indexCodebase,
   initialize,
   installCodex,
   listStackPieces,
@@ -19,7 +20,7 @@ import {
   discardCodexTurn,
   recordCodexTurn,
 } from './index/codex-hooks.js';
-import { asDiagnostic, GenesisError } from './index/errors.js';
+import { asDiagnostic, fail } from './index/errors.js';
 
 const USAGE = `Usage:
   genesis init
@@ -28,6 +29,7 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis context <path...>
+  genesis index [function-or-path...]
   genesis prompt [request...]
   genesis prompt --task <work|deslop|program|blueprint|describe|review> [request...]
   genesis verify
@@ -44,11 +46,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'init', 'prompt', 'stack', 'verify']);
-
-function fail(code, message, details) {
-  throw new GenesisError(code, message, details);
-}
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'prompt', 'stack', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -98,7 +96,7 @@ function parseCommand(argv) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'hook' && (operands.length !== 1 || !['begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
     fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, stop, end.');
-  } else if (!['adopt', 'context', 'hook', 'prompt'].includes(command) && operands.length > 0) {
+  } else if (!['adopt', 'context', 'hook', 'index', 'prompt'].includes(command) && operands.length > 0) {
     fail('CLI_EXTRA_ARGUMENT', `Command ${command} accepts no arguments.`);
   }
   return { command, operands, options };
@@ -117,6 +115,7 @@ function namedItems(label, values) {
 function writeCheck(result) {
   line(process.stdout, `Blueprint: ${result.blueprint}`);
   line(process.stdout, `Stack: ${result.stack}`);
+  line(process.stdout, `Agent Skills: ${result.skills}`);
   line(process.stdout, `Program: ${result.program}`);
   line(process.stdout, `Resource inputs: ${result.resources}`);
   line(process.stdout, `Verification: ${result.verification}`);
@@ -148,6 +147,24 @@ function writeResult(command, result) {
     process.stdout.write(result.context.endsWith('\n') ? result.context : `${result.context}\n`);
     return;
   }
+  if (command === 'index') {
+    line(process.stdout, result.summary);
+    line(process.stdout, `Machine City: ${result.paths.machine}`);
+    line(process.stdout, `Program City: ${result.paths.program}`);
+    if (result.totalMatches > 0) {
+      line(process.stdout, 'Matching functions:');
+      for (const entry of result.matches) {
+        const signature = `${entry.qualifiedName}(${entry.parameters.join(', ')})`;
+        line(process.stdout, `  - ${entry.visibility} ${signature} — ${entry.path}:${entry.line}`);
+      }
+      if (result.totalMatches > result.matches.length) {
+        line(process.stdout, `  - ... and ${result.totalMatches - result.matches.length} more`);
+      }
+    }
+    for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
+    line(process.stdout, `index: ${result.status}`);
+    return;
+  }
   if (command === 'hook') {
     if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
     else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
@@ -157,6 +174,7 @@ function writeResult(command, result) {
     for (const piece of result.pieces) {
       line(process.stdout, `${piece.id}: ${piece.description}`);
       if (piece.requires.length > 0) line(process.stdout, `  requires: ${piece.requires.join(', ')}`);
+      if (piece.indexers.length > 0) line(process.stdout, `  indexers: ${piece.indexers.join(', ')}`);
     }
     return;
   }
@@ -207,6 +225,7 @@ async function execute({ command, operands, options }) {
     });
   }
   if (command === 'context') return getContext({ paths: operands, projectRoot });
+  if (command === 'index') return indexCodebase({ projectRoot, queries: operands });
   if (command === 'hook') {
     if (operands[0] === 'discover') {
       return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };

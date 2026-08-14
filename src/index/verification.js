@@ -15,7 +15,7 @@ export async function verifyProject({
   processRunner = runProcess,
   projectRoot,
 } = {}) {
-  const root = (await gitContext(projectRoot)).projectRoot;
+  const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root);
   const missing = missingStackResources({ environment, resources: stack.resources });
   if (missing.length > 0) {

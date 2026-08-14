@@ -1,31 +1,12 @@
-Review whether the current Blueprint, codebase, Program, and tests form one
-coherent and understandable system. This is an evidence-based review, not a
-claim that prose can prove software correct.
+Read `.agents/skills/genesis-project/SKILL.md` and
+`.agents/skills/genesis-program/SKILL.md` completely, then perform a read-only
+review.
 
-Read `genesis/blueprint.md`, relevant implementation and tests, and all useful
-modules under `genesis/program/`. Compare them in both directions:
+Compare Blueprint intent, observable implementation, tests, Program public
+contracts, informational implementation maps, and recorded verification in both
+directions. Identify missing or contradictory behavior, misleading explanation,
+unnecessarily difficult public shape, and verification gaps. Distinguish direct
+evidence from inference and state questions that require human intent.
 
-- Blueprint intent that is missing, contradicted, or only partially implemented;
-- observable code behavior not represented by the Blueprint where it appears to
-  be intentional product behavior;
-- Program explanations that are stale, misleading, unnecessarily detailed, or
-  missing a meaningful public boundary;
-- informational implementation maps whose named helpers no longer serve the
-  described operation, or which omit a seam necessary to change it safely;
-- code whose public shape is unnecessarily difficult to explain because of
-  repeated helpers, wrappers, divided ownership, or parallel abstractions;
-- tests and declared verification that do not exercise important behavior.
-
-Distinguish direct evidence from inference. Do not treat Program as authority,
-do not turn accidental code behavior into product intent, and do not claim that
-passing tests prove the entire product. When intent is genuinely ambiguous,
-state the question a person must answer. The supplied verification-evidence
-status says only whether the declared commands passed against the current
-Git-visible content; treat it neither as semantic proof nor as a substitute for
-inspecting the tests.
-
-This task is read-only. Do not edit Blueprint, Program, code, tests, Stack, or
-state. Return a concise report ordered by impact, with exact file references,
-what is known, and the smallest sensible correction for each finding. If no
-material inconsistency is found, say what was inspected and what remains
-unproven.
+Do not edit any file. Return a concise report ordered by impact with exact file
+references, the evidence inspected, and the smallest sensible correction.

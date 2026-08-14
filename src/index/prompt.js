@@ -1,11 +1,12 @@
 import { readInstalledAsset } from './assets.js';
+import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
+import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-index.js';
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
 import { readStack, stackPromptContext } from './stack.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
-import { renderStackKnowledge, resolveStackKnowledge } from './stack-knowledge.js';
 import { missingStackResources } from './stack-preflight.js';
 import { stableJson } from './utils.js';
 
@@ -58,7 +59,24 @@ function programContext(program) {
   };
 }
 
-function renderPrompt({ instructions, request, context, knowledge = '', cleanup = '' }) {
+function codeIndexContext(index) {
+  return {
+    machineCity: {
+      path: MACHINE_CITY_PATH,
+      status: index.machine.status,
+      files: index.fileCount,
+      functions: index.functionCount,
+    },
+    programCity: {
+      path: PROGRAM_CITY_PATH,
+      status: index.program.status,
+      operations: index.operationCount,
+    },
+    query: 'genesis index <function-or-path...>',
+  };
+}
+
+function renderPrompt({ instructions, request, context, skills = '', cleanup = '' }) {
   return [
     instructions.trim(),
     '',
@@ -71,10 +89,46 @@ function renderPrompt({ instructions, request, context, knowledge = '', cleanup 
     '```json',
     stableJson(context).trimEnd(),
     '```',
-    ...(knowledge ? ['', 'SELECTED STACK KNOWLEDGE', '', knowledge] : []),
+    ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
     '',
   ].join('\n');
+}
+
+async function generateExplanationPrompt({ instructions, program, request, root, task }) {
+  const blueprint = await readBlueprint(root, {
+    required: true,
+    requireDescription: task === 'program',
+  });
+  const [projectSkills, index] = await Promise.all([
+    inspectProjectSkills({ projectRoot: root, stack: null }),
+    buildProjectIndex({ projectRoot: root, write: false }),
+  ]);
+  const blueprintContext = task === 'describe'
+    ? { path: blueprint.path, source: blueprint.source }
+    : { path: blueprint.path, description: blueprint.description };
+  return {
+    status: 'ready',
+    task,
+    prompt: renderPrompt({
+      instructions,
+      request,
+      context: {
+        task,
+        projectRoot: root,
+        blueprint: blueprintContext,
+        program: programContext(program),
+        codeIndex: codeIndexContext(index),
+      },
+      skills: renderAgentSkillCatalog(projectSkills.skills),
+    }),
+    warnings: [
+      ...(program.diagnostic ? [program.diagnostic] : []),
+      ...projectSkills.diagnostics,
+      ...index.diagnostics,
+    ],
+    verificationCommands: [],
+  };
 }
 
 export async function generateProjectPrompt({
@@ -86,12 +140,13 @@ export async function generateProjectPrompt({
   if (!TASKS.has(task)) {
     throw new GenesisError('PROMPT_TASK_INVALID', `Prompt task must be one of: ${[...TASKS].join(', ')}.`);
   }
-  const root = (await gitContext(projectRoot)).projectRoot;
+  const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
   const instructions = await readInstalledAsset(task);
 
   if (task === 'blueprint') {
     const blueprint = await readBlueprint(root);
+    const projectSkills = await inspectProjectSkills({ projectRoot: root, stack: null });
     const prompt = renderPrompt({
       instructions,
       request: userRequest,
@@ -103,64 +158,40 @@ export async function generateProjectPrompt({
           source: blueprint?.source || BLUEPRINT_SKELETON_SOURCE,
         },
       },
+      skills: renderAgentSkillCatalog(projectSkills.skills),
     });
     return {
       status: 'ready',
       task,
       prompt,
-      warnings: [],
+      warnings: projectSkills.diagnostics,
       verificationCommands: [],
     };
   }
 
   const program = await observeProgram(root);
-  if (task === 'describe') {
-    const blueprint = await readBlueprint(root, { required: true });
-    const prompt = renderPrompt({
+  if (['describe', 'program'].includes(task)) {
+    return generateExplanationPrompt({
       instructions,
+      program,
       request: userRequest,
-      context: {
-        task,
-        projectRoot: root,
-        blueprint: { path: blueprint.path, source: blueprint.source },
-        program: programContext(program),
-      },
-    });
-    return {
-      status: 'ready',
+      root,
       task,
-      prompt,
-      warnings: program.diagnostic ? [program.diagnostic] : [],
-      verificationCommands: [],
-    };
+    });
   }
 
   const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
-  if (task === 'program') {
-    const prompt = renderPrompt({
-      instructions,
-      request: userRequest,
-      context: {
-        task,
-        projectRoot: root,
-        blueprint: { path: blueprint.path, description: blueprint.description },
-        program: programContext(program),
-      },
-    });
-    return {
-      status: 'ready',
-      task,
-      prompt,
-      warnings: program.diagnostic ? [program.diagnostic] : [],
-      verificationCommands: [],
-    };
-  }
-
   const stack = await readStack(root);
+  const [index, projectSkills] = await Promise.all([
+    buildProjectIndex({ projectRoot: root, write: false }),
+    inspectProjectSkills({ projectRoot: root, stack }),
+  ]);
   const missing = missingStackResources({ environment, resources: stack.resources });
   const warnings = [
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...missing,
+    ...projectSkills.diagnostics,
+    ...index.diagnostics,
   ];
   const context = {
     task,
@@ -172,17 +203,18 @@ export async function generateProjectPrompt({
       ? { status: 'missing', diagnostics: missing }
       : { status: 'present' },
     verificationCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    agentSkills: { status: projectSkills.status },
+    codeIndex: codeIndexContext(index),
   };
   if (task === 'review') {
     const verification = await inspectVerification({ projectRoot: root, stack });
     context.verificationEvidence = { status: verification.status };
   }
-  const knowledge = task === 'work' ? renderStackKnowledge(await resolveStackKnowledge(stack)) : '';
   const prompt = renderPrompt({
     instructions,
     request: userRequest,
     context,
-    knowledge,
+    skills: renderAgentSkillCatalog(projectSkills.skills),
     cleanup: task === 'deslop' ? stack.deslop : '',
   });
   return {

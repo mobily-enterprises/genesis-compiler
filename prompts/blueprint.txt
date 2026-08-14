@@ -1,14 +1,9 @@
+Read and follow `.agents/skills/genesis-program/SKILL.md` completely, operating
+in Blueprint-only mode.
+
 Update `genesis/blueprint.md` from the explicit user intent supplied below.
+Preserve existing intent unless the user changes it. Edit no other file. Do not
+infer product requirements from accidental implementation behavior. Keep one
+short, cohesive, non-technical Blueprint rather than a change log.
 
-Blueprint is a short, non-technical description of what the product should do.
-Preserve existing product intent unless the user explicitly changes it. Express
-observable behavior in ordinary language. Do not mention frameworks, packages,
-routes, database schemas, source files, implementation plans, tests, or internal
-architecture.
-
-Edit only `genesis/blueprint.md`. Do not infer new product requirements from
-whatever the current implementation happens to do. Code can be incomplete or
-wrong; the user's stated intent is authoritative here.
-
-Keep one `# Blueprint` title followed by a cohesive description rather than a
-change log. When finished, summarize the intent that changed.
+When finished, summarize the intent that changed.

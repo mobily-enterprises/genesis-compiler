@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+
+import { getContext, indexCodebase, initialize } from '../src/index.js';
+import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
+import { testProject } from './helpers.js';
+
+const STACK = ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
+
+async function writeProgramModule(root) {
+  const directory = path.join(root, 'genesis/program/catalog');
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, 'list-items.md'), [
+    '# List catalog items',
+    '',
+    'Explains the public catalog listing operation.',
+    '',
+    '## Sources',
+    '',
+    '- `src/catalog.js`',
+    '',
+    '## Public contract',
+    '',
+    '`listItems()` returns the current items.',
+    '',
+    '## Implementation map',
+    '',
+    '- `normalizeItem()` prepares one result.',
+    '',
+  ].join('\n'));
+}
+
+function findFunction(machine, language, name, container = null) {
+  return machine.functions.find((entry) => (
+    entry.language === language && entry.name === name && (container === null || entry.container === container)
+  ));
+}
+
+test('init reports when it only refreshes stale City indexes', async (t) => {
+  const root = await testProject(t, {
+    files: { 'src/catalog.js': 'export function listItems() {}\n' },
+  });
+  await initialize({ projectRoot: root });
+  await writeFile(path.join(root, 'src/catalog.js'), 'export function listItems() {}\nfunction normalize() {}\n');
+
+  const result = await initialize({ projectRoot: root });
+
+  assert.equal(result.status, 'updated');
+  assert.match(result.summary, /already initialized.*Refreshed the City indexes\./u);
+  assert.deepEqual(result.changedFiles, [MACHINE_CITY_PATH]);
+});
+
+test('Stack-selected indexers create detailed Machine City and simple Program City JSON', async (t) => {
+  const root = await testProject(t, {
+    stack: STACK,
+    files: {
+      'src/catalog.js': [
+        'export function listItems() { return normalizeItem([]); }',
+        'export function withNested() { function nested() {} return nested; }',
+        'function normalizeItem(value) { return value; }',
+        'export class Catalog { publicMethod() {} #hiddenMethod() {} }',
+        '',
+      ].join('\n'),
+      'src/types.ts': 'export const mapValue = (value: string) => value;\nconst localValue = () => 1;\n',
+      'src/common.cjs': [
+        'const listed = () => [];',
+        'module.exports = { listed };',
+        'exports.created = () => null;',
+        '',
+      ].join('\n'),
+      'python/catalog.py': [
+        'def list_items(value):',
+        '    return value',
+        '',
+        'def _normalize(value):',
+        '    return value',
+        '',
+        'class Catalog:',
+        '    def method(self):',
+        '        return None',
+        '',
+      ].join('\n'),
+      'java/Catalog.java': 'public class Catalog { public void listItems() {} private void normalize() {} }\n',
+      'csharp/Catalog.cs': 'public class Catalog { public void ListItems() {} private void Normalize() {} }\n',
+      'native/catalog.c': 'int list_items(void) { return 1; } static int normalize(void) { return 1; }\n',
+      'native/catalog.cpp': 'class Catalog { public: void listItems() {} private: void normalize() {} };\n',
+      'php/Catalog.php': '<?php function list_items() {} class Catalog { public function listItems() {} private function normalize() {} }\n',
+      'go/catalog.go': 'package catalog\nfunc ListItems() {}\nfunc normalize() {}\n',
+      'rust/catalog.rs': 'pub fn list_items() {}\nfn normalize() {}\n',
+      'ruby/catalog.rb': 'def list_items\nend\n\nclass Catalog\n  def list_items\n  end\n  private\n  def normalize\n  end\nend\n',
+      'kotlin/Catalog.kt': 'fun listItems() {}\nprivate fun normalize() {}\n',
+      'shell/catalog.sh': 'list_items() { :; }\n_normalize() { :; }\n',
+      'bin/release': '#!/usr/bin/env bash\nrelease_project() { :; }\n',
+    },
+  });
+  await chmod(path.join(root, 'bin/release'), 0o755);
+  await writeProgramModule(root);
+
+  const first = await indexCodebase({ projectRoot: root, queries: ['normalize'] });
+
+  assert.equal(first.status, 'ready');
+  assert.deepEqual(first.changedFiles, [MACHINE_CITY_PATH, PROGRAM_CITY_PATH]);
+  assert.deepEqual(first.machine.indexers, [...STACK.map((id) => (id === 'nodejs' ? 'javascript' : id))].sort());
+  assert.equal(first.machine.schema, 'genesis.machine-city.v1');
+  assert.equal(first.program.schema, 'genesis.program-city.v1');
+  assert.equal(first.program.buildings.length, 1);
+  assert.equal(first.program.buildings[0].title, 'List catalog items');
+  assert.equal(first.program.buildings[0].implementationMap, '- `normalizeItem()` prepares one result.');
+  assert.deepEqual(first.program.buildings[0].sourceFileIds, ['file:src/catalog.js']);
+  assert.deepEqual(first.program.links, [{
+    kind: 'implemented-by',
+    fromId: 'operation:catalog/list-items',
+    toId: 'file:src/catalog.js',
+  }]);
+
+  assert.equal(findFunction(first.machine, 'javascript', 'listItems').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'javascript', 'normalizeItem').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'javascript', 'nested').kind, 'function');
+  assert.equal(findFunction(first.machine, 'javascript', 'listed').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'javascript', 'created').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'python', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'python', '_normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'python', 'method', 'Catalog').kind, 'method');
+  assert.equal(findFunction(first.machine, 'java', 'listItems').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'java', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'csharp', 'ListItems').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'csharp', 'Normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'cpp', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'cpp', 'normalize', 'Catalog').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'php', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'php', 'normalize', 'Catalog').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'go', 'ListItems').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'go', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'rust', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'rust', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'ruby', 'normalize', 'Catalog').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'kotlin', 'listItems').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'kotlin', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'shell', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'shell', '_normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'shell', 'release_project').path, 'bin/release');
+
+  assert.ok(first.totalMatches >= 8);
+  assert.ok(first.matches.every((entry) => (
+    `${entry.name}\n${entry.qualifiedName}\n${entry.path}`.toLowerCase().includes('normalize')
+  )));
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8')), first.machine);
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, PROGRAM_CITY_PATH), 'utf8')), first.program);
+
+  const second = await indexCodebase({ projectRoot: root });
+  assert.deepEqual(second.changedFiles, []);
+  assert.equal(second.machine.codeHash, first.machine.codeHash);
+  assert.equal(second.program.programHash, first.program.programHash);
+});
+
+test('context exposes only indexed functions in the requested source path', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: {
+      'src/catalog.js': 'export function listItems() {}\nfunction normalizeItem() {}\n',
+      'src/other.js': 'export function unrelated() {}\n',
+    },
+  });
+  await writeProgramModule(root);
+
+  const result = await getContext({ projectRoot: root, paths: ['src/catalog.js'] });
+
+  assert.deepEqual(result.functions.map(({ name }) => name), ['listItems', 'normalizeItem']);
+  assert.match(result.context, /public `listItems\(\)`/u);
+  assert.match(result.context, /internal `normalizeItem\(\)`/u);
+  assert.doesNotMatch(result.context, /unrelated/u);
+  assert.match(result.context, /Search the Machine City before adding a helper/u);
+});
+
+test('an empty Stack still produces a useful Program City without claiming code coverage', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/catalog.js': 'export function listItems() {}\n' },
+  });
+  await writeProgramModule(root);
+
+  const result = await indexCodebase({ projectRoot: root });
+
+  assert.equal(result.machine.status, 'unconfigured');
+  assert.deepEqual(result.machine.indexers, []);
+  assert.deepEqual(result.machine.functions, []);
+  assert.equal(result.program.status, 'valid');
+  assert.equal(result.program.buildings.length, 1);
+});
+
+test('recoverable parser diagnostics warn without blocking either City projection', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: {
+      'src/broken.js': 'export function broken( {\n',
+      'src/catalog.js': 'export function listItems() {}\n',
+    },
+  });
+  await writeProgramModule(root);
+
+  const result = await indexCodebase({ projectRoot: root });
+
+  assert.equal(result.status, 'completed-with-warning');
+  assert.equal(result.machine.status, 'completed-with-warning');
+  assert.ok(result.diagnostics.some(({ code }) => code === 'CODE_INDEX_PARSE_RECOVERED'));
+  assert.deepEqual(result.changedFiles, [MACHINE_CITY_PATH, PROGRAM_CITY_PATH]);
+});

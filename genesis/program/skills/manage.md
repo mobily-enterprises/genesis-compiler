@@ -1,0 +1,35 @@
+# Manage project Agent Skills
+
+Installs Genesis workflow skills and authoritative technology skills without
+shadowing or overwriting skills owned by the user, host, or another package.
+
+## Sources
+
+- `src/index/agent-skills.js`
+- `skills/genesis-project/SKILL.md`
+- `skills/genesis-program/SKILL.md`
+- `skills/genesis-deslop/SKILL.md`
+- `stacks/pieces/jskit.md`
+
+## Public contract
+
+`genesis init`, `genesis adopt`, and `genesis stack add` synchronize complete
+standard Agent Skill directories below `.agents/skills/`. Every project gets
+the three Genesis workflow skills. A selected Stack piece may add one
+authoritative skill from Genesis or an installed npm package. Generic official
+or host skills coexist normally and are not replaced by home-grown Genesis
+variants.
+
+The small `.agents/skills/.genesis-managed.json` manifest records only copies
+Genesis owns. Synchronization updates unmodified owned copies, removes an
+unmodified owned skill when its component is deselected, and preserves
+unmanaged or locally modified directories. Skill validation requires standard
+YAML name and description metadata, safe ordinary files, and a directory name
+matching the skill name.
+
+## Implementation map
+
+- `projectSkillPlan()` — resolves core and selected authoritative skill sources.
+- `syncProjectSkills()` — safely reconciles owned copies with project directories.
+- `inspectProjectSkills()` — reports current, customized, missing, or invalid skill state.
+- `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.

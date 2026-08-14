@@ -11,16 +11,19 @@ software are semantically correct.
 - `src/index/program.js`
 - `src/index/project-state.js`
 - `src/index/stack-preflight.js`
+- `src/index/agent-skills.js`
 
 ## Public contract
 
 `check()` reports Blueprint and Stack validity, Program structural state,
-declared environment-input presence, and verification evidence as current,
-stale, missing, invalid, or unconfigured. Optional missing or stale material
-requires attention; malformed required structure is invalid.
+selected Agent Skill state, declared environment-input presence, and
+verification evidence as current, stale, missing, invalid, or unconfigured.
+Optional missing or stale material requires attention; malformed required
+structure is invalid.
 
 ## Implementation map
 
 - `inspectProgram()` — validates operation-module shape and cited source existence.
+- `inspectProjectSkills()` — validates selected project skill structure and ownership state.
 - `inspectVerification()` — compares recorded evidence with current code and Stack.
 - `invalidResult()` — returns a bounded structural diagnostic for early failures.

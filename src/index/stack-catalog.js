@@ -56,15 +56,14 @@ export async function readBuiltinStackCatalog() {
 
 export async function listBuiltinStackPieces() {
   return [...(await readBuiltinStackCatalog()).values()]
-    .sort((left, right) => (
-      left.id < right.id ? -1 : left.id > right.id ? 1 : 0
-    ))
+    .sort((left, right) => left.id.localeCompare(right.id))
     .map((piece) => ({
       id: piece.id,
       description: piece.description,
       requires: piece.requires,
       conflicts: piece.conflicts,
-      knowledge: piece.knowledge === null ? null : piece.knowledge.skill,
+      indexers: piece.indexers,
+      skill: piece.skill === null ? null : piece.skill.path,
       resources: piece.resources.map(({ id }) => id),
     }));
 }

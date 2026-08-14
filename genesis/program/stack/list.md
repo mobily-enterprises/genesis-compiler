@@ -13,12 +13,23 @@ package.
 - `stacks/pieces/mysql.md`
 - `stacks/pieces/jskit.md`
 - `stacks/pieces/jskit-mysql.md`
+- `stacks/pieces/python.md`
+- `stacks/pieces/java.md`
+- `stacks/pieces/csharp.md`
+- `stacks/pieces/cpp.md`
+- `stacks/pieces/php.md`
+- `stacks/pieces/go.md`
+- `stacks/pieces/rust.md`
+- `stacks/pieces/ruby.md`
+- `stacks/pieces/kotlin.md`
+- `stacks/pieces/shell.md`
 
 ## Public contract
 
 `listStackPieces()` returns each installed component's id, description,
-dependencies, conflicts, optional knowledge entrypoint, and declared resources.
-The CLI renders the same catalog through `genesis stack list`.
+dependencies, conflicts, optional Agent Skill directory, and declared
+resources and structural indexers. The CLI renders the same catalog through
+`genesis stack list`.
 
 ## Implementation map
 

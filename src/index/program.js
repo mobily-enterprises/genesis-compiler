@@ -68,8 +68,9 @@ function moduleIdentity(programPath) {
   };
 }
 
-function moduleSources(source, programPath) {
+function moduleContents(source, programPath) {
   const lines = source.replace(/\r\n?/gu, '\n').split('\n');
+  const title = lines.find((line) => /^#\s+\S/u.test(line))?.replace(/^#\s+/u, '').trim() || '';
   const headings = lines
     .map((line, index) => ({ line, index }))
     .filter(({ line }) => /^##\s+/u.test(line));
@@ -106,7 +107,31 @@ function moduleSources(source, programPath) {
       { path: programPath },
     );
   }
-  return sources.map((sourcePath) => normalizeRelative(sourcePath));
+  const implementationHeading = headings.filter(({ line }) => line === '## Implementation map');
+  if (implementationHeading.length > 1) {
+    throw new GenesisError(
+      'PROGRAM_INVALID',
+      `Program module has duplicate Implementation maps: ${programPath}.`,
+      { path: programPath },
+    );
+  }
+  const description = lines
+    .slice(lines.findIndex((line) => /^#\s+\S/u.test(line)) + 1, sourcesHeading[0].index)
+    .join('\n')
+    .trim();
+  let implementationMap = '';
+  if (implementationHeading.length === 1) {
+    const heading = implementationHeading[0];
+    const following = headings.find(({ index }) => index > heading.index);
+    implementationMap = lines.slice(heading.index + 1, following?.index ?? lines.length).join('\n').trim();
+  }
+  return {
+    title,
+    description,
+    sources: sources.map((sourcePath) => normalizeRelative(sourcePath)),
+    publicContract: contractLines.join('\n').trim(),
+    implementationMap,
+  };
 }
 
 export async function inspectProgram(projectRoot) {
@@ -124,7 +149,8 @@ export async function inspectProgram(projectRoot) {
       });
     }
     const identity = moduleIdentity(programPath);
-    const sources = moduleSources(source, programPath);
+    const contents = moduleContents(source, programPath);
+    const { sources } = contents;
     for (const sourcePath of sources) {
       if (!sourcePath || !isProjectContentPath(sourcePath) || !await sourceExists(projectRoot, sourcePath)) {
         throw new GenesisError(
@@ -139,6 +165,10 @@ export async function inspectProgram(projectRoot) {
       name: identity.name,
       sources,
       subsystem: identity.subsystem,
+      title: contents.title,
+      description: contents.description,
+      publicContract: contents.publicContract,
+      implementationMap: contents.implementationMap,
     });
   }
 

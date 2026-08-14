@@ -1,66 +1,12 @@
-Refresh the explanatory Program for the code that currently exists. Program is
-intentionally lossy: explain the smallest meaningful public shape of the
-software and hide incidental implementation.
+Read and follow `.agents/skills/genesis-program/SKILL.md` completely, operating
+in complete Program-refresh mode.
 
-Read the current codebase, `genesis/blueprint.md`, and existing Program material.
-Edit only explanatory Markdown below `genesis/program/`. Delete stale Program
-modules. Do not edit code, tests, configuration, Blueprint, Stack, or `.genesis/`.
+Explain the code that currently exists using the smallest useful
+subsystem-oriented Program. Read implementation, tests, Blueprint, and current
+Program material. Use Machine City as a navigation aid, then verify relevant
+source directly. Edit only explanatory Markdown below `genesis/program/`.
+Delete stale or duplicate modules and do not edit code, tests, configuration,
+Blueprint, Stack, or `.genesis/`.
 
-Organize Program by conceptual subsystem, independently of language and source
-layout:
-
-  genesis/program/billing/invoices.md
-  genesis/program/authentication/sessions.md
-
-Every module belongs to at least one subsystem directory. The directory name
-expresses a product or architectural subsystem, not a programming language,
-framework, extension, or copied source directory. Nest subsystem directories
-only when that makes the explanation materially clearer.
-
-Create one Program module for each meaningful public operation provided by a
-subsystem. “Operation” is language-independent: it may be an exported method or
-function, API action, route, command, UI operation, or equivalent observable
-entry point. Do not mirror source files. Do not create Program modules for
-file-local helpers, pass-through wrappers, framework glue, generated metadata,
-tests, fixtures, or migrations.
-
-Within each Program module, describe only the one meaningful public operation
-and the shared data contracts needed to understand it. Hide private algorithms
-and incidental helpers. Prefer fewer, clearer modules and contracts.
-
-Each module uses this format:
-
-  # Human-readable boundary name
-
-  One short explanation of why the boundary exists.
-
-  ## Sources
-
-  - `exact/source/path`
-  - `another/source/path`
-
-  ## Public contract
-
-  Concise Markdown describing meaningful operations, inputs, outputs, effects,
-  failures, and guarantees.
-
-  ## Implementation map
-
-  - `importantHelper()` — why this helper matters when changing the operation.
-  - `another/source/path:registeredName` — where a non-local implementation
-    seam lives and what role it serves.
-
-`## Implementation map` is optional. Include only internal helpers or seams that
-materially help a future agent change, trace, or debug this operation. Give each
-one a short role; do not dump every private symbol. The map is informational,
-not part of the public guarantee.
-
-Sources provide evidence and navigation, not a 1:1 mapping. One operation may
-cite several real authored source files. Helper and glue files may appear in no
-Program module. A source may support more than one operation. Do not claim that
-Program exhaustively proves, owns, or is semantically synchronized with the
-implementation. It is maintained explanation for people and future work.
-`## Sources` cites authored implementation paths, not tests or fixtures; inspect
-tests as evidence for the contract without listing them as implementation.
-
-When finished, summarize Program files created, updated, or removed.
+When finished, summarize Program files created, updated, or removed and report
+genuine ambiguity.

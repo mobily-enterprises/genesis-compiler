@@ -29,6 +29,19 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.deslop, '');
 });
 
+test('common language Stack pieces select shared structural indexers', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'],
+  });
+  const stack = await readStack(root);
+  assert.deepEqual(stack.components.map(({ id }) => id), [
+    'nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell',
+  ]);
+  assert.deepEqual(stack.components.flatMap(({ indexers }) => indexers), [
+    'javascript', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell',
+  ]);
+});
+
 test('generic preflight evaluates component-declared alternatives without database code', async (t) => {
   const root = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
   const stack = await readStack(root);
@@ -97,7 +110,11 @@ Node.js as this project actually uses it.
     '- Preserve the project\'s command registry.',
   ].join('\n\n'));
   assert.doesNotMatch(nodejs.deslop, /single-consumer helpers/u);
-  assert.notEqual(stack.identityHash, original.identityHash);
+  assert.equal(
+    stack.identityHash,
+    original.identityHash,
+    'explanatory and cleanup guidance does not stale concrete verification evidence',
+  );
 });
 
 test('project Stack customization must match the selected component', async (t) => {
@@ -143,6 +160,7 @@ test('retired construction commands are rejected instead of silently migrated', 
       '- Develop `server`: `npm` `start`',
       '- Verify `tests`: `npm` `test`',
     ],
+    syncSkills: false,
   });
   await assert.rejects(
     addStackPieces({ pieces: ['nodejs'], projectRoot: root }),

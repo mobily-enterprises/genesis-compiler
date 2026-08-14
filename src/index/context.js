@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
+import { buildProjectIndex } from './code-index.js';
 import { asDiagnostic, GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { readStack } from './stack.js';
-import { renderStackKnowledge, resolveStackKnowledge } from './stack-knowledge.js';
 import { normalizeRelative } from './utils.js';
 
 function projectPath(projectRoot, workingDirectory, value) {
@@ -28,13 +29,17 @@ function stackSummary(stack) {
   ];
 }
 
+function pathMatchesTarget(filePath, target) {
+  return !target || filePath === target || filePath.startsWith(`${target}/`);
+}
+
 export async function contextForProjectPaths({ paths, projectRoot } = {}) {
   if (!Array.isArray(paths) || paths.length === 0) {
     throw new GenesisError('CONTEXT_PATH_REQUIRED', 'Genesis context requires at least one project path.');
   }
   const location = await gitContext(projectRoot);
   const root = location.repositoryRoot;
-  const targets = [...new Set(paths.map((value) => projectPath(root, location.projectRoot, value)))];
+  const targets = [...new Set(paths.map((value) => projectPath(root, location.workingDirectory, value)))];
   const [program, stack] = await Promise.all([
     inspectProgram(root).catch((error) => ({
       status: 'invalid',
@@ -48,7 +53,12 @@ export async function contextForProjectPaths({ paths, projectRoot } = {}) {
     ...module,
     source: await readFile(path.join(root, module.path), 'utf8'),
   })));
-  const knowledge = renderStackKnowledge(await resolveStackKnowledge(stack));
+  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
+  const index = await buildProjectIndex({ projectRoot: root, write: false });
+  const functions = index.machine.functions.filter((entry) => (
+    targets.some((target) => pathMatchesTarget(entry.path, target))
+  ));
+  const skills = renderAgentSkillCatalog(projectSkills.skills);
   let programDetails;
   if (program.diagnostic) {
     programDetails = [`Program could not be used: ${program.diagnostic.code}: ${program.diagnostic.message}`];
@@ -73,7 +83,18 @@ export async function contextForProjectPaths({ paths, projectRoot } = {}) {
     '',
     ...programDetails,
     ...stackSummary(stack),
-    ...(knowledge ? ['', '## Stack knowledge', '', knowledge] : []),
+    '',
+    '## Existing functions',
+    '',
+    ...(functions.length === 0
+      ? ['No indexed function is declared in these paths.']
+      : functions.slice(0, 100).map((entry) => (
+        `- ${entry.visibility} \`${entry.qualifiedName}(${entry.parameters.join(', ')})\` — \`${entry.path}:${entry.line}\``
+      ))),
+    ...(functions.length > 100 ? [`- ... and ${functions.length - 100} more; run \`genesis index ${targets.join(' ')}\`.`] : []),
+    '',
+    'Search the Machine City before adding a helper or public operation; reuse an existing function when it already owns the behavior.',
+    ...(skills ? ['', '## Agent Skills', '', skills] : []),
     '',
     '## Verification',
     '',
@@ -88,7 +109,12 @@ export async function contextForProjectPaths({ paths, projectRoot } = {}) {
     modules: moduleSources.map(({ source: _source, ...module }) => module),
     components: stack.components.map(({ id }) => id),
     verificationCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
-    warnings: program.diagnostic ? [program.diagnostic] : [],
+    warnings: [
+      ...(program.diagnostic ? [program.diagnostic] : []),
+      ...projectSkills.diagnostics,
+      ...index.diagnostics,
+    ],
+    functions,
     context: output,
   };
 }

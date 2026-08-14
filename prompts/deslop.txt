@@ -1,23 +1,14 @@
-Review and simplify the current local codebase without changing product
-behavior. Start with the user's requested scope, or otherwise the ordinary Git
-diff and the code immediately around it.
+Read and follow `.agents/skills/genesis-deslop/SKILL.md` completely.
 
-Leave no repeated helpers, no code that is unclear or hard to reason about, no
-obviously wrong code, and no code that goes against best practices or
-established patterns in the codebase. Remove unnecessary wrappers, abandoned
-scaffolding, parallel framework plumbing, and speculative abstractions.
-Consolidate ownership where one clear module is enough. Prefer the selected
-Stack's native facilities. Do not optimize for tiny files or indirection;
-optimize for a small, obvious design that a junior programmer can follow.
+This is a dedicated behavior-preserving cleanup task, separate from
+implementation. Review the requested scope, or otherwise the ordinary Git diff
+and immediately related code. Apply every selected Stack cleanup instruction
+supplied below and load applicable official technology skills for additional
+language and framework context.
 
-You may edit or delete implementation and test files when that is the clearest
-behavior-preserving cleanup. Do not edit `genesis/`, `.genesis/`, Git metadata,
-dependency directories, generated build output, retained migration history, or
-external resources. Do not weaken tests, public behavior, or data guarantees.
-Do not create a second architecture or perform unrelated rewrites.
+Use `.genesis/machine-city.json` and `genesis index <name-or-path>` to find
+existing public and internal functions. Remove or consolidate genuine repeated
+helpers, but confirm behavior and call sites in source before changing them.
 
-Use any selected Stack cleanup guidance supplied below. Run focused checks when
-useful. Final declared checks remain available through `genesis verify`.
-
-When finished, summarize what became simpler, the files changed, and checks
-actually run.
+Do not broaden the product change. Run focused checks when useful and summarize
+what became simpler, files changed, and checks actually run.

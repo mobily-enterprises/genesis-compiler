@@ -1,11 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { syncProjectSkills } from './agent-skills.js';
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { installCodexHooks } from './codex-hooks.js';
 import { gitContext } from './git.js';
 import { BLUEPRINT_PATH, PROGRAM_ROOT, STACK_PATH } from './paths.js';
-import { EMPTY_STACK_SOURCE } from './stack.js';
+import { EMPTY_STACK_SOURCE, readStack } from './stack.js';
 
 async function createIfMissing(projectRoot, relativePath, source) {
   const location = path.join(projectRoot, relativePath);
@@ -26,16 +27,20 @@ export async function initializeProject({ projectRoot } = {}) {
     createIfMissing(root, STACK_PATH, EMPTY_STACK_SOURCE),
   ])).filter(Boolean);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
+  const stack = await readStack(root);
+  const skills = await syncProjectSkills({ projectRoot: root, stack });
   const hooks = await installCodexHooks({ projectRoot: root });
-  const changedFiles = [...created, ...hooks.changedFiles].sort();
+  const changedFiles = [...created, ...hooks.changedFiles, ...skills.changedFiles].sort();
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: changedFiles.length > 0
-      ? 'Initialized Genesis and installed the project Codex hooks.'
-      : 'Genesis and its project Codex hooks are already initialized.',
+      ? 'Initialized Genesis, Agent Skills, and project Codex hooks.'
+      : 'Genesis, its Agent Skills, and project Codex hooks are already initialized.',
     changedFiles,
+    diagnostics: skills.diagnostics,
     guidance: [
       'Open Codex and use /hooks to review and trust the project hooks.',
+      'Genesis workflow skills are available in .agents/skills/.',
       'Describe product intent in genesis/blueprint.md.',
       'Stack components are optional; add them with genesis stack add <piece...>.',
     ].join(' '),

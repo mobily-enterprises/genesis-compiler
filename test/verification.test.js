@@ -26,6 +26,10 @@ test('verification records only exact successful code, Stack, and commands', asy
   assert.deepEqual(evidence.commands, [{ label: 'focused', argv: ['node', 'test.js'] }]);
   assert.equal((await check({ projectRoot: root })).verification, 'current');
 
+  const skill = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
+  await writeFile(skill, `${await readFile(skill, 'utf8')}\nProject cleanup advice.\n`);
+  assert.equal((await check({ projectRoot: root })).verification, 'current');
+
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   assert.equal((await check({ projectRoot: root })).verification, 'stale');
 });

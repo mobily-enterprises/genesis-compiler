@@ -4,6 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { syncProjectSkills } from '../src/index/agent-skills.js';
+import { readStack } from '../src/index/stack.js';
+
 const exec = promisify(execFile);
 
 export async function testProject(t, {
@@ -11,6 +14,7 @@ export async function testProject(t, {
   files = {},
   stack = ['nodejs'],
   commands = [],
+  syncSkills = true,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -29,5 +33,6 @@ export async function testProject(t, {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), source);
   }
+  if (syncSkills) await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
   return root;
 }

@@ -9,7 +9,8 @@ technology guidance for an agent the person already uses.
 - `src/cli.js`
 - `src/index/prompt.js`
 - `src/index/assets.js`
-- `src/index/stack-knowledge.js`
+- `src/index/agent-skills.js`
+- `src/index/code-index.js`
 - `prompts/work.txt`
 - `prompts/deslop.txt`
 - `prompts/program.txt`
@@ -27,11 +28,17 @@ that prompt lets the agent choose and coordinate subagents while remaining
 responsible for one coherent result and explicit uncertainties. Generation
 itself is read-only. Missing declared resource inputs and invalid optional
 Program material appear as warnings rather than invented values or model
-failures.
+failures. Prompts identify standard project Agent Skill entrypoints and keep
+their optional references progressively loadable instead of embedding every
+technology manual.
+Prompts also identify both derived City files and the exact `genesis index`
+query for finding an existing function before another helper or public
+operation is introduced.
 
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
 - `observeProgram()` — makes fallible Program material safe prompt context.
 - `renderPrompt()` — assembles instructions, request, structured context, and guidance.
-- `resolveStackKnowledge()` — loads only guidance declared by selected components.
+- `inspectProjectSkills()` — validates and lists the project skill entrypoints.
+- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.

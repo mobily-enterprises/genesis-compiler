@@ -1,29 +1,12 @@
-Reconcile the explanatory Blueprint and Program with the implementation from
-the preceding turn.
+Read and follow `.agents/skills/genesis-program/SKILL.md` completely, operating
+in focused post-change reconciliation mode.
 
-Read the listed changed paths, their actual Git diff or history, relevant tests,
-`genesis/blueprint.md`, and affected modules below `genesis/program/`. This is a
-separate explanation turn. Do not simplify or otherwise edit implementation,
-tests, configuration, dependencies, Stack, or `.genesis/` yet.
+Use the preceding implementation turn, listed changed paths, actual Git diff or
+history, and relevant tests. Update Blueprint only for intentional observable
+product behavior. Update only affected Program modules. Private restructuring
+may require only Sources or an informational Implementation map, and may require
+no explanatory edit at all.
 
-Update `genesis/blueprint.md` only when the changes intentionally add, remove,
-or alter observable product behavior. Keep it short and non-technical. Do not
-turn an implementation accident, bug, private design choice, route spelling,
-framework detail, or ambiguous behavior into product intent. When intent is
-ambiguous, preserve the Blueprint and report the ambiguity.
-
-Update only affected modules below `genesis/program/`. Describe meaningful
-public operations and contracts, not source files or every helper. Internal
-restructuring may require only corrected Sources or an informational
-Implementation map. Purely private changes may require no Program edit. Create
-a missing affected module whenever a current public operation is not usefully
-explained. Remove a module when its described public operation no longer exists.
-Do not rebuild unrelated Program areas during this focused turn.
-
-Program Sources cite authored implementation paths, not tests or fixtures.
-Tests remain evidence for deciding what the public contract actually guarantees.
-
-Program remains fallible explanation, not proof or ownership. Treat tests and
-runtime behavior as evidence, not authority. Do not run the Deslop task during
-this turn. When finished, summarize Blueprint and Program changes, including
-when no explanatory change was justified.
+Do not simplify or edit implementation, tests, configuration, dependencies,
+Stack, or `.genesis/` during this turn. Do not run Deslop yet. Summarize every
+explanatory change and genuine ambiguity.

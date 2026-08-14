@@ -7,10 +7,14 @@ inspect and verify an ordinary local Git project.
 
 The person describes the product in a non-technical Blueprint and may select a
 Stack. Stack components contribute technology guidance, external-resource
-requirements, explicit cleanup advice, and verification commands without
-putting technology-specific behavior in Genesis core. The generated work prompt
-may use an existing Program explanation, but code and executable checks remain
-the implementation evidence.
+requirements, explicit cleanup advice, authoritative Agent Skills, structural
+code indexers, and verification commands without putting technology-specific
+behavior in Genesis core. Genesis installs its own workflow skills and complete
+selected technology skills below `.agents/skills/` while preserving skills
+owned or customized by the project. It does not replace generic official
+technology skills with Genesis variants. The generated work prompt may use an
+existing Program explanation and function inventory, but code and executable
+checks remain the implementation evidence.
 
 Program is maintained through an explicit prompt. It explains only meaningful
 public operations while hiding incidental helpers and framework plumbing.
@@ -20,6 +24,15 @@ the important helpers needed to change its operation. Program is ordinary
 reviewable Markdown, not authority or a claim of semantic currency. Projects
 may add to or override a selected Stack component's Description and Deslop
 guidance through a matching technology file below `genesis/stack/`.
+
+Genesis maintains two derived views. Machine City is a detailed structural map
+of source files and the public and internal functions found by selected Stack
+indexers. Agents can query it before creating another helper or operation so
+they reuse established behavior where appropriate. Program City is a simpler
+map of conceptual subsystems and their public Program operations. Both are
+replaceable navigation data, not authority, proof of duplication, or claims of
+complete runtime behavior. Vibe64 and other hosts may render the same JSON
+without owning a second private extraction system.
 
 People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,
@@ -32,15 +45,16 @@ codebase, the person's agent may divide inspection among subagents when useful,
 but must reconcile their findings into one coherent explanation and identify
 anything left uncertain.
 
-Running `genesis init` installs project-local Codex hooks without selecting any
-technology. Codex receives a short Genesis operating guide, can resolve relevant
-Program and Stack context after locating source paths, and receives one bounded
-behavior-preserving cleanup continuation after a turn changes project files.
-Selected Stack pieces enrich cleanup; without them, only the default Deslop
-instructions apply. Genesis does not start an AI agent; the host already in use
-owns the interaction. The person reviews or restores edits with Git. Genesis
-reports structural facts and exact verification commands without claiming
-universal convergence, exhaustive coverage, or whole-product correctness.
+Running `genesis init` installs Genesis workflow Agent Skills and project-local
+Codex hooks without selecting any technology. Codex receives a short Genesis
+operating guide, can resolve relevant Program and Stack context after locating
+source paths, and receives one bounded behavior-preserving cleanup continuation
+after a turn changes project files. Selected Stack pieces enrich cleanup;
+without them, only the `genesis-deslop` skill applies. Genesis does not start an
+AI agent; the host already in use owns the interaction. The person reviews or
+restores edits with Git. Genesis reports structural facts and exact verification
+commands without claiming universal convergence, exhaustive coverage, or
+whole-product correctness.
 An optional Codex discovery plugin runs at session start and strongly recommends
 adoption when an existing nonempty Git project has no Genesis Blueprint; it
 never performs adoption without the person's approval.

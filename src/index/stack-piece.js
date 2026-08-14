@@ -1,6 +1,6 @@
 import { GenesisError } from './errors.js';
 import { parseStackCommandLines } from './stack-command.js';
-import { normalizeSource, sha256 } from './utils.js';
+import { normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
@@ -110,37 +110,35 @@ function idList(all, name, piecePath, { required = false } = {}) {
   return ids;
 }
 
-function knowledge(all, piecePath) {
-  const lines = (all.get('Knowledge') || []).filter((line) => line.trim());
+function skill(all, piecePath) {
+  const lines = (all.get('Skill') || []).filter((line) => line.trim());
   if (lines.length === 0) return null;
   const values = {};
   for (const line of lines) {
-    const match = line.match(/^- (Package|Skill|Reference): `([^`\r\n]+)`[ \t]*$/u);
-    if (!match) invalid(piecePath, '## Knowledge entries must be Package, Skill, or Reference.');
+    const match = line.match(/^- (Package|Path): `([^`\r\n]+)`[ \t]*$/u);
+    if (!match) invalid(piecePath, '## Skill entries must be Package or Path.');
     if (match[1] === 'Package') {
       if (values.package || !/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/u.test(match[2])) {
-        invalid(piecePath, '## Knowledge accepts one npm package name.');
+        invalid(piecePath, '## Skill accepts one npm package name.');
       }
       values.package = match[2];
       continue;
     }
-    if (match[2].includes('\0') || match[2].startsWith('/') || match[2].split('/').includes('..')) {
-      invalid(piecePath, '## Knowledge accepts relative Skill and Reference paths only.');
+    if (
+      match[2].includes('\0')
+      || match[2].includes('\\')
+      || match[2].startsWith('/')
+      || match[2].split('/').some((part) => !part || ['.', '..'].includes(part))
+    ) {
+      invalid(piecePath, '## Skill accepts one relative directory Path.');
     }
-    const key = match[1] === 'Skill' ? 'skill' : 'references';
-    if (key === 'skill') {
-      if (values.skill) invalid(piecePath, '## Knowledge accepts one Skill path.');
-      values.skill = match[2];
-    } else {
-      values.references ||= [];
-      values.references.push(match[2]);
-    }
+    if (values.path) invalid(piecePath, '## Skill accepts one Path.');
+    values.path = match[2];
   }
-  if (!values.skill) invalid(piecePath, '## Knowledge references require one Skill path.');
+  if (!values.path) invalid(piecePath, '## Skill requires one Path.');
   return {
     package: values.package || null,
-    skill: values.skill,
-    references: values.references || [],
+    path: values.path,
   };
 }
 
@@ -213,11 +211,11 @@ export function parseStackPieceSource(value, {
   const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
   return {
     id,
-    sourceHash: sha256(source),
     description,
     requires: idList(all, 'Requires', piecePath, { required: true }),
     conflicts: idList(all, 'Conflicts', piecePath),
-    knowledge: knowledge(all, piecePath),
+    indexers: idList(all, 'Indexers', piecePath),
+    skill: skill(all, piecePath),
     resources: resources(all, piecePath),
     commands: commands.map(({ line: _line, ...command }) => command),
     deslop,
@@ -237,7 +235,6 @@ export function parseStackPieceCustomizationSource(value, {
   if (expectedId && id !== expectedId) invalid(piecePath, `Stack customization id must be ${expectedId}.`);
   return {
     id,
-    sourceHash: sha256(source),
     ...customizationSections(source, piecePath),
   };
 }
@@ -255,6 +252,5 @@ export function applyStackPieceCustomization(piece, customization) {
       customization.add.description,
     ),
     deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
-    sourceHash: sha256(`${piece.sourceHash}\n${customization.sourceHash}`),
   };
 }

@@ -9,13 +9,10 @@ and runtime composition.
 
 - `nodejs`
 
-## Knowledge
+## Skill
 
 - Package: `@jskit-ai/agent-docs`
-- Skill: `skills/jskit/SKILL.md`
-- Reference: `skills/jskit/references/app-operations.md`
-- Reference: `skills/jskit/references/crud-operations.md`
-- Reference: `skills/jskit/references/ui-operations.md`
+- Path: `skills/jskit`
 
 ## Deslop
 

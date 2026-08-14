@@ -1,4 +1,5 @@
 import { readBlueprint } from './blueprint.js';
+import { inspectProjectSkills } from './agent-skills.js';
 import { readStack } from './stack.js';
 import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
@@ -11,6 +12,7 @@ function invalidResult(area, error) {
     status: 'invalid',
     blueprint: area === 'blueprint' ? 'invalid' : 'valid',
     stack: area === 'stack' ? 'invalid' : 'unknown',
+    skills: area === 'skills' ? 'invalid' : 'unknown',
     program: 'unknown',
     resources: 'unknown',
     verification: 'unknown',
@@ -22,7 +24,7 @@ function invalidResult(area, error) {
 }
 
 export async function checkProject({ environment = process.env, projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).projectRoot;
+  const root = (await gitContext(projectRoot)).repositoryRoot;
   try {
     await readBlueprint(root, { required: true, requireDescription: true });
   } catch (error) {
@@ -47,10 +49,17 @@ export async function checkProject({ environment = process.env, projectRoot } = 
       diagnostic: asDiagnostic(error),
     };
   }
+  let skills;
+  try {
+    skills = await inspectProjectSkills({ projectRoot: root, stack });
+  } catch (error) {
+    skills = { status: 'invalid', diagnostics: [asDiagnostic(error)], skills: [] };
+  }
   const missingResources = missingStackResources({ environment, resources: stack.resources });
   const verification = await inspectVerification({ projectRoot: root, stack });
   const diagnostics = [
     ...(program.diagnostic ? [program.diagnostic] : []),
+    ...skills.diagnostics,
     ...missingResources,
     ...(verification.status === 'invalid' ? [{
       code: 'VERIFICATION_EVIDENCE_INVALID',
@@ -61,6 +70,8 @@ export async function checkProject({ environment = process.env, projectRoot } = 
   const guidance = [];
   if (program.status === 'missing') guidance.push('Generate an explanatory Program prompt with genesis prompt --task program.');
   if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
+  if (skills.status === 'missing') guidance.push('Run genesis init to install selected project Agent Skills.');
+  if (skills.status === 'invalid') guidance.push('Repair the reported Agent Skill or managed-skill manifest.');
   if (missingResources.length > 0) {
     guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
   }
@@ -69,15 +80,17 @@ export async function checkProject({ environment = process.env, projectRoot } = 
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
 
   const needsAttention = program.status === 'missing'
+    || skills.status === 'missing'
     || missingResources.length > 0
     || ['missing', 'stale', 'unconfigured'].includes(verification.status);
 
   return {
-    status: program.status === 'invalid' || verification.status === 'invalid'
+    status: program.status === 'invalid' || skills.status === 'invalid' || verification.status === 'invalid'
       ? 'invalid'
       : needsAttention ? 'attention' : 'ok',
     blueprint: 'valid',
     stack: 'valid',
+    skills: skills.status,
     program: program.status,
     resources: missingResources.length > 0 ? 'missing' : 'inputs-present',
     verification: verification.status,

@@ -8,9 +8,9 @@ Node.js package, command, module, dependency, and test conventions.
 
 - Nothing.
 
-## Knowledge
+## Indexers
 
-- Skill: `skills/nodejs/SKILL.md`
+- `javascript`
 
 ## Deslop
 

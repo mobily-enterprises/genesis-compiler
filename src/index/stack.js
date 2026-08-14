@@ -1,6 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { syncProjectSkills } from './agent-skills.js';
 import { GenesisError } from './errors.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
@@ -11,7 +12,7 @@ import {
   parseStackPieceCustomizationSource,
 } from './stack-piece.js';
 import { STACK_PATH } from './paths.js';
-import { sha256, stableJson } from './utils.js';
+import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
@@ -108,21 +109,21 @@ export async function addStackPieces({ pieces, projectRoot }) {
   const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const rendered = renderStack(selected, commandLines);
-  if (rendered === source) {
-    return {
-      status: 'unchanged',
-      summary: 'Every requested Stack component is already selected.',
-      components: selected,
-      changedFiles: [],
-    };
-  }
-  await mkdir(path.dirname(location), { recursive: true });
-  await writeFile(location, rendered);
+  const stackChanged = rendered !== source;
+  if (stackChanged) await writeFileAtomic(location, rendered);
+  const skills = await syncProjectSkills({ projectRoot, stack: await readStack(projectRoot) });
+  const changedFiles = [
+    ...(stackChanged ? [STACK_PATH] : []),
+    ...skills.changedFiles,
+  ].sort();
   return {
-    status: 'updated',
-    summary: `Selected Stack components: ${selected.join(', ')}.`,
+    status: changedFiles.length > 0 ? 'updated' : 'unchanged',
+    summary: stackChanged
+      ? `Selected Stack components: ${selected.join(', ')}.`
+      : 'Every requested Stack component and Agent Skill is already selected.',
     components: selected,
-    changedFiles: [STACK_PATH],
+    changedFiles,
+    diagnostics: skills.diagnostics,
   };
 }
 
@@ -188,7 +189,7 @@ export async function readStack(projectRoot) {
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
-      components: components.map(({ id, sourceHash }) => ({ id, sourceHash })),
+      components: components.map(({ id }) => id),
       commands: commands.map(({ label, argv }) => ({ label, argv })),
       resources,
     })),

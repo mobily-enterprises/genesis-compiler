@@ -10,6 +10,12 @@ Genesis reports only facts it can establish mechanically:
    establish that when it matters.
 4. Named verification commands exited successfully against one exact code and
    Stack identity.
+5. Selected project Agent Skills have valid standard metadata and exist at the
+   expected paths. Genesis preserves unmanaged and locally customized skills
+   rather than claiming ownership of them.
+6. Machine City records what selected structural parsers observed, and Program
+   City projects the Program modules and source citations that exist. Neither
+   proves semantic equivalence, complete dynamic dispatch, or true duplication.
 
 Prompt text, Program prose, and agent output are not assurance evidence.
 Genesis does not claim that product intent and code have converged, that Program

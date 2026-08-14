@@ -1,0 +1,912 @@
+{
+  "buildings": [
+    {
+      "description": "Adds Genesis's explanatory structure to code that already exists and returns\nthe prompt for describing that code without importing, moving, or replacing it.",
+      "districtId": "subsystem:blueprint",
+      "id": "operation:blueprint/adopt",
+      "implementationMap": "- `initializeProject()` — creates only missing Genesis material, synchronizes skills, and merges local hooks.\n- `generateProjectPrompt()` — constructs the initial `describe` prompt.",
+      "name": "adopt",
+      "path": "genesis/program/blueprint/adopt.md",
+      "publicContract": "`adoptProject()` and `genesis adopt [product guidance...]` preserve the existing\nimplementation, idempotently initialize the empty Blueprint, optional Stack,\nProgram directory, Genesis workflow Agent Skills, selected Stack skills, and\nproject-local Codex hooks, then return a directly usable `describe` prompt.\nOptional guidance is included in that prompt. Repeating adoption preserves\nauthored Genesis material, unmanaged or customized skills, and source code.\nThe prompt lets an agent divide a large codebase inspection among subagents\nwhen useful, but requires one coherent Blueprint and subsystem-oriented Program\nplus explicit unresolved uncertainty. Genesis returns the prompt; it does not\nstart an agent.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/init.js",
+        "file:src/index/prompt.js",
+        "file:prompts/describe.txt"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/init.js",
+        "src/index/prompt.js",
+        "prompts/describe.txt"
+      ],
+      "subsystem": "blueprint",
+      "title": "Adopt Genesis in an existing codebase"
+    },
+    {
+      "description": "Installs the small explanatory project structure and Codex integration without\nselecting technology or replacing existing authored material.",
+      "districtId": "subsystem:blueprint",
+      "id": "operation:blueprint/initialize",
+      "implementationMap": "- `initializeProject()` — creates missing project files and delegates skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
+      "name": "initialize",
+      "path": "genesis/program/blueprint/initialize.md",
+      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, an empty optional\n`genesis/stack.md`, the Genesis workflow Agent Skills, selected Stack skills,\nand the project-local Codex hooks while preserving authored files, unmanaged or\ncustomized skills, and existing hooks. It also creates the derived Machine and\nProgram City files; with no selected technology, Machine City is explicitly\nunconfigured while Program City remains usable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/init.js",
+        "file:src/index/blueprint.js",
+        "file:src/index/stack.js",
+        "file:src/index/agent-skills.js",
+        "file:src/index/codex-hooks.js",
+        "file:src/index/code-index.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/init.js",
+        "src/index/blueprint.js",
+        "src/index/stack.js",
+        "src/index/agent-skills.js",
+        "src/index/codex-hooks.js",
+        "src/index/code-index.js"
+      ],
+      "subsystem": "blueprint",
+      "title": "Initialize Genesis"
+    },
+    {
+      "description": "Automatically gives completed code-changing Codex work separate explanation\nand behavior-preserving cleanup turns without starting another agent process.",
+      "districtId": "subsystem:codex",
+      "id": "operation:codex/cleanup",
+      "implementationMap": "- `recordCodexTurn()` — stores a small per-session baseline below Git metadata.\n- `completeCodexTurn()` — advances the bounded implementation, reconciliation, Deslop, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `reconciliationContinuation()` — supplies changed paths and the explanation-only reconciliation contract.\n- `deslopContinuation()` — combines the cleanup skill entrypoint with optional Stack and technology-skill enrichment.",
+      "name": "cleanup",
+      "path": "genesis/program/codex/cleanup.md",
+      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive a reconciliation continuation that may update the\nnon-technical Blueprint and affected Program explanations from the actual\nchanges. They then receive a distinct Deslop continuation containing the\n`genesis-deslop` skill entrypoint, effective guidance from selected Stack\ncomponents, and applicable technology skill catalog. Genesis, Agent Skill,\nCodex configuration, and verification metadata do not themselves trigger the\nflow. A persisted four-phase sequence refreshes both derived City projections\nafter reconciliation and after Deslop without another model turn, then ends and\ncannot recursively schedule more work.",
+      "sourceFileIds": [
+        "file:src/cli.js",
+        "file:src/index/codex-hooks.js",
+        "file:src/index/code-index.js",
+        "file:src/index/stack.js",
+        "file:prompts/reconcile.txt",
+        "file:prompts/deslop.txt"
+      ],
+      "sources": [
+        "src/cli.js",
+        "src/index/codex-hooks.js",
+        "src/index/code-index.js",
+        "src/index/stack.js",
+        "prompts/reconcile.txt",
+        "prompts/deslop.txt"
+      ],
+      "subsystem": "codex",
+      "title": "Reconcile and simplify a completed Codex turn"
+    },
+    {
+      "description": "Makes Codex recommend optional Genesis adoption when it opens an existing\ncodebase that has no Genesis explanatory layer.",
+      "districtId": "subsystem:codex",
+      "id": "operation:codex/discovery",
+      "implementationMap": "- `installCodexPlugin()` — registers the local marketplace and current plugin version.\n- `codexAdoptionRecommendation()` — performs the bounded project eligibility check and renders the instruction.",
+      "name": "discovery",
+      "path": "genesis/program/codex/discovery.md",
+      "publicContract": "`installCodex()` and `genesis codex install` idempotently register the packaged\nGenesis marketplace and discovery plugin with Codex. On startup or resume, its\n`SessionStart` hook inspects the current Git repository before the first user\nprompt. A nonempty project without `genesis/blueprint.md` receives a strong\ninstruction to recommend `genesis adopt` in the first assistant reply.\nDiscovery is silent for empty, non-Git, and already-adopted projects. It never\nruns adoption without user approval. Codex cannot produce an ordinary reply\nbefore a user turn; the hook supplies context before that turn instead.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/codex-plugin.js",
+        "file:src/index/codex-hooks.js",
+        "file:.agents/plugins/marketplace.json",
+        "file:plugins/genesis/.codex-plugin/plugin.json",
+        "file:plugins/genesis/hooks.json"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/codex-plugin.js",
+        "src/index/codex-hooks.js",
+        ".agents/plugins/marketplace.json",
+        "plugins/genesis/.codex-plugin/plugin.json",
+        "plugins/genesis/hooks.json"
+      ],
+      "subsystem": "codex",
+      "title": "Install Codex project discovery"
+    },
+    {
+      "description": "Resolves source paths selected by an agent to concise explanatory Program and\ntechnology material without guessing from the user's prose.",
+      "districtId": "subsystem:context",
+      "id": "operation:context/load",
+      "implementationMap": "- `contextForProjectPaths()` — normalizes paths, selects citing modules, and renders one context document.\n- `inspectProgram()` — supplies the validated source-to-Program relationships.\n- `inspectProjectSkills()` — validates and lists progressively loadable project skills.\n- `buildProjectIndex()` — derives current path-local function facts without writing the City cache.",
+      "name": "load",
+      "path": "genesis/program/context/load.md",
+      "publicContract": "`getContext()` and `genesis context <path...>` return the Program modules that\ncite the requested source paths, functions structurally indexed in those paths,\nconcise selected Stack context, the available Agent Skill catalog, and\nconfigured verification commands. An unmapped path is reported without\ninventing a subsystem. The operation reads project material but changes\nnothing.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/context.js",
+        "file:src/index/code-index.js",
+        "file:src/index/program.js",
+        "file:src/index/stack.js",
+        "file:src/index/agent-skills.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/context.js",
+        "src/index/code-index.js",
+        "src/index/program.js",
+        "src/index/stack.js",
+        "src/index/agent-skills.js"
+      ],
+      "subsystem": "context",
+      "title": "Load relevant Genesis context"
+    },
+    {
+      "description": "Creates one detailed physical view and one simpler explanatory view so agents\nand hosts share the same navigation data.",
+      "districtId": "subsystem:index",
+      "id": "operation:index/build",
+      "implementationMap": "- `astGrepCodeIndexers` — supplies one shared Tree-sitter-backed engine with small language definitions.\n- `machineCity()` — combines selected extractor contributions into the detailed physical projection.\n- `programCity()` — projects validated explanatory modules without re-extracting functions.\n- `functionMatches()` — searches the canonical Machine City function inventory.",
+      "name": "build",
+      "path": "genesis/program/index/build.md",
+      "publicContract": "`indexCodebase()` and `genesis index [function-or-path...]` inspect only\nGit-visible source supported by indexers selected through the current Stack.\nThey write deterministic `.genesis/machine-city.json` and\n`.genesis/program-city.json` projections and may return filtered function\nmatches immediately.\nMachine City contains physical directories and files, size weights, public and\ninternal functions or methods, signatures, language, source/test role, and\nextractor provenance. Program City contains conceptual subsystem districts,\npublic Program-operation buildings, informational helper maps, and links to\ncited implementation files.\nThe files are derived navigation data: warnings are reported without blocking\nordinary work, and neither projection claims complete runtime behavior,\nsemantic correctness, or actual duplication.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/code-index.js",
+        "file:src/index/code-indexers/ast-grep.js",
+        "file:src/index/program.js",
+        "file:src/index/stack-piece.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/code-index.js",
+        "src/index/code-indexers/ast-grep.js",
+        "src/index/program.js",
+        "src/index/stack-piece.js"
+      ],
+      "subsystem": "index",
+      "title": "Build the codebase indexes"
+    },
+    {
+      "description": "Reports mechanically observable Genesis state without claiming that prose and\nsoftware are semantically correct.",
+      "districtId": "subsystem:inspection",
+      "id": "operation:inspection/check",
+      "implementationMap": "- `inspectProgram()` — validates operation-module shape and cited source existence.\n- `inspectProjectSkills()` — validates selected project skill structure and ownership state.\n- `inspectVerification()` — compares recorded evidence with current code and Stack.\n- `invalidResult()` — returns a bounded structural diagnostic for early failures.",
+      "name": "check",
+      "path": "genesis/program/inspection/check.md",
+      "publicContract": "`check()` reports Blueprint and Stack validity, Program structural state,\nselected Agent Skill state, declared environment-input presence, and\nverification evidence as current, stale, missing, invalid, or unconfigured.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/check.js",
+        "file:src/index/program.js",
+        "file:src/index/project-state.js",
+        "file:src/index/stack-preflight.js",
+        "file:src/index/agent-skills.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/check.js",
+        "src/index/program.js",
+        "src/index/project-state.js",
+        "src/index/stack-preflight.js",
+        "src/index/agent-skills.js"
+      ],
+      "subsystem": "inspection",
+      "title": "Check project structure and evidence"
+    },
+    {
+      "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
+      "districtId": "subsystem:prompts",
+      "id": "operation:prompts/generate",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, and guidance.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
+      "name": "generate",
+      "path": "genesis/program/prompts/generate.md",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Prompts identify standard project Agent Skill entrypoints and keep\ntheir optional references progressively loadable instead of embedding every\ntechnology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/prompt.js",
+        "file:src/index/assets.js",
+        "file:src/index/agent-skills.js",
+        "file:src/index/code-index.js",
+        "file:prompts/work.txt",
+        "file:prompts/deslop.txt",
+        "file:prompts/program.txt",
+        "file:prompts/blueprint.txt",
+        "file:prompts/describe.txt",
+        "file:prompts/review.txt"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/prompt.js",
+        "src/index/assets.js",
+        "src/index/agent-skills.js",
+        "src/index/code-index.js",
+        "prompts/work.txt",
+        "prompts/deslop.txt",
+        "prompts/program.txt",
+        "prompts/blueprint.txt",
+        "prompts/describe.txt",
+        "prompts/review.txt"
+      ],
+      "subsystem": "prompts",
+      "title": "Generate an agent prompt"
+    },
+    {
+      "description": "Installs Genesis workflow skills and authoritative technology skills without\nshadowing or overwriting skills owned by the user, host, or another package.",
+      "districtId": "subsystem:skills",
+      "id": "operation:skills/manage",
+      "implementationMap": "- `projectSkillPlan()` — resolves core and selected authoritative skill sources.\n- `syncProjectSkills()` — safely reconciles owned copies with project directories.\n- `inspectProjectSkills()` — reports current, customized, missing, or invalid skill state.\n- `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.",
+      "name": "manage",
+      "path": "genesis/program/skills/manage.md",
+      "publicContract": "`genesis init`, `genesis adopt`, and `genesis stack add` synchronize complete\nstandard Agent Skill directories below `.agents/skills/`. Every project gets\nthe three Genesis workflow skills. A selected Stack piece may add one\nauthoritative skill from Genesis or an installed npm package. Generic official\nor host skills coexist normally and are not replaced by home-grown Genesis\nvariants.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, and a directory name\nmatching the skill name.",
+      "sourceFileIds": [
+        "file:src/index/agent-skills.js",
+        "file:skills/genesis-project/SKILL.md",
+        "file:skills/genesis-program/SKILL.md",
+        "file:skills/genesis-deslop/SKILL.md",
+        "file:stacks/pieces/jskit.md"
+      ],
+      "sources": [
+        "src/index/agent-skills.js",
+        "skills/genesis-project/SKILL.md",
+        "skills/genesis-program/SKILL.md",
+        "skills/genesis-deslop/SKILL.md",
+        "stacks/pieces/jskit.md"
+      ],
+      "subsystem": "skills",
+      "title": "Manage project Agent Skills"
+    },
+    {
+      "description": "Lists the technology-guidance components bundled with the installed Genesis\npackage.",
+      "districtId": "subsystem:stack",
+      "id": "operation:stack/list",
+      "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.",
+      "name": "list",
+      "path": "genesis/program/stack/list.md",
+      "publicContract": "`listStackPieces()` returns each installed component's id, description,\ndependencies, conflicts, optional Agent Skill directory, and declared\nresources and structural indexers. The CLI renders the same catalog through\n`genesis stack list`.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/stack-catalog.js",
+        "file:src/index/stack-piece.js",
+        "file:stacks/pieces/nodejs.md",
+        "file:stacks/pieces/mysql.md",
+        "file:stacks/pieces/jskit.md",
+        "file:stacks/pieces/jskit-mysql.md",
+        "file:stacks/pieces/python.md",
+        "file:stacks/pieces/java.md",
+        "file:stacks/pieces/csharp.md",
+        "file:stacks/pieces/cpp.md",
+        "file:stacks/pieces/php.md",
+        "file:stacks/pieces/go.md",
+        "file:stacks/pieces/rust.md",
+        "file:stacks/pieces/ruby.md",
+        "file:stacks/pieces/kotlin.md",
+        "file:stacks/pieces/shell.md"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/stack-catalog.js",
+        "src/index/stack-piece.js",
+        "stacks/pieces/nodejs.md",
+        "stacks/pieces/mysql.md",
+        "stacks/pieces/jskit.md",
+        "stacks/pieces/jskit-mysql.md",
+        "stacks/pieces/python.md",
+        "stacks/pieces/java.md",
+        "stacks/pieces/csharp.md",
+        "stacks/pieces/cpp.md",
+        "stacks/pieces/php.md",
+        "stacks/pieces/go.md",
+        "stacks/pieces/rust.md",
+        "stacks/pieces/ruby.md",
+        "stacks/pieces/kotlin.md",
+        "stacks/pieces/shell.md"
+      ],
+      "subsystem": "stack",
+      "title": "List Stack components"
+    },
+    {
+      "description": "Records the technology guidance and checks that apply to the current project.",
+      "districtId": "subsystem:stack",
+      "id": "operation:stack/select",
+      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves the stored selection for prompt, check, and verify.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
+      "name": "select",
+      "path": "genesis/program/stack/select.md",
+      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands. Unknown,\ncyclic, or conflicting selections fail with a concrete diagnostic. The CLI\nexposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description and Deslop guidance. Selection also synchronizes the\ncomplete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/stack.js",
+        "file:src/index/stack-composition.js",
+        "file:src/index/stack-command.js",
+        "file:src/index/stack-piece.js",
+        "file:src/index/agent-skills.js",
+        "file:src/index/code-index.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/stack.js",
+        "src/index/stack-composition.js",
+        "src/index/stack-command.js",
+        "src/index/stack-piece.js",
+        "src/index/agent-skills.js",
+        "src/index/code-index.js"
+      ],
+      "subsystem": "stack",
+      "title": "Select Stack components"
+    },
+    {
+      "description": "Runs the concrete checks selected for the project and records exactly what\npassed.",
+      "districtId": "subsystem:verification",
+      "id": "operation:verification/verify",
+      "implementationMap": "- `missingStackResources()` — checks generic alternatives declared by Stack data.\n- `runProcess()` — executes one bounded command without a shell.\n- `writeVerification()` — atomically records passing evidence.",
+      "name": "verify",
+      "path": "genesis/program/verification/verify.md",
+      "publicContract": "`verify()` reports missing Stack-declared environment inputs before execution,\nthen runs every declared command directly without a shell. Only a complete\nsuccessful run writes `.genesis/verification.json` for the exact code, Stack,\nand commands; a failed run clears prior passing evidence.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/verification.js",
+        "file:src/index/project-state.js",
+        "file:src/index/process.js",
+        "file:src/index/stack-preflight.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/verification.js",
+        "src/index/project-state.js",
+        "src/index/process.js",
+        "src/index/stack-preflight.js"
+      ],
+      "subsystem": "verification",
+      "title": "Verify the project"
+    }
+  ],
+  "diagnostics": [],
+  "districts": [
+    {
+      "id": "subsystem:blueprint",
+      "parentId": null,
+      "path": "blueprint",
+      "title": "blueprint"
+    },
+    {
+      "id": "subsystem:codex",
+      "parentId": null,
+      "path": "codex",
+      "title": "codex"
+    },
+    {
+      "id": "subsystem:context",
+      "parentId": null,
+      "path": "context",
+      "title": "context"
+    },
+    {
+      "id": "subsystem:index",
+      "parentId": null,
+      "path": "index",
+      "title": "index"
+    },
+    {
+      "id": "subsystem:inspection",
+      "parentId": null,
+      "path": "inspection",
+      "title": "inspection"
+    },
+    {
+      "id": "subsystem:prompts",
+      "parentId": null,
+      "path": "prompts",
+      "title": "prompts"
+    },
+    {
+      "id": "subsystem:skills",
+      "parentId": null,
+      "path": "skills",
+      "title": "skills"
+    },
+    {
+      "id": "subsystem:stack",
+      "parentId": null,
+      "path": "stack",
+      "title": "stack"
+    },
+    {
+      "id": "subsystem:verification",
+      "parentId": null,
+      "path": "verification",
+      "title": "verification"
+    }
+  ],
+  "links": [
+    {
+      "fromId": "operation:blueprint/adopt",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:blueprint/adopt",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:blueprint/adopt",
+      "kind": "implemented-by",
+      "toId": "file:src/index/init.js"
+    },
+    {
+      "fromId": "operation:blueprint/adopt",
+      "kind": "implemented-by",
+      "toId": "file:src/index/prompt.js"
+    },
+    {
+      "fromId": "operation:blueprint/adopt",
+      "kind": "implemented-by",
+      "toId": "file:prompts/describe.txt"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index/init.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index/blueprint.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index/codex-hooks.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/codex-hooks.js"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:prompts/reconcile.txt"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:prompts/deslop.txt"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:src/index/codex-plugin.js"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:src/index/codex-hooks.js"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:.agents/plugins/marketplace.json"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:plugins/genesis/.codex-plugin/plugin.json"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:plugins/genesis/hooks.json"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/index/context.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/index/program.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
+      "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:index/build",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:index/build",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:index/build",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:index/build",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-indexers/ast-grep.js"
+    },
+    {
+      "fromId": "operation:index/build",
+      "kind": "implemented-by",
+      "toId": "file:src/index/program.js"
+    },
+    {
+      "fromId": "operation:index/build",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-piece.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index/check.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index/program.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index/project-state.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-preflight.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/prompt.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/assets.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/work.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/deslop.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/program.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/blueprint.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/describe.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/review.txt"
+    },
+    {
+      "fromId": "operation:skills/manage",
+      "kind": "implemented-by",
+      "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:skills/manage",
+      "kind": "implemented-by",
+      "toId": "file:skills/genesis-project/SKILL.md"
+    },
+    {
+      "fromId": "operation:skills/manage",
+      "kind": "implemented-by",
+      "toId": "file:skills/genesis-program/SKILL.md"
+    },
+    {
+      "fromId": "operation:skills/manage",
+      "kind": "implemented-by",
+      "toId": "file:skills/genesis-deslop/SKILL.md"
+    },
+    {
+      "fromId": "operation:skills/manage",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/jskit.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-catalog.js"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-piece.js"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/nodejs.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/mysql.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/jskit.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/jskit-mysql.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/python.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/java.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/csharp.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/cpp.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/php.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/go.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/rust.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/ruby.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/kotlin.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/shell.md"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-composition.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-command.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-piece.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/index/verification.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/index/project-state.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/index/process.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-preflight.js"
+    }
+  ],
+  "programHash": "sha256:b32dfe6fce3dc05066d05256e0a684a3f442c32b8f533a83572baf173894bd11",
+  "schema": "genesis.program-city.v1",
+  "schemaVersion": 1,
+  "status": "valid"
+}

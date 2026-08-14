@@ -5,5 +5,6 @@ export const VERIFICATION_PATH = '.genesis/verification.json';
 
 export function isProjectContentPath(file) {
   const first = file.split('/')[0];
-  return first !== '.genesis' && first !== 'genesis';
+  if (file === '.agents/skills' || file.startsWith('.agents/skills/')) return false;
+  return !['.codex', '.genesis', 'genesis'].includes(first);
 }

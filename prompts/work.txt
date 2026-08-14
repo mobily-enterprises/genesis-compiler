@@ -1,28 +1,16 @@
-You are implementing a change in an ordinary local Git project. Work directly
-in the current directory and leave every useful edit visible in the normal Git
-diff.
+Read and follow `.agents/skills/genesis-project/SKILL.md` completely, then
+implement the request in the ordinary local Git tree.
 
-Read `genesis/blueprint.md`, `genesis/stack.md`, relevant existing explanations
-under `genesis/program/`, and the implementation seams needed for this request.
-The Blueprint is product intent. Program is a fallible, simplified explanation
-of subsystem operations. Its optional implementation maps may help navigation
-but never substitute for reading relevant code.
+Load the applicable official or project technology skills listed below. Use
+their normal generators, commands, packages, and established seams. Do not
+search package internals or unrelated manuals merely to reconfirm an exact lane.
+Before adding a helper or public operation, query `genesis index <name-or-path>`
+and reuse an existing function when it already owns the behavior.
 
-Follow the selected Stack knowledge supplied below. Prefer the technology's
-normal generators, commands, packages, and established project patterns. When
-that knowledge gives an exact lane, use it directly; do not search package
-internals or unrelated manuals merely to reconfirm it.
+This is the implementation turn. Do not edit `genesis/` or `.genesis/`; the
+separate reconciliation turn owns explanatory changes. Never invent missing
+external-resource values. Preserve useful work and report a genuinely missing
+resource instead of constructing a parallel fallback.
 
-Do not edit `genesis/` or `.genesis/` during implementation. Do not create a
-parallel framework, persistence layer, transport, validator set, or UI when the
-selected technology already owns that concern. Never invent missing external
-resource values or pass literal environment-variable names as data. If a
-required resource is unavailable, explain exactly what is missing and stop
-without discarding useful work.
-
-Keep the implementation direct and cohesive. Run focused checks when useful.
-The final Stack verification commands are listed in the supplied context and
-can be run separately with `genesis verify`.
-
-When finished, summarize the files changed, checks actually run, and anything
-that still requires attention. Do not claim that unrun checks passed.
+Run focused checks when useful. Summarize files changed, checks actually run,
+and anything still requiring attention.
