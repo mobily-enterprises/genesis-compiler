@@ -60,5 +60,7 @@ cite several real authored source files. Helper and glue files may appear in no
 Program module. A source may support more than one operation. Do not claim that
 Program exhaustively proves, owns, or is semantically synchronized with the
 implementation. It is maintained explanation for people and future work.
+`## Sources` cites authored implementation paths, not tests or fixtures; inspect
+tests as evidence for the contract without listing them as implementation.
 
 When finished, summarize Program files created, updated, or removed.

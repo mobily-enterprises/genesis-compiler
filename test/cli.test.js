@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,10 +14,30 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['blueprint init', 'stack add', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
+  assert.match(stdout, /blueprint\|describe\|review/u);
+});
+
+test('CLI adopt initializes an existing project and returns its description prompt', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-adopt-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exec('git', ['init', '--quiet'], { cwd: root });
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src/notes.js'), 'export function listNotes() { return []; }\n');
+
+  const { stdout } = await exec(process.execPath, [
+    cli, 'adopt', '--project-root', root, 'This is a personal notes application.',
+  ]);
+
+  assert.match(stdout, /^Adopted Genesis in this existing project\./u);
+  assert.match(stdout, /Follow the generated description prompt now/u);
+  assert.match(stdout, /This is a personal notes application\./u);
+  assert.match(stdout, /use subagents\s+as you judge appropriate/u);
+  assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
+  assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
 });
 
 test('CLI prints a directly usable prompt and accepts an improvement request', async (t) => {

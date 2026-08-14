@@ -5,13 +5,18 @@ import { GenesisError } from './errors.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { resolveStackPieces } from './stack-composition.js';
-import { normalizeStackPieceId } from './stack-piece.js';
+import {
+  applyStackPieceCustomization,
+  normalizeStackPieceId,
+  parseStackPieceCustomizationSource,
+} from './stack-piece.js';
 import { STACK_PATH } from './paths.js';
 import { sha256, stableJson } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
-const STACK_SKELETON = '# Stack\n\n## Components\n';
+export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
 const STACK_SECTIONS = new Set(['Components', 'Commands']);
+const STACK_CUSTOMIZATION_ROOT = 'genesis/stack';
 
 function parseSections(source) {
   const lines = source.replace(/\r\n?/gu, '\n').split('\n');
@@ -55,17 +60,6 @@ function componentIds(sections) {
   return ids;
 }
 
-function requestedComponents(sections) {
-  const ids = componentIds(sections);
-  if (ids.length === 0) {
-    throw new GenesisError(
-      'STACK_REQUIRED',
-      `${STACK_PATH} must select at least one component under ## Components.`,
-    );
-  }
-  return ids;
-}
-
 function knownPieces(resolution) {
   if (resolution.unknown.length > 0) {
     throw new GenesisError(
@@ -102,13 +96,15 @@ export async function addStackPieces({ pieces, projectRoot }) {
     source = await readFile(location, 'utf8');
   } catch (error) {
     if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
-    source = STACK_SKELETON;
+    source = EMPTY_STACK_SOURCE;
   }
   const sections = parseSections(source);
   const existing = componentIds(sections);
   const catalog = await readBuiltinStackCatalog();
-  const selected = knownPieces(resolveStackPieces({ catalog, existing, requested }))
-    .map(({ id }) => id);
+  const selected = (await Promise.all(
+    knownPieces(resolveStackPieces({ catalog, existing, requested }))
+      .map((piece) => customizePiece(projectRoot, piece)),
+  )).map(({ id }) => id);
   const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const rendered = renderStack(selected, commandLines);
@@ -147,6 +143,21 @@ function resourceDeclarations(components) {
   })));
 }
 
+async function customizePiece(projectRoot, piece) {
+  const relative = `${STACK_CUSTOMIZATION_ROOT}/${piece.id}.md`;
+  let source;
+  try {
+    source = await readFile(path.join(projectRoot, relative), 'utf8');
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return piece;
+    throw error;
+  }
+  return applyStackPieceCustomization(piece, parseStackPieceCustomizationSource(source, {
+    expectedId: piece.id,
+    path: relative,
+  }));
+}
+
 export async function readStack(projectRoot) {
   const location = path.join(projectRoot, STACK_PATH);
   let source;
@@ -156,17 +167,17 @@ export async function readStack(projectRoot) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
       throw new GenesisError(
         'STACK_REQUIRED',
-        `Genesis requires ${STACK_PATH}. Run genesis stack add <piece...>.`,
+        `Genesis requires ${STACK_PATH}. Run genesis init first.`,
       );
     }
     throw error;
   }
   const sections = parseSections(source);
   const catalog = await readBuiltinStackCatalog();
-  const components = knownPieces(resolveStackPieces({
+  const components = await Promise.all(knownPieces(resolveStackPieces({
     catalog,
-    requested: requestedComponents(sections),
-  }));
+    requested: componentIds(sections),
+  })).map((piece) => customizePiece(projectRoot, piece)));
   const projectCommands = parseStackCommandLines(
     sections.get('Commands') || [],
     { path: STACK_PATH },

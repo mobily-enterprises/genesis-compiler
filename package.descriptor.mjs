@@ -4,7 +4,7 @@ const descriptor = {
   version: "0.3.0",
   kind: "runtime",
   description:
-    "Provides agent-independent prompts, concrete Stack checks, and concise Program explanations for local codebases.",
+    "Provides codebase adoption, agent-independent prompts, path-focused context, concrete Stack checks, concise Program explanations, and optional Codex hooks.",
   dependsOn: [],
   capabilities: {
     provides: ["library.genesis"],
@@ -19,11 +19,11 @@ const descriptor = {
       surfaces: [
         {
           subpath: ".",
-          summary: "Generates work, cleanup, review, Blueprint, and Program prompts and exposes local Stack verification and structural checks."
+          summary: "Adopts existing codebases, initializes Codex hooks, resolves path-focused Program and Stack context, generates explicit prompts, and exposes verification and structural checks."
         },
         {
           subpath: "./cli",
-          summary: "Exposes prompt generation and deterministic project inspection and verification commands."
+          summary: "Exposes adoption, initialization, Codex discovery, path context, prompt generation, hook plumbing, inspection, and verification commands."
         }
       ],
       containerTokens: { server: [], client: [] }

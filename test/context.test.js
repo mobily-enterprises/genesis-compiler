@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+
+import { getContext } from '../src/index.js';
+import { testProject } from './helpers.js';
+
+async function programModule(root, subsystem, operation, sourcePath, contract) {
+  const directory = path.join(root, 'genesis/program', subsystem);
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, `${operation}.md`), `# ${operation}\n\n## Sources\n\n- \`${sourcePath}\`\n\n## Public contract\n\n${contract}\n`);
+}
+
+test('context resolves only Program modules that cite the requested paths', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: {
+      'src/notes.js': 'export function listNotes() { return []; }\n',
+      'src/shell.js': 'export function showShell() {}\n',
+    },
+  });
+  await programModule(root, 'notes', 'list-notes', 'src/notes.js', '`listNotes()` returns notes.');
+  await programModule(root, 'shell', 'show-shell', 'src/shell.js', '`showShell()` displays the shell.');
+
+  const result = await getContext({ paths: ['notes.js'], projectRoot: path.join(root, 'src') });
+
+  assert.deepEqual(result.modules.map(({ path: modulePath }) => modulePath), [
+    'genesis/program/notes/list-notes.md',
+  ]);
+  assert.match(result.context, /listNotes\(\)` returns notes/u);
+  assert.doesNotMatch(result.context, /showShell/u);
+  assert.match(result.context, /No Stack components are selected/u);
+});
+
+test('context reports an unmapped path without guessing a subsystem', async (t) => {
+  const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
+  const result = await getContext({ paths: ['src/value.js'], projectRoot: root });
+  assert.deepEqual(result.modules, []);
+  assert.match(result.context, /do not invent a subsystem mapping/u);
+});
+
+test('invalid optional Program material does not hide Stack context', async (t) => {
+  const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
+  await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/example/value.md'), '# Broken\n');
+  const result = await getContext({ paths: ['src/value.js'], projectRoot: root });
+  assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');
+  assert.match(result.context, /Program could not be used: PROGRAM_INVALID/u);
+  assert.match(result.context, /No Stack components are selected/u);
+});

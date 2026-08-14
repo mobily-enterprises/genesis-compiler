@@ -14,6 +14,7 @@ interaction.
 genesis/
   blueprint.md       non-technical product intent
   stack.md           selected technology guidance and checks
+  stack/             optional per-component Description and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
 ```
 
@@ -43,17 +44,114 @@ completely or correctly explains the implementation.
 
 Genesis requires Node.js 22 or newer and Git.
 
+For an existing codebase, `adopt` is the direct entry point:
+
+```bash
+cd my-existing-project
+git init                         # if needed
+genesis adopt "Optional product guidance"
+```
+
+It preserves the implementation, initializes the Genesis files and local
+hooks, and prints the `describe` prompt that creates the first useful Blueprint
+and Program. Give that prompt to the agent already working in the repository.
+For a large codebase, the prompt explicitly lets that agent decide whether to
+delegate inspection to subagents and requires it to synthesize one coherent
+result. “Adopt” is intentional: Genesis neither imports nor moves the project.
+
+For a new or empty project, initialize first and write the product intent:
+
 ```bash
 cd my-project
 git init                         # if needed
-genesis blueprint init
-genesis stack add nodejs         # or jskit jskit-mysql
+genesis init
 vi genesis/blueprint.md
+codex
+```
+
+Codex users may also install Genesis's optional discovery plugin once:
+
+```bash
+genesis codex install
+```
+
+When Codex opens a nonempty Git project without `genesis/blueprint.md`, the
+plugin's `SessionStart` hook runs before the first user prompt and adds a strong
+instruction to recommend `genesis adopt`. Codex cannot display an ordinary
+assistant reply until the user speaks, so the recommendation appears in its
+first reply. It never runs adoption without approval and does nothing in an
+empty or already-adopted project.
+
+`genesis init` creates an empty Blueprint, an empty optional Stack, and
+project-local Codex hooks. Open `/hooks` once in Codex to review and trust them.
+After that, use Codex normally. No technology is assumed until you explicitly
+select Stack components:
+
+```bash
+genesis stack add nodejs         # or jskit jskit-mysql
+```
+
+At session start, Codex receives only a short explanation of how Genesis is
+organized. After it locates the source involved in a request, it can load the
+specific explanatory and technology context with:
+
+```bash
+genesis context src/path/to/file
+```
+
+At the end of a turn that changed Git-visible project files, the Stop hook asks
+Codex for two separate, bounded follow-up turns. The first reconciles the
+Blueprint and affected Program explanations from the changed paths and actual
+Git diff. The second performs the focused, behavior-preserving Deslop pass. A
+project with no selected Stack receives only the default cleanup prompt.
+Selected Stack components enrich the Deslop turn with technology-specific
+cleanup guidance.
+
+The hook never starts another Codex process. Its small per-session phase is
+limited to `implementation -> reconcile -> deslop -> done`, so it cannot keep
+continuing recursively. Question-only and unchanged turns finish normally.
+
+Projects can customize a selected technology through its matching file, such
+as `genesis/stack/jskit.md`:
+
+```markdown
+# Stack customization: jskit
+
+## Add
+
+### Description
+
+Additional project-specific context about how JSKIT is used here.
+
+### Deslop
+
+- Additional project-specific cleanup guidance.
+
+## Override
+
+### Description
+
+A replacement for the installed JSKIT description.
+
+### Deslop
+
+- Replacement installed cleanup guidance.
+```
+
+Every field is optional. For each field, Genesis uses the installed value,
+replaces it when `Override` supplies that field, then appends the corresponding
+`Add` content. Customization affects only `Description` and `Deslop`; component
+dependencies, knowledge sources, resources, and verification commands retain
+their installed contracts.
+
+Prompt generation remains available for other agents and explicit tasks:
+
+```bash
 genesis prompt
 ```
 
-Give the printed prompt to Codex, Vibe64, or another coding agent with access
-to the project. Review its ordinary Git diff.
+Give the printed prompt to Vibe64 or another coding agent with access to the
+project. Review ordinary edits through Git.
 
 An immediate improvement request can be included directly:
 
@@ -70,17 +168,21 @@ genesis prompt --task deslop                        # explicit cleanup
 genesis prompt --task deslop "Only review billing"
 genesis prompt --task program                       # refresh explanation
 genesis prompt --task blueprint "Start on notes"   # update product intent
+genesis prompt --task describe                      # create/refresh Blueprint and complete Program
 genesis prompt --task review                        # compare intent, code, and explanation
 ```
 
-The five task types are deliberately explicit:
+The six task types are deliberately explicit:
 
 - `work` implements the Blueprint and optional request using current code,
   Program, and selected Stack knowledge.
-- `deslop` simplifies code without changing behavior. It is never automatic.
+- `deslop` requests cleanup explicitly. Codex projects also receive a bounded
+  automatic Deslop turn after their separate explanatory reconciliation turn.
 - `program` edits only `genesis/program/` to explain the code that exists.
 - `blueprint` edits only `genesis/blueprint.md` from explicit user intent. It
   must not infer product requirements from accidental implementation behavior.
+- `describe` creates or refreshes both the non-technical Blueprint and the
+  complete useful Program from the current codebase and optional user guidance.
 - `review` is read-only. It asks the agent to compare Blueprint, code, Program,
   and tests, identify contradictions and gaps, and distinguish evidence from
   inference.
@@ -101,12 +203,12 @@ genesis stack add jskit jskit-mysql
 ```
 
 `genesis/stack.md` records component ids and optional project verification
-commands. Built-in components currently include Node.js, MySQL, JSKIT, and
-JSKIT with MySQL. Components contribute:
+commands. Selecting no components is valid. Built-in components currently
+include Node.js, MySQL, JSKIT, and JSKIT with MySQL. Components contribute:
 
 - concise technology guidance and selected package documentation;
 - generic external-resource requirements;
-- cleanup advice used only by the explicit Deslop prompt;
+- cleanup advice used by explicit and automatic Deslop prompts;
 - default verification commands.
 
 Genesis core contains no MySQL, JSKIT, Vue, Laravel, or other platform-specific
@@ -168,14 +270,23 @@ Markdown reviewed through Git.
 
 ```js
 import {
+  adoptProject,
   addStack,
   check,
   generatePrompt,
-  initializeBlueprint,
+  getContext,
+  initialize,
+  installCodex,
   listStackPieces,
   verify,
 } from 'genesis-compiler';
 ```
+
+`initialize()` installs the project files and local Codex hooks.
+`adoptProject()` also returns the initial `describe` prompt for an existing
+codebase. `installCodex()` installs the optional global discovery plugin.
+`getContext()` resolves source paths to the Program modules that cite them and
+the currently selected Stack guidance.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:
 

@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { execFile, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+import { initialize } from '../src/index.js';
+import {
+  codexAdoptionRecommendation,
+  codexSessionContext,
+  completeCodexTurn,
+  discardCodexTurn,
+  recordCodexTurn,
+} from '../src/index/codex-hooks.js';
+import { testProject } from './helpers.js';
+
+const exec = promisify(execFile);
+const packageRoot = fileURLToPath(new URL('../', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
+
+function hookInput(root, overrides = {}) {
+  return {
+    cwd: root,
+    session_id: '019f-test-session',
+    turn_id: '019f-test-turn',
+    ...overrides,
+  };
+}
+
+function runHookCli(root, action, input) {
+  const result = spawnSync(process.execPath, [cli, 'hook', action], {
+    cwd: root,
+    encoding: 'utf8',
+    input: JSON.stringify(input),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+test('init installs an empty Stack and merges bounded Codex hooks', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-init-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exec('git', ['init', '--quiet'], { cwd: root });
+  await mkdir(path.join(root, '.codex'), { recursive: true });
+  await writeFile(path.join(root, '.codex/hooks.json'), JSON.stringify({
+    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'existing-context' }] }] },
+  }));
+
+  const first = await initialize({ projectRoot: root });
+  const second = await initialize({ projectRoot: root });
+  const hooks = JSON.parse(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'));
+
+  assert.equal(first.status, 'updated');
+  assert.equal(second.status, 'unchanged');
+  assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
+  assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), '# Stack\n\n## Components\n');
+  assert.equal(hooks.hooks.SessionStart[0].hooks[0].command, 'existing-context');
+  assert.deepEqual(Object.keys(hooks.hooks).sort(), ['SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+  for (const command of ['genesis hook session', 'genesis hook begin', 'genesis hook stop', 'genesis hook end']) {
+    assert.equal(JSON.stringify(hooks).includes(command), true);
+  }
+
+  const sessionCommand = hooks.hooks.SessionStart
+    .flatMap((group) => group.hooks)
+    .find(({ command }) => command.includes('genesis hook session')).command;
+  assert.doesNotMatch(sessionCommand, /genesis\.js/u);
+  if (process.platform !== 'win32') {
+    const fallback = sessionCommand.match(/; else (.+); fi$/u)?.[1];
+    assert.ok(fallback);
+    const { stdout } = await exec('/bin/sh', ['-c', fallback], { cwd: packageRoot });
+    assert.match(stdout, /This is a Genesis-enriched project/u);
+  }
+});
+
+test('session hook gives short operating guidance without expanding the Program', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const result = await codexSessionContext({ projectRoot: root });
+  assert.match(result.output, /genesis context <path\.\.\.>/u);
+  assert.match(result.output, /Selected Stack components: none/u);
+  assert.match(result.output, /Stop hook owns later Blueprint\/Program reconciliation/u);
+  assert.doesNotMatch(result.output, /Public contract/u);
+});
+
+test('global discovery strongly recommends adoption only for existing uninitialized projects', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-discovery-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exec('git', ['init', '--quiet'], { cwd: root });
+  assert.equal((await codexAdoptionRecommendation({ projectRoot: root })).output, '');
+
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 1;\n');
+  const recommendation = await codexAdoptionRecommendation({ projectRoot: root });
+  assert.match(recommendation.output, /strongly recommend that the user run `genesis adopt`/u);
+  assert.match(recommendation.output, /Do not run it without the user's approval/u);
+
+  const cliOutput = runHookCli(root, 'discover');
+  assert.match(cliOutput, /IMPORTANT GENESIS RECOMMENDATION/u);
+  await initialize({ projectRoot: root });
+  assert.equal((await codexAdoptionRecommendation({ projectRoot: root })).output, '');
+});
+
+test('hook CLI emits the Codex Stop JSON shape without a result wrapper', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const input = hookInput(root, { turn_id: 'turn-cli' });
+  assert.equal(runHookCli(root, 'begin', input), '');
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  const reconciliation = JSON.parse(runHookCli(root, 'stop', input));
+  const deslop = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+  const finished = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+  assert.equal(deslop.decision, 'block');
+  assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.deepEqual(finished, {});
+});
+
+test('Stop schedules separate reconciliation and Deslop turns, then finishes', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const input = hookInput(root);
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  const reconciliation = await completeCodexTurn({ input: { ...input, stop_hook_active: false } });
+  const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  const finished = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
+  assert.match(reconciliation.reason, /actual Git diff or history/u);
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+  assert.match(reconciliation.reason, /Program Sources cite authored implementation paths/u);
+  assert.doesNotMatch(reconciliation.reason, /junior programmer/u);
+  assert.equal(deslop.decision, 'block');
+  assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.match(deslop.reason, /src\/value\.js/u);
+  assert.match(deslop.reason, /junior programmer/u);
+  assert.match(deslop.reason, /PROGRAM CITATION MAINTENANCE/u);
+  assert.doesNotMatch(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
+  assert.deepEqual(finished, {});
+});
+
+test('Stop ignores unchanged work and Genesis documentation changes', async (t) => {
+  const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
+  const first = hookInput(root, { turn_id: 'turn-unchanged' });
+  await recordCodexTurn({ input: first });
+  assert.deepEqual(await completeCodexTurn({ input: first }), {});
+
+  const second = hookInput(root, { turn_id: 'turn-genesis' });
+  await recordCodexTurn({ input: second });
+  await writeFile(path.join(root, 'genesis/blueprint.md'), '# Blueprint\n\nChanged intent.\n');
+  assert.deepEqual(await completeCodexTurn({ input: second }), {});
+});
+
+test('selected Stack pieces enrich but do not replace the default Deslop pass', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const input = hookInput(root, { turn_id: 'turn-stack' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
+  const reconciliation = await completeCodexTurn({ input });
+  const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  assert.doesNotMatch(reconciliation.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
+  assert.match(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
+  assert.match(deslop.reason, /Preserve the package's existing module system/u);
+  assert.match(deslop.reason, /junior programmer/u);
+});
+
+test('automatic cleanup includes matching project Stack additions', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+
+## Add
+
+### Deslop
+
+- Apply the project's adapter cleanup convention.
+`);
+  const input = hookInput(root, { turn_id: 'turn-project-stack' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 5;\n');
+
+  await completeCodexTurn({ input });
+  const result = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+
+  assert.match(result.reason, /Apply the project's adapter cleanup convention/u);
+  assert.match(result.reason, /Keep single-consumer helpers private/u);
+});
+
+test('SessionEnd discards an unfinished continuation sequence', async (t) => {
+  const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
+  const input = hookInput(root, { turn_id: 'turn-ended' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 4;\n');
+  const reconciliation = await completeCodexTurn({ input });
+  assert.equal(reconciliation.decision, 'block');
+  await discardCodexTurn({ input });
+  assert.deepEqual(await completeCodexTurn({ input: { ...input, stop_hook_active: true } }), {});
+});

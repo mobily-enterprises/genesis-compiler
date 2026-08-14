@@ -1,0 +1,30 @@
+# Adopt Genesis in an existing codebase
+
+Adds Genesis's explanatory structure to code that already exists and returns
+the prompt for describing that code without importing, moving, or replacing it.
+
+## Sources
+
+- `src/index.js`
+- `src/cli.js`
+- `src/index/init.js`
+- `src/index/prompt.js`
+- `prompts/describe.txt`
+
+## Public contract
+
+`adoptProject()` and `genesis adopt [product guidance...]` preserve the existing
+implementation, idempotently initialize the empty Blueprint, optional Stack,
+Program directory, and project-local Codex hooks, then return a directly usable
+`describe` prompt. Optional guidance is included in that prompt. Repeating
+adoption preserves authored Genesis material and source code.
+
+The prompt lets an agent divide a large codebase inspection among subagents
+when useful, but requires one coherent Blueprint and subsystem-oriented Program
+plus explicit unresolved uncertainty. Genesis returns the prompt; it does not
+start an agent.
+
+## Implementation map
+
+- `initializeProject()` — creates only missing Genesis material and merges local hooks.
+- `generateProjectPrompt()` — constructs the initial `describe` prompt.

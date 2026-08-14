@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -19,6 +19,14 @@ test('stack add stores only ids and dependency closure', async (t) => {
 - \`mysql\`
 - \`jskit-mysql\`
 `);
+});
+
+test('an initialized Stack may intentionally select no technology', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const stack = await readStack(root);
+  assert.deepEqual(stack.components, []);
+  assert.deepEqual(stack.commands, []);
+  assert.equal(stack.deslop, '');
 });
 
 test('generic preflight evaluates component-declared alternatives without database code', async (t) => {
@@ -52,6 +60,79 @@ test('project Verify commands replace component defaults', async (t) => {
   assert.deepEqual(stack.commands, [{
     label: 'focused', argv: ['node', 'verify.js'],
   }]);
+});
+
+test('matching project Stack files add to or override Description and Deslop', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const original = await readStack(root);
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+
+## Add
+
+### Description
+
+Project-specific Node context.
+
+### Deslop
+
+- Preserve the project's command registry.
+
+## Override
+
+### Description
+
+Node.js as this project actually uses it.
+
+### Deslop
+
+- Keep project process ownership explicit.
+`);
+
+  const stack = await readStack(root);
+  const [nodejs] = stack.components;
+  assert.equal(nodejs.description, 'Node.js as this project actually uses it.\n\nProject-specific Node context.');
+  assert.equal(nodejs.deslop, [
+    '- Keep project process ownership explicit.',
+    '- Preserve the project\'s command registry.',
+  ].join('\n\n'));
+  assert.doesNotMatch(nodejs.deslop, /single-consumer helpers/u);
+  assert.notEqual(stack.identityHash, original.identityHash);
+});
+
+test('project Stack customization must match the selected component', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: mysql
+
+## Add
+
+### Deslop
+
+- This does not belong to Node.js.
+`);
+  await assert.rejects(
+    readStack(root),
+    (error) => error.code === 'STACK_PIECE_INVALID' && /must be nodejs/u.test(error.message),
+  );
+});
+
+test('project Stack customization rejects malformed title-like headings', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+# Stack customization: NOT-AN-ID
+
+## Add
+
+### Description
+
+Project-specific Node context.
+`);
+  await assert.rejects(
+    readStack(root),
+    (error) => error.code === 'STACK_PIECE_INVALID' && /Unknown customization heading/u.test(error.message),
+  );
 });
 
 test('retired construction commands are rejected instead of silently migrated', async (t) => {

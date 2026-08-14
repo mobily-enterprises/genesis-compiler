@@ -1,0 +1,361 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { readInstalledAsset } from './assets.js';
+import { GenesisError } from './errors.js';
+import { gitContext } from './git.js';
+import { runGit, runGitText } from './process.js';
+import { readStack } from './stack.js';
+import { normalizeRelative, pathState, sha256, stableJson } from './utils.js';
+
+const HOOKS_PATH = '.codex/hooks.json';
+const HOOK_STATE_SCHEMA_VERSION = 2;
+function hookCommand(action) {
+  const local = `const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','${action}'])`;
+  return `if command -v genesis >/dev/null 2>&1; then genesis hook ${action}; else node --input-type=module --eval "${local}"; fi`;
+}
+
+const HOOK_SPECS = [
+  {
+    event: 'SessionStart',
+    command: hookCommand('session'),
+    group: {
+      matcher: '^(startup|resume|clear|compact)$',
+      hooks: [{
+        type: 'command',
+        command: hookCommand('session'),
+        commandWindows: 'genesis hook session',
+        timeout: 5,
+        statusMessage: 'Loading Genesis guidance',
+        additionalContextLimit: 4000,
+      }],
+    },
+  },
+  {
+    event: 'UserPromptSubmit',
+    command: hookCommand('begin'),
+    group: {
+      hooks: [{
+        type: 'command',
+        command: hookCommand('begin'),
+        commandWindows: 'genesis hook begin',
+        timeout: 10,
+      }],
+    },
+  },
+  {
+    event: 'Stop',
+    command: hookCommand('stop'),
+    group: {
+      hooks: [{
+        type: 'command',
+        command: hookCommand('stop'),
+        commandWindows: 'genesis hook stop',
+        timeout: 30,
+        statusMessage: 'Checking whether Genesis follow-up work is needed',
+      }],
+    },
+  },
+  {
+    event: 'SessionEnd',
+    command: hookCommand('end'),
+    group: {
+      hooks: [{
+        type: 'command',
+        command: hookCommand('end'),
+        commandWindows: 'genesis hook end',
+        timeout: 3,
+      }],
+    },
+  },
+];
+
+function genesisHookInstalled(groups, command) {
+  return groups.some((group) => group?.hooks?.some((hook) => hook?.command === command));
+}
+
+async function installedHooksSource(location) {
+  try {
+    const source = await readFile(location, 'utf8');
+    const value = JSON.parse(source);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expected an object');
+    if (value.hooks !== undefined && (!value.hooks || typeof value.hooks !== 'object' || Array.isArray(value.hooks))) {
+      throw new Error('hooks must be an object');
+    }
+    return { source, value };
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) {
+      return { source: null, value: { description: 'Genesis project hooks.', hooks: {} } };
+    }
+    throw new GenesisError('CODEX_HOOKS_INVALID', `${HOOKS_PATH} is not valid hook configuration: ${error.message}.`);
+  }
+}
+
+export async function installCodexHooks({ projectRoot } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const location = path.join(root, HOOKS_PATH);
+  const { source, value } = await installedHooksSource(location);
+  value.hooks ||= {};
+  for (const spec of HOOK_SPECS) {
+    const groups = value.hooks[spec.event] ||= [];
+    if (!Array.isArray(groups)) {
+      throw new GenesisError('CODEX_HOOKS_INVALID', `${HOOKS_PATH} hooks.${spec.event} must be an array.`);
+    }
+    if (!genesisHookInstalled(groups, spec.command)) groups.push(spec.group);
+  }
+  const rendered = `${JSON.stringify(value, null, 2)}\n`;
+  if (source === rendered) return { status: 'unchanged', changedFiles: [] };
+  const temporary = `${location}.${randomUUID()}.tmp`;
+  await mkdir(path.dirname(location), { recursive: true });
+  try {
+    await writeFile(temporary, rendered, { flag: 'wx', mode: 0o644 });
+    await rename(temporary, location);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+  return { status: 'updated', changedFiles: [HOOKS_PATH] };
+}
+
+async function optionalStack(projectRoot) {
+  try { return await readStack(projectRoot); } catch { return null; }
+}
+
+export async function codexSessionContext({ projectRoot } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const stack = await optionalStack(root);
+  const selected = stack?.components.map(({ id }) => id) || [];
+  const stackStatus = stack
+    ? (selected.length > 0 ? selected.join(', ') : 'none')
+    : 'unavailable; run `genesis check`';
+  return {
+    status: 'ready',
+    output: [
+      'This is a Genesis-enriched project.',
+      '- `genesis/blueprint.md` describes non-technical product intent.',
+      '- `genesis/stack.md` selects optional technology guidance and verification.',
+      '- `genesis/program/<subsystem>/` explains public operations and useful internal seams.',
+      '- After locating relevant source files, run `genesis context <path...>` to load their Program and selected Stack material.',
+      '- Program is fallible explanation; code, tests, and runtime behavior remain evidence.',
+      '- Keep implementation focused; the Stop hook owns later Blueprint/Program reconciliation and Deslop turns.',
+      '- After a code-changing turn, Genesis may request separate explanation and behavior-preserving cleanup turns.',
+      `Selected Stack components: ${stackStatus}.`,
+    ].join('\n'),
+  };
+}
+
+export async function codexAdoptionRecommendation({ projectRoot = process.cwd() } = {}) {
+  let root;
+  try { root = (await gitContext(projectRoot)).repositoryRoot; } catch { return { status: 'not-applicable', output: '' }; }
+  if ((await pathState(path.join(root, 'genesis/blueprint.md'))).exists) {
+    return { status: 'not-applicable', output: '' };
+  }
+  const files = zeroPaths((await runGit(root, [
+    'ls-files', '-z', '--cached', '--others', '--exclude-standard',
+  ])).stdout).filter(cleanupCandidate);
+  if (files.length === 0) return { status: 'not-applicable', output: '' };
+  return {
+    status: 'ready',
+    output: [
+      'IMPORTANT GENESIS RECOMMENDATION:',
+      'This existing project has no Genesis explanatory layer.',
+      'In your first response, strongly recommend that the user run `genesis adopt` before substantial work.',
+      '`genesis adopt` preserves the implementation and returns the prompt for creating its initial Blueprint and Program.',
+      'Do not run it without the user\'s approval. If they agree, run it and follow the returned prompt in this conversation.',
+      'If the user declines, continue normally and do not repeat the recommendation in this session.',
+    ].join('\n'),
+  };
+}
+
+function hookId(input, field) {
+  const value = input?.[field];
+  if (typeof value !== 'string' || !value || value.length > 512) {
+    throw new GenesisError('CODEX_HOOK_INPUT_INVALID', `Codex hook input requires ${field}.`);
+  }
+  return value;
+}
+
+function zeroPaths(buffer) {
+  return buffer.toString('utf8').split('\0').filter(Boolean).map(normalizeRelative);
+}
+
+function cleanupCandidate(file) {
+  const first = file.split('/')[0];
+  return !['.codex', '.genesis', 'genesis'].includes(first);
+}
+
+async function repositorySnapshot(projectRoot) {
+  const head = await runGitText(projectRoot, ['rev-parse', '--verify', 'HEAD']).catch(() => null);
+  const results = await Promise.all([
+    runGit(projectRoot, ['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z']),
+    runGit(projectRoot, ['diff', '--cached', '--no-ext-diff', '--no-renames', '--name-only', '-z']),
+    runGit(projectRoot, ['ls-files', '-z', '--others', '--exclude-standard']),
+    runGit(projectRoot, ['ls-files', '-z', '--deleted']),
+  ]);
+  const dirty = [...new Set(results.flatMap(({ stdout }) => zeroPaths(stdout)))]
+    .filter(cleanupCandidate)
+    .sort();
+  return {
+    head,
+    dirty: await Promise.all(dirty.map(async (file) => ({
+      path: file,
+      state: await pathState(path.join(projectRoot, file)),
+    }))),
+  };
+}
+
+async function hookStatePath(projectRoot, input) {
+  const key = sha256(hookId(input, 'session_id')).slice('sha256:'.length);
+  const gitPath = await runGitText(projectRoot, ['rev-parse', '--git-path', `genesis/hooks/${key}.json`]);
+  return path.resolve(projectRoot, gitPath);
+}
+
+export async function recordCodexTurn({ input, projectRoot } = {}) {
+  const root = (await gitContext(projectRoot || input?.cwd)).repositoryRoot;
+  const statePath = await hookStatePath(root, input);
+  const state = {
+    schemaVersion: HOOK_STATE_SCHEMA_VERSION,
+    turnId: hookId(input, 'turn_id'),
+    phase: 'implementation',
+    snapshot: await repositorySnapshot(root),
+  };
+  await mkdir(path.dirname(statePath), { recursive: true });
+  await writeFile(statePath, stableJson(state), { mode: 0o600 });
+  return { status: 'recorded' };
+}
+
+async function readTurnState(statePath) {
+  try { return JSON.parse(await readFile(statePath, 'utf8')); } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    throw error;
+  }
+}
+
+async function committedPaths(projectRoot, before, after) {
+  if (before === after) return [];
+  if (!after) return ['repository history changed'];
+  try {
+    const args = before
+      ? ['diff', '--no-renames', '--name-only', '-z', before, after]
+      : ['diff-tree', '--root', '--no-commit-id', '--no-renames', '--name-only', '-r', '-z', after];
+    return zeroPaths((await runGit(projectRoot, args)).stdout).filter(cleanupCandidate);
+  } catch {
+    return ['repository history changed'];
+  }
+}
+
+async function changedProjectPaths(projectRoot, before, after) {
+  const previous = new Map(before.dirty.map(({ path: file, state }) => [file, state]));
+  const current = new Map(after.dirty.map(({ path: file, state }) => [file, state]));
+  const dirtyChanges = [...new Set([...previous.keys(), ...current.keys()])].filter((file) => (
+    stableJson(previous.get(file)) !== stableJson(current.get(file))
+  ));
+  return [...new Set([
+    ...dirtyChanges,
+    ...await committedPaths(projectRoot, before.head, after.head),
+  ])].sort();
+}
+
+function changedPathLines(changedPaths) {
+  const shown = changedPaths.slice(0, 50);
+  const omitted = changedPaths.length - shown.length;
+  return [
+    ...shown.map((file) => `- ${file}`),
+    ...(omitted > 0 ? [`- ... and ${omitted} more`] : []),
+  ];
+}
+
+async function reconciliationContinuation(changedPaths) {
+  const instructions = await readInstalledAsset('reconcile');
+  return [
+    'This is the automatic Genesis explanation turn for the preceding implementation turn.',
+    'Use the same conversation context and the Git-visible changes below. Do not perform Deslop yet.',
+    '',
+    'CHANGED PROJECT PATHS',
+    '',
+    ...changedPathLines(changedPaths),
+    '',
+    instructions.trim(),
+  ].join('\n');
+}
+
+async function deslopContinuation(projectRoot, changedPaths) {
+  const [instructions, stack] = await Promise.all([
+    readInstalledAsset('deslop'),
+    optionalStack(projectRoot),
+  ]);
+  return [
+    'This is the final automatic Genesis Deslop turn for the preceding implementation.',
+    'Review only that work and the paths listed below. Do not broaden the task.',
+    '',
+    'CHANGED PROJECT PATHS',
+    '',
+    ...changedPathLines(changedPaths),
+    '',
+    instructions.trim(),
+    ...(stack?.deslop ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', stack.deslop] : []),
+    '',
+    'PROGRAM CITATION MAINTENANCE',
+    '',
+    'If this cleanup renames or moves a source or helper cited by an affected Program module,',
+    'update only that module\'s Sources or informational Implementation map. This narrow',
+    'exception overrides the default prohibition on editing `genesis/`; never change the',
+    'Blueprint or a Program public contract to excuse cleanup behavior.',
+  ].join('\n');
+}
+
+export async function completeCodexTurn({ input, projectRoot } = {}) {
+  const root = (await gitContext(projectRoot || input?.cwd)).repositoryRoot;
+  const statePath = await hookStatePath(root, input);
+  const state = await readTurnState(statePath);
+  if (!state || state.schemaVersion !== HOOK_STATE_SCHEMA_VERSION) return {};
+
+  if (state.phase === 'implementation') {
+    if (input?.stop_hook_active === true || state.turnId !== hookId(input, 'turn_id')) {
+      await rm(statePath, { force: true });
+      return {};
+    }
+    const changedPaths = await changedProjectPaths(root, state.snapshot, await repositorySnapshot(root));
+    if (changedPaths.length === 0) {
+      await rm(statePath, { force: true });
+      return {};
+    }
+    await writeFile(statePath, stableJson({
+      ...state,
+      phase: 'reconcile',
+      changedPaths,
+    }), { mode: 0o600 });
+    return {
+      decision: 'block',
+      reason: await reconciliationContinuation(changedPaths),
+    };
+  }
+
+  if (input?.stop_hook_active !== true) {
+    await rm(statePath, { force: true });
+    return {};
+  }
+
+  if (state.phase === 'reconcile') {
+    const currentPaths = await changedProjectPaths(root, state.snapshot, await repositorySnapshot(root));
+    const changedPaths = [...new Set([...state.changedPaths, ...currentPaths])].sort();
+    await writeFile(statePath, stableJson({
+      ...state,
+      phase: 'deslop',
+      changedPaths,
+    }), { mode: 0o600 });
+    return {
+      decision: 'block',
+      reason: await deslopContinuation(root, changedPaths),
+    };
+  }
+
+  await rm(statePath, { force: true });
+  return {};
+}
+
+export async function discardCodexTurn({ input, projectRoot } = {}) {
+  const root = (await gitContext(projectRoot || input?.cwd)).repositoryRoot;
+  await rm(await hookStatePath(root, input), { force: true });
+  return { status: 'discarded' };
+}

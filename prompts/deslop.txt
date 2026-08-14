@@ -2,12 +2,13 @@ Review and simplify the current local codebase without changing product
 behavior. Start with the user's requested scope, or otherwise the ordinary Git
 diff and the code immediately around it.
 
-Remove repeated helpers, unnecessary wrappers, abandoned scaffolding, parallel
-framework plumbing, speculative abstractions, and code that is difficult to
-reason about. Consolidate ownership where one clear module is enough. Prefer
-the selected Stack's native facilities and the codebase's established patterns.
-Do not optimize for tiny files or indirection; optimize for a small, obvious
-design that a junior programmer can follow.
+Leave no repeated helpers, no code that is unclear or hard to reason about, no
+obviously wrong code, and no code that goes against best practices or
+established patterns in the codebase. Remove unnecessary wrappers, abandoned
+scaffolding, parallel framework plumbing, and speculative abstractions.
+Consolidate ownership where one clear module is enough. Prefer the selected
+Stack's native facilities. Do not optimize for tiny files or indirection;
+optimize for a small, obvious design that a junior programmer can follow.
 
 You may edit or delete implementation and test files when that is the clearest
 behavior-preserving cleanup. Do not edit `genesis/`, `.genesis/`, Git metadata,
@@ -15,7 +16,7 @@ dependency directories, generated build output, retained migration history, or
 external resources. Do not weaken tests, public behavior, or data guarantees.
 Do not create a second architecture or perform unrelated rewrites.
 
-Use the selected Stack cleanup guidance supplied below. Run focused checks when
+Use any selected Stack cleanup guidance supplied below. Run focused checks when
 useful. Final declared checks remain available through `genesis verify`.
 
 When finished, summarize what became simpler, the files changed, and checks

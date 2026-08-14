@@ -48,11 +48,43 @@ format. `Knowledge` paths are relative either to Genesis or to the declared npm
 package; selected knowledge is included in work prompts. `Resources` declares
 generic alternative environment-name sets reported by prompt generation and
 checked before verification. `allowEmpty` may name a required variable whose
-empty string is valid. `Deslop` contributes only to an explicitly requested
-cleanup prompt. `Commands` accepts only argument-safe `Verify` entries and runs
-only through `genesis verify`.
+empty string is valid. `Deslop` enriches both explicitly requested cleanup and
+the single automatic Codex cleanup continuation. With no selected component,
+only Genesis's default cleanup instructions apply. `Commands` accepts only
+argument-safe `Verify` entries and runs only through `genesis verify`.
 
-A project selects component ids in `genesis/stack.md` and may replace component
+A selected component may have one project customization at
+`genesis/stack/<id>.md`:
+
+```markdown
+# Stack customization: example
+
+## Add
+
+### Description
+
+Additional project context.
+
+### Deslop
+
+- Additional cleanup guidance.
+
+## Override
+
+### Description
+
+Replacement component description.
+
+### Deslop
+
+- Replacement cleanup guidance.
+```
+
+Each field is optional. `Override` replaces only that installed field; `Add`
+then follows the installed or overridden value. These files cannot alter
+dependencies, conflicts, knowledge paths, resources, or commands.
+
+A project may select component ids in `genesis/stack.md` and may replace component
 Verify defaults with its own `## Commands`. Adding Laravel, Python, PostgreSQL,
 or another integration is therefore data and guidance, not a controller
 special case.

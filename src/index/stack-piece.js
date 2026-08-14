@@ -3,6 +3,7 @@ import { parseStackCommandLines } from './stack-command.js';
 import { normalizeSource, sha256 } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
 
 export function normalizeStackPieceId(value, {
   code = 'STACK_PIECE_INVALID',
@@ -39,6 +40,58 @@ function sections(source) {
 
 function textSection(all, name) {
   return (all.get(name) || []).join('\n').trim();
+}
+
+function customizationSections(source, piecePath) {
+  const result = { add: {}, override: {} };
+  const seenModes = new Set();
+  let mode = null;
+  let field = null;
+  let content = [];
+
+  function finishField() {
+    if (!field) return;
+    const value = content.join('\n').trim();
+    if (!value) invalid(piecePath, `Stack customization ${mode} ${field} must not be empty.`);
+    result[mode.toLowerCase()][field.toLowerCase()] = value;
+    field = null;
+    content = [];
+  }
+
+  for (const line of source.split('\n')) {
+    if (STACK_CUSTOMIZATION_TITLE.test(line)) continue;
+    const modeHeading = line.match(/^##\s+(.+?)\s*$/u);
+    if (modeHeading) {
+      finishField();
+      if (!['Add', 'Override'].includes(modeHeading[1]) || seenModes.has(modeHeading[1])) {
+        invalid(piecePath, `Unknown or duplicate customization section: ${modeHeading[1]}.`);
+      }
+      mode = modeHeading[1];
+      seenModes.add(mode);
+      continue;
+    }
+    const fieldHeading = line.match(/^###\s+(.+?)\s*$/u);
+    if (fieldHeading) {
+      finishField();
+      if (!mode || !['Description', 'Deslop'].includes(fieldHeading[1])) {
+        invalid(piecePath, `Unknown or misplaced customization field: ${fieldHeading[1]}.`);
+      }
+      const key = fieldHeading[1].toLowerCase();
+      if (Object.hasOwn(result[mode.toLowerCase()], key)) {
+        invalid(piecePath, `Duplicate ${mode} ${fieldHeading[1]} customization.`);
+      }
+      field = fieldHeading[1];
+      continue;
+    }
+    if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
+    if (field) content.push(line);
+    else if (line.trim()) invalid(piecePath, 'Customization content must be below Description or Deslop.');
+  }
+  finishField();
+  if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
+    invalid(piecePath, 'Stack customization must add or override Description or Deslop.');
+  }
+  return result;
 }
 
 function idList(all, name, piecePath, { required = false } = {}) {
@@ -168,5 +221,40 @@ export function parseStackPieceSource(value, {
     resources: resources(all, piecePath),
     commands: commands.map(({ line: _line, ...command }) => command),
     deslop,
+  };
+}
+
+export function parseStackPieceCustomizationSource(value, {
+  expectedId,
+  path: piecePath = 'stack customization',
+} = {}) {
+  const source = normalizeSource(value);
+  const titles = source.split('\n')
+    .map((line) => line.match(STACK_CUSTOMIZATION_TITLE))
+    .filter(Boolean);
+  if (titles.length !== 1) invalid(piecePath, 'Stack customization needs `# Stack customization: piece-id`.');
+  const id = normalizeStackPieceId(titles[0][1]);
+  if (expectedId && id !== expectedId) invalid(piecePath, `Stack customization id must be ${expectedId}.`);
+  return {
+    id,
+    sourceHash: sha256(source),
+    ...customizationSections(source, piecePath),
+  };
+}
+
+function customizedText(original, override, addition) {
+  return [override ?? original, addition].filter(Boolean).join('\n\n');
+}
+
+export function applyStackPieceCustomization(piece, customization) {
+  return {
+    ...piece,
+    description: customizedText(
+      piece.description,
+      customization.override.description,
+      customization.add.description,
+    ),
+    deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
+    sourceHash: sha256(`${piece.sourceHash}\n${customization.sourceHash}`),
   };
 }

@@ -1,0 +1,39 @@
+Create or refresh the complete explanatory Blueprint and Program for the
+codebase that exists now.
+
+Read the implementation, tests, user-facing documentation, current
+`genesis/blueprint.md`, and all existing modules below `genesis/program/`.
+Prefer explicit user guidance and existing product intent. Where those are
+absent, infer conservatively from observable behavior supported by code and
+tests. Report genuine ambiguity instead of inventing requirements.
+
+If the codebase is too large to inspect carefully in one pass, use subagents
+as you judge appropriate. Coordinate their work, resolve overlaps and
+contradictions, and remain responsible for producing one coherent Blueprint
+and Program. Clearly identify anything that was not inspected or remains
+uncertain.
+
+Edit only `genesis/blueprint.md` and explanatory Markdown below
+`genesis/program/`. Do not edit implementation, tests, configuration,
+dependencies, Stack, or `.genesis/`.
+
+Write one short, cohesive, non-technical Blueprint describing what the product
+does. Do not mention frameworks, packages, routes, schemas, source files,
+tests, or internal architecture.
+
+Build the complete useful Program beneath conceptual subsystem directories.
+Create one module for each meaningful public operation provided by a subsystem,
+regardless of programming language or source layout. Public operations include
+exported functions or methods, API actions, commands, UI operations, and other
+observable entry points. Do not mirror files or document every helper.
+
+Each Program module must contain `## Sources` with exact authored implementation
+paths and a concise `## Public contract` covering meaningful inputs, outputs,
+effects, failures, and guarantees. Tests are evidence, not implementation
+Sources. A module may contain `## Implementation map` only for private helpers
+or seams that materially help future work. Remove stale or duplicate modules
+and keep shared contracts in the clearest subsystem location.
+
+Blueprint and Program are maintained explanations, not proof, ownership, or an
+exhaustive semantic model. When finished, summarize the Blueprint and every
+Program module created, updated, or removed, plus unresolved ambiguities.

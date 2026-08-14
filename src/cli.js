@@ -5,18 +5,31 @@ import {
   addStack,
   check,
   generatePrompt,
-  initializeBlueprint,
+  getContext,
+  adoptProject,
+  initialize,
+  installCodex,
   listStackPieces,
   verify,
 } from './index.js';
+import {
+  codexAdoptionRecommendation,
+  codexSessionContext,
+  completeCodexTurn,
+  discardCodexTurn,
+  recordCodexTurn,
+} from './index/codex-hooks.js';
 import { asDiagnostic, GenesisError } from './index/errors.js';
 
 const USAGE = `Usage:
-  genesis blueprint init
+  genesis init
+  genesis adopt [product guidance...]
+  genesis codex install
   genesis stack list
   genesis stack add <piece...>
+  genesis context <path...>
   genesis prompt [request...]
-  genesis prompt --task <work|deslop|program|blueprint|review> [request...]
+  genesis prompt --task <work|deslop|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 
@@ -31,7 +44,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['blueprint', 'check', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'init', 'prompt', 'stack', 'verify']);
 
 function fail(code, message, details) {
   throw new GenesisError(code, message, details);
@@ -67,9 +80,6 @@ function parseCommand(argv) {
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
   }
-  if (command === 'blueprint' && (operands.length !== 1 || operands[0] !== 'init')) {
-    fail('CLI_BLUEPRINT_ACTION_REQUIRED', 'Command blueprint requires exactly: blueprint init.');
-  }
   if (command === 'stack') {
     if (!['list', 'add'].includes(operands[0])) {
       fail('CLI_STACK_ACTION_REQUIRED', 'Command stack requires list or add.');
@@ -80,7 +90,15 @@ function parseCommand(argv) {
     if (operands[0] === 'list' && operands.length !== 1) {
       fail('CLI_EXTRA_ARGUMENT', 'Command stack list accepts no extra arguments.');
     }
-  } else if (!['blueprint', 'prompt'].includes(command) && operands.length > 0) {
+  } else if (command === 'codex') {
+    if (operands.length !== 1 || operands[0] !== 'install') {
+      fail('CLI_CODEX_ACTION_REQUIRED', 'Command codex requires exactly: install.');
+    }
+  } else if (command === 'context' && operands.length === 0) {
+    fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
+  } else if (command === 'hook' && (operands.length !== 1 || !['begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
+    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, stop, end.');
+  } else if (!['adopt', 'context', 'hook', 'prompt'].includes(command) && operands.length > 0) {
     fail('CLI_EXTRA_ARGUMENT', `Command ${command} accepts no arguments.`);
   }
   return { command, operands, options };
@@ -114,8 +132,25 @@ function writeResult(command, result) {
     process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
     return;
   }
+  if (command === 'adopt') {
+    if (result.summary) line(process.stdout, result.summary);
+    namedItems('Changed files', result.changedFiles);
+    if (result.guidance) line(process.stdout, result.guidance);
+    line(process.stdout, '');
+    process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
+    return;
+  }
   if (command === 'check') {
     writeCheck(result);
+    return;
+  }
+  if (command === 'context') {
+    process.stdout.write(result.context.endsWith('\n') ? result.context : `${result.context}\n`);
+    return;
+  }
+  if (command === 'hook') {
+    if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
+    else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
     return;
   }
   if (command === 'stack' && Array.isArray(result.pieces)) {
@@ -126,6 +161,7 @@ function writeResult(command, result) {
     return;
   }
   if (result.summary) line(process.stdout, result.summary);
+  namedItems('Changed files', result.changedFiles);
   namedItems('Commands', result.commands?.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
   for (const item of result.diagnostics || []) {
     line(process.stdout, `${item.code}: ${item.message}`);
@@ -134,12 +170,31 @@ function writeResult(command, result) {
       if (output) line(process.stdout, output);
     }
   }
+  if (result.guidance) line(process.stdout, result.guidance);
   line(process.stdout, `${command}: ${result.status}`);
+}
+
+async function hookInput() {
+  if (process.stdin.isTTY) fail('CODEX_HOOK_INPUT_INVALID', 'Codex hook input must be supplied on stdin.');
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of process.stdin) {
+    bytes += chunk.length;
+    if (bytes > 1024 * 1024) fail('CODEX_HOOK_INPUT_INVALID', 'Codex hook input exceeds 1 MiB.');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (error) {
+    fail('CODEX_HOOK_INPUT_INVALID', `Codex hook input is invalid JSON: ${error.message}.`);
+  }
 }
 
 async function execute({ command, operands, options }) {
   const projectRoot = options.projectRoot || process.cwd();
-  if (command === 'blueprint') return initializeBlueprint({ projectRoot });
+  if (command === 'init') return initialize({ projectRoot });
+  if (command === 'adopt') {
+    return adoptProject({ projectRoot, request: operands.join(' ') });
+  }
+  if (command === 'codex') return installCodex();
   if (command === 'stack') {
     if (operands[0] === 'list') return { status: 'ok', pieces: await listStackPieces() };
     return addStack({ pieces: operands.slice(1), projectRoot });
@@ -150,6 +205,23 @@ async function execute({ command, operands, options }) {
       task: options.task || 'work',
       request: operands.join(' '),
     });
+  }
+  if (command === 'context') return getContext({ paths: operands, projectRoot });
+  if (command === 'hook') {
+    if (operands[0] === 'discover') {
+      return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
+    }
+    if (operands[0] === 'session') {
+      return { kind: 'session', ...await codexSessionContext({ projectRoot }) };
+    }
+    const input = await hookInput();
+    if (operands[0] === 'begin') {
+      return { kind: 'begin', ...await recordCodexTurn({ input, projectRoot }) };
+    }
+    if (operands[0] === 'end') {
+      return { kind: 'end', ...await discardCodexTurn({ input, projectRoot }) };
+    }
+    return { kind: 'stop', status: 'ready', output: await completeCodexTurn({ input, projectRoot }) };
   }
   if (command === 'verify') {
     return verify({

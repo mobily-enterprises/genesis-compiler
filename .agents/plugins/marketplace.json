@@ -1,0 +1,20 @@
+{
+  "name": "genesis",
+  "interface": {
+    "displayName": "Genesis"
+  },
+  "plugins": [
+    {
+      "name": "genesis",
+      "source": {
+        "source": "local",
+        "path": "./plugins/genesis"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

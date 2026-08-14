@@ -57,3 +57,21 @@ export async function resolveStackKnowledge(stack) {
   }
   return { components: await Promise.all(stack.components.map(componentKnowledge)) };
 }
+
+export function renderStackKnowledge(knowledge) {
+  return knowledge.components.map(({ component, skill, references }) => [
+    `## Selected component: ${component}`,
+    ...(skill ? [
+      '',
+      '### Skill',
+      '',
+      skill,
+      ...references.flatMap((reference) => [
+        '',
+        `#### ${reference.path}`,
+        '',
+        reference.source,
+      ]),
+    ] : []),
+  ].join('\n')).join('\n\n');
+}

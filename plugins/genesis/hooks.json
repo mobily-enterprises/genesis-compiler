@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v genesis >/dev/null 2>&1; then genesis hook discover; fi",
+            "commandWindows": "genesis hook discover",
+            "timeout": 3,
+            "additionalContextLimit": 1200
+          }
+        ]
+      }
+    ]
+  }
+}

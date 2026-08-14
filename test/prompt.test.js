@@ -47,7 +47,7 @@ Lists notes.
   await assert.rejects(access(path.join(root, '.genesis')));
 });
 
-test('deslop is explicit and uses Stack cleanup guidance', async (t) => {
+test('deslop prompt uses Stack cleanup guidance', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
   const result = await generatePrompt({
     projectRoot: root,
@@ -59,6 +59,18 @@ test('deslop is explicit and uses Stack cleanup guidance', async (t) => {
   assert.match(result.prompt, /junior programmer/u);
 });
 
+test('deslop prompt needs no Stack and retains the default cleanup contract', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const result = await generatePrompt({ projectRoot: root, task: 'deslop' });
+  assert.match(result.prompt, /no repeated helpers/u);
+  assert.match(result.prompt, /unclear or hard to reason about/u);
+  assert.match(result.prompt, /obviously wrong code/u);
+  assert.match(result.prompt, /best practices/u);
+  assert.match(result.prompt, /established patterns in the codebase/u);
+  assert.match(result.prompt, /junior programmer/u);
+  assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
+});
+
 test('Program prompt repairs invalid explanation without blocking prompt generation', async (t) => {
   const root = await testProject(t, { files: { 'src/value.js': 'export const value = 1;\n' } });
   await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
@@ -67,6 +79,31 @@ test('Program prompt repairs invalid explanation without blocking prompt generat
   assert.equal(result.status, 'ready');
   assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');
   assert.match(result.prompt, /Edit only explanatory Markdown below `genesis\/program\/`/u);
+  assert.match(result.prompt, /not tests or fixtures/u);
+});
+
+test('describe prompt can create the complete Blueprint and Program from an undescribed codebase', async (t) => {
+  const root = await testProject(t, {
+    blueprint: '',
+    stack: [],
+    files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
+  });
+  const result = await generatePrompt({
+    projectRoot: root,
+    task: 'describe',
+    request: 'This is a personal notes application.',
+  });
+
+  assert.equal(result.status, 'ready');
+  assert.equal(result.task, 'describe');
+  assert.match(result.prompt, /complete explanatory Blueprint and Program/u);
+  assert.match(result.prompt, /This is a personal notes application\./u);
+  assert.match(result.prompt, /one module for each meaningful public operation/u);
+  assert.match(result.prompt, /Tests are evidence, not implementation/u);
+  assert.match(result.prompt, /use subagents\s+as you judge appropriate/u);
+  assert.match(result.prompt, /responsible for producing one coherent Blueprint\s+and Program/u);
+  assert.match(result.prompt, /"source": "# Blueprint\\n/u);
+  assert.equal(result.verificationCommands.length, 0);
 });
 
 test('Blueprint prompt requires and preserves explicit user intent', async (t) => {

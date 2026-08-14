@@ -14,14 +14,20 @@ technology guidance for an agent the person already uses.
 - `prompts/deslop.txt`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
+- `prompts/describe.txt`
 - `prompts/review.txt`
 
 ## Public contract
 
 `generatePrompt()` returns a directly usable prompt for `work`, `deslop`,
-`program`, `blueprint`, or `review`. Generation is read-only. Missing declared
-resource inputs and invalid optional Program material appear as warnings rather
-than invented values or model failures.
+`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to
+create or refresh the complete non-technical Blueprint and useful subsystem
+Program together. For a codebase too large for careful inspection in one pass,
+that prompt lets the agent choose and coordinate subagents while remaining
+responsible for one coherent result and explicit uncertainties. Generation
+itself is read-only. Missing declared resource inputs and invalid optional
+Program material appear as warnings rather than invented values or model
+failures.
 
 ## Implementation map
 

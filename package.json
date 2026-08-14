@@ -2,7 +2,7 @@
   "name": "genesis-compiler",
   "version": "0.3.0",
   "type": "module",
-  "description": "An agent-independent prompt and verification companion for local codebases.",
+  "description": "An agent-independent prompt, context, cleanup, and verification companion with optional Codex hooks.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"
@@ -22,16 +22,20 @@
     "./cli": "./src/cli.js"
   },
   "files": [
+    ".agents/plugins/marketplace.json",
     "bin",
     "docs/assurance-model.md",
     "docs/stack-components.md",
     "docs/prompt-integration.md",
     "package.descriptor.mjs",
     "prompts/blueprint.txt",
+    "prompts/describe.txt",
     "prompts/deslop.txt",
     "prompts/program.txt",
+    "prompts/reconcile.txt",
     "prompts/review.txt",
     "prompts/work.txt",
+    "plugins/genesis",
     "skills",
     "src",
     "stacks/pieces"

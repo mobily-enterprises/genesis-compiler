@@ -5,15 +5,16 @@ import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
-import { resolveStackKnowledge } from './stack-knowledge.js';
+import { renderStackKnowledge, resolveStackKnowledge } from './stack-knowledge.js';
 import { missingStackResources } from './stack-preflight.js';
 import { stableJson } from './utils.js';
 
-const TASKS = new Set(['work', 'deslop', 'program', 'blueprint', 'review']);
+const TASKS = new Set(['work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
   work: 'Implement the product intent expressed by the current Blueprint.',
   deslop: 'Simplify the current Git-visible work without making unrelated changes.',
   program: 'Refresh the complete useful Program for the code that exists now.',
+  describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
 };
 
@@ -55,24 +56,6 @@ function programContext(program) {
     })),
     ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
   };
-}
-
-function knowledgeText(knowledge) {
-  return knowledge.components.map(({ component, skill, references }) => [
-    `## Selected component: ${component}`,
-    ...(skill ? [
-      '',
-      '### Skill',
-      '',
-      skill,
-      ...references.flatMap((reference) => [
-        '',
-        `#### ${reference.path}`,
-        '',
-        reference.source,
-      ]),
-    ] : []),
-  ].join('\n')).join('\n\n');
 }
 
 function renderPrompt({ instructions, request, context, knowledge = '', cleanup = '' }) {
@@ -130,8 +113,29 @@ export async function generateProjectPrompt({
     };
   }
 
-  const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
   const program = await observeProgram(root);
+  if (task === 'describe') {
+    const blueprint = await readBlueprint(root, { required: true });
+    const prompt = renderPrompt({
+      instructions,
+      request: userRequest,
+      context: {
+        task,
+        projectRoot: root,
+        blueprint: { path: blueprint.path, source: blueprint.source },
+        program: programContext(program),
+      },
+    });
+    return {
+      status: 'ready',
+      task,
+      prompt,
+      warnings: program.diagnostic ? [program.diagnostic] : [],
+      verificationCommands: [],
+    };
+  }
+
+  const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
   if (task === 'program') {
     const prompt = renderPrompt({
       instructions,
@@ -173,7 +177,7 @@ export async function generateProjectPrompt({
     const verification = await inspectVerification({ projectRoot: root, stack });
     context.verificationEvidence = { status: verification.status };
   }
-  const knowledge = task === 'work' ? knowledgeText(await resolveStackKnowledge(stack)) : '';
+  const knowledge = task === 'work' ? renderStackKnowledge(await resolveStackKnowledge(stack)) : '';
   const prompt = renderPrompt({
     instructions,
     request: userRequest,
