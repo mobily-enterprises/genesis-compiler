@@ -43,6 +43,10 @@ What this component contributes.
 - Concise supplemental guidance used during implementation, explanation,
   review, and cleanup.
 
+## Environment files
+
+- Dotenv `.env`
+
 ## Workspace setup
 
 - Prepare `Install dependencies` with `example-runtime`: `example-install` `--locked`
@@ -126,6 +130,15 @@ Precedence is intentionally small and deterministic:
 
 General Stack resources do not gate Workspace setup. In particular, missing
 database variables do not prevent an otherwise independent dependency install.
+
+`Environment files` optionally declares project-relative dotenv projections a
+host may materialize from its own resolved project environment. Genesis
+validates and returns only the format and path; it never reads environment
+values, writes a file, stores a secret, or chooses which variables belong in a
+projection. A project `## Environment files` section in `genesis/stack.md`
+replaces component declarations, including with `- Nothing.`. Without a
+project section, component declarations compose and identical paths collapse.
+The declaration is useful independently of Launch and Workspace setup.
 
 `Launch` is an optional readable declarative recipe for hosts that need to
 offer a preview without guessing how a concrete technology starts. Repeat a
@@ -215,25 +228,39 @@ Replacement component description.
 
 Each field is optional. `Override` replaces only that installed field; `Add`
 then follows the installed or overridden value. These files cannot alter
-dependencies, conflicts, Agent Skill source, indexers, resources, commands,
-Workspace setup, or Launch declarations.
+dependencies, conflicts, Agent Skill source, indexers, resources, environment
+files, commands, Workspace setup, or Launch declarations.
 `genesis stack add` preserves the files and composes their effective prose after
 dependency resolution.
 
 A project may select component ids in `genesis/stack.md`, replace component
-Workspace setup defaults with one project recipe, replace component Verify
-defaults with its own `## Commands`, and replace every component Launch target
-with one project `## Launch` contract. With no project Launch section, selected
-component targets compose; duplicate ids or multiple defaults are rejected
-rather than guessed. `genesis stack add` preserves existing project Workspace
-setup and Launch sections. Adding another language, framework, database, or
-integration is therefore an isolated Stack/indexer contribution rather than a
-prompt or controller special case.
+environment-file declarations, replace component Workspace setup defaults
+with one project recipe, replace component Verify defaults with its own
+`## Commands`, and replace every component Launch target with one project
+`## Launch` contract. With no project Launch section, selected component
+targets compose; duplicate ids or multiple defaults are rejected rather than
+guessed. `genesis stack add` preserves existing project Environment files,
+Workspace setup, and Launch sections. Adding another language, framework,
+database, or integration is therefore an isolated Stack/indexer contribution
+rather than a prompt or controller special case.
 
 Description, Guidance, Agent Skill, and Deslop prose are instructions, not
 verification evidence. Changes to them do not stale an exact successful
-verification record; selected component ids, resources, Workspace setup,
-launch targets, and verification commands remain part of the Stack identity.
+verification record; selected component ids, resources, environment files,
+Workspace setup, launch targets, and verification commands remain part of the
+Stack identity.
+
+Hosts inspect normalized environment-file projections independently:
+
+```js
+import { inspectEnvironmentFiles } from 'genesis-compiler';
+
+const projections = await inspectEnvironmentFiles({ projectRoot });
+```
+
+The result has `status` (`ready` or `unconfigured`), `stackHash`, selected
+`components`, and normalized `files`. Each file contains `format`, `path`, and
+`source`. Values never cross this API boundary.
 
 Fresh-workspace hosts read setup from the package root:
 

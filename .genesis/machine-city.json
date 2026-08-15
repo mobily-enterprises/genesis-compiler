@@ -47,35 +47,36 @@
       "title": "cli.js"
     },
     {
-      "bytes": 3391,
+      "bytes": 3574,
       "districtId": "directory:src",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index.js:withIndexResult:function:15:1",
-        "function:src/index.js:initializeWithIndex:function:27:1",
-        "function:src/index.js:initialize:function:33:8",
-        "function:src/index.js:adoptProject:function:37:8",
-        "function:src/index.js:installCodex:function:56:8",
-        "function:src/index.js:addStack:function:60:8",
-        "function:src/index.js:listStackPieces:function:67:8",
-        "function:src/index.js:inspectLaunch:function:71:8",
-        "function:src/index.js:inspectWorkspaceSetup:function:75:8",
-        "function:src/index.js:generatePrompt:function:79:8",
-        "function:src/index.js:getContext:function:83:8",
-        "function:src/index.js:indexCodebase:function:87:8",
-        "function:src/index.js:verify:function:91:8",
-        "function:src/index.js:check:function:95:8"
+        "function:src/index.js:withIndexResult:function:16:1",
+        "function:src/index.js:initializeWithIndex:function:28:1",
+        "function:src/index.js:initialize:function:34:8",
+        "function:src/index.js:adoptProject:function:38:8",
+        "function:src/index.js:installCodex:function:57:8",
+        "function:src/index.js:addStack:function:61:8",
+        "function:src/index.js:listStackPieces:function:68:8",
+        "function:src/index.js:inspectLaunch:function:72:8",
+        "function:src/index.js:inspectEnvironmentFiles:function:76:8",
+        "function:src/index.js:inspectWorkspaceSetup:function:80:8",
+        "function:src/index.js:generatePrompt:function:84:8",
+        "function:src/index.js:getContext:function:88:8",
+        "function:src/index.js:indexCodebase:function:92:8",
+        "function:src/index.js:verify:function:96:8",
+        "function:src/index.js:check:function:100:8"
       ],
-      "hash": "sha256:f4f20c80132e16fe736545f756557b3812b5710d64e667d7b9e33e8d75418258",
+      "hash": "sha256:58c46d377bf6d56c2fd47d3693c12751c2527a22642c95998509ab79868bd5c8",
       "id": "file:src/index.js",
       "internalFunctionCount": 2,
       "language": "javascript",
-      "lines": 97,
+      "lines": 102,
       "mode": 33188,
       "path": "src/index.js",
-      "publicFunctionCount": 12,
+      "publicFunctionCount": 13,
       "role": "source",
       "title": "index.js"
     },
@@ -338,6 +339,26 @@
       "publicFunctionCount": 1,
       "role": "source",
       "title": "context.js"
+    },
+    {
+      "bytes": 561,
+      "districtId": "directory:src/index",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:src/index/environment-files.js:inspectProjectEnvironmentFiles:function:5:8"
+      ],
+      "hash": "sha256:2597c2ea338ea0fdf8e76953e7afb6f161aad560c73cb5b427570bd438b1f389",
+      "id": "file:src/index/environment-files.js",
+      "internalFunctionCount": 0,
+      "language": "javascript",
+      "lines": 14,
+      "mode": 33188,
+      "path": "src/index/environment-files.js",
+      "publicFunctionCount": 1,
+      "role": "source",
+      "title": "environment-files.js"
     },
     {
       "bytes": 878,
@@ -632,6 +653,29 @@
       "title": "stack-composition.js"
     },
     {
+      "bytes": 2652,
+      "districtId": "directory:src/index",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:src/index/stack-environment-files.js:invalid:function:6:1",
+        "function:src/index/stack-environment-files.js:environmentFilePath:function:14:1",
+        "function:src/index/stack-environment-files.js:parseStackEnvironmentFileLines:function:26:8",
+        "function:src/index/stack-environment-files.js:composeStackEnvironmentFiles:function:60:8"
+      ],
+      "hash": "sha256:2dc393a821ac97383f5bd14ae0667487da5e5e887347b4ee134fb42afef2a990",
+      "id": "file:src/index/stack-environment-files.js",
+      "internalFunctionCount": 2,
+      "language": "javascript",
+      "lines": 83,
+      "mode": 33188,
+      "path": "src/index/stack-environment-files.js",
+      "publicFunctionCount": 2,
+      "role": "source",
+      "title": "stack-environment-files.js"
+    },
+    {
       "bytes": 14893,
       "districtId": "directory:src/index",
       "extractors": [
@@ -671,31 +715,31 @@
       "title": "stack-launch.js"
     },
     {
-      "bytes": 10467,
+      "bytes": 10758,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/stack-piece.js:normalizeStackPieceId:function:11:8",
-        "function:src/index/stack-piece.js:invalid:function:26:1",
-        "function:src/index/stack-piece.js:sections:function:30:1",
-        "function:src/index/stack-piece.js:textSection:function:44:1",
-        "function:src/index/stack-piece.js:customizationSections:function:48:1",
-        "function:src/index/stack-piece.js:customizationSections.finishField:function:55:3",
-        "function:src/index/stack-piece.js:idList:function:102:1",
-        "function:src/index/stack-piece.js:skill:function:118:1",
-        "function:src/index/stack-piece.js:resources:function:150:1",
-        "function:src/index/stack-piece.js:parseStackPieceSource:function:203:8",
-        "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:241:8",
-        "function:src/index/stack-piece.js:customizedText:function:258:1",
-        "function:src/index/stack-piece.js:applyStackPieceCustomization:function:262:8"
+        "function:src/index/stack-piece.js:normalizeStackPieceId:function:12:8",
+        "function:src/index/stack-piece.js:invalid:function:27:1",
+        "function:src/index/stack-piece.js:sections:function:31:1",
+        "function:src/index/stack-piece.js:textSection:function:45:1",
+        "function:src/index/stack-piece.js:customizationSections:function:49:1",
+        "function:src/index/stack-piece.js:customizationSections.finishField:function:56:3",
+        "function:src/index/stack-piece.js:idList:function:103:1",
+        "function:src/index/stack-piece.js:skill:function:119:1",
+        "function:src/index/stack-piece.js:resources:function:151:1",
+        "function:src/index/stack-piece.js:parseStackPieceSource:function:204:8",
+        "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:247:8",
+        "function:src/index/stack-piece.js:customizedText:function:264:1",
+        "function:src/index/stack-piece.js:applyStackPieceCustomization:function:268:8"
       ],
-      "hash": "sha256:1e106b1a46ddd1f8ed521089212ab35113ef4b5a5beb04e2855eeb152fe3aedc",
+      "hash": "sha256:b4a24b3d2f01ed9c7f2040ffb126d5df2b5634aa4026409190e02834e18f68dc",
       "id": "file:src/index/stack-piece.js",
       "internalFunctionCount": 9,
       "language": "javascript",
-      "lines": 277,
+      "lines": 283,
       "mode": 33188,
       "path": "src/index/stack-piece.js",
       "publicFunctionCount": 4,
@@ -769,30 +813,30 @@
       "title": "stack-workspace-setup.js"
     },
     {
-      "bytes": 9536,
+      "bytes": 10504,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/stack.js:parseSections:function:27:1",
-        "function:src/index/stack.js:componentIds:function:50:1",
-        "function:src/index/stack.js:knownPieces:function:69:1",
-        "function:src/index/stack.js:withoutOuterBlankLines:function:80:1",
-        "function:src/index/stack.js:renderStack:function:87:1",
-        "function:src/index/stack.js:addStackPieces:function:107:8",
-        "function:src/index/stack.js:distinctCommands:function:165:1",
-        "function:src/index/stack.js:resourceDeclarations:function:175:1",
-        "function:src/index/stack.js:composedProse:function:182:1",
-        "function:src/index/stack.js:customizePiece:function:189:1",
-        "function:src/index/stack.js:readStack:function:204:8",
-        "function:src/index/stack.js:stackPromptContext:function:260:8"
+        "function:src/index/stack.js:parseSections:function:37:1",
+        "function:src/index/stack.js:componentIds:function:60:1",
+        "function:src/index/stack.js:knownPieces:function:79:1",
+        "function:src/index/stack.js:withoutOuterBlankLines:function:90:1",
+        "function:src/index/stack.js:renderStack:function:97:1",
+        "function:src/index/stack.js:addStackPieces:function:121:8",
+        "function:src/index/stack.js:distinctCommands:function:187:1",
+        "function:src/index/stack.js:resourceDeclarations:function:197:1",
+        "function:src/index/stack.js:composedProse:function:204:1",
+        "function:src/index/stack.js:customizePiece:function:211:1",
+        "function:src/index/stack.js:readStack:function:226:8",
+        "function:src/index/stack.js:stackPromptContext:function:289:8"
       ],
-      "hash": "sha256:09f135c0ed7871e21e58d910c5dffac7a98e4e13a0258f1e75c84a54abe00c42",
+      "hash": "sha256:9662de75bdc814998f1617e936b18ad0bf25329e20d1970b30f0e9a86e1da637",
       "id": "file:src/index/stack.js",
       "internalFunctionCount": 9,
       "language": "javascript",
-      "lines": 272,
+      "lines": 302,
       "mode": 33188,
       "path": "src/index/stack.js",
       "publicFunctionCount": 3,
@@ -982,7 +1026,25 @@
       "title": "context.test.js"
     },
     {
-      "bytes": 1605,
+      "bytes": 2756,
+      "districtId": "directory:test",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [],
+      "hash": "sha256:e42aa1787742e6c220a0e85eb05aff60f9f7be4406f41f16fb9a0746996624b5",
+      "id": "file:test/environment-files.test.js",
+      "internalFunctionCount": 0,
+      "language": "javascript",
+      "lines": 77,
+      "mode": 33188,
+      "path": "test/environment-files.test.js",
+      "publicFunctionCount": 0,
+      "role": "test",
+      "title": "environment-files.test.js"
+    },
+    {
+      "bytes": 1729,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -990,11 +1052,11 @@
       "functionIds": [
         "function:test/helpers.js:testProject:function:12:8"
       ],
-      "hash": "sha256:f2bdcd03356709943355c0a3d3c314754c6c009940e68f7439b02ae2c473d040",
+      "hash": "sha256:f16c599dcb942cce53a5394d5b8005464242d99f47fecb42f60e77e425dd5c2d",
       "id": "file:test/helpers.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 42,
+      "lines": 44,
       "mode": 33188,
       "path": "test/helpers.js",
       "publicFunctionCount": 1,
@@ -1046,17 +1108,17 @@
       "title": "launch.test.js"
     },
     {
-      "bytes": 1763,
+      "bytes": 1794,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:d2efe86560153ca056caffb35f06dfada157c1de5a9c10b4acc277552c95189f",
+      "hash": "sha256:533a529f5bcd353cde8dd53e5ae29ff76c6f277f1835c263991066288daad23f",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 46,
+      "lines": 47,
       "mode": 33188,
       "path": "test/package.test.js",
       "publicFunctionCount": 0,
@@ -1158,7 +1220,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:035da216a98f35d2c3095de2943d520a7e2d1bfff19938490687438fc21feef6",
+  "codeHash": "sha256:e7ad0f4bff267fc227710798f8a666ad1d308e8fcd0c22b59c29252555284a6d",
   "diagnostics": [],
   "districts": [
     {
@@ -1396,10 +1458,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:withIndexResult:function:15:1",
+      "id": "function:src/index.js:withIndexResult:function:16:1",
       "kind": "function",
       "language": "javascript",
-      "line": 15,
+      "line": 16,
       "name": "withIndexResult",
       "parameters": [
         "result",
@@ -1418,10 +1480,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:initializeWithIndex:function:27:1",
+      "id": "function:src/index.js:initializeWithIndex:function:28:1",
       "kind": "function",
       "language": "javascript",
-      "line": 27,
+      "line": 28,
       "name": "initializeWithIndex",
       "parameters": [
         "projectRoot"
@@ -1439,10 +1501,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:initialize:function:33:8",
+      "id": "function:src/index.js:initialize:function:34:8",
       "kind": "function",
       "language": "javascript",
-      "line": 33,
+      "line": 34,
       "name": "initialize",
       "parameters": [
         "{ projectRoot = process.cwd() } = {}"
@@ -1460,10 +1522,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:adoptProject:function:37:8",
+      "id": "function:src/index.js:adoptProject:function:38:8",
       "kind": "function",
       "language": "javascript",
-      "line": 37,
+      "line": 38,
       "name": "adoptProject",
       "parameters": [
         "{ projectRoot = process.cwd(), request = '' } = {}"
@@ -1481,10 +1543,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:installCodex:function:56:8",
+      "id": "function:src/index.js:installCodex:function:57:8",
       "kind": "function",
       "language": "javascript",
-      "line": 56,
+      "line": 57,
       "name": "installCodex",
       "parameters": [
         "{ environment = process.env } = {}"
@@ -1502,10 +1564,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:addStack:function:60:8",
+      "id": "function:src/index.js:addStack:function:61:8",
       "kind": "function",
       "language": "javascript",
-      "line": 60,
+      "line": 61,
       "name": "addStack",
       "parameters": [
         "{ pieces, projectRoot = process.cwd() } = {}"
@@ -1523,10 +1585,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:listStackPieces:function:67:8",
+      "id": "function:src/index.js:listStackPieces:function:68:8",
       "kind": "function",
       "language": "javascript",
-      "line": 67,
+      "line": 68,
       "name": "listStackPieces",
       "parameters": [],
       "path": "src/index.js",
@@ -1542,10 +1604,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:inspectLaunch:function:71:8",
+      "id": "function:src/index.js:inspectLaunch:function:72:8",
       "kind": "function",
       "language": "javascript",
-      "line": 71,
+      "line": 72,
       "name": "inspectLaunch",
       "parameters": [
         "options"
@@ -1563,10 +1625,31 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:inspectWorkspaceSetup:function:75:8",
+      "id": "function:src/index.js:inspectEnvironmentFiles:function:76:8",
       "kind": "function",
       "language": "javascript",
-      "line": 75,
+      "line": 76,
+      "name": "inspectEnvironmentFiles",
+      "parameters": [
+        "options"
+      ],
+      "path": "src/index.js",
+      "qualifiedName": "inspectEnvironmentFiles",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index.js",
+      "generator": false,
+      "id": "function:src/index.js:inspectWorkspaceSetup:function:80:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 80,
       "name": "inspectWorkspaceSetup",
       "parameters": [
         "options"
@@ -1584,10 +1667,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:generatePrompt:function:79:8",
+      "id": "function:src/index.js:generatePrompt:function:84:8",
       "kind": "function",
       "language": "javascript",
-      "line": 79,
+      "line": 84,
       "name": "generatePrompt",
       "parameters": [
         "options"
@@ -1605,10 +1688,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:getContext:function:83:8",
+      "id": "function:src/index.js:getContext:function:88:8",
       "kind": "function",
       "language": "javascript",
-      "line": 83,
+      "line": 88,
       "name": "getContext",
       "parameters": [
         "{ paths, projectRoot = process.cwd() } = {}"
@@ -1626,10 +1709,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:indexCodebase:function:87:8",
+      "id": "function:src/index.js:indexCodebase:function:92:8",
       "kind": "function",
       "language": "javascript",
-      "line": 87,
+      "line": 92,
       "name": "indexCodebase",
       "parameters": [
         "{ projectRoot = process.cwd(), queries = [], write = true } = {}"
@@ -1647,10 +1730,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:verify:function:91:8",
+      "id": "function:src/index.js:verify:function:96:8",
       "kind": "function",
       "language": "javascript",
-      "line": 91,
+      "line": 96,
       "name": "verify",
       "parameters": [
         "options"
@@ -1668,10 +1751,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:check:function:95:8",
+      "id": "function:src/index.js:check:function:100:8",
       "kind": "function",
       "language": "javascript",
-      "line": 95,
+      "line": 100,
       "name": "check",
       "parameters": [
         "options"
@@ -3599,6 +3682,27 @@
       "visibility": "public"
     },
     {
+      "async": true,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/environment-files.js",
+      "generator": false,
+      "id": "function:src/index/environment-files.js:inspectProjectEnvironmentFiles:function:5:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 5,
+      "name": "inspectProjectEnvironmentFiles",
+      "parameters": [
+        "{ projectRoot } = {}"
+      ],
+      "path": "src/index/environment-files.js",
+      "qualifiedName": "inspectProjectEnvironmentFiles",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
       "async": false,
       "column": 3,
       "container": "GenesisError",
@@ -4574,6 +4678,97 @@
       "column": 1,
       "container": null,
       "extractor": "javascript",
+      "fileId": "file:src/index/stack-environment-files.js",
+      "generator": false,
+      "id": "function:src/index/stack-environment-files.js:invalid:function:6:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 6,
+      "name": "invalid",
+      "parameters": [
+        "environmentPath",
+        "message",
+        "line",
+        "details = {}"
+      ],
+      "path": "src/index/stack-environment-files.js",
+      "qualifiedName": "invalid",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-environment-files.js",
+      "generator": false,
+      "id": "function:src/index/stack-environment-files.js:environmentFilePath:function:14:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 14,
+      "name": "environmentFilePath",
+      "parameters": [
+        "value",
+        "environmentPath",
+        "line"
+      ],
+      "path": "src/index/stack-environment-files.js",
+      "qualifiedName": "environmentFilePath",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-environment-files.js",
+      "generator": false,
+      "id": "function:src/index/stack-environment-files.js:parseStackEnvironmentFileLines:function:26:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 26,
+      "name": "parseStackEnvironmentFileLines",
+      "parameters": [
+        "lines",
+        "{\n  path: environmentPath = 'stack environment files',\n} = {}"
+      ],
+      "path": "src/index/stack-environment-files.js",
+      "qualifiedName": "parseStackEnvironmentFileLines",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-environment-files.js",
+      "generator": false,
+      "id": "function:src/index/stack-environment-files.js:composeStackEnvironmentFiles:function:60:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 60,
+      "name": "composeStackEnvironmentFiles",
+      "parameters": [
+        "components",
+        "projectFiles"
+      ],
+      "path": "src/index/stack-environment-files.js",
+      "qualifiedName": "composeStackEnvironmentFiles",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
       "fileId": "file:src/index/stack-launch.js",
       "generator": false,
       "id": "function:src/index/stack-launch.js:invalid:function:35:1",
@@ -5046,10 +5241,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:normalizeStackPieceId:function:11:8",
+      "id": "function:src/index/stack-piece.js:normalizeStackPieceId:function:12:8",
       "kind": "function",
       "language": "javascript",
-      "line": 11,
+      "line": 12,
       "name": "normalizeStackPieceId",
       "parameters": [
         "value",
@@ -5068,10 +5263,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:invalid:function:26:1",
+      "id": "function:src/index/stack-piece.js:invalid:function:27:1",
       "kind": "function",
       "language": "javascript",
-      "line": 26,
+      "line": 27,
       "name": "invalid",
       "parameters": [
         "piecePath",
@@ -5091,10 +5286,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:sections:function:30:1",
+      "id": "function:src/index/stack-piece.js:sections:function:31:1",
       "kind": "function",
       "language": "javascript",
-      "line": 30,
+      "line": 31,
       "name": "sections",
       "parameters": [
         "source"
@@ -5112,10 +5307,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:textSection:function:44:1",
+      "id": "function:src/index/stack-piece.js:textSection:function:45:1",
       "kind": "function",
       "language": "javascript",
-      "line": 44,
+      "line": 45,
       "name": "textSection",
       "parameters": [
         "all",
@@ -5134,10 +5329,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:customizationSections:function:48:1",
+      "id": "function:src/index/stack-piece.js:customizationSections:function:49:1",
       "kind": "function",
       "language": "javascript",
-      "line": 48,
+      "line": 49,
       "name": "customizationSections",
       "parameters": [
         "source",
@@ -5156,10 +5351,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:customizationSections.finishField:function:55:3",
+      "id": "function:src/index/stack-piece.js:customizationSections.finishField:function:56:3",
       "kind": "function",
       "language": "javascript",
-      "line": 55,
+      "line": 56,
       "name": "finishField",
       "parameters": [],
       "path": "src/index/stack-piece.js",
@@ -5175,10 +5370,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:idList:function:102:1",
+      "id": "function:src/index/stack-piece.js:idList:function:103:1",
       "kind": "function",
       "language": "javascript",
-      "line": 102,
+      "line": 103,
       "name": "idList",
       "parameters": [
         "all",
@@ -5199,10 +5394,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:skill:function:118:1",
+      "id": "function:src/index/stack-piece.js:skill:function:119:1",
       "kind": "function",
       "language": "javascript",
-      "line": 118,
+      "line": 119,
       "name": "skill",
       "parameters": [
         "all",
@@ -5221,10 +5416,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:resources:function:150:1",
+      "id": "function:src/index/stack-piece.js:resources:function:151:1",
       "kind": "function",
       "language": "javascript",
-      "line": 150,
+      "line": 151,
       "name": "resources",
       "parameters": [
         "all",
@@ -5243,10 +5438,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:parseStackPieceSource:function:203:8",
+      "id": "function:src/index/stack-piece.js:parseStackPieceSource:function:204:8",
       "kind": "function",
       "language": "javascript",
-      "line": 203,
+      "line": 204,
       "name": "parseStackPieceSource",
       "parameters": [
         "value",
@@ -5265,10 +5460,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:241:8",
+      "id": "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:247:8",
       "kind": "function",
       "language": "javascript",
-      "line": 241,
+      "line": 247,
       "name": "parseStackPieceCustomizationSource",
       "parameters": [
         "value",
@@ -5287,10 +5482,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:customizedText:function:258:1",
+      "id": "function:src/index/stack-piece.js:customizedText:function:264:1",
       "kind": "function",
       "language": "javascript",
-      "line": 258,
+      "line": 264,
       "name": "customizedText",
       "parameters": [
         "original",
@@ -5310,10 +5505,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:applyStackPieceCustomization:function:262:8",
+      "id": "function:src/index/stack-piece.js:applyStackPieceCustomization:function:268:8",
       "kind": "function",
       "language": "javascript",
-      "line": 262,
+      "line": 268,
       "name": "applyStackPieceCustomization",
       "parameters": [
         "piece",
@@ -5531,10 +5726,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:parseSections:function:27:1",
+      "id": "function:src/index/stack.js:parseSections:function:37:1",
       "kind": "function",
       "language": "javascript",
-      "line": 27,
+      "line": 37,
       "name": "parseSections",
       "parameters": [
         "source"
@@ -5552,10 +5747,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:componentIds:function:50:1",
+      "id": "function:src/index/stack.js:componentIds:function:60:1",
       "kind": "function",
       "language": "javascript",
-      "line": 50,
+      "line": 60,
       "name": "componentIds",
       "parameters": [
         "sections"
@@ -5573,10 +5768,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:knownPieces:function:69:1",
+      "id": "function:src/index/stack.js:knownPieces:function:79:1",
       "kind": "function",
       "language": "javascript",
-      "line": 69,
+      "line": 79,
       "name": "knownPieces",
       "parameters": [
         "resolution"
@@ -5594,10 +5789,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:withoutOuterBlankLines:function:80:1",
+      "id": "function:src/index/stack.js:withoutOuterBlankLines:function:90:1",
       "kind": "function",
       "language": "javascript",
-      "line": 80,
+      "line": 90,
       "name": "withoutOuterBlankLines",
       "parameters": [
         "lines = []"
@@ -5615,13 +5810,13 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:renderStack:function:87:1",
+      "id": "function:src/index/stack.js:renderStack:function:97:1",
       "kind": "function",
       "language": "javascript",
-      "line": 87,
+      "line": 97,
       "name": "renderStack",
       "parameters": [
-        "{\n  commandLines = [],\n  componentIds: componentIdsValue,\n  launchLines = null,\n  workspaceSetupLines = null,\n}"
+        "{\n  commandLines = [],\n  componentIds: componentIdsValue,\n  environmentFileLines = null,\n  launchLines = null,\n  workspaceSetupLines = null,\n}"
       ],
       "path": "src/index/stack.js",
       "qualifiedName": "renderStack",
@@ -5636,10 +5831,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:addStackPieces:function:107:8",
+      "id": "function:src/index/stack.js:addStackPieces:function:121:8",
       "kind": "function",
       "language": "javascript",
-      "line": 107,
+      "line": 121,
       "name": "addStackPieces",
       "parameters": [
         "{ pieces, projectRoot }"
@@ -5657,10 +5852,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:distinctCommands:function:165:1",
+      "id": "function:src/index/stack.js:distinctCommands:function:187:1",
       "kind": "function",
       "language": "javascript",
-      "line": 165,
+      "line": 187,
       "name": "distinctCommands",
       "parameters": [
         "commands"
@@ -5678,10 +5873,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:resourceDeclarations:function:175:1",
+      "id": "function:src/index/stack.js:resourceDeclarations:function:197:1",
       "kind": "function",
       "language": "javascript",
-      "line": 175,
+      "line": 197,
       "name": "resourceDeclarations",
       "parameters": [
         "components"
@@ -5699,10 +5894,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:composedProse:function:182:1",
+      "id": "function:src/index/stack.js:composedProse:function:204:1",
       "kind": "function",
       "language": "javascript",
-      "line": 182,
+      "line": 204,
       "name": "composedProse",
       "parameters": [
         "components",
@@ -5721,10 +5916,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:customizePiece:function:189:1",
+      "id": "function:src/index/stack.js:customizePiece:function:211:1",
       "kind": "function",
       "language": "javascript",
-      "line": 189,
+      "line": 211,
       "name": "customizePiece",
       "parameters": [
         "projectRoot",
@@ -5743,10 +5938,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:readStack:function:204:8",
+      "id": "function:src/index/stack.js:readStack:function:226:8",
       "kind": "function",
       "language": "javascript",
-      "line": 204,
+      "line": 226,
       "name": "readStack",
       "parameters": [
         "projectRoot"
@@ -5764,10 +5959,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:stackPromptContext:function:260:8",
+      "id": "function:src/index/stack.js:stackPromptContext:function:289:8",
       "kind": "function",
       "language": "javascript",
-      "line": 260,
+      "line": 289,
       "name": "stackPromptContext",
       "parameters": [
         "stack"
@@ -6117,7 +6312,7 @@
       "name": "testProject",
       "parameters": [
         "t",
-        "{\n  blueprint = 'A small application.',\n  files = {},\n  stack = ['nodejs'],\n  commands = [],\n  workspaceSetup = null,\n  launch = null,\n  syncSkills = true,\n} = {}"
+        "{\n  blueprint = 'A small application.',\n  files = {},\n  stack = ['nodejs'],\n  commands = [],\n  environmentFiles = null,\n  workspaceSetup = null,\n  launch = null,\n  syncSkills = true,\n} = {}"
       ],
       "path": "test/helpers.js",
       "qualifiedName": "testProject",

@@ -30,7 +30,7 @@ package.
 `listStackPieces()` returns each installed component's id, description,
 optional Guidance, dependencies, conflicts, optional Agent Skill directory, and
 declared resources, structural indexers, optional Workspace setup steps, and
-optional launch target ids. The CLI renders the same catalog through
+optional environment-file declarations and launch target ids. The CLI renders the same catalog through
 `genesis stack list`. The built-in `vue` piece depends on `nodejs`, contributes
 supplemental reactive hydration guidance, and does not own or replace a generic
 `vue` Agent Skill. The concrete `jskit` piece provides workspace installation
@@ -40,4 +40,5 @@ and application Launch recipes; generic `nodejs` and `php` provide neither.
 
 - `readBuiltinStackCatalog()` — loads and validates every bundled component.
 - `parseStackPieceSource()` — interprets the concise component Markdown format.
+- `parseStackEnvironmentFileLines()` — validates optional host projection declarations.
 - `parseStackWorkspaceSetupLines()` — validates optional human-readable preparation recipes.

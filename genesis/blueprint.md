@@ -17,7 +17,10 @@ are reported rather than merged, and generic language components declare no
 installer. A technology may name the project marker that makes its setup
 applicable; inspection stays unconfigured rather than failing until that marker
 exists. General external-resource requirements do not block unrelated
-dependency installation. A host may also read a launch recipe without Genesis
+dependency installation. A Stack may also declare project-relative environment
+files that a host can materialize from its own resolved values. Genesis returns
+only their formats and paths; it never reads values, writes environment files,
+or stores secrets. A host may also read a launch recipe without Genesis
 choosing a runtime or owning processes, ports, browsers, Git, or credentials.
 Launch is concise reviewable Markdown: concrete components may provide targets,
 while generic language components do not guess how an application starts.

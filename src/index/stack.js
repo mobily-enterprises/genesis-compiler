@@ -6,6 +6,10 @@ import { GenesisError } from './errors.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { resolveStackPieces } from './stack-composition.js';
+import {
+  composeStackEnvironmentFiles,
+  parseStackEnvironmentFileLines,
+} from './stack-environment-files.js';
 import { composeStackLaunchTargets, parseStackLaunchLines } from './stack-launch.js';
 import {
   composeStackWorkspaceSetup,
@@ -21,7 +25,13 @@ import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
-const STACK_SECTIONS = new Set(['Components', 'Workspace setup', 'Commands', 'Launch']);
+const STACK_SECTIONS = new Set([
+  'Components',
+  'Environment files',
+  'Workspace setup',
+  'Commands',
+  'Launch',
+]);
 const STACK_CUSTOMIZATION_ROOT = 'genesis/stack';
 
 function parseSections(source) {
@@ -87,6 +97,7 @@ function withoutOuterBlankLines(lines = []) {
 function renderStack({
   commandLines = [],
   componentIds: componentIdsValue,
+  environmentFileLines = null,
   launchLines = null,
   workspaceSetupLines = null,
 }) {
@@ -95,6 +106,9 @@ function renderStack({
     '',
     '## Components',
     ...componentIdsValue.map((id) => `- \`${id}\``),
+    ...(environmentFileLines === null
+      ? []
+      : ['', '## Environment files', '', ...withoutOuterBlankLines(environmentFileLines)]),
     ...(workspaceSetupLines === null
       ? []
       : ['', '## Workspace setup', '', ...withoutOuterBlankLines(workspaceSetupLines)]),
@@ -129,6 +143,13 @@ export async function addStackPieces({ pieces, projectRoot }) {
   )).map(({ id }) => id);
   const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
+  const environmentFileLines = sections.has('Environment files')
+    ? sections.get('Environment files')
+    : null;
+  parseStackEnvironmentFileLines(
+    environmentFileLines === null ? undefined : environmentFileLines,
+    { path: STACK_PATH },
+  );
   const launchLines = sections.has('Launch') ? sections.get('Launch') : null;
   parseStackLaunchLines(launchLines === null ? undefined : launchLines, { path: STACK_PATH });
   const workspaceSetupLines = sections.has('Workspace setup')
@@ -141,6 +162,7 @@ export async function addStackPieces({ pieces, projectRoot }) {
   const rendered = renderStack({
     commandLines,
     componentIds: selected,
+    environmentFileLines,
     launchLines,
     workspaceSetupLines,
   });
@@ -228,6 +250,11 @@ export async function readStack(projectRoot) {
   const componentCommands = components.flatMap((piece) => piece.commands);
   const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
   const resources = resourceDeclarations(components);
+  const projectEnvironmentFiles = parseStackEnvironmentFileLines(
+    sections.has('Environment files') ? sections.get('Environment files') : undefined,
+    { path: STACK_PATH },
+  );
+  const environmentFiles = composeStackEnvironmentFiles(components, projectEnvironmentFiles);
   const projectLaunch = parseStackLaunchLines(
     sections.has('Launch') ? sections.get('Launch') : undefined,
     { path: STACK_PATH },
@@ -243,12 +270,14 @@ export async function readStack(projectRoot) {
     identityHash: sha256(stableJson({
       components: components.map(({ id }) => id),
       commands: commands.map(({ label, argv }) => ({ label, argv })),
+      environmentFiles,
       launchTargets,
       resources,
       workspaceSetup,
     })),
     components,
     commands,
+    environmentFiles,
     launchTargets,
     workspaceSetup,
     resources,
@@ -266,6 +295,7 @@ export function stackPromptContext(stack) {
       requires: piece.requires,
     })),
     verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    environmentFiles: stack.environmentFiles,
     launchTargets: stack.launchTargets,
     workspaceSetup: stack.workspaceSetup,
   };

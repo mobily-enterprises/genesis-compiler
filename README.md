@@ -130,6 +130,13 @@ multiple component recipes are reported as ambiguous and never merged.
 Genesis does not run the recipe. Stack resources such as database variables do
 not gate dependency installation.
 
+Hosts that manage project environments can call `inspectEnvironmentFiles()`.
+An optional readable `## Environment files` section declares safe
+project-relative dotenv projections such as `.env`. A project declaration
+replaces component defaults, including with `- Nothing.`; otherwise component
+paths compose. Genesis reports paths only and never reads values, writes files,
+stores secrets, or decides which resolved values a host should materialize.
+
 Hosts that provide previews can call the public `inspectLaunch()` API. An
 optional readable `## Launch` section in `genesis/stack.md` declares labeled
 targets, exact backticked argument tokens, relative working directories,
@@ -382,6 +389,7 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectEnvironmentFiles,
   inspectLaunch,
   inspectWorkspaceSetup,
   installCodex,
@@ -403,6 +411,8 @@ preparation recipe—or an explicit unconfigured or ambiguous result—for a hos
 to execute with its own pinned runtimes, caches, process isolation, and
 credentials. A configured recipe may remain unconfigured while it waits for a
 technology-declared project marker.
+`inspectEnvironmentFiles()` returns normalized Stack-declared dotenv
+projection paths without reading or returning any environment value.
 `inspectLaunch()` returns a validated, normalized Stack launch declaration for
 a host to execute with its own runtime, port, process, readiness, preview
 identity, secret, and browser policy.

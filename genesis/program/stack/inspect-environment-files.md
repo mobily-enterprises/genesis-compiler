@@ -1,0 +1,35 @@
+# Inspect Stack environment files
+
+Returns the effective environment-file projection declaration to a host without
+reading values or taking ownership of secrets.
+
+## Sources
+
+- `src/index.js`
+- `src/index/environment-files.js`
+- `src/index/stack.js`
+- `src/index/stack-environment-files.js`
+- `src/index/stack-piece.js`
+- `src/index/stack-process.js`
+- `stacks/pieces/jskit.md`
+
+## Public contract
+
+`inspectEnvironmentFiles()` reads the effective Stack and returns `ready` or
+`unconfigured` with its identity hash, selected components, and normalized
+project-relative environment files. Each file has an explicit format and
+source. Genesis validates only this declaration: it never reads environment
+values, writes a projection, stores a secret, or chooses which host values are
+included.
+
+A project `## Environment files` section replaces component defaults,
+including with `- Nothing.`. Without a project section, component declarations
+compose and identical paths collapse. The concrete `jskit` component declares
+the conventional `.env` dotenv projection.
+
+## Implementation map
+
+- `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.
+- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.
+- `inspectProjectEnvironmentFiles()` — returns the normalized host contract without reading or writing values.
+- `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.

@@ -1,5 +1,6 @@
 import { GenesisError } from './errors.js';
 import { parseStackCommandLines } from './stack-command.js';
+import { parseStackEnvironmentFileLines } from './stack-environment-files.js';
 import { parseStackLaunchLines } from './stack-launch.js';
 import { parseStackWorkspaceSetupLines } from './stack-workspace-setup.js';
 import { normalizeSource } from './utils.js';
@@ -215,6 +216,10 @@ export function parseStackPieceSource(value, {
   const deslop = textSection(all, 'Deslop');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
+  const environmentFiles = parseStackEnvironmentFileLines(
+    all.has('Environment files') ? all.get('Environment files') : undefined,
+    { path: piecePath },
+  );
   const launch = parseStackLaunchLines(all.has('Launch') ? all.get('Launch') : undefined, {
     path: piecePath,
   });
@@ -232,6 +237,7 @@ export function parseStackPieceSource(value, {
     skill: skill(all, piecePath),
     resources: resources(all, piecePath),
     commands: commands.map(({ line: _line, ...command }) => command),
+    environmentFiles: environmentFiles || [],
     launchTargets: launch?.targets || [],
     workspaceSetupSteps: workspaceSetup || [],
     deslop,

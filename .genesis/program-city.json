@@ -264,6 +264,35 @@
       "title": "Manage project Agent Skills"
     },
     {
+      "description": "Returns the effective environment-file projection declaration to a host without\nreading values or taking ownership of secrets.",
+      "districtId": "subsystem:stack",
+      "id": "operation:stack/inspect-environment-files",
+      "implementationMap": "- `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.\n- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.\n- `inspectProjectEnvironmentFiles()` — returns the normalized host contract without reading or writing values.\n- `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.",
+      "name": "inspect-environment-files",
+      "path": "genesis/program/stack/inspect-environment-files.md",
+      "publicContract": "`inspectEnvironmentFiles()` reads the effective Stack and returns `ready` or\n`unconfigured` with its identity hash, selected components, and normalized\nproject-relative environment files. Each file has an explicit format and\nsource. Genesis validates only this declaration: it never reads environment\nvalues, writes a projection, stores a secret, or chooses which host values are\nincluded.\nA project `## Environment files` section replaces component defaults,\nincluding with `- Nothing.`. Without a project section, component declarations\ncompose and identical paths collapse. The concrete `jskit` component declares\nthe conventional `.env` dotenv projection.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/index/environment-files.js",
+        "file:src/index/stack.js",
+        "file:src/index/stack-environment-files.js",
+        "file:src/index/stack-piece.js",
+        "file:src/index/stack-process.js",
+        "file:stacks/pieces/jskit.md"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/index/environment-files.js",
+        "src/index/stack.js",
+        "src/index/stack-environment-files.js",
+        "src/index/stack-piece.js",
+        "src/index/stack-process.js",
+        "stacks/pieces/jskit.md"
+      ],
+      "subsystem": "stack",
+      "title": "Inspect Stack environment files"
+    },
+    {
       "description": "Returns exact declarative launch data to a host without taking ownership of\nexecution.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/inspect-launch",
@@ -335,10 +364,10 @@
       "description": "Lists the technology-guidance components bundled with the installed Genesis\npackage.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/list",
-      "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.\n- `parseStackWorkspaceSetupLines()` — validates optional human-readable preparation recipes.",
+      "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.\n- `parseStackEnvironmentFileLines()` — validates optional host projection declarations.\n- `parseStackWorkspaceSetupLines()` — validates optional human-readable preparation recipes.",
       "name": "list",
       "path": "genesis/program/stack/list.md",
-      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory, and\ndeclared resources, structural indexers, optional Workspace setup steps, and\noptional launch target ids. The CLI renders the same catalog through\n`genesis stack list`. The built-in `vue` piece depends on `nodejs`, contributes\nsupplemental reactive hydration guidance, and does not own or replace a generic\n`vue` Agent Skill. The concrete `jskit` piece provides workspace installation\nand application Launch recipes; generic `nodejs` and `php` provide neither.",
+      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory, and\ndeclared resources, structural indexers, optional Workspace setup steps, and\noptional environment-file declarations and launch target ids. The CLI renders the same catalog through\n`genesis stack list`. The built-in `vue` piece depends on `nodejs`, contributes\nsupplemental reactive hydration guidance, and does not own or replace a generic\n`vue` Agent Skill. The concrete `jskit` piece provides workspace installation\nand application Launch recipes; generic `nodejs` and `php` provide neither.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -826,6 +855,41 @@
       "toId": "file:stacks/pieces/jskit.md"
     },
     {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:src/index/environment-files.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-environment-files.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-piece.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-process.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:stacks/pieces/jskit.md"
+    },
+    {
       "fromId": "operation:stack/inspect-launch",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -1096,7 +1160,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:9b5da44e93a0f727c61b216481eb6b842a31638dbac24bcaaa8bfbdcb57aa060",
+  "programHash": "sha256:4286d4a45ff0e2e911f319216e71b1066e7e8953ce5b09bfe0fb9a61cf00a24c",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

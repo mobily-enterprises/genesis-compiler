@@ -31,6 +31,10 @@ generated files, and runtime composition.
 
 - Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
 
+## Environment files
+
+- Dotenv `.env`
+
 ## Launch
 
 ### Target `app`: Run app
