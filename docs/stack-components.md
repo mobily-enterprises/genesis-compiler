@@ -29,6 +29,7 @@ What this component contributes.
 ```json genesis-resource
 {
   "id": "service",
+  "kind": "example-service",
   "environmentAlternatives": [
     { "required": ["SERVICE_URL"] },
     { "required": ["SERVICE_HOST", "SERVICE_PORT"] }

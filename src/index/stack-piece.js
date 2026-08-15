@@ -165,10 +165,12 @@ function resources(all, piecePath) {
       !resource
       || typeof resource.id !== 'string'
       || !STACK_PIECE_ID_PATTERN.test(resource.id)
+      || typeof resource.kind !== 'string'
+      || !STACK_PIECE_ID_PATTERN.test(resource.kind)
       || !Array.isArray(resource.environmentAlternatives)
       || resource.environmentAlternatives.length === 0
     ) {
-      invalid(piecePath, 'A Stack resource needs an id and at least one environment alternative.');
+      invalid(piecePath, 'A Stack resource needs an id, kind, and at least one environment alternative.');
     }
     const environmentAlternatives = resource.environmentAlternatives.map((alternative) => {
       const required = alternative?.required;
@@ -189,7 +191,7 @@ function resources(all, piecePath) {
       ) invalid(piecePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
       return { required: [...required], allowEmpty: [...allowEmpty] };
     });
-    return { id: resource.id, environmentAlternatives };
+    return { id: resource.id, kind: resource.kind, environmentAlternatives };
   });
   if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
     invalid(piecePath, '## Resources contains a duplicate resource id.');

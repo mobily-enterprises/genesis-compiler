@@ -105,6 +105,7 @@ test('common language Stack pieces select shared structural indexers', async (t)
 test('generic preflight evaluates component-declared alternatives without database code', async (t) => {
   const root = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
   const stack = await readStack(root);
+  assert.equal(stack.resources[0].resource.kind, 'mysql');
   const [blocked] = missingStackResources({ environment: {}, resources: stack.resources });
   assert.equal(blocked.code, 'STACK_RESOURCE_MISSING');
   assert.deepEqual(blocked.details.alternatives, [
@@ -275,7 +276,7 @@ Broken resource.
 ## Resources
 
 \`\`\`json genesis-resource
-{"id":"database","environmentAlternatives":[{"allowEmpty":[]}]}
+{"id":"database","kind":"mysql","environmentAlternatives":[{"allowEmpty":[]}]}
 \`\`\`
 
 ## Deslop

@@ -715,7 +715,7 @@
       "title": "stack-launch.js"
     },
     {
-      "bytes": 10758,
+      "bytes": 10882,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -730,16 +730,16 @@
         "function:src/index/stack-piece.js:idList:function:103:1",
         "function:src/index/stack-piece.js:skill:function:119:1",
         "function:src/index/stack-piece.js:resources:function:151:1",
-        "function:src/index/stack-piece.js:parseStackPieceSource:function:204:8",
-        "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:247:8",
-        "function:src/index/stack-piece.js:customizedText:function:264:1",
-        "function:src/index/stack-piece.js:applyStackPieceCustomization:function:268:8"
+        "function:src/index/stack-piece.js:parseStackPieceSource:function:206:8",
+        "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:249:8",
+        "function:src/index/stack-piece.js:customizedText:function:266:1",
+        "function:src/index/stack-piece.js:applyStackPieceCustomization:function:270:8"
       ],
-      "hash": "sha256:b4a24b3d2f01ed9c7f2040ffb126d5df2b5634aa4026409190e02834e18f68dc",
+      "hash": "sha256:7bbd8a1a836e490f51e49f98894016444a3a831073947522ff8306c620ad2d73",
       "id": "file:src/index/stack-piece.js",
       "internalFunctionCount": 9,
       "language": "javascript",
-      "lines": 283,
+      "lines": 285,
       "mode": 33188,
       "path": "src/index/stack-piece.js",
       "publicFunctionCount": 4,
@@ -1026,17 +1026,17 @@
       "title": "context.test.js"
     },
     {
-      "bytes": 3566,
+      "bytes": 3627,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:1bcc0b691db49626aea643685f835414b164cb890a1fdfac6460dbf24446a307",
+      "hash": "sha256:c08809b1761163f537b93a97942edb0aa29a8f832b1d063116a7241aac1d736d",
       "id": "file:test/environment-files.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 98,
+      "lines": 99,
       "mode": 33188,
       "path": "test/environment-files.test.js",
       "publicFunctionCount": 0,
@@ -1162,17 +1162,17 @@
       "title": "prompt.test.js"
     },
     {
-      "bytes": 10871,
+      "bytes": 10945,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:af68da838bfef3f1de89e355c701e22aebd6e012cddce28017e508c0a73bcc3c",
+      "hash": "sha256:c1c233e40186c1f6c645fe31a68e0b401a8faf48f49f126970e80878edaa245b",
       "id": "file:test/stack.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 290,
+      "lines": 291,
       "mode": 33188,
       "path": "test/stack.test.js",
       "publicFunctionCount": 0,
@@ -1220,7 +1220,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:3ec7c8ee0311e3372aa80bdf7fdbc9233e97c84e99a851d36a2f53d58145bfd0",
+  "codeHash": "sha256:174c41a426075dd0e79644a7d6a29774a9385d1a9f3ef49c69c0fe9ca07ed7c2",
   "diagnostics": [],
   "districts": [
     {
@@ -5438,10 +5438,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:parseStackPieceSource:function:204:8",
+      "id": "function:src/index/stack-piece.js:parseStackPieceSource:function:206:8",
       "kind": "function",
       "language": "javascript",
-      "line": 204,
+      "line": 206,
       "name": "parseStackPieceSource",
       "parameters": [
         "value",
@@ -5460,10 +5460,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:247:8",
+      "id": "function:src/index/stack-piece.js:parseStackPieceCustomizationSource:function:249:8",
       "kind": "function",
       "language": "javascript",
-      "line": 247,
+      "line": 249,
       "name": "parseStackPieceCustomizationSource",
       "parameters": [
         "value",
@@ -5482,10 +5482,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:customizedText:function:264:1",
+      "id": "function:src/index/stack-piece.js:customizedText:function:266:1",
       "kind": "function",
       "language": "javascript",
-      "line": 264,
+      "line": 266,
       "name": "customizedText",
       "parameters": [
         "original",
@@ -5505,10 +5505,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-piece.js",
       "generator": false,
-      "id": "function:src/index/stack-piece.js:applyStackPieceCustomization:function:268:8",
+      "id": "function:src/index/stack-piece.js:applyStackPieceCustomization:function:270:8",
       "kind": "function",
       "language": "javascript",
-      "line": 268,
+      "line": 270,
       "name": "applyStackPieceCustomization",
       "parameters": [
         "piece",

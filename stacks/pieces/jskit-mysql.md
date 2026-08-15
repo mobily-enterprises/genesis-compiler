@@ -14,6 +14,7 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
 ```json genesis-resource
 {
   "id": "database",
+  "kind": "mysql",
   "environmentAlternatives": [
     {
       "required": ["DATABASE_URL"]

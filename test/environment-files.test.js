@@ -57,6 +57,7 @@ test('environment inspection reports resource inputs without exposing their valu
 
   assert.equal(missing.status, 'missing-inputs');
   assert.equal(missing.resources[0].resource.id, 'database');
+  assert.equal(missing.resources[0].resource.kind, 'mysql');
   assert.equal(missing.diagnostics.length, 1);
 
   const ready = await inspectEnvironment({
