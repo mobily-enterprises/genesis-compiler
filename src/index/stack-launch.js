@@ -118,11 +118,33 @@ function targetDraft(match, launchPath, line) {
     workdir: '.',
     preferredPort: null,
     urlPath: '/',
+    readiness: null,
     runtimeRequirements: [],
     steps: [],
     previewIdentity: null,
     seen: new Set(),
     line,
+  };
+}
+
+function parseReadiness(source, launchPath, line) {
+  const match = source.match(/^- Ready when: `GET` `([^`\r\n]+)` returns `([0-9]{3})`$/u);
+  if (!match) {
+    invalid(
+      launchPath,
+      'Launch target readiness must use `- Ready when: `GET` `/path` returns `200``.',
+      line,
+    );
+  }
+  const status = Number(match[2]);
+  if (!Number.isInteger(status) || status < 200 || status > 399) {
+    invalid(launchPath, 'Launch target readiness status must be from 200 through 399.', line);
+  }
+  return {
+    kind: 'http',
+    method: 'GET',
+    path: parseUrlPath(match[1], launchPath, line),
+    status,
   };
 }
 
@@ -201,6 +223,17 @@ function parseTargetLine(draft, source, launchPath, line) {
       launchPath,
       line,
       'Launch target Runtimes entry',
+    );
+    return;
+  }
+  if (source.startsWith('- Ready when: ')) {
+    setOnce(
+      draft,
+      'readiness',
+      parseReadiness(source, launchPath, line),
+      launchPath,
+      line,
+      'Launch target Ready when entry',
     );
     return;
   }
@@ -336,6 +369,9 @@ function normalizeTarget(draft, launchPath) {
   if (serverSteps.length !== 1 || draft.steps.at(-1).role !== 'server') {
     invalid(launchPath, `Launch target ${draft.id} needs exactly one final Serve step.`, draft.line);
   }
+  if (!draft.readiness) {
+    invalid(launchPath, `Launch target ${draft.id} needs one Ready when entry.`, draft.line);
+  }
   return {
     id: draft.id,
     label: draft.label,
@@ -343,6 +379,7 @@ function normalizeTarget(draft, launchPath) {
     workdir: draft.workdir,
     preferredPort: draft.preferredPort,
     urlPath: draft.urlPath,
+    readiness: draft.readiness,
     runtimeRequirements: draft.runtimeRequirements,
     steps: draft.steps,
     ...(draft.previewIdentity

@@ -153,8 +153,10 @@ application-owned Preview identity block. Concrete components may provide a
 default: `jskit` declares build followed by `npm start`; generic `nodejs` and
 `php` do not guess. Genesis starts nothing itself. It returns preview identity
 command metadata and environment variable names, never their values. The host
-continues to own pinned runtimes, ports, processes, readiness, identity-command
-execution and secrets, browser binaries, Git, and credentials. See
+continues to own pinned runtimes, ports, processes, readiness probing and
+timeouts, identity-command execution and secrets, browser binaries, Git, and
+credentials. Genesis owns only the exact HTTP readiness predicate declared by
+the selected Stack. See
 [`docs/stack-components.md`](docs/stack-components.md) for the v1 contract.
 
 At session start, Codex receives only a short explanation of how Genesis is
@@ -426,7 +428,7 @@ technology-declared project marker.
 public non-secret defaults, value-free missing-input diagnostics, and dotenv
 projection paths without returning any supplied environment value.
 `inspectLaunch()` returns a validated, normalized Stack launch declaration for
-a host to execute with its own runtime, port, process, readiness, preview
+a host to execute with its own runtime, port, process, readiness probe, preview
 identity, secret, and browser policy.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:

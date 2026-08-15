@@ -22,6 +22,9 @@ function launchLines(targets) {
       ...(target.workdir === undefined ? [] : [`- Workdir: \`${target.workdir}\``]),
       ...(target.preferredPort === undefined ? [] : [`- Preferred port: \`${target.preferredPort}\``]),
       ...(target.urlPath === undefined ? [] : [`- URL path: \`${target.urlPath}\``]),
+      ...(target.readiness === undefined
+        ? []
+        : [`- Ready when: \`${target.readiness.method}\` \`${target.readiness.path}\` returns \`${target.readiness.status}\``]),
       ...(target.runtimeRequirements === undefined
         ? []
         : [`- Runtimes: ${tokens(target.runtimeRequirements)}`]),
@@ -57,6 +60,7 @@ function appTarget(overrides = {}) {
     label: 'Run app',
     default: true,
     preferredPort: 3000,
+    readiness: { method: 'GET', path: '/api/health', status: 200 },
     runtimeRequirements: ['nodejs'],
     steps: [
       { label: 'Build', argv: ['npm', 'run', 'build'] },
@@ -99,6 +103,7 @@ test('inspectLaunch returns a normalized technology-neutral launch recipe', asyn
     workdir: '.',
     preferredPort: 3000,
     urlPath: '/',
+    readiness: { kind: 'http', method: 'GET', path: '/api/health', status: 200 },
     runtimeRequirements: ['nodejs'],
     steps: [
       { label: 'Build', argv: ['npm', 'run', 'build'], role: 'prepare' },
@@ -192,6 +197,7 @@ test('JSKIT supplies build then start while generic languages do not guess Launc
     workdir: '.',
     preferredPort: 3000,
     urlPath: '/',
+    readiness: { kind: 'http', method: 'GET', path: '/api/health', status: 200 },
     runtimeRequirements: ['nodejs'],
     steps: [
       { label: 'Build', argv: ['npm', 'run', 'build'], role: 'prepare' },
@@ -276,6 +282,9 @@ test('Launch rejects ambiguous or unsafe process declarations', () => {
     appTarget({ urlPath: 'https://example.invalid/' }),
     appTarget({ preferredPort: 80 }),
     appTarget({ runtimeRequirements: ['Node.js'] }),
+    appTarget({ readiness: undefined }),
+    appTarget({ readiness: { method: 'GET', path: 'health', status: 200 } }),
+    appTarget({ readiness: { method: 'GET', path: '/health', status: 500 } }),
     appTarget({ steps: [{ label: 'Start', argv: 'npm start', role: 'server' }] }),
     appTarget({ steps: [{ label: 'Start', argv: ['npm', 'start', '{unknown}'], role: 'server' }] }),
     appTarget({ steps: [

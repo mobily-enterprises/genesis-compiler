@@ -162,6 +162,7 @@ test('work prompt carries preview identity declarations but no environment value
     launch: [
       '### Target `app`: Run app',
       '- Default.',
+      '- Ready when: `GET` `/api/health` returns `200`',
       '- Serve `Start`: `npm` `start`',
       '',
       '#### Preview identity',

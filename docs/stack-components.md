@@ -73,6 +73,7 @@ What this component contributes.
 - Workdir: `.`
 - Preferred port: `3000`
 - URL path: `/`
+- Ready when: `GET` `/api/health` returns `200`
 - Runtimes: `nodejs`
 - Prepare `Build`: `npm` `run` `build`
 - Serve `Start`: `npm` `run` `server` `--` `--host` `{host}` `--port` `{port}`
@@ -161,8 +162,9 @@ The declaration is useful independently of Launch and Workspace setup.
 offer a preview without guessing how a concrete technology starts. Repeat a
 ``### Target `id`: label`` block to declare several targets. Default, Workdir,
 Preferred port, URL path, and Runtimes are optional; their normalized defaults
-are false, `.`, null, `/`, and no runtime requirements. Every Prepare or Serve
-command and argument is a separate backticked value returned as an `argv`
+are false, `.`, null, `/`, and no runtime requirements. Every target declares
+one HTTP readiness predicate with a project path and an exact successful status
+from 200 through 399. Every Prepare or Serve command and argument is a separate backticked value returned as an `argv`
 array, never a shell program. A target has exactly one final Serve step; any
 earlier steps must be Prepare steps. Workdir is canonical and project-relative,
 Preferred port is only a hint from 1024 through 65535, and URL path is an
@@ -171,7 +173,8 @@ application path rather than a URL. The only substitutions are `{host}` and
 Launch section to disable component targets.
 
 Genesis validates and reports Launch data but does not select a runtime,
-reserve a port, start a process, decide readiness, or control a browser.
+reserve a port, start a process, probe readiness, or control a browser. The host
+executes the declared predicate and owns its timeout and retry policy.
 
 The optional `#### Preview identity` block is specific to hosts that implement
 the declared `vibe64.preview-identity.command.v1` protocol. Its executable is a

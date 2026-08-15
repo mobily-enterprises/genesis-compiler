@@ -43,6 +43,7 @@ application-owned composition.
 - Default.
 - Preferred port: `3000`
 - URL path: `/`
+- Ready when: `GET` `/api/health` returns `200`
 - Runtimes: `nodejs`
 - Prepare `Build`: `npm` `run` `build`
 - Serve `Start`: `npm` `start`
