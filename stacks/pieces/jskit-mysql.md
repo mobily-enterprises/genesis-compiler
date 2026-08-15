@@ -13,6 +13,10 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
 
 - `jskit-postgresql`
 
+## Environment defaults
+
+- Default `DB_CLIENT`: `mysql2`
+
 ## Resources
 
 ```json genesis-resource
@@ -24,7 +28,7 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
       "required": ["DATABASE_URL"]
     },
     {
-      "required": ["DB_CLIENT", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"],
+      "required": ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"],
       "allowEmpty": ["DB_PASSWORD"]
     }
   ]

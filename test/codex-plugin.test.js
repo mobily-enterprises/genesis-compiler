@@ -7,6 +7,7 @@ import test from 'node:test';
 import { installCodex } from '../src/index.js';
 
 test('Codex plugin installer adds the Genesis marketplace and plugin idempotently', async (t) => {
+  const packageManifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-plugin-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const bin = path.join(root, 'bin');
@@ -29,7 +30,7 @@ if (args.join(' ') === 'plugin marketplace list --json') {
 } else if (args.join(' ') === 'plugin list --json') {
   process.stdout.write(JSON.stringify({ installed: state.installed }));
 } else if (args[0] === 'plugin' && args[1] === 'add') {
-  state.installed = [{ pluginId: 'genesis@genesis', version: '1.2.1', enabled: true }];
+  state.installed = [{ pluginId: 'genesis@genesis', version: '${packageManifest.version}', enabled: true }];
   process.stdout.write('{}');
 } else {
   process.stderr.write('unexpected fake Codex command: ' + args.join(' '));

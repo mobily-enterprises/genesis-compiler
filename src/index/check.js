@@ -6,6 +6,7 @@ import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { missingStackResources } from './stack-preflight.js';
+import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 
 function invalidResult(area, error) {
   return {
@@ -55,7 +56,10 @@ export async function checkProject({ environment = process.env, projectRoot } = 
   } catch (error) {
     skills = { status: 'invalid', diagnostics: [asDiagnostic(error)], skills: [] };
   }
-  const missingResources = missingStackResources({ environment, resources: stack.resources });
+  const missingResources = missingStackResources({
+    environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
+    resources: stack.resources,
+  });
   const verification = await inspectVerification({ projectRoot: root, stack });
   const diagnostics = [
     ...(program.diagnostic ? [program.diagnostic] : []),

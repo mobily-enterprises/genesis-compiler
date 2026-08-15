@@ -65,6 +65,56 @@ test('failed verification clears prior passing evidence', async (t) => {
   await assert.rejects(access(path.join(root, '.genesis/verification.json')));
 });
 
+test('verification waits for a declared workspace marker before resources or commands', async (t) => {
+  const root = await testProject(t, { stack: ['jskit-mysql'] });
+  let ran = false;
+  const result = await verify({
+    environment: {},
+    processRunner: async () => { ran = true; },
+    projectRoot: root,
+  });
+
+  assert.equal(result.status, 'unconfigured');
+  assert.equal(ran, false);
+  assert.deepEqual(result.commands, []);
+  assert.deepEqual(result.diagnostics, [{
+    code: 'STACK_WORKSPACE_SETUP_WAITING',
+    message: 'Workspace setup is waiting for project path: package.json.',
+    details: { paths: ['package.json'] },
+  }]);
+});
+
+test('verification applies Stack defaults beneath explicit environment values', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    files: { 'package.json': '{}\n' },
+  });
+  const environment = {
+    DB_HOST: '127.0.0.1',
+    DB_PORT: '3306',
+    DB_NAME: 'catalogue',
+    DB_USER: 'root',
+    DB_PASSWORD: '',
+  };
+  const observed = [];
+  const result = await verify({
+    environment,
+    processRunner: async (_command, _args, options) => observed.push(options.env),
+    projectRoot: root,
+  });
+
+  assert.equal(result.status, 'passed');
+  assert.equal(observed[0].DB_CLIENT, 'mysql2');
+  assert.equal(observed[0].DB_HOST, '127.0.0.1');
+
+  await verify({
+    environment: { ...environment, DB_CLIENT: 'explicit' },
+    processRunner: async (_command, _args, options) => observed.push(options.env),
+    projectRoot: root,
+  });
+  assert.equal(observed[1].DB_CLIENT, 'explicit');
+});
+
 test('check validates Program structure without claiming semantic currency', async (t) => {
   const root = await testProject(t, { files: { 'src/value.js': 'export const value = 1;\n' } });
   const missing = await check({ projectRoot: root });

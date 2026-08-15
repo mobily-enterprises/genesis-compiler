@@ -1,5 +1,6 @@
 import { gitContext } from './git.js';
 import { missingStackResources } from './stack-preflight.js';
+import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { readStack } from './stack.js';
 import { uniqueSorted } from './utils.js';
 
@@ -10,7 +11,10 @@ export async function inspectProjectLaunch({
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root);
-  const diagnostics = missingStackResources({ environment, resources: stack.resources });
+  const diagnostics = missingStackResources({
+    environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
+    resources: stack.resources,
+  });
   const disabledReason = diagnostics.length === 0
     ? null
     : diagnostics.map(({ message }) => message).join(' ');
@@ -26,6 +30,7 @@ export async function inspectProjectLaunch({
     status,
     stackHash: stack.identityHash,
     components: stack.components.map(({ id }) => id),
+    environmentDefaults: stack.environmentDefaults,
     runtimeRequirements: uniqueSorted(targets.flatMap((target) => target.runtimeRequirements)),
     resources: stack.resources,
     targets,

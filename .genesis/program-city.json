@@ -264,17 +264,18 @@
       "title": "Manage project Agent Skills"
     },
     {
-      "description": "Returns the effective environment-file projection declaration to a host without\nreading values or taking ownership of secrets.",
+      "description": "Returns the effective environment-file projection declaration to a host without\nreturning supplied values or taking ownership of secrets.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/inspect-environment-files",
-      "implementationMap": "- `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.\n- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.\n- `inspectProjectEnvironment()` — returns the normalized host contract without returning or writing values.\n- `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.",
+      "implementationMap": "- `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.\n- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.\n- `parseStackEnvironmentDefaultLines()` — parses public non-secret component constants.\n- `composeStackEnvironmentDefaults()` — collapses matching defaults and rejects conflicts.\n- `withStackEnvironmentDefaults()` — applies defaults beneath explicit host values.\n- `inspectProjectEnvironment()` — returns the normalized host contract without returning or writing values.\n- `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.",
       "name": "inspect-environment-files",
       "path": "genesis/program/stack/inspect-environment-files.md",
-      "publicContract": "`inspectEnvironment()` reads the effective Stack and returns `ready`,\n`missing-inputs`, or `unconfigured` with its identity hash, selected components,\nresource declarations, value-free diagnostics, and normalized project-relative\nenvironment files. Each file has an explicit format and source. Genesis may\ninspect supplied environment values to identify missing inputs, but never\nreturns them, writes a projection, stores a secret, or chooses which host\nvalues are included.\nA project `## Environment files` section replaces component defaults,\nincluding with `- Nothing.`. Without a project section, component declarations\ncompose and identical paths collapse. The concrete `jskit` component declares\nthe conventional `.env` dotenv projection.",
+      "publicContract": "`inspectEnvironment()` reads the effective Stack and returns `ready`,\n`missing-inputs`, or `unconfigured` with its identity hash, selected components,\npublic non-secret `environmentDefaults`, resource declarations, value-free diagnostics, and\nnormalized project-relative environment files. Each default identifies its\nname, value, and component sources; each file has an explicit format and source.\nGenesis applies defaults beneath explicit host values when evaluating resources\nand verification, but never returns supplied values, writes a projection,\nstores a secret, or chooses which host values are included.\nA project `## Environment files` section replaces component defaults,\nincluding with `- Nothing.`. Without a project section, component declarations\ncompose and identical paths collapse. The concrete `jskit` component declares\nthe conventional `.env` dotenv projection.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/index/environment-files.js",
         "file:src/index/stack.js",
+        "file:src/index/stack-environment-defaults.js",
         "file:src/index/stack-environment-files.js",
         "file:src/index/stack-piece.js",
         "file:src/index/stack-process.js",
@@ -284,6 +285,7 @@
         "src/index.js",
         "src/index/environment-files.js",
         "src/index/stack.js",
+        "src/index/stack-environment-defaults.js",
         "src/index/stack-environment-files.js",
         "src/index/stack-piece.js",
         "src/index/stack-process.js",
@@ -296,14 +298,15 @@
       "description": "Returns exact declarative launch data to a host without taking ownership of\nexecution.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/inspect-launch",
-      "implementationMap": "- `parseStackLaunchLines()` — validates the concise Target, step, and optional Preview identity Markdown blocks.\n- `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.\n- `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with Workspace setup.\n- `missingStackResources()` — reports declared missing inputs without exposing their values.",
+      "implementationMap": "- `parseStackLaunchLines()` — validates the concise Target, step, and optional Preview identity Markdown blocks.\n- `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.\n- `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with Workspace setup.\n- `missingStackResources()` — reports declared missing inputs without exposing their values.\n- `withStackEnvironmentDefaults()` — applies integration constants beneath explicit host values.",
       "name": "inspect-launch",
       "path": "genesis/program/stack/inspect-launch.md",
-      "publicContract": "`inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or\n`unconfigured` with its identity hash, selected components, abstract runtime\nrequirements, resource declarations and diagnostics, and normalized launch\ntargets. It inspects supplied environment values but never returns them. Each\ntarget contains argument arrays, a project-relative working directory, an\noptional preferred port, an application path, and exactly one final server\nstep. A target may also expose a normalized application-owned preview identity\ncommand capability: its project-owned command argv, protocol, supported\nidentity types, optional environment variable names, runtimes, and timeout.\nGenesis never reads or returns a value for those names. Genesis does not choose\na runtime, reserve a port, start or monitor a process, decide readiness, run an\nidentity command, supply a secret, control a browser, or manage Git and\ncredentials.\nAn explicit readable project Launch section replaces component defaults.\nOtherwise component targets compose as complete units; duplicate target ids and\nmultiple defaults are rejected rather than merged or inferred. The `jskit`\ncomponent declares build followed by `npm start`; generic `nodejs` and `php`\ndeclare no target.",
+      "publicContract": "`inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or\n`unconfigured` with its identity hash, selected components, abstract runtime\nrequirements, public environment defaults, resource declarations and\ndiagnostics, and normalized launch targets. It inspects supplied environment\nvalues but never returns them. Each\ntarget contains argument arrays, a project-relative working directory, an\noptional preferred port, an application path, and exactly one final server\nstep. A target may also expose a normalized application-owned preview identity\ncommand capability: its project-owned command argv, protocol, supported\nidentity types, optional environment variable names, runtimes, and timeout.\nGenesis never reads or returns a value for those names. Genesis does not choose\na runtime, reserve a port, start or monitor a process, decide readiness, run an\nidentity command, supply a secret, control a browser, or manage Git and\ncredentials.\nAn explicit readable project Launch section replaces component defaults.\nOtherwise component targets compose as complete units; duplicate target ids and\nmultiple defaults are rejected rather than merged or inferred. The `jskit`\ncomponent declares build followed by `npm start`; generic `nodejs` and `php`\ndeclare no target.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/index/launch.js",
         "file:src/index/stack.js",
+        "file:src/index/stack-environment-defaults.js",
         "file:src/index/stack-launch.js",
         "file:src/index/stack-process.js",
         "file:src/index/stack-preflight.js",
@@ -315,6 +318,7 @@
         "src/index.js",
         "src/index/launch.js",
         "src/index/stack.js",
+        "src/index/stack-environment-defaults.js",
         "src/index/stack-launch.js",
         "src/index/stack-process.js",
         "src/index/stack-preflight.js",
@@ -417,7 +421,7 @@
       "description": "Records the technology guidance and checks that apply to the current project.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/select",
-      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `parseStackWorkspaceSetupLines()` — validates ordered shell-free preparation steps and optional project-relative readiness markers.\n- `composeStackWorkspaceSetup()` — applies the project override or reports competing component defaults without merging them.\n- `parseStackLaunchLines()` — validates readable Launch targets, argument tokens, and optional Preview identity capabilities.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves and composes the stored selection and effective prose for prompt, context, check, and verify without hashing prose as evidence.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
+      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `composeStackEnvironmentDefaults()` — composes public integration constants and rejects conflicts.\n- `parseStackWorkspaceSetupLines()` — validates ordered shell-free preparation steps and optional project-relative readiness markers.\n- `composeStackWorkspaceSetup()` — applies the project override or reports competing component defaults without merging them.\n- `parseStackLaunchLines()` — validates readable Launch targets, argument tokens, and optional Preview identity capabilities.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves and composes the stored selection, executable contracts, public environment defaults, and effective prose without hashing prose as evidence.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
       "name": "select",
       "path": "genesis/program/stack/select.md",
       "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands or its\noptional Workspace setup and Launch contracts or matching customization files.\nUnknown, cyclic, or conflicting selections fail with a concrete diagnostic. The\nCLI exposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description, Guidance, and Deslop prose. Selection also synchronizes\nthe complete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
@@ -427,6 +431,7 @@
         "file:src/index/stack.js",
         "file:src/index/stack-composition.js",
         "file:src/index/stack-command.js",
+        "file:src/index/stack-environment-defaults.js",
         "file:src/index/stack-workspace-setup.js",
         "file:src/index/stack-process.js",
         "file:src/index/stack-piece.js",
@@ -439,6 +444,7 @@
         "src/index/stack.js",
         "src/index/stack-composition.js",
         "src/index/stack-command.js",
+        "src/index/stack-environment-defaults.js",
         "src/index/stack-workspace-setup.js",
         "src/index/stack-process.js",
         "src/index/stack-piece.js",
@@ -452,17 +458,19 @@
       "description": "Runs the concrete checks selected for the project and records exactly what\npassed.",
       "districtId": "subsystem:verification",
       "id": "operation:verification/verify",
-      "implementationMap": "- `missingStackResources()` — checks generic alternatives declared by Stack data.\n- `runProcess()` — executes one bounded command without a shell.\n- `writeVerification()` — atomically records passing evidence.",
+      "implementationMap": "- `missingStackResources()` — checks generic alternatives declared by Stack data.\n- `inspectWorkspaceSetupForStack()` — shares readiness semantics with hosts before verification.\n- `withStackEnvironmentDefaults()` — resolves public defaults beneath explicit environment values.\n- `runProcess()` — executes one bounded command without a shell.\n- `writeVerification()` — atomically records passing evidence.",
       "name": "verify",
       "path": "genesis/program/verification/verify.md",
-      "publicContract": "`verify()` reports missing Stack-declared environment inputs before execution,\nthen runs every declared command directly without a shell. Only a complete\nsuccessful run writes `.genesis/verification.json` for the exact code, Stack,\nand commands; a failed run clears prior passing evidence. The Stack identity\ncovers selected components and concrete resource, Workspace setup, Launch, and\ncommand contracts, not Description, Guidance, Deslop, or Agent Skill prose.",
+      "publicContract": "`verify()` first observes the selected technology's Workspace setup readiness.\nA missing declared project marker returns `unconfigured` without evaluating\nlater resources or running a command; a conflicting setup contract is blocked.\nOnce the workspace exists, verification applies public Stack defaults beneath\nexplicit environment values, reports missing Stack-declared inputs, then runs\nevery declared command directly without a shell. Only a complete successful run\nwrites `.genesis/verification.json` for the exact code, Stack, and commands; a\nfailed run clears prior passing evidence. The Stack identity covers selected\ncomponents and concrete environment defaults, resource, Workspace setup,\nLaunch, and command contracts, not Description, Guidance, Deslop, or Agent\nSkill prose.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/verification.js",
         "file:src/index/project-state.js",
         "file:src/index/process.js",
-        "file:src/index/stack-preflight.js"
+        "file:src/index/stack-environment-defaults.js",
+        "file:src/index/stack-preflight.js",
+        "file:src/index/workspace-setup.js"
       ],
       "sources": [
         "src/index.js",
@@ -470,7 +478,9 @@
         "src/index/verification.js",
         "src/index/project-state.js",
         "src/index/process.js",
-        "src/index/stack-preflight.js"
+        "src/index/stack-environment-defaults.js",
+        "src/index/stack-preflight.js",
+        "src/index/workspace-setup.js"
       ],
       "subsystem": "verification",
       "title": "Verify the project"
@@ -872,6 +882,11 @@
     {
       "fromId": "operation:stack/inspect-environment-files",
       "kind": "implemented-by",
+      "toId": "file:src/index/stack-environment-defaults.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
       "toId": "file:src/index/stack-environment-files.js"
     },
     {
@@ -903,6 +918,11 @@
       "fromId": "operation:stack/inspect-launch",
       "kind": "implemented-by",
       "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-launch",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-environment-defaults.js"
     },
     {
       "fromId": "operation:stack/inspect-launch",
@@ -1107,6 +1127,11 @@
     {
       "fromId": "operation:stack/select",
       "kind": "implemented-by",
+      "toId": "file:src/index/stack-environment-defaults.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
       "toId": "file:src/index/stack-workspace-setup.js"
     },
     {
@@ -1157,10 +1182,20 @@
     {
       "fromId": "operation:verification/verify",
       "kind": "implemented-by",
+      "toId": "file:src/index/stack-environment-defaults.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
       "toId": "file:src/index/stack-preflight.js"
+    },
+    {
+      "fromId": "operation:verification/verify",
+      "kind": "implemented-by",
+      "toId": "file:src/index/workspace-setup.js"
     }
   ],
-  "programHash": "sha256:5ad19307de82b4ce584dd37d4721abb70745eb9791b82e738fc7a0277fc90dde",
+  "programHash": "sha256:25f9bc494688ae15ca0265c65b0de947d2be58114d413e13b13a50b501e240a0",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

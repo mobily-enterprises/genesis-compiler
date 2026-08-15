@@ -7,6 +7,9 @@ import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { resolveStackPieces } from './stack-composition.js';
 import {
+  composeStackEnvironmentDefaults,
+} from './stack-environment-defaults.js';
+import {
   composeStackEnvironmentFiles,
   parseStackEnvironmentFileLines,
 } from './stack-environment-files.js';
@@ -250,6 +253,7 @@ export async function readStack(projectRoot) {
   const componentCommands = components.flatMap((piece) => piece.commands);
   const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
   const resources = resourceDeclarations(components);
+  const environmentDefaults = composeStackEnvironmentDefaults(components);
   const projectEnvironmentFiles = parseStackEnvironmentFileLines(
     sections.has('Environment files') ? sections.get('Environment files') : undefined,
     { path: STACK_PATH },
@@ -270,6 +274,7 @@ export async function readStack(projectRoot) {
     identityHash: sha256(stableJson({
       components: components.map(({ id }) => id),
       commands: commands.map(({ label, argv }) => ({ label, argv })),
+      environmentDefaults,
       environmentFiles,
       launchTargets,
       resources,
@@ -277,6 +282,7 @@ export async function readStack(projectRoot) {
     })),
     components,
     commands,
+    environmentDefaults,
     environmentFiles,
     launchTargets,
     workspaceSetup,
@@ -295,6 +301,7 @@ export function stackPromptContext(stack) {
       requires: piece.requires,
     })),
     verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    environmentDefaults: stack.environmentDefaults,
     environmentFiles: stack.environmentFiles,
     launchTargets: stack.launchTargets,
     workspaceSetup: stack.workspaceSetup,

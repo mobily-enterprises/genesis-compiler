@@ -13,6 +13,10 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
 
 - `jskit-mysql`
 
+## Environment defaults
+
+- Default `DB_CLIENT`: `pg`
+
 ## Resources
 
 ```json genesis-resource
@@ -24,7 +28,7 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
       "required": ["DATABASE_URL"]
     },
     {
-      "required": ["DB_CLIENT", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"],
+      "required": ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"],
       "allowEmpty": ["DB_PASSWORD"]
     }
   ]

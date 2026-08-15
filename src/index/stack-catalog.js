@@ -64,6 +64,7 @@ export async function listBuiltinStackPieces() {
       requires: piece.requires,
       conflicts: piece.conflicts,
       indexers: piece.indexers,
+      environmentDefaults: piece.environmentDefaults,
       launchTargets: piece.launchTargets.map(({ id }) => id),
       workspaceSetup: piece.workspaceSetupSteps,
       skill: piece.skill === null ? null : piece.skill.path,

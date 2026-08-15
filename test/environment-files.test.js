@@ -5,6 +5,11 @@ import test from 'node:test';
 
 import { inspectEnvironment } from '../src/index.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
+import {
+  composeStackEnvironmentDefaults,
+  parseStackEnvironmentDefaultLines,
+  withStackEnvironmentDefaults,
+} from '../src/index/stack-environment-defaults.js';
 import { parseStackEnvironmentFileLines } from '../src/index/stack-environment-files.js';
 import { testProject } from './helpers.js';
 
@@ -15,6 +20,7 @@ test('JSKIT declares its environment requirements without reading or writing val
     status: 'ready',
     stackHash: (await readStack(root)).identityHash,
     components: ['nodejs', 'jskit'],
+    environmentDefaults: [],
     files: [{
       format: 'dotenv',
       path: '.env',
@@ -45,6 +51,7 @@ test('a project may replace or disable component environment files', async (t) =
     status: 'unconfigured',
     stackHash: (await readStack(disabled)).identityHash,
     components: ['nodejs', 'jskit'],
+    environmentDefaults: [],
     files: [],
     resources: [],
     diagnostics: [],
@@ -59,6 +66,11 @@ test('environment inspection reports resource inputs without exposing their valu
   assert.equal(missing.resources[0].resource.id, 'database');
   assert.equal(missing.resources[0].resource.kind, 'mysql');
   assert.equal(missing.diagnostics.length, 1);
+  assert.deepEqual(missing.environmentDefaults, [{
+    name: 'DB_CLIENT',
+    value: 'mysql2',
+    sources: ['component:jskit-mysql'],
+  }]);
 
   const ready = await inspectEnvironment({
     environment: { DATABASE_URL: 'mysql://user:super-secret@example.test/database' },
@@ -67,6 +79,30 @@ test('environment inspection reports resource inputs without exposing their valu
   assert.equal(ready.status, 'ready');
   assert.deepEqual(ready.diagnostics, []);
   assert.equal(JSON.stringify(ready).includes('super-secret'), false);
+});
+
+test('database integration defaults complete the selected driver without overriding the host', async (t) => {
+  const mysql = await testProject(t, { stack: ['jskit-mysql'] });
+  const supplied = {
+    DB_HOST: '127.0.0.1',
+    DB_PORT: '3306',
+    DB_NAME: 'catalogue',
+    DB_USER: 'root',
+    DB_PASSWORD: '',
+  };
+  assert.equal((await inspectEnvironment({ environment: supplied, projectRoot: mysql })).status, 'ready');
+
+  const postgresql = await testProject(t, { stack: ['jskit-postgresql'] });
+  const inspected = await inspectEnvironment({ environment: {
+    ...supplied,
+    DB_CLIENT: 'custom-driver',
+  }, projectRoot: postgresql });
+  assert.equal(inspected.status, 'ready');
+  assert.deepEqual(inspected.environmentDefaults, [{
+    name: 'DB_CLIENT',
+    value: 'pg',
+    sources: ['component:jskit-postgresql'],
+  }]);
 });
 
 test('stack add preserves project environment files and they affect Stack identity', async (t) => {
@@ -96,4 +132,34 @@ test('environment files reject unsafe paths, duplicates, and unknown syntax', ()
       { code: 'STACK_ENVIRONMENT_FILES_INVALID' },
     );
   }
+});
+
+test('environment defaults are strict, composable public constants', () => {
+  assert.deepEqual(parseStackEnvironmentDefaultLines([
+    '- Default `DB_CLIENT`: `mysql2`',
+  ]), [{ name: 'DB_CLIENT', value: 'mysql2' }]);
+  assert.deepEqual(withStackEnvironmentDefaults(
+    { DB_HOST: 'localhost', DB_CLIENT: 'explicit' },
+    [{ name: 'DB_CLIENT', value: 'mysql2' }],
+  ), { DB_CLIENT: 'explicit', DB_HOST: 'localhost' });
+
+  for (const lines of [
+    ['- Default `1INVALID`: `value`'],
+    ['- Default `EMPTY`: ``'],
+    ['- Set `DB_CLIENT`: `mysql2`'],
+    ['- Default `DB_CLIENT`: `mysql2`', '- Default `DB_CLIENT`: `pg`'],
+  ]) {
+    assert.throws(
+      () => parseStackEnvironmentDefaultLines(lines),
+      { code: 'STACK_ENVIRONMENT_DEFAULTS_INVALID' },
+    );
+  }
+
+  assert.throws(
+    () => composeStackEnvironmentDefaults([
+      { id: 'mysql', environmentDefaults: [{ name: 'DB_CLIENT', value: 'mysql2' }] },
+      { id: 'postgresql', environmentDefaults: [{ name: 'DB_CLIENT', value: 'pg' }] },
+    ]),
+    { code: 'STACK_ENVIRONMENT_DEFAULTS_INVALID' },
+  );
 });

@@ -68,7 +68,10 @@ test('CLI prints a directly usable prompt and accepts an improvement request', a
 });
 
 test('missing Stack resources remain visible in prompts and block only verification', async (t) => {
-  const root = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
+  const root = await testProject(t, {
+    stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'],
+    files: { 'package.json': '{}\n' },
+  });
   const env = { ...process.env };
   for (const name of ['DATABASE_URL', 'DB_CLIENT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']) delete env[name];
 

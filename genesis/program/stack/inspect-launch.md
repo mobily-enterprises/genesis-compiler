@@ -8,6 +8,7 @@ execution.
 - `src/index.js`
 - `src/index/launch.js`
 - `src/index/stack.js`
+- `src/index/stack-environment-defaults.js`
 - `src/index/stack-launch.js`
 - `src/index/stack-process.js`
 - `src/index/stack-preflight.js`
@@ -19,8 +20,9 @@ execution.
 
 `inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or
 `unconfigured` with its identity hash, selected components, abstract runtime
-requirements, resource declarations and diagnostics, and normalized launch
-targets. It inspects supplied environment values but never returns them. Each
+requirements, public environment defaults, resource declarations and
+diagnostics, and normalized launch targets. It inspects supplied environment
+values but never returns them. Each
 target contains argument arrays, a project-relative working directory, an
 optional preferred port, an application path, and exactly one final server
 step. A target may also expose a normalized application-owned preview identity
@@ -43,3 +45,4 @@ declare no target.
 - `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.
 - `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with Workspace setup.
 - `missingStackResources()` — reports declared missing inputs without exposing their values.
+- `withStackEnvironmentDefaults()` — applies integration constants beneath explicit host values.

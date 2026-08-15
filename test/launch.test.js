@@ -86,6 +86,7 @@ test('inspectLaunch returns a normalized technology-neutral launch recipe', asyn
   const launch = await inspectLaunch({ projectRoot: root, environment: {} });
 
   assert.equal(launch.status, 'ready');
+  assert.deepEqual(launch.environmentDefaults, []);
   assert.match(launch.stackHash, /^sha256:[a-f0-9]{64}$/u);
   assert.deepEqual(launch.components, ['nodejs']);
   assert.deepEqual(launch.runtimeRequirements, ['nodejs']);
@@ -125,7 +126,7 @@ test('inspectLaunch reports declared missing resources without exposing environm
   assert.equal(launch.diagnostics[0].code, 'STACK_RESOURCE_MISSING');
   assert.deepEqual(launch.diagnostics[0].details.alternatives, [
     'DATABASE_URL',
-    'DB_CLIENT + DB_HOST + DB_PORT + DB_NAME + DB_USER + DB_PASSWORD',
+    'DB_HOST + DB_PORT + DB_NAME + DB_USER + DB_PASSWORD',
   ]);
   assert.doesNotMatch(JSON.stringify(launch), /do-not-return-this/u);
 });

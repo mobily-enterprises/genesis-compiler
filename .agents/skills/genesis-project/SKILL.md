@@ -48,6 +48,9 @@ Neither is authority or proof; both may be regenerated with `genesis index`.
 
 ## Verify and report
 
-Use `genesis verify` for the Stack's declared final checks. Report files
-changed, checks actually run, and anything still requiring attention. Never
-claim that an unrun check passed or that passing checks prove the whole product.
+After the selected technology's workspace substrate exists, use `genesis
+verify` for the Stack's declared final checks. An unconfigured result means the
+declared workspace or checks do not exist yet; it is not a failing check. Report
+files changed, checks actually run, and anything still requiring attention.
+Never claim that an unrun check passed or that passing checks prove the whole
+product.

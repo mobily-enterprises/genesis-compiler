@@ -37,6 +37,10 @@ What this component contributes.
 }
 ```
 
+## Environment defaults
+
+- Default `EXAMPLE_DRIVER`: `example`
+
 ## Guidance
 
 ### Technology-specific behavior
@@ -93,7 +97,9 @@ from Genesis or from the declared npm package. Its `SKILL.md`, `references/`,
 Genesis expanding every manual into every prompt. `Resources` declares generic
 alternative environment-name sets reported by prompt generation and checked
 before verification. `allowEmpty` may name a required variable whose empty
-string is valid. `Guidance` is supplemental prose used by work, review, Program,
+string is valid. `Environment defaults` declares public non-secret constants
+owned by a concrete integration; explicit host values take precedence.
+`Guidance` is supplemental prose used by work, review, Program,
 description, and cleanup prompts, as well as path-focused context. `Deslop`
 adds cleanup-only prose to explicit cleanup and the automatic Codex cleanup
 continuation. With no selected component, only the `genesis-deslop` skill
@@ -131,6 +137,16 @@ Precedence is intentionally small and deterministic:
 
 General Stack resources do not gate Workspace setup. In particular, missing
 database variables do not prevent an otherwise independent dependency install.
+
+Each `Environment defaults` entry is one `Default` bullet with a backticked
+environment name and value. Selected
+component defaults compose by name; identical declarations collapse and
+different values fail rather than silently choosing one. Defaults participate
+in Stack identity, resource preflight, prompt context, Launch inspection, and
+verification execution. The JSKIT database integrations use this contract for
+their deterministic `DB_CLIENT` driver ids; generic database pieces do not.
+Secrets and deployment-specific connection values remain host inputs and must
+never be declared as defaults.
 
 `Environment files` optionally declares project-relative dotenv projections a
 host may materialize from its own resolved project environment. Genesis
@@ -230,7 +246,7 @@ Replacement component description.
 Each field is optional. `Override` replaces only that installed field; `Add`
 then follows the installed or overridden value. These files cannot alter
 dependencies, conflicts, Agent Skill source, indexers, resources, environment
-files, commands, Workspace setup, or Launch declarations.
+defaults, environment files, commands, Workspace setup, or Launch declarations.
 `genesis stack add` preserves the files and composes their effective prose after
 dependency resolution.
 
@@ -248,8 +264,8 @@ rather than a prompt or controller special case.
 Description, Guidance, Agent Skill, and Deslop prose are instructions, not
 verification evidence. Changes to them do not stale an exact successful
 verification record; selected component ids, resources, environment files,
-Workspace setup, launch targets, and verification commands remain part of the
-Stack identity.
+environment defaults, Workspace setup, launch targets, and verification
+commands remain part of the Stack identity.
 
 Hosts inspect normalized environment requirements independently:
 
@@ -260,9 +276,10 @@ const projectEnvironment = await inspectEnvironment({ environment, projectRoot }
 ```
 
 The result has `status` (`ready`, `missing-inputs`, or `unconfigured`),
-`stackHash`, selected `components`, declared `resources`, value-free
-`diagnostics`, and normalized `files`. Each file contains `format`, `path`, and
-`source`. Environment values never cross this API boundary.
+`stackHash`, selected `components`, public non-secret `environmentDefaults`,
+declared `resources`, value-free `diagnostics`, and normalized `files`. Each default has
+`name`, `value`, and component `sources`; each file contains `format`, `path`,
+and `source`. Supplied environment values never cross this API boundary.
 
 Fresh-workspace hosts read setup from the package root:
 
@@ -292,11 +309,12 @@ const launch = await inspectLaunch({ projectRoot, environment });
 ```
 
 The result has `status` (`ready`, `blocked`, or `unconfigured`), `stackHash`,
-selected `components`, distinct `runtimeRequirements`, declared `resources`,
+selected `components`, public `environmentDefaults`, distinct
+`runtimeRequirements`, declared `resources`,
 normalized `targets`, and resource `diagnostics`. Each target reports its
 `source`, `available`, and `disabledReason`, plus its normalized
-`previewIdentity` declaration when present. Environment values are inspected
-but never returned. Here, `available` means only that the Stack's declared
+`previewIdentity` declaration when present. Supplied environment values are
+inspected but never returned. Here, `available` means only that the Stack's declared
 resource inputs are present: the host must still reject runtime requirements it
 cannot map. `unconfigured` means there are no targets, `blocked` means declared
 resource inputs are missing, and `ready` means neither condition applies. The

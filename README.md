@@ -131,12 +131,19 @@ Genesis does not run the recipe. Stack resources such as database variables do
 not gate dependency installation.
 
 Hosts that manage project environments can call `inspectEnvironment()`.
+Concrete Stack integrations may declare public, non-secret Environment
+defaults such as the database driver selected by that integration. Explicit
+host or user values take precedence. The built-in JSKIT MySQL and PostgreSQL
+pieces respectively declare `DB_CLIENT=mysql2` and `DB_CLIENT=pg`, so users
+provide connection values rather than restating a deterministic technology
+choice.
 An optional readable `## Environment files` section declares safe
 project-relative dotenv projections such as `.env`. A project declaration
 replaces component defaults, including with `- Nothing.`; otherwise component
-paths compose. Genesis reports resource declarations, value-free missing-input
-diagnostics, and paths. It never returns values, writes files, stores secrets,
-or decides which resolved values a host should materialize.
+paths compose. Genesis reports public defaults, resource declarations,
+value-free missing-input diagnostics, and paths. It never returns supplied
+environment values, writes files, stores secrets, or decides which resolved
+host values should be materialized.
 
 Hosts that provide previews can call the public `inspectLaunch()` API. An
 optional readable `## Launch` section in `genesis/stack.md` declares labeled
@@ -332,8 +339,11 @@ Run the Stack's declared checks explicitly:
 genesis verify
 ```
 
-Genesis first evaluates generic Stack resource declarations, then runs each
-declared command without a shell. A complete successful run writes only
+Genesis first waits for any technology-declared Workspace setup marker. A
+missing marker is `unconfigured`, not a failed command. Once the workspace
+exists, Genesis applies public Stack defaults beneath explicit environment
+values, evaluates generic resource declarations, and runs each declared
+command without a shell. A complete successful run writes only
 `.genesis/verification.json`, recording:
 
 - the exact Git-visible code hash;
@@ -413,8 +423,8 @@ to execute with its own pinned runtimes, caches, process isolation, and
 credentials. A configured recipe may remain unconfigured while it waits for a
 technology-declared project marker.
 `inspectEnvironment()` returns normalized Stack resource declarations,
-value-free missing-input diagnostics, and dotenv projection paths without
-returning any environment value.
+public non-secret defaults, value-free missing-input diagnostics, and dotenv
+projection paths without returning any supplied environment value.
 `inspectLaunch()` returns a validated, normalized Stack launch declaration for
 a host to execute with its own runtime, port, process, readiness, preview
 identity, secret, and browser policy.

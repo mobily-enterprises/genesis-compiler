@@ -2,8 +2,10 @@ import { runProcess } from './process.js';
 import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
 import { clearVerification, writeVerification } from './project-state.js';
+import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
 import { readStack } from './stack.js';
+import { inspectWorkspaceSetupForStack } from './workspace-setup.js';
 
 async function emit(onEvent, event) {
   try { await onEvent?.(event); } catch { /* Progress observers do not control verification. */ }
@@ -17,7 +19,34 @@ export async function verifyProject({
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root);
-  const missing = missingStackResources({ environment, resources: stack.resources });
+  const workspaceSetup = await inspectWorkspaceSetupForStack({ projectRoot: root, stack });
+  if (workspaceSetup.status === 'blocked') {
+    return {
+      status: 'blocked',
+      summary: workspaceSetup.diagnostics.map(({ message }) => message).join(' '),
+      commands: [],
+      diagnostics: workspaceSetup.diagnostics,
+    };
+  }
+  const waiting = workspaceSetup.diagnostics.filter(
+    ({ code }) => code === 'STACK_WORKSPACE_SETUP_WAITING',
+  );
+  if (waiting.length > 0) {
+    return {
+      status: 'unconfigured',
+      summary: waiting.map(({ message }) => message).join(' '),
+      commands: [],
+      diagnostics: waiting,
+    };
+  }
+  const resolvedEnvironment = withStackEnvironmentDefaults(
+    environment,
+    stack.environmentDefaults,
+  );
+  const missing = missingStackResources({
+    environment: resolvedEnvironment,
+    resources: stack.resources,
+  });
   if (missing.length > 0) {
     return {
       status: 'blocked',
@@ -47,6 +76,7 @@ export async function verifyProject({
       });
       await processRunner(command.argv[0], command.argv.slice(1), {
         cwd: root,
+        env: resolvedEnvironment,
         maxBytes: 32 * 1024 * 1024,
         code: 'VERIFICATION_FAILED',
       });

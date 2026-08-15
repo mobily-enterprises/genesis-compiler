@@ -75,6 +75,14 @@ test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contrac
 
 test('the Stack catalog exposes concrete host recipes without guessing from languages', async () => {
   const pieces = await listBuiltinStackPieces();
+  assert.deepEqual(pieces.find(({ id }) => id === 'jskit-mysql').environmentDefaults, [{
+    name: 'DB_CLIENT',
+    value: 'mysql2',
+  }]);
+  assert.deepEqual(pieces.find(({ id }) => id === 'jskit-postgresql').environmentDefaults, [{
+    name: 'DB_CLIENT',
+    value: 'pg',
+  }]);
   assert.deepEqual(pieces.find(({ id }) => id === 'jskit').workspaceSetup, [{
     label: 'Install dependencies',
     argv: ['npm', 'install'],
@@ -110,7 +118,7 @@ test('generic preflight evaluates component-declared alternatives without databa
   assert.equal(blocked.code, 'STACK_RESOURCE_MISSING');
   assert.deepEqual(blocked.details.alternatives, [
     'DATABASE_URL',
-    'DB_CLIENT + DB_HOST + DB_PORT + DB_NAME + DB_USER + DB_PASSWORD',
+    'DB_HOST + DB_PORT + DB_NAME + DB_USER + DB_PASSWORD',
   ]);
   assert.deepEqual(missingStackResources({
     environment: { DATABASE_URL: 'mysql://example.invalid/db' },

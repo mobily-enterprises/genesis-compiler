@@ -5,12 +5,7 @@ import { gitContext } from './git.js';
 import { readStack } from './stack.js';
 import { sha256, stableJson, uniqueSorted } from './utils.js';
 
-/** Read the Stack's workspace preparation recipe without executing it. */
-export async function inspectProjectWorkspaceSetup({
-  projectRoot,
-} = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+export async function inspectWorkspaceSetupForStack({ projectRoot: root, stack }) {
   const diagnostics = [...stack.workspaceSetup.diagnostics];
   if (diagnostics.length === 0) {
     const waitingFor = [];
@@ -52,4 +47,13 @@ export async function inspectProjectWorkspaceSetup({
     steps: stack.workspaceSetup.steps,
     diagnostics,
   };
+}
+
+/** Read the Stack's workspace preparation recipe without executing it. */
+export async function inspectProjectWorkspaceSetup({
+  projectRoot,
+} = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const stack = await readStack(root);
+  return inspectWorkspaceSetupForStack({ projectRoot: root, stack });
 }

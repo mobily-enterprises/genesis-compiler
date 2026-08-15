@@ -49,7 +49,9 @@ Lists notes.
   assert.match(result.prompt, /AVAILABLE AGENT SKILLS/u);
   assert.match(result.prompt, /\.agents\/skills\/jskit\/SKILL\.md/u);
   assert.doesNotMatch(result.prompt, /# JSKIT application operations/u);
-  assert.match(result.prompt, /DB_CLIENT \+ DB_HOST/u);
+  assert.match(result.prompt, /DB_HOST \+ DB_PORT/u);
+  assert.match(result.prompt, /"name": "DB_CLIENT"/u);
+  assert.match(result.prompt, /"value": "mysql2"/u);
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /read its `references\/material-3\.md` completely/u);
@@ -75,6 +77,8 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /first ask what the app is about/u);
   assert.match(result.prompt, /Never silently select a technology/u);
   assert.match(result.prompt, /genesis stack add <piece\.\.\.>/u);
+  assert.match(result.prompt, /Do not run `genesis verify` before implementation/u);
+  assert.match(result.prompt, /missing workspace markers as unconfigured/u);
 });
 
 test('work prompt keeps an implementation-free empty-Stack project in onboarding', async (t) => {
