@@ -33,7 +33,7 @@ available immediately.
 
 - `resolveStackPieces()` — computes dependency closure and detects conflicts.
 - `parseStackCommandLines()` — validates shell-free verification command data.
-- `parseStackWorkspaceSetupLines()` — validates ordered shell-free preparation steps.
+- `parseStackWorkspaceSetupLines()` — validates ordered shell-free preparation steps and optional project-relative readiness markers.
 - `composeStackWorkspaceSetup()` — applies the project override or reports competing component defaults without merging them.
 - `parseStackLaunchLines()` — validates readable Launch targets, argument tokens, and optional Preview identity capabilities.
 - `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.

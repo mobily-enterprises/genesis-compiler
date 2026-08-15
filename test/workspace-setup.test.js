@@ -17,10 +17,14 @@ const JSKIT_SETUP = [{
   argv: ['npm', 'install'],
   runtimeRequirements: ['nodejs'],
   workdir: '.',
+  readyWhen: 'package.json',
 }];
 
 test('JSKIT supplies exact workspace preparation without requiring database resources', async (t) => {
-  const root = await testProject(t, { stack: ['jskit-mysql'] });
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    files: { 'package.json': '{}\n' },
+  });
   const setup = await inspectWorkspaceSetup({
     projectRoot: root,
     environment: { DB_PASSWORD: 'must-never-be-returned' },
@@ -34,6 +38,26 @@ test('JSKIT supplies exact workspace preparation without requiring database reso
   assert.deepEqual(setup.steps, JSKIT_SETUP);
   assert.deepEqual(setup.diagnostics, []);
   assert.doesNotMatch(JSON.stringify(setup), /must-never-be-returned/u);
+});
+
+test('JSKIT setup stays unconfigured until its project marker exists', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+
+  const waiting = await inspectWorkspaceSetup({ projectRoot: root });
+  assert.equal(waiting.status, 'unconfigured');
+  assert.equal(waiting.recipeHash, '');
+  assert.deepEqual(waiting.steps, JSKIT_SETUP);
+  assert.deepEqual(waiting.diagnostics, [{
+    code: 'STACK_WORKSPACE_SETUP_WAITING',
+    message: 'Workspace setup is waiting for project path: package.json.',
+    details: { paths: ['package.json'] },
+  }]);
+
+  await writeFile(path.join(root, 'package.json'), '{}\n');
+  const ready = await inspectWorkspaceSetup({ projectRoot: root });
+  assert.equal(ready.status, 'ready');
+  assert.match(ready.recipeHash, /^sha256:[a-f0-9]{64}$/u);
+  assert.deepEqual(ready.diagnostics, []);
 });
 
 test('generic Node.js and PHP do not guess a package installer', async (t) => {
@@ -151,6 +175,7 @@ test('Workspace setup rejects shell strings, traversal, unsafe executables, and 
     '- Prepare `Install` with `nodejs` in `../outside`: `npm` `install`',
     '- Prepare `Install` with `Node.js`: `npm` `install`',
     '- Prepare `Install` with `nodejs`: `/usr/bin/npm` `install`',
+    '- Prepare `Install` with `nodejs` when `../package.json` exists: `npm` `install`',
   ];
   for (const entry of invalidEntries) {
     assert.throws(

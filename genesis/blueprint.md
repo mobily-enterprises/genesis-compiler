@@ -14,7 +14,9 @@ behavior in Genesis core. A host may read a concrete component's exact
 workspace recipe without Genesis guessing a package manager or executing it. A
 project recipe overrides all component defaults; competing component recipes
 are reported rather than merged, and generic language components declare no
-installer. General external-resource requirements do not block unrelated
+installer. A technology may name the project marker that makes its setup
+applicable; inspection stays unconfigured rather than failing until that marker
+exists. General external-resource requirements do not block unrelated
 dependency installation. A host may also read a launch recipe without Genesis
 choosing a runtime or owning processes, ports, browsers, Git, or credentials.
 Launch is concise reviewable Markdown: concrete components may provide targets,

@@ -1,3 +1,6 @@
+import { access } from 'node:fs/promises';
+import path from 'node:path';
+
 import { gitContext } from './git.js';
 import { readStack } from './stack.js';
 import { sha256, stableJson, uniqueSorted } from './utils.js';
@@ -8,10 +11,32 @@ export async function inspectProjectWorkspaceSetup({
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root);
-  const diagnostics = stack.workspaceSetup.diagnostics;
+  const diagnostics = [...stack.workspaceSetup.diagnostics];
+  if (diagnostics.length === 0) {
+    const waitingFor = [];
+    for (const step of stack.workspaceSetup.steps) {
+      if (!step.readyWhen) continue;
+      try {
+        await access(path.join(root, step.readyWhen));
+      } catch (error) {
+        if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+        waitingFor.push(step.readyWhen);
+      }
+    }
+    if (waitingFor.length > 0) {
+      const paths = uniqueSorted(waitingFor);
+      diagnostics.push({
+        code: 'STACK_WORKSPACE_SETUP_WAITING',
+        message: `Workspace setup is waiting for project ${paths.length === 1 ? 'path' : 'paths'}: ${paths.join(', ')}.`,
+        details: { paths },
+      });
+    }
+  }
+  const waiting = diagnostics.some(({ code }) => code === 'STACK_WORKSPACE_SETUP_WAITING');
+  const blocked = diagnostics.some(({ code }) => code !== 'STACK_WORKSPACE_SETUP_WAITING');
   let status = 'unconfigured';
-  if (diagnostics.length > 0) status = 'blocked';
-  else if (stack.workspaceSetup.steps.length > 0) status = 'ready';
+  if (blocked) status = 'blocked';
+  else if (!waiting && stack.workspaceSetup.steps.length > 0) status = 'ready';
   const recipeHash = status === 'ready'
     ? sha256(stableJson({ version: 1, steps: stack.workspaceSetup.steps }))
     : '';

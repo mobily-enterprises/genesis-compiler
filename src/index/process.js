@@ -1,10 +1,21 @@
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import { GenesisError } from './errors.js';
 
 const MAX_DIAGNOSTIC_OUTPUT = 16_384;
-const executeFile = promisify(execFile);
+
+function executeFile(command, args, options) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(command, args, options, (error, stdout, stderr) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve({ stdout, stderr });
+    });
+    child.stdin?.end();
+  });
+}
 
 function boundedDiagnosticOutput(buffer) {
   const source = buffer.toString('utf8');

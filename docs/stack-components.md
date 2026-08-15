@@ -99,13 +99,17 @@ through `genesis verify`.
 fresh workspace. Each entry uses this readable, shell-free form:
 
 ```markdown
-- Prepare `label` with `runtime` `another-runtime` in `optional/workdir`: `command` `argument`
+- Prepare `label` with `runtime` `another-runtime` in `optional/workdir` when `optional/marker` exists: `command` `argument`
 ```
 
 Every command and argument is a separate backticked value and is returned as
 an `argv` array. Runtime names are opaque technology ids. Omitted `in` means
 the project root; otherwise the working directory must be canonical and
-project-relative. `- Nothing.` is valid only as the entire section and lets a
+project-relative. The optional `when` path is also canonical and
+project-relative. Until it exists, inspection reports the recipe as
+`unconfigured`; this lets a host safely re-inspect after an agent creates a
+technology substrate without knowing that technology's filenames. `- Nothing.`
+is valid only as the entire section and lets a
 project explicitly disable component setup. Genesis validates and reports the
 recipe but never chooses a runtime, runs a command, installs a dependency, or
 infers a package manager. Generic language pieces such as `nodejs` and `php`
@@ -242,8 +246,11 @@ const setup = await inspectWorkspaceSetup({ projectRoot, environment });
 The setup result has `status` (`ready`, `blocked`, or `unconfigured`),
 `stackHash`, an exact ready-recipe `recipeHash`, selected `components`, its `source`, distinct
 `runtimeRequirements`, normalized ordered `steps`, and `diagnostics`. Each step
-contains `label`, `argv`, `runtimeRequirements`, and `workdir`. `blocked` means
-component recipes conflict, not that an unrelated Stack resource is absent.
+contains `label`, `argv`, `runtimeRequirements`, `workdir`, and an optional
+`readyWhen` project path. `blocked` means component recipes conflict, not that
+an unrelated Stack resource is absent. An absent `readyWhen` marker produces
+the unconfigured diagnostic `STACK_WORKSPACE_SETUP_WAITING`, never a failed or
+blocked result.
 The optional environment object is accepted for a consistent host inspection
 boundary, but Workspace setup v1 neither reads nor returns its values.
 

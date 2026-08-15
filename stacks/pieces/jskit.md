@@ -29,7 +29,7 @@ generated files, and runtime composition.
 
 ## Workspace setup
 
-- Prepare `Install dependencies` with `nodejs`: `npm` `install`
+- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
 
 ## Launch
 

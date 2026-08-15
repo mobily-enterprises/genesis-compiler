@@ -120,7 +120,9 @@ Hosts that create dependency-empty workspaces can call the public
 `inspectWorkspaceSetup()` API. A concrete Stack piece may declare one exact,
 ordered `## Workspace setup` recipe with labels, argument arrays expressed as
 backticked tokens, abstract runtimes, and optional project-relative working
-directories. The built-in `jskit` piece declares `npm install`; generic
+directories and readiness paths. A recipe whose declared project marker does
+not exist remains unconfigured until a later inspection. The built-in `jskit`
+piece waits for `package.json` and then declares `npm install`; generic
 `nodejs` and `php` deliberately declare no installer. One project section in
 `genesis/stack.md` replaces all component defaults, including with
 `- Nothing.`. Without that override, exactly one component recipe is used;
@@ -399,7 +401,8 @@ detailed Machine City and simple Program City projections.
 `inspectWorkspaceSetup()` returns one normalized, shell-free workspace
 preparation recipe—or an explicit unconfigured or ambiguous result—for a host
 to execute with its own pinned runtimes, caches, process isolation, and
-credentials.
+credentials. A configured recipe may remain unconfigured while it waits for a
+technology-declared project marker.
 `inspectLaunch()` returns a validated, normalized Stack launch declaration for
 a host to execute with its own runtime, port, process, readiness, preview
 identity, secret, and browser policy.

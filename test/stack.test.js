@@ -80,6 +80,7 @@ test('the Stack catalog exposes concrete host recipes without guessing from lang
     argv: ['npm', 'install'],
     runtimeRequirements: ['nodejs'],
     workdir: '.',
+    readyWhen: 'package.json',
   }]);
   assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').workspaceSetup, []);
   assert.deepEqual(pieces.find(({ id }) => id === 'php').workspaceSetup, []);

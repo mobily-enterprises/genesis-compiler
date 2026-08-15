@@ -7,6 +7,7 @@ import {
 
 const PREPARE_LINE = /^- Prepare `([^`\r\n]+)` with (.+?):[ \t]+(.+)$/u;
 const RUNTIME_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const READY_WHEN_SUFFIX = /^(.*?)[ \t]+when `([^`\r\n]+)` exists$/u;
 const WORKDIR_SUFFIX = /^(.*?)[ \t]+in `([^`\r\n]+)`$/u;
 
 function invalid(setupPath, message, line, details = {}) {
@@ -58,7 +59,7 @@ export function parseStackWorkspaceSetupLines(lines, {
     if (!entry) {
       invalid(
         setupPath,
-        'Every Workspace setup entry must use `- Prepare `label` with `runtime` [in `workdir`]: `command` `argument`...`.',
+        'Every Workspace setup entry must use `- Prepare `label` with `runtime` [in `workdir`] [when `path` exists]: `command` `argument`...`.',
         line,
         { observed: source },
       );
@@ -67,8 +68,18 @@ export function parseStackWorkspaceSetupLines(lines, {
     if (!label || /[\0\r\n]/u.test(label)) {
       invalid(setupPath, 'Workspace setup labels must be non-empty single lines.', line);
     }
-    const workdirEntry = entry[2].match(WORKDIR_SUFFIX);
-    const runtimeSource = workdirEntry ? workdirEntry[1] : entry[2];
+    const readyEntry = entry[2].match(READY_WHEN_SUFFIX);
+    const setupSource = readyEntry ? readyEntry[1] : entry[2];
+    const readyWhen = readyEntry ? readyEntry[2] : '';
+    if (readyWhen && (readyWhen === '.' || !isCanonicalProjectWorkdir(readyWhen))) {
+      invalid(
+        setupPath,
+        'Workspace setup readiness paths must be canonical project-relative paths.',
+        line,
+      );
+    }
+    const workdirEntry = setupSource.match(WORKDIR_SUFFIX);
+    const runtimeSource = workdirEntry ? workdirEntry[1] : setupSource;
     const workdir = workdirEntry ? workdirEntry[2] : '.';
     if (!isCanonicalProjectWorkdir(workdir)) {
       invalid(setupPath, 'Workspace setup workdir must be a canonical project-relative directory.', line);
@@ -86,6 +97,7 @@ export function parseStackWorkspaceSetupLines(lines, {
       argv,
       runtimeRequirements: parseRuntimeRequirements(runtimeSource, setupPath, line),
       workdir,
+      ...(readyWhen ? { readyWhen } : {}),
     });
   }
   if (steps.length === 0) {
