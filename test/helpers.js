@@ -15,6 +15,7 @@ export async function testProject(t, {
   stack = ['nodejs'],
   commands = [],
   environmentFiles = null,
+  deployment = null,
   workspaceSetup = null,
   launch = null,
   syncSkills = true,
@@ -33,6 +34,7 @@ export async function testProject(t, {
     ...(workspaceSetup === null ? [] : ['', '## Workspace setup', '', ...workspaceSetup]),
     ...(commands.length ? ['', '## Commands', '', ...commands] : []),
     ...(launch === null ? [] : ['', '## Launch', '', ...launch]),
+    ...(deployment === null ? [] : ['', '## Deployment', '', ...deployment]),
     '',
   ].join('\n'));
   for (const [file, source] of Object.entries(files)) {

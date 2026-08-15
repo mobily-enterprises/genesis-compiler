@@ -1,0 +1,31 @@
+import { gitContext } from './git.js';
+import { readStack } from './stack.js';
+import { sha256, stableJson, uniqueSorted } from './utils.js';
+
+/** Read the Stack's production recipe without provisioning or publishing anything. */
+export async function inspectProjectDeployment({ projectRoot } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const stack = await readStack(root);
+  const diagnostics = [...stack.deployment.diagnostics];
+  let status = 'unconfigured';
+  if (diagnostics.length > 0) status = 'blocked';
+  else if (stack.deployment.steps.length > 0) status = 'ready';
+  const recipe = {
+    version: stack.deployment.version,
+    workdir: stack.deployment.workdir,
+    runtimeRequirements: stack.deployment.runtimeRequirements,
+    readiness: stack.deployment.readiness,
+    steps: stack.deployment.steps,
+  };
+  return {
+    status,
+    stackHash: stack.identityHash,
+    recipeHash: status === 'ready' ? sha256(stableJson(recipe)) : '',
+    components: stack.components.map(({ id }) => id),
+    source: stack.deployment.source,
+    runtimeRequirements: uniqueSorted(stack.deployment.runtimeRequirements),
+    resources: stack.resources,
+    ...recipe,
+    diagnostics,
+  };
+}

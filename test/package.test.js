@@ -13,6 +13,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'getContext',
     'indexCodebase',
     'initialize',
+    'inspectDeployment',
     'inspectEnvironment',
     'inspectLaunch',
     'inspectWorkspaceSetup',

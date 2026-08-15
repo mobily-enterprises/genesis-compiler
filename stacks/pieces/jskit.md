@@ -48,6 +48,15 @@ application-owned composition.
 - Prepare `Build`: `npm` `run` `build`
 - Serve `Start`: `npm` `start`
 
+## Deployment
+
+- Runtimes: `nodejs`
+- Ready when: `GET` `/api/health` returns `200`
+- Prepare `Install dependencies`: `npm` `install`
+- Build `Build`: `npm` `run` `build`
+- Migrate `Prepare database`: `npm` `run` `db:prepare`
+- Serve `Start`: `npm` `start`
+
 ## Deslop
 
 - For every affected JSKIT screen, load the installed `jskit` Agent Skill,

@@ -1,5 +1,6 @@
 import { GenesisError } from './errors.js';
 import { parseStackCommandLines } from './stack-command.js';
+import { parseStackDeploymentLines } from './stack-deployment.js';
 import { parseStackEnvironmentDefaultLines } from './stack-environment-defaults.js';
 import { parseStackEnvironmentFileLines } from './stack-environment-files.js';
 import { parseStackLaunchLines } from './stack-launch.js';
@@ -230,6 +231,10 @@ export function parseStackPieceSource(value, {
   const launch = parseStackLaunchLines(all.has('Launch') ? all.get('Launch') : undefined, {
     path: piecePath,
   });
+  const deployment = parseStackDeploymentLines(
+    all.has('Deployment') ? all.get('Deployment') : undefined,
+    { path: piecePath },
+  );
   const workspaceSetup = parseStackWorkspaceSetupLines(
     all.has('Workspace setup') ? all.get('Workspace setup') : undefined,
     { path: piecePath },
@@ -247,6 +252,7 @@ export function parseStackPieceSource(value, {
     environmentDefaults,
     environmentFiles: environmentFiles || [],
     launchTargets: launch?.targets || [],
+    deployment,
     workspaceSetupSteps: workspaceSetup || [],
     deslop,
   };

@@ -13,7 +13,7 @@ interaction.
 ```text
 genesis/
   blueprint.md       non-technical product intent
-  stack.md           selected technology guidance, checks, setup, and launch data
+  stack.md           selected technology guidance, checks, setup, launch, and deployment data
   stack/             optional per-component Description, Guidance, and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
 .agents/skills/
@@ -158,6 +158,23 @@ timeouts, identity-command execution and secrets, browser binaries, Git, and
 credentials. Genesis owns only the exact HTTP readiness predicate declared by
 the selected Stack. See
 [`docs/stack-components.md`](docs/stack-components.md) for the v1 contract.
+
+Hosts that publish applications can call the separate public
+`inspectDeployment()` API. An optional readable `## Deployment` section
+declares an ordered production recipe: project-relative workdir, abstract
+runtimes, exact Prepare/Build/Migrate/Serve argv, and one HTTP readiness
+predicate. A concrete component may provide the recipe; the built-in `jskit`
+piece declares production dependency installation, build, database preparation,
+`npm start`, and `/api/health`. Generic language pieces do not guess. A project
+section replaces component defaults wholesale, and `- Nothing.` explicitly
+disables publishing.
+
+Genesis only validates and reports this recipe and the Stack's abstract resource
+requirements. It does not provision a database, resolve credentials, copy a
+release, run commands, start a service, reserve a port, route traffic, issue TLS,
+or roll back. A deployment host owns all of those operational responsibilities,
+including the mapping from `mysql` or `postgresql` resources to its managed
+services.
 
 At session start, Codex receives only a short explanation of how Genesis is
 organized. After it locates the source involved in a request, it can load the

@@ -5,6 +5,7 @@ import { syncProjectSkills } from './agent-skills.js';
 import { GenesisError } from './errors.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
+import { composeStackDeployment, parseStackDeploymentLines } from './stack-deployment.js';
 import { resolveStackPieces } from './stack-composition.js';
 import {
   composeStackEnvironmentDefaults,
@@ -33,6 +34,7 @@ const STACK_SECTIONS = new Set([
   'Environment files',
   'Workspace setup',
   'Commands',
+  'Deployment',
   'Launch',
 ]);
 const STACK_CUSTOMIZATION_ROOT = 'genesis/stack';
@@ -100,6 +102,7 @@ function withoutOuterBlankLines(lines = []) {
 function renderStack({
   commandLines = [],
   componentIds: componentIdsValue,
+  deploymentLines = null,
   environmentFileLines = null,
   launchLines = null,
   workspaceSetupLines = null,
@@ -117,6 +120,9 @@ function renderStack({
       : ['', '## Workspace setup', '', ...withoutOuterBlankLines(workspaceSetupLines)]),
     ...(commandLines.length > 0 ? ['', '## Commands', ...commandLines] : []),
     ...(launchLines === null ? [] : ['', '## Launch', '', ...withoutOuterBlankLines(launchLines)]),
+    ...(deploymentLines === null
+      ? []
+      : ['', '## Deployment', '', ...withoutOuterBlankLines(deploymentLines)]),
     '',
   ].join('\n');
 }
@@ -155,6 +161,11 @@ export async function addStackPieces({ pieces, projectRoot }) {
   );
   const launchLines = sections.has('Launch') ? sections.get('Launch') : null;
   parseStackLaunchLines(launchLines === null ? undefined : launchLines, { path: STACK_PATH });
+  const deploymentLines = sections.has('Deployment') ? sections.get('Deployment') : null;
+  parseStackDeploymentLines(
+    deploymentLines === null ? undefined : deploymentLines,
+    { path: STACK_PATH },
+  );
   const workspaceSetupLines = sections.has('Workspace setup')
     ? sections.get('Workspace setup')
     : null;
@@ -165,6 +176,7 @@ export async function addStackPieces({ pieces, projectRoot }) {
   const rendered = renderStack({
     commandLines,
     componentIds: selected,
+    deploymentLines,
     environmentFileLines,
     launchLines,
     workspaceSetupLines,
@@ -264,6 +276,11 @@ export async function readStack(projectRoot) {
     { path: STACK_PATH },
   );
   const launchTargets = composeStackLaunchTargets(components, projectLaunch);
+  const projectDeployment = parseStackDeploymentLines(
+    sections.has('Deployment') ? sections.get('Deployment') : undefined,
+    { path: STACK_PATH },
+  );
+  const deployment = composeStackDeployment(components, projectDeployment);
   const projectWorkspaceSetup = parseStackWorkspaceSetupLines(
     sections.has('Workspace setup') ? sections.get('Workspace setup') : undefined,
     { path: STACK_PATH },
@@ -277,6 +294,7 @@ export async function readStack(projectRoot) {
       environmentDefaults,
       environmentFiles,
       launchTargets,
+      deployment,
       resources,
       workspaceSetup,
     })),
@@ -285,6 +303,7 @@ export async function readStack(projectRoot) {
     environmentDefaults,
     environmentFiles,
     launchTargets,
+    deployment,
     workspaceSetup,
     resources,
     guidance: composedProse(components, 'guidance'),
@@ -304,6 +323,7 @@ export function stackPromptContext(stack) {
     environmentDefaults: stack.environmentDefaults,
     environmentFiles: stack.environmentFiles,
     launchTargets: stack.launchTargets,
+    deployment: stack.deployment,
     workspaceSetup: stack.workspaceSetup,
   };
 }

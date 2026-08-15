@@ -197,6 +197,39 @@ Declare each independently required runtime. Generic language pieces such as
 `nodejs` and `php` provide no Launch recipe. A concrete piece such as `jskit`
 may declare one; Genesis does not invent missing targets.
 
+`Deployment` is a separate optional readable production recipe. It must not be
+inferred from Launch because preview preparation and production publication have
+different safety, dependency, migration, artifact, and rollback concerns. Its
+complete form is:
+
+```markdown
+## Deployment
+
+- Workdir: `.`
+- Runtimes: `nodejs`
+- Ready when: `GET` `/api/health` returns `200`
+- Prepare `Install production dependencies`: `npm` `install` `--omit=dev`
+- Build `Build`: `npm` `run` `build`
+- Migrate `Prepare database`: `npm` `run` `db:prepare`
+- Serve `Start`: `npm` `start`
+```
+
+Every command and argument is a separate backticked value returned as an argv
+array; shell source is rejected. Workdir is canonical and project-relative.
+Prepare, Build, and Migrate steps are optional and retain their declared order.
+There is exactly one final Serve step and one exact HTTP readiness predicate
+whose successful status is from 200 through 399. Runtime ids remain abstract.
+
+A project `## Deployment` section replaces every component recipe as one unit,
+including with `- Nothing.`. Without a project section, exactly one selected
+component recipe may apply; several are blocked as ambiguous and never merged.
+Genesis returns the Stack's existing resource declarations with the recipe but
+does not check production values, provision services, execute commands, package
+artifacts, start processes, probe health, route traffic, manage TLS, or retain
+releases. Those are host responsibilities. This keeps the same project portable:
+Genesis alone explains the production requirements, while a host such as Vibe64
+Online can map `mysql` or `postgresql` to a pinned managed service.
+
 `Indexers` selects installed structural adapters for the derived Machine City.
 The shared ast-grep engine owns traversal, bounds, diagnostics, JSON, and
 queries; each adapter owns only language extensions, callable syntax, names,

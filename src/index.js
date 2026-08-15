@@ -7,6 +7,7 @@ import { generateProjectPrompt } from './index/prompt.js';
 import { initializeProject } from './index/init.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
+import { inspectProjectDeployment } from './index/deployment.js';
 import { inspectProjectLaunch } from './index/launch.js';
 import { listBuiltinStackPieces } from './index/stack-catalog.js';
 import { addStackPieces } from './index/stack.js';
@@ -75,6 +76,10 @@ export function inspectLaunch(options) {
 
 export function inspectEnvironment(options) {
   return inspectProjectEnvironment(options);
+}
+
+export function inspectDeployment(options) {
+  return inspectProjectDeployment(options);
 }
 
 export function inspectWorkspaceSetup(options) {
