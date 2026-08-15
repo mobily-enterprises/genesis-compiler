@@ -77,6 +77,24 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /genesis stack add <piece\.\.\.>/u);
 });
 
+test('work prompt keeps an implementation-free empty-Stack project in onboarding', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'Readers keep a personal catalogue of books.',
+    stack: [],
+  });
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'Continue with the technology choice.',
+    task: 'work',
+  });
+
+  assert.equal(result.task, 'start');
+  assert.match(result.prompt, /Continue with the technology choice\./u);
+  assert.match(result.prompt, /"projectKind": "new"/u);
+  assert.match(result.prompt, /"availableStackPieces": \[/u);
+  assert.match(result.prompt, /do not end\s+the turn after only writing or summarizing the Blueprint/u);
+});
+
 test('start prompt asks what to do with an existing explained project', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People can keep notes.',

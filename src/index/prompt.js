@@ -188,9 +188,7 @@ async function generateStartPrompt({ instructions, program, request, root }) {
     listBuiltinStackPieces(),
   ]);
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
-  const newProject = !blueprint.description
-    && stack.components.length === 0
-    && index.fileCount === 0;
+  const newProject = stack.components.length === 0 && index.fileCount === 0;
   return {
     status: 'ready',
     task: 'start',
@@ -269,6 +267,18 @@ export async function generateProjectPrompt({
       root,
     });
   }
+  let stack;
+  if (task === 'work') {
+    stack = await readStack(root);
+    if (stack.components.length === 0) {
+      return generateStartPrompt({
+        instructions: await readInstalledAsset('start'),
+        program,
+        request: userRequest,
+        root,
+      });
+    }
+  }
   if (['describe', 'program'].includes(task)) {
     return generateExplanationPrompt({
       instructions,
@@ -280,7 +290,7 @@ export async function generateProjectPrompt({
   }
 
   const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
-  const stack = await readStack(root);
+  stack ||= await readStack(root);
   const [index, projectSkills] = await Promise.all([
     buildProjectIndex({ projectRoot: root, write: false }),
     inspectProjectSkills({ projectRoot: root, stack }),

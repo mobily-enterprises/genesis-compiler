@@ -539,7 +539,7 @@
       "title": "project-state.js"
     },
     {
-      "bytes": 10091,
+      "bytes": 10340,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -553,13 +553,13 @@
         "function:src/index/prompt.js:renderPrompt:function:92:1",
         "function:src/index/prompt.js:generateExplanationPrompt:function:119:1",
         "function:src/index/prompt.js:generateStartPrompt:function:158:1",
-        "function:src/index/prompt.js:generateProjectPrompt:function:225:8"
+        "function:src/index/prompt.js:generateProjectPrompt:function:223:8"
       ],
-      "hash": "sha256:2b8cdf44396692340f8e74dbb2b4700542cdcf8197c16d95c3fcac09fb065f4c",
+      "hash": "sha256:ba2e185789e965a511f72c49ffb23c5a3a643f18a3a0743102f88b9614a1feb6",
       "id": "file:src/index/prompt.js",
       "internalFunctionCount": 8,
       "language": "javascript",
-      "lines": 327,
+      "lines": 337,
       "mode": 33188,
       "path": "src/index/prompt.js",
       "publicFunctionCount": 1,
@@ -1063,17 +1063,17 @@
       "title": "package.test.js"
     },
     {
-      "bytes": 10228,
+      "bytes": 10927,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:8607dcd62921bd6567ab6eae8aaa2335d1553f958e96609a27eeb361781922f5",
+      "hash": "sha256:aace9505da066277fbaa2e56cb6314add2a867a0e65abeef158e9b4204b37b2a",
       "id": "file:test/prompt.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 229,
+      "lines": 247,
       "mode": 33188,
       "path": "test/prompt.test.js",
       "publicFunctionCount": 0,
@@ -1139,7 +1139,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:21307dd24b31ef8b8b98a723983414a0c3584decf32a746f2c9c5432caa7010e",
+  "codeHash": "sha256:b0080ceed6a3137fe3b6c56b01e9a60751fbf808ad0b6186807adb84d460abc9",
   "diagnostics": [],
   "districts": [
     {
@@ -4362,10 +4362,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateProjectPrompt:function:225:8",
+      "id": "function:src/index/prompt.js:generateProjectPrompt:function:223:8",
       "kind": "function",
       "language": "javascript",
-      "line": 225,
+      "line": 223,
       "name": "generateProjectPrompt",
       "parameters": [
         "{\n  environment = process.env,\n  projectRoot,\n  request = '',\n  task = 'work',\n} = {}"

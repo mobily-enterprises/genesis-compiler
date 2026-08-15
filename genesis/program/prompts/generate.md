@@ -38,11 +38,14 @@ query for finding an existing function before another helper or public
 operation is introduced.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
-classifies an initialized source as new or existing from its Blueprint, Stack,
-and structural index; supplies the live Stack catalog; asks what a new app is
-about or what the person wants to do with an existing app; and forbids silent
-technology selection. It also owns the adoption conversation for an existing
-codebase that does not yet have Genesis.
+classifies an initialized source as new or existing from its Stack and
+structural index; supplies the live Stack catalog; asks what a new app is about
+or what the person wants to do with an existing app; and forbids silent
+technology selection. A `work` request for an implementation-free project with
+no selected Stack is routed back through this opening contract, even when the
+Blueprint already has a description, so the agent cannot skip explicit Stack
+selection. It also owns the adoption conversation for an existing codebase that
+does not yet have Genesis.
 
 ## Implementation map
 

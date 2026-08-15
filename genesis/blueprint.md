@@ -68,8 +68,10 @@ Genesis does not start an AI agent; the host already in use owns the interaction
 Genesis does own the first project prompt: new projects begin with questions
 about what the app is for and relevant choices from the current Stack catalog,
 while existing projects begin by asking what the person wants to understand or
-change. Technology is never silently selected; the person's choice is applied
-through the ordinary Stack command before technology-specific work begins.
+change. A project with no implementation and no selected Stack remains in that
+opening conversation even after its Blueprint gains a description. Technology
+is never silently selected; the person's choice is applied through the ordinary
+Stack command before technology-specific work begins.
 The person reviews or restores edits with Git. Genesis reports structural facts
 and exact verification commands without claiming universal convergence,
 exhaustive coverage, or whole-product correctness.
