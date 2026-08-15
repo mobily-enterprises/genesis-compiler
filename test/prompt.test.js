@@ -47,6 +47,10 @@ Lists notes.
   assert.match(result.prompt, /DB_CLIENT \+ DB_HOST/u);
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
   assert.match(result.prompt, /warm query cache/u);
+  assert.match(result.prompt, /read its `references\/material-3\.md` completely/u);
+  assert.match(result.prompt, /non-layout-shifting action\s+feedback\/snackbar path/u);
+  assert.match(result.prompt, /geometry-preserving Material skeletons/u);
+  assert.match(result.prompt, /never use a generic spinner or circular progress indicator/u);
   assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
   await assert.rejects(access(path.join(root, '.genesis')));
 });

@@ -14,6 +14,19 @@ generated files, and runtime composition.
 - Package: `@jskit-ai/agent-docs`
 - Path: `skills/jskit`
 
+## Guidance
+
+- Before creating or modifying JSKIT Vue/Vuetify UI, load the installed
+  `jskit` Agent Skill and read its `references/material-3.md` completely.
+- Implement Material 3 through JSKIT generators, shared screens, shell and
+  placement seams, app-owned theme configuration, and supported Vuetify APIs.
+- Use geometry-preserving Material skeletons for all user-visible loading;
+  never use a generic spinner or circular progress indicator, or let content
+  jump when data arrives. Actions use stable disabled/pending labels.
+- Keep resource-load and field errors in context, but route transient
+  user-command failures through JSKIT's shared non-layout-shifting action
+  feedback/snackbar path.
+
 ## Workspace setup
 
 - Prepare `Install dependencies` with `nodejs`: `npm` `install`
@@ -31,6 +44,8 @@ generated files, and runtime composition.
 
 ## Deslop
 
+- For every affected JSKIT screen, load the installed `jskit` Agent Skill,
+  read `references/material-3.md`, and execute its Material 3 audit.
 - Use JSKIT generators, packages, resources, composables, screens, and
   placement seams instead of parallel framework plumbing.
 - Treat generated output as app-owned and customizable. Adapt routes,
@@ -38,6 +53,11 @@ generated files, and runtime composition.
   route, update its baseline browser coverage instead of deleting it.
 - Consolidate repeated validation, pending/error state, API access, and page
   behavior at the generated shared resource or established JSKIT seam.
+- Replace transient command-error alerts that shift page content with the
+  established JSKIT action feedback/snackbar seam; preserve stable in-page
+  resource-load errors, retry states, and field validation.
+- Replace generic in-content spinners with Material skeletons that reserve the
+  final layout, and verify that loading completion does not shift content.
 - Remove pass-through wrappers and abandoned scaffold code only when doing so
   preserves routes, placements, baseline tests, and observable behavior.
 

@@ -25,8 +25,8 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
-  assert.equal(manifest.version, '0.3.0');
-  assert.equal(manifest.dependencies['@jskit-ai/agent-docs'], '0.1.130');
+  assert.equal(manifest.version, '1.1.0');
+  assert.equal(manifest.dependencies['@jskit-ai/agent-docs'], '0.1.131');
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
   assert.equal(manifest.files.includes('.agents/plugins/marketplace.json'), true);

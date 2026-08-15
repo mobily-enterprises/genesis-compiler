@@ -55,6 +55,24 @@ test('Vue is built-in guidance that depends on Node.js without owning a generic 
   await assert.rejects(access(path.join(root, '.agents/skills/vue/SKILL.md')));
 });
 
+test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contract', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  const stack = await readStack(root);
+  const jskit = stack.components.find(({ id }) => id === 'jskit');
+
+  assert.equal(jskit.skill.path, 'skills/jskit');
+  assert.match(jskit.guidance, /read its `references\/material-3\.md` completely/u);
+  assert.match(jskit.guidance, /non-layout-shifting action\s+feedback\/snackbar path/u);
+  assert.match(jskit.guidance, /geometry-preserving Material skeletons/u);
+  assert.match(jskit.guidance, /never use a generic spinner or circular progress indicator/u);
+  assert.match(jskit.guidance, /Actions use stable disabled\/pending labels/u);
+  assert.match(jskit.deslop, /execute its Material 3 audit/u);
+  assert.match(jskit.deslop, /generic in-content spinners with Material skeletons/u);
+  assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
+  assert.match(stack.guidance, /Material 3 through JSKIT generators/u);
+  assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
+});
+
 test('the Stack catalog exposes concrete host recipes without guessing from languages', async () => {
   const pieces = await listBuiltinStackPieces();
   assert.deepEqual(pieces.find(({ id }) => id === 'jskit').workspaceSetup, [{

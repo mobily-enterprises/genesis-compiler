@@ -41,8 +41,13 @@ test('selecting JSKIT installs its authoritative complete skill directory', asyn
     'agents/openai.yaml',
     'references/app-operations.md',
     'references/crud-operations.md',
+    'references/material-3.md',
     'references/ui-operations.md',
   ]) await access(path.join(root, '.agents/skills/jskit', file));
+  assert.match(
+    await readFile(path.join(root, '.agents/skills/jskit/references/material-3.md'), 'utf8'),
+    /shared action\s+feedback\/snackbar path/u,
+  );
   const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
   assert.equal(inspected.status, 'current');
   assert.equal(inspected.skills.some(({ name }) => name === 'jskit'), true);
