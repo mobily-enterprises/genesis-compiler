@@ -7,9 +7,20 @@ import { sha256, stableJson, uniqueSorted } from './utils.js';
 
 export async function inspectWorkspaceSetupForStack({ projectRoot: root, stack }) {
   const diagnostics = [...stack.workspaceSetup.diagnostics];
+  const applicableSteps = [];
   if (diagnostics.length === 0) {
     const waitingFor = [];
     for (const step of stack.workspaceSetup.steps) {
+      if (step.runWhen) {
+        try {
+          await access(path.join(root, step.runWhen));
+          applicableSteps.push(step);
+        } catch (error) {
+          if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+        }
+        continue;
+      }
+      applicableSteps.push(step);
       if (!step.readyWhen) continue;
       try {
         await access(path.join(root, step.readyWhen));
@@ -31,9 +42,9 @@ export async function inspectWorkspaceSetupForStack({ projectRoot: root, stack }
   const blocked = diagnostics.some(({ code }) => code !== 'STACK_WORKSPACE_SETUP_WAITING');
   let status = 'unconfigured';
   if (blocked) status = 'blocked';
-  else if (!waiting && stack.workspaceSetup.steps.length > 0) status = 'ready';
+  else if (!waiting && applicableSteps.length > 0) status = 'ready';
   const recipeHash = status === 'ready'
-    ? sha256(stableJson({ version: 1, steps: stack.workspaceSetup.steps }))
+    ? sha256(stableJson({ version: 1, steps: applicableSteps }))
     : '';
   return {
     status,
@@ -42,9 +53,9 @@ export async function inspectWorkspaceSetupForStack({ projectRoot: root, stack }
     components: stack.components.map(({ id }) => id),
     source: stack.workspaceSetup.source,
     runtimeRequirements: uniqueSorted(
-      stack.workspaceSetup.steps.flatMap((step) => step.runtimeRequirements),
+      applicableSteps.flatMap((step) => step.runtimeRequirements),
     ),
-    steps: stack.workspaceSetup.steps,
+    steps: applicableSteps,
     diagnostics,
   };
 }

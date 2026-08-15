@@ -2,8 +2,8 @@
 
 ## Description
 
-JSKIT application creation, package generators, Vue surfaces, app-owned
-generated files, and runtime composition.
+AI-first JSKIT runtime capabilities, tested source patterns, Vue surfaces, and
+application-owned composition.
 
 ## Requires
 
@@ -18,7 +18,7 @@ generated files, and runtime composition.
 
 - Before creating or modifying JSKIT Vue/Vuetify UI, load the installed
   `jskit` Agent Skill and read its `references/material-3.md` completely.
-- Implement Material 3 through JSKIT generators, shared screens, shell and
+- Implement Material 3 through JSKIT patterns, shared screens, shell and
   placement seams, app-owned theme configuration, and supported Vuetify APIs.
 - Use geometry-preserving Material skeletons for all user-visible loading;
   never use a generic spinner or circular progress indicator, or let content
@@ -30,6 +30,7 @@ generated files, and runtime composition.
 ## Workspace setup
 
 - Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
+- Prepare `Prepare database` with `nodejs` if `scripts/prepare-database.js` exists: `npm` `run` `db:prepare`
 
 ## Environment files
 
@@ -50,13 +51,13 @@ generated files, and runtime composition.
 
 - For every affected JSKIT screen, load the installed `jskit` Agent Skill,
   read `references/material-3.md`, and execute its Material 3 audit.
-- Use JSKIT generators, packages, resources, composables, screens, and
-  placement seams instead of parallel framework plumbing.
-- Treat generated output as app-owned and customizable. Adapt routes,
-  placements, and infrastructure tests coherently; when replacing a starter
+- Use JSKIT patterns, packages, resources, composables, screens, and placement
+  seams instead of parallel framework plumbing.
+- Treat copied pattern source as app-owned and customizable. Adapt routes,
+  placements, and infrastructure tests coherently; when replacing a foundation
   route, update its baseline browser coverage instead of deleting it.
 - Consolidate repeated validation, pending/error state, API access, and page
-  behavior at the generated shared resource or established JSKIT seam.
+  behavior at the shared resource or established JSKIT seam.
 - Replace transient command-error alerts that shift page content with the
   established JSKIT action feedback/snackbar seam; preserve stable in-page
   resource-load errors, retry states, and field validation.

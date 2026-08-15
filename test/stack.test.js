@@ -69,7 +69,7 @@ test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contrac
   assert.match(jskit.deslop, /execute its Material 3 audit/u);
   assert.match(jskit.deslop, /generic in-content spinners with Material skeletons/u);
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
-  assert.match(stack.guidance, /Material 3 through JSKIT generators/u);
+  assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
   assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
 });
 
@@ -83,13 +83,22 @@ test('the Stack catalog exposes concrete host recipes without guessing from lang
     name: 'DB_CLIENT',
     value: 'pg',
   }]);
-  assert.deepEqual(pieces.find(({ id }) => id === 'jskit').workspaceSetup, [{
-    label: 'Install dependencies',
-    argv: ['npm', 'install'],
-    runtimeRequirements: ['nodejs'],
-    workdir: '.',
-    readyWhen: 'package.json',
-  }]);
+  assert.deepEqual(pieces.find(({ id }) => id === 'jskit').workspaceSetup, [
+    {
+      label: 'Install dependencies',
+      argv: ['npm', 'install'],
+      runtimeRequirements: ['nodejs'],
+      workdir: '.',
+      readyWhen: 'package.json',
+    },
+    {
+      label: 'Prepare database',
+      argv: ['npm', 'run', 'db:prepare'],
+      runtimeRequirements: ['nodejs'],
+      workdir: '.',
+      runWhen: 'scripts/prepare-database.js',
+    },
+  ]);
   assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').workspaceSetup, []);
   assert.deepEqual(pieces.find(({ id }) => id === 'php').workspaceSetup, []);
   assert.deepEqual(pieces.find(({ id }) => id === 'jskit').launchTargets, ['app']);

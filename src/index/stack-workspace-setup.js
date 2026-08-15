@@ -8,6 +8,7 @@ import {
 const PREPARE_LINE = /^- Prepare `([^`\r\n]+)` with (.+?):[ \t]+(.+)$/u;
 const RUNTIME_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const READY_WHEN_SUFFIX = /^(.*?)[ \t]+when `([^`\r\n]+)` exists$/u;
+const OPTIONAL_WHEN_SUFFIX = /^(.*?)[ \t]+if `([^`\r\n]+)` exists$/u;
 const WORKDIR_SUFFIX = /^(.*?)[ \t]+in `([^`\r\n]+)`$/u;
 
 function invalid(setupPath, message, line, details = {}) {
@@ -59,7 +60,7 @@ export function parseStackWorkspaceSetupLines(lines, {
     if (!entry) {
       invalid(
         setupPath,
-        'Every Workspace setup entry must use `- Prepare `label` with `runtime` [in `workdir`] [when `path` exists]: `command` `argument`...`.',
+        'Every Workspace setup entry must use `- Prepare `label` with `runtime` [in `workdir`] [when|if `path` exists]: `command` `argument`...`.',
         line,
         { observed: source },
       );
@@ -69,9 +70,11 @@ export function parseStackWorkspaceSetupLines(lines, {
       invalid(setupPath, 'Workspace setup labels must be non-empty single lines.', line);
     }
     const readyEntry = entry[2].match(READY_WHEN_SUFFIX);
-    const setupSource = readyEntry ? readyEntry[1] : entry[2];
+    const optionalEntry = readyEntry ? null : entry[2].match(OPTIONAL_WHEN_SUFFIX);
+    const setupSource = readyEntry ? readyEntry[1] : optionalEntry ? optionalEntry[1] : entry[2];
     const readyWhen = readyEntry ? readyEntry[2] : '';
-    if (readyWhen && (readyWhen === '.' || !isCanonicalProjectWorkdir(readyWhen))) {
+    const runWhen = optionalEntry ? optionalEntry[2] : '';
+    if ((readyWhen || runWhen) && ((readyWhen || runWhen) === '.' || !isCanonicalProjectWorkdir(readyWhen || runWhen))) {
       invalid(
         setupPath,
         'Workspace setup readiness paths must be canonical project-relative paths.',
@@ -98,6 +101,7 @@ export function parseStackWorkspaceSetupLines(lines, {
       runtimeRequirements: parseRuntimeRequirements(runtimeSource, setupPath, line),
       workdir,
       ...(readyWhen ? { readyWhen } : {}),
+      ...(runWhen ? { runWhen } : {}),
     });
   }
   if (steps.length === 0) {

@@ -19,6 +19,13 @@ const JSKIT_SETUP = [{
   workdir: '.',
   readyWhen: 'package.json',
 }];
+const JSKIT_DATABASE_SETUP = {
+  label: 'Prepare database',
+  argv: ['npm', 'run', 'db:prepare'],
+  runtimeRequirements: ['nodejs'],
+  workdir: '.',
+  runWhen: 'scripts/prepare-database.js',
+};
 
 test('JSKIT supplies exact workspace preparation without requiring database resources', async (t) => {
   const root = await testProject(t, {
@@ -38,6 +45,20 @@ test('JSKIT supplies exact workspace preparation without requiring database reso
   assert.deepEqual(setup.steps, JSKIT_SETUP);
   assert.deepEqual(setup.diagnostics, []);
   assert.doesNotMatch(JSON.stringify(setup), /must-never-be-returned/u);
+});
+
+test('JSKIT adds database preparation only when the application declares its entrypoint', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    files: {
+      'package.json': '{}\n',
+      'scripts/prepare-database.js': 'export {};\n',
+    },
+  });
+
+  const setup = await inspectWorkspaceSetup({ projectRoot: root });
+  assert.equal(setup.status, 'ready');
+  assert.deepEqual(setup.steps, [...JSKIT_SETUP, JSKIT_DATABASE_SETUP]);
 });
 
 test('JSKIT setup stays unconfigured until its project marker exists', async (t) => {
