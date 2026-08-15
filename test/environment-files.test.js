@@ -3,15 +3,15 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectEnvironmentFiles } from '../src/index.js';
+import { inspectEnvironment } from '../src/index.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { parseStackEnvironmentFileLines } from '../src/index/stack-environment-files.js';
 import { testProject } from './helpers.js';
 
-test('JSKIT declares its dotenv projection without reading or writing values', async (t) => {
+test('JSKIT declares its environment requirements without reading or writing values', async (t) => {
   const root = await testProject(t, { stack: ['jskit'] });
 
-  assert.deepEqual(await inspectEnvironmentFiles({ projectRoot: root }), {
+  assert.deepEqual(await inspectEnvironment({ environment: {}, projectRoot: root }), {
     status: 'ready',
     stackHash: (await readStack(root)).identityHash,
     components: ['nodejs', 'jskit'],
@@ -20,6 +20,8 @@ test('JSKIT declares its dotenv projection without reading or writing values', a
       path: '.env',
       source: 'component:jskit',
     }],
+    resources: [],
+    diagnostics: [],
   });
   await assert.rejects(() => readFile(path.join(root, '.env'), 'utf8'), { code: 'ENOENT' });
 });
@@ -29,7 +31,7 @@ test('a project may replace or disable component environment files', async (t) =
     stack: ['jskit'],
     environmentFiles: ['- Dotenv `.env.local`'],
   });
-  assert.deepEqual((await inspectEnvironmentFiles({ projectRoot: replaced })).files, [{
+  assert.deepEqual((await inspectEnvironment({ projectRoot: replaced })).files, [{
     format: 'dotenv',
     path: '.env.local',
     source: 'project',
@@ -39,12 +41,31 @@ test('a project may replace or disable component environment files', async (t) =
     stack: ['jskit'],
     environmentFiles: ['- Nothing.'],
   });
-  assert.deepEqual(await inspectEnvironmentFiles({ projectRoot: disabled }), {
+  assert.deepEqual(await inspectEnvironment({ projectRoot: disabled }), {
     status: 'unconfigured',
     stackHash: (await readStack(disabled)).identityHash,
     components: ['nodejs', 'jskit'],
     files: [],
+    resources: [],
+    diagnostics: [],
   });
+});
+
+test('environment inspection reports resource inputs without exposing their values', async (t) => {
+  const root = await testProject(t, { stack: ['jskit-mysql'] });
+  const missing = await inspectEnvironment({ environment: {}, projectRoot: root });
+
+  assert.equal(missing.status, 'missing-inputs');
+  assert.equal(missing.resources[0].resource.id, 'database');
+  assert.equal(missing.diagnostics.length, 1);
+
+  const ready = await inspectEnvironment({
+    environment: { DATABASE_URL: 'mysql://user:super-secret@example.test/database' },
+    projectRoot: root,
+  });
+  assert.equal(ready.status, 'ready');
+  assert.deepEqual(ready.diagnostics, []);
+  assert.equal(JSON.stringify(ready).includes('super-secret'), false);
 });
 
 test('stack add preserves project environment files and they affect Stack identity', async (t) => {

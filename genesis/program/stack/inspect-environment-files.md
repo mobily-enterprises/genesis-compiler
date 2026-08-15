@@ -15,12 +15,13 @@ reading values or taking ownership of secrets.
 
 ## Public contract
 
-`inspectEnvironmentFiles()` reads the effective Stack and returns `ready` or
-`unconfigured` with its identity hash, selected components, and normalized
-project-relative environment files. Each file has an explicit format and
-source. Genesis validates only this declaration: it never reads environment
-values, writes a projection, stores a secret, or chooses which host values are
-included.
+`inspectEnvironment()` reads the effective Stack and returns `ready`,
+`missing-inputs`, or `unconfigured` with its identity hash, selected components,
+resource declarations, value-free diagnostics, and normalized project-relative
+environment files. Each file has an explicit format and source. Genesis may
+inspect supplied environment values to identify missing inputs, but never
+returns them, writes a projection, stores a secret, or chooses which host
+values are included.
 
 A project `## Environment files` section replaces component defaults,
 including with `- Nothing.`. Without a project section, component declarations
@@ -31,5 +32,5 @@ the conventional `.env` dotenv projection.
 
 - `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.
 - `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.
-- `inspectProjectEnvironmentFiles()` — returns the normalized host contract without reading or writing values.
+- `inspectProjectEnvironment()` — returns the normalized host contract without returning or writing values.
 - `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.

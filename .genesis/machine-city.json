@@ -47,7 +47,7 @@
       "title": "cli.js"
     },
     {
-      "bytes": 3574,
+      "bytes": 3559,
       "districtId": "directory:src",
       "extractors": [
         "javascript"
@@ -61,7 +61,7 @@
         "function:src/index.js:addStack:function:61:8",
         "function:src/index.js:listStackPieces:function:68:8",
         "function:src/index.js:inspectLaunch:function:72:8",
-        "function:src/index.js:inspectEnvironmentFiles:function:76:8",
+        "function:src/index.js:inspectEnvironment:function:76:8",
         "function:src/index.js:inspectWorkspaceSetup:function:80:8",
         "function:src/index.js:generatePrompt:function:84:8",
         "function:src/index.js:getContext:function:88:8",
@@ -69,7 +69,7 @@
         "function:src/index.js:verify:function:96:8",
         "function:src/index.js:check:function:100:8"
       ],
-      "hash": "sha256:58c46d377bf6d56c2fd47d3693c12751c2527a22642c95998509ab79868bd5c8",
+      "hash": "sha256:c01084f241f22782b016199822302a78123ee18db8a76833b4d678de68660966",
       "id": "file:src/index.js",
       "internalFunctionCount": 2,
       "language": "javascript",
@@ -341,19 +341,19 @@
       "title": "context.js"
     },
     {
-      "bytes": 561,
+      "bytes": 889,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/environment-files.js:inspectProjectEnvironmentFiles:function:5:8"
+        "function:src/index/environment-files.js:inspectProjectEnvironment:function:6:8"
       ],
-      "hash": "sha256:2597c2ea338ea0fdf8e76953e7afb6f161aad560c73cb5b427570bd438b1f389",
+      "hash": "sha256:7dfb08bb173ef2c8d6dc6cc222d6fa565d39d87d54cef2bae3d3c7d20bfe9582",
       "id": "file:src/index/environment-files.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 14,
+      "lines": 19,
       "mode": 33188,
       "path": "src/index/environment-files.js",
       "publicFunctionCount": 1,
@@ -994,7 +994,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:7b4902f6a7c41bea7c34424c9817d4484c81e3d28d393738bdc88f64e7a726c0",
+      "hash": "sha256:7cbcc024fe19c98f4b5b7e291b59125777d2b87c8f26419488c844bcff93d7c2",
       "id": "file:test/codex-plugin.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1026,17 +1026,17 @@
       "title": "context.test.js"
     },
     {
-      "bytes": 2756,
+      "bytes": 3566,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:e42aa1787742e6c220a0e85eb05aff60f9f7be4406f41f16fb9a0746996624b5",
+      "hash": "sha256:1bcc0b691db49626aea643685f835414b164cb890a1fdfac6460dbf24446a307",
       "id": "file:test/environment-files.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 77,
+      "lines": 98,
       "mode": 33188,
       "path": "test/environment-files.test.js",
       "publicFunctionCount": 0,
@@ -1108,13 +1108,13 @@
       "title": "launch.test.js"
     },
     {
-      "bytes": 1794,
+      "bytes": 1789,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:533a529f5bcd353cde8dd53e5ae29ff76c6f277f1835c263991066288daad23f",
+      "hash": "sha256:633909188687927b3723fe26697297914e59b597e65cce940e2bbb7834ed06a7",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1220,7 +1220,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:e7ad0f4bff267fc227710798f8a666ad1d308e8fcd0c22b59c29252555284a6d",
+  "codeHash": "sha256:3ec7c8ee0311e3372aa80bdf7fdbc9233e97c84e99a851d36a2f53d58145bfd0",
   "diagnostics": [],
   "districts": [
     {
@@ -1625,16 +1625,16 @@
       "extractor": "javascript",
       "fileId": "file:src/index.js",
       "generator": false,
-      "id": "function:src/index.js:inspectEnvironmentFiles:function:76:8",
+      "id": "function:src/index.js:inspectEnvironment:function:76:8",
       "kind": "function",
       "language": "javascript",
       "line": 76,
-      "name": "inspectEnvironmentFiles",
+      "name": "inspectEnvironment",
       "parameters": [
         "options"
       ],
       "path": "src/index.js",
-      "qualifiedName": "inspectEnvironmentFiles",
+      "qualifiedName": "inspectEnvironment",
       "role": "source",
       "static": false,
       "visibility": "public"
@@ -3688,16 +3688,16 @@
       "extractor": "javascript",
       "fileId": "file:src/index/environment-files.js",
       "generator": false,
-      "id": "function:src/index/environment-files.js:inspectProjectEnvironmentFiles:function:5:8",
+      "id": "function:src/index/environment-files.js:inspectProjectEnvironment:function:6:8",
       "kind": "function",
       "language": "javascript",
-      "line": 5,
-      "name": "inspectProjectEnvironmentFiles",
+      "line": 6,
+      "name": "inspectProjectEnvironment",
       "parameters": [
-        "{ projectRoot } = {}"
+        "{ environment = process.env, projectRoot } = {}"
       ],
       "path": "src/index/environment-files.js",
-      "qualifiedName": "inspectProjectEnvironmentFiles",
+      "qualifiedName": "inspectProjectEnvironment",
       "role": "source",
       "static": false,
       "visibility": "public"

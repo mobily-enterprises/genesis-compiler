@@ -250,17 +250,18 @@ verification record; selected component ids, resources, environment files,
 Workspace setup, launch targets, and verification commands remain part of the
 Stack identity.
 
-Hosts inspect normalized environment-file projections independently:
+Hosts inspect normalized environment requirements independently:
 
 ```js
-import { inspectEnvironmentFiles } from 'genesis-compiler';
+import { inspectEnvironment } from 'genesis-compiler';
 
-const projections = await inspectEnvironmentFiles({ projectRoot });
+const projectEnvironment = await inspectEnvironment({ environment, projectRoot });
 ```
 
-The result has `status` (`ready` or `unconfigured`), `stackHash`, selected
-`components`, and normalized `files`. Each file contains `format`, `path`, and
-`source`. Values never cross this API boundary.
+The result has `status` (`ready`, `missing-inputs`, or `unconfigured`),
+`stackHash`, selected `components`, declared `resources`, value-free
+`diagnostics`, and normalized `files`. Each file contains `format`, `path`, and
+`source`. Environment values never cross this API boundary.
 
 Fresh-workspace hosts read setup from the package root:
 
