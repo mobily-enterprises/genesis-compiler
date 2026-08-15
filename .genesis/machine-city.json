@@ -539,7 +539,7 @@
       "title": "project-state.js"
     },
     {
-      "bytes": 10340,
+      "bytes": 10600,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -555,11 +555,11 @@
         "function:src/index/prompt.js:generateStartPrompt:function:158:1",
         "function:src/index/prompt.js:generateProjectPrompt:function:223:8"
       ],
-      "hash": "sha256:ba2e185789e965a511f72c49ffb23c5a3a643f18a3a0743102f88b9614a1feb6",
+      "hash": "sha256:a0d525a856547fa7b580d76dd426245a13ddd1702697b20ee6f746fc258752a9",
       "id": "file:src/index/prompt.js",
       "internalFunctionCount": 8,
       "language": "javascript",
-      "lines": 337,
+      "lines": 347,
       "mode": 33188,
       "path": "src/index/prompt.js",
       "publicFunctionCount": 1,
@@ -1063,17 +1063,17 @@
       "title": "package.test.js"
     },
     {
-      "bytes": 10927,
+      "bytes": 11639,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:aace9505da066277fbaa2e56cb6314add2a867a0e65abeef158e9b4204b37b2a",
+      "hash": "sha256:6f7f38e25b6738b77459173334622053c82d38bf79b865d21e62c0abcd4cc0a8",
       "id": "file:test/prompt.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 247,
+      "lines": 264,
       "mode": 33188,
       "path": "test/prompt.test.js",
       "publicFunctionCount": 0,
@@ -1139,7 +1139,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:b0080ceed6a3137fe3b6c56b01e9a60751fbf808ad0b6186807adb84d460abc9",
+  "codeHash": "sha256:f5036adecddcca4f55b07fcfdda9a542d00ba6880050a65dbb6e50aacc212f7b",
   "diagnostics": [],
   "districts": [
     {

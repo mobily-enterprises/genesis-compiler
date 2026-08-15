@@ -122,6 +122,23 @@ test('start prompt owns adoption guidance for an existing uninitialized project'
   assert.match(result.prompt, /Do not run it without the user's approval/u);
 });
 
+test('work prompt routes an existing uninitialized project to adoption onboarding', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-work-existing-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await execFileAsync('git', ['init', '--quiet'], { cwd: root });
+  await writeFile(path.join(root, 'app.js'), 'export const app = true;\n');
+
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'Help me understand this application.',
+    task: 'work',
+  });
+
+  assert.equal(result.task, 'start');
+  assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
+  assert.match(result.prompt, /strongly recommend `genesis adopt`/u);
+});
+
 test('deslop prompt uses general Stack guidance and cleanup guidance', async (t) => {
   const root = await testProject(t, { stack: ['vue'] });
   const result = await generatePrompt({

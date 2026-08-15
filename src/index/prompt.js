@@ -269,7 +269,17 @@ export async function generateProjectPrompt({
   }
   let stack;
   if (task === 'work') {
-    stack = await readStack(root);
+    try {
+      stack = await readStack(root);
+    } catch (error) {
+      if (error?.code !== 'STACK_REQUIRED') throw error;
+      return generateStartPrompt({
+        instructions: await readInstalledAsset('start'),
+        program,
+        request: userRequest,
+        root,
+      });
+    }
     if (stack.components.length === 0) {
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
