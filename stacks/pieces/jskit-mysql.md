@@ -9,6 +9,10 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
 - `jskit`
 - `mysql`
 
+## Conflicts
+
+- `jskit-postgresql`
+
 ## Resources
 
 ```json genesis-resource

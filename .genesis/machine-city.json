@@ -1162,17 +1162,17 @@
       "title": "prompt.test.js"
     },
     {
-      "bytes": 10945,
+      "bytes": 11630,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:c1c233e40186c1f6c645fe31a68e0b401a8faf48f49f126970e80878edaa245b",
+      "hash": "sha256:e9a57c1fa09da051b9f43bad42143c79b35a37e1989411da76334f1d2d4dfa51",
       "id": "file:test/stack.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 291,
+      "lines": 309,
       "mode": 33188,
       "path": "test/stack.test.js",
       "publicFunctionCount": 0,
@@ -1220,7 +1220,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:174c41a426075dd0e79644a7d6a29774a9385d1a9f3ef49c69c0fe9ca07ed7c2",
+  "codeHash": "sha256:fbb936be6a10d3731cbd0a4234c881e8790402c98eb82c44e0143752ff24e58d",
   "diagnostics": [],
   "districts": [
     {

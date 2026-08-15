@@ -125,6 +125,24 @@ test('generic preflight evaluates component-declared alternatives without databa
   }), []);
 });
 
+test('PostgreSQL is a portable alternative database integration', async (t) => {
+  const root = await testProject(t, { stack: ['jskit-postgresql'] });
+  const stack = await readStack(root);
+
+  assert.deepEqual(stack.components.map(({ id }) => id), [
+    'nodejs', 'jskit', 'postgresql', 'jskit-postgresql',
+  ]);
+  assert.equal(stack.resources[0].resource.kind, 'postgresql');
+  assert.deepEqual(missingStackResources({
+    environment: { DATABASE_URL: 'postgresql://example.invalid/database' },
+    resources: stack.resources,
+  }), []);
+  await assert.rejects(
+    () => addStackPieces({ pieces: ['jskit-mysql'], projectRoot: root }),
+    { code: 'STACK_PIECE_CONFLICT' },
+  );
+});
+
 test('project Verify commands replace component defaults', async (t) => {
   const root = await testProject(t, {
     stack: ['nodejs', 'jskit'],

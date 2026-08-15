@@ -98,7 +98,7 @@ that, use Codex normally. No technology is assumed until you explicitly select
 Stack components:
 
 ```bash
-genesis stack add nodejs         # or jskit jskit-mysql
+genesis stack add nodejs         # or jskit jskit-mysql / jskit-postgresql
 ```
 
 Genesis does not install substitute generic `nodejs`, `vue`, `php`, or similar
@@ -300,13 +300,13 @@ List and select the built-in Stack components:
 
 ```bash
 genesis stack list
-genesis stack add jskit jskit-mysql
+genesis stack add jskit jskit-mysql      # or jskit-postgresql
 ```
 
 `genesis/stack.md` records component ids and optional project verification
 commands. Selecting no components is valid. Built-in components include the
-eleven common language families listed above, plus Vue, MySQL, JSKIT, and JSKIT
-with MySQL. Components may contribute:
+eleven common language families listed above, plus Vue, MySQL, PostgreSQL,
+JSKIT, and JSKIT database integrations. Components may contribute:
 
 - a concise description and supplemental Guidance used across relevant tasks;
 - one authoritative Agent Skill directory when the component owns one;
@@ -321,7 +321,7 @@ cleanup tasks; `Deslop` adds cleanup-only rules. Neither shadows an official
 generic technology skill nor assumes that an upstream skill contains every rule
 Genesis needs.
 
-Genesis core contains no MySQL, JSKIT, Vue, Laravel, or other platform-specific
+Genesis core contains no database, framework, language, or platform-specific
 controller behavior. See [Stack components](docs/stack-components.md).
 
 ## Verification
