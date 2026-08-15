@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { generatePrompt } from '../src/index.js';
 import { testProject } from './helpers.js';
+
+const execFileAsync = promisify(execFile);
 
 test('work prompt combines request, explanations, Stack, Agent Skills, and concrete warnings', async (t) => {
   const root = await testProject(t, {
@@ -53,6 +58,50 @@ Lists notes.
   assert.match(result.prompt, /never use a generic spinner or circular progress indicator/u);
   assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
   await assert.rejects(access(path.join(root, '.genesis')));
+});
+
+test('start prompt owns new-project questions and exposes the live Stack catalog', async (t) => {
+  const root = await testProject(t, { blueprint: '', stack: [] });
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'I want to make something useful.',
+    task: 'start',
+  });
+
+  assert.equal(result.task, 'start');
+  assert.match(result.prompt, /"projectKind": "new"/u);
+  assert.match(result.prompt, /"availableStackPieces": \[/u);
+  assert.match(result.prompt, /"id": "jskit"/u);
+  assert.match(result.prompt, /first ask what the app is about/u);
+  assert.match(result.prompt, /Never silently select a technology/u);
+  assert.match(result.prompt, /genesis stack add <piece\.\.\.>/u);
+});
+
+test('start prompt asks what to do with an existing explained project', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People can keep notes.',
+    files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
+    stack: ['nodejs'],
+  });
+  const result = await generatePrompt({ projectRoot: root, task: 'start' });
+
+  assert.match(result.prompt, /"projectKind": "existing"/u);
+  assert.match(result.prompt, /ask what the user wants to understand or\s+change/u);
+});
+
+test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-start-existing-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await execFileAsync('git', ['init', '--quiet'], { cwd: root });
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src/app.js'), 'export const app = true;\n');
+
+  const result = await generatePrompt({ projectRoot: root, task: 'start' });
+
+  assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
+  assert.match(result.prompt, /ask what the user wants to\s+understand or change/u);
+  assert.match(result.prompt, /strongly recommend `genesis adopt`/u);
+  assert.match(result.prompt, /Do not run it without the user's approval/u);
 });
 
 test('deslop prompt uses general Stack guidance and cleanup guidance', async (t) => {

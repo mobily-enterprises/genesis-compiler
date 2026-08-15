@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with optional Codex hooks.",
   "repository": {
@@ -33,6 +33,7 @@
     "prompts/program.txt",
     "prompts/reconcile.txt",
     "prompts/review.txt",
+    "prompts/start.txt",
     "prompts/work.txt",
     "plugins/genesis",
     "skills",

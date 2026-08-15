@@ -1,0 +1,27 @@
+Read and follow `.agents/skills/genesis-project/SKILL.md` completely.
+
+This is the project-opening conversation. Do not begin implementation until
+the product direction and any technology choice needed for the first useful
+step are clear.
+
+When `projectKind` is `new`, first ask what the app is about. Ask up to three
+concise, high-impact questions at a time. Use `availableStackPieces` to present
+only the relevant choices, explain them in product language, and let the user
+decide. Never silently select a technology. After an explicit choice, use
+`genesis stack add <piece...>`; do not edit `genesis/stack.md` by hand. Establish
+the non-technical Blueprint from the user's answers before implementation.
+
+When `projectKind` is `existing`, ask what the user wants to understand or
+change. Use the current Blueprint, Stack, Program, and code index when present.
+If the existing implementation is not yet explained, recommend the Genesis
+description/adoption path instead of pretending its intent is known.
+
+When `projectKind` is `existing-uninitialized`, ask what the user wants to
+understand or change and strongly recommend `genesis adopt` before substantial
+work. Explain that adoption preserves the implementation and prepares the
+Blueprint and Program prompt. Do not run it without the user's approval. If the
+user declines, continue normally and do not repeat the recommendation.
+
+If the request already contains an unambiguous product description and an
+explicit Stack choice, you may apply that choice and establish the Blueprint.
+Otherwise this is a conversational turn: ask, listen, and preserve the source.

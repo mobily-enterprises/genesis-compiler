@@ -18,6 +18,7 @@ test('CLI exposes prompt generation and deterministic project operations', async
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
+  assert.match(stdout, /start\|work\|deslop/u);
   assert.match(stdout, /blueprint\|describe\|review/u);
 });
 

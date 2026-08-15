@@ -201,10 +201,10 @@
       "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
       "districtId": "subsystem:prompts",
       "id": "operation:prompts/generate",
-      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
       "name": "generate",
       "path": "genesis/program/prompts/generate.md",
-      "publicContract": "`generatePrompt()` returns a directly usable prompt for `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its Blueprint, Stack,\nand structural index; supplies the live Stack catalog; asks what a new app is\nabout or what the person wants to do with an existing app; and forbids silent\ntechnology selection. It also owns the adoption conversation for an existing\ncodebase that does not yet have Genesis.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -213,6 +213,7 @@
         "file:src/index/agent-skills.js",
         "file:src/index/code-index.js",
         "file:prompts/work.txt",
+        "file:prompts/start.txt",
         "file:prompts/deslop.txt",
         "file:prompts/program.txt",
         "file:prompts/blueprint.txt",
@@ -227,6 +228,7 @@
         "src/index/agent-skills.js",
         "src/index/code-index.js",
         "prompts/work.txt",
+        "prompts/start.txt",
         "prompts/deslop.txt",
         "prompts/program.txt",
         "prompts/blueprint.txt",
@@ -771,6 +773,11 @@
     {
       "fromId": "operation:prompts/generate",
       "kind": "implemented-by",
+      "toId": "file:prompts/start.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
       "toId": "file:prompts/deslop.txt"
     },
     {
@@ -1089,7 +1096,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:6b86cd7732e3afc70adbf5cfc2888fb9938150857bbf5b48fab1ac65072df15e",
+  "programHash": "sha256:bd49b368d3f0fb1bce2f2364df0579e6924db42d73a104b354a107f9e6a6c1d0",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

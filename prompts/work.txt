@@ -19,3 +19,9 @@ constructing a parallel fallback.
 
 Run focused checks when useful. Summarize files changed, checks actually run,
 and anything still requiring attention.
+
+If no Stack components are selected, continue the project-opening
+conversation instead of guessing a technology. Use `genesis stack list` for
+the current catalog, present relevant choices, wait for an explicit decision,
+and add the selection with `genesis stack add <piece...>` before relying on
+technology-specific setup or launch behavior.

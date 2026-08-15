@@ -12,6 +12,7 @@ technology guidance for an agent the person already uses.
 - `src/index/agent-skills.js`
 - `src/index/code-index.js`
 - `prompts/work.txt`
+- `prompts/start.txt`
 - `prompts/deslop.txt`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
@@ -20,7 +21,7 @@ technology guidance for an agent the person already uses.
 
 ## Public contract
 
-`generatePrompt()` returns a directly usable prompt for `work`, `deslop`,
+`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,
 `program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to
 create or refresh the complete non-technical Blueprint and useful subsystem
 Program together. For a codebase too large for careful inspection in one pass,
@@ -36,9 +37,17 @@ Prompts also identify both derived City files and the exact `genesis index`
 query for finding an existing function before another helper or public
 operation is introduced.
 
+`start` is the first-turn contract shared by Genesis CLI users and hosts. It
+classifies an initialized source as new or existing from its Blueprint, Stack,
+and structural index; supplies the live Stack catalog; asks what a new app is
+about or what the person wants to do with an existing app; and forbids silent
+technology selection. It also owns the adoption conversation for an existing
+codebase that does not yet have Genesis.
+
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
+- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.
 - `observeProgram()` — makes fallible Program material safe prompt context.
 - `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.

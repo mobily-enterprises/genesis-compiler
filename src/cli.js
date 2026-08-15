@@ -31,7 +31,7 @@ const USAGE = `Usage:
   genesis context <path...>
   genesis index [function-or-path...]
   genesis prompt [request...]
-  genesis prompt --task <work|deslop|program|blueprint|describe|review> [request...]
+  genesis prompt --task <start|work|deslop|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 

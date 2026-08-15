@@ -3,21 +3,34 @@ import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js
 import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-index.js';
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
 import { readStack, stackPromptContext } from './stack.js';
+import { listBuiltinStackPieces } from './stack-catalog.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { missingStackResources } from './stack-preflight.js';
 import { stableJson } from './utils.js';
+import { gitVisibleFileStates } from './project-files.js';
+import { isProjectContentPath } from './paths.js';
 
-const TASKS = new Set(['work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
+const TASKS = new Set(['start', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
+  start: 'Start a conversation about this project.',
   work: 'Implement the product intent expressed by the current Blueprint.',
   deslop: 'Simplify the current Git-visible work without making unrelated changes.',
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
 };
+
+function stackCatalogContext(pieces = []) {
+  return pieces.map(({ id, description, requires, conflicts }) => ({
+    id,
+    description,
+    requires,
+    conflicts,
+  }));
+}
 
 function requestText(value, task) {
   const request = String(value ?? '').trim();
@@ -142,6 +155,73 @@ async function generateExplanationPrompt({ instructions, program, request, root,
   };
 }
 
+async function generateStartPrompt({ instructions, program, request, root }) {
+  let blueprint;
+  try {
+    blueprint = await readBlueprint(root, { required: true });
+  } catch (error) {
+    if (error?.code !== 'BLUEPRINT_REQUIRED') throw error;
+    const files = await gitVisibleFileStates(root, { includePath: isProjectContentPath });
+    const existing = [...files.values()].some((state) => state.exists);
+    if (!existing) throw error;
+    return {
+      status: 'ready',
+      task: 'start',
+      prompt: renderPrompt({
+        instructions,
+        request,
+        context: {
+          task: 'start',
+          projectRoot: root,
+          projectKind: 'existing-uninitialized',
+          genesis: { initialized: false },
+          program: programContext(program),
+        },
+      }),
+      warnings: program.diagnostic ? [program.diagnostic] : [],
+      verificationCommands: [],
+    };
+  }
+  const [stack, index, catalog] = await Promise.all([
+    readStack(root),
+    buildProjectIndex({ projectRoot: root, write: false }),
+    listBuiltinStackPieces(),
+  ]);
+  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
+  const newProject = !blueprint.description
+    && stack.components.length === 0
+    && index.fileCount === 0;
+  return {
+    status: 'ready',
+    task: 'start',
+    prompt: renderPrompt({
+      instructions,
+      request,
+      context: {
+        task: 'start',
+        projectRoot: root,
+        projectKind: newProject ? 'new' : 'existing',
+        blueprint: {
+          path: blueprint.path,
+          description: blueprint.description,
+        },
+        stack: stackPromptContext(stack),
+        availableStackPieces: stackCatalogContext(catalog),
+        program: programContext(program),
+        codeIndex: codeIndexContext(index),
+      },
+      guidance: stack.guidance,
+      skills: renderAgentSkillCatalog(projectSkills.skills),
+    }),
+    warnings: [
+      ...(program.diagnostic ? [program.diagnostic] : []),
+      ...projectSkills.diagnostics,
+      ...index.diagnostics,
+    ],
+    verificationCommands: [],
+  };
+}
+
 export async function generateProjectPrompt({
   environment = process.env,
   projectRoot,
@@ -181,6 +261,14 @@ export async function generateProjectPrompt({
   }
 
   const program = await observeProgram(root);
+  if (task === 'start') {
+    return generateStartPrompt({
+      instructions,
+      program,
+      request: userRequest,
+      root,
+    });
+  }
   if (['describe', 'program'].includes(task)) {
     return generateExplanationPrompt({
       instructions,

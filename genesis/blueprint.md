@@ -65,6 +65,11 @@ behavior-preserving cleanup continuations after a turn changes project files.
 Selected Stack Guidance enriches both; Deslop fields further enrich cleanup.
 Without selected components, only the `genesis-deslop` skill applies to cleanup.
 Genesis does not start an AI agent; the host already in use owns the interaction.
+Genesis does own the first project prompt: new projects begin with questions
+about what the app is for and relevant choices from the current Stack catalog,
+while existing projects begin by asking what the person wants to understand or
+change. Technology is never silently selected; the person's choice is applied
+through the ordinary Stack command before technology-specific work begins.
 The person reviews or restores edits with Git. Genesis reports structural facts
 and exact verification commands without claiming universal convergence,
 exhaustive coverage, or whole-product correctness.

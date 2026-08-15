@@ -19,7 +19,7 @@
       "title": "genesis.js"
     },
     {
-      "bytes": 10649,
+      "bytes": 10655,
       "districtId": "directory:src",
       "extractors": [
         "javascript"
@@ -35,7 +35,7 @@
         "function:src/cli.js:execute.onEvent:function:248:16",
         "function:src/cli.js:runCli:function:257:8"
       ],
-      "hash": "sha256:3690da2121c8af7d80a7f957eda60e9c74e03bd416d274250abcb9057239a5ff",
+      "hash": "sha256:9f01224b187cbfa2ffd04ca035ba17e168bb1a7f2fcf626653a5d52d0034b5ab",
       "id": "file:src/cli.js",
       "internalFunctionCount": 8,
       "language": "javascript",
@@ -113,19 +113,19 @@
       "title": "agent-skills.js"
     },
     {
-      "bytes": 653,
+      "bytes": 698,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/assets.js:readInstalledAsset:function:14:8"
+        "function:src/index/assets.js:readInstalledAsset:function:15:8"
       ],
-      "hash": "sha256:9c598da1f4e3ea97c4120510fc98f701205a5bc071d602ab958689b1f51aa392",
+      "hash": "sha256:56f4b5737d6cb22f9b6255fd6a59f9937da9c4a9976a61f0f9faf1b99eccb2ef",
       "id": "file:src/index/assets.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 18,
+      "lines": 19,
       "mode": 33188,
       "path": "src/index/assets.js",
       "publicFunctionCount": 1,
@@ -539,25 +539,27 @@
       "title": "project-state.js"
     },
     {
-      "bytes": 7442,
+      "bytes": 10091,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/prompt.js:requestText:function:22:1",
-        "function:src/index/prompt.js:observeProgram:function:33:1",
-        "function:src/index/prompt.js:programContext:function:47:1",
-        "function:src/index/prompt.js:codeIndexContext:function:62:1",
-        "function:src/index/prompt.js:renderPrompt:function:79:1",
-        "function:src/index/prompt.js:generateExplanationPrompt:function:106:1",
-        "function:src/index/prompt.js:generateProjectPrompt:function:145:8"
+        "function:src/index/prompt.js:stackCatalogContext:function:26:1",
+        "function:src/index/prompt.js:requestText:function:35:1",
+        "function:src/index/prompt.js:observeProgram:function:46:1",
+        "function:src/index/prompt.js:programContext:function:60:1",
+        "function:src/index/prompt.js:codeIndexContext:function:75:1",
+        "function:src/index/prompt.js:renderPrompt:function:92:1",
+        "function:src/index/prompt.js:generateExplanationPrompt:function:119:1",
+        "function:src/index/prompt.js:generateStartPrompt:function:158:1",
+        "function:src/index/prompt.js:generateProjectPrompt:function:225:8"
       ],
-      "hash": "sha256:9d17f7d290f7c1314dbdd19ed2351b035276b33fbb1a2212d594004a8a51e18a",
+      "hash": "sha256:2b8cdf44396692340f8e74dbb2b4700542cdcf8197c16d95c3fcac09fb065f4c",
       "id": "file:src/index/prompt.js",
-      "internalFunctionCount": 6,
+      "internalFunctionCount": 8,
       "language": "javascript",
-      "lines": 239,
+      "lines": 327,
       "mode": 33188,
       "path": "src/index/prompt.js",
       "publicFunctionCount": 1,
@@ -902,17 +904,17 @@
       "title": "blueprint.test.js"
     },
     {
-      "bytes": 4941,
+      "bytes": 4989,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:63a639679adf81ae11ca1162827924fe89837bdd17e9854c28989e74878f2e7c",
+      "hash": "sha256:0e0b9939269a050867409ea09e4477cb4e03daad59f558949991ff25b9759e4c",
       "id": "file:test/cli.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 98,
+      "lines": 99,
       "mode": 33188,
       "path": "test/cli.test.js",
       "publicFunctionCount": 0,
@@ -947,7 +949,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:989879f1b2840f54e52efb16ca2efe452f28c3d2a3af9a4e0d864c3e5ad61996",
+      "hash": "sha256:7b4902f6a7c41bea7c34424c9817d4484c81e3d28d393738bdc88f64e7a726c0",
       "id": "file:test/codex-plugin.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1043,17 +1045,17 @@
       "title": "launch.test.js"
     },
     {
-      "bytes": 1738,
+      "bytes": 1763,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:7b3dcaed1dd8108ce60404ddb13ba57d72d01276ae6b2f7e28bcd3bccc146a21",
+      "hash": "sha256:d2efe86560153ca056caffb35f06dfada157c1de5a9c10b4acc277552c95189f",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 45,
+      "lines": 46,
       "mode": 33188,
       "path": "test/package.test.js",
       "publicFunctionCount": 0,
@@ -1061,17 +1063,17 @@
       "title": "package.test.js"
     },
     {
-      "bytes": 8003,
+      "bytes": 10228,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:b5ecd43bac1f0477aa8e07ecfd4040b9a9fc59b423046b80c1d8aaa0a7a72c1e",
+      "hash": "sha256:8607dcd62921bd6567ab6eae8aaa2335d1553f958e96609a27eeb361781922f5",
       "id": "file:test/prompt.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 180,
+      "lines": 229,
       "mode": 33188,
       "path": "test/prompt.test.js",
       "publicFunctionCount": 0,
@@ -1137,7 +1139,7 @@
       "title": "workspace-setup.test.js"
     }
   ],
-  "codeHash": "sha256:26efdd18fa2fb6cb8b28feb6194cbd05f346fdaa9b8ca556f7949d3af7ad027c",
+  "codeHash": "sha256:21307dd24b31ef8b8b98a723983414a0c3584decf32a746f2c9c5432caa7010e",
   "diagnostics": [],
   "districts": [
     {
@@ -1967,10 +1969,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/assets.js",
       "generator": false,
-      "id": "function:src/index/assets.js:readInstalledAsset:function:14:8",
+      "id": "function:src/index/assets.js:readInstalledAsset:function:15:8",
       "kind": "function",
       "language": "javascript",
-      "line": 14,
+      "line": 15,
       "name": "readInstalledAsset",
       "parameters": [
         "name"
@@ -4191,10 +4193,31 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:requestText:function:22:1",
+      "id": "function:src/index/prompt.js:stackCatalogContext:function:26:1",
       "kind": "function",
       "language": "javascript",
-      "line": 22,
+      "line": 26,
+      "name": "stackCatalogContext",
+      "parameters": [
+        "pieces = []"
+      ],
+      "path": "src/index/prompt.js",
+      "qualifiedName": "stackCatalogContext",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/prompt.js",
+      "generator": false,
+      "id": "function:src/index/prompt.js:requestText:function:35:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 35,
       "name": "requestText",
       "parameters": [
         "value",
@@ -4213,10 +4236,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:observeProgram:function:33:1",
+      "id": "function:src/index/prompt.js:observeProgram:function:46:1",
       "kind": "function",
       "language": "javascript",
-      "line": 33,
+      "line": 46,
       "name": "observeProgram",
       "parameters": [
         "projectRoot"
@@ -4234,10 +4257,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:programContext:function:47:1",
+      "id": "function:src/index/prompt.js:programContext:function:60:1",
       "kind": "function",
       "language": "javascript",
-      "line": 47,
+      "line": 60,
       "name": "programContext",
       "parameters": [
         "program"
@@ -4255,10 +4278,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:codeIndexContext:function:62:1",
+      "id": "function:src/index/prompt.js:codeIndexContext:function:75:1",
       "kind": "function",
       "language": "javascript",
-      "line": 62,
+      "line": 75,
       "name": "codeIndexContext",
       "parameters": [
         "index"
@@ -4276,10 +4299,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:renderPrompt:function:79:1",
+      "id": "function:src/index/prompt.js:renderPrompt:function:92:1",
       "kind": "function",
       "language": "javascript",
-      "line": 79,
+      "line": 92,
       "name": "renderPrompt",
       "parameters": [
         "{\n  instructions,\n  request,\n  context,\n  skills = '',\n  guidance = '',\n  cleanup = '',\n}"
@@ -4297,10 +4320,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateExplanationPrompt:function:106:1",
+      "id": "function:src/index/prompt.js:generateExplanationPrompt:function:119:1",
       "kind": "function",
       "language": "javascript",
-      "line": 106,
+      "line": 119,
       "name": "generateExplanationPrompt",
       "parameters": [
         "{ instructions, program, request, root, task }"
@@ -4313,15 +4336,36 @@
     },
     {
       "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/prompt.js",
+      "generator": false,
+      "id": "function:src/index/prompt.js:generateStartPrompt:function:158:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 158,
+      "name": "generateStartPrompt",
+      "parameters": [
+        "{ instructions, program, request, root }"
+      ],
+      "path": "src/index/prompt.js",
+      "qualifiedName": "generateStartPrompt",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
       "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateProjectPrompt:function:145:8",
+      "id": "function:src/index/prompt.js:generateProjectPrompt:function:225:8",
       "kind": "function",
       "language": "javascript",
-      "line": 145,
+      "line": 225,
       "name": "generateProjectPrompt",
       "parameters": [
         "{\n  environment = process.env,\n  projectRoot,\n  request = '',\n  task = 'work',\n} = {}"

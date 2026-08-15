@@ -247,6 +247,7 @@ genesis prompt "Add filtering by note title"
 
 ```bash
 genesis prompt                                      # implementation work
+genesis prompt --task start                        # open a new or existing project conversation
 genesis prompt "Add filtering by note title"
 genesis prompt --task deslop                        # explicit cleanup
 genesis prompt --task deslop "Only review billing"
@@ -256,8 +257,12 @@ genesis prompt --task describe                      # create/refresh Blueprint a
 genesis prompt --task review                        # compare intent, code, and explanation
 ```
 
-The six task types are deliberately explicit:
+The seven task types are deliberately explicit:
 
+- `start` opens the project conversation. For a new project it asks what the
+  app is about, presents relevant choices from the live Stack catalog, and
+  waits for the person to select technology. For an existing project it asks
+  what the person wants to understand or change.
 - `work` implements the Blueprint and optional request using current code,
   Program, selected Stack context, and progressively loaded Agent Skills.
 - `deslop` requests cleanup explicitly. Codex projects also receive a bounded

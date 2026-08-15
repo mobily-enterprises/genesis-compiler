@@ -15,7 +15,13 @@ const work = await generatePrompt({
 await currentAgent.send(work.prompt);
 ```
 
-Tasks are `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
+Tasks are `start`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
+`start` is the host-independent first conversation: it classifies an initialized
+project from current Genesis facts, asks what a new app is about, exposes the
+live Stack catalog for an explicit user choice, or asks what the person wants
+to do with an existing project. For an existing uninitialized codebase it owns
+the adoption recommendation as part of the same portable prompt. A host such as Vibe64 sends this prompt on the
+first chat turn; it does not recreate the questions or Stack catalog.
 `describe` creates or refreshes the complete Blueprint and useful Program in one
 agent task. The host owns the agent and its interaction. Genesis owns only
 transparent prompt construction and deterministic project operations.
