@@ -207,3 +207,86 @@ test('recoverable parser diagnostics warn without blocking either City projectio
   assert.ok(result.diagnostics.some(({ code }) => code === 'CODE_INDEX_PARSE_RECOVERED'));
   assert.deepEqual(result.changedFiles, [MACHINE_CITY_PATH, PROGRAM_CITY_PATH]);
 });
+
+test('JSKIT emits exact Machine City regions and package campuses without host inference', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit'],
+    files: {
+      'packages/accounts/src/client.js': 'export function client() {}\n',
+      'packages/accounts/src/server.js': 'export function server() {}\n',
+      'packages/accounts/src/server.test.js': 'export function packageTestOnly() {}\n',
+      'packages/catalog/index.js': 'export function catalog() {}\n',
+      'packages/catalog/test/helper.js': 'export function testDirectoryOnly() {}\n',
+      'packages/root.js': 'export function packageRoot() {}\n',
+      'src/client/main.js': 'export function main() {}\n',
+      'src/client/main.spec.js': 'export function sourceTestOnly() {}\n',
+      'src/__tests__/helper.js': 'export function underscoreTestDirectoryOnly() {}\n',
+      'src/root.js': 'export function sourceRoot() {}\n',
+      'src/server/api.js': 'export function api() {}\n',
+      'src/testing/runtime.js': 'export function legitimateTestingRuntime() {}\n',
+      'scripts/release.js': 'export function release() {}\n',
+      'tests/catalog.js': 'export function directoryTestOnly() {}\n',
+      'data_import/catalog.test.js': 'export function filenameTestOnly() {}\n',
+      'vite.config.js': 'export default {}\n',
+      'README.md': '# App\n',
+    },
+  });
+
+  const { machine } = await indexCodebase({ projectRoot: root });
+
+  assert.deepEqual(machine.presentationRegions.map(({ id, title, pathPrefix, fallback }) => ({
+    id, title, pathPrefix, fallback,
+  })), [{
+    id: 'packages', title: 'Packages', pathPrefix: 'packages', fallback: false,
+  }, {
+    id: 'source', title: 'Source', pathPrefix: 'src', fallback: false,
+  }, {
+    id: 'everything-else', title: 'Everything else', pathPrefix: null, fallback: true,
+  }]);
+  assert.deepEqual(machine.presentationCampuses.map(({ path: campusPath, regionId }) => ({
+    path: campusPath, regionId,
+  })), [{
+    path: '', regionId: 'everything-else',
+  }, {
+    path: 'scripts', regionId: 'everything-else',
+  }, {
+    path: 'packages', regionId: 'packages',
+  }, {
+    path: 'packages/accounts', regionId: 'packages',
+  }, {
+    path: 'packages/catalog', regionId: 'packages',
+  }, {
+    path: 'src', regionId: 'source',
+  }, {
+    path: 'src/client', regionId: 'source',
+  }, {
+    path: 'src/server', regionId: 'source',
+  }, {
+    path: 'src/testing', regionId: 'source',
+  }]);
+  const byPath = new Map(machine.buildings.map((building) => [building.path, building]));
+  assert.equal(machine.buildings.some(({ path: filePath }) => (
+    filePath.includes('.test.') || filePath.includes('.spec.') || filePath.startsWith('tests/')
+  )), false);
+  assert.equal(machine.functions.some(({ name }) => name.endsWith('TestOnly')), false);
+  assert.equal(byPath.has('src/testing/runtime.js'), true);
+  assert.equal(byPath.get('packages/accounts/src/client.js').presentationRegionId, 'packages');
+  assert.equal(
+    byPath.get('packages/accounts/src/client.js').presentationCampusId,
+    'presentation-campus:packages:packages/accounts',
+  );
+  assert.equal(byPath.get('src/client/main.js').presentationRegionId, 'source');
+  assert.equal(
+    byPath.get('src/root.js').presentationCampusId,
+    'presentation-campus:source:src',
+  );
+  assert.equal(
+    byPath.get('packages/root.js').presentationCampusId,
+    'presentation-campus:packages:packages',
+  );
+  assert.equal(
+    byPath.get('vite.config.js').presentationCampusId,
+    'presentation-campus:everything-else:.',
+  );
+  assert.equal(byPath.get('scripts/release.js').presentationRegionId, 'everything-else');
+});

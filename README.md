@@ -116,8 +116,13 @@ Genesis never overwrites an unmanaged skill and preserves locally modified
 managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
 or use `genesis stack add`, to synchronize selected skills.
 
-Hosts that create dependency-empty workspaces can call the public
-`inspectWorkspaceSetup()` API. A concrete Stack piece may declare one exact,
+Run `genesis prepare` to execute the selected Stack's exact workspace recipe
+directly with the caller's environment and installed toolchain. It executes
+argument arrays without a shell, honors declared project-relative working
+directories and conditional paths, stops on the first failure, and never
+returns environment values. Hosts that need their own runtime, permission, or
+process policy can instead call the public `inspectWorkspaceSetup()` API and
+execute the same normalized recipe themselves. A concrete Stack piece may declare one exact,
 ordered `## Workspace setup` recipe with labels, argument arrays expressed as
 backticked tokens, abstract runtimes, and optional project-relative working
 directories and readiness paths. A recipe whose declared project marker does
@@ -127,8 +132,9 @@ piece waits for `package.json` and then declares `npm install`; generic
 `genesis/stack.md` replaces all component defaults, including with
 `- Nothing.`. Without that override, exactly one component recipe is used;
 multiple component recipes are reported as ambiguous and never merged.
-Genesis does not run the recipe. Stack resources such as database variables do
-not gate dependency installation.
+The standalone command does not provision declared resources: callers provide
+their own database, credentials, compilers, and other infrastructure. Stack
+resources such as database variables do not gate dependency installation.
 
 Hosts that manage project environments can call `inspectEnvironment()`.
 Concrete Stack integrations may declare public, non-secret Environment

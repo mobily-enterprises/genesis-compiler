@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectWorkspaceSetup } from '../src/index.js';
+import { inspectWorkspaceSetup, prepareWorkspace } from '../src/index.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { parseStackPieceSource } from '../src/index/stack-piece.js';
 import {
@@ -59,6 +59,65 @@ test('JSKIT adds database preparation only when the application declares its ent
   const setup = await inspectWorkspaceSetup({ projectRoot: root });
   assert.equal(setup.status, 'ready');
   assert.deepEqual(setup.steps, [...JSKIT_SETUP, JSKIT_DATABASE_SETUP]);
+});
+
+test('standalone preparation executes exact argv in order with Stack defaults and workdirs', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    workspaceSetup: [
+      '- Prepare `First` with `cpp`: `first-tool` `--compile`',
+      '- Prepare `Second` with `cpp` in `server`: `second-tool` `--serve`',
+    ],
+    files: { 'server/.keep': '' },
+  });
+  const calls = [];
+  const result = await prepareWorkspace({
+    projectRoot: root,
+    environment: { CALLER_VALUE: 'kept' },
+    processRunner: async (command, args, options) => {
+      calls.push({ command, args, options });
+      return { status: 0, signal: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    },
+  });
+
+  assert.equal(result.status, 'passed');
+  assert.deepEqual(result.commands, [
+    { label: 'First', argv: ['first-tool', '--compile'], workdir: '.' },
+    { label: 'Second', argv: ['second-tool', '--serve'], workdir: 'server' },
+  ]);
+  assert.deepEqual(calls.map(({ command, args, options }) => ({
+    command,
+    args,
+    cwd: options.cwd,
+    caller: options.env.CALLER_VALUE,
+    client: options.env.DB_CLIENT,
+  })), [
+    { command: 'first-tool', args: ['--compile'], cwd: root, caller: 'kept', client: 'mysql2' },
+    { command: 'second-tool', args: ['--serve'], cwd: path.join(root, 'server'), caller: 'kept', client: 'mysql2' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /CALLER_VALUE|kept/u);
+});
+
+test('standalone preparation stops at the first failed command', async (t) => {
+  const root = await testProject(t, {
+    workspaceSetup: [
+      '- Prepare `First` with `cpp`: `first-tool`',
+      '- Prepare `Second` with `cpp`: `second-tool`',
+    ],
+  });
+  const calls = [];
+  const result = await prepareWorkspace({
+    projectRoot: root,
+    processRunner: async (command) => {
+      calls.push(command);
+      throw Object.assign(new Error('compiler unavailable'), { code: 'ENOENT' });
+    },
+  });
+
+  assert.equal(result.status, 'failed');
+  assert.deepEqual(calls, ['first-tool']);
+  assert.deepEqual(result.commands, []);
+  assert.match(result.summary, /compiler unavailable/u);
 });
 
 test('JSKIT setup stays unconfigured until its project marker exists', async (t) => {

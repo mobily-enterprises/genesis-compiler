@@ -24,6 +24,17 @@ What this component contributes.
 
 - `javascript`
 
+## City regions
+
+- Ignore `**/test/**`
+- Ignore `**/tests/**`
+- Ignore `**/__tests__/**`
+- Ignore `**/*.test.*`
+- Ignore `**/*.spec.*`
+- Match `packages` as `Packages`: `packages/**`
+- Match `source` as `Source`: `src/**`
+- Fallback `everything-else` as `Everything else`
+
 ## Resources
 
 ```json genesis-resource
@@ -239,6 +250,25 @@ may contribute indexers, and duplicates are collapsed. Index output is
 navigation data, not proof that every dynamic callable or framework edge was
 discovered.
 
+`City regions` is an optional complete presentation contract for Machine City.
+Leading `Ignore` entries are canonical project-relative glob patterns using
+only `*` within a path segment and `**` across segments. Genesis excludes their
+matching files before it emits Machine City buildings or functions. This keeps
+test/spec source out of the product City without requiring a host-side filter.
+Each subsequent ordered `Match` entry declares one canonical project-relative
+`path/**` prefix, stable id, and human title. Exactly one final `Fallback` entry
+owns every remaining indexed path. Ignore patterns, ids, and prefixes must be
+unique, prefixes must not overlap, and no more than one selected component may
+declare the contract. Genesis resolves every indexed file and structural
+district to a region and a campus while generating
+`.genesis/machine-city.json`; a City renderer consumes those emitted facts and
+must not reclassify or filter paths. Under a matched prefix, the first directory
+is a campus, while files directly below the prefix belong to the prefix campus.
+Under the fallback, each top-level directory is a campus and project-root files
+belong to the project-root campus. The built-in JSKIT piece excludes exact
+`test`, `tests`, and `__tests__` path segments plus `*.test.*` and `*.spec.*`
+files, then declares `Packages`, `Source`, and `Everything else`.
+
 Do not create a Genesis-owned generic skill merely because a component is
 named `nodejs`, `php`, or another common technology. Official, user, and host
 skills with those names must coexist normally. Use `## Skill` only for an
@@ -336,6 +366,20 @@ the unconfigured diagnostic `STACK_WORKSPACE_SETUP_WAITING`, never a failed or
 blocked result.
 The optional environment object is accepted for a consistent host inspection
 boundary, but Workspace setup v1 neither reads nor returns its values.
+
+Standalone users may execute the same normalized recipe with their own
+environment and installed toolchain:
+
+```bash
+genesis prepare
+```
+
+`genesis prepare` runs each declared argv directly without a shell, in order,
+and stops at the first failure. It honors project-relative workdirs and
+conditional paths. It does not provision databases, compilers, credentials,
+runtimes, or other resources. Managed hosts remain free to consume
+`inspectWorkspaceSetup()` and enforce their own execution, identity, runtime,
+and permission policies.
 
 Preview hosts read the normalized Launch contract independently:
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -7,11 +7,24 @@ import {
   inspectProjectSkills,
   syncProjectSkills,
 } from '../src/index/agent-skills.js';
+import { initializeProject } from '../src/index/init.js';
 import { checkProject } from '../src/index/check.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { testProject } from './helpers.js';
 
 const CORE_SKILLS = ['genesis-deslop', 'genesis-program', 'genesis-project'];
+
+async function skillTreeModes(directory) {
+  const entries = [];
+  async function visit(location) {
+    const info = await lstat(location);
+    entries.push({ location, mode: info.mode & 0o777, directory: info.isDirectory() });
+    if (!info.isDirectory()) return;
+    for (const entry of await readdir(location)) await visit(path.join(location, entry));
+  }
+  await visit(directory);
+  return entries;
+}
 
 test('an initialized project contains standard Genesis Agent Skills and managed metadata', async (t) => {
   const root = await testProject(t, { stack: [] });
@@ -29,6 +42,30 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
     await access(path.join(root, `.agents/skills/${name}/agents/openai.yaml`));
   }
   await assert.rejects(access(path.join(root, '.agents/skills/nodejs/SKILL.md')));
+});
+
+test('Genesis-managed project files honor a shared-workspace umask', async (t) => {
+  const previousUmask = process.umask(0o007);
+  let root;
+  try {
+    root = await testProject(t, { stack: [], syncSkills: false });
+    await rm(path.join(root, 'genesis'), { force: true, recursive: true });
+    await initializeProject({ projectRoot: root });
+  } finally {
+    process.umask(previousUmask);
+  }
+  const entries = (await Promise.all([
+    '.agents/skills',
+    '.codex',
+    'genesis',
+  ].map((relative) => skillTreeModes(path.join(root, relative))))).flat();
+
+  assert.equal(entries.length > 1, true);
+  for (const entry of entries) {
+    assert.equal(entry.mode & 0o007, 0, entry.location);
+    assert.equal(entry.mode & 0o060, 0o060, entry.location);
+    if (entry.directory) assert.equal(entry.mode & 0o010, 0o010, entry.location);
+  }
 });
 
 test('selecting JSKIT installs its authoritative complete skill directory', async (t) => {
@@ -65,6 +102,33 @@ test('skill synchronization preserves a locally customized managed skill', async
   assert.equal(await readFile(location, 'utf8'), customized);
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_CUSTOMIZED'), true);
   assert.equal(inspected.status, 'customized');
+});
+
+test('skill synchronization repairs stale ownership metadata for an authoritative current copy', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.skills['genesis-project'].hash = `sha256:${'0'.repeat(64)}`;
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  const repaired = JSON.parse(await readFile(manifestPath, 'utf8'));
+
+  assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_CUSTOMIZED'), false);
+  assert.notEqual(repaired.skills['genesis-project'].hash, `sha256:${'0'.repeat(64)}`);
+  assert.equal(inspected.status, 'current');
+});
+
+test('shared group ACL execute bits do not turn a non-executable skill document into a customization', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const skill = path.join(root, '.agents/skills/genesis-project/SKILL.md');
+  await chmod(skill, 0o670);
+
+  const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
+
+  assert.equal(inspected.status, 'current');
+  assert.equal(inspected.diagnostics.length, 0);
 });
 
 test('skill synchronization preserves an unmanaged project skill with a selected name', async (t) => {

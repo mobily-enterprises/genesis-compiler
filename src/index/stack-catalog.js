@@ -63,6 +63,8 @@ export async function listBuiltinStackPieces() {
       guidance: piece.guidance,
       requires: piece.requires,
       conflicts: piece.conflicts,
+      cityExclusions: piece.cityExclusions,
+      cityRegions: piece.cityRegions,
       indexers: piece.indexers,
       environmentDefaults: piece.environmentDefaults,
       launchTargets: piece.launchTargets.map(({ id }) => id),

@@ -14,12 +14,34 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'prepare', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
   assert.match(stdout, /start\|work\|deslop/u);
   assert.match(stdout, /blueprint\|describe\|review/u);
+});
+
+test('CLI prepares a workspace from the exact Stack recipe', async (t) => {
+  const root = await testProject(t, {
+    workspaceSetup: [
+      '- Prepare `Record setup` with `nodejs`: `node` `scripts/record-setup.mjs`',
+    ],
+    files: {
+      'scripts/record-setup.mjs': "import { writeFile } from 'node:fs/promises';\nawait writeFile('prepared.txt', process.env.GENESIS_PREPARE_PROOF || 'missing');\n",
+    },
+  });
+  const { stdout, stderr } = await exec(process.execPath, [
+    cli, 'prepare', '--project-root', root,
+  ], {
+    env: { ...process.env, GENESIS_PREPARE_PROOF: 'ready' },
+  });
+
+  assert.match(stderr, /Preparing: Record setup\./u);
+  assert.match(stdout, /Prepared the workspace with 1 command\./u);
+  assert.match(stdout, /Record setup: node scripts\/record-setup\.mjs/u);
+  assert.match(stdout, /prepare: passed/u);
+  assert.equal(await readFile(path.join(root, 'prepared.txt'), 'utf8'), 'ready');
 });
 
 test('CLI writes both City projections and queries existing functions', async (t) => {

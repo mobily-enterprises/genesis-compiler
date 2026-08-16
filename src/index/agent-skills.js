@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
-  cp,
   lstat,
   mkdir,
   readFile,
   readdir,
   rename,
   rm,
+  writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +92,7 @@ async function skillTree(directory, relative = '') {
     files.push({
       path: child,
       hash: sha256(content),
-      mode: (info.mode & 0o111) === 0 ? 0o100644 : 0o100755,
+      mode: (info.mode & 0o100) === 0 ? 0o100644 : 0o100755,
     });
   }
   return files;
@@ -251,7 +251,7 @@ async function replaceSkill(source, target) {
   await mkdir(path.dirname(target), { recursive: true });
   let replaced = false;
   try {
-    await cp(source, temporary, { recursive: true, errorOnExist: true });
+    await copySkillTree(source, temporary);
     try {
       await rename(target, backup);
       replaced = true;
@@ -269,6 +269,23 @@ async function replaceSkill(source, target) {
     await rm(temporary, { recursive: true, force: true });
     await rm(backup, { recursive: true, force: true });
   }
+}
+
+async function copySkillTree(source, target) {
+  const info = await lstat(source);
+  if (info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())) {
+    invalidSkill(`Agent Skill contains a non-ordinary entry: ${source}.`);
+  }
+  if (info.isDirectory()) {
+    await mkdir(target, { mode: 0o777 });
+    const entries = await readdir(source, { withFileTypes: true });
+    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      await copySkillTree(path.join(source, entry.name), path.join(target, entry.name));
+    }
+    return;
+  }
+  const mode = (info.mode & 0o100) === 0 ? 0o666 : 0o777;
+  await writeFile(target, await readFile(source), { flag: 'wx', mode });
 }
 
 function targetFiles(skill) {
@@ -304,6 +321,10 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
       continue;
     }
     if (installed.hash !== managed.hash) {
+      if (installed.hash === skill.hash) {
+        manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
+        continue;
+      }
       diagnostics.push({
         code: 'AGENT_SKILL_CUSTOMIZED',
         message: `Preserved locally modified Agent Skill ${skill.name}.`,
@@ -388,7 +409,7 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
         message: `Project Agent Skill ${expected.name} is externally managed; Genesis preserved it.`,
         details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
       });
-    } else if (installed.hash !== managed.hash) {
+    } else if (installed.hash !== managed.hash && installed.hash !== expected.hash) {
       customized = true;
       diagnostics.push({
         code: 'AGENT_SKILL_CUSTOMIZED',

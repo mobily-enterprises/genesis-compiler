@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import { astGrepCodeIndexers } from './code-indexers/ast-grep.js';
 import { asDiagnostic } from './errors.js';
+import { buildCityPresentation } from './city-presentation.js';
+import { cityPathExcluded } from './stack-city-presentation.js';
 import { gitContext } from './git.js';
 import { isProjectContentPath } from './paths.js';
 import { inspectProgram } from './program.js';
@@ -128,8 +130,14 @@ function mergeIndexedFiles(contributions) {
   };
 }
 
-function machineCity({ components, contributions, diagnostics, indexers }) {
+function machineCity({ cityRegions, components, contributions, diagnostics, indexers }) {
   const merged = mergeIndexedFiles(contributions);
+  const structuralDistricts = directoryRecords(merged.files.map(({ path: filePath }) => filePath));
+  const presentation = buildCityPresentation({
+    districts: structuralDistricts,
+    files: merged.files,
+    regions: cityRegions,
+  });
   const visibility = new Map(merged.functions.map((entry) => [entry.id, entry.visibility]));
   const codeHash = sha256(stableJson(merged.files.map(({ path: filePath, hash, mode }) => ({
     path: filePath,
@@ -141,13 +149,19 @@ function machineCity({ components, contributions, diagnostics, indexers }) {
     schemaVersion: 1,
     status: indexers.length === 0 ? 'unconfigured' : diagnostics.length > 0 ? 'completed-with-warning' : 'current',
     codeHash,
+    presentationRegions: presentation.regions,
+    presentationCampuses: presentation.campuses,
     stackComponents: components,
     indexers,
     diagnostics,
     functions: merged.functions,
-    districts: directoryRecords(merged.files.map(({ path: filePath }) => filePath)),
+    districts: structuralDistricts.map((district) => ({
+      ...district,
+      ...presentation.placementForPath(district.path),
+    })),
     buildings: merged.files.map((file) => ({
       ...file,
+      ...presentation.placementForPath(file.path),
       districtId: directoryId(parentDirectory(file.path)),
       title: path.posix.basename(file.path),
       publicFunctionCount: file.functionIds.filter((id) => visibility.get(id) === 'public').length,
@@ -229,7 +243,13 @@ export async function buildProjectIndex({ projectRoot, queries = [], write = tru
   const stack = await readStack(root);
   const states = await gitVisibleFileStates(root, { includePath: isProjectContentPath });
   const files = [...states]
-    .filter(([, state]) => state.exists && !state.symlink && !state.special && state.hash)
+    .filter(([filePath, state]) => (
+      state.exists
+      && !state.symlink
+      && !state.special
+      && state.hash
+      && !cityPathExcluded(filePath, stack.cityExclusions)
+    ))
     .map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
   const indexers = [...new Set(stack.components.flatMap((component) => component.indexers || []))].sort();
   const contributions = [];
@@ -249,6 +269,7 @@ export async function buildProjectIndex({ projectRoot, queries = [], write = tru
     }
   }
   const machine = machineCity({
+    cityRegions: stack.cityRegions,
     components: stack.components.map(({ id }) => id),
     contributions,
     diagnostics,

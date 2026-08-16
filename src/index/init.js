@@ -12,7 +12,7 @@ async function createIfMissing(projectRoot, relativePath, source) {
   const location = path.join(projectRoot, relativePath);
   await mkdir(path.dirname(location), { recursive: true });
   try {
-    await writeFile(location, source, { flag: 'wx', mode: 0o644 });
+    await writeFile(location, source, { flag: 'wx', mode: 0o666 });
     return relativePath;
   } catch (error) {
     if (error?.code === 'EEXIST') return null;

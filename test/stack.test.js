@@ -71,6 +71,32 @@ test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contrac
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
   assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
   assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
+  assert.deepEqual(stack.cityExclusions, [
+    '**/test/**',
+    '**/tests/**',
+    '**/__tests__/**',
+    '**/*.test.*',
+    '**/*.spec.*',
+  ]);
+  assert.deepEqual(stack.cityRegions, [{
+    id: 'packages',
+    title: 'Packages',
+    fallback: false,
+    pathPrefix: 'packages',
+    component: 'jskit',
+  }, {
+    id: 'source',
+    title: 'Source',
+    fallback: false,
+    pathPrefix: 'src',
+    component: 'jskit',
+  }, {
+    id: 'everything-else',
+    title: 'Everything else',
+    fallback: true,
+    pathPrefix: null,
+    component: 'jskit',
+  }]);
 });
 
 test('the Stack catalog exposes concrete host recipes without guessing from languages', async () => {
@@ -323,4 +349,56 @@ Broken resource.
     () => parseStackPieceSource(source),
     (error) => error.code === 'STACK_PIECE_INVALID',
   );
+});
+
+test('City region declarations reject ambiguous path ownership', async () => {
+  const source = `# Stack piece: broken
+
+## Description
+
+Broken City regions.
+
+## Requires
+
+- Nothing.
+
+## City regions
+
+- Match \`source\` as \`Source\`: \`src/**\`
+- Match \`nested\` as \`Nested\`: \`src/client/**\`
+- Fallback \`other\` as \`Other\`
+`;
+  const { parseStackPieceSource } = await import('../src/index/stack-piece.js');
+  assert.throws(
+    () => parseStackPieceSource(source),
+    (error) => error.code === 'STACK_PIECE_INVALID' && /must not overlap/u.test(error.message),
+  );
+});
+
+test('City presentation rejects ambiguous or unsafe exclusion declarations', async () => {
+  const { parseStackPieceSource } = await import('../src/index/stack-piece.js');
+  const source = (cityRegions) => `# Stack piece: broken
+
+## Description
+
+Broken City presentation.
+
+## Requires
+
+- Nothing.
+
+## City regions
+
+${cityRegions}
+`;
+  for (const cityRegions of [
+    '- Match `source` as `Source`: `src/**`\n- Ignore `**/*.test.*`\n- Fallback `other` as `Other`',
+    '- Ignore `../tests/**`\n- Fallback `other` as `Other`',
+    '- Ignore `**/*.test.*`\n- Ignore `**/*.test.*`\n- Fallback `other` as `Other`',
+  ]) {
+    assert.throws(
+      () => parseStackPieceSource(source(cityRegions)),
+      (error) => error.code === 'STACK_PIECE_INVALID',
+    );
+  }
 });

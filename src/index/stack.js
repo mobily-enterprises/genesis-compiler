@@ -5,6 +5,7 @@ import { syncProjectSkills } from './agent-skills.js';
 import { GenesisError } from './errors.js';
 import { readBuiltinStackCatalog } from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
+import { composeStackCityPresentation } from './stack-city-presentation.js';
 import { composeStackDeployment, parseStackDeploymentLines } from './stack-deployment.js';
 import { resolveStackPieces } from './stack-composition.js';
 import {
@@ -264,6 +265,7 @@ export async function readStack(projectRoot) {
   ).map(({ line: _line, ...command }) => command);
   const componentCommands = components.flatMap((piece) => piece.commands);
   const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
+  const cityPresentation = composeStackCityPresentation(components);
   const resources = resourceDeclarations(components);
   const environmentDefaults = composeStackEnvironmentDefaults(components);
   const projectEnvironmentFiles = parseStackEnvironmentFileLines(
@@ -290,6 +292,8 @@ export async function readStack(projectRoot) {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
       components: components.map(({ id }) => id),
+      cityExclusions: cityPresentation.exclusions,
+      cityRegions: cityPresentation.regions,
       commands: commands.map(({ label, argv }) => ({ label, argv })),
       environmentDefaults,
       environmentFiles,
@@ -299,6 +303,8 @@ export async function readStack(projectRoot) {
       workspaceSetup,
     })),
     components,
+    cityExclusions: cityPresentation.exclusions,
+    cityRegions: cityPresentation.regions,
     commands,
     environmentDefaults,
     environmentFiles,
@@ -319,6 +325,8 @@ export function stackPromptContext(stack) {
       ...(piece.guidance ? { guidance: piece.guidance } : {}),
       requires: piece.requires,
     })),
+    cityExclusions: stack.cityExclusions,
+    cityRegions: stack.cityRegions,
     verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
     environmentDefaults: stack.environmentDefaults,
     environmentFiles: stack.environmentFiles,

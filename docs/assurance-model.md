@@ -24,3 +24,18 @@ semantically current, or that passing checks prove the whole product correct.
 
 Git remains the review and recovery boundary. The host running the generated
 prompt owns the agent and its interaction.
+
+## Filesystem ownership
+
+Genesis does not copy package-file ownership or broad source modes into a
+project. It creates ordinary project files with mode `0666`, directories and
+executable skill files with mode `0777`, and lets the invoking process umask
+and the destination directory's inherited ACL establish the effective mode and
+group. Atomic replacements are created beside their destination so they inherit
+the same filesystem policy before becoming visible. Private hook continuation
+state remains explicitly `0600`.
+
+This keeps ordinary single-user projects conventional while allowing a managed
+host to require shared-group writes and no access for other users. The host is
+responsible for establishing and verifying that umask, setgid directory, ACL,
+and cross-identity contract before Genesis or an agent starts.

@@ -11,6 +11,7 @@ import {
   initialize,
   installCodex,
   listStackPieces,
+  prepareWorkspace,
   verify,
 } from './index.js';
 import {
@@ -30,6 +31,7 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis context <path...>
   genesis index [function-or-path...]
+  genesis prepare
   genesis prompt [request...]
   genesis prompt --task <start|work|deslop|program|blueprint|describe|review> [request...]
   genesis verify
@@ -46,7 +48,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'prepare', 'prompt', 'stack', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -165,6 +167,19 @@ function writeResult(command, result) {
     line(process.stdout, `index: ${result.status}`);
     return;
   }
+  if (command === 'prepare') {
+    if (result.summary) line(process.stdout, result.summary);
+    namedItems('Commands', result.commands?.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
+    for (const item of result.diagnostics || []) {
+      line(process.stdout, `${item.code}: ${item.message}`);
+      for (const field of ['stdout', 'stderr']) {
+        const output = item.details?.[field]?.trim();
+        if (output) line(process.stdout, output);
+      }
+    }
+    line(process.stdout, `prepare: ${result.status}`);
+    return;
+  }
   if (command === 'hook') {
     if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
     else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
@@ -226,6 +241,14 @@ async function execute({ command, operands, options }) {
   }
   if (command === 'context') return getContext({ paths: operands, projectRoot });
   if (command === 'index') return indexCodebase({ projectRoot, queries: operands });
+  if (command === 'prepare') {
+    return prepareWorkspace({
+      projectRoot,
+      onEvent: (event) => {
+        if (!options.json) line(process.stderr, event.message);
+      },
+    });
+  }
   if (command === 'hook') {
     if (operands[0] === 'discover') {
       return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
