@@ -21,6 +21,14 @@ codebase, tests, Git review, or the coding agent.
 6. Load applicable technology skills from `.agents/skills/` or from the
    agent's own installed skill catalog.
 
+For an existing application's first Stack selection, inspect its real setup,
+build, and launch commands before relying on component defaults. A selected
+component describes its current foundation; it does not silently port older
+source. When the existing commands differ, keep the implementation unchanged
+and declare exact project-owned `## Workspace setup` and `## Launch` overrides.
+Do not claim the inherited component recipe is usable until it matches the
+source.
+
 Program is concise, fallible explanation. Its Sources and optional
 Implementation maps aid navigation but never substitute for reading code,
 tests, and runtime behavior.

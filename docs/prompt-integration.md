@@ -56,6 +56,14 @@ follow. The description prompt may direct a large-project agent to use
 subagents at its discretion, but the primary agent must reconcile their work
 into one Blueprint and one subsystem-oriented Program.
 
+Adoption does not upgrade an application's technology foundation. When the
+person later selects Stack components for existing source, the opening prompt
+requires the agent to inspect the source's real setup and launch commands.
+Current component defaults apply only when they match. Older or otherwise
+different applications receive explicit project-owned Workspace setup and
+Launch declarations, so a host never executes a newly selected component's
+current command against source that does not provide it.
+
 Codex users can run `genesis codex install` once to install the packaged
 Genesis discovery plugin. Its `SessionStart` hook executes before the first
 user prompt. In a nonempty Git repository without `genesis/blueprint.md`, it

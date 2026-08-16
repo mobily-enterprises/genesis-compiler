@@ -23,6 +23,16 @@ When `projectKind` is `existing`, ask what the user wants to understand or
 change. Use the current Blueprint, Stack, Program, and code index when present.
 If the existing implementation is not yet explained, recommend the Genesis
 description/adoption path instead of pretending its intent is known.
+When an existing implementation has no selected Stack yet, inspect its actual
+package scripts, build files, setup commands, server entrypoint, and readiness
+route before recording the user's technology choice. Component Workspace setup
+and Launch declarations describe that component's current foundation; selecting
+the component does not port an older implementation to it. If the existing
+commands differ, add exact project-owned `## Workspace setup` and `## Launch`
+sections that replace the component defaults and match the code that exists.
+Never report the inherited setup or Launch as usable merely because the
+component was selected, and never add compatibility implementation without the
+user asking for a port.
 
 When `projectKind` is `existing-uninitialized`, ask what the user wants to
 understand or change and strongly recommend `genesis adopt` before substantial

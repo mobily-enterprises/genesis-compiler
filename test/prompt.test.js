@@ -109,6 +109,9 @@ test('start prompt asks what to do with an existing explained project', async (t
 
   assert.match(result.prompt, /"projectKind": "existing"/u);
   assert.match(result.prompt, /ask what the user wants to understand or\s+change/u);
+  assert.match(result.prompt, /selecting\s+the component does not port an older implementation/u);
+  assert.match(result.prompt, /project-owned `## Workspace setup` and `## Launch`/u);
+  assert.match(result.prompt, /Never report the inherited setup or Launch as usable/u);
 });
 
 test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
