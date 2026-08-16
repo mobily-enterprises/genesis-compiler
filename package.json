@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with optional Codex hooks.",
   "repository": {
@@ -58,7 +58,7 @@
     "@ast-grep/lang-ruby": "^0.0.7",
     "@ast-grep/lang-rust": "^0.0.7",
     "@ast-grep/napi": "^0.45.1",
-    "@jskit-ai/agent-docs": "0.1.132",
+    "@jskit-ai/agent-docs": "0.1.134",
     "yaml": "^2.9.0"
   }
 }
