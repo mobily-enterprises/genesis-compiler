@@ -45,8 +45,7 @@ application-owned composition.
 - URL path: `/`
 - Ready when: `GET` `/api/health` returns `200`
 - Runtimes: `nodejs`
-- Prepare `Build`: `npm` `run` `build`
-- Serve `Start`: `npm` `start`
+- Serve `Develop`: `npm` `run` `develop`
 
 ## Deployment
 

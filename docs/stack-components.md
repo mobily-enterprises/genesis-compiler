@@ -195,7 +195,8 @@ the ids it supports to its own pinned runtime packs; for example, it may map
 dependencies such as `composer`, or treats an unknown id as something similar.
 Declare each independently required runtime. Generic language pieces such as
 `nodejs` and `php` provide no Launch recipe. A concrete piece such as `jskit`
-may declare one; Genesis does not invent missing targets.
+may declare its app-owned `npm run develop` command; Genesis does not invent
+missing targets or supervise framework-specific subprocesses.
 
 `Deployment` is a separate optional readable production recipe. It must not be
 inferred from Launch because preview preparation and production publication have

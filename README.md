@@ -150,8 +150,8 @@ optional readable `## Launch` section in `genesis/stack.md` declares labeled
 targets, exact backticked argument tokens, relative working directories,
 abstract runtime requirements, `{host}`/`{port}` substitutions, and an optional
 application-owned Preview identity block. Concrete components may provide a
-default: `jskit` declares build followed by `npm start`; generic `nodejs` and
-`php` do not guess. Genesis starts nothing itself. It returns preview identity
+default: `jskit` declares its app-owned `npm run develop` command; generic
+`nodejs` and `php` do not guess. Genesis starts nothing itself. It returns preview identity
 command metadata and environment variable names, never their values. The host
 continues to own pinned runtimes, ports, processes, readiness probing and
 timeouts, identity-command execution and secrets, browser binaries, Git, and

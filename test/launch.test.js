@@ -186,7 +186,7 @@ test('inspectLaunch distinguishes an unconfigured Stack from a blocked target', 
   assert.equal(launch.diagnostics[0].code, 'STACK_RESOURCE_MISSING');
 });
 
-test('JSKIT supplies build then start while generic languages do not guess Launch', async (t) => {
+test('JSKIT supplies its development command while generic languages do not guess Launch', async (t) => {
   const jskitRoot = await testProject(t, { stack: ['jskit'] });
   const jskitLaunch = await inspectLaunch({ projectRoot: jskitRoot, environment: {} });
   assert.equal(jskitLaunch.status, 'ready');
@@ -199,10 +199,7 @@ test('JSKIT supplies build then start while generic languages do not guess Launc
     urlPath: '/',
     readiness: { kind: 'http', method: 'GET', path: '/api/health', status: 200 },
     runtimeRequirements: ['nodejs'],
-    steps: [
-      { label: 'Build', argv: ['npm', 'run', 'build'], role: 'prepare' },
-      { label: 'Start', argv: ['npm', 'start'], role: 'server' },
-    ],
+    steps: [{ label: 'Develop', argv: ['npm', 'run', 'develop'], role: 'server' }],
     source: 'component:jskit',
     available: true,
     disabledReason: null,
