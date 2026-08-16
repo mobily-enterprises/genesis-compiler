@@ -59,6 +59,11 @@ What this component contributes.
 - Concise supplemental guidance used during implementation, explanation,
   review, and cleanup.
 
+## Adoption
+
+- Evidence and technology-specific contracts an agent must reconcile when
+  importing an existing application.
+
 ## Environment files
 
 - Dotenv `.env`
@@ -91,8 +96,8 @@ What this component contributes.
 
 #### Preview identity
 
-- Command: `.vibe64/bin/preview-identity`
-- Protocol: `vibe64.preview-identity.command.v1`
+- Command: `tools/preview-identity`
+- Protocol: `genesis.preview-identity.command.v1`
 - Identity types: `email` `login` `user-id`
 - Enabled environment: `APP_PREVIEW_IDENTITY_ENABLED`
 - Secret environment: `APP_PREVIEW_IDENTITY_SECRET`
@@ -112,11 +117,20 @@ before verification. `allowEmpty` may name a required variable whose empty
 string is valid. `Environment defaults` declares public non-secret constants
 owned by a concrete integration; explicit host values take precedence.
 `Guidance` is supplemental prose used by work, review, Program,
-description, and cleanup prompts, as well as path-focused context. `Deslop`
+description, and cleanup prompts, as well as path-focused context. `Adoption`
+adds technology-specific evidence and contract requirements to the dedicated
+existing-application import prompt. `Deslop`
 adds cleanup-only prose to explicit cleanup and the automatic Codex cleanup
 continuation. With no selected component, only the `genesis-deslop` skill
 applies. `Commands` accepts only argument-safe `Verify` entries and runs only
 through `genesis verify`.
+
+A project may own a complete `## Resources` section in `genesis/stack.md` using
+the same fenced `json genesis-resource` objects, or `- Nothing.` to declare
+none. Its presence replaces every selected component Resource declaration.
+This lets an existing application preserve its real queue, database, mail,
+object-storage, or service environment names rather than inherit a framework's
+vocabulary. Without a project section, component Resources compose as before.
 
 `Workspace setup` is an optional exact, ordered recipe for a host preparing a
 fresh workspace. Each entry uses this readable, shell-free form:
@@ -160,6 +174,13 @@ their deterministic `DB_CLIENT` driver ids; generic database pieces do not.
 Secrets and deployment-specific connection values remain host inputs and must
 never be declared as defaults.
 
+A project `## Environment defaults` section in `genesis/stack.md` likewise
+replaces every component default and accepts `- Nothing.` as a complete empty
+declaration. It is the complete declaration of public, non-secret constants
+expected by the actual application; Genesis never keeps a framework default
+beside it implicitly. `genesis stack add` preserves both project-owned sections
+while changing component selection.
+
 `Environment files` optionally declares project-relative dotenv projections a
 host may materialize from its own resolved project environment. Genesis
 validates and returns only the format and path; it never reads environment
@@ -188,8 +209,8 @@ reserve a port, start a process, probe readiness, or control a browser. The host
 executes the declared predicate and owns its timeout and retry policy.
 
 The optional `#### Preview identity` block is specific to hosts that implement
-the declared `vibe64.preview-identity.command.v1` protocol. Its executable is a
-committed, application-owned file immediately below `.vibe64/bin`; the
+the declared `genesis.preview-identity.command.v1` protocol. Its executable is
+a committed, application-owned project-relative file; the
 normalized command is an argv array, not a shell program. Identity types may
 contain `email`, `login`, and `user-id`. Enabled environment and Secret
 environment are optional variable
@@ -198,7 +219,9 @@ never reads or returns their values. Runtimes lists opaque runtimes required
 to execute this command, independently of the server target requirements, and
 Timeout ms defaults to 10000 with a maximum of 30000. Genesis does not execute
 the command, select identities, provide secrets, authenticate users, or control
-the browser. Those remain host responsibilities.
+the browser. Those remain host responsibilities. The complete transport
+contract is defined in
+[`preview-identity-command.md`](preview-identity-command.md).
 
 `runtimeRequirements` contains opaque technology ids. A host explicitly maps
 the ids it supports to its own pinned runtime packs; for example, it may map
@@ -273,7 +296,8 @@ Do not create a Genesis-owned generic skill merely because a component is
 named `nodejs`, `php`, or another common technology. Official, user, and host
 skills with those names must coexist normally. Use `## Skill` only for an
 authoritative directory this Stack component selects; put concise supplemental
-rules in `## Guidance` and cleanup-only additions in `## Deslop`.
+rules in `## Guidance`, existing-project import requirements in `## Adoption`,
+and cleanup-only additions in `## Deslop`.
 
 A selected component may have one project customization at
 `genesis/stack/<id>.md`:
@@ -291,6 +315,10 @@ Additional project context.
 
 - Additional implementation, explanation, review, and cleanup guidance.
 
+### Adoption
+
+- Additional existing-project import requirements.
+
 ### Deslop
 
 - Additional cleanup guidance.
@@ -305,30 +333,35 @@ Replacement component description.
 
 - Replacement installed general guidance.
 
+### Adoption
+
+- Replacement existing-project import requirements.
+
 ### Deslop
 
 - Replacement cleanup guidance.
 ```
 
 Each field is optional. `Override` replaces only that installed field; `Add`
-then follows the installed or overridden value. These files cannot alter
-dependencies, conflicts, Agent Skill source, indexers, resources, environment
-defaults, environment files, commands, Workspace setup, or Launch declarations.
+then follows the installed or overridden value. These customization files
+cannot alter dependencies, conflicts, Agent Skill source, indexers, resources,
+environment defaults, environment files, commands, Workspace setup, or Launch declarations.
 `genesis stack add` preserves the files and composes their effective prose after
 dependency resolution.
 
-A project may select component ids in `genesis/stack.md`, replace component
-environment-file declarations, replace component Workspace setup defaults
-with one project recipe, replace component Verify defaults with its own
-`## Commands`, and replace every component Launch target with one project
-`## Launch` contract. With no project Launch section, selected component
-targets compose; duplicate ids or multiple defaults are rejected rather than
-guessed. `genesis stack add` preserves existing project Environment files,
-Workspace setup, and Launch sections. Adding another language, framework,
-database, or integration is therefore an isolated Stack/indexer contribution
-rather than a prompt or controller special case.
+A project may select component ids in `genesis/stack.md`; replace component
+Resources and Environment defaults with complete application-owned contracts;
+replace component environment-file declarations; replace component Workspace
+setup defaults with one project recipe; replace component Verify defaults with
+its own `## Commands`; and replace every component Launch target with one
+project `## Launch` contract. With no corresponding project section, selected
+component declarations compose; conflicts are rejected rather than guessed.
+`genesis stack add` preserves every existing project-owned contract section.
+Adding another language, framework, database, or integration is therefore an
+isolated Stack/indexer contribution rather than a prompt or controller special
+case.
 
-Description, Guidance, Agent Skill, and Deslop prose are instructions, not
+Description, Guidance, Adoption, Agent Skill, and Deslop prose are instructions, not
 verification evidence. Changes to them do not stale an exact successful
 verification record; selected component ids, resources, environment files,
 environment defaults, Workspace setup, launch targets, and verification
@@ -347,6 +380,19 @@ The result has `status` (`ready`, `missing-inputs`, or `unconfigured`),
 declared `resources`, value-free `diagnostics`, and normalized `files`. Each default has
 `name`, `value`, and component `sources`; each file contains `format`, `path`,
 and `source`. Supplied environment values never cross this API boundary.
+
+Shell and non-Node hosts can inspect the same normalized contracts without
+importing the JavaScript API or parsing Markdown:
+
+```bash
+genesis inspect environment --json
+genesis inspect workspace --json
+genesis inspect launch --json
+genesis inspect deployment --json
+```
+
+These are projections of the same public inspectors. They do not create a
+second parser or take ownership of execution.
 
 Fresh-workspace hosts read setup from the package root:
 

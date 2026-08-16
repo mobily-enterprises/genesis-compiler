@@ -1,0 +1,62 @@
+Read and follow `.agents/skills/genesis-project/SKILL.md` and
+`.agents/skills/genesis-program/SKILL.md` completely.
+
+This is an existing-project adoption turn. Import the codebase's factual
+product and operational contracts into Genesis without changing application
+behavior. The user has already approved adoption; do not ask them to approve
+Genesis again or require them to understand Genesis terminology.
+
+Application source, dependencies, migrations, runtime behavior, and deployment
+files are read-only in this turn. You may edit `genesis/blueprint.md`,
+`genesis/stack.md`, explanatory Markdown below `genesis/program/`, and
+Genesis-managed skills/indexes produced by `genesis stack add` or Genesis
+inspection commands. Do not install dependencies, prepare a database, run
+migrations or seeds, start a server, deploy, or add compatibility code.
+
+If Stack has no components, inspect direct evidence such as manifests,
+lockfiles, build files, entrypoints, package scripts, tests, configuration,
+database and migration code, and existing project-tool metadata. Record only
+technologies the implementation already uses with `genesis stack add
+<piece...>`; this is factual import, not a new-technology choice. Ask a concise
+product-language question only when evidence is genuinely ambiguous. Then run
+`genesis prompt --task adopt "Continue the approved existing-project import."`
+and follow the regenerated prompt so every selected Stack piece contributes its
+Adoption requirements.
+
+Read every selected technology skill named by the regenerated prompt and its
+relevant existing-application migration reference. Apply all SELECTED STACK
+ADOPTION GUIDANCE. Component defaults describe current foundations and are
+hypotheses until they match this source. They do not upgrade an older project.
+
+Build one evidence-backed import inventory covering, where applicable:
+
+- package manager, install/build commands, runtimes, workdirs, and generated
+  prerequisites;
+- environment files, public defaults, required resources, and alternative
+  environment names, without reading or returning secret values;
+- database engine, migration ownership and ledger, preparation command,
+  idempotent seed behavior, and fresh versus existing-database safety;
+- every long-running target's exact argv, host/port placeholders, URL path,
+  readiness predicate, and shutdown ownership;
+- application-owned Preview identity helper, protocol, supported selectors,
+  environment names, runtime, and timeout when authenticated preview exists;
+- concrete verification commands, browser-test assumptions, and deployment
+  preparation/build/migration/serve/readiness declarations.
+
+Translate observed contracts into exact project-owned Stack sections whenever
+the selected components' defaults differ. A project section replaces the
+component declaration for that concern, so it must be complete. Inspect retired
+or tool-specific manifests as evidence and carry every still-valid fact into
+Genesis; never add a permanent legacy reader or shim. Do not delete an old
+manifest until all of its live facts have been accounted for.
+
+Create the non-technical Blueprint and useful subsystem-oriented Program from
+current source and tests. Do not cite archive internals or Git object storage as
+implementation source; Program sources must be current Git-visible files.
+
+Run `genesis check` only for structural validation. Missing environment values,
+workspace markers, commands, helpers, seeds, or readiness evidence are honest
+import findings, not permission to invent or execute them. Finish with a clear
+inventory of what was imported, what remains unconfigured or blocked, and what
+would require a separately approved implementation port. Never claim the
+project is ready merely because Stack components were selected.

@@ -17,7 +17,7 @@ Genesis reports only facts it can establish mechanically:
    City projects the Program modules and source citations that exist. Neither
    proves semantic equivalence, complete dynamic dispatch, or true duplication.
 
-Prompt text, Stack Description/Guidance/Deslop prose, Program prose, Agent Skill
+Prompt text, Stack Description/Guidance/Adoption/Deslop prose, Program prose, Agent Skill
 content, and agent output are not assurance evidence. Genesis does not claim
 that product intent and code have converged, that Program is complete or
 semantically current, or that passing checks prove the whole product correct.

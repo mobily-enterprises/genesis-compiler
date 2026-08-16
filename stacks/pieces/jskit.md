@@ -27,6 +27,29 @@ application-owned composition.
   user-command failures through JSKIT's shared non-layout-shifting action
   feedback/snackbar path.
 
+## Adoption
+
+- Read the installed JSKIT skill's existing-application migration guidance
+  completely before editing Stack or assessing readiness.
+- Inventory the coordinated `@jskit-ai/*` package graph, application-owned
+  composition, package-owned migrations, explicit repositories/features/named
+  actions, and current client resources without running a broad package update.
+- Compare the real package scripts with JSKIT's current Workspace setup,
+  Launch, verification, and Deployment declarations. Older source needs complete
+  project-owned overrides until a separately approved port supplies the current
+  commands.
+- Inspect existing setup and database preparation for both migration discovery
+  and an app-owned idempotent seed. Never infer `db:prepare` from the selected
+  component when the script or preparation file does not exist.
+- When authenticated Preview exists, preserve the app-owned Preview identity
+  command, selectors, protocol, environment names, runtime, and timeout in the
+  project's Launch declaration. A host-saved identity name/value is not a
+  substitute for this application contract.
+- Treat generator descriptors, receipts, sync commands, legacy service
+  locators, and retired tool manifests as migration evidence only. Translate
+  live facts into current source/Stack and report remaining port work; do not
+  add compatibility readers or claim adoption performed the port.
+
 ## Workspace setup
 
 - Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`

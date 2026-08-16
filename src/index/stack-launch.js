@@ -7,9 +7,8 @@ import {
 
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const PLACEHOLDER = /\{([a-z][a-z0-9-]*)\}/gu;
-const PREVIEW_IDENTITY_COMMAND_PATH = /^\.vibe64\/bin\/[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const PREVIEW_IDENTITY_ENVIRONMENT_NAME = /^[A-Z_][A-Z0-9_]*$/u;
-const PREVIEW_IDENTITY_PROTOCOL = 'vibe64.preview-identity.command.v1';
+const PREVIEW_IDENTITY_PROTOCOL = 'genesis.preview-identity.command.v1';
 const PREVIEW_IDENTITY_RESERVED_ENVIRONMENT_NAMES = new Set([
   'HOME',
   'LOGNAME',
@@ -17,8 +16,6 @@ const PREVIEW_IDENTITY_RESERVED_ENVIRONMENT_NAMES = new Set([
   'PATH',
   'TMPDIR',
   'USER',
-  'VIBE64_PREVIEW_IDENTITY_ENABLED',
-  'VIBE64_PREVIEW_IDENTITY_SECRET',
 ]);
 const PREVIEW_IDENTITY_TYPES = new Set(['email', 'login', 'user-id']);
 const PREVIEW_FIELDS = [
@@ -291,12 +288,14 @@ function normalizePreviewIdentity(draft, launchPath, targetId) {
   if (
     command.length > 64
     || command.some((entry) => !entry.trim() || entry.length > 4096 || /[\r\n]/u.test(entry))
-    || !PREVIEW_IDENTITY_COMMAND_PATH.test(command[0])
+    || !command[0].includes('/')
+    || command[0].includes('\\')
+    || command[0].split('/').some((part) => !part || ['.', '..'].includes(part))
     || command.some((entry) => /\{(?:host|port)\}/u.test(entry))
   ) {
     invalid(
       launchPath,
-      'Preview identity command must use an app-owned executable under .vibe64/bin and contain at most 64 literal arguments.',
+      'Preview identity command must use a committed app-owned project-relative executable and contain at most 64 literal arguments.',
       draft.line,
     );
   }

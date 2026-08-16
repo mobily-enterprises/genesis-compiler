@@ -44,7 +44,7 @@ export async function adoptProject({ projectRoot = process.cwd(), request = '' }
   const description = await generateProjectPrompt({
     projectRoot,
     request,
-    task: 'describe',
+    task: 'adopt',
   });
   return {
     status: 'ready',
@@ -54,7 +54,7 @@ export async function adoptProject({ projectRoot = process.cwd(), request = '' }
     changedFiles: initialized.changedFiles,
     prompt: description.prompt,
     warnings: description.warnings,
-    guidance: 'Follow the generated description prompt now. Genesis does not start another agent.',
+    guidance: 'Follow the generated adoption prompt now. Genesis does not start another agent.',
   };
 }
 

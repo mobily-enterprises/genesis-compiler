@@ -35,6 +35,16 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
 }
 ```
 
+## Adoption
+
+- Confirm that the application's effective PostgreSQL environment alternatives
+  and driver match this Resource declaration; add a project Resource contract
+  when the existing application legitimately differs.
+- Verify from source that the database preparation path discovers every
+  package-owned migration, preserves the existing ledger, orders cross-package
+  constraints safely, and invokes an app-owned idempotent seed. Do not execute
+  it during adoption.
+
 ## Deslop
 
 - Use the installed JSKIT database runtime and generated resource/repository

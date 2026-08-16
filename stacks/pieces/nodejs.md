@@ -12,6 +12,17 @@ Node.js package, command, module, dependency, and test conventions.
 
 - `javascript`
 
+## Adoption
+
+- Identify the package manager from the lockfile and preserve the existing
+  module system, supported Node.js version, package entrypoints, and executable
+  commands.
+- Record the source's real dependency installation, build, verification,
+  development, and production commands. Do not assume `npm run develop`,
+  `npm test`, or `npm start` exists merely because a current foundation uses it.
+- Identify every long-running process, its workdir, host/port handling,
+  readiness signal, and shutdown ownership before declaring Launch.
+
 ## Deslop
 
 - Preserve the package's existing module system, package manager, public

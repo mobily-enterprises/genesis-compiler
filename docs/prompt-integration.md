@@ -15,7 +15,7 @@ const work = await generatePrompt({
 await currentAgent.send(work.prompt);
 ```
 
-Tasks are `start`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
+Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 `start` is the host-independent first conversation: it classifies an initialized
 project from current Genesis facts, asks what a new app is about, exposes the
 live Stack catalog for an explicit user choice, or asks what the person wants
@@ -33,10 +33,10 @@ Genesis keeps each instruction at one useful level:
 - `skills/genesis-project/`, `skills/genesis-program/`, and
   `skills/genesis-deslop/` are the reusable workflow sources copied into each
   project's `.agents/skills/` directory.
-- `prompts/<task>.txt` is a short task launcher. It selects the relevant
+- `prompts/<task>.txt` is a task launcher. It selects the relevant
   workflow skill and states only that turn's edit boundary.
 - `stacks/pieces/<component>.md` supplies concise Description, supplemental
-  Guidance, Resources, Deslop overlays, structural Indexers, verification
+  Guidance, Adoption requirements, Resources, Deslop overlays, structural Indexers, verification
   Commands, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
@@ -51,27 +51,26 @@ colliding generic skill.
 
 `genesis adopt [product guidance...]` is the explicit starting point for a
 nonempty project. It preserves source, calls the same idempotent initialization
-used by `genesis init`, and prints a `describe` prompt for the current agent to
-follow. The description prompt may direct a large-project agent to use
-subagents at its discretion, but the primary agent must reconcile their work
-into one Blueprint and one subsystem-oriented Program.
+used by `genesis init`, and prints an `adopt` prompt for the current agent to
+follow. Adoption first records observed Stack components, regenerates itself so
+their technology-specific `## Adoption` requirements are present, translates
+the application's real operational contracts into project Stack sections, and
+then creates one Blueprint and subsystem-oriented Program.
 
-Adoption does not upgrade an application's technology foundation. When the
-person later selects Stack components for existing source, the opening prompt
-requires the agent to inspect the source's real setup and launch commands.
-Current component defaults apply only when they match. Older or otherwise
-different applications receive explicit project-owned Workspace setup and
-Launch declarations, so a host never executes a newly selected component's
-current command against source that does not provide it.
+Adoption does not upgrade an application's technology foundation. Component
+defaults apply only when direct source evidence matches. Older or otherwise
+different applications receive complete project-owned declarations for setup,
+environment/resources, Launch and Preview identity, verification, and
+deployment as applicable, so a host never executes a newly selected
+component's current command against source that does not provide it.
 
 Codex users can run `genesis codex install` once to install the packaged
 Genesis discovery plugin. Its `SessionStart` hook executes before the first
 user prompt. In a nonempty Git repository without `genesis/blueprint.md`, it
-injects an instruction that the first assistant reply strongly recommend
-`genesis adopt`. It does not perform adoption automatically. If the user
-accepts, Codex can run the command and follow its returned prompt in the same
-conversation. Other hosts can call `adoptProject()` and send its `prompt`
-directly.
+asks the assistant to recommend project preparation in product language. It
+does not perform adoption automatically. If the user accepts, Codex runs the
+command itself and follows its returned prompt in the same conversation. Other
+hosts can call `adoptProject()` and send its `prompt` directly.
 
 Codex can instead use the project-local hooks installed by `genesis init`.
 Those hooks inject a short operating guide, record whether the current turn
@@ -100,7 +99,8 @@ This follows Agent Skills progressive disclosure and keeps official or
 user-installed generic technology skills independent.
 
 Matching files under `genesis/stack/<component>.md` may add to or override that
-selected component's Description, Guidance, and Deslop fields. Effective
+selected component's Description, Guidance, Adoption, and Deslop fields. Effective
 Guidance is used by work, review, Program, describe, Deslop, and path-context
 generation. The Codex continuation flow also carries it into reconciliation and
-cleanup; effective Deslop guidance remains cleanup-only.
+cleanup; effective Deslop guidance remains cleanup-only. Effective Adoption
+guidance is included only in the adoption workflow.

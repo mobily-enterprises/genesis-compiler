@@ -14,6 +14,8 @@ export function parseStackEnvironmentDefaultLines(lines, {
   path: defaultsPath = 'stack environment defaults',
 } = {}) {
   if (lines === undefined) return [];
+  const present = lines.map((line) => line.trim()).filter(Boolean);
+  if (present.length === 1 && present[0] === '- Nothing.') return [];
   const defaults = [];
   for (let index = 0; index < lines.length; index += 1) {
     const source = lines[index].trim();

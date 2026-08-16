@@ -35,10 +35,13 @@ component was selected, and never add compatibility implementation without the
 user asking for a port.
 
 When `projectKind` is `existing-uninitialized`, ask what the user wants to
-understand or change and strongly recommend `genesis adopt` before substantial
-work. Explain that adoption preserves the implementation and prepares the
-Blueprint and Program prompt. Do not run it without the user's approval. If the
-user declines, continue normally and do not repeat the recommendation.
+understand or change and strongly recommend preparing the existing project for
+guided editing before substantial work. Explain in product language that this
+preserves the implementation while importing its current setup, run, database,
+preview, verification, and product context. Do not require the user to know
+Genesis terminology or type a command. If they approve, run `genesis adopt`
+yourself and follow its adoption prompt. If they decline, continue normally and
+do not repeat the recommendation.
 
 If the request already contains an unambiguous product description and an
 explicit Stack choice, you may apply that choice and establish the Blueprint.

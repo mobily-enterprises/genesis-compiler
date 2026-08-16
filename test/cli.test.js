@@ -14,12 +14,51 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'prepare', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'inspect', 'prepare', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
-  assert.match(stdout, /start\|work\|deslop/u);
+  assert.match(stdout, /start\|adopt\|work\|deslop/u);
   assert.match(stdout, /blueprint\|describe\|review/u);
+});
+
+test('CLI exposes portable Stack inspectors without executing host-owned behavior', async (t) => {
+  const root = await testProject(t, {
+    environmentDefaults: ['- Default `CATALOG_DRIVER`: `native`'],
+    workspaceSetup: ['- Prepare `Compile` with `cpp`: `cmake` `--build` `build`'],
+    launch: [
+      '### Target `catalog`: Run catalogue server',
+      '',
+      '- Default.',
+      '- Preferred port: `8080`',
+      '- Ready when: `GET` `/health` returns `204`',
+      '- Runtimes: `cpp`',
+      '- Serve `Start`: `build/catalog-server` `--host` `{host}` `--port` `{port}`',
+    ],
+    deployment: [
+      '- Workdir: `.`',
+      '- Runtimes: `cpp`',
+      '- Ready when: `GET` `/health` returns `204`',
+      '- Serve `Start`: `build/catalog-server`',
+    ],
+  });
+
+  const expected = {
+    workspace: ['ready', 'Compile'],
+    environment: ['ready', 'CATALOG_DRIVER'],
+    launch: ['ready', 'catalog-server'],
+    deployment: ['ready', 'catalog-server'],
+  };
+  for (const [inspection, [status, evidence]] of Object.entries(expected)) {
+    const result = await exec(process.execPath, [
+      cli, 'inspect', inspection, '--project-root', root, '--json',
+    ]);
+    const parsed = JSON.parse(result.stdout);
+    assert.equal(parsed.inspection, inspection);
+    assert.equal(parsed.status, status);
+    assert.match(result.stdout, new RegExp(evidence, 'u'));
+  }
+  await assert.rejects(readFile(path.join(root, 'prepared.txt'), 'utf8'));
 });
 
 test('CLI prepares a workspace from the exact Stack recipe', async (t) => {
@@ -60,7 +99,7 @@ test('CLI writes both City projections and queries existing functions', async (t
   assert.equal(JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).functions.length, 2);
 });
 
-test('CLI adopt initializes an existing project and returns its description prompt', async (t) => {
+test('CLI adopt initializes an existing project and returns its operational adoption prompt', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-adopt-cli-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await exec('git', ['init', '--quiet'], { cwd: root });
@@ -72,9 +111,12 @@ test('CLI adopt initializes an existing project and returns its description prom
   ]);
 
   assert.match(stdout, /^Adopted Genesis in this existing project\./u);
-  assert.match(stdout, /Follow the generated description prompt now/u);
+  assert.match(stdout, /Follow the generated adoption prompt now/u);
   assert.match(stdout, /This is a personal notes application\./u);
-  assert.match(stdout, /use subagents as you judge\s+appropriate/u);
+  assert.match(stdout, /Import the codebase's factual\s+product and operational contracts/u);
+  assert.match(stdout, /genesis prompt --task adopt/u);
+  assert.match(stdout, /application-owned Preview identity helper/u);
+  assert.match(stdout, /Do not install dependencies, prepare a database/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
 });

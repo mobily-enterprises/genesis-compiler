@@ -125,8 +125,9 @@ test('start prompt owns adoption guidance for an existing uninitialized project'
 
   assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
   assert.match(result.prompt, /ask what the user wants to\s+understand or change/u);
-  assert.match(result.prompt, /strongly recommend `genesis adopt`/u);
-  assert.match(result.prompt, /Do not run it without the user's approval/u);
+  assert.match(result.prompt, /strongly recommend preparing the existing project for\s+guided editing/u);
+  assert.match(result.prompt, /Do not require the user to know\s+Genesis terminology/u);
+  assert.match(result.prompt, /If they approve, run `genesis adopt`\s+yourself/u);
 });
 
 test('work prompt routes an existing uninitialized project to adoption onboarding', async (t) => {
@@ -143,7 +144,45 @@ test('work prompt routes an existing uninitialized project to adoption onboardin
 
   assert.equal(result.task, 'start');
   assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
-  assert.match(result.prompt, /strongly recommend `genesis adopt`/u);
+  assert.match(result.prompt, /strongly recommend preparing the existing project for\s+guided editing/u);
+});
+
+test('adoption prompt composes selected technology import requirements without executing them', async (t) => {
+  const root = await testProject(t, {
+    blueprint: '',
+    stack: ['jskit-mysql', 'vue'],
+    files: {
+      'package.json': JSON.stringify({
+        scripts: { start: 'node server.js', migrate: 'node migrate.js' },
+      }),
+      'vibe64.project.json': JSON.stringify({
+        capabilities: {
+          previewIdentity: {
+            command: ['tools/preview-identity'],
+            protocol: 'genesis.preview-identity.command.v1',
+          },
+        },
+      }),
+    },
+  });
+
+  const result = await generatePrompt({
+    environment: {},
+    projectRoot: root,
+    request: 'Continue the approved import.',
+    task: 'adopt',
+  });
+
+  assert.equal(result.task, 'adopt');
+  assert.match(result.prompt, /SELECTED STACK ADOPTION GUIDANCE/u);
+  assert.match(result.prompt, /real package scripts with JSKIT's current Workspace setup/u);
+  assert.match(result.prompt, /Never infer `db:prepare`/u);
+  assert.match(result.prompt, /host-saved identity name\/value is not a\s+substitute/u);
+  assert.match(result.prompt, /retained ledger prevents\s+historical migrations from rerunning/u);
+  assert.match(result.prompt, /app-owned idempotent seed/u);
+  assert.match(result.prompt, /Do not install dependencies, prepare a database/u);
+  assert.match(result.prompt, /retired\s+or tool-specific manifests as evidence/u);
+  assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });
 
 test('deslop prompt uses general Stack guidance and cleanup guidance', async (t) => {
@@ -169,8 +208,8 @@ test('work prompt carries preview identity declarations but no environment value
       '- Serve `Start`: `npm` `start`',
       '',
       '#### Preview identity',
-      '- Command: `.vibe64/bin/preview-identity`',
-      '- Protocol: `vibe64.preview-identity.command.v1`',
+      '- Command: `tools/preview-identity`',
+      '- Protocol: `genesis.preview-identity.command.v1`',
       '- Identity types: `email`',
       '- Secret environment: `APP_PREVIEW_IDENTITY_SECRET`',
     ],
@@ -180,7 +219,7 @@ test('work prompt carries preview identity declarations but no environment value
     projectRoot: root,
   });
 
-  assert.match(result.prompt, /vibe64\.preview-identity\.command\.v1/u);
+  assert.match(result.prompt, /genesis\.preview-identity\.command\.v1/u);
   assert.match(result.prompt, /APP_PREVIEW_IDENTITY_SECRET/u);
   assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });

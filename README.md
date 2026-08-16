@@ -14,7 +14,7 @@ interaction.
 genesis/
   blueprint.md       non-technical product intent
   stack.md           selected technology guidance, checks, setup, launch, and deployment data
-  stack/             optional per-component Description, Guidance, and Deslop customization
+  stack/             optional per-component Description, Guidance, Adoption, and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
 .agents/skills/
   genesis-*          Genesis workflow skills
@@ -60,11 +60,13 @@ genesis adopt "Optional product guidance"
 ```
 
 It preserves the implementation, initializes the Genesis files and local
-hooks, and prints the `describe` prompt that creates the first useful Blueprint
-and Program. Give that prompt to the agent already working in the repository.
-For a large codebase, the prompt explicitly lets that agent decide whether to
-delegate inspection to subagents and requires it to synthesize one coherent
-result. “Adopt” is intentional: Genesis neither imports nor moves the project.
+hooks, and prints the `adopt` prompt. That prompt imports the existing
+application's factual Stack contract—including setup, environment/resources,
+database preparation and seed, Launch/readiness, Preview identity,
+verification, and deployment—then creates the first useful Blueprint and
+Program. Give it to the agent already working in the repository. Adoption edits
+Genesis metadata only; implementation modernization remains a separate,
+explicitly approved port. “Adopt” never moves the project.
 
 For a new or empty project, initialize first and write the product intent:
 
@@ -83,10 +85,12 @@ genesis codex install
 ```
 
 When Codex opens a nonempty Git project without `genesis/blueprint.md`, the
-plugin's `SessionStart` hook runs before the first user prompt and adds a strong
-instruction to recommend `genesis adopt`. Codex cannot display an ordinary
-assistant reply until the user speaks, so the recommendation appears in its
-first reply. It never runs adoption without approval and does nothing in an
+plugin's `SessionStart` hook runs before the first user prompt and asks the
+assistant to recommend preparing the existing project for guided editing in
+product language. Codex cannot display an ordinary assistant reply until the
+user speaks, so the recommendation appears in its first reply. If approved, the
+assistant runs `genesis adopt`; the person need not know Genesis terminology or
+type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, an empty optional Stack, three
@@ -143,6 +147,10 @@ host or user values take precedence. The built-in JSKIT MySQL and PostgreSQL
 pieces respectively declare `DB_CLIENT=mysql2` and `DB_CLIENT=pg`, so users
 provide connection values rather than restating a deterministic technology
 choice.
+A project may instead declare complete `## Resources` and
+`## Environment defaults` sections in `genesis/stack.md`; their presence
+replaces component declarations so an imported C++, PHP, Python, or older
+application keeps its own real names and public constants.
 An optional readable `## Environment files` section declares safe
 project-relative dotenv projections such as `.env`. A project declaration
 replaces component defaults, including with `- Nothing.`; otherwise component
@@ -181,6 +189,20 @@ release, run commands, start a service, reserve a port, route traffic, issue TLS
 or roll back. A deployment host owns all of those operational responsibilities,
 including the mapping from `mysql` or `postgresql` resources to its managed
 services.
+
+Standalone and non-Node hosts can inspect these same normalized contracts
+without importing the JavaScript API or parsing Markdown:
+
+```bash
+genesis inspect workspace --json
+genesis inspect environment --json
+genesis inspect launch --json
+genesis inspect deployment --json
+```
+
+Without `--json`, the commands print concise human-readable summaries. They
+never execute setup, start a process, probe a server, materialize environment
+files, or deploy.
 
 At session start, Codex receives only a short explanation of how Genesis is
 organized. After it locates the source involved in a request, it can load the
@@ -290,6 +312,7 @@ genesis prompt "Add filtering by note title"
 ```bash
 genesis prompt                                      # implementation work
 genesis prompt --task start                        # open a new or existing project conversation
+genesis prompt --task adopt                        # import an existing project's complete contract
 genesis prompt "Add filtering by note title"
 genesis prompt --task deslop                        # explicit cleanup
 genesis prompt --task deslop "Only review billing"
@@ -299,12 +322,15 @@ genesis prompt --task describe                      # create/refresh Blueprint a
 genesis prompt --task review                        # compare intent, code, and explanation
 ```
 
-The seven task types are deliberately explicit:
+The eight task types are deliberately explicit:
 
 - `start` opens the project conversation. For a new project it asks what the
   app is about, presents relevant choices from the live Stack catalog, and
   waits for the person to select technology. For an existing project it asks
   what the person wants to understand or change.
+- `adopt` imports an existing application's factual operational and product
+  contracts into Genesis metadata. It composes technology-specific Adoption
+  requirements from the selected Stack and does not change application code.
 - `work` implements the Blueprint and optional request using current code,
   Program, selected Stack context, and progressively loaded Agent Skills.
 - `deslop` requests cleanup explicitly. Codex projects also receive a bounded
@@ -341,6 +367,7 @@ eleven common language families listed above, plus Vue, MySQL, PostgreSQL,
 JSKIT, and JSKIT database integrations. Components may contribute:
 
 - a concise description and supplemental Guidance used across relevant tasks;
+- existing-project Adoption requirements used only while importing a codebase;
 - one authoritative Agent Skill directory when the component owns one;
 - generic external-resource requirements;
 - cleanup advice used by explicit and automatic Deslop prompts;
@@ -349,9 +376,9 @@ JSKIT, and JSKIT database integrations. Components may contribute:
 
 Technology-specific supplemental rules intentionally remain in Stack pieces.
 General `Guidance` enriches implementation, review, Program, description, and
-cleanup tasks; `Deslop` adds cleanup-only rules. Neither shadows an official
-generic technology skill nor assumes that an upstream skill contains every rule
-Genesis needs.
+cleanup tasks; `Adoption` adds import-only requirements; `Deslop` adds
+cleanup-only rules. None shadows an official generic technology skill or
+assumes that an upstream skill contains every rule Genesis needs.
 
 Genesis core contains no database, framework, language, or platform-specific
 controller behavior. See [Stack components](docs/stack-components.md).
@@ -376,7 +403,7 @@ command without a shell. A complete successful run writes only
 - the commands that passed.
 
 The evidence becomes stale when code, selected components, declared resources,
-or verification commands change. Description, Guidance, Agent Skill, and Deslop
+or verification commands change. Description, Guidance, Adoption, Agent Skill, and Deslop
 prose do not rewrite what an already-run command proved. A failed verification
 removes prior passing evidence before running. Verification does not claim
 whole-product correctness.
@@ -425,6 +452,7 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectDeployment,
   inspectEnvironment,
   inspectLaunch,
   inspectWorkspaceSetup,
@@ -436,7 +464,7 @@ import {
 
 `initialize()` installs the project files, Genesis workflow skills, selected
 Stack skills, and local Codex hooks.
-`adoptProject()` also returns the initial `describe` prompt for an existing
+`adoptProject()` also returns the initial `adopt` prompt for an existing
 codebase. `installCodex()` installs the optional global discovery plugin.
 `getContext()` resolves source paths to the Program modules that cite them,
 the functions already declared there, selected Stack guidance, available Agent
@@ -453,6 +481,8 @@ projection paths without returning any supplied environment value.
 `inspectLaunch()` returns a validated, normalized Stack launch declaration for
 a host to execute with its own runtime, port, process, readiness probe, preview
 identity, secret, and browser policy.
+`inspectDeployment()` returns the separate normalized production recipe without
+executing or provisioning it.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:
 

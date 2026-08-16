@@ -14,10 +14,12 @@ export async function testProject(t, {
   files = {},
   stack = ['nodejs'],
   commands = [],
+  environmentDefaults = null,
   environmentFiles = null,
   deployment = null,
   workspaceSetup = null,
   launch = null,
+  resources = null,
   syncSkills = true,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
@@ -30,6 +32,8 @@ export async function testProject(t, {
     '',
     '## Components',
     ...stack.map((id) => `- \`${id}\``),
+    ...(resources === null ? [] : ['', '## Resources', '', ...resources]),
+    ...(environmentDefaults === null ? [] : ['', '## Environment defaults', '', ...environmentDefaults]),
     ...(environmentFiles === null ? [] : ['', '## Environment files', '', ...environmentFiles]),
     ...(workspaceSetup === null ? [] : ['', '## Workspace setup', '', ...workspaceSetup]),
     ...(commands.length ? ['', '## Commands', '', ...commands] : []),

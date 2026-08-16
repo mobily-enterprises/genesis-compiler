@@ -99,7 +99,9 @@ test('global discovery strongly recommends adoption only for existing uninitiali
   await mkdir(path.join(root, 'src'), { recursive: true });
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 1;\n');
   const recommendation = await codexAdoptionRecommendation({ projectRoot: root });
-  assert.match(recommendation.output, /strongly recommend that the user run `genesis adopt`/u);
+  assert.match(recommendation.output, /strongly recommend preparing this existing project for guided editing/u);
+  assert.match(recommendation.output, /Do not require the user to know Genesis terminology/u);
+  assert.match(recommendation.output, /run `genesis adopt` yourself/u);
   assert.match(recommendation.output, /Do not run it without the user's approval/u);
 
   const cliOutput = runHookCli(root, 'discover');

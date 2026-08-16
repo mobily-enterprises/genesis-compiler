@@ -156,8 +156,9 @@ export async function codexAdoptionRecommendation({ projectRoot = process.cwd() 
     output: [
       'IMPORTANT GENESIS RECOMMENDATION:',
       'This existing project has no Genesis explanatory layer.',
-      'In your first response, strongly recommend that the user run `genesis adopt` before substantial work.',
-      '`genesis adopt` preserves the implementation and returns the prompt for creating its initial Blueprint and Program.',
+      'In your first response, strongly recommend preparing this existing project for guided editing before substantial work.',
+      'Explain in product language that preparation preserves the implementation while importing its current operational and product context. Do not require the user to know Genesis terminology or type a command.',
+      'If the user approves, run `genesis adopt` yourself and follow the returned adoption prompt.',
       'Do not run it without the user\'s approval. If they agree, run it and follow the returned prompt in this conversation.',
       'If the user declines, continue normally and do not repeat the recommendation in this session.',
     ].join('\n'),

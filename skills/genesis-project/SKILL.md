@@ -44,7 +44,7 @@ Neither is authority or proof; both may be regenerated with `genesis index`.
 - Do not edit the Blueprint, Program, or `.genesis/` during implementation; the
   separate reconciliation turn owns explanatory updates. Keep an exact Stack
   `## Launch` declaration aligned when the implementation establishes or
-  intentionally changes how the project is started or how Vibe64 may request
+  intentionally changes how the project is started or how a preview host may request
   an application preview identity. Record only capability metadata and
   environment variable names there, never environment values or secrets.
 - Follow established project and technology seams instead of creating parallel

@@ -9,6 +9,10 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectDeployment,
+  inspectEnvironment,
+  inspectLaunch,
+  inspectWorkspaceSetup,
   installCodex,
   listStackPieces,
   prepareWorkspace,
@@ -31,9 +35,10 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis context <path...>
   genesis index [function-or-path...]
+  genesis inspect <workspace|environment|launch|deployment>
   genesis prepare
   genesis prompt [request...]
-  genesis prompt --task <start|work|deslop|program|blueprint|describe|review> [request...]
+  genesis prompt --task <start|adopt|work|deslop|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 
@@ -48,7 +53,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'prepare', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'inspect', 'prepare', 'prompt', 'stack', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -96,9 +101,16 @@ function parseCommand(argv) {
     }
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
+  } else if (command === 'inspect') {
+    if (operands.length !== 1 || !['workspace', 'environment', 'launch', 'deployment'].includes(operands[0])) {
+      fail(
+        'CLI_INSPECT_TARGET_REQUIRED',
+        'Command inspect requires exactly one of: workspace, environment, launch, deployment.',
+      );
+    }
   } else if (command === 'hook' && (operands.length !== 1 || !['begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
     fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, stop, end.');
-  } else if (!['adopt', 'context', 'hook', 'index', 'prompt'].includes(command) && operands.length > 0) {
+  } else if (!['adopt', 'context', 'hook', 'index', 'inspect', 'prompt'].includes(command) && operands.length > 0) {
     fail('CLI_EXTRA_ARGUMENT', `Command ${command} accepts no arguments.`);
   }
   return { command, operands, options };
@@ -126,6 +138,31 @@ function writeCheck(result) {
   for (const item of result.diagnostics) line(process.stdout, `${item.code}: ${item.message}`);
   if (result.guidance) line(process.stdout, result.guidance);
   line(process.stdout, `Check: ${result.status}`);
+}
+
+function writeInspection(result) {
+  const title = result.inspection[0].toUpperCase() + result.inspection.slice(1);
+  line(process.stdout, `${title}: ${result.status}`);
+  namedItems('Components', result.components);
+  namedItems('Runtimes', result.runtimeRequirements);
+  if (result.inspection === 'workspace') {
+    namedItems('Preparation steps', result.steps.map(({ label, argv, workdir }) => (
+      `${label} in ${workdir}: ${argv.join(' ')}`
+    )));
+  } else if (result.inspection === 'environment') {
+    namedItems('Public defaults', result.environmentDefaults.map(({ name, value }) => `${name}=${value}`));
+    namedItems('Environment files', result.files.map(({ format, path: filePath }) => `${format}: ${filePath}`));
+  } else if (result.inspection === 'launch') {
+    namedItems('Targets', result.targets.map(({ id, label, urlPath, steps }) => (
+      `${id} (${label}) ${urlPath}: ${steps.map(({ argv }) => argv.join(' ')).join(' -> ')}`
+    )));
+  } else {
+    namedItems('Deployment steps', result.steps.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
+  }
+  namedItems('Resources', result.resources.map(({ component, resource }) => (
+    `${resource.id} (${resource.kind}, ${component})`
+  )));
+  for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
 }
 
 function writeResult(command, result) {
@@ -165,6 +202,10 @@ function writeResult(command, result) {
     }
     for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
     line(process.stdout, `index: ${result.status}`);
+    return;
+  }
+  if (command === 'inspect') {
+    writeInspection(result);
     return;
   }
   if (command === 'prepare') {
@@ -241,6 +282,15 @@ async function execute({ command, operands, options }) {
   }
   if (command === 'context') return getContext({ paths: operands, projectRoot });
   if (command === 'index') return indexCodebase({ projectRoot, queries: operands });
+  if (command === 'inspect') {
+    const inspections = {
+      workspace: inspectWorkspaceSetup,
+      environment: inspectEnvironment,
+      launch: inspectLaunch,
+      deployment: inspectDeployment,
+    };
+    return { inspection: operands[0], ...await inspections[operands[0]]({ projectRoot }) };
+  }
   if (command === 'prepare') {
     return prepareWorkspace({
       projectRoot,

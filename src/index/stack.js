@@ -10,6 +10,7 @@ import { composeStackDeployment, parseStackDeploymentLines } from './stack-deplo
 import { resolveStackPieces } from './stack-composition.js';
 import {
   composeStackEnvironmentDefaults,
+  parseStackEnvironmentDefaultLines,
 } from './stack-environment-defaults.js';
 import {
   composeStackEnvironmentFiles,
@@ -24,6 +25,7 @@ import {
   applyStackPieceCustomization,
   normalizeStackPieceId,
   parseStackPieceCustomizationSource,
+  parseStackResourceLines,
 } from './stack-piece.js';
 import { STACK_PATH } from './paths.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
@@ -32,6 +34,8 @@ const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
 const STACK_SECTIONS = new Set([
   'Components',
+  'Resources',
+  'Environment defaults',
   'Environment files',
   'Workspace setup',
   'Commands',
@@ -104,8 +108,10 @@ function renderStack({
   commandLines = [],
   componentIds: componentIdsValue,
   deploymentLines = null,
+  environmentDefaultLines = null,
   environmentFileLines = null,
   launchLines = null,
+  resourceLines = null,
   workspaceSetupLines = null,
 }) {
   return [
@@ -113,6 +119,12 @@ function renderStack({
     '',
     '## Components',
     ...componentIdsValue.map((id) => `- \`${id}\``),
+    ...(resourceLines === null
+      ? []
+      : ['', '## Resources', '', ...withoutOuterBlankLines(resourceLines)]),
+    ...(environmentDefaultLines === null
+      ? []
+      : ['', '## Environment defaults', '', ...withoutOuterBlankLines(environmentDefaultLines)]),
     ...(environmentFileLines === null
       ? []
       : ['', '## Environment files', '', ...withoutOuterBlankLines(environmentFileLines)]),
@@ -153,6 +165,15 @@ export async function addStackPieces({ pieces, projectRoot }) {
   )).map(({ id }) => id);
   const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
+  const resourceLines = sections.has('Resources') ? sections.get('Resources') : null;
+  parseStackResourceLines(resourceLines === null ? undefined : resourceLines, { path: STACK_PATH });
+  const environmentDefaultLines = sections.has('Environment defaults')
+    ? sections.get('Environment defaults')
+    : null;
+  parseStackEnvironmentDefaultLines(
+    environmentDefaultLines === null ? undefined : environmentDefaultLines,
+    { path: STACK_PATH },
+  );
   const environmentFileLines = sections.has('Environment files')
     ? sections.get('Environment files')
     : null;
@@ -178,8 +199,10 @@ export async function addStackPieces({ pieces, projectRoot }) {
     commandLines,
     componentIds: selected,
     deploymentLines,
+    environmentDefaultLines,
     environmentFileLines,
     launchLines,
+    resourceLines,
     workspaceSetupLines,
   });
   const stackChanged = rendered !== source;
@@ -266,8 +289,19 @@ export async function readStack(projectRoot) {
   const componentCommands = components.flatMap((piece) => piece.commands);
   const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
   const cityPresentation = composeStackCityPresentation(components);
-  const resources = resourceDeclarations(components);
-  const environmentDefaults = composeStackEnvironmentDefaults(components);
+  const projectResources = sections.has('Resources')
+    ? parseStackResourceLines(sections.get('Resources'), { path: STACK_PATH })
+    : null;
+  const resources = projectResources === null
+    ? resourceDeclarations(components)
+    : projectResources.map((resource) => ({ component: 'project', resource }));
+  const projectEnvironmentDefaults = parseStackEnvironmentDefaultLines(
+    sections.has('Environment defaults') ? sections.get('Environment defaults') : undefined,
+    { path: STACK_PATH },
+  );
+  const environmentDefaults = sections.has('Environment defaults')
+    ? projectEnvironmentDefaults.map((entry) => ({ ...entry, sources: ['project'] }))
+    : composeStackEnvironmentDefaults(components);
   const projectEnvironmentFiles = parseStackEnvironmentFileLines(
     sections.has('Environment files') ? sections.get('Environment files') : undefined,
     { path: STACK_PATH },
@@ -313,6 +347,7 @@ export async function readStack(projectRoot) {
     workspaceSetup,
     resources,
     guidance: composedProse(components, 'guidance'),
+    adoption: composedProse(components, 'adoption'),
     deslop: composedProse(components, 'deslop'),
   };
 }
@@ -323,12 +358,14 @@ export function stackPromptContext(stack) {
       id: piece.id,
       description: piece.description,
       ...(piece.guidance ? { guidance: piece.guidance } : {}),
+      ...(piece.adoption ? { adoption: piece.adoption } : {}),
       requires: piece.requires,
     })),
     cityExclusions: stack.cityExclusions,
     cityRegions: stack.cityRegions,
     verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
     environmentDefaults: stack.environmentDefaults,
+    resources: stack.resources,
     environmentFiles: stack.environmentFiles,
     launchTargets: stack.launchTargets,
     deployment: stack.deployment,

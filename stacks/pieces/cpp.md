@@ -12,6 +12,18 @@ C and C++ translation-unit, header, callable, ownership, build, and test convent
 
 - `cpp`
 
+## Adoption
+
+- Identify the actual build system and presets, compiler and language level,
+  package/runtime dependencies, generated-source steps, and supported build
+  configurations without substituting a preferred CMake or Meson layout.
+- Record exact configure/build/test commands and the executable argv, workdir,
+  host/port handling, HTTP readiness predicate, and signal/shutdown contract for
+  every web-service target.
+- Preserve public headers, ABI and platform assumptions. Treat databases,
+  queues, TLS material, and external service credentials as explicit Resources,
+  not implicit properties of the native binary.
+
 ## Deslop
 
 - Preserve public header boundaries, ABI expectations, build configuration,

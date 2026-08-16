@@ -14,9 +14,10 @@ import { stableJson } from './utils.js';
 import { gitVisibleFileStates } from './project-files.js';
 import { isProjectContentPath } from './paths.js';
 
-const TASKS = new Set(['start', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
+const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
+  adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
   deslop: 'Simplify the current Git-visible work without making unrelated changes.',
   program: 'Refresh the complete useful Program for the code that exists now.',
@@ -97,6 +98,7 @@ function renderPrompt({
   skills = '',
   guidance = '',
   cleanup = '',
+  adoption = '',
 }) {
   return [
     instructions.trim(),
@@ -111,10 +113,56 @@ function renderPrompt({
     stableJson(context).trimEnd(),
     '```',
     ...(guidance ? ['', 'SELECTED STACK GUIDANCE', '', guidance] : []),
+    ...(adoption ? ['', 'SELECTED STACK ADOPTION GUIDANCE', '', adoption] : []),
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
     '',
   ].join('\n');
+}
+
+async function generateAdoptionPrompt({ environment, instructions, program, request, root }) {
+  const blueprint = await readBlueprint(root, { required: true });
+  const [stack, index, catalog] = await Promise.all([
+    readStack(root),
+    buildProjectIndex({ projectRoot: root, write: false }),
+    listBuiltinStackPieces(),
+  ]);
+  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
+  const missing = missingStackResources({
+    environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
+    resources: stack.resources,
+  });
+  return {
+    status: 'ready',
+    task: 'adopt',
+    prompt: renderPrompt({
+      instructions,
+      request,
+      context: {
+        task: 'adopt',
+        projectRoot: root,
+        projectKind: 'existing',
+        blueprint: { path: blueprint.path, source: blueprint.source },
+        stack: stackPromptContext(stack),
+        availableStackPieces: stackCatalogContext(catalog),
+        program: programContext(program),
+        resourceInputs: missing.length > 0
+          ? { status: 'missing', diagnostics: missing }
+          : { status: 'present' },
+        codeIndex: codeIndexContext(index),
+      },
+      guidance: stack.guidance,
+      adoption: stack.adoption,
+      skills: renderAgentSkillCatalog(projectSkills.skills),
+    }),
+    warnings: [
+      ...(program.diagnostic ? [program.diagnostic] : []),
+      ...missing,
+      ...projectSkills.diagnostics,
+      ...index.diagnostics,
+    ],
+    verificationCommands: [],
+  };
 }
 
 async function generateExplanationPrompt({ instructions, program, request, root, task }) {
@@ -262,6 +310,15 @@ export async function generateProjectPrompt({
   const program = await observeProgram(root);
   if (task === 'start') {
     return generateStartPrompt({
+      instructions,
+      program,
+      request: userRequest,
+      root,
+    });
+  }
+  if (task === 'adopt') {
+    return generateAdoptionPrompt({
+      environment,
       instructions,
       program,
       request: userRequest,

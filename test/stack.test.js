@@ -36,6 +36,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.deepEqual(stack.components, []);
   assert.deepEqual(stack.commands, []);
   assert.equal(stack.guidance, '');
+  assert.equal(stack.adoption, '');
   assert.equal(stack.deslop, '');
 });
 
@@ -66,6 +67,11 @@ test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contrac
   assert.match(jskit.guidance, /geometry-preserving Material skeletons/u);
   assert.match(jskit.guidance, /never use a generic spinner or circular progress indicator/u);
   assert.match(jskit.guidance, /Actions use stable disabled\/pending labels/u);
+  assert.match(jskit.adoption, /existing-application migration guidance/u);
+  assert.match(jskit.adoption, /Never infer `db:prepare`/u);
+  assert.match(jskit.adoption, /Preview identity\s+command/u);
+  assert.match(jskit.adoption, /host-saved identity name\/value is not a\s+substitute/u);
+  assert.match(stack.adoption, /package scripts with JSKIT's current Workspace setup/u);
   assert.match(jskit.deslop, /execute its Material 3 audit/u);
   assert.match(jskit.deslop, /generic in-content spinners with Material skeletons/u);
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
@@ -197,7 +203,73 @@ test('project Verify commands replace component defaults', async (t) => {
   }]);
 });
 
-test('matching project Stack files add to or override Description, Guidance, and Deslop', async (t) => {
+test('project Resources and Environment defaults completely replace component contracts', async (t) => {
+  const projectResource = {
+    id: 'catalog-store',
+    kind: 'custom-sql',
+    environmentAlternatives: [
+      { required: ['CATALOG_DATABASE_DSN'], allowEmpty: [] },
+      { required: ['CATALOG_DATABASE_HOST', 'CATALOG_DATABASE_PORT'], allowEmpty: [] },
+    ],
+  };
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    resources: [
+      '```json genesis-resource',
+      JSON.stringify(projectResource, null, 2),
+      '```',
+    ],
+    environmentDefaults: ['- Default `CATALOG_DATABASE_DRIVER`: `native-client`'],
+  });
+
+  const before = await readStack(root);
+  assert.deepEqual(before.resources, [{ component: 'project', resource: projectResource }]);
+  assert.deepEqual(before.environmentDefaults, [{
+    name: 'CATALOG_DATABASE_DRIVER',
+    value: 'native-client',
+    sources: ['project'],
+  }]);
+  assert.equal(missingStackResources({
+    environment: { DATABASE_URL: 'mysql://component-default-must-not-apply.invalid/app' },
+    resources: before.resources,
+  }).length, 1);
+  assert.deepEqual(missingStackResources({
+    environment: { CATALOG_DATABASE_DSN: 'custom://example.invalid/catalog' },
+    resources: before.resources,
+  }), []);
+
+  await addStackPieces({ pieces: ['vue'], projectRoot: root });
+
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.match(source, /## Resources\n\n```json genesis-resource[\s\S]*CATALOG_DATABASE_DSN/u);
+  assert.match(source, /## Environment defaults\n\n- Default `CATALOG_DATABASE_DRIVER`: `native-client`/u);
+  const after = await readStack(root);
+  assert.deepEqual(after.resources, before.resources);
+  assert.deepEqual(after.environmentDefaults, before.environmentDefaults);
+});
+
+test('project Resources and Environment defaults can explicitly suppress component contracts', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    resources: ['- Nothing.'],
+    environmentDefaults: ['- Nothing.'],
+  });
+
+  const before = await readStack(root);
+  assert.deepEqual(before.resources, []);
+  assert.deepEqual(before.environmentDefaults, []);
+
+  await addStackPieces({ pieces: ['vue'], projectRoot: root });
+
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.match(source, /## Resources\n\n- Nothing\./u);
+  assert.match(source, /## Environment defaults\n\n- Nothing\./u);
+  const after = await readStack(root);
+  assert.deepEqual(after.resources, []);
+  assert.deepEqual(after.environmentDefaults, []);
+});
+
+test('matching project Stack files add to or override Description, Guidance, Adoption, and Deslop', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
   const original = await readStack(root);
   await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
@@ -213,6 +285,10 @@ Project-specific Node context.
 
 Project-specific Node guidance.
 
+### Adoption
+
+- Preserve the project's historical process metadata.
+
 ### Deslop
 
 - Preserve the project's command registry.
@@ -227,6 +303,10 @@ Node.js as this project actually uses it.
 
 Node.js guidance as this project actually uses it.
 
+### Adoption
+
+- Verify the project's exact executable contract.
+
 ### Deslop
 
 - Keep project process ownership explicit.
@@ -240,6 +320,11 @@ Node.js guidance as this project actually uses it.
     'Project-specific Node guidance.',
   ].join('\n\n'));
   assert.equal(stack.guidance, nodejs.guidance);
+  assert.equal(nodejs.adoption, [
+    '- Verify the project\'s exact executable contract.',
+    '- Preserve the project\'s historical process metadata.',
+  ].join('\n\n'));
+  assert.equal(stack.adoption, nodejs.adoption);
   assert.equal(nodejs.deslop, [
     '- Keep project process ownership explicit.',
     '- Preserve the project\'s command registry.',
@@ -248,7 +333,7 @@ Node.js guidance as this project actually uses it.
   assert.equal(
     stack.identityHash,
     original.identityHash,
-    'Description, Guidance, and Deslop prose do not stale concrete verification evidence',
+    'Description, Guidance, Adoption, and Deslop prose do not stale concrete verification evidence',
   );
 });
 

@@ -61,6 +61,7 @@ export async function listBuiltinStackPieces() {
       id: piece.id,
       description: piece.description,
       guidance: piece.guidance,
+      adoption: piece.adoption,
       requires: piece.requires,
       conflicts: piece.conflicts,
       cityExclusions: piece.cityExclusions,

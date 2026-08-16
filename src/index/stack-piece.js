@@ -10,7 +10,7 @@ import { normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
-const STACK_CUSTOMIZATION_FIELDS = new Set(['Description', 'Guidance', 'Deslop']);
+const STACK_CUSTOMIZATION_FIELDS = new Set(['Description', 'Guidance', 'Adoption', 'Deslop']);
 
 export function normalizeStackPieceId(value, {
   code = 'STACK_PIECE_INVALID',
@@ -93,12 +93,12 @@ function customizationSections(source, piecePath) {
     if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
     if (field) content.push(line);
     else if (line.trim()) {
-      invalid(piecePath, 'Customization content must be below Description, Guidance, or Deslop.');
+      invalid(piecePath, 'Customization content must be below Description, Guidance, Adoption, or Deslop.');
     }
   }
   finishField();
   if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
-    invalid(piecePath, 'Stack customization must add or override Description, Guidance, or Deslop.');
+    invalid(piecePath, 'Stack customization must add or override Description, Guidance, Adoption, or Deslop.');
   }
   return result;
 }
@@ -151,18 +151,22 @@ function skill(all, piecePath) {
   };
 }
 
-function resources(all, piecePath) {
-  const source = textSection(all, 'Resources');
+export function parseStackResourceLines(lines, {
+  path: resourcePath = 'stack resources',
+} = {}) {
+  if (lines === undefined) return [];
+  const source = lines.join('\n').trim();
   if (!source) return [];
+  if (source === '- Nothing.') return [];
   const blocks = [...source.matchAll(/```json genesis-resource\s*\n([\s\S]*?)\n```/gu)];
   const outside = source.replace(/```json genesis-resource\s*\n[\s\S]*?\n```/gu, '').trim();
   if (outside || blocks.length === 0) {
-    invalid(piecePath, '## Resources may contain only `json genesis-resource` fenced objects.');
+    invalid(resourcePath, '## Resources may contain only `json genesis-resource` fenced objects.');
   }
   const parsed = blocks.map((match) => {
     let resource;
     try { resource = JSON.parse(match[1]); } catch (error) {
-      invalid(piecePath, `A Stack resource is invalid JSON: ${error.message}`);
+      invalid(resourcePath, `A Stack resource is invalid JSON: ${error.message}`);
     }
     if (
       !resource
@@ -173,7 +177,7 @@ function resources(all, piecePath) {
       || !Array.isArray(resource.environmentAlternatives)
       || resource.environmentAlternatives.length === 0
     ) {
-      invalid(piecePath, 'A Stack resource needs an id, kind, and at least one environment alternative.');
+      invalid(resourcePath, 'A Stack resource needs an id, kind, and at least one environment alternative.');
     }
     const environmentAlternatives = resource.environmentAlternatives.map((alternative) => {
       const required = alternative?.required;
@@ -182,7 +186,7 @@ function resources(all, piecePath) {
         !Array.isArray(required)
         || !Array.isArray(allowEmpty)
       ) {
-        invalid(piecePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
+        invalid(resourcePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
       }
       const names = [...required, ...allowEmpty];
       if (
@@ -191,15 +195,21 @@ function resources(all, piecePath) {
         || allowEmpty.some((name) => !required.includes(name))
         || new Set(required).size !== required.length
         || new Set(allowEmpty).size !== allowEmpty.length
-      ) invalid(piecePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
+      ) invalid(resourcePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
       return { required: [...required], allowEmpty: [...allowEmpty] };
     });
     return { id: resource.id, kind: resource.kind, environmentAlternatives };
   });
   if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
-    invalid(piecePath, '## Resources contains a duplicate resource id.');
+    invalid(resourcePath, '## Resources contains a duplicate resource id.');
   }
   return parsed;
+}
+
+function resources(all, piecePath) {
+  return parseStackResourceLines(all.has('Resources') ? all.get('Resources') : undefined, {
+    path: piecePath,
+  });
 }
 
 /**
@@ -218,6 +228,7 @@ export function parseStackPieceSource(value, {
   const all = sections(source);
   const description = textSection(all, 'Description');
   const guidance = textSection(all, 'Guidance');
+  const adoption = textSection(all, 'Adoption');
   const deslop = textSection(all, 'Deslop');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
@@ -248,6 +259,7 @@ export function parseStackPieceSource(value, {
     id,
     description,
     guidance,
+    adoption,
     requires: idList(all, 'Requires', piecePath, { required: true }),
     conflicts: idList(all, 'Conflicts', piecePath),
     indexers: idList(all, 'Indexers', piecePath),
@@ -298,6 +310,11 @@ export function applyStackPieceCustomization(piece, customization) {
       piece.guidance,
       customization.override.guidance,
       customization.add.guidance,
+    ),
+    adoption: customizedText(
+      piece.adoption,
+      customization.override.adoption,
+      customization.add.adoption,
     ),
     deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
   };

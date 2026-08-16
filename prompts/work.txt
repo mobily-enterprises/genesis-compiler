@@ -10,7 +10,7 @@ and reuse an existing function when it already owns the behavior.
 This is the implementation turn. Do not edit the Blueprint, Program, or
 `.genesis/`; the separate reconciliation turn owns explanatory changes. Keep an
 exact Stack `## Launch` declaration aligned when the implementation establishes
-or intentionally changes how the project is started or how Vibe64 may request
+or intentionally changes how the project is started or how a preview host may request
 an application preview identity. Declare only command paths, protocol, supported
 identity types, environment variable names, runtimes, and timeout policy; never
 put an environment value or secret in Stack. Never invent missing external-resource

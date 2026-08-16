@@ -72,13 +72,13 @@ function appTarget(overrides = {}) {
 
 function previewIdentityCapability(overrides = {}) {
   return {
-    command: ['.vibe64/bin/preview-identity', '--session'],
+    command: ['tools/preview-identity', '--session'],
     environment: {
       enabled: 'APP_PREVIEW_IDENTITY_ENABLED',
       secret: 'APP_PREVIEW_IDENTITY_SECRET',
     },
     identityTypes: ['email', 'user-id', 'email'],
-    protocol: 'vibe64.preview-identity.command.v1',
+    protocol: 'genesis.preview-identity.command.v1',
     runtimes: ['nodejs', 'nodejs'],
     timeoutMs: 5_000,
     ...overrides,
@@ -151,13 +151,13 @@ test('inspectLaunch returns normalized preview identity metadata without environ
   });
 
   assert.deepEqual(launch.targets[0].previewIdentity, {
-    command: ['.vibe64/bin/preview-identity', '--session'],
+    command: ['tools/preview-identity', '--session'],
     environment: {
       enabled: 'APP_PREVIEW_IDENTITY_ENABLED',
       secret: 'APP_PREVIEW_IDENTITY_SECRET',
     },
     identityTypes: ['email', 'user-id'],
-    protocol: 'vibe64.preview-identity.command.v1',
+    protocol: 'genesis.preview-identity.command.v1',
     runtimes: ['nodejs'],
     timeoutMs: 5_000,
   });
@@ -311,9 +311,9 @@ test('Launch rejects the retired fenced JSON representation', () => {
 
 test('Launch rejects unsafe or unsupported preview identity declarations', () => {
   const invalidCapabilities = [
-    previewIdentityCapability({ command: ['node', 'preview-identity.js'] }),
-    previewIdentityCapability({ command: ['.vibe64/bin/preview-identity', '{host}'] }),
-    previewIdentityCapability({ command: ['.vibe64/bin/preview-identity', 'line\nbreak'] }),
+    previewIdentityCapability({ command: ['preview-identity'] }),
+    previewIdentityCapability({ command: ['tools/preview-identity', '{host}'] }),
+    previewIdentityCapability({ command: ['tools/preview-identity', 'line\nbreak'] }),
     previewIdentityCapability({ identityTypes: [] }),
     previewIdentityCapability({ identityTypes: ['account-name'] }),
     previewIdentityCapability({ protocol: 'another.protocol' }),
