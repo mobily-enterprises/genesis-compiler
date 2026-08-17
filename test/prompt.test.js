@@ -98,6 +98,34 @@ test('a host-supplied catalog is available before a new project records its Stac
   assert.doesNotMatch(result.prompt, /"stackPackages": \[\s+"genesis-stack"/u);
 });
 
+test('a host-supplied catalog remains available while building an existing project prompt', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People keep a persistent collection of notes.',
+    files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
+    stack: ['nodejs', 'jskit', 'vue'],
+  });
+  await writeFile(path.join(root, 'genesis/stack.md'), [
+    '# Stack',
+    '',
+    '## Components',
+    '- `nodejs`',
+    '- `jskit`',
+    '- `vue`',
+    '',
+  ].join('\n'));
+
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'Continue the existing work.',
+    stackPackages: ['genesis-stack'],
+    task: 'work',
+  });
+
+  assert.equal(result.task, 'work');
+  assert.match(result.prompt, /Continue the existing work\./u);
+  assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
+});
+
 test('work prompt keeps an implementation-free empty-Stack project in onboarding', async (t) => {
   const root = await testProject(t, {
     blueprint: 'Readers keep a personal catalogue of books.',

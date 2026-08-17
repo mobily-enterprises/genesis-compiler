@@ -368,7 +368,7 @@ export async function generateProjectPrompt({
   const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
   stack ||= await readStack(root, { stackPackages });
   const [index, projectSkills] = await Promise.all([
-    buildProjectIndex({ projectRoot: root, write: false }),
+    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
     inspectProjectSkills({ projectRoot: root, stack }),
   ]);
   const missing = missingStackResources({
