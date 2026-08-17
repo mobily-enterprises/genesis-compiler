@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
+import { listStackPieces } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -32,6 +33,16 @@ test('stack add stores external package ownership plus ids and dependency closur
 - \`mysql\`
 - \`jskit-mysql\`
 `);
+});
+
+test('a recorded Stack package is sufficient for standalone catalog discovery', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const pieces = await listStackPieces({ projectRoot: root });
+
+  assert.equal(pieces.length, 17);
+  assert.equal(pieces.some(({ id }) => id === 'cpp'), true);
+  assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
+  assert.equal(pieces.some(({ id }) => id === 'java'), true);
 });
 
 test('an initialized Stack may intentionally select no technology', async (t) => {

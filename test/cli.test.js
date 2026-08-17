@@ -61,6 +61,20 @@ test('CLI exposes portable Stack inspectors without executing host-owned behavio
   await assert.rejects(readFile(path.join(root, 'prepared.txt'), 'utf8'));
 });
 
+test('CLI lists a project-recorded Stack catalog without host flags', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const { stdout } = await exec(process.execPath, [
+    cli, 'stack', 'list', '--project-root', root, '--json',
+  ]);
+  const result = JSON.parse(stdout);
+
+  assert.equal(result.status, 'ok');
+  assert.equal(result.pieces.length, 17);
+  assert.equal(result.pieces.some(({ id }) => id === 'cpp'), true);
+  assert.equal(result.pieces.some(({ id }) => id === 'jskit'), true);
+  assert.equal(result.pieces.some(({ id }) => id === 'java'), true);
+});
+
 test('CLI prepares a workspace from the exact Stack recipe', async (t) => {
   const root = await testProject(t, {
     workspaceSetup: [

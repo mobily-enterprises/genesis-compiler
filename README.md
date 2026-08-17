@@ -377,6 +377,10 @@ genesis stack list --stack-package genesis-stack
 genesis stack add --stack-package genesis-stack jskit jskit-mysql
 ```
 
+The explicit package flag bootstraps an unconfigured project. Once a Stack
+selection records `genesis-stack` in `genesis/stack.md`, ordinary commands use
+that recorded package directly; `genesis stack list` needs no host flag.
+
 `genesis/stack.md` records the owning Stack package, component ids, and optional
 project verification commands. After the first selection, ordinary commands
 resolve the recorded package without another flag. Selecting no components is

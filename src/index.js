@@ -10,7 +10,7 @@ import { inspectProjectEnvironment } from './index/environment-files.js';
 import { inspectProjectDeployment } from './index/deployment.js';
 import { inspectProjectLaunch } from './index/launch.js';
 import { listStackCatalogPieces } from './index/stack-catalog.js';
-import { addStackPieces } from './index/stack.js';
+import { addStackPieces, readStack } from './index/stack.js';
 import { verifyProject } from './index/verification.js';
 import {
   inspectProjectWorkspaceSetup,
@@ -76,8 +76,22 @@ export async function addStack({ pieces, projectRoot = process.cwd(), stackPacka
   return withIndexResult(selected, index);
 }
 
-export function listStackPieces(options = {}) {
-  return listStackCatalogPieces(options);
+export async function listStackPieces({
+  projectRoot = process.cwd(),
+  stackPackages = [],
+} = {}) {
+  const root = path.resolve(projectRoot);
+  let declaredPackages = [];
+  try {
+    const stack = await readStack(root, { stackPackages });
+    declaredPackages = stack.stackPackages;
+  } catch (error) {
+    if (error?.code !== 'STACK_REQUIRED') throw error;
+  }
+  return listStackCatalogPieces({
+    projectRoot: root,
+    stackPackages: [...new Set([...declaredPackages, ...stackPackages])],
+  });
 }
 
 export function inspectLaunch(options) {
