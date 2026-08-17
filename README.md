@@ -510,7 +510,7 @@ executing or provisioning it.
 
 Normalized operational results identify their stable public contract in the
 `contract` field: `genesis.workspace-setup.v1`, `genesis.environment.v1`,
-`genesis.launch.v1`, `genesis.deployment.v1`, or
+`genesis.launch.v1`, `genesis.deployment.v2`, or
 `genesis.verification.v1`. Hosts validate that identity instead of
 feature-detecting individual fields.
 

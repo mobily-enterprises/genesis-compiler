@@ -36,6 +36,7 @@ test('operational inspectors expose exact stable contract identities', async (t)
   assert.equal((await inspectEnvironment({ projectRoot: root })).contract, GENESIS_CONTRACTS.environment);
   assert.equal((await inspectLaunch({ projectRoot: root })).contract, GENESIS_CONTRACTS.launch);
   assert.equal((await inspectDeployment({ projectRoot: root })).contract, GENESIS_CONTRACTS.deployment);
+  assert.equal(GENESIS_CONTRACTS.deployment, 'genesis.deployment.v2');
   assert.equal((await verify({
     processRunner: async () => {},
     projectRoot: root,

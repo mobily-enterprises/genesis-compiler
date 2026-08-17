@@ -84,8 +84,9 @@ application-owned composition.
 ## Deployment
 
 - Runtimes: `nodejs`
+- Recreate on restore: `node_modules`
 - Ready when: `GET` `/api/health` returns `200`
-- Prepare `Install dependencies`: `npm` `install`
+- Prepare `Install dependencies`: `npm` `ci`
 - Build `Build`: `npm` `run` `build`
 - Migrate `Prepare database`: `npm` `run` `db:prepare`
 - Serve `Start`: `npm` `start`

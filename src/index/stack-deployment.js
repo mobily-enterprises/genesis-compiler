@@ -7,6 +7,7 @@ import {
 
 const RUNTIME_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const STEP_LINE = /^- (Prepare|Build|Migrate|Serve) `([^`\r\n]+)`:[ \t]+(.+)$/u;
+const RESTORE_PATHS_PREFIX = '- Recreate on restore: ';
 const STEP_ROLE_ORDER = Object.freeze({
   prepare: 0,
   build: 1,
@@ -43,6 +44,36 @@ function parseRuntimes(source, deploymentPath, line) {
     invalid(deploymentPath, 'Deployment contains a duplicate runtime.', line);
   }
   return values;
+}
+
+function parseDisposablePaths(source, deploymentPath, line) {
+  const values = parseBacktickedArguments(source.slice(RESTORE_PATHS_PREFIX.length));
+  if (!values || values.length === 0) {
+    invalid(
+      deploymentPath,
+      'Deployment Recreate on restore paths must be separate non-empty backticked values.',
+      line,
+    );
+  }
+  const normalized = values.map((value) => String(value || '').trim());
+  if (normalized.some((value) => (
+    !value
+    || value.startsWith('/')
+    || value.includes('\\')
+    || value.includes('***')
+    || /[?\[\]{}!]/u.test(value)
+    || value.split('/').some((segment) => !segment || ['.', '..'].includes(segment))
+  ))) {
+    invalid(
+      deploymentPath,
+      'Deployment Recreate on restore paths must be canonical project-relative globs using only * and ** wildcards.',
+      line,
+    );
+  }
+  if (new Set(normalized).size !== normalized.length) {
+    invalid(deploymentPath, 'Deployment contains a duplicate Recreate on restore path.', line);
+  }
+  return normalized;
 }
 
 function parseUrlPath(value, deploymentPath, line) {
@@ -103,10 +134,15 @@ export function parseStackDeploymentLines(lines, {
 } = {}) {
   if (lines === undefined) return null;
   const entries = lines.map((line) => line.trim()).filter(Boolean);
-  if (entries.length === 1 && entries[0] === '- Nothing.') return { version: 1, steps: [] };
+  if (entries.length === 1 && entries[0] === '- Nothing.') {
+    return { version: 2, artifact: { disposablePaths: [] }, steps: [] };
+  }
 
   const result = {
-    version: 1,
+    version: 2,
+    artifact: {
+      disposablePaths: [],
+    },
     workdir: '.',
     runtimeRequirements: [],
     readiness: null,
@@ -131,6 +167,14 @@ export function parseStackDeploymentLines(lines, {
       if (seen.has('runtimes')) invalid(deploymentPath, 'Duplicate Deployment Runtimes.', line);
       seen.add('runtimes');
       result.runtimeRequirements = parseRuntimes(source, deploymentPath, line);
+      continue;
+    }
+    if (source.startsWith(RESTORE_PATHS_PREFIX)) {
+      if (seen.has('restore-paths')) {
+        invalid(deploymentPath, 'Duplicate Deployment Recreate on restore entry.', line);
+      }
+      seen.add('restore-paths');
+      result.artifact.disposablePaths = parseDisposablePaths(source, deploymentPath, line);
       continue;
     }
     if (source.startsWith('- Ready when: ')) {
@@ -164,6 +208,15 @@ export function parseStackDeploymentLines(lines, {
   if (!result.readiness) {
     invalid(deploymentPath, 'Deployment needs one Ready when entry.');
   }
+  if (
+    result.artifact.disposablePaths.length > 0
+    && !result.steps.some(({ role }) => role === 'prepare')
+  ) {
+    invalid(
+      deploymentPath,
+      'Deployment may recreate paths on restore only when it declares a Prepare step.',
+    );
+  }
   return result;
 }
 
@@ -177,7 +230,8 @@ export function composeStackDeployment(components, projectDeployment) {
     }));
   if (declarations.length === 0) {
     return {
-      version: 1,
+      version: 2,
+      artifact: { disposablePaths: [] },
       workdir: '.',
       runtimeRequirements: [],
       readiness: null,
@@ -189,7 +243,8 @@ export function composeStackDeployment(components, projectDeployment) {
   if (declarations.length === 1) return { ...declarations[0], diagnostics: [] };
   const sources = declarations.map(({ source }) => source).sort();
   return {
-    version: 1,
+    version: 2,
+    artifact: { disposablePaths: [] },
     workdir: '.',
     runtimeRequirements: [],
     readiness: null,

@@ -13,6 +13,7 @@ export async function inspectProjectDeployment({ projectRoot, stackPackages = []
   else if (stack.deployment.steps.length > 0) status = 'ready';
   const recipe = {
     version: stack.deployment.version,
+    artifact: stack.deployment.artifact,
     workdir: stack.deployment.workdir,
     runtimeRequirements: stack.deployment.runtimeRequirements,
     readiness: stack.deployment.readiness,

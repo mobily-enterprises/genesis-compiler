@@ -257,6 +257,7 @@ complete form is:
 
 - Workdir: `.`
 - Runtimes: `nodejs`
+- Recreate on restore: `node_modules`
 - Ready when: `GET` `/api/health` returns `200`
 - Prepare `Install production dependencies`: `npm` `install` `--omit=dev`
 - Build `Build`: `npm` `run` `build`
@@ -269,6 +270,19 @@ array; shell source is rejected. Workdir is canonical and project-relative.
 Prepare, Build, and Migrate steps are optional and retain their declared order.
 There is exactly one final Serve step and one exact HTTP readiness predicate
 whose successful status is from 200 through 399. Runtime ids remain abstract.
+
+`Recreate on restore` lists project-relative paths that a host may remove when
+retaining an inactive release. Every listed path must be completely recreated
+by the Deployment Prepare steps, which a host runs after restoring the release
+and before Serve. Declaring these paths without a Prepare step is invalid.
+An entry without `/` matches that path segment at every depth, so
+`node_modules` covers root and nested workspace dependency trees. `*` stays
+within one segment and `**` may cross path separators. A matched directory
+includes its complete subtree.
+This is application and Stack knowledge: for example, JSKIT declares
+`node_modules`, while compiled output such as `dist` remains part of the
+artifact because Prepare does not rebuild it. Genesis normalizes the paths but
+does not remove, archive, restore, or reconstruct anything itself.
 
 A project `## Deployment` section replaces every component recipe as one unit,
 including with `- Nothing.`. Without a project section, exactly one selected

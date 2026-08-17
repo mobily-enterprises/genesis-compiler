@@ -22,6 +22,9 @@ function deploymentLines(overrides = {}) {
     ...(overrides.runtimes === undefined
       ? ['- Runtimes: `nodejs`']
       : [`- Runtimes: ${overrides.runtimes.map((value) => `\`${value}\``).join(' ')}`]),
+    ...(overrides.disposablePaths === undefined
+      ? []
+      : [`- Recreate on restore: ${overrides.disposablePaths.map((value) => `\`${value}\``).join(' ')}`]),
     ...(overrides.readiness === false
       ? []
       : ['- Ready when: `GET` `/api/health` returns `200`']),
@@ -43,6 +46,7 @@ test('inspectDeployment returns exact production argv plus declared host resourc
   assert.match(deployment.recipeHash, /^sha256:[a-f0-9]{64}$/u);
   assert.equal(deployment.source, 'project');
   assert.deepEqual(deployment.runtimeRequirements, ['nodejs']);
+  assert.deepEqual(deployment.artifact, { disposablePaths: [] });
   assert.deepEqual(deployment.resources.map(({ component, resource }) => ({
     component,
     id: resource.id,
@@ -64,8 +68,9 @@ test('JSKIT supplies one complete production recipe without framework inference'
 
   assert.equal(deployment.status, 'ready');
   assert.equal(deployment.source, 'component:jskit');
+  assert.deepEqual(deployment.artifact, { disposablePaths: ['node_modules'] });
   assert.deepEqual(deployment.steps.map(({ role, argv }) => ({ role, argv })), [
-    { role: 'prepare', argv: ['npm', 'install'] },
+    { role: 'prepare', argv: ['npm', 'ci'] },
     { role: 'build', argv: ['npm', 'run', 'build'] },
     { role: 'migrate', argv: ['npm', 'run', 'db:prepare'] },
     { role: 'serve', argv: ['npm', 'start'] },
@@ -99,6 +104,11 @@ test('Deployment rejects shell source, traversal, missing health, and non-final 
     ['- Runtimes: `nodejs`', '- Ready when: `GET` `/` returns `200`', '- Serve `Start`: `npm start`'],
     deploymentLines({ workdir: '../escape' }),
     deploymentLines({ readiness: false }),
+    deploymentLines({ disposablePaths: ['../node_modules'] }),
+    deploymentLines({ disposablePaths: ['node_modules'], steps: [
+      ['Build', 'Build', ['npm', 'run', 'build']],
+      ['Serve', 'Start', ['npm', 'start']],
+    ] }),
     deploymentLines({ steps: [
       ['Serve', 'Start', ['npm', 'start']],
       ['Build', 'After start', ['npm', 'run', 'build']],
@@ -112,4 +122,18 @@ test('Deployment rejects shell source, traversal, missing health, and non-final 
   for (const lines of invalid) {
     assert.throws(() => parseStackDeploymentLines(lines), /Deployment|deployment/u);
   }
+});
+
+test('Deployment exposes only paths recreated by its Prepare phase', () => {
+  const deployment = parseStackDeploymentLines(deploymentLines({
+    disposablePaths: ['node_modules', 'packages/*/node_modules'],
+  }));
+  assert.deepEqual(deployment.artifact, {
+    disposablePaths: ['node_modules', 'packages/*/node_modules'],
+  });
+  assert.throws(() => parseStackDeploymentLines([
+    ...deploymentLines(),
+    '- Recreate on restore: `node_modules`',
+    '- Recreate on restore: `vendor`',
+  ]), /Duplicate Deployment Recreate on restore/u);
 });
