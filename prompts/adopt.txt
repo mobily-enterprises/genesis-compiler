@@ -50,6 +50,12 @@ or tool-specific manifests as evidence and carry every still-valid fact into
 Genesis; never add a permanent legacy reader or shim. Do not delete an old
 manifest until all of its live facts have been accounted for.
 
+The resulting project contract may therefore own complete `## Resources`,
+`## Environment defaults`, `## Environment files`, `## Workspace setup`,
+`## Commands`, `## Launch`, and `## Deployment` sections. Treat these as one
+operational inventory: do not preserve setup while silently dropping its
+resource, launch, readiness, identity, verification, or deployment counterpart.
+
 Create the non-technical Blueprint and useful subsystem-oriented Program from
 current source and tests. Do not cite archive internals or Git object storage as
 implementation source; Program sources must be current Git-visible files.

@@ -6,6 +6,7 @@ import * as api from '../src/index.js';
 
 test('public surface is prompt generation plus deterministic project operations', () => {
   assert.deepEqual(Object.keys(api).sort(), [
+    'GENESIS_CONTRACTS',
     'addStack',
     'adoptProject',
     'check',
@@ -28,7 +29,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
-  assert.equal(manifest.version, '1.2.5');
+  assert.equal(manifest.version, '1.2.6');
   assert.equal(manifest.dependencies['@jskit-ai/agent-docs'], '0.1.134');
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);

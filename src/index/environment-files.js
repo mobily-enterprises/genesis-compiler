@@ -2,6 +2,7 @@ import { gitContext } from './git.js';
 import { readStack } from './stack.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
 
 /** Inspect Stack environment requirements without returning supplied host values. */
 export async function inspectProjectEnvironment({ environment = process.env, projectRoot } = {}) {
@@ -15,6 +16,7 @@ export async function inspectProjectEnvironment({ environment = process.env, pro
     || stack.environmentFiles.length > 0
     || stack.resources.length > 0;
   return {
+    contract: GENESIS_CONTRACTS.environment,
     status: !configured ? 'unconfigured' : diagnostics.length > 0 ? 'missing-inputs' : 'ready',
     stackHash: stack.identityHash,
     components: stack.components.map(({ id }) => id),

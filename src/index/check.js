@@ -7,6 +7,10 @@ import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
+import { inspectProjectEnvironment } from './environment-files.js';
+import { inspectProjectLaunch } from './launch.js';
+import { inspectProjectDeployment } from './deployment.js';
+import { inspectWorkspaceSetupForStack } from './workspace-setup.js';
 
 function invalidResult(area, error) {
   return {
@@ -15,6 +19,10 @@ function invalidResult(area, error) {
     stack: area === 'stack' ? 'invalid' : 'unknown',
     skills: area === 'skills' ? 'invalid' : 'unknown',
     program: 'unknown',
+    workspaceSetup: 'unknown',
+    environment: 'unknown',
+    launch: 'unknown',
+    deployment: 'unknown',
     resources: 'unknown',
     verification: 'unknown',
     programFiles: [],
@@ -61,10 +69,18 @@ export async function checkProject({ environment = process.env, projectRoot } = 
     resources: stack.resources,
   });
   const verification = await inspectVerification({ projectRoot: root, stack });
+  const [workspaceSetup, projectEnvironment, launch, deployment] = await Promise.all([
+    inspectWorkspaceSetupForStack({ projectRoot: root, stack }),
+    inspectProjectEnvironment({ environment, projectRoot: root }),
+    inspectProjectLaunch({ environment, projectRoot: root }),
+    inspectProjectDeployment({ projectRoot: root }),
+  ]);
   const diagnostics = [
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...skills.diagnostics,
     ...missingResources,
+    ...workspaceSetup.diagnostics.filter(({ code }) => code !== 'STACK_WORKSPACE_SETUP_WAITING'),
+    ...deployment.diagnostics,
     ...(verification.status === 'invalid' ? [{
       code: 'VERIFICATION_EVIDENCE_INVALID',
       message: 'Saved verification evidence is malformed.',
@@ -79,6 +95,8 @@ export async function checkProject({ environment = process.env, projectRoot } = 
   if (missingResources.length > 0) {
     guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
   }
+  if (workspaceSetup.status === 'blocked') guidance.push('Repair the project Workspace setup declaration.');
+  if (deployment.status === 'blocked') guidance.push('Repair the project Deployment declaration.');
   if (['missing', 'stale'].includes(verification.status)) guidance.push('Run genesis verify to refresh concrete evidence.');
   if (verification.status === 'unconfigured') guidance.push('Add project verification commands to genesis/stack.md.');
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
@@ -86,6 +104,8 @@ export async function checkProject({ environment = process.env, projectRoot } = 
   const needsAttention = program.status === 'missing'
     || skills.status === 'missing'
     || missingResources.length > 0
+    || workspaceSetup.status === 'blocked'
+    || deployment.status === 'blocked'
     || ['missing', 'stale', 'unconfigured'].includes(verification.status);
 
   return {
@@ -96,6 +116,10 @@ export async function checkProject({ environment = process.env, projectRoot } = 
     stack: 'valid',
     skills: skills.status,
     program: program.status,
+    workspaceSetup: workspaceSetup.status,
+    environment: projectEnvironment.status,
+    launch: launch.status,
+    deployment: deployment.status,
     resources: missingResources.length > 0 ? 'missing' : 'inputs-present',
     verification: verification.status,
     programFiles: program.files,

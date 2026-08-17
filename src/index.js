@@ -17,6 +17,8 @@ import {
   prepareProjectWorkspace,
 } from './index/workspace-setup.js';
 
+export { GENESIS_CONTRACTS } from './index/contracts.js';
+
 function withIndexResult(result, index) {
   const changedFiles = [...new Set([...result.changedFiles, ...index.changedFiles])].sort();
   const refreshedOnly = result.status === 'unchanged' && index.changedFiles.length > 0;

@@ -182,6 +182,9 @@ test('adoption prompt composes selected technology import requirements without e
   assert.match(result.prompt, /app-owned idempotent seed/u);
   assert.match(result.prompt, /Do not install dependencies, prepare a database/u);
   assert.match(result.prompt, /retired\s+or tool-specific manifests as evidence/u);
+  assert.match(result.prompt, /project contract may therefore own complete `## Resources`,\s+`## Environment defaults`, `## Environment files`, `## Workspace setup`,\s+`## Commands`, `## Launch`, and `## Deployment`/u);
+  assert.match(result.prompt, /project section replaces the\s+component declaration for that concern, so it must be complete/u);
+  assert.match(result.prompt, /Program sources must be current Git-visible files/u);
   assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });
 

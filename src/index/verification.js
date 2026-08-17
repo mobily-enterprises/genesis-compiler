@@ -6,6 +6,9 @@ import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
 import { readStack } from './stack.js';
 import { inspectWorkspaceSetupForStack } from './workspace-setup.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
+
+const DEFAULT_FINITE_COMMAND_TIMEOUT_MS = 30 * 60 * 1_000;
 
 async function emit(onEvent, event) {
   try { await onEvent?.(event); } catch { /* Progress observers do not control verification. */ }
@@ -16,12 +19,15 @@ export async function verifyProject({
   onEvent,
   processRunner = runProcess,
   projectRoot,
+  signal,
+  timeoutMs = DEFAULT_FINITE_COMMAND_TIMEOUT_MS,
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root);
   const workspaceSetup = await inspectWorkspaceSetupForStack({ projectRoot: root, stack });
   if (workspaceSetup.status === 'blocked') {
     return {
+      contract: GENESIS_CONTRACTS.verification,
       status: 'blocked',
       summary: workspaceSetup.diagnostics.map(({ message }) => message).join(' '),
       commands: [],
@@ -33,6 +39,7 @@ export async function verifyProject({
   );
   if (waiting.length > 0) {
     return {
+      contract: GENESIS_CONTRACTS.verification,
       status: 'unconfigured',
       summary: waiting.map(({ message }) => message).join(' '),
       commands: [],
@@ -49,6 +56,7 @@ export async function verifyProject({
   });
   if (missing.length > 0) {
     return {
+      contract: GENESIS_CONTRACTS.verification,
       status: 'blocked',
       summary: missing.map(({ message }) => message).join(' '),
       commands: [],
@@ -57,6 +65,7 @@ export async function verifyProject({
   }
   if (stack.commands.length === 0) {
     return {
+      contract: GENESIS_CONTRACTS.verification,
       status: 'unconfigured',
       summary: 'The selected Stack declares no verification commands.',
       commands: [],
@@ -79,6 +88,8 @@ export async function verifyProject({
         env: resolvedEnvironment,
         maxBytes: 32 * 1024 * 1024,
         code: 'VERIFICATION_FAILED',
+        signal,
+        timeoutMs,
       });
       await emit(onEvent, {
         type: 'genesis.verification',
@@ -90,6 +101,7 @@ export async function verifyProject({
     }
     const evidence = await writeVerification({ projectRoot: root, stack });
     return {
+      contract: GENESIS_CONTRACTS.verification,
       status: 'passed',
       summary: `Passed ${commands.length} declared verification command${commands.length === 1 ? '' : 's'}.`,
       commands,
@@ -98,6 +110,7 @@ export async function verifyProject({
     };
   } catch (error) {
     return {
+      contract: GENESIS_CONTRACTS.verification,
       status: 'failed',
       summary: error.message,
       commands: [],

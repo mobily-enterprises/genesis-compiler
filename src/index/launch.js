@@ -3,6 +3,7 @@ import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { readStack } from './stack.js';
 import { uniqueSorted } from './utils.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
 
 /** Read the Stack's launch declaration without choosing or starting a runtime. */
 export async function inspectProjectLaunch({
@@ -27,6 +28,7 @@ export async function inspectProjectLaunch({
   if (targets.length === 0) status = 'unconfigured';
   else if (diagnostics.length > 0) status = 'blocked';
   return {
+    contract: GENESIS_CONTRACTS.launch,
     status,
     stackHash: stack.identityHash,
     components: stack.components.map(({ id }) => id),

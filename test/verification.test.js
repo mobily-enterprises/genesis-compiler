@@ -264,3 +264,35 @@ test('missing generic Stack resources are reported but are not model failures', 
   assert.equal(result.resources, 'missing');
   assert.equal(result.diagnostics[0].code, 'STACK_RESOURCE_MISSING');
 });
+
+test('check reports every operational declaration without requiring a server or deployment', async (t) => {
+  const libraryRoot = await testProject(t, { stack: ['nodejs'] });
+  const library = await check({ projectRoot: libraryRoot, environment: {} });
+  assert.equal(library.workspaceSetup, 'unconfigured');
+  assert.equal(library.environment, 'unconfigured');
+  assert.equal(library.launch, 'unconfigured');
+  assert.equal(library.deployment, 'unconfigured');
+
+  const serviceRoot = await testProject(t, {
+    environmentDefaults: ['- Default `APP_MODE`: `development`'],
+    workspaceSetup: ['- Prepare `Configure` with `cpp`: `cmake` `-S` `.` `-B` `build`'],
+    launch: [
+      '### Target `service`: Run service',
+      '- Default.',
+      '- Runtimes: `cpp`',
+      '- Ready when: `GET` `/health` returns `200`',
+      '- Serve `Start`: `build/service` `--host` `{host}` `--port` `{port}`',
+    ],
+    deployment: [
+      '- Workdir: `.`',
+      '- Runtimes: `cpp`',
+      '- Ready when: `GET` `/health` returns `200`',
+      '- Serve `Start`: `build/service`',
+    ],
+  });
+  const service = await check({ projectRoot: serviceRoot, environment: {} });
+  assert.equal(service.workspaceSetup, 'ready');
+  assert.equal(service.environment, 'ready');
+  assert.equal(service.launch, 'ready');
+  assert.equal(service.deployment, 'ready');
+});

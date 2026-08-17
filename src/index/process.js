@@ -1,18 +1,120 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
 import { GenesisError } from './errors.js';
 
 const MAX_DIAGNOSTIC_OUTPUT = 16_384;
+const DEFAULT_TERMINATION_GRACE_MS = 1_000;
 
-function executeFile(command, args, options) {
+function processTerminationError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function signalProcessTree(child, signal) {
+  if (!Number.isSafeInteger(child?.pid) || child.pid < 1) return;
+  try {
+    if (process.platform === 'win32') child.kill(signal);
+    else process.kill(-child.pid, signal);
+  } catch (error) {
+    if (error?.code !== 'ESRCH') throw error;
+  }
+}
+
+function executeFile(command, args, {
+  maxBuffer,
+  signal,
+  terminationGraceMs = DEFAULT_TERMINATION_GRACE_MS,
+  timeoutMs,
+  ...options
+}) {
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, options, (error, stdout, stderr) => {
-      if (error) {
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let forcedError = null;
+    let killTimer = null;
+    let spawnError = null;
+    let timeoutTimer = null;
+    let settled = false;
+    const cleanup = () => {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (killTimer) clearTimeout(killTimer);
+      signal?.removeEventListener('abort', abort);
+    };
+    const child = spawn(command, args, {
+      ...options,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const terminate = (error) => {
+      if (settled || forcedError) return;
+      forcedError = error;
+      signalProcessTree(child, 'SIGTERM');
+      killTimer = setTimeout(() => {
+        if (!settled) signalProcessTree(child, 'SIGKILL');
+      }, terminationGraceMs);
+      killTimer.unref?.();
+    };
+    const collect = (chunks, chunk, stream) => {
+      chunks.push(chunk);
+      if (stream === 'stdout') stdoutBytes += chunk.length;
+      else stderrBytes += chunk.length;
+      if (Number.isFinite(maxBuffer) && Math.max(stdoutBytes, stderrBytes) > maxBuffer) {
+        terminate(processTerminationError(
+          'GENESIS_PROCESS_OUTPUT_LIMIT',
+          `${command} exceeded its diagnostic output limit.`,
+        ));
+      }
+    };
+    child.stdout.on('data', (chunk) => collect(stdoutChunks, chunk, 'stdout'));
+    child.stderr.on('data', (chunk) => collect(stderrChunks, chunk, 'stderr'));
+    child.once('error', (error) => {
+      spawnError = error;
+    });
+    child.once('close', (status, processSignal) => {
+      settled = true;
+      cleanup();
+      const stdout = Buffer.concat(stdoutChunks);
+      const stderr = Buffer.concat(stderrChunks);
+      if (forcedError) {
+        forcedError.stdout = stdout;
+        forcedError.stderr = stderr;
+        forcedError.signal = processSignal || null;
+        reject(forcedError);
+        return;
+      }
+      if (spawnError) {
+        spawnError.stdout = stdout;
+        spawnError.stderr = stderr;
+        spawnError.signal = processSignal || null;
+        reject(spawnError);
+        return;
+      }
+      if (status !== 0) {
+        const error = new Error(`${command} exited with status ${status ?? 'unknown'}.`);
+        error.code = status;
+        error.signal = processSignal || null;
+        error.stdout = stdout;
+        error.stderr = stderr;
         reject(error);
         return;
       }
       resolve({ stdout, stderr });
     });
+    const abort = () => terminate(processTerminationError(
+      'GENESIS_PROCESS_ABORTED',
+      `${command} was cancelled.`,
+    ));
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timeoutTimer = setTimeout(() => terminate(processTerminationError(
+        'GENESIS_PROCESS_TIMEOUT',
+        `${command} timed out after ${timeoutMs} ms.`,
+      )), timeoutMs);
+      timeoutTimer.unref?.();
+    }
     child.stdin?.end();
   });
 }
@@ -39,21 +141,33 @@ export async function runProcess(command, args, {
   env = process.env,
   maxBytes = 32 * 1024 * 1024,
   code = 'PROCESS_EXEC_FAILED',
+  signal,
+  terminationGraceMs,
+  timeoutMs,
 } = {}) {
   try {
     const { stdout, stderr } = await executeFile(command, args, {
       cwd,
+      detached: process.platform !== 'win32',
       env,
       encoding: 'buffer',
       maxBuffer: maxBytes,
       shell: false,
+      signal,
+      terminationGraceMs,
+      timeoutMs,
       windowsHide: true,
     });
     return { status: 0, signal: null, stdout, stderr };
   } catch (error) {
     const stdout = Buffer.isBuffer(error.stdout) ? error.stdout : Buffer.from(error.stdout || '');
     const stderr = Buffer.isBuffer(error.stderr) ? error.stderr : Buffer.from(error.stderr || '');
-    throw new GenesisError(code, `${command} failed: ${error.message}`, {
+    const diagnosticCode = error.code === 'GENESIS_PROCESS_ABORTED'
+      ? 'PROCESS_ABORTED'
+      : error.code === 'GENESIS_PROCESS_TIMEOUT'
+        ? 'PROCESS_TIMEOUT'
+        : code;
+    throw new GenesisError(diagnosticCode, `${command} failed: ${error.message}`, {
       command,
       args,
       status: typeof error.code === 'number' ? error.code : null,

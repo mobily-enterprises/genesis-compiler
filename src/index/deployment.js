@@ -1,6 +1,7 @@
 import { gitContext } from './git.js';
 import { readStack } from './stack.js';
 import { sha256, stableJson, uniqueSorted } from './utils.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
 
 /** Read the Stack's production recipe without provisioning or publishing anything. */
 export async function inspectProjectDeployment({ projectRoot } = {}) {
@@ -18,6 +19,7 @@ export async function inspectProjectDeployment({ projectRoot } = {}) {
     steps: stack.deployment.steps,
   };
   return {
+    contract: GENESIS_CONTRACTS.deployment,
     status,
     stackHash: stack.identityHash,
     recipeHash: status === 'ready' ? sha256(stableJson(recipe)) : '',

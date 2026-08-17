@@ -131,6 +131,10 @@ function writeCheck(result) {
   line(process.stdout, `Stack: ${result.stack}`);
   line(process.stdout, `Agent Skills: ${result.skills}`);
   line(process.stdout, `Program: ${result.program}`);
+  line(process.stdout, `Workspace setup: ${result.workspaceSetup}`);
+  line(process.stdout, `Environment: ${result.environment}`);
+  line(process.stdout, `Launch: ${result.launch}`);
+  line(process.stdout, `Deployment: ${result.deployment}`);
   line(process.stdout, `Resource inputs: ${result.resources}`);
   line(process.stdout, `Verification: ${result.verification}`);
   namedItems('Program files', result.programFiles);
@@ -262,7 +266,7 @@ async function hookInput() {
   }
 }
 
-async function execute({ command, operands, options }) {
+async function execute({ command, operands, options }, { signal } = {}) {
   const projectRoot = options.projectRoot || process.cwd();
   if (command === 'init') return initialize({ projectRoot });
   if (command === 'adopt') {
@@ -294,6 +298,7 @@ async function execute({ command, operands, options }) {
   if (command === 'prepare') {
     return prepareWorkspace({
       projectRoot,
+      signal,
       onEvent: (event) => {
         if (!options.json) line(process.stderr, event.message);
       },
@@ -318,6 +323,7 @@ async function execute({ command, operands, options }) {
   if (command === 'verify') {
     return verify({
       projectRoot,
+      signal,
       onEvent: (event) => {
         if (!options.json) line(process.stderr, event.message);
       },
@@ -329,6 +335,8 @@ async function execute({ command, operands, options }) {
 
 export async function runCli(argv = process.argv.slice(2)) {
   let options = {};
+  const controller = new AbortController();
+  const abort = () => controller.abort();
   try {
     const parsed = parseCommand(argv);
     if (parsed.command === 'help') {
@@ -336,7 +344,12 @@ export async function runCli(argv = process.argv.slice(2)) {
       return 0;
     }
     options = parsed.options;
-    const result = await execute(parsed);
+    const finiteCommand = ['prepare', 'verify'].includes(parsed.command);
+    if (finiteCommand) {
+      process.once('SIGINT', abort);
+      process.once('SIGTERM', abort);
+    }
+    const result = await execute(parsed, { signal: controller.signal });
     if (options.json) line(process.stdout, JSON.stringify(result));
     else writeResult(parsed.command, result);
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
@@ -345,5 +358,8 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (options.json) line(process.stderr, JSON.stringify(diagnostic));
     else line(process.stderr, `${diagnostic.code}: ${diagnostic.message}`);
     return 1;
+  } finally {
+    process.removeListener('SIGINT', abort);
+    process.removeListener('SIGTERM', abort);
   }
 }

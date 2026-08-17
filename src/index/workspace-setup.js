@@ -7,6 +7,9 @@ import { runProcess } from './process.js';
 import { readStack } from './stack.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { sha256, stableJson, uniqueSorted } from './utils.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
+
+const DEFAULT_FINITE_COMMAND_TIMEOUT_MS = 30 * 60 * 1_000;
 
 async function emit(onEvent, event) {
   try { await onEvent?.(event); } catch { /* Progress observers do not control preparation. */ }
@@ -54,6 +57,7 @@ export async function inspectWorkspaceSetupForStack({ projectRoot: root, stack }
     ? sha256(stableJson({ version: 1, steps: applicableSteps }))
     : '';
   return {
+    contract: GENESIS_CONTRACTS.workspaceSetup,
     status,
     stackHash: stack.identityHash,
     recipeHash,
@@ -82,6 +86,8 @@ export async function prepareProjectWorkspace({
   onEvent,
   processRunner = runProcess,
   projectRoot,
+  signal,
+  timeoutMs = DEFAULT_FINITE_COMMAND_TIMEOUT_MS,
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root);
@@ -114,6 +120,8 @@ export async function prepareProjectWorkspace({
         env: resolvedEnvironment,
         maxBytes: 32 * 1024 * 1024,
         code: 'WORKSPACE_PREPARATION_FAILED',
+        signal,
+        timeoutMs,
       });
       commands.push({
         label: step.label,

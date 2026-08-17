@@ -201,8 +201,9 @@ genesis inspect deployment --json
 ```
 
 Without `--json`, the commands print concise human-readable summaries. They
-never execute setup, start a process, probe a server, materialize environment
-files, or deploy.
+never start the application, probe a server, materialize environment files, or
+deploy. `genesis prepare` is the separate explicit command that executes only
+the finite Workspace setup recipe.
 
 At session start, Codex receives only a short explanation of how Genesis is
 organized. After it locates the source involved in a request, it can load the
@@ -428,6 +429,8 @@ genesis check
 - Blueprint and Stack validity;
 - selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
+- Workspace setup, environment, Launch, and Deployment as `ready`, `blocked`,
+  or honestly `unconfigured`;
 - missing Stack-declared environment inputs (without claiming the service is
   reachable);
 - verification evidence as `current`, `stale`, `missing`, `invalid`, or
@@ -483,6 +486,12 @@ a host to execute with its own runtime, port, process, readiness probe, preview
 identity, secret, and browser policy.
 `inspectDeployment()` returns the separate normalized production recipe without
 executing or provisioning it.
+
+Normalized operational results identify their stable public contract in the
+`contract` field: `genesis.workspace-setup.v1`, `genesis.environment.v1`,
+`genesis.launch.v1`, `genesis.deployment.v1`, or
+`genesis.verification.v1`. Hosts validate that identity instead of
+feature-detecting individual fields.
 
 A host such as Vibe64 can send the generated prompt to its existing agent:
 
