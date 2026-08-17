@@ -156,8 +156,14 @@ async function describeSkill(directory, source) {
   };
 }
 
-async function packageDirectory(packageName) {
-  for (const modulesRoot of require.resolve.paths(packageName) || []) {
+async function packageDirectory(packageName, resolveFrom = null) {
+  const roots = [
+    ...(resolveFrom
+      ? createRequire(path.join(resolveFrom, 'package.json')).resolve.paths(packageName) || []
+      : []),
+    ...(require.resolve.paths(packageName) || []),
+  ];
+  for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
     try {
       const value = JSON.parse(await readFile(manifest, 'utf8'));
@@ -180,7 +186,9 @@ async function packageDirectory(packageName) {
 }
 
 async function resolveLocator(locator) {
-  const root = locator.package ? await packageDirectory(locator.package) : packageRoot;
+  const root = locator.package
+    ? await packageDirectory(locator.package, locator.resolveFrom)
+    : packageRoot;
   const directory = path.join(root, locator.path);
   const source = locator.source || (
     locator.package

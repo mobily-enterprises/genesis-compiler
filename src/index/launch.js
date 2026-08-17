@@ -9,9 +9,10 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 export async function inspectProjectLaunch({
   environment = process.env,
   projectRoot,
+  stackPackages = [],
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   const diagnostics = missingStackResources({
     environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
     resources: stack.resources,

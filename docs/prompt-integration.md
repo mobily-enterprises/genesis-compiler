@@ -35,7 +35,7 @@ Genesis keeps each instruction at one useful level:
   project's `.agents/skills/` directory.
 - `prompts/<task>.txt` is a task launcher. It selects the relevant
   workflow skill and states only that turn's edit boundary.
-- `stacks/pieces/<component>.md` supplies concise Description, supplemental
+- a declared Stack package's `stacks/pieces/<component>.md` supplies concise Description, supplemental
   Guidance, Adoption requirements, Resources, Deslop overlays, structural Indexers, verification
   Commands, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the

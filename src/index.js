@@ -9,7 +9,7 @@ import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
 import { inspectProjectDeployment } from './index/deployment.js';
 import { inspectProjectLaunch } from './index/launch.js';
-import { listBuiltinStackPieces } from './index/stack-catalog.js';
+import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces } from './index/stack.js';
 import { verifyProject } from './index/verification.js';
 import {
@@ -31,21 +31,26 @@ function withIndexResult(result, index) {
   };
 }
 
-async function initializeWithIndex(projectRoot) {
-  const initialized = await initializeProject({ projectRoot });
-  const index = await buildProjectIndex({ projectRoot });
+async function initializeWithIndex(projectRoot, stackPackages = []) {
+  const initialized = await initializeProject({ projectRoot, stackPackages });
+  const index = await buildProjectIndex({ projectRoot, stackPackages });
   return withIndexResult(initialized, index);
 }
 
-export function initialize({ projectRoot = process.cwd() } = {}) {
-  return initializeWithIndex(projectRoot);
+export function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  return initializeWithIndex(projectRoot, stackPackages);
 }
 
-export async function adoptProject({ projectRoot = process.cwd(), request = '' } = {}) {
-  const initialized = await initializeWithIndex(projectRoot);
+export async function adoptProject({
+  projectRoot = process.cwd(),
+  request = '',
+  stackPackages = [],
+} = {}) {
+  const initialized = await initializeWithIndex(projectRoot, stackPackages);
   const description = await generateProjectPrompt({
     projectRoot,
     request,
+    stackPackages,
     task: 'adopt',
   });
   return {
@@ -64,15 +69,15 @@ export function installCodex({ environment = process.env } = {}) {
   return installCodexPlugin({ environment });
 }
 
-export async function addStack({ pieces, projectRoot = process.cwd() } = {}) {
+export async function addStack({ pieces, projectRoot = process.cwd(), stackPackages = [] } = {}) {
   const root = path.resolve(projectRoot);
-  const selected = await addStackPieces({ pieces, projectRoot: root });
-  const index = await buildProjectIndex({ projectRoot: root });
+  const selected = await addStackPieces({ pieces, projectRoot: root, stackPackages });
+  const index = await buildProjectIndex({ projectRoot: root, stackPackages });
   return withIndexResult(selected, index);
 }
 
-export function listStackPieces() {
-  return listBuiltinStackPieces();
+export function listStackPieces(options = {}) {
+  return listStackCatalogPieces(options);
 }
 
 export function inspectLaunch(options) {
@@ -99,12 +104,17 @@ export function generatePrompt(options) {
   return generateProjectPrompt(options);
 }
 
-export function getContext({ paths, projectRoot = process.cwd() } = {}) {
-  return contextForProjectPaths({ paths, projectRoot });
+export function getContext({ paths, projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  return contextForProjectPaths({ paths, projectRoot, stackPackages });
 }
 
-export function indexCodebase({ projectRoot = process.cwd(), queries = [], write = true } = {}) {
-  return buildProjectIndex({ projectRoot, queries, write });
+export function indexCodebase({
+  projectRoot = process.cwd(),
+  queries = [],
+  stackPackages = [],
+  write = true,
+} = {}) {
+  return buildProjectIndex({ projectRoot, queries, stackPackages, write });
 }
 
 export function verify(options) {

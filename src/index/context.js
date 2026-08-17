@@ -49,7 +49,7 @@ function pathMatchesTarget(filePath, target) {
   return !target || filePath === target || filePath.startsWith(`${target}/`);
 }
 
-export async function contextForProjectPaths({ paths, projectRoot } = {}) {
+export async function contextForProjectPaths({ paths, projectRoot, stackPackages = [] } = {}) {
   if (!Array.isArray(paths) || paths.length === 0) {
     throw new GenesisError('CONTEXT_PATH_REQUIRED', 'Genesis context requires at least one project path.');
   }
@@ -62,7 +62,7 @@ export async function contextForProjectPaths({ paths, projectRoot } = {}) {
       modules: [],
       diagnostic: asDiagnostic(error),
     })),
-    readStack(root),
+    readStack(root, { stackPackages }),
   ]);
   const modules = program.modules.filter((module) => targets.some((target) => citesTarget(module, target)));
   const moduleSources = await Promise.all(modules.map(async (module) => ({

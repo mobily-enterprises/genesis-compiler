@@ -20,10 +20,11 @@ export async function verifyProject({
   processRunner = runProcess,
   projectRoot,
   signal,
+  stackPackages = [],
   timeoutMs = DEFAULT_FINITE_COMMAND_TIMEOUT_MS,
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   const workspaceSetup = await inspectWorkspaceSetupForStack({ projectRoot: root, stack });
   if (workspaceSetup.status === 'blocked') {
     return {

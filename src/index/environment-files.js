@@ -5,9 +5,13 @@ import { missingStackResources } from './stack-preflight.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 
 /** Inspect Stack environment requirements without returning supplied host values. */
-export async function inspectProjectEnvironment({ environment = process.env, projectRoot } = {}) {
+export async function inspectProjectEnvironment({
+  environment = process.env,
+  projectRoot,
+  stackPackages = [],
+} = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   const diagnostics = missingStackResources({
     environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
     resources: stack.resources,

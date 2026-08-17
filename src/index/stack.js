@@ -3,7 +3,10 @@ import path from 'node:path';
 
 import { syncProjectSkills } from './agent-skills.js';
 import { GenesisError } from './errors.js';
-import { readBuiltinStackCatalog } from './stack-catalog.js';
+import {
+  normalizeStackPackageName,
+  readStackCatalog,
+} from './stack-catalog.js';
 import { parseStackCommandLines } from './stack-command.js';
 import { composeStackCityPresentation } from './stack-city-presentation.js';
 import { composeStackDeployment, parseStackDeploymentLines } from './stack-deployment.js';
@@ -31,8 +34,10 @@ import { STACK_PATH } from './paths.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const COMPONENT_LINE = /^- `([a-z0-9]+(?:-[a-z0-9]+)*)`$/u;
+const STACK_PACKAGE_LINE = /^- `((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)`$/u;
 export const EMPTY_STACK_SOURCE = '# Stack\n\n## Components\n';
 const STACK_SECTIONS = new Set([
+  'Stack packages',
   'Components',
   'Resources',
   'Environment defaults',
@@ -86,6 +91,27 @@ function componentIds(sections) {
   return ids;
 }
 
+function stackPackageNames(sections) {
+  const lines = (sections.get('Stack packages') || []).filter((line) => line.trim());
+  const names = lines.map((line) => {
+    const match = line.trim().match(STACK_PACKAGE_LINE);
+    if (!match) {
+      throw new GenesisError(
+        'STACK_INVALID',
+        'Each Stack package must be exactly one bullet containing its backticked npm package name.',
+        { path: STACK_PATH, observed: line },
+      );
+    }
+    return normalizeStackPackageName(match[1]);
+  });
+  if (new Set(names).size !== names.length) {
+    throw new GenesisError('STACK_INVALID', 'Stack contains a duplicate Stack package.', {
+      path: STACK_PATH,
+    });
+  }
+  return names;
+}
+
 function knownPieces(resolution) {
   if (resolution.unknown.length > 0) {
     throw new GenesisError(
@@ -112,10 +138,14 @@ function renderStack({
   environmentFileLines = null,
   launchLines = null,
   resourceLines = null,
+  stackPackages = [],
   workspaceSetupLines = null,
 }) {
   return [
     '# Stack',
+    ...(stackPackages.length > 0
+      ? ['', '## Stack packages', ...stackPackages.map((name) => `- \`${name}\``)]
+      : []),
     '',
     '## Components',
     ...componentIdsValue.map((id) => `- \`${id}\``),
@@ -140,7 +170,7 @@ function renderStack({
   ].join('\n');
 }
 
-export async function addStackPieces({ pieces, projectRoot }) {
+export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }) {
   if (!Array.isArray(pieces) || pieces.length === 0) {
     throw new GenesisError('STACK_PIECE_REQUIRED', 'genesis stack add requires at least one component.');
   }
@@ -158,11 +188,21 @@ export async function addStackPieces({ pieces, projectRoot }) {
   }
   const sections = parseSections(source);
   const existing = componentIds(sections);
-  const catalog = await readBuiltinStackCatalog();
-  const selected = (await Promise.all(
+  const declaredPackages = stackPackageNames(sections);
+  const availablePackages = [...new Set([
+    ...declaredPackages,
+    ...stackPackages.map(normalizeStackPackageName),
+  ])].sort();
+  const catalog = await readStackCatalog({ projectRoot, stackPackages: availablePackages });
+  const selectedPieces = await Promise.all(
     knownPieces(resolveStackPieces({ catalog, existing, requested }))
       .map((piece) => customizePiece(projectRoot, piece)),
-  )).map(({ id }) => id);
+  );
+  const selected = selectedPieces.map(({ id }) => id);
+  const selectedPackages = [...new Set([
+    ...declaredPackages,
+    ...selectedPieces.map(({ stackPackage }) => stackPackage).filter(Boolean),
+  ])].sort();
   const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const resourceLines = sections.has('Resources') ? sections.get('Resources') : null;
@@ -203,11 +243,15 @@ export async function addStackPieces({ pieces, projectRoot }) {
     environmentFileLines,
     launchLines,
     resourceLines,
+    stackPackages: selectedPackages,
     workspaceSetupLines,
   });
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
-  const skills = await syncProjectSkills({ projectRoot, stack: await readStack(projectRoot) });
+  const skills = await syncProjectSkills({
+    projectRoot,
+    stack: await readStack(projectRoot, { stackPackages: availablePackages }),
+  });
   const changedFiles = [
     ...(stackChanged ? [STACK_PATH] : []),
     ...skills.changedFiles,
@@ -262,7 +306,7 @@ async function customizePiece(projectRoot, piece) {
   }));
 }
 
-export async function readStack(projectRoot) {
+export async function readStack(projectRoot, { stackPackages = [] } = {}) {
   const location = path.join(projectRoot, STACK_PATH);
   let source;
   try {
@@ -277,7 +321,12 @@ export async function readStack(projectRoot) {
     throw error;
   }
   const sections = parseSections(source);
-  const catalog = await readBuiltinStackCatalog();
+  const declaredPackages = stackPackageNames(sections);
+  const availablePackages = [...new Set([
+    ...declaredPackages,
+    ...stackPackages.map(normalizeStackPackageName),
+  ])].sort();
+  const catalog = await readStackCatalog({ projectRoot, stackPackages: availablePackages });
   const components = await Promise.all(knownPieces(resolveStackPieces({
     catalog,
     requested: componentIds(sections),
@@ -325,6 +374,7 @@ export async function readStack(projectRoot) {
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
+      stackPackages: declaredPackages,
       components: components.map(({ id }) => id),
       cityExclusions: cityPresentation.exclusions,
       cityRegions: cityPresentation.regions,
@@ -337,6 +387,7 @@ export async function readStack(projectRoot) {
       workspaceSetup,
     })),
     components,
+    stackPackages: declaredPackages,
     cityExclusions: cityPresentation.exclusions,
     cityRegions: cityPresentation.regions,
     commands,
@@ -354,6 +405,7 @@ export async function readStack(projectRoot) {
 
 export function stackPromptContext(stack) {
   return {
+    stackPackages: stack.stackPackages,
     components: stack.components.map((piece) => ({
       id: piece.id,
       description: piece.description,

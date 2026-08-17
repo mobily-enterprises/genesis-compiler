@@ -69,8 +69,9 @@ test('Genesis-managed project files honor a shared-workspace umask', async (t) =
 });
 
 test('selecting JSKIT installs its authoritative complete skill directory', async (t) => {
-  const root = await testProject(t, { stack: [] });
-  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root });
+  const stackPackages = ['genesis-stack'];
+  const root = await testProject(t, { stack: [], stackPackages });
+  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root, stackPackages });
 
   assert.equal(result.changedFiles.includes('.agents/skills/jskit/SKILL.md'), true);
   for (const file of [
@@ -132,7 +133,8 @@ test('shared group ACL execute bits do not turn a non-executable skill document 
 });
 
 test('skill synchronization preserves an unmanaged project skill with a selected name', async (t) => {
-  const root = await testProject(t, { stack: [] });
+  const stackPackages = ['genesis-stack'];
+  const root = await testProject(t, { stack: [], stackPackages });
   const directory = path.join(root, '.agents/skills/jskit');
   const source = `---
 name: jskit
@@ -144,7 +146,7 @@ description: Project-owned JSKIT instructions.
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'SKILL.md'), source);
 
-  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root });
+  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root, stackPackages });
 
   assert.equal(await readFile(path.join(directory, 'SKILL.md'), 'utf8'), source);
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_EXTERNAL'), true);

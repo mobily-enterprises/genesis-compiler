@@ -238,9 +238,14 @@ function formatCount(value, singular) {
   return `${value} ${singular}${value === 1 ? '' : 's'}`;
 }
 
-export async function buildProjectIndex({ projectRoot, queries = [], write = true } = {}) {
+export async function buildProjectIndex({
+  projectRoot,
+  queries = [],
+  stackPackages = [],
+  write = true,
+} = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   const states = await gitVisibleFileStates(root, { includePath: isProjectContentPath });
   const files = [...states]
     .filter(([filePath, state]) => (

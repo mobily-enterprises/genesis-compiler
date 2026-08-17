@@ -1,8 +1,23 @@
 # Stack components
 
 Genesis core knows no framework, language, database, package manager, or
-environment-variable name. A built-in component is one Markdown file at
-`stacks/pieces/<id>.md`.
+environment-variable name, and it ships no technology pieces. A Stack package
+is an ordinary npm package with one static manifest pointer:
+
+```json
+{
+  "name": "example-stack",
+  "genesis": { "stackPieces": "stacks/pieces" }
+}
+```
+
+Each piece is one Markdown file in that declared directory. Genesis reads the
+manifest and Markdown only; it never imports or executes package code. Catalog
+names are explicit, collisions fail, and the selected package is recorded in
+the project's `## Stack packages` section. The first-party optional
+`genesis-stack` package contains the complete curated catalog; Genesis core does
+not depend on it. A framework contributes to that catalog rather than requiring
+a compiler release or a separate catalog package.
 
 ````markdown
 # Stack piece: example
@@ -169,7 +184,7 @@ environment name and value. Selected
 component defaults compose by name; identical declarations collapse and
 different values fail rather than silently choosing one. Defaults participate
 in Stack identity, resource preflight, prompt context, Launch inspection, and
-verification execution. The JSKIT database integrations use this contract for
+verification execution. The `genesis-stack` JSKIT database integrations use this contract for
 their deterministic `DB_CLIENT` driver ids; generic database pieces do not.
 Secrets and deployment-specific connection values remain host inputs and must
 never be declared as defaults.
@@ -288,7 +303,7 @@ district to a region and a campus while generating
 must not reclassify or filter paths. Under a matched prefix, the first directory
 is a campus, while files directly below the prefix belong to the prefix campus.
 Under the fallback, each top-level directory is a campus and project-root files
-belong to the project-root campus. The built-in JSKIT piece excludes exact
+belong to the project-root campus. The `genesis-stack` JSKIT piece excludes exact
 `test`, `tests`, and `__tests__` path segments plus `*.test.*` and `*.spec.*`
 files, then declares `Packages`, `Source`, and `Everything else`.
 

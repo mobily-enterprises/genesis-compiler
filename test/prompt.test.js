@@ -81,6 +81,23 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /missing workspace markers as unconfigured/u);
 });
 
+test('a host-supplied catalog is available before a new project records its Stack package', async (t) => {
+  const root = await testProject(t, { blueprint: '', stack: [] });
+  await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
+
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'Start a new project.',
+    stackPackages: ['genesis-stack'],
+    task: 'start',
+  });
+
+  assert.match(result.prompt, /"availableStackPieces": \[/u);
+  assert.match(result.prompt, /"id": "cpp"/u);
+  assert.match(result.prompt, /"id": "jskit"/u);
+  assert.doesNotMatch(result.prompt, /"stackPackages": \[\s+"genesis-stack"/u);
+});
+
 test('work prompt keeps an implementation-free empty-Stack project in onboarding', async (t) => {
   const root = await testProject(t, {
     blueprint: 'Readers keep a personal catalogue of books.',

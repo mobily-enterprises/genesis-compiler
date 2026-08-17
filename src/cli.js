@@ -44,6 +44,7 @@ const USAGE = `Usage:
 
 Options:
   --project-root <path>  Set the project root (default: current directory)
+  --stack-package <name> Add an installed external Stack package (repeatable)
   --task <task>          Select the prompt task (default: work)
   --json                 Emit one machine-readable result
   -h, --help             Show this help
@@ -70,6 +71,7 @@ function parseCommand(argv) {
       options: {
         json: { type: 'boolean', default: false },
         'project-root': { type: 'string' },
+        'stack-package': { type: 'string', multiple: true, default: [] },
         task: { type: 'string' },
       },
     });
@@ -79,6 +81,7 @@ function parseCommand(argv) {
   const options = {
     json: parsed.values.json,
     projectRoot: parsed.values['project-root'],
+    stackPackages: parsed.values['stack-package'],
     task: parsed.values.task,
   };
   const operands = parsed.positionals;
@@ -268,24 +271,28 @@ async function hookInput() {
 
 async function execute({ command, operands, options }, { signal } = {}) {
   const projectRoot = options.projectRoot || process.cwd();
-  if (command === 'init') return initialize({ projectRoot });
+  const stackPackages = options.stackPackages || [];
+  if (command === 'init') return initialize({ projectRoot, stackPackages });
   if (command === 'adopt') {
-    return adoptProject({ projectRoot, request: operands.join(' ') });
+    return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
   }
   if (command === 'codex') return installCodex();
   if (command === 'stack') {
-    if (operands[0] === 'list') return { status: 'ok', pieces: await listStackPieces() };
-    return addStack({ pieces: operands.slice(1), projectRoot });
+    if (operands[0] === 'list') {
+      return { status: 'ok', pieces: await listStackPieces({ projectRoot, stackPackages }) };
+    }
+    return addStack({ pieces: operands.slice(1), projectRoot, stackPackages });
   }
   if (command === 'prompt') {
     return generatePrompt({
       projectRoot,
       task: options.task || 'work',
       request: operands.join(' '),
+      stackPackages,
     });
   }
-  if (command === 'context') return getContext({ paths: operands, projectRoot });
-  if (command === 'index') return indexCodebase({ projectRoot, queries: operands });
+  if (command === 'context') return getContext({ paths: operands, projectRoot, stackPackages });
+  if (command === 'index') return indexCodebase({ projectRoot, queries: operands, stackPackages });
   if (command === 'inspect') {
     const inspections = {
       workspace: inspectWorkspaceSetup,
@@ -293,12 +300,16 @@ async function execute({ command, operands, options }, { signal } = {}) {
       launch: inspectLaunch,
       deployment: inspectDeployment,
     };
-    return { inspection: operands[0], ...await inspections[operands[0]]({ projectRoot }) };
+    return {
+      inspection: operands[0],
+      ...await inspections[operands[0]]({ projectRoot, stackPackages }),
+    };
   }
   if (command === 'prepare') {
     return prepareWorkspace({
       projectRoot,
       signal,
+      stackPackages,
       onEvent: (event) => {
         if (!options.json) line(process.stderr, event.message);
       },
@@ -324,12 +335,13 @@ async function execute({ command, operands, options }, { signal } = {}) {
     return verify({
       projectRoot,
       signal,
+      stackPackages,
       onEvent: (event) => {
         if (!options.json) line(process.stderr, event.message);
       },
     });
   }
-  if (command === 'check') return check({ projectRoot });
+  if (command === 'check') return check({ projectRoot, stackPackages });
   fail('CLI_UNKNOWN_COMMAND', `Unknown command: ${command}`);
 }
 

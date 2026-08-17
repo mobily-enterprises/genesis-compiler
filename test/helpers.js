@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -8,6 +8,10 @@ import { syncProjectSkills } from '../src/index/agent-skills.js';
 import { readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
+const catalogRoot = path.resolve('packages/genesis-stack');
+const agentDocsFixture = path.resolve(
+  'test/fixtures/jskit-stack/node_modules/@jskit-ai/agent-docs',
+);
 
 export async function testProject(t, {
   blueprint = 'A small application.',
@@ -20,15 +24,28 @@ export async function testProject(t, {
   workspaceSetup = null,
   launch = null,
   resources = null,
+  stackPackages = ['genesis-stack'],
   syncSkills = true,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await exec('git', ['init', '--quiet'], { cwd: root });
+  if (stackPackages.includes('genesis-stack')) {
+    const installedCatalog = path.join(root, 'node_modules/genesis-stack');
+    await cp(catalogRoot, installedCatalog, { recursive: true });
+    await cp(
+      agentDocsFixture,
+      path.join(installedCatalog, 'node_modules/@jskit-ai/agent-docs'),
+      { recursive: true },
+    );
+  }
   await mkdir(path.join(root, 'genesis'), { recursive: true });
   await writeFile(path.join(root, 'genesis/blueprint.md'), `# Blueprint\n\n${blueprint}\n`);
   await writeFile(path.join(root, 'genesis/stack.md'), [
     '# Stack',
+    ...(stackPackages.length > 0
+      ? ['', '## Stack packages', ...stackPackages.map((name) => `- \`${name}\``)]
+      : []),
     '',
     '## Components',
     ...stack.map((id) => `- \`${id}\``),

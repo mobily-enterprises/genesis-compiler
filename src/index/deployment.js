@@ -4,9 +4,9 @@ import { sha256, stableJson, uniqueSorted } from './utils.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 
 /** Read the Stack's production recipe without provisioning or publishing anything. */
-export async function inspectProjectDeployment({ projectRoot } = {}) {
+export async function inspectProjectDeployment({ projectRoot, stackPackages = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   const diagnostics = [...stack.deployment.diagnostics];
   let status = 'unconfigured';
   if (diagnostics.length > 0) status = 'blocked';

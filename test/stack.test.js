@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { listBuiltinStackPieces } from '../src/index/stack-catalog.js';
+import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
 
@@ -16,11 +16,15 @@ const REACTIVE_STATE_HYDRATION = `### Reactive state hydration
 - Persist user-selected filters and screen context in the URL when they must survive navigation.
 - Test stateful screens by navigating away and back with a warm query cache, including browser back/forward navigation.`;
 
-test('stack add stores only ids and dependency closure', async (t) => {
-  const root = await testProject(t, { stack: ['nodejs'] });
-  const result = await addStackPieces({ pieces: ['jskit-mysql'], projectRoot: root });
+test('stack add stores external package ownership plus ids and dependency closure', async (t) => {
+  const stackPackages = ['genesis-stack'];
+  const root = await testProject(t, { stack: ['nodejs'], stackPackages });
+  const result = await addStackPieces({ pieces: ['jskit-mysql'], projectRoot: root, stackPackages });
   assert.deepEqual(result.components, ['nodejs', 'jskit', 'mysql', 'jskit-mysql']);
   assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), `# Stack
+
+## Stack packages
+- \`genesis-stack\`
 
 ## Components
 - \`nodejs\`
@@ -31,16 +35,18 @@ test('stack add stores only ids and dependency closure', async (t) => {
 });
 
 test('an initialized Stack may intentionally select no technology', async (t) => {
-  const root = await testProject(t, { stack: [] });
+  const root = await testProject(t, { stack: [], stackPackages: [] });
   const stack = await readStack(root);
   assert.deepEqual(stack.components, []);
+  assert.deepEqual(stack.stackPackages, []);
   assert.deepEqual(stack.commands, []);
   assert.equal(stack.guidance, '');
   assert.equal(stack.adoption, '');
   assert.equal(stack.deslop, '');
+  assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
-test('Vue is built-in guidance that depends on Node.js without owning a generic skill', async (t) => {
+test('Vue catalog guidance depends on Node.js without owning a generic skill', async (t) => {
   const root = await testProject(t, { stack: ['vue'] });
   const stack = await readStack(root);
 
@@ -50,7 +56,10 @@ test('Vue is built-in guidance that depends on Node.js without owning a generic 
   assert.equal(vue.skill, null);
   assert.equal(vue.guidance, REACTIVE_STATE_HYDRATION);
   assert.equal(stack.guidance, REACTIVE_STATE_HYDRATION);
-  const listed = (await listBuiltinStackPieces()).find(({ id }) => id === 'vue');
+  const listed = (await listStackCatalogPieces({
+    projectRoot: root,
+    stackPackages: stack.stackPackages,
+  })).find(({ id }) => id === 'vue');
   assert.equal(listed.guidance, REACTIVE_STATE_HYDRATION);
   assert.equal(listed.skill, null);
   await assert.rejects(access(path.join(root, '.agents/skills/vue/SKILL.md')));
@@ -105,8 +114,12 @@ test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contrac
   }]);
 });
 
-test('the Stack catalog exposes concrete host recipes without guessing from languages', async () => {
-  const pieces = await listBuiltinStackPieces();
+test('an external Stack package exposes concrete host recipes without framework inference', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  const pieces = await listStackCatalogPieces({
+    projectRoot: root,
+    stackPackages: ['genesis-stack'],
+  });
   assert.deepEqual(pieces.find(({ id }) => id === 'jskit-mysql').environmentDefaults, [{
     name: 'DB_CLIENT',
     value: 'mysql2',

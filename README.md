@@ -51,6 +51,18 @@ completely or correctly explains the implementation.
 
 Genesis requires Node.js 22 or newer and Git.
 
+Install the framework-neutral compiler and the optional first-party technology
+catalog as separate packages:
+
+```bash
+npm install --global genesis-compiler genesis-stack
+```
+
+`genesis-compiler` has no dependency on `genesis-stack` or on any framework.
+The catalog is static Markdown and contains the complete curated set of
+language, database, UI, and framework pieces. A host may supply another catalog
+through the same contract.
+
 For an existing codebase, `adopt` is the direct entry point:
 
 ```bash
@@ -102,7 +114,8 @@ that, use Codex normally. No technology is assumed until you explicitly select
 Stack components:
 
 ```bash
-genesis stack add nodejs         # or jskit jskit-mysql / jskit-postgresql
+genesis stack add --stack-package genesis-stack nodejs
+# or: genesis stack add --stack-package genesis-stack jskit jskit-mysql
 ```
 
 Genesis does not install substitute generic `nodejs`, `vue`, `php`, or similar
@@ -110,8 +123,9 @@ skills. Official, user, or host skills retain their normal names. A Stack piece
 may instead name one authoritative technology skill; Genesis copies that
 complete directory into `.agents/skills/`, including its `references/`,
 `scripts/`, `assets/`, and agent metadata. The agent loads those resources only
-when the skill requires them. For example, the JSKIT piece installs the JSKIT
-package's own `jskit` skill. A piece's optional `## Guidance` is concise
+when the skill requires them. For example, the `genesis-stack` catalog's JSKIT
+piece installs the JSKIT package's own `jskit` skill. A piece's optional
+`## Guidance` is concise
 supplemental project-work guidance; it does not create or replace a generic
 technology skill.
 
@@ -130,8 +144,8 @@ execute the same normalized recipe themselves. A concrete Stack piece may declar
 ordered `## Workspace setup` recipe with labels, argument arrays expressed as
 backticked tokens, abstract runtimes, and optional project-relative working
 directories and readiness paths. A recipe whose declared project marker does
-not exist remains unconfigured until a later inspection. The built-in `jskit`
-piece waits for `package.json` and then declares `npm install`; generic
+not exist remains unconfigured until a later inspection. The catalog's
+`jskit` piece waits for `package.json` and then declares `npm install`; generic
 `nodejs` and `php` deliberately declare no installer. One project section in
 `genesis/stack.md` replaces all component defaults, including with
 `- Nothing.`. Without that override, exactly one component recipe is used;
@@ -143,7 +157,7 @@ resources such as database variables do not gate dependency installation.
 Hosts that manage project environments can call `inspectEnvironment()`.
 Concrete Stack integrations may declare public, non-secret Environment
 defaults such as the database driver selected by that integration. Explicit
-host or user values take precedence. The built-in JSKIT MySQL and PostgreSQL
+host or user values take precedence. The catalog's JSKIT MySQL and PostgreSQL
 pieces respectively declare `DB_CLIENT=mysql2` and `DB_CLIENT=pg`, so users
 provide connection values rather than restating a deterministic technology
 choice.
@@ -164,7 +178,8 @@ optional readable `## Launch` section in `genesis/stack.md` declares labeled
 targets, exact backticked argument tokens, relative working directories,
 abstract runtime requirements, `{host}`/`{port}` substitutions, and an optional
 application-owned Preview identity block. Concrete components may provide a
-default: `jskit` declares its app-owned `npm run develop` command; generic
+default: the catalog's `jskit` piece declares its app-owned `npm run develop`
+command; generic
 `nodejs` and `php` do not guess. Genesis starts nothing itself. It returns preview identity
 command metadata and environment variable names, never their values. The host
 continues to own pinned runtimes, ports, processes, readiness probing and
@@ -177,7 +192,7 @@ Hosts that publish applications can call the separate public
 `inspectDeployment()` API. An optional readable `## Deployment` section
 declares an ordered production recipe: project-relative workdir, abstract
 runtimes, exact Prepare/Build/Migrate/Serve argv, and one HTTP readiness
-predicate. A concrete component may provide the recipe; the built-in `jskit`
+predicate. A concrete component may provide the recipe; the catalog's `jskit`
 piece declares production dependency installation, build, database preparation,
 `npm start`, and `/api/health`. Generic language pieces do not guess. A project
 section replaces component defaults wholesale, and `- Nothing.` explicitly
@@ -355,17 +370,19 @@ object.
 
 ## Stack
 
-List and select the built-in Stack components:
+List and select pieces from the installed optional catalog:
 
 ```bash
-genesis stack list
-genesis stack add jskit jskit-mysql      # or jskit-postgresql
+genesis stack list --stack-package genesis-stack
+genesis stack add --stack-package genesis-stack jskit jskit-mysql
 ```
 
-`genesis/stack.md` records component ids and optional project verification
-commands. Selecting no components is valid. Built-in components include the
-eleven common language families listed above, plus Vue, MySQL, PostgreSQL,
-JSKIT, and JSKIT database integrations. Components may contribute:
+`genesis/stack.md` records the owning Stack package, component ids, and optional
+project verification commands. After the first selection, ordinary commands
+resolve the recorded package without another flag. Selecting no components is
+valid. `genesis-stack` contains the eleven common language families listed
+above, plus Vue, MySQL, PostgreSQL, JSKIT, and JSKIT database integrations.
+Components may contribute:
 
 - a concise description and supplemental Guidance used across relevant tasks;
 - existing-project Adoption requirements used only while importing a codebase;
@@ -381,8 +398,8 @@ cleanup tasks; `Adoption` adds import-only requirements; `Deslop` adds
 cleanup-only rules. None shadows an official generic technology skill or
 assumes that an upstream skill contains every rule Genesis needs.
 
-Genesis core contains no database, framework, language, or platform-specific
-controller behavior. See [Stack components](docs/stack-components.md).
+Genesis core contains no Stack pieces and no database, framework, language, or
+platform dependency. See [Stack components](docs/stack-components.md).
 
 ## Verification
 

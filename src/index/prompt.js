@@ -3,7 +3,7 @@ import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js
 import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-index.js';
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
 import { readStack, stackPromptContext } from './stack.js';
-import { listBuiltinStackPieces } from './stack-catalog.js';
+import { listStackCatalogPieces } from './stack-catalog.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
@@ -120,12 +120,13 @@ function renderPrompt({
   ].join('\n');
 }
 
-async function generateAdoptionPrompt({ environment, instructions, program, request, root }) {
+async function generateAdoptionPrompt({ environment, instructions, program, request, root, stackPackages }) {
   const blueprint = await readBlueprint(root, { required: true });
-  const [stack, index, catalog] = await Promise.all([
-    readStack(root),
-    buildProjectIndex({ projectRoot: root, write: false }),
-    listBuiltinStackPieces(),
+  const stack = await readStack(root, { stackPackages });
+  const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
+  const [index, catalog] = await Promise.all([
+    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
+    listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
   ]);
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const missing = missingStackResources({
@@ -165,14 +166,14 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
   };
 }
 
-async function generateExplanationPrompt({ instructions, program, request, root, task }) {
+async function generateExplanationPrompt({ instructions, program, request, root, stackPackages, task }) {
   const blueprint = await readBlueprint(root, {
     required: true,
     requireDescription: task === 'program',
   });
   const [stack, index] = await Promise.all([
-    readStack(root),
-    buildProjectIndex({ projectRoot: root, write: false }),
+    readStack(root, { stackPackages }),
+    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
   ]);
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const blueprintContext = task === 'describe'
@@ -204,7 +205,7 @@ async function generateExplanationPrompt({ instructions, program, request, root,
   };
 }
 
-async function generateStartPrompt({ instructions, program, request, root }) {
+async function generateStartPrompt({ instructions, program, request, root, stackPackages }) {
   let blueprint;
   try {
     blueprint = await readBlueprint(root, { required: true });
@@ -231,10 +232,11 @@ async function generateStartPrompt({ instructions, program, request, root }) {
       verificationCommands: [],
     };
   }
-  const [stack, index, catalog] = await Promise.all([
-    readStack(root),
-    buildProjectIndex({ projectRoot: root, write: false }),
-    listBuiltinStackPieces(),
+  const stack = await readStack(root, { stackPackages });
+  const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
+  const [index, catalog] = await Promise.all([
+    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
+    listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
   ]);
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const newProject = stack.components.length === 0 && index.fileCount === 0;
@@ -273,6 +275,7 @@ export async function generateProjectPrompt({
   environment = process.env,
   projectRoot,
   request = '',
+  stackPackages = [],
   task = 'work',
 } = {}) {
   if (!TASKS.has(task)) {
@@ -314,6 +317,7 @@ export async function generateProjectPrompt({
       program,
       request: userRequest,
       root,
+      stackPackages,
     });
   }
   if (task === 'adopt') {
@@ -323,12 +327,13 @@ export async function generateProjectPrompt({
       program,
       request: userRequest,
       root,
+      stackPackages,
     });
   }
   let stack;
   if (task === 'work') {
     try {
-      stack = await readStack(root);
+      stack = await readStack(root, { stackPackages });
     } catch (error) {
       if (error?.code !== 'STACK_REQUIRED') throw error;
       return generateStartPrompt({
@@ -336,6 +341,7 @@ export async function generateProjectPrompt({
         program,
         request: userRequest,
         root,
+        stackPackages,
       });
     }
     if (stack.components.length === 0) {
@@ -344,6 +350,7 @@ export async function generateProjectPrompt({
         program,
         request: userRequest,
         root,
+        stackPackages,
       });
     }
   }
@@ -353,12 +360,13 @@ export async function generateProjectPrompt({
       program,
       request: userRequest,
       root,
+      stackPackages,
       task,
     });
   }
 
   const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
-  stack ||= await readStack(root);
+  stack ||= await readStack(root, { stackPackages });
   const [index, projectSkills] = await Promise.all([
     buildProjectIndex({ projectRoot: root, write: false }),
     inspectProjectSkills({ projectRoot: root, stack }),

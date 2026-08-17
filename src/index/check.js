@@ -32,7 +32,11 @@ function invalidResult(area, error) {
   };
 }
 
-export async function checkProject({ environment = process.env, projectRoot } = {}) {
+export async function checkProject({
+  environment = process.env,
+  projectRoot,
+  stackPackages = [],
+} = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   try {
     await readBlueprint(root, { required: true, requireDescription: true });
@@ -42,7 +46,7 @@ export async function checkProject({ environment = process.env, projectRoot } = 
 
   let stack;
   try {
-    stack = await readStack(root);
+    stack = await readStack(root, { stackPackages });
   } catch (error) {
     return invalidResult('stack', error);
   }
@@ -71,9 +75,9 @@ export async function checkProject({ environment = process.env, projectRoot } = 
   const verification = await inspectVerification({ projectRoot: root, stack });
   const [workspaceSetup, projectEnvironment, launch, deployment] = await Promise.all([
     inspectWorkspaceSetupForStack({ projectRoot: root, stack }),
-    inspectProjectEnvironment({ environment, projectRoot: root }),
-    inspectProjectLaunch({ environment, projectRoot: root }),
-    inspectProjectDeployment({ projectRoot: root }),
+    inspectProjectEnvironment({ environment, projectRoot: root, stackPackages }),
+    inspectProjectLaunch({ environment, projectRoot: root, stackPackages }),
+    inspectProjectDeployment({ projectRoot: root, stackPackages }),
   ]);
   const diagnostics = [
     ...(program.diagnostic ? [program.diagnostic] : []),

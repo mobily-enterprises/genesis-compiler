@@ -74,9 +74,10 @@ export async function inspectWorkspaceSetupForStack({ projectRoot: root, stack }
 /** Read the Stack's workspace preparation recipe without executing it. */
 export async function inspectProjectWorkspaceSetup({
   projectRoot,
+  stackPackages = [],
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   return inspectWorkspaceSetupForStack({ projectRoot: root, stack });
 }
 
@@ -87,10 +88,11 @@ export async function prepareProjectWorkspace({
   processRunner = runProcess,
   projectRoot,
   signal,
+  stackPackages = [],
   timeoutMs = DEFAULT_FINITE_COMMAND_TIMEOUT_MS,
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root);
+  const stack = await readStack(root, { stackPackages });
   const setup = await inspectWorkspaceSetupForStack({ projectRoot: root, stack });
   if (setup.status !== 'ready') {
     const summary = setup.diagnostics.map(({ message }) => message).join(' ')
