@@ -250,10 +250,19 @@ async function changedProjectPaths(projectRoot, before, after) {
   const dirtyChanges = [...new Set([...previous.keys(), ...current.keys()])].filter((file) => (
     stableJson(previous.get(file)) !== stableJson(current.get(file))
   ));
-  return [...new Set([
+  const candidates = [...new Set([
     ...dirtyChanges,
     ...await committedPaths(projectRoot, before.head, after.head),
   ])].sort();
+  const changed = await Promise.all(candidates.map(async (file) => {
+    if (!previous.has(file)) return file;
+    // Moving pre-turn file bytes into HEAD is a save operation, not new implementation.
+    const finalState = current.has(file)
+      ? current.get(file)
+      : await pathState(path.join(projectRoot, file));
+    return stableJson(previous.get(file)) === stableJson(finalState) ? null : file;
+  }));
+  return changed.filter(Boolean);
 }
 
 function changedPathLines(changedPaths) {

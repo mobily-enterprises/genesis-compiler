@@ -40,6 +40,19 @@ function runHookCli(root, action, input) {
   return result.stdout;
 }
 
+async function commitStaged(root, message = 'Test commit') {
+  await exec('git', [
+    '-c', 'user.name=Genesis Tests',
+    '-c', 'user.email=genesis-tests@example.com',
+    'commit', '--quiet', '-m', message,
+  ], { cwd: root });
+}
+
+async function commitAll(root, message = 'Test commit') {
+  await exec('git', ['add', '-A'], { cwd: root });
+  await commitStaged(root, message);
+}
+
 test('init installs an empty Stack and merges bounded Codex hooks', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-init-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -216,6 +229,105 @@ test('Stop ignores unchanged work and Genesis documentation changes', async (t) 
   const skill = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
   await writeFile(skill, `${await readFile(skill, 'utf8')}\nProject cleanup guidance.\n`);
   assert.deepEqual(await completeCodexTurn({ input: second }), {});
+});
+
+test('Stop ignores pre-existing dirty work that is only committed', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await commitAll(root, 'Initial files');
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+  const input = hookInput(root, { turn_id: 'turn-commit-dirty' });
+  await recordCodexTurn({ input });
+  await commitAll(root, 'Commit existing work');
+
+  assert.deepEqual(await completeCodexTurn({ input }), {});
+});
+
+test('Stop ignores pre-existing staged and untracked work that is only committed', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: {
+      'src/staged.js': 'export const staged = true;\n',
+      'src/untracked.js': 'export const untracked = true;\n',
+    },
+  });
+  await exec('git', ['add', 'src/staged.js'], { cwd: root });
+  const input = hookInput(root, { turn_id: 'turn-commit-staged-untracked' });
+  await recordCodexTurn({ input });
+  await commitAll(root, 'Commit staged and untracked work');
+
+  assert.deepEqual(await completeCodexTurn({ input }), {});
+});
+
+test('Stop ignores a pre-existing deletion that is only committed', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await commitAll(root, 'Initial files');
+  await rm(path.join(root, 'src/value.js'));
+  const input = hookInput(root, { turn_id: 'turn-commit-deletion' });
+  await recordCodexTurn({ input });
+  await commitAll(root, 'Commit existing deletion');
+
+  assert.deepEqual(await completeCodexTurn({ input }), {});
+});
+
+test('Stop follows up when pre-existing dirty work is modified and committed', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await commitAll(root, 'Initial files');
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+  const input = hookInput(root, { turn_id: 'turn-modify-dirty' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
+  await commitAll(root, 'Implement new value');
+
+  const reconciliation = await completeCodexTurn({ input });
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+});
+
+test('Stop follows up when a clean file is modified and committed', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await commitAll(root, 'Initial files');
+  const input = hookInput(root, { turn_id: 'turn-modify-clean' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+  await commitAll(root, 'Implement new value');
+
+  const reconciliation = await completeCodexTurn({ input });
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+});
+
+test('Stop follows up only on new work when old work is committed too', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: {
+      'src/new.js': 'export const newValue = 1;\n',
+      'src/old.js': 'export const oldValue = 1;\n',
+    },
+  });
+  await commitAll(root, 'Initial files');
+  await writeFile(path.join(root, 'src/old.js'), 'export const oldValue = 2;\n');
+  const input = hookInput(root, { turn_id: 'turn-mixed-work' });
+  await recordCodexTurn({ input });
+  await exec('git', ['add', 'src/old.js'], { cwd: root });
+  await commitStaged(root, 'Commit old work');
+  await writeFile(path.join(root, 'src/new.js'), 'export const newValue = 2;\n');
+
+  const reconciliation = await completeCodexTurn({ input });
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /src\/new\.js/u);
+  assert.doesNotMatch(reconciliation.reason, /src\/old\.js/u);
 });
 
 test('selected Stack pieces enrich but do not replace the default Deslop pass', async (t) => {
