@@ -15,6 +15,19 @@ import { sha256, stableJson, writeFileAtomic } from './utils.js';
 export const MACHINE_CITY_PATH = '.genesis/machine-city.json';
 export const PROGRAM_CITY_PATH = '.genesis/program-city.json';
 
+export const GENESIS_DERIVED_ARTIFACTS = Object.freeze([
+  Object.freeze({
+    id: 'machine-city',
+    path: MACHINE_CITY_PATH,
+    recreator: 'index-codebase',
+  }),
+  Object.freeze({
+    id: 'program-city',
+    path: PROGRAM_CITY_PATH,
+    recreator: 'index-codebase',
+  }),
+]);
+
 const INDEXERS = astGrepCodeIndexers;
 
 function directoryId(value) {

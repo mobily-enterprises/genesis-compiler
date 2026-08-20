@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   GENESIS_CONTRACTS,
   inspectDeployment,
+  inspectDerivedArtifacts,
   inspectEnvironment,
   inspectLaunch,
   inspectWorkspaceSetup,
@@ -36,6 +37,14 @@ test('operational inspectors expose exact stable contract identities', async (t)
   assert.equal((await inspectEnvironment({ projectRoot: root })).contract, GENESIS_CONTRACTS.environment);
   assert.equal((await inspectLaunch({ projectRoot: root })).contract, GENESIS_CONTRACTS.launch);
   assert.equal((await inspectDeployment({ projectRoot: root })).contract, GENESIS_CONTRACTS.deployment);
+  assert.deepEqual(inspectDerivedArtifacts(), {
+    contract: GENESIS_CONTRACTS.derivedArtifacts,
+    artifacts: [
+      { id: 'machine-city', path: '.genesis/machine-city.json', recreator: 'index-codebase' },
+      { id: 'program-city', path: '.genesis/program-city.json', recreator: 'index-codebase' },
+    ],
+  });
+  assert.equal(GENESIS_CONTRACTS.derivedArtifacts, 'genesis.derived-artifacts.v1');
   assert.equal(GENESIS_CONTRACTS.deployment, 'genesis.deployment.v2');
   assert.equal((await verify({
     processRunner: async () => {},

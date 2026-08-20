@@ -1,7 +1,8 @@
 import path from 'node:path';
 
 import { checkProject } from './index/check.js';
-import { buildProjectIndex } from './index/code-index.js';
+import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index.js';
+import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt } from './index/prompt.js';
 import { initializeProject } from './index/init.js';
@@ -17,7 +18,7 @@ import {
   prepareProjectWorkspace,
 } from './index/workspace-setup.js';
 
-export { GENESIS_CONTRACTS } from './index/contracts.js';
+export { GENESIS_CONTRACTS };
 
 function withIndexResult(result, index) {
   const changedFiles = [...new Set([...result.changedFiles, ...index.changedFiles])].sort();
@@ -129,6 +130,13 @@ export function indexCodebase({
   write = true,
 } = {}) {
   return buildProjectIndex({ projectRoot, queries, stackPackages, write });
+}
+
+export function inspectDerivedArtifacts() {
+  return {
+    contract: GENESIS_CONTRACTS.derivedArtifacts,
+    artifacts: GENESIS_DERIVED_ARTIFACTS.map((artifact) => ({ ...artifact })),
+  };
 }
 
 export function verify(options) {
