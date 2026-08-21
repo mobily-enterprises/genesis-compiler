@@ -91,6 +91,44 @@ test('selecting JSKIT installs its authoritative complete skill directory', asyn
   assert.equal(inspected.skills.some(({ name }) => name === 'jskit'), true);
 });
 
+test('check reports a missing local Markdown reference in a managed skill', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const skill = path.join(root, '.agents/skills/genesis-program/SKILL.md');
+  await writeFile(skill, `${await readFile(skill, 'utf8')}\n[Missing](references/missing.md)\n`);
+
+  const result = await checkProject({ projectRoot: root });
+  const diagnostic = result.diagnostics.find(({ code }) => code === 'AGENT_SKILL_INVALID');
+  const [reference] = diagnostic.details.references;
+
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.skills, 'invalid');
+  assert.equal(Number.isInteger(reference.line), true);
+  assert.equal(reference.path, 'SKILL.md');
+  assert.equal(reference.reason, 'missing');
+  assert.equal(reference.target, 'references/missing.md');
+});
+
+test('check rejects a local Markdown reference that escapes the managed skill root', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const skill = path.join(root, '.agents/skills/genesis-program/SKILL.md');
+  const outside = path.join(root, '.agents/reference/autogen/PATTERN_INDEX.md');
+  await mkdir(path.dirname(outside), { recursive: true });
+  await writeFile(outside, '# Outside the skill\n');
+  await writeFile(
+    skill,
+    `${await readFile(skill, 'utf8')}\n[Pattern index](../../reference/autogen/PATTERN_INDEX.md)\n`,
+  );
+
+  const result = await checkProject({ projectRoot: root });
+  const diagnostic = result.diagnostics.find(({ code }) => code === 'AGENT_SKILL_INVALID');
+  const [reference] = diagnostic.details.references;
+
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.skills, 'invalid');
+  assert.equal(reference.reason, 'outside-skill');
+  assert.equal(reference.target, '../../reference/autogen/PATTERN_INDEX.md');
+});
+
 test('skill synchronization preserves a locally customized managed skill', async (t) => {
   const root = await testProject(t, { stack: [] });
   const location = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');

@@ -122,9 +122,12 @@ Genesis does not install substitute generic `nodejs`, `vue`, `php`, or similar
 skills. Official, user, or host skills retain their normal names. A Stack piece
 may instead name one authoritative technology skill; Genesis copies that
 complete directory into `.agents/skills/`, including its `references/`,
-`scripts/`, `assets/`, and agent metadata. The agent loads those resources only
-when the skill requires them. For example, the `genesis-stack` catalog's JSKIT
-piece installs the JSKIT package's own `jskit` skill. A piece's optional
+`scripts/`, `assets/`, and agent metadata. Every relative Markdown link and image
+must resolve within that same Skill directory after relocation; a missing
+target or path that escapes the Skill root makes the Skill invalid. The agent
+loads valid resources only when the Skill requires them. For example, the
+`genesis-stack` catalog's JSKIT piece installs the JSKIT package's own `jskit`
+skill. A piece's optional
 `## Guidance` is concise
 supplemental project-work guidance; it does not create or replace a generic
 technology skill.

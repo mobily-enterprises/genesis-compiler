@@ -19,7 +19,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@jskit-ai/agent-docs": "0.1.134"
+    "@jskit-ai/agent-docs": "0.1.137"
   },
   "engines": {
     "node": ">=22"

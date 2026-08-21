@@ -12,9 +12,10 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { parse as parseYaml } from 'yaml';
 
-import { GenesisError } from './errors.js';
+import { asDiagnostic, GenesisError } from './errors.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -74,6 +75,90 @@ function frontmatter(source, location) {
     invalidSkill(`Agent Skill frontmatter must be a mapping: ${location}.`);
   }
   return metadata;
+}
+
+function markdownDestinations(tree) {
+  const destinations = [];
+  const nodes = [tree];
+  while (nodes.length > 0) {
+    const node = nodes.pop();
+    if (['definition', 'image', 'link'].includes(node?.type) && typeof node.url === 'string') {
+      destinations.push({ line: node.position?.start?.line, url: node.url });
+    }
+    if (Array.isArray(node?.children)) nodes.push(...node.children);
+  }
+  return destinations.sort((left, right) => (left.line || 0) - (right.line || 0));
+}
+
+function localReferencePath(url) {
+  const value = String(url || '').trim();
+  if (
+    !value
+    || value.startsWith('#')
+    || value.startsWith('?')
+    || value.startsWith('/')
+    || /^[a-z][a-z\d+.-]*:/iu.test(value)
+  ) return null;
+  const separator = value.search(/[?#]/u);
+  const encodedPath = separator === -1 ? value : value.slice(0, separator);
+  if (!encodedPath) return null;
+  try {
+    return { path: decodeURIComponent(encodedPath) };
+  } catch {
+    return { error: 'malformed', path: encodedPath };
+  }
+}
+
+function outsideDirectory(directory, target) {
+  const relative = path.relative(directory, target);
+  return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+}
+
+async function validateMarkdownReferences(directory, files) {
+  const root = path.resolve(directory);
+  const problems = [];
+  for (const file of files.filter(({ path: filePath }) => filePath.endsWith('.md'))) {
+    const location = path.join(root, file.path);
+    let tree;
+    try {
+      tree = fromMarkdown(await readFile(location, 'utf8'));
+    } catch (error) {
+      invalidSkill(`Agent Skill Markdown is invalid: ${location}.`, {
+        cause: error.message,
+        path: file.path,
+      });
+    }
+    for (const destination of markdownDestinations(tree)) {
+      const local = localReferencePath(destination.url);
+      if (!local) continue;
+      const problem = {
+        path: file.path,
+        target: destination.url,
+        ...(destination.line ? { line: destination.line } : {}),
+      };
+      if (local.error) {
+        problems.push({ ...problem, reason: local.error });
+        continue;
+      }
+      const target = path.resolve(path.dirname(location), local.path);
+      if (outsideDirectory(root, target)) {
+        problems.push({ ...problem, reason: 'outside-skill' });
+        continue;
+      }
+      try {
+        await lstat(target);
+      } catch (error) {
+        if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+        problems.push({ ...problem, reason: 'missing' });
+      }
+    }
+  }
+  if (problems.length > 0) {
+    invalidSkill(
+      `Agent Skill contains ${problems.length} unresolved or non-portable local Markdown reference${problems.length === 1 ? '' : 's'}: ${directory}.`,
+      { references: problems },
+    );
+  }
 }
 
 async function skillTree(directory, relative = '') {
@@ -146,6 +231,7 @@ async function describeSkill(directory, source) {
     )
   ) invalidSkill(`Agent Skill metadata must map strings to strings: ${skillFile}.`);
   const files = await skillTree(directory);
+  await validateMarkdownReferences(directory, files);
   return {
     name,
     description,
@@ -395,7 +481,7 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
     let installed;
     try { installed = await describeSkill(target, `project:${expected.name}`); } catch (error) {
       invalid = true;
-      diagnostics.push({ code: error.code || 'AGENT_SKILL_INVALID', message: error.message });
+      diagnostics.push(asDiagnostic(error));
       continue;
     }
     if (!installed) {

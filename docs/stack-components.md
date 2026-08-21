@@ -126,7 +126,10 @@ selects one complete [Agent Skills](https://agentskills.io) directory, either
 from Genesis or from the declared npm package. Its `SKILL.md`, `references/`,
 `scripts/`, `assets/`, and `agents/` metadata are copied together to
 `.agents/skills/<skill-name>/`; the agent loads them progressively instead of
-Genesis expanding every manual into every prompt. `Resources` declares generic
+Genesis expanding every manual into every prompt. Relative Markdown links and
+images must resolve within that copied Skill root. Missing targets and paths
+that escape the root are invalid, even if an escaped path happens to exist in
+the source package or project. `Resources` declares generic
 alternative environment-name sets reported by prompt generation and checked
 before verification. `allowEmpty` may name a required variable whose empty
 string is valid. `Environment defaults` declares public non-secret constants

@@ -9,9 +9,7 @@ import { readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
 const catalogRoot = path.resolve('packages/genesis-stack');
-const agentDocsFixture = path.resolve(
-  'test/fixtures/jskit-stack/node_modules/@jskit-ai/agent-docs',
-);
+const agentDocsFixture = path.resolve('test/fixtures/jskit-agent-docs');
 
 export async function testProject(t, {
   blueprint = 'A small application.',

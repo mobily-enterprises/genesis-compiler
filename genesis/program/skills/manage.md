@@ -24,8 +24,9 @@ The small `.agents/skills/.genesis-managed.json` manifest records only copies
 Genesis owns. Synchronization updates unmodified owned copies, removes an
 unmodified owned skill when its component is deselected, and preserves
 unmanaged or locally modified directories. Skill validation requires standard
-YAML name and description metadata, safe ordinary files, and a directory name
-matching the skill name.
+YAML name and description metadata, safe ordinary files, a directory name
+matching the skill name, and relative Markdown references that exist inside the
+same relocatable Skill root.
 
 ## Implementation map
 
