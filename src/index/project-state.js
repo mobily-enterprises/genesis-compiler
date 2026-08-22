@@ -9,7 +9,7 @@ const SCHEMA_VERSION = 1;
 const HASH = /^sha256:[0-9a-f]{64}$/u;
 
 function commandRecords(stack) {
-  return stack.commands.map(({ label, argv }) => ({ label, argv }));
+  return stack.verificationCommands.map(({ label, argv }) => ({ label, argv }));
 }
 
 async function codebaseHash(projectRoot) {
@@ -52,7 +52,7 @@ async function readEvidence(projectRoot) {
 }
 
 export async function inspectVerification({ projectRoot, stack }) {
-  if (stack.commands.length === 0) return { status: 'unconfigured', evidence: null };
+  if (stack.verificationCommands.length === 0) return { status: 'unconfigured', evidence: null };
   const saved = await readEvidence(projectRoot);
   if (saved.status !== 'recorded') return saved;
   const expected = {

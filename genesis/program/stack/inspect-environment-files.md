@@ -12,7 +12,7 @@ returning supplied values or taking ownership of secrets.
 - `src/index/stack-environment-files.js`
 - `src/index/stack-piece.js`
 - `src/index/stack-process.js`
-- `stacks/pieces/jskit.md`
+- `packages/genesis-stack/stacks/pieces/jskit.md`
 
 ## Public contract
 

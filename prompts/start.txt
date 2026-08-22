@@ -14,10 +14,9 @@ If the product direction becomes clear while Stack is still empty, do not end
 the turn after only writing or summarizing the Blueprint: present the relevant
 Stack choices in that same turn and ask the user to select one explicitly.
 This opening turn owns product direction and Stack selection, not final
-verification. Do not run `genesis verify` before implementation has created
-the selected technology's workspace substrate. If structural validation is
-useful, run `genesis check`; treat missing workspace markers as unconfigured,
-not as an implementation failure.
+verification. Do not run `genesis verify` before implementation exists. If
+structural validation is useful, run `genesis check`; consumer-owned operations
+remain governed by their own tools and must not be inferred here.
 
 When `projectKind` is `existing`, ask what the user wants to understand or
 change. Use the current Blueprint, Stack, Program, and code index when present.
@@ -25,14 +24,13 @@ If the existing implementation is not yet explained, recommend the Genesis
 description/adoption path instead of pretending its intent is known.
 When an existing implementation has no selected Stack yet, inspect its actual
 package scripts, build files, setup commands, server entrypoint, and readiness
-route before recording the user's technology choice. Component Workspace setup
-and Launch declarations describe that component's current foundation; selecting
-the component does not port an older implementation to it. If the existing
-commands differ, add exact project-owned `## Workspace setup` and `## Launch`
-sections that replace the component defaults and match the code that exists.
-Never report the inherited setup or Launch as usable merely because the
-component was selected, and never add compatibility implementation without the
-user asking for a port.
+route before recording the user's technology choice. Consumer-owned sections
+declared by a component describe that component's current operational
+foundation; selecting the component does not port an older implementation to
+it. If the existing facts differ, add exact project-owned replacements using
+the consumer's current schema and the code that exists. Never report an
+inherited operation as usable merely because the component was selected, and
+never add compatibility implementation without the user asking for a port.
 
 When `projectKind` is `existing-uninitialized`, ask what the user wants to
 understand or change and strongly recommend preparing the existing project for

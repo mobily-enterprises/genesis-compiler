@@ -8,22 +8,19 @@ inspect and verify an ordinary local Git project.
 The person describes the product in a non-technical Blueprint and may select a
 Stack. Stack components contribute technology guidance, external-resource
 requirements, explicit cleanup advice, authoritative Agent Skills, structural
-code indexers, verification commands, optional workspace-preparation recipes,
-and optional declarative launch recipes without putting technology-specific
-behavior in Genesis core. A host may read a concrete component's exact
-workspace recipe without Genesis guessing a package manager or executing it. A
-project recipe overrides all component defaults; competing component recipes
-are reported rather than merged, and generic language components declare no
-installer. A technology may name the project marker that makes its setup
-applicable; inspection stays unconfigured rather than failing until that marker
-exists. General external-resource requirements do not block unrelated
-dependency installation. A Stack may also declare project-relative environment
-files that a host can materialize from its own resolved values. Genesis returns
-only their formats and paths; it never reads values, writes environment files,
-or stores secrets. A host may also read a launch recipe without Genesis
-choosing a runtime or owning processes, ports, browsers, Git, or credentials.
-Launch is concise reviewable Markdown: concrete components may provide targets,
-while generic language components do not guess how an application starts.
+code indexers, and verification commands without putting technology-specific
+behavior in Genesis core. A Stack may also contain arbitrarily named,
+consumer-owned sections. Genesis composes and transports those sections
+unchanged but never interprets or executes them. The consumer that names a
+section owns its schema, validation, runtime mapping, action, and proof. This
+keeps project operations open-ended across web, native, library, desktop,
+firmware, and future software. A project section replaces component defaults;
+competing component declarations are reported rather than guessed or merged.
+General external-resource requirements remain declarations rather than
+provisioning instructions. A Stack may also declare project-relative
+environment files that a host can materialize from its own resolved values.
+Genesis returns only their formats and paths; it never reads values, writes
+environment files, or stores secrets.
 Genesis installs its own workflow skills and complete selected technology
 skills below `.agents/skills/` while preserving
 skills owned or customized by the project. It does not replace generic official

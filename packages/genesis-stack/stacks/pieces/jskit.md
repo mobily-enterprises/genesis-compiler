@@ -35,9 +35,10 @@ application-owned composition.
   composition, package-owned migrations, explicit repositories/features/named
   actions, and current client resources without running a broad package update.
 - Compare the real package scripts with JSKIT's current Workspace setup,
-  Launch, verification, and Deployment declarations. Older source needs complete
-  project-owned overrides until a separately approved port supplies the current
-  commands.
+  Launch, verification, and consumer-owned Deployment proposal. Genesis keeps
+  that extra section opaque; the deployment consumer validates it. Older source
+  needs a complete project-owned override until a separately approved port
+  supplies the current commands.
 - Inspect existing setup and database preparation for both migration discovery
   and an app-owned idempotent seed. Never infer `db:prepare` from the selected
   component when the script or preparation file does not exist.
@@ -110,6 +111,6 @@ application-owned composition.
 - Remove pass-through wrappers and abandoned scaffold code only when doing so
   preserves routes, placements, baseline tests, and observable behavior.
 
-## Commands
+## Verification
 
 - Verify `application`: `npm` `run` `verify`

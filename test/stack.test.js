@@ -50,7 +50,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   const stack = await readStack(root);
   assert.deepEqual(stack.components, []);
   assert.deepEqual(stack.stackPackages, []);
-  assert.deepEqual(stack.commands, []);
+  assert.deepEqual(stack.verificationCommands, []);
   assert.equal(stack.guidance, '');
   assert.equal(stack.adoption, '');
   assert.equal(stack.deslop, '');
@@ -139,27 +139,12 @@ test('an external Stack package exposes concrete host recipes without framework 
     name: 'DB_CLIENT',
     value: 'pg',
   }]);
-  assert.deepEqual(pieces.find(({ id }) => id === 'jskit').workspaceSetup, [
-    {
-      label: 'Install dependencies',
-      argv: ['npm', 'install'],
-      runtimeRequirements: ['nodejs'],
-      workdir: '.',
-      readyWhen: 'package.json',
-    },
-    {
-      label: 'Prepare database',
-      argv: ['npm', 'run', 'db:prepare'],
-      runtimeRequirements: ['nodejs'],
-      workdir: '.',
-      runWhen: 'scripts/prepare-database.js',
-    },
-  ]);
-  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').workspaceSetup, []);
-  assert.deepEqual(pieces.find(({ id }) => id === 'php').workspaceSetup, []);
-  assert.deepEqual(pieces.find(({ id }) => id === 'jskit').launchTargets, ['app']);
-  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').launchTargets, []);
-  assert.deepEqual(pieces.find(({ id }) => id === 'php').launchTargets, []);
+  assert.deepEqual(
+    pieces.find(({ id }) => id === 'jskit').extensions,
+    ['Workspace setup', 'Launch', 'Deployment'],
+  );
+  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').extensions, []);
+  assert.deepEqual(pieces.find(({ id }) => id === 'php').extensions, []);
 });
 
 test('common language Stack pieces select shared structural indexers', async (t) => {
@@ -222,7 +207,7 @@ test('project Verify commands replace component defaults', async (t) => {
     commands: ['- Verify `focused`: `node` `verify.js`'],
   });
   const stack = await readStack(root);
-  assert.deepEqual(stack.commands, [{
+  assert.deepEqual(stack.verificationCommands, [{
     label: 'focused', argv: ['node', 'verify.js'],
   }]);
 });
@@ -428,7 +413,7 @@ test('retired construction commands are rejected instead of silently migrated', 
   });
   await assert.rejects(
     addStackPieces({ pieces: ['nodejs'], projectRoot: root }),
-    (error) => error.code === 'STACK_COMMANDS_INVALID',
+    (error) => error.code === 'STACK_VERIFICATION_INVALID',
   );
 });
 

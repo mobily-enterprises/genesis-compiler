@@ -115,9 +115,9 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     '',
     '## Verification',
     '',
-    ...(stack.commands.length === 0
+    ...(stack.verificationCommands.length === 0
       ? ['No verification commands are configured.']
-      : stack.commands.map(({ label, argv }) => `- ${label}: ${argv.map((value) => `\`${value}\``).join(' ')}`)),
+      : stack.verificationCommands.map(({ label, argv }) => `- ${label}: ${argv.map((value) => `\`${value}\``).join(' ')}`)),
     '',
   ].join('\n');
   return {
@@ -125,7 +125,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     paths: targets,
     modules: moduleSources.map(({ source: _source, ...module }) => module),
     components: stack.components.map(({ id }) => id),
-    verificationCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),
       ...projectSkills.diagnostics,

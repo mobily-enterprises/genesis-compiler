@@ -5,7 +5,6 @@ import { clearVerification, writeVerification } from './project-state.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
 import { readStack } from './stack.js';
-import { inspectWorkspaceSetupForStack } from './workspace-setup.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 
 const DEFAULT_FINITE_COMMAND_TIMEOUT_MS = 30 * 60 * 1_000;
@@ -25,28 +24,6 @@ export async function verifyProject({
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root, { stackPackages });
-  const workspaceSetup = await inspectWorkspaceSetupForStack({ projectRoot: root, stack });
-  if (workspaceSetup.status === 'blocked') {
-    return {
-      contract: GENESIS_CONTRACTS.verification,
-      status: 'blocked',
-      summary: workspaceSetup.diagnostics.map(({ message }) => message).join(' '),
-      commands: [],
-      diagnostics: workspaceSetup.diagnostics,
-    };
-  }
-  const waiting = workspaceSetup.diagnostics.filter(
-    ({ code }) => code === 'STACK_WORKSPACE_SETUP_WAITING',
-  );
-  if (waiting.length > 0) {
-    return {
-      contract: GENESIS_CONTRACTS.verification,
-      status: 'unconfigured',
-      summary: waiting.map(({ message }) => message).join(' '),
-      commands: [],
-      diagnostics: waiting,
-    };
-  }
   const resolvedEnvironment = withStackEnvironmentDefaults(
     environment,
     stack.environmentDefaults,
@@ -64,7 +41,7 @@ export async function verifyProject({
       diagnostics: missing,
     };
   }
-  if (stack.commands.length === 0) {
+  if (stack.verificationCommands.length === 0) {
     return {
       contract: GENESIS_CONTRACTS.verification,
       status: 'unconfigured',
@@ -77,7 +54,7 @@ export async function verifyProject({
   await clearVerification(root);
   try {
     const commands = [];
-    for (const command of stack.commands) {
+    for (const command of stack.verificationCommands) {
       await emit(onEvent, {
         type: 'genesis.verification',
         code: 'VERIFICATION_STARTED',

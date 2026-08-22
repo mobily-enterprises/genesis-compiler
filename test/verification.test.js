@@ -65,25 +65,6 @@ test('failed verification clears prior passing evidence', async (t) => {
   await assert.rejects(access(path.join(root, '.genesis/verification.json')));
 });
 
-test('verification waits for a declared workspace marker before resources or commands', async (t) => {
-  const root = await testProject(t, { stack: ['jskit-mysql'] });
-  let ran = false;
-  const result = await verify({
-    environment: {},
-    processRunner: async () => { ran = true; },
-    projectRoot: root,
-  });
-
-  assert.equal(result.status, 'unconfigured');
-  assert.equal(ran, false);
-  assert.deepEqual(result.commands, []);
-  assert.deepEqual(result.diagnostics, [{
-    code: 'STACK_WORKSPACE_SETUP_WAITING',
-    message: 'Workspace setup is waiting for project path: package.json.',
-    details: { paths: ['package.json'] },
-  }]);
-});
-
 test('verification applies Stack defaults beneath explicit environment values', async (t) => {
   const root = await testProject(t, {
     stack: ['jskit-mysql'],
@@ -265,34 +246,20 @@ test('missing generic Stack resources are reported but are not model failures', 
   assert.equal(result.diagnostics[0].code, 'STACK_RESOURCE_MISSING');
 });
 
-test('check reports every operational declaration without requiring a server or deployment', async (t) => {
+test('check reports every core declaration and opaque consumer extension', async (t) => {
   const libraryRoot = await testProject(t, { stack: ['nodejs'] });
   const library = await check({ projectRoot: libraryRoot, environment: {} });
-  assert.equal(library.workspaceSetup, 'unconfigured');
   assert.equal(library.environment, 'unconfigured');
-  assert.equal(library.launch, 'unconfigured');
-  assert.equal(library.deployment, 'unconfigured');
+  assert.equal(library.extensions, 'unconfigured');
 
   const serviceRoot = await testProject(t, {
     environmentDefaults: ['- Default `APP_MODE`: `development`'],
-    workspaceSetup: ['- Prepare `Configure` with `cpp`: `cmake` `-S` `.` `-B` `build`'],
-    launch: [
-      '### Target `service`: Run service',
-      '- Default.',
-      '- Runtimes: `cpp`',
-      '- Ready when: `GET` `/health` returns `200`',
-      '- Serve `Start`: `build/service` `--host` `{host}` `--port` `{port}`',
-    ],
-    deployment: [
-      '- Workdir: `.`',
-      '- Runtimes: `cpp`',
-      '- Ready when: `GET` `/health` returns `200`',
-      '- Serve `Start`: `build/service`',
+    sections: [
+      { name: 'Native build', lines: ['- Run: `cmake` `--build` `build`'] },
+      { name: 'Native package publication', lines: ['- Run: `cmake` `--install` `build`'] },
     ],
   });
   const service = await check({ projectRoot: serviceRoot, environment: {} });
-  assert.equal(service.workspaceSetup, 'ready');
   assert.equal(service.environment, 'ready');
-  assert.equal(service.launch, 'ready');
-  assert.equal(service.deployment, 'ready');
+  assert.equal(service.extensions, 'ready');
 });

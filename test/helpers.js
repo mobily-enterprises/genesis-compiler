@@ -18,9 +18,7 @@ export async function testProject(t, {
   commands = [],
   environmentDefaults = null,
   environmentFiles = null,
-  deployment = null,
-  workspaceSetup = null,
-  launch = null,
+  sections = [],
   resources = null,
   stackPackages = ['genesis-stack'],
   syncSkills = true,
@@ -50,10 +48,8 @@ export async function testProject(t, {
     ...(resources === null ? [] : ['', '## Resources', '', ...resources]),
     ...(environmentDefaults === null ? [] : ['', '## Environment defaults', '', ...environmentDefaults]),
     ...(environmentFiles === null ? [] : ['', '## Environment files', '', ...environmentFiles]),
-    ...(workspaceSetup === null ? [] : ['', '## Workspace setup', '', ...workspaceSetup]),
-    ...(commands.length ? ['', '## Commands', '', ...commands] : []),
-    ...(launch === null ? [] : ['', '## Launch', '', ...launch]),
-    ...(deployment === null ? [] : ['', '## Deployment', '', ...deployment]),
+    ...(commands.length ? ['', '## Verification', '', ...commands] : []),
+    ...sections.flatMap(({ name, lines }) => ['', `## ${name}`, '', ...lines]),
     '',
   ].join('\n'));
   for (const [file, source] of Object.entries(files)) {

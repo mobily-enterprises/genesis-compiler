@@ -8,15 +8,10 @@ import { generateProjectPrompt } from './index/prompt.js';
 import { initializeProject } from './index/init.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
-import { inspectProjectDeployment } from './index/deployment.js';
-import { inspectProjectLaunch } from './index/launch.js';
+import { inspectProjectStackSection } from './index/stack-section-inspection.js';
 import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
 import { verifyProject } from './index/verification.js';
-import {
-  inspectProjectWorkspaceSetup,
-  prepareProjectWorkspace,
-} from './index/workspace-setup.js';
 
 export { GENESIS_CONTRACTS };
 
@@ -95,24 +90,12 @@ export async function listStackPieces({
   });
 }
 
-export function inspectLaunch(options) {
-  return inspectProjectLaunch(options);
-}
-
 export function inspectEnvironment(options) {
   return inspectProjectEnvironment(options);
 }
 
-export function inspectDeployment(options) {
-  return inspectProjectDeployment(options);
-}
-
-export function inspectWorkspaceSetup(options) {
-  return inspectProjectWorkspaceSetup(options);
-}
-
-export function prepareWorkspace(options) {
-  return prepareProjectWorkspace(options);
+export function inspectStackSection(options) {
+  return inspectProjectStackSection(options);
 }
 
 export function generatePrompt(options) {

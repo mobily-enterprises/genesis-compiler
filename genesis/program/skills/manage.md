@@ -9,7 +9,7 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-project/SKILL.md`
 - `skills/genesis-program/SKILL.md`
 - `skills/genesis-deslop/SKILL.md`
-- `stacks/pieces/jskit.md`
+- `packages/genesis-stack/stacks/pieces/jskit.md`
 
 ## Public contract
 

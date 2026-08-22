@@ -78,7 +78,7 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /Never silently select a technology/u);
   assert.match(result.prompt, /genesis stack add <piece\.\.\.>/u);
   assert.match(result.prompt, /Do not run `genesis verify` before implementation/u);
-  assert.match(result.prompt, /missing workspace markers as unconfigured/u);
+  assert.match(result.prompt, /consumer-owned operations\s+remain governed by their own tools/u);
 });
 
 test('a host-supplied catalog is available before a new project records its Stack package', async (t) => {
@@ -155,8 +155,8 @@ test('start prompt asks what to do with an existing explained project', async (t
   assert.match(result.prompt, /"projectKind": "existing"/u);
   assert.match(result.prompt, /ask what the user wants to understand or\s+change/u);
   assert.match(result.prompt, /selecting\s+the component does not port an older implementation/u);
-  assert.match(result.prompt, /project-owned `## Workspace setup` and `## Launch`/u);
-  assert.match(result.prompt, /Never report the inherited setup or Launch as usable/u);
+  assert.match(result.prompt, /project-owned replacements using\s+the consumer's current schema/u);
+  assert.match(result.prompt, /Never report an\s+inherited operation as usable/u);
 });
 
 test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
@@ -204,7 +204,7 @@ test('adoption prompt composes selected technology import requirements without e
         capabilities: {
           previewIdentity: {
             command: ['tools/preview-identity'],
-            protocol: 'genesis.preview-identity.command.v1',
+            protocol: 'vibe64.preview-identity.command.v1',
           },
         },
       }),
@@ -227,7 +227,7 @@ test('adoption prompt composes selected technology import requirements without e
   assert.match(result.prompt, /app-owned idempotent seed/u);
   assert.match(result.prompt, /Do not install dependencies, prepare a database/u);
   assert.match(result.prompt, /retired\s+or tool-specific manifests as evidence/u);
-  assert.match(result.prompt, /project contract may therefore own complete `## Resources`,\s+`## Environment defaults`, `## Environment files`, `## Workspace setup`,\s+`## Commands`, `## Launch`, and `## Deployment`/u);
+  assert.match(result.prompt, /project contract may therefore own complete `## Resources`,\s+`## Environment defaults`, `## Environment files`, `## Verification`,\s+and any\s+evidence-backed consumer-owned opaque sections/u);
   assert.match(result.prompt, /project section replaces the\s+component declaration for that concern, so it must be complete/u);
   assert.match(result.prompt, /Program sources must be current Git-visible files/u);
   assert.doesNotMatch(result.prompt, /do-not-return-this/u);
@@ -249,25 +249,28 @@ test('deslop prompt uses general Stack guidance and cleanup guidance', async (t)
 
 test('work prompt carries preview identity declarations but no environment values', async (t) => {
   const root = await testProject(t, {
-    launch: [
-      '### Target `app`: Run app',
-      '- Default.',
-      '- Ready when: `GET` `/api/health` returns `200`',
-      '- Serve `Start`: `npm` `start`',
-      '',
-      '#### Preview identity',
-      '- Command: `tools/preview-identity`',
-      '- Protocol: `genesis.preview-identity.command.v1`',
-      '- Identity types: `email`',
-      '- Secret environment: `APP_PREVIEW_IDENTITY_SECRET`',
-    ],
+    sections: [{
+      name: 'Host capability',
+      lines: [
+        '### Target `app`: Run app',
+        '- Default.',
+        '- Ready when: `GET` `/api/health` returns `200`',
+        '- Serve `Start`: `npm` `start`',
+        '',
+        '#### Preview identity',
+        '- Command: `tools/preview-identity`',
+        '- Protocol: `vibe64.preview-identity.command.v1`',
+        '- Identity types: `email`',
+        '- Secret environment: `APP_PREVIEW_IDENTITY_SECRET`',
+      ],
+    }],
   });
   const result = await generatePrompt({
     environment: { APP_PREVIEW_IDENTITY_SECRET: 'do-not-return-this' },
     projectRoot: root,
   });
 
-  assert.match(result.prompt, /genesis\.preview-identity\.command\.v1/u);
+  assert.match(result.prompt, /vibe64\.preview-identity\.command\.v1/u);
   assert.match(result.prompt, /APP_PREVIEW_IDENTITY_SECRET/u);
   assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });

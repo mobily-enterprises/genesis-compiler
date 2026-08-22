@@ -7,9 +7,7 @@ import {
   normalizeStackPackageName,
   readStackCatalog,
 } from './stack-catalog.js';
-import { parseStackCommandLines } from './stack-command.js';
 import { composeStackCityPresentation } from './stack-city-presentation.js';
-import { composeStackDeployment, parseStackDeploymentLines } from './stack-deployment.js';
 import { resolveStackPieces } from './stack-composition.js';
 import {
   composeStackEnvironmentDefaults,
@@ -19,11 +17,12 @@ import {
   composeStackEnvironmentFiles,
   parseStackEnvironmentFileLines,
 } from './stack-environment-files.js';
-import { composeStackLaunchTargets, parseStackLaunchLines } from './stack-launch.js';
 import {
-  composeStackWorkspaceSetup,
-  parseStackWorkspaceSetupLines,
-} from './stack-workspace-setup.js';
+  composeStackSections,
+  opaqueStackSections,
+  trimStackSectionLines,
+} from './stack-section.js';
+import { parseStackVerificationLines } from './stack-verification.js';
 import {
   applyStackPieceCustomization,
   normalizeStackPieceId,
@@ -42,10 +41,7 @@ const STACK_SECTIONS = new Set([
   'Resources',
   'Environment defaults',
   'Environment files',
-  'Workspace setup',
-  'Commands',
-  'Deployment',
-  'Launch',
+  'Verification',
 ]);
 const STACK_CUSTOMIZATION_ROOT = 'genesis/stack';
 
@@ -59,8 +55,8 @@ function parseSections(source) {
   for (const line of lines) {
     const heading = line.match(/^##\s+(.+?)\s*$/u);
     if (heading) {
-      if (!STACK_SECTIONS.has(heading[1]) || sections.has(heading[1])) {
-        throw new GenesisError('STACK_INVALID', `Unknown or duplicate Stack section: ${heading[1]}.`);
+      if (sections.has(heading[1])) {
+        throw new GenesisError('STACK_INVALID', `Duplicate Stack section: ${heading[1]}.`);
       }
       current = [];
       sections.set(heading[1], current);
@@ -68,6 +64,9 @@ function parseSections(source) {
     else if (line.trim() && line.trim() !== '# Stack') {
       throw new GenesisError('STACK_INVALID', `${STACK_PATH} contains content outside a Stack section.`);
     }
+  }
+  if (!sections.has('Components')) {
+    throw new GenesisError('STACK_INVALID', `${STACK_PATH} needs one \`## Components\` section.`);
   }
   return sections;
 }
@@ -123,23 +122,14 @@ function knownPieces(resolution) {
   return resolution.pieces;
 }
 
-function withoutOuterBlankLines(lines = []) {
-  const result = [...lines];
-  while (result[0]?.trim() === '') result.shift();
-  while (result.at(-1)?.trim() === '') result.pop();
-  return result;
-}
-
 function renderStack({
-  commandLines = [],
   componentIds: componentIdsValue,
-  deploymentLines = null,
   environmentDefaultLines = null,
   environmentFileLines = null,
-  launchLines = null,
   resourceLines = null,
+  extensionSections = [],
   stackPackages = [],
-  workspaceSetupLines = null,
+  verificationLines = [],
 }) {
   return [
     '# Stack',
@@ -151,21 +141,17 @@ function renderStack({
     ...componentIdsValue.map((id) => `- \`${id}\``),
     ...(resourceLines === null
       ? []
-      : ['', '## Resources', '', ...withoutOuterBlankLines(resourceLines)]),
+      : ['', '## Resources', '', ...trimStackSectionLines(resourceLines)]),
     ...(environmentDefaultLines === null
       ? []
-      : ['', '## Environment defaults', '', ...withoutOuterBlankLines(environmentDefaultLines)]),
+      : ['', '## Environment defaults', '', ...trimStackSectionLines(environmentDefaultLines)]),
     ...(environmentFileLines === null
       ? []
-      : ['', '## Environment files', '', ...withoutOuterBlankLines(environmentFileLines)]),
-    ...(workspaceSetupLines === null
-      ? []
-      : ['', '## Workspace setup', '', ...withoutOuterBlankLines(workspaceSetupLines)]),
-    ...(commandLines.length > 0 ? ['', '## Commands', ...commandLines] : []),
-    ...(launchLines === null ? [] : ['', '## Launch', '', ...withoutOuterBlankLines(launchLines)]),
-    ...(deploymentLines === null
-      ? []
-      : ['', '## Deployment', '', ...withoutOuterBlankLines(deploymentLines)]),
+      : ['', '## Environment files', '', ...trimStackSectionLines(environmentFileLines)]),
+    ...(verificationLines.length > 0 ? ['', '## Verification', ...verificationLines] : []),
+    ...extensionSections.flatMap(({ name, lines }) => (
+      ['', `## ${name}`, '', ...trimStackSectionLines(lines)]
+    )),
     '',
   ].join('\n');
 }
@@ -203,7 +189,10 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     ...declaredPackages,
     ...selectedPieces.map(({ stackPackage }) => stackPackage).filter(Boolean),
   ])].sort();
-  const commandLines = parseStackCommandLines(sections.get('Commands') || [], { path: STACK_PATH })
+  const verificationLines = parseStackVerificationLines(
+    sections.get('Verification') || [],
+    { path: STACK_PATH },
+  )
     .map(({ label, argv }) => `- Verify \`${label}\`: ${argv.map((value) => `\`${value}\``).join(' ')}`);
   const resourceLines = sections.has('Resources') ? sections.get('Resources') : null;
   parseStackResourceLines(resourceLines === null ? undefined : resourceLines, { path: STACK_PATH });
@@ -221,30 +210,15 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
     environmentFileLines === null ? undefined : environmentFileLines,
     { path: STACK_PATH },
   );
-  const launchLines = sections.has('Launch') ? sections.get('Launch') : null;
-  parseStackLaunchLines(launchLines === null ? undefined : launchLines, { path: STACK_PATH });
-  const deploymentLines = sections.has('Deployment') ? sections.get('Deployment') : null;
-  parseStackDeploymentLines(
-    deploymentLines === null ? undefined : deploymentLines,
-    { path: STACK_PATH },
-  );
-  const workspaceSetupLines = sections.has('Workspace setup')
-    ? sections.get('Workspace setup')
-    : null;
-  parseStackWorkspaceSetupLines(
-    workspaceSetupLines === null ? undefined : workspaceSetupLines,
-    { path: STACK_PATH },
-  );
+  const extensionSections = opaqueStackSections(sections, STACK_SECTIONS);
   const rendered = renderStack({
-    commandLines,
     componentIds: selected,
-    deploymentLines,
     environmentDefaultLines,
     environmentFileLines,
-    launchLines,
     resourceLines,
+    extensionSections,
     stackPackages: selectedPackages,
-    workspaceSetupLines,
+    verificationLines,
   });
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
@@ -267,7 +241,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   };
 }
 
-function distinctCommands(commands) {
+function distinctVerificationCommands(commands) {
   const seen = new Set();
   return commands.filter((command) => {
     const key = JSON.stringify([command.label, command.argv]);
@@ -331,12 +305,16 @@ export async function readStack(projectRoot, { stackPackages = [] } = {}) {
     catalog,
     requested: componentIds(sections),
   })).map((piece) => customizePiece(projectRoot, piece)));
-  const projectCommands = parseStackCommandLines(
-    sections.get('Commands') || [],
+  const projectVerificationCommands = parseStackVerificationLines(
+    sections.get('Verification') || [],
     { path: STACK_PATH },
   ).map(({ line: _line, ...command }) => command);
-  const componentCommands = components.flatMap((piece) => piece.commands);
-  const commands = distinctCommands(projectCommands.length > 0 ? projectCommands : componentCommands);
+  const componentVerificationCommands = components.flatMap((piece) => piece.verificationCommands);
+  const verificationCommands = distinctVerificationCommands(
+    projectVerificationCommands.length > 0
+      ? projectVerificationCommands
+      : componentVerificationCommands,
+  );
   const cityPresentation = composeStackCityPresentation(components);
   const projectResources = sections.has('Resources')
     ? parseStackResourceLines(sections.get('Resources'), { path: STACK_PATH })
@@ -356,21 +334,10 @@ export async function readStack(projectRoot, { stackPackages = [] } = {}) {
     { path: STACK_PATH },
   );
   const environmentFiles = composeStackEnvironmentFiles(components, projectEnvironmentFiles);
-  const projectLaunch = parseStackLaunchLines(
-    sections.has('Launch') ? sections.get('Launch') : undefined,
-    { path: STACK_PATH },
+  const extensions = composeStackSections(
+    components,
+    opaqueStackSections(sections, STACK_SECTIONS),
   );
-  const launchTargets = composeStackLaunchTargets(components, projectLaunch);
-  const projectDeployment = parseStackDeploymentLines(
-    sections.has('Deployment') ? sections.get('Deployment') : undefined,
-    { path: STACK_PATH },
-  );
-  const deployment = composeStackDeployment(components, projectDeployment);
-  const projectWorkspaceSetup = parseStackWorkspaceSetupLines(
-    sections.has('Workspace setup') ? sections.get('Workspace setup') : undefined,
-    { path: STACK_PATH },
-  );
-  const workspaceSetup = composeStackWorkspaceSetup(components, projectWorkspaceSetup);
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
@@ -378,24 +345,20 @@ export async function readStack(projectRoot, { stackPackages = [] } = {}) {
       components: components.map(({ id }) => id),
       cityExclusions: cityPresentation.exclusions,
       cityRegions: cityPresentation.regions,
-      commands: commands.map(({ label, argv }) => ({ label, argv })),
+      verificationCommands: verificationCommands.map(({ label, argv }) => ({ label, argv })),
       environmentDefaults,
       environmentFiles,
-      launchTargets,
-      deployment,
+      extensions,
       resources,
-      workspaceSetup,
     })),
     components,
     stackPackages: declaredPackages,
     cityExclusions: cityPresentation.exclusions,
     cityRegions: cityPresentation.regions,
-    commands,
+    verificationCommands,
     environmentDefaults,
     environmentFiles,
-    launchTargets,
-    deployment,
-    workspaceSetup,
+    extensions,
     resources,
     guidance: composedProse(components, 'guidance'),
     adoption: composedProse(components, 'adoption'),
@@ -415,12 +378,15 @@ export function stackPromptContext(stack) {
     })),
     cityExclusions: stack.cityExclusions,
     cityRegions: stack.cityRegions,
-    verifyCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     environmentDefaults: stack.environmentDefaults,
     resources: stack.resources,
     environmentFiles: stack.environmentFiles,
-    launchTargets: stack.launchTargets,
-    deployment: stack.deployment,
-    workspaceSetup: stack.workspaceSetup,
+    extensions: stack.extensions.map(({ name, source, lines, diagnostics }) => ({
+      name,
+      source,
+      content: lines.join('\n'),
+      diagnostics,
+    })),
   };
 }

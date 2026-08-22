@@ -8,14 +8,13 @@ Before adding a helper or public operation, query `genesis index <name-or-path>`
 and reuse an existing function when it already owns the behavior.
 
 This is the implementation turn. Do not edit the Blueprint, Program, or
-`.genesis/`; the separate reconciliation turn owns explanatory changes. Keep an
-exact Stack `## Launch` declaration aligned when the implementation establishes
-or intentionally changes how the project is started or how a preview host may request
-an application preview identity. Declare only command paths, protocol, supported
-identity types, environment variable names, runtimes, and timeout policy; never
-put an environment value or secret in Stack. Never invent missing external-resource
-values. Preserve useful work and report a genuinely missing resource instead of
-constructing a parallel fallback.
+`.genesis/`; the separate reconciliation turn owns explanatory changes. Keep
+applicable consumer-owned Stack sections aligned when the implementation changes
+facts governed by those contracts. Follow the selected technology skill and the
+section's own schema; Genesis only transports the section and does not interpret
+or execute it. Never put an environment value or secret in Stack. Never invent
+missing external-resource values. Preserve useful work and report a genuinely
+missing resource instead of constructing a parallel fallback.
 
 Run focused checks when useful. Summarize files changed, checks actually run,
 and anything still requiring attention.
@@ -24,5 +23,5 @@ If no Stack components are selected, continue the project-opening
 conversation instead of guessing a technology. Use `genesis stack list` for
 the current catalog, present relevant choices, wait for an explicit decision,
 and add the selection with `genesis stack add <piece...>` before relying on
-technology-specific setup or launch behavior. Do not end after only updating
+technology-specific operations. Do not end after only updating
 or summarizing the Blueprint while the Stack remains empty.

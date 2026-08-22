@@ -175,7 +175,7 @@
       "implementationMap": "- `inspectProgram()` — validates operation-module shape and cited source existence.\n- `inspectProjectSkills()` — validates selected project skill structure and ownership state.\n- `inspectVerification()` — compares recorded evidence with current code and Stack.\n- `invalidResult()` — returns a bounded structural diagnostic for early failures.",
       "name": "check",
       "path": "genesis/program/inspection/check.md",
-      "publicContract": "`check()` reports Blueprint and Stack validity, Program structural state,\nselected Agent Skill state, declared environment-input presence, and\nverification evidence as current, stale, missing, invalid, or unconfigured.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
+      "publicContract": "`check()` reports Blueprint and Stack validity, Program structural state,\nselected Agent Skill state, declared environment-input presence, and\nverification evidence as current, stale, missing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -245,20 +245,20 @@
       "implementationMap": "- `projectSkillPlan()` — resolves core and selected authoritative skill sources.\n- `syncProjectSkills()` — safely reconciles owned copies with project directories.\n- `inspectProjectSkills()` — reports current, customized, missing, or invalid skill state.\n- `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.",
       "name": "manage",
       "path": "genesis/program/skills/manage.md",
-      "publicContract": "`genesis init`, `genesis adopt`, and `genesis stack add` synchronize complete\nstandard Agent Skill directories below `.agents/skills/`. Every project gets\nthe three Genesis workflow skills. A selected Stack piece may add one\nauthoritative skill from Genesis or an installed npm package. Generic official\nor host skills coexist normally and are not replaced by home-grown Genesis\nvariants.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, and a directory name\nmatching the skill name.",
+      "publicContract": "`genesis init`, `genesis adopt`, and `genesis stack add` synchronize complete\nstandard Agent Skill directories below `.agents/skills/`. Every project gets\nthe three Genesis workflow skills. A selected Stack piece may add one\nauthoritative skill from Genesis or an installed npm package. Generic official\nor host skills coexist normally and are not replaced by home-grown Genesis\nvariants.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, a directory name\nmatching the skill name, and relative Markdown references that exist inside the\nsame relocatable Skill root.",
       "sourceFileIds": [
         "file:src/index/agent-skills.js",
         "file:skills/genesis-project/SKILL.md",
         "file:skills/genesis-program/SKILL.md",
         "file:skills/genesis-deslop/SKILL.md",
-        "file:stacks/pieces/jskit.md"
+        "file:packages/genesis-stack/stacks/pieces/jskit.md"
       ],
       "sources": [
         "src/index/agent-skills.js",
         "skills/genesis-project/SKILL.md",
         "skills/genesis-program/SKILL.md",
         "skills/genesis-deslop/SKILL.md",
-        "stacks/pieces/jskit.md"
+        "packages/genesis-stack/stacks/pieces/jskit.md"
       ],
       "subsystem": "skills",
       "title": "Manage project Agent Skills"
@@ -279,7 +279,7 @@
         "file:src/index/stack-environment-files.js",
         "file:src/index/stack-piece.js",
         "file:src/index/stack-process.js",
-        "file:stacks/pieces/jskit.md"
+        "file:packages/genesis-stack/stacks/pieces/jskit.md"
       ],
       "sources": [
         "src/index.js",
@@ -289,130 +289,57 @@
         "src/index/stack-environment-files.js",
         "src/index/stack-piece.js",
         "src/index/stack-process.js",
-        "stacks/pieces/jskit.md"
+        "packages/genesis-stack/stacks/pieces/jskit.md"
       ],
       "subsystem": "stack",
       "title": "Inspect Stack environment files"
     },
     {
-      "description": "Returns exact declarative launch data to a host without taking ownership of\nexecution.",
+      "description": "Returns exact consumer-owned Stack data without teaching Genesis what that\ndata means.",
       "districtId": "subsystem:stack",
-      "id": "operation:stack/inspect-launch",
-      "implementationMap": "- `parseStackLaunchLines()` — validates the concise Target, step, and optional Preview identity Markdown blocks.\n- `composeStackLaunchTargets()` — applies project replacement or unambiguous component composition.\n- `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with Workspace setup.\n- `missingStackResources()` — reports declared missing inputs without exposing their values.\n- `withStackEnvironmentDefaults()` — applies integration constants beneath explicit host values.",
-      "name": "inspect-launch",
-      "path": "genesis/program/stack/inspect-launch.md",
-      "publicContract": "`inspectLaunch()` reads the selected Stack and returns `ready`, `blocked`, or\n`unconfigured` with its identity hash, selected components, abstract runtime\nrequirements, public environment defaults, resource declarations and\ndiagnostics, and normalized launch targets. It inspects supplied environment\nvalues but never returns them. Each\ntarget contains argument arrays, a project-relative working directory, an\noptional preferred port, an application path, and exactly one final server\nstep. A target may also expose a normalized application-owned preview identity\ncommand capability: its project-owned command argv, protocol, supported\nidentity types, optional environment variable names, runtimes, and timeout.\nGenesis never reads or returns a value for those names. Genesis does not choose\na runtime, reserve a port, start or monitor a process, decide readiness, run an\nidentity command, supply a secret, control a browser, or manage Git and\ncredentials.\nAn explicit readable project Launch section replaces component defaults.\nOtherwise component targets compose as complete units; duplicate target ids and\nmultiple defaults are rejected rather than merged or inferred. The `jskit`\ncomponent declares build followed by `npm start`; generic `nodejs` and `php`\ndeclare no target.",
+      "id": "operation:stack/inspect-opaque-section",
+      "implementationMap": "- `opaqueStackSections()` — separates consumer sections from Genesis-owned Stack grammar without parsing their bodies.\n- `composeStackSections()` — applies project precedence and generic ambiguity diagnostics by exact section name.\n- `inspectProjectStackSection()` — emits the stable `genesis.stack-section.v1` projection.",
+      "name": "inspect-opaque-section",
+      "path": "genesis/program/stack/inspect-opaque-section.md",
+      "publicContract": "`inspectStackSection()` and `genesis inspect section <name>` return one exact\nproject or selected-component section with its source, lines, content hash,\nStack hash, and generic composition diagnostics. Genesis treats the body as an\nopaque value. The consumer that chose the section name owns its schema,\nvalidation, execution, and evidence of success.\nA project section replaces component defaults with the same name. Without a\nproject declaration, exactly one component may provide the section; competing\ncomponent declarations are blocked rather than merged. An absent section is\nhonestly unconfigured.",
       "sourceFileIds": [
         "file:src/index.js",
-        "file:src/index/launch.js",
+        "file:src/cli.js",
         "file:src/index/stack.js",
-        "file:src/index/stack-environment-defaults.js",
-        "file:src/index/stack-launch.js",
-        "file:src/index/stack-process.js",
-        "file:src/index/stack-preflight.js",
-        "file:stacks/pieces/jskit.md",
-        "file:stacks/pieces/nodejs.md",
-        "file:stacks/pieces/php.md"
-      ],
-      "sources": [
-        "src/index.js",
-        "src/index/launch.js",
-        "src/index/stack.js",
-        "src/index/stack-environment-defaults.js",
-        "src/index/stack-launch.js",
-        "src/index/stack-process.js",
-        "src/index/stack-preflight.js",
-        "stacks/pieces/jskit.md",
-        "stacks/pieces/nodejs.md",
-        "stacks/pieces/php.md"
-      ],
-      "subsystem": "stack",
-      "title": "Inspect Stack launch targets"
-    },
-    {
-      "description": "Returns one exact dependency-preparation recipe to a host without taking\nownership of execution.",
-      "districtId": "subsystem:stack",
-      "id": "operation:stack/inspect-workspace-setup",
-      "implementationMap": "- `parseStackWorkspaceSetupLines()` — parses readable ordered Prepare entries and optional readiness markers into safe argv data.\n- `composeStackWorkspaceSetup()` — applies project precedence and reports competing component recipes.\n- `inspectProjectWorkspaceSetup()` — returns the normalized host contract and exact ready-recipe hash without executing it.\n- `isSafeProcessExecutable()` and `isCanonicalProjectWorkdir()` — share process-boundary validation with verification and Launch declarations.",
-      "name": "inspect-workspace-setup",
-      "path": "genesis/program/stack/inspect-workspace-setup.md",
-      "publicContract": "`inspectWorkspaceSetup()` reads the effective Stack and returns `ready`,\n`blocked`, or `unconfigured` with its Stack hash, exact ready-recipe hash,\nselected components, recipe source, distinct abstract runtime requirements, normalized ordered\nsteps, and diagnostics. Each step contains a human label, exact argument array,\nruntime requirements, canonical project-relative working directory, and an\noptional project-relative readiness marker. A missing marker keeps the result\nunconfigured with a `STACK_WORKSPACE_SETUP_WAITING` diagnostic until a later\ninspection; it is not a command failure or ambiguity. The\nAPI accepts an environment object for host-boundary consistency but v1 neither\nreads nor returns its values. General Stack resources do not gate workspace\npreparation.\nOne project `## Workspace setup` section replaces every component default.\nWithout it, exactly one component recipe is used, none is unconfigured, and\nseveral are blocked as ambiguous rather than guessed or merged. `jskit` waits\nfor `package.json`, then provides `npm install` with the `nodejs` runtime;\ngeneric `nodejs` and `php` provide no installer. Genesis never executes a step\nor owns runtime versions, caches, process isolation, credentials, or session\nlifecycle.",
-      "sourceFileIds": [
-        "file:src/index.js",
-        "file:src/index/workspace-setup.js",
-        "file:src/index/stack.js",
-        "file:src/index/stack-workspace-setup.js",
-        "file:src/index/stack-process.js",
         "file:src/index/stack-piece.js",
-        "file:src/index/utils.js",
-        "file:stacks/pieces/jskit.md",
-        "file:stacks/pieces/nodejs.md",
-        "file:stacks/pieces/php.md"
+        "file:src/index/stack-section.js",
+        "file:src/index/stack-section-inspection.js"
       ],
       "sources": [
         "src/index.js",
-        "src/index/workspace-setup.js",
+        "src/cli.js",
         "src/index/stack.js",
-        "src/index/stack-workspace-setup.js",
-        "src/index/stack-process.js",
         "src/index/stack-piece.js",
-        "src/index/utils.js",
-        "stacks/pieces/jskit.md",
-        "stacks/pieces/nodejs.md",
-        "stacks/pieces/php.md"
+        "src/index/stack-section.js",
+        "src/index/stack-section-inspection.js"
       ],
       "subsystem": "stack",
-      "title": "Inspect Stack workspace setup"
+      "title": "Inspect an opaque Stack section"
     },
     {
-      "description": "Lists the technology-guidance components bundled with the installed Genesis\npackage.",
+      "description": "Lists technology-guidance components from explicitly supplied or\nproject-recorded Stack packages.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/list",
-      "implementationMap": "- `readBuiltinStackCatalog()` — loads and validates every bundled component.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.\n- `parseStackEnvironmentFileLines()` — validates optional host projection declarations.\n- `parseStackWorkspaceSetupLines()` — validates optional human-readable preparation recipes.",
+      "implementationMap": "- `readStackCatalog()` — loads and validates explicitly selected npm Stack packages.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.\n- `parseStackEnvironmentFileLines()` — validates optional host projection declarations.\n- `opaqueStackSections()` — preserves every non-Genesis section for its consumer.",
       "name": "list",
       "path": "genesis/program/stack/list.md",
-      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory, and\ndeclared resources, structural indexers, optional Workspace setup steps, and\noptional environment-file declarations and launch target ids. The CLI renders the same catalog through\n`genesis stack list`. The built-in `vue` piece depends on `nodejs`, contributes\nsupplemental reactive hydration guidance, and does not own or replace a generic\n`vue` Agent Skill. The concrete `jskit` piece provides workspace installation\nand application Launch recipes; generic `nodejs` and `php` provide neither.",
+      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory,\ndeclared resources and structural indexers. The CLI renders the same catalog\nthrough `genesis stack list`. Consumer-owned sections remain opaque and are not\nprojected as operation-specific fields.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/stack-catalog.js",
-        "file:src/index/stack-piece.js",
-        "file:stacks/pieces/nodejs.md",
-        "file:stacks/pieces/mysql.md",
-        "file:stacks/pieces/jskit.md",
-        "file:stacks/pieces/jskit-mysql.md",
-        "file:stacks/pieces/python.md",
-        "file:stacks/pieces/java.md",
-        "file:stacks/pieces/csharp.md",
-        "file:stacks/pieces/cpp.md",
-        "file:stacks/pieces/php.md",
-        "file:stacks/pieces/go.md",
-        "file:stacks/pieces/rust.md",
-        "file:stacks/pieces/ruby.md",
-        "file:stacks/pieces/kotlin.md",
-        "file:stacks/pieces/shell.md",
-        "file:stacks/pieces/vue.md"
+        "file:src/index/stack-piece.js"
       ],
       "sources": [
         "src/index.js",
         "src/cli.js",
         "src/index/stack-catalog.js",
-        "src/index/stack-piece.js",
-        "stacks/pieces/nodejs.md",
-        "stacks/pieces/mysql.md",
-        "stacks/pieces/jskit.md",
-        "stacks/pieces/jskit-mysql.md",
-        "stacks/pieces/python.md",
-        "stacks/pieces/java.md",
-        "stacks/pieces/csharp.md",
-        "stacks/pieces/cpp.md",
-        "stacks/pieces/php.md",
-        "stacks/pieces/go.md",
-        "stacks/pieces/rust.md",
-        "stacks/pieces/ruby.md",
-        "stacks/pieces/kotlin.md",
-        "stacks/pieces/shell.md",
-        "stacks/pieces/vue.md"
+        "src/index/stack-piece.js"
       ],
       "subsystem": "stack",
       "title": "List Stack components"
@@ -421,20 +348,19 @@
       "description": "Records the technology guidance and checks that apply to the current project.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/select",
-      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackCommandLines()` — validates shell-free verification command data.\n- `composeStackEnvironmentDefaults()` — composes public integration constants and rejects conflicts.\n- `parseStackWorkspaceSetupLines()` — validates ordered shell-free preparation steps and optional project-relative readiness markers.\n- `composeStackWorkspaceSetup()` — applies the project override or reports competing component defaults without merging them.\n- `parseStackLaunchLines()` — validates readable Launch targets, argument tokens, and optional Preview identity capabilities.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves and composes the stored selection, executable contracts, public environment defaults, and effective prose without hashing prose as evidence.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
+      "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `parseStackVerificationLines()` — validates shell-free Genesis Verification data.\n- `composeStackEnvironmentDefaults()` — composes public integration constants and rejects conflicts.\n- `composeStackSections()` — transports arbitrary consumer sections with project replacement and generic ambiguity diagnostics.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves and composes the stored selection, Verification, declarations, opaque extensions, and effective prose without hashing prose as evidence.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
       "name": "select",
       "path": "genesis/program/stack/select.md",
-      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project verification commands or its\noptional Workspace setup and Launch contracts or matching customization files.\nUnknown, cyclic, or conflicting selections fail with a concrete diagnostic. The\nCLI exposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description, Guidance, and Deslop prose. Selection also synchronizes\nthe complete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
+      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project Verification, opaque\nconsumer-owned sections, or matching customization files.\nUnknown, cyclic, or conflicting selections fail with a concrete diagnostic. The\nCLI exposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description, Guidance, and Deslop prose. Selection also synchronizes\nthe complete authoritative Agent Skill directories declared by selected pieces;\nunmanaged and locally customized project skills are preserved. Selection also\nrefreshes both derived City files so newly selected structural indexers become\navailable immediately.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/stack.js",
         "file:src/index/stack-composition.js",
-        "file:src/index/stack-command.js",
         "file:src/index/stack-environment-defaults.js",
-        "file:src/index/stack-workspace-setup.js",
-        "file:src/index/stack-process.js",
         "file:src/index/stack-piece.js",
+        "file:src/index/stack-section.js",
+        "file:src/index/stack-verification.js",
         "file:src/index/agent-skills.js",
         "file:src/index/code-index.js"
       ],
@@ -443,11 +369,10 @@
         "src/cli.js",
         "src/index/stack.js",
         "src/index/stack-composition.js",
-        "src/index/stack-command.js",
         "src/index/stack-environment-defaults.js",
-        "src/index/stack-workspace-setup.js",
-        "src/index/stack-process.js",
         "src/index/stack-piece.js",
+        "src/index/stack-section.js",
+        "src/index/stack-verification.js",
         "src/index/agent-skills.js",
         "src/index/code-index.js"
       ],
@@ -458,10 +383,10 @@
       "description": "Runs the concrete checks selected for the project and records exactly what\npassed.",
       "districtId": "subsystem:verification",
       "id": "operation:verification/verify",
-      "implementationMap": "- `missingStackResources()` — checks generic alternatives declared by Stack data.\n- `inspectWorkspaceSetupForStack()` — shares readiness semantics with hosts before verification.\n- `withStackEnvironmentDefaults()` — resolves public defaults beneath explicit environment values.\n- `runProcess()` — executes one bounded command without a shell.\n- `writeVerification()` — atomically records passing evidence.",
+      "implementationMap": "- `missingStackResources()` — checks generic alternatives declared by Stack data.\n- `withStackEnvironmentDefaults()` — resolves public defaults beneath explicit environment values.\n- `runProcess()` — executes one bounded command without a shell.\n- `writeVerification()` — atomically records passing evidence.",
       "name": "verify",
       "path": "genesis/program/verification/verify.md",
-      "publicContract": "`verify()` first observes the selected technology's Workspace setup readiness.\nA missing declared project marker returns `unconfigured` without evaluating\nlater resources or running a command; a conflicting setup contract is blocked.\nOnce the workspace exists, verification applies public Stack defaults beneath\nexplicit environment values, reports missing Stack-declared inputs, then runs\nevery declared command directly without a shell. Only a complete successful run\nwrites `.genesis/verification.json` for the exact code, Stack, and commands; a\nfailed run clears prior passing evidence. The Stack identity covers selected\ncomponents and concrete environment defaults, resource, Workspace setup,\nLaunch, and command contracts, not Description, Guidance, Deslop, or Agent\nSkill prose.",
+      "publicContract": "`verify()` applies public Stack defaults beneath explicit environment values,\nreports missing Stack-declared inputs, then runs every Genesis-owned\nVerification command directly without a shell. Only a complete successful run\nwrites `.genesis/verification.json` for the exact code, Stack, and commands; a\nfailed run clears prior passing evidence. The Stack identity covers selected\ncomponents, declarations, Verification commands, and opaque consumer sections,\nnot Description, Guidance, Deslop, or Agent Skill prose.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -469,8 +394,7 @@
         "file:src/index/project-state.js",
         "file:src/index/process.js",
         "file:src/index/stack-environment-defaults.js",
-        "file:src/index/stack-preflight.js",
-        "file:src/index/workspace-setup.js"
+        "file:src/index/stack-preflight.js"
       ],
       "sources": [
         "src/index.js",
@@ -479,8 +403,7 @@
         "src/index/project-state.js",
         "src/index/process.js",
         "src/index/stack-environment-defaults.js",
-        "src/index/stack-preflight.js",
-        "src/index/workspace-setup.js"
+        "src/index/stack-preflight.js"
       ],
       "subsystem": "verification",
       "title": "Verify the project"
@@ -862,7 +785,7 @@
     {
       "fromId": "operation:skills/manage",
       "kind": "implemented-by",
-      "toId": "file:stacks/pieces/jskit.md"
+      "toId": "file:packages/genesis-stack/stacks/pieces/jskit.md"
     },
     {
       "fromId": "operation:stack/inspect-environment-files",
@@ -902,107 +825,37 @@
     {
       "fromId": "operation:stack/inspect-environment-files",
       "kind": "implemented-by",
-      "toId": "file:stacks/pieces/jskit.md"
+      "toId": "file:packages/genesis-stack/stacks/pieces/jskit.md"
     },
     {
-      "fromId": "operation:stack/inspect-launch",
+      "fromId": "operation:stack/inspect-opaque-section",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
     },
     {
-      "fromId": "operation:stack/inspect-launch",
+      "fromId": "operation:stack/inspect-opaque-section",
       "kind": "implemented-by",
-      "toId": "file:src/index/launch.js"
+      "toId": "file:src/cli.js"
     },
     {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-environment-defaults.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-launch.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-process.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-preflight.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/jskit.md"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/nodejs.md"
-    },
-    {
-      "fromId": "operation:stack/inspect-launch",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/php.md"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
-      "kind": "implemented-by",
-      "toId": "file:src/index.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
-      "kind": "implemented-by",
-      "toId": "file:src/index/workspace-setup.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
+      "fromId": "operation:stack/inspect-opaque-section",
       "kind": "implemented-by",
       "toId": "file:src/index/stack.js"
     },
     {
-      "fromId": "operation:stack/inspect-workspace-setup",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-workspace-setup.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-process.js"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
+      "fromId": "operation:stack/inspect-opaque-section",
       "kind": "implemented-by",
       "toId": "file:src/index/stack-piece.js"
     },
     {
-      "fromId": "operation:stack/inspect-workspace-setup",
+      "fromId": "operation:stack/inspect-opaque-section",
       "kind": "implemented-by",
-      "toId": "file:src/index/utils.js"
+      "toId": "file:src/index/stack-section.js"
     },
     {
-      "fromId": "operation:stack/inspect-workspace-setup",
+      "fromId": "operation:stack/inspect-opaque-section",
       "kind": "implemented-by",
-      "toId": "file:stacks/pieces/jskit.md"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/nodejs.md"
-    },
-    {
-      "fromId": "operation:stack/inspect-workspace-setup",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/php.md"
+      "toId": "file:src/index/stack-section-inspection.js"
     },
     {
       "fromId": "operation:stack/list",
@@ -1023,81 +876,6 @@
       "fromId": "operation:stack/list",
       "kind": "implemented-by",
       "toId": "file:src/index/stack-piece.js"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/nodejs.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/mysql.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/jskit.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/jskit-mysql.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/python.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/java.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/csharp.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/cpp.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/php.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/go.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/rust.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/ruby.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/kotlin.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/shell.md"
-    },
-    {
-      "fromId": "operation:stack/list",
-      "kind": "implemented-by",
-      "toId": "file:stacks/pieces/vue.md"
     },
     {
       "fromId": "operation:stack/select",
@@ -1122,27 +900,22 @@
     {
       "fromId": "operation:stack/select",
       "kind": "implemented-by",
-      "toId": "file:src/index/stack-command.js"
-    },
-    {
-      "fromId": "operation:stack/select",
-      "kind": "implemented-by",
       "toId": "file:src/index/stack-environment-defaults.js"
     },
     {
       "fromId": "operation:stack/select",
       "kind": "implemented-by",
-      "toId": "file:src/index/stack-workspace-setup.js"
-    },
-    {
-      "fromId": "operation:stack/select",
-      "kind": "implemented-by",
-      "toId": "file:src/index/stack-process.js"
-    },
-    {
-      "fromId": "operation:stack/select",
-      "kind": "implemented-by",
       "toId": "file:src/index/stack-piece.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-section.js"
+    },
+    {
+      "fromId": "operation:stack/select",
+      "kind": "implemented-by",
+      "toId": "file:src/index/stack-verification.js"
     },
     {
       "fromId": "operation:stack/select",
@@ -1188,14 +961,9 @@
       "fromId": "operation:verification/verify",
       "kind": "implemented-by",
       "toId": "file:src/index/stack-preflight.js"
-    },
-    {
-      "fromId": "operation:verification/verify",
-      "kind": "implemented-by",
-      "toId": "file:src/index/workspace-setup.js"
     }
   ],
-  "programHash": "sha256:25f9bc494688ae15ca0265c65b0de947d2be58114d413e13b13a50b501e240a0",
+  "programHash": "sha256:abc0cb110b73baefae89dc6764e4c4b75643ac044fdc7b84ed142abad1a21e3d",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

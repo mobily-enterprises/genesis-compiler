@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.2.12",
+  "version": "1.2.13",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with optional Codex hooks.",
   "repository": {
@@ -25,7 +25,6 @@
     ".agents/plugins/marketplace.json",
     "bin",
     "docs/assurance-model.md",
-    "docs/preview-identity-command.md",
     "docs/stack-components.md",
     "docs/prompt-integration.md",
     "prompts/blueprint.txt",

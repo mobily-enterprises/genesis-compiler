@@ -9,13 +9,10 @@ import {
   getContext,
   indexCodebase,
   initialize,
-  inspectDeployment,
   inspectEnvironment,
-  inspectLaunch,
-  inspectWorkspaceSetup,
+  inspectStackSection,
   installCodex,
   listStackPieces,
-  prepareWorkspace,
   verify,
 } from './index.js';
 import {
@@ -35,8 +32,8 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis context <path...>
   genesis index [function-or-path...]
-  genesis inspect <workspace|environment|launch|deployment>
-  genesis prepare
+  genesis inspect environment
+  genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|program|blueprint|describe|review> [request...]
   genesis verify
@@ -54,7 +51,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'inspect', 'prepare', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'inspect', 'prompt', 'stack', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -105,10 +102,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    if (operands.length !== 1 || !['workspace', 'environment', 'launch', 'deployment'].includes(operands[0])) {
+    const ordinaryInspection = operands.length === 1 && operands[0] === 'environment';
+    const sectionInspection = operands.length >= 2 && operands[0] === 'section';
+    if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires exactly one of: workspace, environment, launch, deployment.',
+        'Command inspect requires environment or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
@@ -134,10 +133,8 @@ function writeCheck(result) {
   line(process.stdout, `Stack: ${result.stack}`);
   line(process.stdout, `Agent Skills: ${result.skills}`);
   line(process.stdout, `Program: ${result.program}`);
-  line(process.stdout, `Workspace setup: ${result.workspaceSetup}`);
   line(process.stdout, `Environment: ${result.environment}`);
-  line(process.stdout, `Launch: ${result.launch}`);
-  line(process.stdout, `Deployment: ${result.deployment}`);
+  line(process.stdout, `Stack extensions: ${result.extensions}`);
   line(process.stdout, `Resource inputs: ${result.resources}`);
   line(process.stdout, `Verification: ${result.verification}`);
   namedItems('Program files', result.programFiles);
@@ -152,21 +149,14 @@ function writeInspection(result) {
   line(process.stdout, `${title}: ${result.status}`);
   namedItems('Components', result.components);
   namedItems('Runtimes', result.runtimeRequirements);
-  if (result.inspection === 'workspace') {
-    namedItems('Preparation steps', result.steps.map(({ label, argv, workdir }) => (
-      `${label} in ${workdir}: ${argv.join(' ')}`
-    )));
-  } else if (result.inspection === 'environment') {
+  if (result.inspection === 'environment') {
     namedItems('Public defaults', result.environmentDefaults.map(({ name, value }) => `${name}=${value}`));
     namedItems('Environment files', result.files.map(({ format, path: filePath }) => `${format}: ${filePath}`));
-  } else if (result.inspection === 'launch') {
-    namedItems('Targets', result.targets.map(({ id, label, urlPath, steps }) => (
-      `${id} (${label}) ${urlPath}: ${steps.map(({ argv }) => argv.join(' ')).join(' -> ')}`
-    )));
-  } else {
-    namedItems('Deployment steps', result.steps.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
+  } else if (result.inspection === 'section') {
+    if (result.source) line(process.stdout, `Source: ${result.source}`);
+    if (result.content) process.stdout.write(`${result.content}\n`);
   }
-  namedItems('Resources', result.resources.map(({ component, resource }) => (
+  namedItems('Resources', result.resources?.map(({ component, resource }) => (
     `${resource.id} (${resource.kind}, ${component})`
   )));
   for (const item of result.diagnostics || []) line(process.stdout, `${item.code}: ${item.message}`);
@@ -215,19 +205,6 @@ function writeResult(command, result) {
     writeInspection(result);
     return;
   }
-  if (command === 'prepare') {
-    if (result.summary) line(process.stdout, result.summary);
-    namedItems('Commands', result.commands?.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
-    for (const item of result.diagnostics || []) {
-      line(process.stdout, `${item.code}: ${item.message}`);
-      for (const field of ['stdout', 'stderr']) {
-        const output = item.details?.[field]?.trim();
-        if (output) line(process.stdout, output);
-      }
-    }
-    line(process.stdout, `prepare: ${result.status}`);
-    return;
-  }
   if (command === 'hook') {
     if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
     else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
@@ -243,7 +220,7 @@ function writeResult(command, result) {
   }
   if (result.summary) line(process.stdout, result.summary);
   namedItems('Changed files', result.changedFiles);
-  namedItems('Commands', result.commands?.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
+  namedItems('Verification commands', result.commands?.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
   for (const item of result.diagnostics || []) {
     line(process.stdout, `${item.code}: ${item.message}`);
     for (const field of ['stdout', 'stderr']) {
@@ -294,26 +271,21 @@ async function execute({ command, operands, options }, { signal } = {}) {
   if (command === 'context') return getContext({ paths: operands, projectRoot, stackPackages });
   if (command === 'index') return indexCodebase({ projectRoot, queries: operands, stackPackages });
   if (command === 'inspect') {
-    const inspections = {
-      workspace: inspectWorkspaceSetup,
-      environment: inspectEnvironment,
-      launch: inspectLaunch,
-      deployment: inspectDeployment,
-    };
+    if (operands[0] === 'section') {
+      return {
+        inspection: 'section',
+        ...await inspectStackSection({
+          name: operands.slice(1).join(' '),
+          projectRoot,
+          stackPackages,
+        }),
+      };
+    }
+    const inspections = { environment: inspectEnvironment };
     return {
       inspection: operands[0],
       ...await inspections[operands[0]]({ projectRoot, stackPackages }),
     };
-  }
-  if (command === 'prepare') {
-    return prepareWorkspace({
-      projectRoot,
-      signal,
-      stackPackages,
-      onEvent: (event) => {
-        if (!options.json) line(process.stderr, event.message);
-      },
-    });
   }
   if (command === 'hook') {
     if (operands[0] === 'discover') {
@@ -356,7 +328,7 @@ export async function runCli(argv = process.argv.slice(2)) {
       return 0;
     }
     options = parsed.options;
-    const finiteCommand = ['prepare', 'verify'].includes(parsed.command);
+    const finiteCommand = parsed.command === 'verify';
     if (finiteCommand) {
       process.once('SIGINT', abort);
       process.once('SIGTERM', abort);

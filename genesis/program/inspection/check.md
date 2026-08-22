@@ -18,6 +18,8 @@ software are semantically correct.
 `check()` reports Blueprint and Stack validity, Program structural state,
 selected Agent Skill state, declared environment-input presence, and
 verification evidence as current, stale, missing, invalid, or unconfigured.
+It also reports whether consumer-owned Stack sections compose unambiguously,
+without validating their private schemas.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
 

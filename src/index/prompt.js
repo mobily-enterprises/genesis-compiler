@@ -390,7 +390,7 @@ export async function generateProjectPrompt({
     resourceInputs: missing.length > 0
       ? { status: 'missing', diagnostics: missing }
       : { status: 'present' },
-    verificationCommands: stack.commands.map(({ label, argv }) => ({ label, argv })),
+    verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     agentSkills: { status: projectSkills.status },
     codeIndex: codeIndexContext(index),
   };

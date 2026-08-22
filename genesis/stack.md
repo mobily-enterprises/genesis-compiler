@@ -1,8 +1,11 @@
 # Stack
 
+## Stack packages
+- `genesis-stack`
+
 ## Components
 - `nodejs`
 
-## Commands
+## Verification
 
 - Verify `tests`: `npm` `test`

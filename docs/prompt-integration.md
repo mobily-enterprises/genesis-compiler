@@ -37,7 +37,7 @@ Genesis keeps each instruction at one useful level:
   workflow skill and states only that turn's edit boundary.
 - a declared Stack package's `stacks/pieces/<component>.md` supplies concise Description, supplemental
   Guidance, Adoption requirements, Resources, Deslop overlays, structural Indexers, verification
-  Commands, and an optional authoritative Agent Skill source.
+  commands, opaque consumer sections, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
 - The generated JSON block contains current structural facts and warnings.
@@ -59,10 +59,10 @@ then creates one Blueprint and subsystem-oriented Program.
 
 Adoption does not upgrade an application's technology foundation. Component
 defaults apply only when direct source evidence matches. Older or otherwise
-different applications receive complete project-owned declarations for setup,
-environment/resources, Launch and Preview identity, verification, and
-deployment as applicable, so a host never executes a newly selected
-component's current command against source that does not provide it.
+different applications receive complete project-owned environment/resource,
+Verification, and consumer-owned opaque declarations as applicable. Genesis
+does not interpret those opaque bodies; the consumer's schema and technology
+skill determine what must be preserved.
 
 Codex users can run `genesis codex install` once to install the packaged
 Genesis discovery plugin. Its `SessionStart` hook executes before the first

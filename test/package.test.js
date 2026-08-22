@@ -14,14 +14,11 @@ test('public surface is prompt generation plus deterministic project operations'
     'getContext',
     'indexCodebase',
     'initialize',
-    'inspectDeployment',
     'inspectDerivedArtifacts',
     'inspectEnvironment',
-    'inspectLaunch',
-    'inspectWorkspaceSetup',
+    'inspectStackSection',
     'installCodex',
     'listStackPieces',
-    'prepareWorkspace',
     'verify',
   ]);
 });
@@ -30,7 +27,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
-  assert.equal(manifest.version, '1.2.12');
+  assert.equal(manifest.version, '1.2.13');
   assert.equal(Object.keys(manifest.dependencies).some((name) => name.startsWith('@jskit-ai/')), false);
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
@@ -38,7 +35,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   assert.equal(manifest.files.includes('plugins/genesis'), true);
   assert.equal(manifest.files.includes('skills'), true);
   assert.equal(manifest.files.includes('stacks/pieces'), false);
-  assert.equal(manifest.files.includes('docs/preview-identity-command.md'), true);
+  assert.equal(manifest.files.includes('docs/preview-identity-command.md'), false);
   assert.deepEqual(manifest.files.filter((entry) => entry.startsWith('prompts/')).sort(), [
     'prompts/adopt.txt',
     'prompts/blueprint.txt',

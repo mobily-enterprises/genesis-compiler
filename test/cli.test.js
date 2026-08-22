@@ -14,7 +14,7 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'inspect', 'prepare', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'inspect', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
@@ -22,41 +22,33 @@ test('CLI exposes prompt generation and deterministic project operations', async
   assert.match(stdout, /blueprint\|describe\|review/u);
 });
 
-test('CLI exposes portable Stack inspectors without executing host-owned behavior', async (t) => {
+test('CLI exposes opaque Stack sections without executing consumer-owned behavior', async (t) => {
   const root = await testProject(t, {
     environmentDefaults: ['- Default `CATALOG_DRIVER`: `native`'],
-    workspaceSetup: ['- Prepare `Compile` with `cpp`: `cmake` `--build` `build`'],
-    launch: [
-      '### Target `catalog`: Run catalogue server',
-      '',
-      '- Default.',
-      '- Preferred port: `8080`',
-      '- Ready when: `GET` `/health` returns `204`',
-      '- Runtimes: `cpp`',
-      '- Serve `Start`: `build/catalog-server` `--host` `{host}` `--port` `{port}`',
-    ],
-    deployment: [
-      '- Workdir: `.`',
-      '- Runtimes: `cpp`',
-      '- Ready when: `GET` `/health` returns `204`',
-      '- Serve `Start`: `build/catalog-server`',
+    sections: [
+      { name: 'Compiler contract', lines: ['- Invoke: `cmake` `--build` `build`'] },
+      { name: 'Runner contract', lines: ['- Invoke: `build/catalog-server`'] },
+      { name: 'Publisher contract', lines: ['- Invoke: `build/publish-catalog`'] },
     ],
   });
 
-  const expected = {
-    workspace: ['ready', 'Compile'],
-    environment: ['ready', 'CATALOG_DRIVER'],
-    launch: ['ready', 'catalog-server'],
-    deployment: ['ready', 'catalog-server'],
-  };
-  for (const [inspection, [status, evidence]] of Object.entries(expected)) {
-    const result = await exec(process.execPath, [
-      cli, 'inspect', inspection, '--project-root', root, '--json',
+  const environment = await exec(process.execPath, [
+    cli, 'inspect', 'environment', '--project-root', root, '--json',
+  ]);
+  assert.equal(JSON.parse(environment.stdout).status, 'ready');
+  assert.match(environment.stdout, /CATALOG_DRIVER/u);
+  for (const [name, evidence] of [
+    ['Compiler contract', 'cmake'],
+    ['Runner contract', 'catalog-server'],
+    ['Publisher contract', 'publish-catalog'],
+  ]) {
+    const section = await exec(process.execPath, [
+      cli, 'inspect', 'section', name, '--project-root', root, '--json',
     ]);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.inspection, inspection);
-    assert.equal(parsed.status, status);
-    assert.match(result.stdout, new RegExp(evidence, 'u'));
+    const parsedSection = JSON.parse(section.stdout);
+    assert.equal(parsedSection.inspection, 'section');
+    assert.equal(parsedSection.status, 'ready');
+    assert.match(parsedSection.content, new RegExp(evidence, 'u'));
   }
   await assert.rejects(readFile(path.join(root, 'prepared.txt'), 'utf8'));
 });
@@ -73,28 +65,6 @@ test('CLI lists a project-recorded Stack catalog without host flags', async (t) 
   assert.equal(result.pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(result.pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(result.pieces.some(({ id }) => id === 'java'), true);
-});
-
-test('CLI prepares a workspace from the exact Stack recipe', async (t) => {
-  const root = await testProject(t, {
-    workspaceSetup: [
-      '- Prepare `Record setup` with `nodejs`: `node` `scripts/record-setup.mjs`',
-    ],
-    files: {
-      'scripts/record-setup.mjs': "import { writeFile } from 'node:fs/promises';\nawait writeFile('prepared.txt', process.env.GENESIS_PREPARE_PROOF || 'missing');\n",
-    },
-  });
-  const { stdout, stderr } = await exec(process.execPath, [
-    cli, 'prepare', '--project-root', root,
-  ], {
-    env: { ...process.env, GENESIS_PREPARE_PROOF: 'ready' },
-  });
-
-  assert.match(stderr, /Preparing: Record setup\./u);
-  assert.match(stdout, /Prepared the workspace with 1 command\./u);
-  assert.match(stdout, /Record setup: node scripts\/record-setup\.mjs/u);
-  assert.match(stdout, /prepare: passed/u);
-  assert.equal(await readFile(path.join(root, 'prepared.txt'), 'utf8'), 'ready');
 });
 
 test('CLI writes both City projections and queries existing functions', async (t) => {
@@ -129,7 +99,7 @@ test('CLI adopt initializes an existing project and returns its operational adop
   assert.match(stdout, /This is a personal notes application\./u);
   assert.match(stdout, /Import the codebase's factual\s+product and operational contracts/u);
   assert.match(stdout, /genesis prompt --task adopt/u);
-  assert.match(stdout, /application-owned Preview identity helper/u);
+  assert.match(stdout, /every consumer-owned Stack section supported by direct source evidence/u);
   assert.match(stdout, /Do not install dependencies, prepare a database/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');

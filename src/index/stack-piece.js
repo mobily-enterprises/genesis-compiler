@@ -1,16 +1,29 @@
 import { GenesisError } from './errors.js';
-import { parseStackCommandLines } from './stack-command.js';
 import { parseStackCityPresentationLines } from './stack-city-presentation.js';
-import { parseStackDeploymentLines } from './stack-deployment.js';
 import { parseStackEnvironmentDefaultLines } from './stack-environment-defaults.js';
 import { parseStackEnvironmentFileLines } from './stack-environment-files.js';
-import { parseStackLaunchLines } from './stack-launch.js';
-import { parseStackWorkspaceSetupLines } from './stack-workspace-setup.js';
+import { opaqueStackSections } from './stack-section.js';
+import { parseStackVerificationLines } from './stack-verification.js';
 import { normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
 const STACK_CUSTOMIZATION_FIELDS = new Set(['Description', 'Guidance', 'Adoption', 'Deslop']);
+const STACK_PIECE_SECTIONS = new Set([
+  'Adoption',
+  'City regions',
+  'Conflicts',
+  'Description',
+  'Deslop',
+  'Environment defaults',
+  'Environment files',
+  'Guidance',
+  'Indexers',
+  'Requires',
+  'Resources',
+  'Skill',
+  'Verification',
+]);
 
 export function normalizeStackPieceId(value, {
   code = 'STACK_PIECE_INVALID',
@@ -214,7 +227,8 @@ function resources(all, piecePath) {
 
 /**
  * Stack pieces are guidance, not a second programming language. Genesis reads
- * only the few sections it uses and deliberately ignores explanatory sections.
+ * only its own small grammar and preserves every other section as opaque data
+ * for the consumer that named it.
  */
 export function parseStackPieceSource(value, {
   expectedId,
@@ -231,7 +245,10 @@ export function parseStackPieceSource(value, {
   const adoption = textSection(all, 'Adoption');
   const deslop = textSection(all, 'Deslop');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
-  const commands = parseStackCommandLines(all.get('Commands') || [], { path: piecePath });
+  const verificationCommands = parseStackVerificationLines(
+    all.get('Verification') || [],
+    { path: piecePath },
+  );
   const cityPresentation = parseStackCityPresentationLines(
     all.has('City regions') ? all.get('City regions') : undefined,
     { path: piecePath },
@@ -244,17 +261,6 @@ export function parseStackPieceSource(value, {
     all.has('Environment files') ? all.get('Environment files') : undefined,
     { path: piecePath },
   );
-  const launch = parseStackLaunchLines(all.has('Launch') ? all.get('Launch') : undefined, {
-    path: piecePath,
-  });
-  const deployment = parseStackDeploymentLines(
-    all.has('Deployment') ? all.get('Deployment') : undefined,
-    { path: piecePath },
-  );
-  const workspaceSetup = parseStackWorkspaceSetupLines(
-    all.has('Workspace setup') ? all.get('Workspace setup') : undefined,
-    { path: piecePath },
-  );
   return {
     id,
     description,
@@ -265,14 +271,12 @@ export function parseStackPieceSource(value, {
     indexers: idList(all, 'Indexers', piecePath),
     skill: skill(all, piecePath),
     resources: resources(all, piecePath),
-    commands: commands.map(({ line: _line, ...command }) => command),
+    verificationCommands: verificationCommands.map(({ line: _line, ...command }) => command),
     cityExclusions: cityPresentation.exclusions,
     cityRegions: cityPresentation.regions,
     environmentDefaults,
     environmentFiles: environmentFiles || [],
-    launchTargets: launch?.targets || [],
-    deployment,
-    workspaceSetupSteps: workspaceSetup || [],
+    extensions: opaqueStackSections(all, STACK_PIECE_SECTIONS),
     deslop,
   };
 }
