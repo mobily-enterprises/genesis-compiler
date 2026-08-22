@@ -98,6 +98,21 @@ test('a host-supplied catalog is available before a new project records its Stac
   assert.doesNotMatch(result.prompt, /"stackPackages": \[\s+"genesis-stack"/u);
 });
 
+test('a host may hide a Stack piece from onboarding without removing it from operations', async (t) => {
+  const root = await testProject(t, { blueprint: '', stack: [] });
+  await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
+
+  const result = await generatePrompt({
+    hiddenStackPieces: ['vue'],
+    projectRoot: root,
+    stackPackages: ['genesis-stack'],
+    task: 'start',
+  });
+
+  assert.match(result.prompt, /"id": "jskit"/u);
+  assert.doesNotMatch(result.prompt, /"id": "vue"/u);
+});
+
 test('a host-supplied catalog remains available while building an existing project prompt', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People keep a persistent collection of notes.',

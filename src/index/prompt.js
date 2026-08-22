@@ -4,6 +4,7 @@ import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
 import { readStack, stackPromptContext } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
+import { normalizeStackPieceId } from './stack-piece.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
@@ -25,13 +26,16 @@ const DEFAULT_REQUEST = {
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
 };
 
-function stackCatalogContext(pieces = []) {
-  return pieces.map(({ id, description, requires, conflicts }) => ({
-    id,
-    description,
-    requires,
-    conflicts,
-  }));
+function stackCatalogContext(pieces = [], hiddenStackPieces = []) {
+  const hidden = new Set(hiddenStackPieces.map(normalizeStackPieceId));
+  return pieces
+    .filter(({ id }) => !hidden.has(id))
+    .map(({ id, description, requires, conflicts }) => ({
+      id,
+      description,
+      requires,
+      conflicts,
+    }));
 }
 
 function requestText(value, task) {
@@ -205,7 +209,14 @@ async function generateExplanationPrompt({ instructions, program, request, root,
   };
 }
 
-async function generateStartPrompt({ instructions, program, request, root, stackPackages }) {
+async function generateStartPrompt({
+  hiddenStackPieces,
+  instructions,
+  program,
+  request,
+  root,
+  stackPackages,
+}) {
   let blueprint;
   try {
     blueprint = await readBlueprint(root, { required: true });
@@ -255,7 +266,7 @@ async function generateStartPrompt({ instructions, program, request, root, stack
           description: blueprint.description,
         },
         stack: stackPromptContext(stack),
-        availableStackPieces: stackCatalogContext(catalog),
+        availableStackPieces: stackCatalogContext(catalog, hiddenStackPieces),
         program: programContext(program),
         codeIndex: codeIndexContext(index),
       },
@@ -273,6 +284,7 @@ async function generateStartPrompt({ instructions, program, request, root, stack
 
 export async function generateProjectPrompt({
   environment = process.env,
+  hiddenStackPieces = [],
   projectRoot,
   request = '',
   stackPackages = [],
@@ -314,6 +326,7 @@ export async function generateProjectPrompt({
   if (task === 'start') {
     return generateStartPrompt({
       instructions,
+      hiddenStackPieces,
       program,
       request: userRequest,
       root,
@@ -338,6 +351,7 @@ export async function generateProjectPrompt({
       if (error?.code !== 'STACK_REQUIRED') throw error;
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
+        hiddenStackPieces,
         program,
         request: userRequest,
         root,
@@ -347,6 +361,7 @@ export async function generateProjectPrompt({
     if (stack.components.length === 0) {
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
+        hiddenStackPieces,
         program,
         request: userRequest,
         root,

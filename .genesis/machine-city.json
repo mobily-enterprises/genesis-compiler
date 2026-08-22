@@ -327,7 +327,7 @@
       "title": "ast-grep.js"
     },
     {
-      "bytes": 14764,
+      "bytes": 15001,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -341,26 +341,27 @@
         "function:src/index/codex-hooks.js:codexSessionContext:function:118:8",
         "function:src/index/codex-hooks.js:codexAdoptionRecommendation:function:144:8",
         "function:src/index/codex-hooks.js:hookId:function:168:1",
-        "function:src/index/codex-hooks.js:zeroPaths:function:176:1",
-        "function:src/index/codex-hooks.js:repositorySnapshot:function:180:1",
-        "function:src/index/codex-hooks.js:hookStatePath:function:200:1",
-        "function:src/index/codex-hooks.js:writeTurnState:function:206:1",
-        "function:src/index/codex-hooks.js:refreshProjectIndex:function:210:1",
-        "function:src/index/codex-hooks.js:recordCodexTurn:function:214:8",
-        "function:src/index/codex-hooks.js:readTurnState:function:227:1",
-        "function:src/index/codex-hooks.js:committedPaths:function:234:1",
-        "function:src/index/codex-hooks.js:changedProjectPaths:function:247:1",
-        "function:src/index/codex-hooks.js:changedPathLines:function:268:1",
-        "function:src/index/codex-hooks.js:reconciliationContinuation:function:277:1",
-        "function:src/index/codex-hooks.js:deslopContinuation:function:295:1",
-        "function:src/index/codex-hooks.js:completeCodexTurn:function:321:8",
-        "function:src/index/codex-hooks.js:discardCodexTurn:function:373:8"
+        "function:src/index/codex-hooks.js:normalizedPaths:function:176:1",
+        "function:src/index/codex-hooks.js:zeroPaths:function:180:1",
+        "function:src/index/codex-hooks.js:repositorySnapshot:function:184:1",
+        "function:src/index/codex-hooks.js:hookStatePath:function:204:1",
+        "function:src/index/codex-hooks.js:writeTurnState:function:210:1",
+        "function:src/index/codex-hooks.js:refreshProjectIndex:function:214:1",
+        "function:src/index/codex-hooks.js:recordCodexTurn:function:218:8",
+        "function:src/index/codex-hooks.js:readTurnState:function:231:1",
+        "function:src/index/codex-hooks.js:committedPaths:function:238:1",
+        "function:src/index/codex-hooks.js:changedProjectPaths:function:251:1",
+        "function:src/index/codex-hooks.js:changedPathLines:function:272:1",
+        "function:src/index/codex-hooks.js:reconciliationContinuation:function:281:1",
+        "function:src/index/codex-hooks.js:deslopContinuation:function:299:1",
+        "function:src/index/codex-hooks.js:completeCodexTurn:function:325:8",
+        "function:src/index/codex-hooks.js:discardCodexTurn:function:382:8"
       ],
-      "hash": "sha256:b91643a8bec3ba546567301c30226fe5e1c6392b6ebc1da4a30447ca63b457e8",
+      "hash": "sha256:1a5f2f322f3c15a2e70e6e180ec9278f8de66abaa3fc18de3c92e7384a77a5c9",
       "id": "file:src/index/codex-hooks.js",
-      "internalFunctionCount": 16,
+      "internalFunctionCount": 17,
       "language": "javascript",
-      "lines": 377,
+      "lines": 386,
       "mode": 33188,
       "path": "src/index/codex-hooks.js",
       "presentationCampusId": null,
@@ -1255,7 +1256,7 @@
       "title": "helpers.js"
     },
     {
-      "bytes": 17233,
+      "bytes": 18187,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1266,11 +1267,11 @@
         "function:test/hooks.test.js:commitStaged:function:43:1",
         "function:test/hooks.test.js:commitAll:function:51:1"
       ],
-      "hash": "sha256:c98efda7ce62b2313f30aa98362ead67afb614dbf2ac23bee9971054ed44633f",
+      "hash": "sha256:2c955db90d4506f746d5fb22d5170bde3964e63b8d2a012a6232d8d7dfa5d197",
       "id": "file:test/hooks.test.js",
       "internalFunctionCount": 4,
       "language": "javascript",
-      "lines": 386,
+      "lines": 407,
       "mode": 33188,
       "path": "test/hooks.test.js",
       "presentationCampusId": null,
@@ -1414,7 +1415,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:d7fcc59adacaed79fca59b7fb45fda59ae9c525e78222bef3691e2808f6e1b0e",
+  "codeHash": "sha256:288632dfeee5bb44bf2e37c883d101323adb0d08af31abd1352fc09fae83c127",
   "diagnostics": [],
   "districts": [
     {
@@ -3744,10 +3745,31 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:zeroPaths:function:176:1",
+      "id": "function:src/index/codex-hooks.js:normalizedPaths:function:176:1",
       "kind": "function",
       "language": "javascript",
       "line": 176,
+      "name": "normalizedPaths",
+      "parameters": [
+        "values = []"
+      ],
+      "path": "src/index/codex-hooks.js",
+      "qualifiedName": "normalizedPaths",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/codex-hooks.js",
+      "generator": false,
+      "id": "function:src/index/codex-hooks.js:zeroPaths:function:180:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 180,
       "name": "zeroPaths",
       "parameters": [
         "buffer"
@@ -3765,10 +3787,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:repositorySnapshot:function:180:1",
+      "id": "function:src/index/codex-hooks.js:repositorySnapshot:function:184:1",
       "kind": "function",
       "language": "javascript",
-      "line": 180,
+      "line": 184,
       "name": "repositorySnapshot",
       "parameters": [
         "projectRoot"
@@ -3786,10 +3808,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:hookStatePath:function:200:1",
+      "id": "function:src/index/codex-hooks.js:hookStatePath:function:204:1",
       "kind": "function",
       "language": "javascript",
-      "line": 200,
+      "line": 204,
       "name": "hookStatePath",
       "parameters": [
         "projectRoot",
@@ -3808,10 +3830,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:writeTurnState:function:206:1",
+      "id": "function:src/index/codex-hooks.js:writeTurnState:function:210:1",
       "kind": "function",
       "language": "javascript",
-      "line": 206,
+      "line": 210,
       "name": "writeTurnState",
       "parameters": [
         "statePath",
@@ -3830,10 +3852,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:refreshProjectIndex:function:210:1",
+      "id": "function:src/index/codex-hooks.js:refreshProjectIndex:function:214:1",
       "kind": "function",
       "language": "javascript",
-      "line": 210,
+      "line": 214,
       "name": "refreshProjectIndex",
       "parameters": [
         "projectRoot"
@@ -3851,10 +3873,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:recordCodexTurn:function:214:8",
+      "id": "function:src/index/codex-hooks.js:recordCodexTurn:function:218:8",
       "kind": "function",
       "language": "javascript",
-      "line": 214,
+      "line": 218,
       "name": "recordCodexTurn",
       "parameters": [
         "{ input, projectRoot } = {}"
@@ -3872,10 +3894,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:readTurnState:function:227:1",
+      "id": "function:src/index/codex-hooks.js:readTurnState:function:231:1",
       "kind": "function",
       "language": "javascript",
-      "line": 227,
+      "line": 231,
       "name": "readTurnState",
       "parameters": [
         "statePath"
@@ -3893,10 +3915,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:committedPaths:function:234:1",
+      "id": "function:src/index/codex-hooks.js:committedPaths:function:238:1",
       "kind": "function",
       "language": "javascript",
-      "line": 234,
+      "line": 238,
       "name": "committedPaths",
       "parameters": [
         "projectRoot",
@@ -3916,10 +3938,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:changedProjectPaths:function:247:1",
+      "id": "function:src/index/codex-hooks.js:changedProjectPaths:function:251:1",
       "kind": "function",
       "language": "javascript",
-      "line": 247,
+      "line": 251,
       "name": "changedProjectPaths",
       "parameters": [
         "projectRoot",
@@ -3939,10 +3961,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:changedPathLines:function:268:1",
+      "id": "function:src/index/codex-hooks.js:changedPathLines:function:272:1",
       "kind": "function",
       "language": "javascript",
-      "line": 268,
+      "line": 272,
       "name": "changedPathLines",
       "parameters": [
         "changedPaths"
@@ -3960,10 +3982,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:reconciliationContinuation:function:277:1",
+      "id": "function:src/index/codex-hooks.js:reconciliationContinuation:function:281:1",
       "kind": "function",
       "language": "javascript",
-      "line": 277,
+      "line": 281,
       "name": "reconciliationContinuation",
       "parameters": [
         "projectRoot",
@@ -3982,10 +4004,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:deslopContinuation:function:295:1",
+      "id": "function:src/index/codex-hooks.js:deslopContinuation:function:299:1",
       "kind": "function",
       "language": "javascript",
-      "line": 295,
+      "line": 299,
       "name": "deslopContinuation",
       "parameters": [
         "projectRoot",
@@ -4004,10 +4026,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:completeCodexTurn:function:321:8",
+      "id": "function:src/index/codex-hooks.js:completeCodexTurn:function:325:8",
       "kind": "function",
       "language": "javascript",
-      "line": 321,
+      "line": 325,
       "name": "completeCodexTurn",
       "parameters": [
         "{ input, projectRoot } = {}"
@@ -4025,10 +4047,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:discardCodexTurn:function:373:8",
+      "id": "function:src/index/codex-hooks.js:discardCodexTurn:function:382:8",
       "kind": "function",
       "language": "javascript",
-      "line": 373,
+      "line": 382,
       "name": "discardCodexTurn",
       "parameters": [
         "{ input, projectRoot } = {}"
