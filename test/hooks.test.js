@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -229,6 +229,27 @@ test('Stop ignores unchanged work and Genesis documentation changes', async (t) 
   const skill = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
   await writeFile(skill, `${await readFile(skill, 'utf8')}\nProject cleanup guidance.\n`);
   assert.deepEqual(await completeCodexTurn({ input: second }), {});
+});
+
+test('Stop discards an empty normalized path instead of scheduling Deslop', async (t) => {
+  const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
+  const input = hookInput(root, { turn_id: 'turn-empty-path' });
+  await recordCodexTurn({ input });
+  const { stdout } = await exec('git', ['rev-parse', '--git-path', 'genesis/hooks'], { cwd: root });
+  const stateDirectory = path.resolve(root, stdout.trim());
+  const [stateName] = await readdir(stateDirectory);
+  const statePath = path.join(stateDirectory, stateName);
+  const state = JSON.parse(await readFile(statePath, 'utf8'));
+  await writeFile(statePath, JSON.stringify({
+    ...state,
+    changedPaths: ['', '.'],
+    phase: 'reconcile',
+  }));
+
+  assert.deepEqual(await completeCodexTurn({
+    input: { ...input, stop_hook_active: true },
+  }), {});
+  await assert.rejects(() => readFile(statePath, 'utf8'), { code: 'ENOENT' });
 });
 
 test('Stop ignores pre-existing dirty work that is only committed', async (t) => {

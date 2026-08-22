@@ -173,8 +173,12 @@ function hookId(input, field) {
   return value;
 }
 
+function normalizedPaths(values = []) {
+  return [...new Set(values.map(normalizeRelative).filter(Boolean))];
+}
+
 function zeroPaths(buffer) {
-  return buffer.toString('utf8').split('\0').filter(Boolean).map(normalizeRelative);
+  return normalizedPaths(buffer.toString('utf8').split('\0'));
 }
 
 async function repositorySnapshot(projectRoot) {
@@ -352,7 +356,12 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
 
   if (state.phase === 'reconcile') {
     const currentPaths = await changedProjectPaths(root, state.snapshot, await repositorySnapshot(root));
-    const changedPaths = [...new Set([...state.changedPaths, ...currentPaths])].sort();
+    const changedPaths = normalizedPaths([...state.changedPaths, ...currentPaths]).sort();
+    if (changedPaths.length === 0) {
+      await refreshProjectIndex(root);
+      await rm(statePath, { force: true });
+      return {};
+    }
     await refreshProjectIndex(root);
     await writeTurnState(statePath, {
       ...state,
