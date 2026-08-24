@@ -36,8 +36,11 @@ Conceptual directories form explanatory subsystems independently of language
 or source layout. A Program module may also record a short informational map of
 the important helpers needed to change its operation. Program is ordinary
 reviewable Markdown, not authority or a claim of semantic currency. Projects
-may add to or override a selected Stack component's Description, Guidance, and
-Deslop fields through a matching technology file below `genesis/stack/`.
+may add to or override a selected Stack component's Description, Guidance,
+Adoption, Post-change, and Deslop fields through a matching technology file
+below `genesis/stack/`. Post-change contributions from every selected component
+become one optional bounded work step before explanation and cleanup, so their
+resulting changes are included in both.
 
 Genesis maintains two derived views. Machine City is a detailed structural map
 of source files and the public and internal functions found by selected Stack
@@ -62,10 +65,13 @@ anything left uncertain.
 Running `genesis init` installs Genesis workflow Agent Skills and project-local
 Codex hooks without selecting any technology. Codex receives a short Genesis
 operating guide, can resolve relevant Program and Stack context after locating
-source paths, and receives separate bounded reconciliation and
+source paths, and receives separate bounded post-change work, explanation, and
 behavior-preserving cleanup continuations after a turn changes project files.
-Selected Stack Guidance enriches both; Deslop fields further enrich cleanup.
-Without selected components, only the `genesis-deslop` skill applies to cleanup.
+Selected Stack Guidance enriches those steps; Post-change fields supply the
+optional work and Deslop fields further enrich cleanup. The sequence ends with
+a concise account of what happened that uses the existing conversation only.
+Without selected components, the optional post-change step is skipped and only
+the `genesis-deslop` skill applies to cleanup.
 Genesis does not start an AI agent; the host already in use owns the interaction.
 Genesis does own the first project prompt: new projects begin with questions
 about what the app is for and relevant choices from the current Stack catalog,

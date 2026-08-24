@@ -23,11 +23,14 @@ consumer-owned sections, or matching customization files.
 Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
 CLI exposes the operation as `genesis stack add`. A matching
 `genesis/stack/<component>.md` may add to or override only the selected
-component's Description, Guidance, and Deslop prose. Selection also synchronizes
-the complete authoritative Agent Skill directories declared by selected pieces;
-unmanaged and locally customized project skills are preserved. Selection also
-refreshes both derived City files so newly selected structural indexers become
-available immediately.
+component's Description, Guidance, Adoption, Post-change, and Deslop prose.
+Effective Post-change prose composes dependency-first in deterministic selected
+Stack order for one optional consumer turn; it remains instructional prose and
+does not change verification identity. Selection also synchronizes the complete
+authoritative Agent Skill directories declared by selected pieces; unmanaged
+and locally customized project skills are preserved. Selection also refreshes
+both derived City files so newly selected structural indexers become available
+immediately.
 
 ## Implementation map
 
