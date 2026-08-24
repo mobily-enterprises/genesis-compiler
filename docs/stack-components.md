@@ -68,6 +68,10 @@ Concise technology context.
 
 - Existing-project import guidance.
 
+## Post-change
+
+- Optional work to perform once after a code-changing implementation turn.
+
 ## Deslop
 
 - Technology-specific cleanup guidance.
@@ -82,9 +86,10 @@ Concise technology context.
 ```
 ````
 
-`Description`, `Guidance`, `Adoption`, and `Deslop` are prose. `Requires` and
-`Conflicts` define component selection. `Skill` names one complete authoritative
-Agent Skill directory. `Indexers` selects installed structural adapters.
+`Description`, `Guidance`, `Adoption`, `Post-change`, and `Deslop` are prose.
+`Requires` and `Conflicts` define component selection. `Skill` names one
+complete authoritative Agent Skill directory. `Indexers` selects installed
+structural adapters.
 `Resources`, `Environment defaults`, `Environment files`, and `Verification`
 use the small Genesis grammars documented below. Every other `##` section is an
 opaque extension.
@@ -155,8 +160,8 @@ contract therefore stales prior Genesis verification evidence even though
 Genesis does not interpret the extension.
 
 Prose and Agent Skill contents are instructions rather than verification
-evidence. Changes to Description, Guidance, Adoption, Deslop, or the installed
-Skill do not rewrite what an already-run command proved.
+evidence. Changes to Description, Guidance, Adoption, Post-change, Deslop, or
+the installed Skill do not rewrite what an already-run command proved.
 
 `City regions` and `Indexers` control only the derived structural maps. Indexers
 identify language adapters. City regions can exclude test/spec paths and group
@@ -177,6 +182,10 @@ A selected component may have one prose-only customization at
 
 - Additional project guidance.
 
+### Post-change
+
+- Additional project-specific post-change work.
+
 ## Override
 
 ### Deslop
@@ -184,9 +193,10 @@ A selected component may have one prose-only customization at
 - Replacement cleanup guidance.
 ```
 
-Customizations may add or override only Description, Guidance, Adoption, and
-Deslop. They cannot mutate selection, resources, environment declarations,
-Verification, Agent Skill ownership, indexers, or opaque consumer sections.
+Customizations may add or override only Description, Guidance, Adoption,
+Post-change, and Deslop. They cannot mutate selection, resources, environment
+declarations, Verification, Agent Skill ownership, indexers, or opaque consumer
+sections.
 
 ## Public inspection
 

@@ -53,6 +53,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.deepEqual(stack.verificationCommands, []);
   assert.equal(stack.guidance, '');
   assert.equal(stack.adoption, '');
+  assert.equal(stack.postChange, '');
   assert.equal(stack.deslop, '');
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
@@ -278,7 +279,7 @@ test('project Resources and Environment defaults can explicitly suppress compone
   assert.deepEqual(after.environmentDefaults, []);
 });
 
-test('matching project Stack files add to or override Description, Guidance, Adoption, and Deslop', async (t) => {
+test('matching project Stack files add to or override every prose field', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
   const original = await readStack(root);
   await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
@@ -298,6 +299,10 @@ Project-specific Node guidance.
 
 - Preserve the project's historical process metadata.
 
+### Post-change
+
+- Run the project's generated-client audit.
+
 ### Deslop
 
 - Preserve the project's command registry.
@@ -315,6 +320,10 @@ Node.js guidance as this project actually uses it.
 ### Adoption
 
 - Verify the project's exact executable contract.
+
+### Post-change
+
+- Rebuild the project's generated client.
 
 ### Deslop
 
@@ -334,6 +343,11 @@ Node.js guidance as this project actually uses it.
     '- Preserve the project\'s historical process metadata.',
   ].join('\n\n'));
   assert.equal(stack.adoption, nodejs.adoption);
+  assert.equal(nodejs.postChange, [
+    '- Rebuild the project\'s generated client.',
+    '- Run the project\'s generated-client audit.',
+  ].join('\n\n'));
+  assert.equal(stack.postChange, nodejs.postChange);
   assert.equal(nodejs.deslop, [
     '- Keep project process ownership explicit.',
     '- Preserve the project\'s command registry.',
@@ -342,8 +356,36 @@ Node.js guidance as this project actually uses it.
   assert.equal(
     stack.identityHash,
     original.identityHash,
-    'Description, Guidance, Adoption, and Deslop prose do not stale concrete verification evidence',
+    'Instructional prose does not stale concrete verification evidence',
   );
+});
+
+test('Post-change prose composes once in deterministic selected Stack order', async (t) => {
+  const root = await testProject(t, { stack: ['vue'] });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+
+## Add
+
+### Post-change
+
+- Run the Node.js post-change check.
+`);
+  await writeFile(path.join(root, 'genesis/stack/vue.md'), `# Stack customization: vue
+
+## Add
+
+### Post-change
+
+- Run the Vue post-change check.
+`);
+
+  const stack = await readStack(root);
+  assert.deepEqual(stack.components.map(({ id }) => id), ['nodejs', 'vue']);
+  assert.equal(stack.postChange, [
+    '- Run the Node.js post-change check.',
+    '- Run the Vue post-change check.',
+  ].join('\n\n'));
 });
 
 test('stack add preserves project Stack customizations', async (t) => {

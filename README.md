@@ -14,7 +14,7 @@ interaction.
 genesis/
   blueprint.md       non-technical product intent
   stack.md           selected technology guidance, verification, declarations, and opaque extensions
-  stack/             optional per-component Description, Guidance, Adoption, and Deslop customization
+  stack/             optional per-component Description, Guidance, Adoption, Post-change, and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
 .agents/skills/
   genesis-*          Genesis workflow skills
@@ -242,6 +242,10 @@ Additional project-specific context about how JSKIT is used here.
 
 - Additional project-specific implementation and review guidance.
 
+### Post-change
+
+- Additional project-specific work to perform once after implementation.
+
 ### Deslop
 
 - Additional project-specific cleanup guidance.
@@ -256,6 +260,10 @@ A replacement for the installed JSKIT description.
 
 - Replacement installed implementation and review guidance.
 
+### Post-change
+
+- Replacement installed post-change work.
+
 ### Deslop
 
 - Replacement installed cleanup guidance.
@@ -263,10 +271,10 @@ A replacement for the installed JSKIT description.
 
 Every field is optional. For each field, Genesis uses the installed value,
 replaces it when `Override` supplies that field, then appends the corresponding
-`Add` content. Customization affects only `Description`, `Guidance`, and
-`Deslop`; component dependencies, Agent Skill source, resources, and
-verification commands retain their installed contracts. `genesis stack add`
-preserves these matching customization files.
+`Add` content. Customization affects only `Description`, `Guidance`,
+`Adoption`, `Post-change`, and `Deslop`; component dependencies, Agent Skill
+source, resources, and verification commands retain their installed contracts.
+`genesis stack add` preserves these matching customization files.
 
 Prompt generation remains available for other agents and explicit tasks:
 
@@ -350,6 +358,7 @@ Components may contribute:
 
 - a concise description and supplemental Guidance used across relevant tasks;
 - existing-project Adoption requirements used only while importing a codebase;
+- optional Post-change work composed once after a code-changing implementation;
 - one authoritative Agent Skill directory when the component owns one;
 - generic external-resource requirements;
 - cleanup advice used by explicit and automatic Deslop prompts;
@@ -358,7 +367,8 @@ Components may contribute:
 
 Technology-specific supplemental rules intentionally remain in Stack pieces.
 General `Guidance` enriches implementation, review, Program, description, and
-cleanup tasks; `Adoption` adds import-only requirements; `Deslop` adds
+cleanup tasks; `Adoption` adds import-only requirements; `Post-change` composes
+one optional code-changing continuation before explanation; `Deslop` adds
 cleanup-only rules. None shadows an official generic technology skill or
 assumes that an upstream skill contains every rule Genesis needs.
 
@@ -383,10 +393,10 @@ command without a shell. A complete successful run writes only
 - the commands that passed.
 
 The evidence becomes stale when code, selected components, declared resources,
-or verification commands change. Description, Guidance, Adoption, Agent Skill, and Deslop
-prose do not rewrite what an already-run command proved. A failed verification
-removes prior passing evidence before running. Verification does not claim
-whole-product correctness.
+or verification commands change. Description, Guidance, Adoption, Post-change,
+Agent Skill, and Deslop prose do not rewrite what an already-run command proved.
+A failed verification removes prior passing evidence before running.
+Verification does not claim whole-product correctness.
 
 A project can replace component defaults in `genesis/stack.md`:
 

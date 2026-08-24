@@ -362,6 +362,7 @@ export async function readStack(projectRoot, { stackPackages = [] } = {}) {
     resources,
     guidance: composedProse(components, 'guidance'),
     adoption: composedProse(components, 'adoption'),
+    postChange: composedProse(components, 'postChange'),
     deslop: composedProse(components, 'deslop'),
   };
 }

@@ -8,7 +8,13 @@ import { normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
-const STACK_CUSTOMIZATION_FIELDS = new Set(['Description', 'Guidance', 'Adoption', 'Deslop']);
+const STACK_CUSTOMIZATION_FIELDS = new Map([
+  ['Description', 'description'],
+  ['Guidance', 'guidance'],
+  ['Adoption', 'adoption'],
+  ['Post-change', 'postChange'],
+  ['Deslop', 'deslop'],
+]);
 const STACK_PIECE_SECTIONS = new Set([
   'Adoption',
   'City regions',
@@ -19,6 +25,7 @@ const STACK_PIECE_SECTIONS = new Set([
   'Environment files',
   'Guidance',
   'Indexers',
+  'Post-change',
   'Requires',
   'Resources',
   'Skill',
@@ -73,7 +80,7 @@ function customizationSections(source, piecePath) {
     if (!field) return;
     const value = content.join('\n').trim();
     if (!value) invalid(piecePath, `Stack customization ${mode} ${field} must not be empty.`);
-    result[mode.toLowerCase()][field.toLowerCase()] = value;
+    result[mode.toLowerCase()][STACK_CUSTOMIZATION_FIELDS.get(field)] = value;
     field = null;
     content = [];
   }
@@ -96,7 +103,7 @@ function customizationSections(source, piecePath) {
       if (!mode || !STACK_CUSTOMIZATION_FIELDS.has(fieldHeading[1])) {
         invalid(piecePath, `Unknown or misplaced customization field: ${fieldHeading[1]}.`);
       }
-      const key = fieldHeading[1].toLowerCase();
+      const key = STACK_CUSTOMIZATION_FIELDS.get(fieldHeading[1]);
       if (Object.hasOwn(result[mode.toLowerCase()], key)) {
         invalid(piecePath, `Duplicate ${mode} ${fieldHeading[1]} customization.`);
       }
@@ -106,12 +113,12 @@ function customizationSections(source, piecePath) {
     if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
     if (field) content.push(line);
     else if (line.trim()) {
-      invalid(piecePath, 'Customization content must be below Description, Guidance, Adoption, or Deslop.');
+      invalid(piecePath, 'Customization content must be below Description, Guidance, Adoption, Post-change, or Deslop.');
     }
   }
   finishField();
   if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
-    invalid(piecePath, 'Stack customization must add or override Description, Guidance, Adoption, or Deslop.');
+    invalid(piecePath, 'Stack customization must add or override Description, Guidance, Adoption, Post-change, or Deslop.');
   }
   return result;
 }
@@ -243,6 +250,7 @@ export function parseStackPieceSource(value, {
   const description = textSection(all, 'Description');
   const guidance = textSection(all, 'Guidance');
   const adoption = textSection(all, 'Adoption');
+  const postChange = textSection(all, 'Post-change');
   const deslop = textSection(all, 'Deslop');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const verificationCommands = parseStackVerificationLines(
@@ -266,6 +274,7 @@ export function parseStackPieceSource(value, {
     description,
     guidance,
     adoption,
+    postChange,
     requires: idList(all, 'Requires', piecePath, { required: true }),
     conflicts: idList(all, 'Conflicts', piecePath),
     indexers: idList(all, 'Indexers', piecePath),
@@ -319,6 +328,11 @@ export function applyStackPieceCustomization(piece, customization) {
       piece.adoption,
       customization.override.adoption,
       customization.add.adoption,
+    ),
+    postChange: customizedText(
+      piece.postChange,
+      customization.override.postChange,
+      customization.add.postChange,
     ),
     deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
   };
