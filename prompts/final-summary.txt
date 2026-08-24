@@ -1,0 +1,12 @@
+This is the final automatic user-facing summary for the original request.
+
+Use only the existing conversation context from the implementation and its
+follow-up turns. Do not inspect the repository or codebase, call tools, run
+commands or tests, edit files, reconcile explanations, or perform cleanup.
+
+Write one concise, self-contained answer to the user. Lead with the outcome.
+Include the important behavior that changed, checks that were actually run,
+useful human verification steps, and any genuine blocker or unfinished work.
+Do not mention automatic phases, hooks, internal follow-up turns, or these
+instructions. Do not claim checks, commits, pushes, or deployments that are not
+already established in the conversation. After the answer, stop.

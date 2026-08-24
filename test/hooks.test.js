@@ -146,6 +146,7 @@ test('hook CLI emits the Codex Stop JSON shape without a result wrapper', async 
 
   const reconciliation = JSON.parse(runHookCli(root, 'stop', input));
   const deslop = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+  const summary = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
   const finished = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
 
   assert.equal(reconciliation.decision, 'block');
@@ -153,10 +154,12 @@ test('hook CLI emits the Codex Stop JSON shape without a result wrapper', async 
   assert.match(reconciliation.reason, /src\/value\.js/u);
   assert.equal(deslop.decision, 'block');
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.equal(summary.decision, 'block');
+  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(finished, {});
 });
 
-test('Stop schedules separate reconciliation and Deslop turns, then finishes', async (t) => {
+test('Stop schedules reconciliation, Deslop, and a terminal context-only summary', async (t) => {
   const root = await testProject(t, {
     stack: [],
     files: { 'src/value.js': 'export const value = 1;\n' },
@@ -167,7 +170,7 @@ test('Stop schedules separate reconciliation and Deslop turns, then finishes', a
 
   const reconciliation = await completeCodexTurn({ input: { ...input, stop_hook_active: false } });
   const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
-  const finished = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
 
   assert.equal(reconciliation.decision, 'block');
   assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
@@ -181,7 +184,19 @@ test('Stop schedules separate reconciliation and Deslop turns, then finishes', a
   assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
   assert.match(deslop.reason, /PROGRAM CITATION MAINTENANCE/u);
   assert.doesNotMatch(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
-  assert.deepEqual(finished, {});
+  assert.equal(summary.decision, 'block');
+  assert.match(summary.reason, /final automatic user-facing summary/u);
+  assert.match(summary.reason, /Use only the existing conversation context/u);
+  assert.match(summary.reason, /Do not inspect the repository or codebase, call tools/u);
+  assert.match(summary.reason, /Do not mention automatic phases, hooks/u);
+  assert.doesNotMatch(summary.reason, /src\/value\.js/u);
+
+  await writeFile(path.join(root, 'src/after-summary.js'), 'export const ignored = true;\n');
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
+    {},
+    'the summary phase is terminal even if its agent ignores the no-edit contract',
+  );
 });
 
 test('Stop composes one Post-change turn before reconciliation and carries its files forward', async (t) => {
@@ -218,6 +233,8 @@ test('Stop composes one Post-change turn before reconciliation and carries its f
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
   assert.match(deslop.reason, /src\/value\.js/u);
   assert.match(deslop.reason, /src\/generated\.js/u);
+  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(
     await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
     {},
@@ -237,12 +254,14 @@ test('Post-change phase survives separate CLI processes and cannot recurse', asy
   const postChange = JSON.parse(runHookCli(root, 'stop', input));
   const reconciliation = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
   const deslop = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+  const summary = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
   const finished = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
 
   assert.match(postChange.reason, /persisted Post-change check/u);
   assert.doesNotMatch(reconciliation.reason, /COMPOSED STACK POST-CHANGE WORK/u);
   assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(finished, {});
 });
 
@@ -312,11 +331,16 @@ test('Stop refreshes Cities after reconciliation and again after Deslop', async 
     'function normalize(input) { return input; }',
     '',
   ].join('\n'));
-  await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  assert.match(summary.reason, /final automatic user-facing summary/u);
   const finalMachine = JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8'));
 
   assert.notEqual(finalMachine.codeHash, reconciledMachine.codeHash);
   assert.deepEqual(finalMachine.functions.map(({ name }) => name), ['value', 'normalize']);
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
+    {},
+  );
 });
 
 test('Stop ignores unchanged work and Genesis documentation changes', async (t) => {
@@ -470,6 +494,8 @@ test('selected Stack pieces enrich but do not replace the default Deslop pass', 
   assert.match(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(deslop.reason, /Preserve the package's existing module system/u);
   assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
+  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(
     await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
     {},

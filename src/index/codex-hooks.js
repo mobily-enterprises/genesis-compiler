@@ -135,7 +135,7 @@ export async function codexSessionContext({ projectRoot } = {}) {
       '- `.genesis/machine-city.json` is the detailed code/function map; `.genesis/program-city.json` is the simpler subsystem/operation map.',
       '- Program is fallible explanation; code, tests, and runtime behavior remain evidence.',
       '- Keep implementation focused; the Stop hook owns optional Stack Post-change work, Blueprint/Program reconciliation, and Deslop turns.',
-      '- After a code-changing turn, Genesis may request separate post-change, explanation, and behavior-preserving cleanup turns.',
+      '- After a code-changing turn, Genesis may request separate post-change, explanation, cleanup, and final-summary turns.',
       `Selected Stack components: ${stackStatus}.`,
     ].join('\n'),
   };
@@ -340,6 +340,10 @@ async function deslopContinuation(projectRoot, changedPaths) {
   ].join('\n');
 }
 
+async function finalSummaryContinuation() {
+  return (await readInstalledAsset('finalSummary')).trim();
+}
+
 export async function completeCodexTurn({ input, projectRoot } = {}) {
   const root = (await gitContext(projectRoot || input?.cwd)).repositoryRoot;
   const statePath = await hookStatePath(root, input);
@@ -414,7 +418,18 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
     };
   }
 
-  await refreshProjectIndex(root);
+  if (state.phase === 'deslop') {
+    await refreshProjectIndex(root);
+    await writeTurnState(statePath, {
+      ...state,
+      phase: 'summary',
+    });
+    return {
+      decision: 'block',
+      reason: await finalSummaryContinuation(),
+    };
+  }
+
   await rm(statePath, { force: true });
   return {};
 }

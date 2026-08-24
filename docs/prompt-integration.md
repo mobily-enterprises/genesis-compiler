@@ -77,13 +77,16 @@ Those hooks inject a short operating guide, record whether the current turn
 changed project files, then request bounded continuations. Selected
 `Post-change` contributions compose into one optional code-changing turn;
 Genesis then reconciles Blueprint and affected Program explanations from the
-complete Git-visible change set and Deslops the implementation. They invoke the
-same Genesis project operations and never start another agent process. A
-per-session phase permits only `implementation -> optional post-change ->
-reconcile -> deslop -> done`. Empty Post-change content skips that phase.
-Genesis refreshes both City projections after reconciliation so Deslop sees the
-current explanation and function inventory, then refreshes them again after
-Deslop in case cleanup changed the implementation map.
+complete Git-visible change set and Deslops the implementation. One final
+summary prompt then asks for a concise user-facing account from conversation
+context only, forbids tools and edits, and cannot schedule more cleanup. The
+hooks invoke the same Genesis project operations and never start another agent
+process. A per-session phase permits only `implementation -> optional
+post-change -> reconcile -> deslop -> summary -> done`. Empty Post-change
+content skips that phase. Genesis refreshes both City projections after
+reconciliation so Deslop sees the current explanation and function inventory,
+then refreshes them again after Deslop in case cleanup changed the
+implementation map.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus concise selected Stack context, the
