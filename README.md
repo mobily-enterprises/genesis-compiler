@@ -213,18 +213,21 @@ adds its adapter through its Stack piece rather than teaching Genesis prompts
 to parse that language.
 
 At the end of a turn that changed Git-visible project files, the Stop hook asks
-Codex for two separate, bounded follow-up turns. The first reconciles the
-Blueprint and affected Program explanations from the changed paths and actual
-Git diff, then Genesis deterministically refreshes both City projections. The
-second performs the focused, behavior-preserving Deslop pass, after which both
-Cities are refreshed again to reflect any cleanup. A project with no selected
-Stack uses only the `genesis-deslop` skill. Selected Stack components enrich
-reconciliation and cleanup with their general Guidance, and enrich cleanup
-further with technology-specific Deslop guidance.
+Codex for bounded follow-up turns. When the selected Stack contributes
+`Post-change` work, all contributions compose deterministically into one
+optional code-changing turn. Genesis then reconciles the Blueprint and affected
+Program explanations from the complete changed-path set and actual Git diff,
+and refreshes both City projections. A final focused, behavior-preserving
+Deslop pass runs before both Cities are refreshed again. A project with no
+selected Stack uses only the `genesis-deslop` skill. Selected Stack components
+enrich Post-change work, reconciliation, and cleanup with general Guidance, and
+enrich cleanup further with technology-specific Deslop guidance.
 
 The hook never starts another Codex process. Its small per-session phase is
-limited to `implementation -> reconcile -> deslop -> done`, so it cannot keep
-continuing recursively. Question-only and unchanged turns finish normally.
+limited to `implementation -> optional post-change -> reconcile -> deslop ->
+done`, so it cannot keep continuing recursively. Empty Post-change content is
+skipped rather than producing an empty turn. Question-only and unchanged turns
+finish normally.
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

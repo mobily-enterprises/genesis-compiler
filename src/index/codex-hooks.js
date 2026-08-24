@@ -134,8 +134,8 @@ export async function codexSessionContext({ projectRoot } = {}) {
       '- Before creating a helper or public operation, run `genesis index <name-or-path>` and reuse an existing function when it already owns the behavior.',
       '- `.genesis/machine-city.json` is the detailed code/function map; `.genesis/program-city.json` is the simpler subsystem/operation map.',
       '- Program is fallible explanation; code, tests, and runtime behavior remain evidence.',
-      '- Keep implementation focused; the Stop hook owns later Blueprint/Program reconciliation and Deslop turns.',
-      '- After a code-changing turn, Genesis may request separate explanation and behavior-preserving cleanup turns.',
+      '- Keep implementation focused; the Stop hook owns optional Stack Post-change work, Blueprint/Program reconciliation, and Deslop turns.',
+      '- After a code-changing turn, Genesis may request separate post-change, explanation, and behavior-preserving cleanup turns.',
       `Selected Stack components: ${stackStatus}.`,
     ].join('\n'),
   };
@@ -296,6 +296,24 @@ async function reconciliationContinuation(projectRoot, changedPaths) {
   ].join('\n');
 }
 
+function postChangeContinuation(changedPaths, stack) {
+  return [
+    'This is the one automatic Stack Post-change turn for the preceding implementation.',
+    'Use the same conversation context and the Git-visible changes below.',
+    'Perform only the composed Post-change work. Do not broaden the task, reconcile Genesis explanations, or perform Deslop yet.',
+    'Do not repeat or schedule another Post-change turn. If none of the configured work applies, make no changes and respond minimally.',
+    '',
+    'CHANGED PROJECT PATHS',
+    '',
+    ...changedPathLines(changedPaths),
+    '',
+    'COMPOSED STACK POST-CHANGE WORK',
+    '',
+    stack.postChange,
+    ...(stack.guidance ? ['', 'SELECTED STACK GUIDANCE', '', stack.guidance] : []),
+  ].join('\n');
+}
+
 async function deslopContinuation(projectRoot, changedPaths) {
   const [instructions, stack] = await Promise.all([
     readInstalledAsset('deslop'),
@@ -338,6 +356,33 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
       await rm(statePath, { force: true });
       return {};
     }
+    const stack = await optionalStack(root);
+    const postChange = Boolean(stack?.postChange?.trim());
+    await writeTurnState(statePath, {
+      ...state,
+      phase: postChange ? 'post-change' : 'reconcile',
+      changedPaths,
+    });
+    return {
+      decision: 'block',
+      reason: postChange
+        ? postChangeContinuation(changedPaths, stack)
+        : await reconciliationContinuation(root, changedPaths),
+    };
+  }
+
+  if (input?.stop_hook_active !== true) {
+    await rm(statePath, { force: true });
+    return {};
+  }
+
+  if (state.phase === 'post-change') {
+    const currentPaths = await changedProjectPaths(root, state.snapshot, await repositorySnapshot(root));
+    const changedPaths = normalizedPaths([...state.changedPaths, ...currentPaths]).sort();
+    if (changedPaths.length === 0) {
+      await rm(statePath, { force: true });
+      return {};
+    }
     await writeTurnState(statePath, {
       ...state,
       phase: 'reconcile',
@@ -347,11 +392,6 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
       decision: 'block',
       reason: await reconciliationContinuation(root, changedPaths),
     };
-  }
-
-  if (input?.stop_hook_active !== true) {
-    await rm(statePath, { force: true });
-    return {};
   }
 
   if (state.phase === 'reconcile') {

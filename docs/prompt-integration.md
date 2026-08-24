@@ -74,14 +74,16 @@ hosts can call `adoptProject()` and send its `prompt` directly.
 
 Codex can instead use the project-local hooks installed by `genesis init`.
 Those hooks inject a short operating guide, record whether the current turn
-changed project files, then request two bounded continuations: first reconcile
-Blueprint and affected Program explanations from the Git-visible changes, then
-Deslop the implementation. They invoke the same Genesis project operations and
-never start another agent process. A per-session phase permits only
-`implementation -> reconcile -> deslop -> done`. Genesis refreshes both City
-projections after reconciliation so Deslop sees the current explanation and
-function inventory, then refreshes them again after Deslop in case cleanup
-changed the implementation map.
+changed project files, then request bounded continuations. Selected
+`Post-change` contributions compose into one optional code-changing turn;
+Genesis then reconciles Blueprint and affected Program explanations from the
+complete Git-visible change set and Deslops the implementation. They invoke the
+same Genesis project operations and never start another agent process. A
+per-session phase permits only `implementation -> optional post-change ->
+reconcile -> deslop -> done`. Empty Post-change content skips that phase.
+Genesis refreshes both City projections after reconciliation so Deslop sees the
+current explanation and function inventory, then refreshes them again after
+Deslop in case cleanup changed the implementation map.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus concise selected Stack context, the
@@ -99,8 +101,9 @@ This follows Agent Skills progressive disclosure and keeps official or
 user-installed generic technology skills independent.
 
 Matching files under `genesis/stack/<component>.md` may add to or override that
-selected component's Description, Guidance, Adoption, and Deslop fields. Effective
-Guidance is used by work, review, Program, describe, Deslop, and path-context
-generation. The Codex continuation flow also carries it into reconciliation and
-cleanup; effective Deslop guidance remains cleanup-only. Effective Adoption
+selected component's Description, Guidance, Adoption, Post-change, and Deslop
+fields. Effective Guidance is used by work, review, Program, describe, Deslop,
+and path-context generation. The Codex continuation flow also carries it into
+Post-change work, reconciliation, and cleanup; effective Post-change work runs
+once before reconciliation, while Deslop guidance remains cleanup-only. Effective Adoption
 guidance is included only in the adoption workflow.

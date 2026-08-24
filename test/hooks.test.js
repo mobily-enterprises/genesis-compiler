@@ -53,6 +53,18 @@ async function commitAll(root, message = 'Test commit') {
   await commitStaged(root, message);
 }
 
+async function addPostChangeCustomization(root, component, instruction) {
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, `genesis/stack/${component}.md`), `# Stack customization: ${component}
+
+## Add
+
+### Post-change
+
+- ${instruction}
+`);
+}
+
 test('init installs an empty Stack and merges bounded Codex hooks', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-init-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -99,7 +111,7 @@ test('session hook gives short operating guidance without expanding the Program'
   const result = await codexSessionContext({ projectRoot: root });
   assert.match(result.output, /genesis context <path\.\.\.>/u);
   assert.match(result.output, /Selected Stack components: none/u);
-  assert.match(result.output, /Stop hook owns later Blueprint\/Program reconciliation/u);
+  assert.match(result.output, /Stop hook owns optional Stack Post-change work/u);
   assert.doesNotMatch(result.output, /Public contract/u);
 });
 
@@ -170,6 +182,96 @@ test('Stop schedules separate reconciliation and Deslop turns, then finishes', a
   assert.match(deslop.reason, /PROGRAM CITATION MAINTENANCE/u);
   assert.doesNotMatch(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.deepEqual(finished, {});
+});
+
+test('Stop composes one Post-change turn before reconciliation and carries its files forward', async (t) => {
+  const root = await testProject(t, {
+    stack: ['vue'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await addPostChangeCustomization(root, 'nodejs', 'Run the Node.js generated-client audit.');
+  await addPostChangeCustomization(root, 'vue', 'Run the Vue generated-client audit.');
+  const input = hookInput(root, { turn_id: 'turn-post-change' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  const postChange = await completeCodexTurn({ input });
+  assert.equal(postChange.decision, 'block');
+  assert.match(postChange.reason, /one automatic Stack Post-change turn/u);
+  assert.match(postChange.reason, /COMPOSED STACK POST-CHANGE WORK/u);
+  assert.match(postChange.reason, /SELECTED STACK GUIDANCE/u);
+  assert.doesNotMatch(postChange.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
+  assert.equal(postChange.reason.match(/Run the Node\.js generated-client audit\./gu)?.length, 1);
+  assert.equal(postChange.reason.match(/Run the Vue generated-client audit\./gu)?.length, 1);
+  assert.ok(
+    postChange.reason.indexOf('Run the Node.js generated-client audit.')
+      < postChange.reason.indexOf('Run the Vue generated-client audit.'),
+  );
+
+  await writeFile(path.join(root, 'src/generated.js'), 'export const generated = true;\n');
+  const reconciliation = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+  assert.match(reconciliation.reason, /src\/generated\.js/u);
+
+  const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.match(deslop.reason, /src\/value\.js/u);
+  assert.match(deslop.reason, /src\/generated\.js/u);
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
+    {},
+  );
+});
+
+test('Post-change phase survives separate CLI processes and cannot recurse', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await addPostChangeCustomization(root, 'nodejs', 'Run the persisted Post-change check.');
+  const input = hookInput(root, { turn_id: 'turn-post-change-cli' });
+  assert.equal(runHookCli(root, 'begin', input), '');
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  const postChange = JSON.parse(runHookCli(root, 'stop', input));
+  const reconciliation = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+  const deslop = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+  const finished = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
+
+  assert.match(postChange.reason, /persisted Post-change check/u);
+  assert.doesNotMatch(reconciliation.reason, /COMPOSED STACK POST-CHANGE WORK/u);
+  assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
+  assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.deepEqual(finished, {});
+});
+
+test('Post-change phase aborts on an ordinary Stop or SessionEnd', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  await addPostChangeCustomization(root, 'nodejs', 'Run the optional audit.');
+
+  const interrupted = hookInput(root, { turn_id: 'turn-post-change-interrupted' });
+  await recordCodexTurn({ input: interrupted });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+  assert.match((await completeCodexTurn({ input: interrupted })).reason, /optional audit/u);
+  assert.deepEqual(await completeCodexTurn({ input: interrupted }), {});
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...interrupted, stop_hook_active: true } }),
+    {},
+  );
+
+  const ended = hookInput(root, { turn_id: 'turn-post-change-ended' });
+  await recordCodexTurn({ input: ended });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
+  assert.match((await completeCodexTurn({ input: ended })).reason, /optional audit/u);
+  await discardCodexTurn({ input: ended });
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...ended, stop_hook_active: true } }),
+    {},
+  );
 });
 
 test('Stop refreshes Cities after reconciliation and again after Deslop', async (t) => {
@@ -368,6 +470,10 @@ test('selected Stack pieces enrich but do not replace the default Deslop pass', 
   assert.match(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(deslop.reason, /Preserve the package's existing module system/u);
   assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
+    {},
+  );
 });
 
 test('automatic cleanup includes matching project Stack additions', async (t) => {
