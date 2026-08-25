@@ -49,7 +49,8 @@ Lists notes.
   assert.match(result.prompt, /AVAILABLE AGENT SKILLS/u);
   assert.match(result.prompt, /\.agents\/skills\/jskit\/SKILL\.md/u);
   assert.doesNotMatch(result.prompt, /# JSKIT application operations/u);
-  assert.match(result.prompt, /DB_HOST \+ DB_PORT/u);
+  assert.match(result.prompt, /"host": "DB_HOST"/u);
+  assert.match(result.prompt, /"port": "DB_PORT"/u);
   assert.match(result.prompt, /"name": "DB_CLIENT"/u);
   assert.match(result.prompt, /"value": "mysql2"/u);
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);

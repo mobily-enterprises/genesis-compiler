@@ -165,11 +165,25 @@ test('generic preflight evaluates component-declared alternatives without databa
   const root = await testProject(t, { stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'] });
   const stack = await readStack(root);
   assert.equal(stack.resources[0].resource.kind, 'mysql');
+  assert.deepEqual(stack.resources[0].resource.environmentAlternatives[0], {
+    allowEmpty: ['password'],
+    bindings: {
+      database: 'DB_NAME',
+      host: 'DB_HOST',
+      password: 'DB_PASSWORD',
+      port: 'DB_PORT',
+      username: 'DB_USER',
+    },
+    preferred: true,
+  });
+  assert.deepEqual(stack.resources[0].resource.optionalBindings, {
+    testDatabase: 'TEST_DB_NAME',
+  });
   const [blocked] = missingStackResources({ environment: {}, resources: stack.resources });
   assert.equal(blocked.code, 'STACK_RESOURCE_MISSING');
   assert.deepEqual(blocked.details.alternatives, [
+    'DB_NAME + DB_HOST + DB_PASSWORD + DB_PORT + DB_USER',
     'DATABASE_URL',
-    'DB_HOST + DB_PORT + DB_NAME + DB_USER + DB_PASSWORD',
   ]);
   assert.deepEqual(missingStackResources({
     environment: { DATABASE_URL: 'mysql://example.invalid/db' },
@@ -218,9 +232,21 @@ test('project Resources and Environment defaults completely replace component co
     id: 'catalog-store',
     kind: 'custom-sql',
     environmentAlternatives: [
-      { required: ['CATALOG_DATABASE_DSN'], allowEmpty: [] },
-      { required: ['CATALOG_DATABASE_HOST', 'CATALOG_DATABASE_PORT'], allowEmpty: [] },
+      {
+        allowEmpty: [],
+        bindings: { url: 'CATALOG_DATABASE_DSN' },
+        preferred: true,
+      },
+      {
+        allowEmpty: [],
+        bindings: {
+          host: 'CATALOG_DATABASE_HOST',
+          port: 'CATALOG_DATABASE_PORT',
+        },
+        preferred: false,
+      },
     ],
+    optionalBindings: {},
   };
   const root = await testProject(t, {
     stack: ['jskit-mysql'],
@@ -256,6 +282,51 @@ test('project Resources and Environment defaults completely replace component co
   const after = await readStack(root);
   assert.deepEqual(after.resources, before.resources);
   assert.deepEqual(after.environmentDefaults, before.environmentDefaults);
+});
+
+test('semantic bindings support Laravel-style names without framework inference', async (t) => {
+  const resource = {
+    id: 'database',
+    kind: 'mysql',
+    environmentAlternatives: [{
+      bindings: {
+        database: 'DB_DATABASE',
+        host: 'DB_HOST',
+        password: 'DB_PASSWORD',
+        port: 'DB_PORT',
+        username: 'DB_USERNAME',
+      },
+      preferred: true,
+    }],
+  };
+  const root = await testProject(t, {
+    resources: [
+      '```json genesis-resource',
+      JSON.stringify(resource, null, 2),
+      '```',
+    ],
+  });
+  const stack = await readStack(root);
+
+  assert.deepEqual(missingStackResources({
+    environment: {
+      DB_DATABASE: 'catalog',
+      DB_HOST: '127.0.0.1',
+      DB_PASSWORD: 'private',
+      DB_PORT: '3306',
+      DB_USERNAME: 'catalog-app',
+    },
+    resources: stack.resources,
+  }), []);
+  assert.equal(missingStackResources({
+    environment: {
+      DB_HOST: '127.0.0.1',
+      DB_PASSWORD: 'private',
+      DB_PORT: '3306',
+      DB_USER: 'wrong-js-kit-name',
+    },
+    resources: stack.resources,
+  }).length, 1);
 });
 
 test('project Resources and Environment defaults can explicitly suppress component contracts', async (t) => {
@@ -473,7 +544,7 @@ Broken resource.
 ## Resources
 
 \`\`\`json genesis-resource
-{"id":"database","kind":"mysql","environmentAlternatives":[{"allowEmpty":[]}]}
+{"id":"database","kind":"mysql","environmentAlternatives":[{"required":["DB_HOST"],"preferred":true}]}
 \`\`\`
 
 ## Deslop

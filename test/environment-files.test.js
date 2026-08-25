@@ -17,7 +17,7 @@ test('JSKIT declares its environment requirements without reading or writing val
   const root = await testProject(t, { stack: ['jskit'] });
 
   assert.deepEqual(await inspectEnvironment({ environment: {}, projectRoot: root }), {
-    contract: 'genesis.environment.v1',
+    contract: 'genesis.environment.v2',
     status: 'ready',
     stackHash: (await readStack(root)).identityHash,
     components: ['nodejs', 'jskit'],
@@ -49,7 +49,7 @@ test('a project may replace or disable component environment files', async (t) =
     environmentFiles: ['- Nothing.'],
   });
   assert.deepEqual(await inspectEnvironment({ projectRoot: disabled }), {
-    contract: 'genesis.environment.v1',
+    contract: 'genesis.environment.v2',
     status: 'unconfigured',
     stackHash: (await readStack(disabled)).identityHash,
     components: ['nodejs', 'jskit'],

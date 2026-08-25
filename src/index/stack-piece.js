@@ -7,6 +7,8 @@ import { parseStackVerificationLines } from './stack-verification.js';
 import { normalizeSource } from './utils.js';
 
 const STACK_PIECE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const RESOURCE_SEMANTIC_PATTERN = /^[a-z][A-Za-z0-9]*$/u;
+const ENVIRONMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const STACK_CUSTOMIZATION_TITLE = /^# Stack customization: ([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/u;
 const STACK_CUSTOMIZATION_FIELDS = new Map([
   ['Description', 'description'],
@@ -190,6 +192,14 @@ export function parseStackResourceLines(lines, {
     }
     if (
       !resource
+      || typeof resource !== 'object'
+      || Array.isArray(resource)
+      || Object.keys(resource).some((name) => ![
+        'environmentAlternatives',
+        'id',
+        'kind',
+        'optionalBindings',
+      ].includes(name))
       || typeof resource.id !== 'string'
       || !STACK_PIECE_ID_PATTERN.test(resource.id)
       || typeof resource.kind !== 'string'
@@ -199,31 +209,98 @@ export function parseStackResourceLines(lines, {
     ) {
       invalid(resourcePath, 'A Stack resource needs an id, kind, and at least one environment alternative.');
     }
+    const optionalBindings = normalizeResourceBindings(
+      resource.optionalBindings === undefined ? {} : resource.optionalBindings,
+      resourcePath,
+      resource.id,
+      { allowEmpty: true },
+    );
+    const optionalSemantics = new Set(Object.keys(optionalBindings));
     const environmentAlternatives = resource.environmentAlternatives.map((alternative) => {
-      const required = alternative?.required;
-      const allowEmpty = alternative?.allowEmpty || [];
+      if (!alternative || typeof alternative !== 'object' || Array.isArray(alternative)) {
+        invalid(resourcePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
+      }
+      const unknown = Object.keys(alternative).filter((name) => (
+        !['allowEmpty', 'bindings', 'preferred'].includes(name)
+      ));
+      const allowEmpty = alternative.allowEmpty === undefined ? [] : alternative.allowEmpty;
       if (
-        !Array.isArray(required)
+        unknown.length > 0
         || !Array.isArray(allowEmpty)
+        || (alternative.preferred !== undefined && typeof alternative.preferred !== 'boolean')
       ) {
         invalid(resourcePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
       }
-      const names = [...required, ...allowEmpty];
+      const bindings = normalizeResourceBindings(
+        alternative.bindings,
+        resourcePath,
+        resource.id,
+      );
+      const semantics = Object.keys(bindings);
       if (
-        required.length === 0
-        || names.some((name) => typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name))
-        || allowEmpty.some((name) => !required.includes(name))
-        || new Set(required).size !== required.length
+        allowEmpty.some((semantic) => !semantics.includes(semantic))
+        || allowEmpty.some((semantic) => typeof semantic !== 'string')
         || new Set(allowEmpty).size !== allowEmpty.length
-      ) invalid(resourcePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
-      return { required: [...required], allowEmpty: [...allowEmpty] };
+        || semantics.some((semantic) => optionalSemantics.has(semantic))
+        || Object.values(bindings).some((name) => Object.values(optionalBindings).includes(name))
+      ) {
+        invalid(resourcePath, `Stack resource ${resource.id} has an invalid environment alternative.`);
+      }
+      return {
+        allowEmpty: [...allowEmpty].sort(),
+        bindings,
+        preferred: alternative.preferred === true,
+      };
     });
-    return { id: resource.id, kind: resource.kind, environmentAlternatives };
+    if (environmentAlternatives.filter(({ preferred }) => preferred).length !== 1) {
+      invalid(resourcePath, `Stack resource ${resource.id} needs exactly one preferred environment alternative.`);
+    }
+    const semanticByEnvironment = new Map(Object.entries(optionalBindings).map(([semantic, name]) => [
+      name,
+      semantic,
+    ]));
+    for (const alternative of environmentAlternatives) {
+      for (const [semantic, name] of Object.entries(alternative.bindings)) {
+        if (semanticByEnvironment.has(name) && semanticByEnvironment.get(name) !== semantic) {
+          invalid(resourcePath, `Stack resource ${resource.id} assigns conflicting meanings to ${name}.`);
+        }
+        semanticByEnvironment.set(name, semantic);
+      }
+    }
+    return {
+      id: resource.id,
+      kind: resource.kind,
+      environmentAlternatives,
+      optionalBindings,
+    };
   });
   if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
     invalid(resourcePath, '## Resources contains a duplicate resource id.');
   }
   return parsed;
+}
+
+function normalizeResourceBindings(value, resourcePath, resourceId, {
+  allowEmpty = false,
+} = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    invalid(resourcePath, `Stack resource ${resourceId} has invalid semantic environment bindings.`);
+  }
+  const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right));
+  if (!allowEmpty && entries.length === 0) {
+    invalid(resourcePath, `Stack resource ${resourceId} has an empty environment alternative.`);
+  }
+  if (
+    entries.some(([semantic, name]) => (
+      !RESOURCE_SEMANTIC_PATTERN.test(semantic)
+      || typeof name !== 'string'
+      || !ENVIRONMENT_NAME_PATTERN.test(name)
+    ))
+    || new Set(entries.map(([, name]) => name)).size !== entries.length
+  ) {
+    invalid(resourcePath, `Stack resource ${resourceId} has invalid semantic environment bindings.`);
+  }
+  return Object.fromEntries(entries);
 }
 
 function resources(all, piecePath) {

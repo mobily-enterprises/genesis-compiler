@@ -25,13 +25,25 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   "kind": "mysql",
   "environmentAlternatives": [
     {
-      "required": ["DATABASE_URL"]
+      "bindings": {
+        "database": "DB_NAME",
+        "host": "DB_HOST",
+        "password": "DB_PASSWORD",
+        "port": "DB_PORT",
+        "username": "DB_USER"
+      },
+      "allowEmpty": ["password"],
+      "preferred": true
     },
     {
-      "required": ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"],
-      "allowEmpty": ["DB_PASSWORD"]
+      "bindings": {
+        "url": "DATABASE_URL"
+      }
     }
-  ]
+  ],
+  "optionalBindings": {
+    "testDatabase": "TEST_DB_NAME"
+  }
 }
 ```
 
