@@ -39,6 +39,10 @@ test("genesis-stack is one static optional catalog containing every curated tech
   const jskit = await readFile(path.join(root, manifest.genesis.stackPieces, "jskit.md"), "utf8");
   assert.match(jskit, /Package: `@jskit-ai\/agent-docs`/u);
   assert.match(jskit, /Path: `skills\/jskit`/u);
+  assert.match(jskit, /## Outputs/u);
+  assert.match(jskit, /- Mode: `interactive`/u);
+  assert.match(jskit, /#### Presentation/u);
+  assert.doesNotMatch(jskit, /## Launch/u);
   assert.match(jskit, /- Recreate on restore: `node_modules`/u);
   assert.doesNotMatch(jskit, /Recreate on restore: `dist`/u);
 });

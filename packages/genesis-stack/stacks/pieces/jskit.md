@@ -71,16 +71,21 @@ application-owned composition.
 - Match `source` as `Source`: `src/**`
 - Fallback `everything-else` as `Everything else`
 
-## Launch
+## Outputs
 
 ### Target `app`: Run app
 
 - Default.
+- Mode: `interactive`
+- Runtimes: `nodejs`
+- Run `Develop`: `npm` `run` `develop`
+
+#### Presentation
+
+- Kind: `web`
 - Preferred port: `3000`
 - URL path: `/`
 - Ready when: `GET` `/api/health` returns `200`
-- Runtimes: `nodejs`
-- Serve `Develop`: `npm` `run` `develop`
 
 ## Deployment
 
