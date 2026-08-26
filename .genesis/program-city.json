@@ -63,7 +63,7 @@
       "implementationMap": "- `recordCodexTurn()` — stores a small per-session baseline below Git metadata.\n- `completeCodexTurn()` — advances the bounded implementation, optional Post-change, reconciliation, Deslop, summary, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `postChangeContinuation()` — combines all effective Post-change prose into one code-changing turn with general Stack Guidance.\n- `reconciliationContinuation()` — supplies changed paths, the explanation-only reconciliation contract, and optional general Stack Guidance.\n- `deslopContinuation()` — combines the cleanup skill entrypoint with optional general Guidance, Deslop guidance, and technology-skill enrichment.\n- `finalSummaryContinuation()` — supplies the context-only, no-tools user-summary contract.",
       "name": "cleanup",
       "path": "genesis/program/codex/cleanup.md",
-      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive one composed Post-change continuation when the\nselected Stack supplies any such prose. That bounded code-changing step receives\neffective general Guidance, never cleanup-only Deslop guidance, and is skipped\nentirely when empty. A reconciliation continuation then may update the\nnon-technical Blueprint and affected Program explanations from the complete\nactual change set. A distinct Deslop continuation contains the\n`genesis-deslop` skill entrypoint, general Guidance, effective cleanup-only\nDeslop guidance, and applicable technology skill catalog. Genesis refreshes\nboth derived City projections after reconciliation and after Deslop. One final\ncontext-only continuation asks for a concise user-facing account and explicitly\nforbids repository inspection, tools, commands, tests, and edits. Genesis,\nAgent Skill, Codex configuration, and verification metadata do not themselves\ntrigger the flow. Persisted phases advance only through this fixed order, and\nthe Stop after the summary always ends rather than recursively scheduling work.",
+      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive one composed Post-change continuation when the\nselected Stack supplies any such prose. That bounded code-changing step receives\neffective general Guidance, never cleanup-only Deslop guidance, and is skipped\nentirely when empty. A reconciliation continuation then may update the\nnon-technical Blueprint and affected Program explanations from the complete\nactual change set. A distinct Deslop continuation contains the\n`genesis-deslop` skill entrypoint, general Guidance, effective cleanup-only\nDeslop guidance, and applicable technology skill catalog. Genesis refreshes\nboth derived City projections after reconciliation and after Deslop. Changed\npaths bound where cleanup may occur but never authorize another implementation:\nDeslop may reorganize behavior already present, while newly discovered defects,\nmissing behavior, contract mismatches, and test gaps remain unchanged and are\nreported as follow-up findings. One final context-only continuation asks for a\nconcise user-facing account and explicitly forbids repository inspection,\ntools, commands, tests, and edits. Genesis, Agent Skill, Codex configuration,\nand verification metadata do not themselves trigger the flow. Persisted phases\nadvance only through this fixed order, and the Stop after the summary always\nends rather than recursively scheduling work.",
       "sourceFileIds": [
         "file:src/cli.js",
         "file:src/index/codex-hooks.js",
@@ -71,7 +71,8 @@
         "file:src/index/stack.js",
         "file:prompts/reconcile.txt",
         "file:prompts/deslop.txt",
-        "file:prompts/final-summary.txt"
+        "file:prompts/final-summary.txt",
+        "file:skills/genesis-deslop/SKILL.md"
       ],
       "sources": [
         "src/cli.js",
@@ -80,7 +81,8 @@
         "src/index/stack.js",
         "prompts/reconcile.txt",
         "prompts/deslop.txt",
-        "prompts/final-summary.txt"
+        "prompts/final-summary.txt",
+        "skills/genesis-deslop/SKILL.md"
       ],
       "subsystem": "codex",
       "title": "Reconcile and simplify a completed Codex turn"
@@ -570,6 +572,11 @@
       "toId": "file:prompts/final-summary.txt"
     },
     {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:skills/genesis-deslop/SKILL.md"
+    },
+    {
       "fromId": "operation:codex/discovery",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -970,7 +977,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:eedb984ab74ffb284be67cac1d35b3d9954108771992420e85bc96e7fb59ccfd",
+  "programHash": "sha256:64314674e03a97c5891ad9cc31b494d5086cd089bc9dba76b07b26bf2d6b1169",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

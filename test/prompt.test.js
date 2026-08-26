@@ -296,12 +296,17 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(result.prompt, /Read and follow `\.agents\/skills\/genesis-deslop\/SKILL\.md`/u);
   assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
   const skill = await readFile(path.join(root, '.agents/skills/genesis-deslop/SKILL.md'), 'utf8');
-  assert.match(skill, /no repeated helpers/u);
+  assert.match(skill, /no\s+repeated helpers/u);
   assert.match(skill, /unclear or hard to reason about/u);
-  assert.match(skill, /obviously wrong code/u);
-  assert.match(skill, /best practices/u);
   assert.match(skill, /established patterns in the codebase/u);
   assert.match(skill, /junior\s+programmer/u);
+  assert.match(skill, /Cleanup is not a second implementation pass/u);
+  assert.match(skill, /may not complete, correct, or extend\s+behavior/u);
+  assert.match(skill, /report it as a follow-up finding and leave it\s+unchanged/u);
+  assert.match(skill, /even when it\s+is inside a changed path/u);
+  assert.match(skill, /Do\s+not implement the finding or alter tests/u);
+  assert.doesNotMatch(skill, /no\s+obviously wrong code/u);
+  assert.match(result.prompt, /location boundary, not permission to\s+implement other behavior/u);
 });
 
 test('Program prompt repairs invalid explanation and includes Stack guidance', async (t) => {

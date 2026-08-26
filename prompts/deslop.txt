@@ -10,5 +10,12 @@ Use `.genesis/machine-city.json` and `genesis index <name-or-path>` to find
 existing public and internal functions. Remove or consolidate genuine repeated
 helpers, but confirm behavior and call sites in source before changing them.
 
+The changed paths and nearby code are a location boundary, not permission to
+implement other behavior found there. Deslop may reorganize behavior already
+present; it may not complete, correct, or extend behavior. If review reveals a
+defect, missing behavior, contract mismatch, or test gap, report it as a
+follow-up finding and leave it unchanged in this pass, even when it is inside a
+changed path or appears related to the preceding implementation.
+
 Do not broaden the product change. Run focused checks when useful and summarize
 what became simpler, files changed, and checks actually run.

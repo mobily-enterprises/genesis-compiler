@@ -13,6 +13,7 @@ another agent process.
 - `prompts/reconcile.txt`
 - `prompts/deslop.txt`
 - `prompts/final-summary.txt`
+- `skills/genesis-deslop/SKILL.md`
 
 ## Public contract
 
@@ -26,12 +27,16 @@ non-technical Blueprint and affected Program explanations from the complete
 actual change set. A distinct Deslop continuation contains the
 `genesis-deslop` skill entrypoint, general Guidance, effective cleanup-only
 Deslop guidance, and applicable technology skill catalog. Genesis refreshes
-both derived City projections after reconciliation and after Deslop. One final
-context-only continuation asks for a concise user-facing account and explicitly
-forbids repository inspection, tools, commands, tests, and edits. Genesis,
-Agent Skill, Codex configuration, and verification metadata do not themselves
-trigger the flow. Persisted phases advance only through this fixed order, and
-the Stop after the summary always ends rather than recursively scheduling work.
+both derived City projections after reconciliation and after Deslop. Changed
+paths bound where cleanup may occur but never authorize another implementation:
+Deslop may reorganize behavior already present, while newly discovered defects,
+missing behavior, contract mismatches, and test gaps remain unchanged and are
+reported as follow-up findings. One final context-only continuation asks for a
+concise user-facing account and explicitly forbids repository inspection,
+tools, commands, tests, and edits. Genesis, Agent Skill, Codex configuration,
+and verification metadata do not themselves trigger the flow. Persisted phases
+advance only through this fixed order, and the Stop after the summary always
+ends rather than recursively scheduling work.
 
 ## Implementation map
 

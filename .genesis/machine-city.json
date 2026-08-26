@@ -1258,7 +1258,7 @@
       "title": "helpers.js"
     },
     {
-      "bytes": 24730,
+      "bytes": 24985,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1270,11 +1270,11 @@
         "function:test/hooks.test.js:commitAll:function:51:1",
         "function:test/hooks.test.js:addPostChangeCustomization:function:56:1"
       ],
-      "hash": "sha256:1a62824160d70959dc9d8d31b1fc772c0d9d3041ffb4c5967946823cb804cf29",
+      "hash": "sha256:96c56b5fa7fee979e783bd5b2645631fd55d427038920dc21971523c41da48c5",
       "id": "file:test/hooks.test.js",
       "internalFunctionCount": 5,
       "language": "javascript",
-      "lines": 539,
+      "lines": 542,
       "mode": 33188,
       "path": "test/hooks.test.js",
       "presentationCampusId": null,
@@ -1290,7 +1290,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:699a13872b72e7708a4d40b6a08e972bcda744e54cb0fa93630e79152f86496f",
+      "hash": "sha256:6519fe5feda0c4a12aa56966cfae0a2270990ff6ae236f940dac51cf2b62f95d",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1327,17 +1327,17 @@
       "title": "process.test.js"
     },
     {
-      "bytes": 16478,
+      "bytes": 16920,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:72c782e5055512d8434caa482ef294516670a0e0310bcb5cbc65f2f7c2bd85b3",
+      "hash": "sha256:9bc8c38f5b8b3ab6a8caad5654c859ee3ad01a6e15f342b9fe3cfbb114bdf3ae",
       "id": "file:test/prompt.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 377,
+      "lines": 382,
       "mode": 33188,
       "path": "test/prompt.test.js",
       "presentationCampusId": null,
@@ -1418,7 +1418,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:5ccc181300a6d5fa08de39ac633e774cf515c2abaf88fa8cccbc9d4524bd3158",
+  "codeHash": "sha256:6e9b0939eb6848f7bb9a0a2e300016abca3a9955e3dcf9ebd038cefeb53d253f",
   "diagnostics": [],
   "districts": [
     {

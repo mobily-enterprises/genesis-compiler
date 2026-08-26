@@ -182,6 +182,9 @@ test('Stop schedules reconciliation, Deslop, and a terminal context-only summary
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
   assert.match(deslop.reason, /src\/value\.js/u);
   assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
+  assert.match(deslop.reason, /location boundary, not permission to\s+implement other behavior/u);
+  assert.match(deslop.reason, /may not complete, correct, or extend behavior/u);
+  assert.match(deslop.reason, /even when it is inside a\s+changed path/u);
   assert.match(deslop.reason, /PROGRAM CITATION MAINTENANCE/u);
   assert.doesNotMatch(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.equal(summary.decision, 'block');
