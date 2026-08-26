@@ -271,32 +271,40 @@
       "description": "Returns the effective environment-file projection declaration to a host without\nreturning supplied values or taking ownership of secrets.",
       "districtId": "subsystem:stack",
       "id": "operation:stack/inspect-environment-files",
-      "implementationMap": "- `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.\n- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.\n- `parseStackEnvironmentDefaultLines()` — parses public non-secret component constants.\n- `composeStackEnvironmentDefaults()` — collapses matching defaults and rejects conflicts.\n- `withStackEnvironmentDefaults()` — applies defaults beneath explicit host values.\n- `inspectProjectEnvironment()` — returns the normalized host contract without returning or writing values.\n- `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.",
+      "implementationMap": "- `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.\n- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.\n- `parseStackEnvironmentDefaultLines()` — parses public non-secret component constants.\n- `composeStackEnvironmentDefaults()` — collapses matching defaults and rejects conflicts.\n- `parseStackResourceLines()` — validates semantic resource bindings and one preferred alternative.\n- `withStackEnvironmentDefaults()` — applies defaults beneath explicit host values.\n- `missingStackResources()` — checks the concrete names declared by each alternative without interpreting their semantics.\n- `inspectProjectEnvironment()` — returns the normalized host contract without returning or writing values.\n- `isCanonicalProjectWorkdir()` — provides the shared project-relative path boundary.",
       "name": "inspect-environment-files",
       "path": "genesis/program/stack/inspect-environment-files.md",
-      "publicContract": "`inspectEnvironment()` reads the effective Stack and returns `ready`,\n`missing-inputs`, or `unconfigured` with its identity hash, selected components,\npublic non-secret `environmentDefaults`, resource declarations, value-free diagnostics, and\nnormalized project-relative environment files. Each default identifies its\nname, value, and component sources; each file has an explicit format and source.\nGenesis applies defaults beneath explicit host values when evaluating resources\nand verification, but never returns supplied values, writes a projection,\nstores a secret, or chooses which host values are included.\nA project `## Environment files` section replaces component defaults,\nincluding with `- Nothing.`. Without a project section, component declarations\ncompose and identical paths collapse. The concrete `jskit` component declares\nthe conventional `.env` dotenv projection.",
+      "publicContract": "`inspectEnvironment()` reads the effective Stack and returns the\n`genesis.environment.v2` contract with `ready`, `missing-inputs`, or\n`unconfigured` status, its identity hash, selected components, public non-secret\n`environmentDefaults`, resource declarations, value-free diagnostics, and\nnormalized project-relative environment files. Each default identifies its\nname, value, and component sources; each file has an explicit format and source.\nEvery resource alternative maps consumer-defined semantic fields to concrete\nenvironment names and exactly one alternative is preferred. Optional bindings\nidentify additional non-required values without changing readiness. Genesis\nvalidates those declarations and can report which concrete inputs are absent,\nbut does not interpret the semantic fields or choose how a host provisions\nthem. It applies defaults beneath explicit host values when evaluating\nresources and verification, but never returns supplied values, writes a\nprojection, stores a secret, or chooses which host values are included.\nA project `## Environment files` section replaces component defaults,\nincluding with `- Nothing.`. Without a project section, component declarations\ncompose and identical paths collapse. The concrete `jskit` component declares\nthe conventional `.env` dotenv projection.",
       "sourceFileIds": [
         "file:src/index.js",
+        "file:src/index/contracts.js",
         "file:src/index/environment-files.js",
         "file:src/index/stack.js",
         "file:src/index/stack-environment-defaults.js",
         "file:src/index/stack-environment-files.js",
         "file:src/index/stack-piece.js",
+        "file:src/index/stack-preflight.js",
         "file:src/index/stack-process.js",
-        "file:packages/genesis-stack/stacks/pieces/jskit.md"
+        "file:packages/genesis-stack/stacks/pieces/jskit.md",
+        "file:packages/genesis-stack/stacks/pieces/jskit-mysql.md",
+        "file:packages/genesis-stack/stacks/pieces/jskit-postgresql.md"
       ],
       "sources": [
         "src/index.js",
+        "src/index/contracts.js",
         "src/index/environment-files.js",
         "src/index/stack.js",
         "src/index/stack-environment-defaults.js",
         "src/index/stack-environment-files.js",
         "src/index/stack-piece.js",
+        "src/index/stack-preflight.js",
         "src/index/stack-process.js",
-        "packages/genesis-stack/stacks/pieces/jskit.md"
+        "packages/genesis-stack/stacks/pieces/jskit.md",
+        "packages/genesis-stack/stacks/pieces/jskit-mysql.md",
+        "packages/genesis-stack/stacks/pieces/jskit-postgresql.md"
       ],
       "subsystem": "stack",
-      "title": "Inspect Stack environment files"
+      "title": "Inspect the Stack environment contract"
     },
     {
       "description": "Returns exact consumer-owned Stack data without teaching Genesis what that\ndata means.",
@@ -809,6 +817,11 @@
     {
       "fromId": "operation:stack/inspect-environment-files",
       "kind": "implemented-by",
+      "toId": "file:src/index/contracts.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
       "toId": "file:src/index/environment-files.js"
     },
     {
@@ -834,12 +847,27 @@
     {
       "fromId": "operation:stack/inspect-environment-files",
       "kind": "implemented-by",
+      "toId": "file:src/index/stack-preflight.js"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
       "toId": "file:src/index/stack-process.js"
     },
     {
       "fromId": "operation:stack/inspect-environment-files",
       "kind": "implemented-by",
       "toId": "file:packages/genesis-stack/stacks/pieces/jskit.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:packages/genesis-stack/stacks/pieces/jskit-mysql.md"
+    },
+    {
+      "fromId": "operation:stack/inspect-environment-files",
+      "kind": "implemented-by",
+      "toId": "file:packages/genesis-stack/stacks/pieces/jskit-postgresql.md"
     },
     {
       "fromId": "operation:stack/inspect-opaque-section",
@@ -977,7 +1005,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:64314674e03a97c5891ad9cc31b494d5086cd089bc9dba76b07b26bf2d6b1169",
+  "programHash": "sha256:489d271e178011673a30d6bd32b2d2dba00cb8ea572c8c5ad97b76fffa263838",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"
