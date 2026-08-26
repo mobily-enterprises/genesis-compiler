@@ -21,17 +21,17 @@
       "title": "genesis.js"
     },
     {
-      "bytes": 1473,
+      "bytes": 1649,
       "districtId": "directory:packages/genesis-stack/test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:1172196bb3772ee660230f7a3f75f2a47869bae697f735ca5d2bac25c71ded94",
+      "hash": "sha256:a029027920058fa83442b1ca9bb7b958e488b432493d58754e844a7666298bea",
       "id": "file:packages/genesis-stack/test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 44,
+      "lines": 48,
       "mode": 33188,
       "path": "packages/genesis-stack/test/package.test.js",
       "presentationCampusId": null,
@@ -1291,7 +1291,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:83773f337dd6d0b457502c9a5100a026a4092f1244086a985aa8f45fc4e472f8",
+      "hash": "sha256:864241b8f71daa53a16abe2622c98822c9ede0f1e52e36baf0d2210f261f1ef6",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1371,7 +1371,7 @@
       "title": "stack-section.test.js"
     },
     {
-      "bytes": 20602,
+      "bytes": 20603,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1379,7 +1379,7 @@
       "functionIds": [
         "function:test/stack.test.js:source:function:587:18"
       ],
-      "hash": "sha256:f4b838046bfe7b3a082a2aba7c63f9280a48721fc22514d5557a8bc380f84fee",
+      "hash": "sha256:141667f1f305d64ae82a95d1783ef2b2d635ff16632ebe12e4379ff38e2613b0",
       "id": "file:test/stack.test.js",
       "internalFunctionCount": 1,
       "language": "javascript",
@@ -1419,7 +1419,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:6115fbfc670ba97308171d5f8eddb9ccfc05d3f75a925e3ab0c976c52dc9b0b6",
+  "codeHash": "sha256:ffc5251fa0f013c82a218e508754cf850e2d674f32052a720d44c908dd480f66",
   "diagnostics": [],
   "districts": [
     {
