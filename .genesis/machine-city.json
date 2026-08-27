@@ -60,7 +60,7 @@
         "function:src/cli.js:runCli:function:399:8",
         "function:src/cli.js:runCli.abort:function:402:17"
       ],
-      "hash": "sha256:030870d7e47a02a9a6efeb6bd3bb5d05b62c3c1369abef3745227a5e42d38bf4",
+      "hash": "sha256:03262b246dc29aa718e28b8deda107c36c66527d99798815e8c64116918aeb66",
       "id": "file:src/cli.js",
       "internalFunctionCount": 11,
       "language": "javascript",
@@ -470,7 +470,7 @@
         "function:src/index/engineering.js:inspectProjectEngineering:function:238:8",
         "function:src/index/engineering.js:selectEngineeringProfile:function:255:8"
       ],
-      "hash": "sha256:a546b15507d9a779c0bca15f86744d53312aebf5f70d2e5557c718c53fd12c92",
+      "hash": "sha256:7fc6984318a4b6e97606ea77ed33f5fb295b1ca493a5237b7d560604b04d5347",
       "id": "file:src/index/engineering.js",
       "internalFunctionCount": 6,
       "language": "javascript",
@@ -1351,7 +1351,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:a36c57b238c7e70024efad667dd9f8f1f298bd0983db7dc258c39cd09e988329",
+      "hash": "sha256:1395e04afd533ee969b643deb93131bec3eda7adc0b19268b929bbc1980d8ba2",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1479,7 +1479,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:2374182aa697fbb2621bc0373ea341367392a65cbc3b9640248a25cd09916cc7",
+  "codeHash": "sha256:dc39ee529e3be63790cfd7653f300fda1aed4239a3dca79d0119552b943a17f4",
   "diagnostics": [],
   "districts": [
     {
