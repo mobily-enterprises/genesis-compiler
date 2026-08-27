@@ -13,6 +13,14 @@ the non-technical Blueprint from the user's answers before implementation.
 If the product direction becomes clear while Stack is still empty, do not end
 the turn after only writing or summarizing the Blueprint: present the relevant
 Stack choices in that same turn and ask the user to select one explicitly.
+The default `focused.v1` engineering profile is already suitable for ordinary
+work, so do not force a separate profile question. When the user asks for a
+different engineering approach, or the product clearly has long-lived
+compatibility, operational, security, reliability, or compliance constraints,
+use `availableEngineeringProfiles` to explain only the relevant choices in
+product language. After an explicit choice, run `genesis engineering set
+<profile>`; do not invent or duplicate a built-in profile. Record additional
+explicit obligations in `genesis/engineering.md` under Project requirements.
 This opening turn owns product direction and Stack selection, not final
 verification. Do not run `genesis verify` before implementation exists. If
 structural validation is useful, run `genesis check`; consumer-owned operations

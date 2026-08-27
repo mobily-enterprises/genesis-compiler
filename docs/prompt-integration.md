@@ -40,6 +40,10 @@ Genesis keeps each instruction at one useful level:
   commands, opaque consumer sections, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
+- `profiles/engineering/*.md` owns the installed versioned engineering
+  profiles. `genesis/engineering.md` selects one profile and records explicit
+  project requirements. A universal complexity gate is composed ahead of the
+  selected profile in every implementation and cleanup path.
 - The generated JSON block contains current structural facts and warnings.
 
 Detailed technology manuals belong in the technology skill's `references/`
@@ -89,7 +93,8 @@ then refreshes them again after Deslop in case cleanup changed the
 implementation map.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
-Program modules citing those paths plus concise selected Stack context, the
+Program modules citing those paths plus the effective engineering approach and
+concise selected Stack context, the
 functions structurally indexed in those paths, available Agent Skill catalog,
 and verification commands. `genesis index <name-or-path>` searches the complete
 current function inventory and refreshes `.genesis/machine-city.json` and

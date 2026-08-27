@@ -13,6 +13,7 @@ interaction.
 ```text
 genesis/
   blueprint.md       non-technical product intent
+  engineering.md     selected engineering profile and project-specific requirements
   stack.md           selected technology guidance, verification, declarations, and opaque extensions
   stack/             optional per-component Description, Guidance, Adoption, Post-change, and Deslop customization
   program/           concise explanations grouped into conceptual subsystems
@@ -104,8 +105,8 @@ assistant runs `genesis adopt`; the person need not know Genesis terminology or
 type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
-`genesis init` creates an empty Blueprint, an empty optional Stack, three
-project Agent Skills, and project-local Codex hooks. The skills are ordinary
+`genesis init` creates an empty Blueprint, a focused engineering approach, an
+empty optional Stack, three project Agent Skills, and project-local Codex hooks. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and `genesis-deslop`, each with standard `SKILL.md` and `agents/openai.yaml`
 metadata. Open `/hooks` once in Codex to review and trust the hooks. After
@@ -135,6 +136,54 @@ technology skill.
 Genesis never overwrites an unmanaged skill and preserves locally modified
 managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
 or use `genesis stack add`, to synchronize selected skills.
+
+## Engineering approach
+
+Every profile inherits one universal rule: implementation must remain easy to
+reason about and be the smallest targeted change that satisfies current
+requirements. Speculative abstractions, infrastructure, compatibility paths,
+distributed patterns, cryptography, and similarly advanced machinery are not
+allowed. When a concrete requirement makes material complexity necessary, the
+agent must explain why a direct design is insufficient and ask before writing
+that complexity.
+
+The installed, versioned profile descriptions live in
+`profiles/engineering/*.md`. Straight Genesis users can inspect and select them
+without editing Markdown grammar:
+
+```bash
+genesis engineering list
+genesis engineering show focused.v1
+genesis engineering set durable.v1
+```
+
+`focused.v1` is the default for small direct product work. `durable.v1` adds
+explicit compatibility and operational care for long-lived products.
+`high-assurance.v1` adds risk-driven security and reliability discipline. None
+of them mandates complexity without a concrete need.
+
+The selection and any explicit project overrides are portable source:
+
+```markdown
+# Engineering approach
+
+## Profile
+
+- `focused.v1`
+
+## Project requirements
+
+- Nothing.
+```
+
+People may edit `## Project requirements` to name obligations the presets do
+not capture, including a specific organizational, compliance, cryptographic,
+or scale constraint. `genesis engineering set` changes only the profile and
+preserves those requirements. Generated prompts, path-focused context, Codex
+session guidance, Post-change work, and Deslop all receive the effective
+approach. A project upgraded from an older Genesis release safely uses
+`focused.v1` until `genesis init` or `genesis engineering set focused.v1`
+records the file.
 
 Hosts that manage project environments can call `inspectEnvironment()`.
 Concrete Stack integrations may declare public, non-secret Environment
@@ -323,7 +372,8 @@ The eight task types are deliberately explicit:
   contracts into Genesis metadata. It composes technology-specific Adoption
   requirements from the selected Stack and does not change application code.
 - `work` implements the Blueprint and optional request using current code,
-  Program, selected Stack context, and progressively loaded Agent Skills.
+  Program, the selected engineering approach, selected Stack context, and
+  progressively loaded Agent Skills.
 - `deslop` requests cleanup explicitly. Codex projects also receive a bounded
   automatic Deslop turn after their separate explanatory reconciliation turn.
 - `program` edits only `genesis/program/` to explain the code that exists, with
@@ -422,7 +472,7 @@ genesis check
 
 `check` is read-only. It reports only structural or recorded facts:
 
-- Blueprint and Stack validity;
+- Blueprint, engineering approach, and Stack validity;
 - selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
 - environment declarations and consumer-owned Stack extensions as `ready`,
@@ -451,10 +501,13 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectEngineering,
   inspectEnvironment,
   inspectStackSection,
   installCodex,
+  listEngineeringProfiles,
   listStackPieces,
+  setEngineeringProfile,
   verify,
 } from 'genesis-compiler';
 ```
@@ -463,6 +516,9 @@ import {
 Stack skills, and local Codex hooks.
 `adoptProject()` also returns the initial `adopt` prompt for an existing
 codebase. `installCodex()` installs the optional global discovery plugin.
+`listEngineeringProfiles()`, `inspectEngineering()`, and
+`setEngineeringProfile()` expose the same built-in catalog and portable
+project selection used by the CLI and hosts.
 `getContext()` resolves source paths to the Program modules that cite them,
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the
@@ -474,7 +530,8 @@ projection paths without returning any supplied environment value.
 interpreting or executing its contents.
 
 Normalized results identify their stable public contract in the `contract`
-field: `genesis.environment.v1`, `genesis.stack-section.v1`, or
+field: `genesis.engineering.v1`, `genesis.environment.v2`,
+`genesis.stack-section.v1`, or
 `genesis.verification.v1`. A consumer defines any schema embedded inside the
 opaque section body.
 

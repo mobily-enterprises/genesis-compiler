@@ -4,8 +4,9 @@ import path from 'node:path';
 import { syncProjectSkills } from './agent-skills.js';
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { installCodexHooks } from './codex-hooks.js';
+import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
 import { gitContext } from './git.js';
-import { BLUEPRINT_PATH, PROGRAM_ROOT, STACK_PATH } from './paths.js';
+import { BLUEPRINT_PATH, ENGINEERING_PATH, PROGRAM_ROOT, STACK_PATH } from './paths.js';
 import { EMPTY_STACK_SOURCE, readStack } from './stack.js';
 
 async function createIfMissing(projectRoot, relativePath, source) {
@@ -24,6 +25,7 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const created = (await Promise.all([
     createIfMissing(root, BLUEPRINT_PATH, BLUEPRINT_SKELETON_SOURCE),
+    createIfMissing(root, ENGINEERING_PATH, ENGINEERING_SKELETON_SOURCE),
     createIfMissing(root, STACK_PATH, EMPTY_STACK_SOURCE),
   ])).filter(Boolean);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
@@ -42,6 +44,7 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
       'Open Codex and use /hooks to review and trust the project hooks.',
       'Genesis workflow skills are available in .agents/skills/.',
       'Describe product intent in genesis/blueprint.md.',
+      'Choose the project engineering approach with genesis engineering set <profile>.',
       'Stack components are optional; add them with genesis stack add <piece...>.',
     ].join(' '),
   };

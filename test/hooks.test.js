@@ -81,6 +81,10 @@ test('init installs an empty Stack and merges bounded Codex hooks', async (t) =>
   assert.equal(first.status, 'updated');
   assert.equal(second.status, 'unchanged');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
+  assert.match(
+    await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'),
+    /## Profile\n\n- `focused\.v1`/u,
+  );
   assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), '# Stack\n\n## Components\n');
   for (const skill of ['genesis-project', 'genesis-program', 'genesis-deslop']) {
     assert.match(
@@ -110,6 +114,9 @@ test('session hook gives short operating guidance without expanding the Program'
   const root = await testProject(t, { stack: [] });
   const result = await codexSessionContext({ projectRoot: root });
   assert.match(result.output, /genesis context <path\.\.\.>/u);
+  assert.match(result.output, /Engineering profile: focused\.v1/u);
+  assert.match(result.output, /smallest targeted change/u);
+  assert.match(result.output, /ask the user to approve or clarify/u);
   assert.match(result.output, /Selected Stack components: none/u);
   assert.match(result.output, /Stop hook owns optional Stack Post-change work/u);
   assert.doesNotMatch(result.output, /Public contract/u);
@@ -151,9 +158,11 @@ test('hook CLI emits the Codex Stop JSON shape without a result wrapper', async 
 
   assert.equal(reconciliation.decision, 'block');
   assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
+  assert.match(reconciliation.reason, /ENGINEERING APPROACH/u);
   assert.match(reconciliation.reason, /src\/value\.js/u);
   assert.equal(deslop.decision, 'block');
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
+  assert.match(deslop.reason, /smallest targeted change/u);
   assert.equal(summary.decision, 'block');
   assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(finished, {});
@@ -217,6 +226,7 @@ test('Stop composes one Post-change turn before reconciliation and carries its f
   assert.equal(postChange.decision, 'block');
   assert.match(postChange.reason, /one automatic Stack Post-change turn/u);
   assert.match(postChange.reason, /COMPOSED STACK POST-CHANGE WORK/u);
+  assert.match(postChange.reason, /ENGINEERING APPROACH/u);
   assert.match(postChange.reason, /SELECTED STACK GUIDANCE/u);
   assert.doesNotMatch(postChange.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.equal(postChange.reason.match(/Run the Node\.js generated-client audit\./gu)?.length, 1);

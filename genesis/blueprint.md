@@ -6,7 +6,15 @@ already use. It also performs the small deterministic operations needed to
 inspect and verify an ordinary local Git project.
 
 The person describes the product in a non-technical Blueprint and may select a
-Stack. Stack components contribute technology guidance, external-resource
+project-wide engineering approach. Every approach keeps implementation easy to
+reason about, minimal, and tied to current requirements. When good software
+would require material additional complexity, the agent explains why a direct
+design is insufficient and asks before proceeding. People may choose stronger
+compatibility, operational, security, or reliability expectations and record
+specific project obligations without turning advanced techniques into an
+automatic default.
+
+The person may also select a Stack. Stack components contribute technology guidance, external-resource
 requirements, explicit cleanup advice, authoritative Agent Skills, structural
 code indexers, and verification commands without putting technology-specific
 behavior in Genesis core. A Stack may also contain arbitrarily named,

@@ -38,6 +38,7 @@
     "prompts/start.txt",
     "prompts/work.txt",
     "plugins/genesis",
+    "profiles",
     "skills",
     "src"
   ],

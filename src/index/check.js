@@ -8,11 +8,13 @@ import { inspectVerification } from './project-state.js';
 import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { inspectProjectEnvironment } from './environment-files.js';
+import { readEngineering } from './engineering.js';
 
 function invalidResult(area, error) {
   return {
     status: 'invalid',
     blueprint: area === 'blueprint' ? 'invalid' : 'valid',
+    engineering: area === 'engineering' ? 'invalid' : 'unknown',
     stack: area === 'stack' ? 'invalid' : 'unknown',
     skills: area === 'skills' ? 'invalid' : 'unknown',
     program: 'unknown',
@@ -40,6 +42,13 @@ export async function checkProject({
   }
 
   let stack;
+  let engineering;
+  try {
+    engineering = await readEngineering(root);
+  } catch (error) {
+    return invalidResult('engineering', error);
+  }
+
   try {
     stack = await readStack(root, { stackPackages });
   } catch (error) {
@@ -87,6 +96,7 @@ export async function checkProject({
 
   const guidance = [];
   if (program.status === 'missing') guidance.push('Generate an explanatory Program prompt with genesis prompt --task program.');
+  if (engineering.status === 'defaulted') guidance.push('Run genesis init or genesis engineering set focused.v1 to record the default engineering approach.');
   if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
   if (skills.status === 'missing') guidance.push('Run genesis init to install selected project Agent Skills.');
   if (skills.status === 'invalid') guidance.push('Repair the reported Agent Skill or managed-skill manifest.');
@@ -99,6 +109,7 @@ export async function checkProject({
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
 
   const needsAttention = program.status === 'missing'
+    || engineering.status === 'defaulted'
     || skills.status === 'missing'
     || missingResources.length > 0
     || extensionDiagnostics.length > 0
@@ -109,6 +120,7 @@ export async function checkProject({
       ? 'invalid'
       : needsAttention ? 'attention' : 'ok',
     blueprint: 'valid',
+    engineering: engineering.status,
     stack: 'valid',
     skills: skills.status,
     program: program.status,

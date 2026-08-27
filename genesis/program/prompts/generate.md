@@ -8,6 +8,7 @@ technology guidance for an agent the person already uses.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/prompt.js`
+- `src/index/engineering.js`
 - `src/index/assets.js`
 - `src/index/agent-skills.js`
 - `src/index/code-index.js`
@@ -30,7 +31,8 @@ responsible for one coherent result and explicit uncertainties. Generation
 itself is read-only. Missing declared resource inputs and invalid optional
 Program material appear as warnings rather than invented values or model
 failures. Every task except the non-technical Blueprint task receives effective
-selected Stack Guidance. Prompts identify standard project Agent Skill
+selected Stack Guidance. Every task receives the universal engineering gate,
+selected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill
 entrypoints and keep their optional references progressively loadable instead
 of embedding every technology manual.
 Prompts also identify both derived City files and the exact `genesis index`
@@ -39,7 +41,7 @@ operation is introduced.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
 classifies an initialized source as new or existing from its Stack and
-structural index; supplies the live Stack catalog; asks what a new app is about
+structural index; supplies the live Stack and engineering-profile catalogs; asks what a new app is about
 or what the person wants to do with an existing app; and forbids silent
 technology selection. A `work` request for an implementation-free project with
 no selected Stack is routed back through this opening contract, even when the
@@ -52,6 +54,6 @@ does not yet have Genesis.
 - `requestText()` — validates and supplies the task's explicit/default request.
 - `generateStartPrompt()` — builds the project-opening questions and live Stack choices.
 - `observeProgram()` — makes fallible Program material safe prompt context.
-- `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.
+- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
 - `codeIndexContext()` — exposes bounded City counts and the exact function-query command.

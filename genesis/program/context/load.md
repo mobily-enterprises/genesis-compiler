@@ -8,6 +8,7 @@ technology material without guessing from the user's prose.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/context.js`
+- `src/index/engineering.js`
 - `src/index/code-index.js`
 - `src/index/program.js`
 - `src/index/stack.js`
@@ -17,7 +18,7 @@ technology material without guessing from the user's prose.
 
 `getContext()` and `genesis context <path...>` return the Program modules that
 cite the requested source paths, functions structurally indexed in those paths,
-concise selected Stack descriptions and effective Guidance, the available Agent
+the effective engineering approach, concise selected Stack descriptions and effective Guidance, the available Agent
 Skill catalog, and configured verification commands. An unmapped path is
 reported without inventing a subsystem. The operation reads project material
 but changes nothing.

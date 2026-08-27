@@ -14,12 +14,31 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'stack add', 'context', 'index', 'inspect', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'engineering set', 'stack add', 'context', 'index', 'inspect', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
   assert.match(stdout, /start\|adopt\|work\|deslop/u);
   assert.match(stdout, /blueprint\|describe\|review/u);
+});
+
+test('CLI lists, explains, and selects engineering profiles', async (t) => {
+  const root = await testProject(t);
+  const listed = await exec(process.execPath, [cli, 'engineering', 'list', '--json']);
+  const shown = await exec(process.execPath, [cli, 'engineering', 'show', 'high-assurance.v1']);
+  const selected = await exec(process.execPath, [
+    cli, 'engineering', 'set', 'durable.v1', '--project-root', root, '--json',
+  ]);
+
+  assert.deepEqual(JSON.parse(listed.stdout).profiles.map(({ id }) => id), [
+    'focused.v1',
+    'durable.v1',
+    'high-assurance.v1',
+  ]);
+  assert.match(shown.stdout, /Universal complexity gate/u);
+  assert.match(shown.stdout, /threat model/u);
+  assert.equal(JSON.parse(selected.stdout).profile.id, 'durable.v1');
+  assert.match(await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'), /durable\.v1/u);
 });
 
 test('CLI exposes opaque Stack sections without executing consumer-owned behavior', async (t) => {

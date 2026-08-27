@@ -61,4 +61,7 @@ test('context includes effective selected Stack guidance', async (t) => {
   assert.match(result.context, /## Selected Stack guidance/u);
   assert.match(result.context, /### Reactive state hydration/u);
   assert.match(result.context, /warm query cache/u);
+  assert.equal(result.engineeringProfile, 'focused.v1');
+  assert.match(result.context, /## Engineering approach/u);
+  assert.match(result.context, /smallest targeted change/u);
 });

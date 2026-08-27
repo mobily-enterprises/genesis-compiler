@@ -9,6 +9,11 @@ Review and simplify the current local codebase without changing product
 behavior. Start with the requested scope, or otherwise the ordinary Git diff
 and the code immediately around it.
 
+Apply the engineering approach supplied with the task. If this skill is invoked
+directly, read `genesis/engineering.md` as well as the relevant project context.
+Cleanup must reduce or preserve complexity, never introduce unapproved
+machinery that the selected profile or a concrete requirement does not need.
+
 Consult `.genesis/machine-city.json` or run `genesis index <name-or-path>` to
 find existing public and internal functions before introducing or consolidating
 an abstraction. Confirm every apparent duplicate in source and its call sites.

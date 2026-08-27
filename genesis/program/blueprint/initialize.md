@@ -9,6 +9,7 @@ selecting technology or replacing existing authored material.
 - `src/cli.js`
 - `src/index/init.js`
 - `src/index/blueprint.js`
+- `src/index/engineering.js`
 - `src/index/stack.js`
 - `src/index/agent-skills.js`
 - `src/index/codex-hooks.js`
@@ -16,8 +17,9 @@ selecting technology or replacing existing authored material.
 
 ## Public contract
 
-`initialize()` creates an empty `genesis/blueprint.md`, an empty optional
-`genesis/stack.md`, the Genesis workflow Agent Skills, selected Stack skills,
+`initialize()` creates an empty `genesis/blueprint.md`, a default focused
+`genesis/engineering.md`, an empty optional `genesis/stack.md`, the Genesis
+workflow Agent Skills, selected Stack skills,
 and the project-local Codex hooks while preserving authored files, unmanaged or
 customized skills, and existing hooks. It also creates the derived Machine and
 Program City files; with no selected technology, Machine City is explicitly
@@ -31,4 +33,5 @@ project and the initialization step reused by existing-project adoption.
 - `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.
 - `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.
 - `parseBlueprintSource()` — defines the small Blueprint structure used later.
+- `parseEngineeringSource()` — defines the portable engineering selection structure.
 - `buildProjectIndex()` — refreshes both replaceable City projections.

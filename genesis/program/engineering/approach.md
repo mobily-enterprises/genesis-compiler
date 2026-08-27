@@ -1,0 +1,39 @@
+# Choose an engineering approach
+
+Lets people set how conservatively their project should be engineered without
+embedding that preference in a host or technology Stack.
+
+## Sources
+
+- `src/index.js`
+- `src/cli.js`
+- `src/index/engineering.js`
+- `src/index/contracts.js`
+- `src/index/paths.js`
+- `profiles/engineering/baseline.md`
+- `profiles/engineering/focused.v1.md`
+- `profiles/engineering/durable.v1.md`
+- `profiles/engineering/high-assurance.v1.md`
+
+## Public contract
+
+`listEngineeringProfiles()`, `inspectEngineering()`,
+`setEngineeringProfile()`, and `genesis engineering list|show|set` expose one
+installed versioned catalog. `genesis/engineering.md` records exactly one
+profile and optional project requirements in portable source. Selection changes
+only the profile and preserves those requirements. Unknown or ambiguous
+profiles are rejected.
+
+Every profile inherits a universal complexity gate: implementation remains easy
+to reason about, minimal, targeted, and free of speculative advanced machinery.
+When a concrete requirement makes material complexity necessary, the agent must
+explain why the direct design is insufficient and ask before writing it.
+`focused.v1` is the safe default for a project missing the new file; `genesis
+init` records that default without replacing existing authored material.
+
+## Implementation map
+
+- `parseEngineeringSource()` — validates the small project selection grammar.
+- `engineeringProfile()` — resolves one installed versioned description.
+- `readEngineering()` — combines the universal gate, selected profile, and project requirements.
+- `selectEngineeringProfile()` — atomically changes only the recorded profile.

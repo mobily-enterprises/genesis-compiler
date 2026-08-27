@@ -9,10 +9,13 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectEngineering,
   inspectEnvironment,
   inspectStackSection,
   installCodex,
+  listEngineeringProfiles,
   listStackPieces,
+  setEngineeringProfile,
   verify,
 } from './index.js';
 import {
@@ -22,12 +25,16 @@ import {
   discardCodexTurn,
   recordCodexTurn,
 } from './index/codex-hooks.js';
+import { engineeringProfile, readEngineeringBaseline } from './index/engineering.js';
 import { asDiagnostic, fail } from './index/errors.js';
 
 const USAGE = `Usage:
   genesis init
   genesis adopt [product guidance...]
   genesis codex install
+  genesis engineering list
+  genesis engineering show [profile]
+  genesis engineering set <profile>
   genesis stack list
   genesis stack add <piece...>
   genesis context <path...>
@@ -51,7 +58,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'inspect', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'prompt', 'stack', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -95,6 +102,20 @@ function parseCommand(argv) {
     if (operands[0] === 'list' && operands.length !== 1) {
       fail('CLI_EXTRA_ARGUMENT', 'Command stack list accepts no extra arguments.');
     }
+  } else if (command === 'engineering') {
+    const [action] = operands;
+    if (!['list', 'show', 'set'].includes(action)) {
+      fail('CLI_ENGINEERING_ACTION_REQUIRED', 'Command engineering requires list, show, or set.');
+    }
+    if (action === 'list' && operands.length !== 1) {
+      fail('CLI_EXTRA_ARGUMENT', 'Command engineering list accepts no extra arguments.');
+    }
+    if (action === 'show' && operands.length > 2) {
+      fail('CLI_EXTRA_ARGUMENT', 'Command engineering show accepts at most one profile.');
+    }
+    if (action === 'set' && operands.length !== 2) {
+      fail('CLI_ENGINEERING_PROFILE_REQUIRED', 'Command engineering set requires exactly one profile.');
+    }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
       fail('CLI_CODEX_ACTION_REQUIRED', 'Command codex requires exactly: install.');
@@ -130,6 +151,7 @@ function namedItems(label, values) {
 
 function writeCheck(result) {
   line(process.stdout, `Blueprint: ${result.blueprint}`);
+  line(process.stdout, `Engineering approach: ${result.engineering}`);
   line(process.stdout, `Stack: ${result.stack}`);
   line(process.stdout, `Agent Skills: ${result.skills}`);
   line(process.stdout, `Program: ${result.program}`);
@@ -142,6 +164,29 @@ function writeCheck(result) {
   for (const item of result.diagnostics) line(process.stdout, `${item.code}: ${item.message}`);
   if (result.guidance) line(process.stdout, result.guidance);
   line(process.stdout, `Check: ${result.status}`);
+}
+
+function writeEngineering(result) {
+  if (result.action === 'list') {
+    for (const profile of result.profiles) {
+      line(process.stdout, `${profile.id}: ${profile.name} — ${profile.description}`);
+    }
+    return;
+  }
+  if (result.profile) {
+    line(process.stdout, `${result.profile.name} (${result.profile.id})`);
+    line(process.stdout, result.profile.description);
+  }
+  if (result.guidance) {
+    line(process.stdout, '');
+    line(process.stdout, result.guidance);
+  }
+  if (result.action === 'set') {
+    namedItems('Changed files', result.changedFiles);
+    line(process.stdout, `engineering: ${result.status}`);
+  } else if (result.status) {
+    line(process.stdout, `Engineering approach: ${result.status}`);
+  }
 }
 
 function writeInspection(result) {
@@ -177,6 +222,10 @@ function writeResult(command, result) {
   }
   if (command === 'check') {
     writeCheck(result);
+    return;
+  }
+  if (command === 'engineering') {
+    writeEngineering(result);
     return;
   }
   if (command === 'context') {
@@ -254,6 +303,36 @@ async function execute({ command, operands, options }, { signal } = {}) {
     return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
   }
   if (command === 'codex') return installCodex();
+  if (command === 'engineering') {
+    if (operands[0] === 'list') {
+      return { action: 'list', status: 'ok', profiles: await listEngineeringProfiles() };
+    }
+    if (operands[0] === 'show') {
+      if (!operands[1]) return { action: 'show', ...await inspectEngineering({ projectRoot }) };
+      const [baseline, profile] = await Promise.all([
+        readEngineeringBaseline(),
+        engineeringProfile(operands[1]),
+      ]);
+      return {
+        action: 'show',
+        status: 'ready',
+        profile,
+        guidance: [
+          '## Universal complexity gate',
+          '',
+          baseline,
+          '',
+          '## Profile guidance',
+          '',
+          profile.guidance,
+        ].join('\n'),
+      };
+    }
+    return {
+      action: 'set',
+      ...await setEngineeringProfile({ profile: operands[1], projectRoot }),
+    };
+  }
   if (command === 'stack') {
     if (operands[0] === 'list') {
       return { status: 'ok', pieces: await listStackPieces({ projectRoot, stackPackages }) };

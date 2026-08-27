@@ -8,6 +8,7 @@ software are semantically correct.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/check.js`
+- `src/index/engineering.js`
 - `src/index/program.js`
 - `src/index/project-state.js`
 - `src/index/stack-preflight.js`
@@ -15,7 +16,7 @@ software are semantically correct.
 
 ## Public contract
 
-`check()` reports Blueprint and Stack validity, Program structural state,
+`check()` reports Blueprint, engineering approach, and Stack validity, Program structural state,
 selected Agent Skill state, declared environment-input presence, and
 verification evidence as current, stale, missing, invalid, or unconfigured.
 It also reports whether consumer-owned Stack sections compose unambiguously,

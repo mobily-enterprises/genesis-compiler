@@ -37,6 +37,18 @@ export async function testProject(t, {
   }
   await mkdir(path.join(root, 'genesis'), { recursive: true });
   await writeFile(path.join(root, 'genesis/blueprint.md'), `# Blueprint\n\n${blueprint}\n`);
+  await writeFile(path.join(root, 'genesis/engineering.md'), [
+    '# Engineering approach',
+    '',
+    '## Profile',
+    '',
+    '- `focused.v1`',
+    '',
+    '## Project requirements',
+    '',
+    '- Nothing.',
+    '',
+  ].join('\n'));
   await writeFile(path.join(root, 'genesis/stack.md'), [
     '# Stack',
     ...(stackPackages.length > 0

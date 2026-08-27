@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { readInstalledAsset } from './assets.js';
 import { buildProjectIndex } from './code-index.js';
+import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { isProjectContentPath } from './paths.js';
@@ -115,9 +116,30 @@ async function optionalStack(projectRoot) {
   try { return await readStack(projectRoot); } catch { return null; }
 }
 
+async function optionalEngineering(projectRoot) {
+  try {
+    return await readEngineering(projectRoot);
+  } catch {
+    return {
+      guidance: [
+        '## Universal complexity gate',
+        '',
+        await readEngineeringBaseline(),
+        '',
+        'The project engineering profile is invalid. Do not infer a replacement; run `genesis check` and ask the user before implementation if the selected approach matters.',
+      ].join('\n'),
+      profile: null,
+      status: 'invalid',
+    };
+  }
+}
+
 export async function codexSessionContext({ projectRoot } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await optionalStack(root);
+  const [stack, engineering] = await Promise.all([
+    optionalStack(root),
+    optionalEngineering(root),
+  ]);
   const selected = stack?.components.map(({ id }) => id) || [];
   const stackStatus = stack
     ? (selected.length > 0 ? selected.join(', ') : 'none')
@@ -127,6 +149,7 @@ export async function codexSessionContext({ projectRoot } = {}) {
     output: [
       'This is a Genesis-enriched project.',
       '- `genesis/blueprint.md` describes non-technical product intent.',
+      '- `genesis/engineering.md` selects the project engineering approach and any project-specific requirements.',
       '- `genesis/stack.md` selects optional technology guidance and verification.',
       '- `genesis/program/<subsystem>/` explains public operations and useful internal seams.',
       '- Project Agent Skills live in `.agents/skills/`; load applicable skills progressively.',
@@ -134,9 +157,14 @@ export async function codexSessionContext({ projectRoot } = {}) {
       '- Before creating a helper or public operation, run `genesis index <name-or-path>` and reuse an existing function when it already owns the behavior.',
       '- `.genesis/machine-city.json` is the detailed code/function map; `.genesis/program-city.json` is the simpler subsystem/operation map.',
       '- Program is fallible explanation; code, tests, and runtime behavior remain evidence.',
-      '- Keep implementation focused; the Stop hook owns optional Stack Post-change work, Blueprint/Program reconciliation, and Deslop turns.',
+      '- Apply the engineering approach below to implementation and cleanup; the Stop hook owns optional Stack Post-change work, Blueprint/Program reconciliation, and Deslop turns.',
       '- After a code-changing turn, Genesis may request separate post-change, explanation, cleanup, and final-summary turns.',
+      `Engineering profile: ${engineering.profile?.id || 'invalid; run \`genesis check\`'}.`,
       `Selected Stack components: ${stackStatus}.`,
+      '',
+      'ENGINEERING APPROACH',
+      '',
+      engineering.guidance,
     ].join('\n'),
   };
 }
@@ -279,9 +307,10 @@ function changedPathLines(changedPaths) {
 }
 
 async function reconciliationContinuation(projectRoot, changedPaths) {
-  const [instructions, stack] = await Promise.all([
+  const [instructions, stack, engineering] = await Promise.all([
     readInstalledAsset('reconcile'),
     optionalStack(projectRoot),
+    optionalEngineering(projectRoot),
   ]);
   return [
     'This is the automatic Genesis explanation turn for the preceding implementation turn.',
@@ -292,11 +321,15 @@ async function reconciliationContinuation(projectRoot, changedPaths) {
     ...changedPathLines(changedPaths),
     '',
     instructions.trim(),
+    '',
+    'ENGINEERING APPROACH',
+    '',
+    engineering.guidance,
     ...(stack?.guidance ? ['', 'SELECTED STACK GUIDANCE', '', stack.guidance] : []),
   ].join('\n');
 }
 
-function postChangeContinuation(changedPaths, stack) {
+function postChangeContinuation(changedPaths, stack, engineering) {
   return [
     'This is the one automatic Stack Post-change turn for the preceding implementation.',
     'Use the same conversation context and the Git-visible changes below.',
@@ -310,14 +343,19 @@ function postChangeContinuation(changedPaths, stack) {
     'COMPOSED STACK POST-CHANGE WORK',
     '',
     stack.postChange,
+    '',
+    'ENGINEERING APPROACH',
+    '',
+    engineering.guidance,
     ...(stack.guidance ? ['', 'SELECTED STACK GUIDANCE', '', stack.guidance] : []),
   ].join('\n');
 }
 
 async function deslopContinuation(projectRoot, changedPaths) {
-  const [instructions, stack] = await Promise.all([
+  const [instructions, stack, engineering] = await Promise.all([
     readInstalledAsset('deslop'),
     optionalStack(projectRoot),
+    optionalEngineering(projectRoot),
   ]);
   return [
     'This is the final automatic Genesis Deslop turn for the preceding implementation.',
@@ -328,6 +366,10 @@ async function deslopContinuation(projectRoot, changedPaths) {
     ...changedPathLines(changedPaths),
     '',
     instructions.trim(),
+    '',
+    'ENGINEERING APPROACH',
+    '',
+    engineering.guidance,
     ...(stack?.guidance ? ['', 'SELECTED STACK GUIDANCE', '', stack.guidance] : []),
     ...(stack?.deslop ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', stack.deslop] : []),
     '',
@@ -360,7 +402,10 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
       await rm(statePath, { force: true });
       return {};
     }
-    const stack = await optionalStack(root);
+    const [stack, engineering] = await Promise.all([
+      optionalStack(root),
+      optionalEngineering(root),
+    ]);
     const postChange = Boolean(stack?.postChange?.trim());
     await writeTurnState(statePath, {
       ...state,
@@ -370,7 +415,7 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
     return {
       decision: 'block',
       reason: postChange
-        ? postChangeContinuation(changedPaths, stack)
+        ? postChangeContinuation(changedPaths, stack, engineering)
         : await reconciliationContinuation(root, changedPaths),
     };
   }

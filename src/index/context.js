@@ -4,6 +4,7 @@ import path from 'node:path';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { buildProjectIndex } from './code-index.js';
 import { asDiagnostic, GenesisError } from './errors.js';
+import { readEngineering } from './engineering.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { readStack } from './stack.js';
@@ -56,13 +57,14 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
   const location = await gitContext(projectRoot);
   const root = location.repositoryRoot;
   const targets = [...new Set(paths.map((value) => projectPath(root, location.workingDirectory, value)))];
-  const [program, stack] = await Promise.all([
+  const [program, stack, engineering] = await Promise.all([
     inspectProgram(root).catch((error) => ({
       status: 'invalid',
       modules: [],
       diagnostic: asDiagnostic(error),
     })),
     readStack(root, { stackPackages }),
+    readEngineering(root),
   ]);
   const modules = program.modules.filter((module) => targets.some((target) => citesTarget(module, target)));
   const moduleSources = await Promise.all(modules.map(async (module) => ({
@@ -98,6 +100,12 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     '## Relevant Program',
     '',
     ...programDetails,
+    '## Engineering approach',
+    '',
+    `Profile: \`${engineering.profile.id}\` — ${engineering.profile.description}`,
+    '',
+    engineering.guidance,
+    '',
     ...stackSummary(stack),
     ...stackGuidance(stack),
     '',
@@ -125,6 +133,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     paths: targets,
     modules: moduleSources.map(({ source: _source, ...module }) => module),
     components: stack.components.map(({ id }) => id),
+    engineeringProfile: engineering.profile.id,
     verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),

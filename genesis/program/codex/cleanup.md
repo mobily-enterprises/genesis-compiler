@@ -9,6 +9,7 @@ another agent process.
 - `src/cli.js`
 - `src/index/codex-hooks.js`
 - `src/index/code-index.js`
+- `src/index/engineering.js`
 - `src/index/stack.js`
 - `prompts/reconcile.txt`
 - `prompts/deslop.txt`
@@ -21,12 +22,13 @@ The hooks installed by `genesis init` record the Git-visible project state when
 a user prompt begins. When the turn stops, unchanged turns finish normally.
 Changed turns first receive one composed Post-change continuation when the
 selected Stack supplies any such prose. That bounded code-changing step receives
-effective general Guidance, never cleanup-only Deslop guidance, and is skipped
+the effective engineering approach and general Guidance, never cleanup-only
+Deslop guidance, and is skipped
 entirely when empty. A reconciliation continuation then may update the
 non-technical Blueprint and affected Program explanations from the complete
 actual change set. A distinct Deslop continuation contains the
 `genesis-deslop` skill entrypoint, general Guidance, effective cleanup-only
-Deslop guidance, and applicable technology skill catalog. Genesis refreshes
+Deslop guidance, the same engineering approach, and applicable technology skill catalog. Genesis refreshes
 both derived City projections after reconciliation and after Deslop. Changed
 paths bound where cleanup may occur but never authorize another implementation:
 Deslop may reorganize behavior already present, while newly discovered defects,

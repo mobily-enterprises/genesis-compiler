@@ -54,6 +54,9 @@ Lists notes.
   assert.match(result.prompt, /"name": "DB_CLIENT"/u);
   assert.match(result.prompt, /"value": "mysql2"/u);
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
+  assert.match(result.prompt, /ENGINEERING APPROACH/u);
+  assert.match(result.prompt, /smallest targeted change/u);
+  assert.match(result.prompt, /ask the user to approve or clarify/u);
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /read its `references\/material-3\.md` completely/u);
   assert.match(result.prompt, /non-layout-shifting action\s+feedback\/snackbar path/u);
@@ -74,6 +77,10 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.equal(result.task, 'start');
   assert.match(result.prompt, /"projectKind": "new"/u);
   assert.match(result.prompt, /"availableStackPieces": \[/u);
+  assert.match(result.prompt, /"availableEngineeringProfiles": \[/u);
+  assert.match(result.prompt, /"id": "high-assurance\.v1"/u);
+  assert.match(result.prompt, /default `focused\.v1` engineering profile/u);
+  assert.match(result.prompt, /genesis engineering set\s+<profile>/u);
   assert.match(result.prompt, /"id": "jskit"/u);
   assert.match(result.prompt, /first ask what the app is about/u);
   assert.match(result.prompt, /Never silently select a technology/u);

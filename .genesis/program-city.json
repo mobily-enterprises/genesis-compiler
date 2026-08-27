@@ -29,15 +29,16 @@
       "description": "Installs the small explanatory project structure and Codex integration without\nselecting technology or replacing existing authored material.",
       "districtId": "subsystem:blueprint",
       "id": "operation:blueprint/initialize",
-      "implementationMap": "- `initializeProject()` — creates missing project files and delegates skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
+      "implementationMap": "- `initializeProject()` — creates missing project files and delegates skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `parseEngineeringSource()` — defines the portable engineering selection structure.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
       "name": "initialize",
       "path": "genesis/program/blueprint/initialize.md",
-      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, an empty optional\n`genesis/stack.md`, the Genesis workflow Agent Skills, selected Stack skills,\nand the project-local Codex hooks while preserving authored files, unmanaged or\ncustomized skills, and existing hooks. It also creates the derived Machine and\nProgram City files; with no selected technology, Machine City is explicitly\nunconfigured while Program City remains usable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.",
+      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, a default focused\n`genesis/engineering.md`, an empty optional `genesis/stack.md`, the Genesis\nworkflow Agent Skills, selected Stack skills,\nand the project-local Codex hooks while preserving authored files, unmanaged or\ncustomized skills, and existing hooks. It also creates the derived Machine and\nProgram City files; with no selected technology, Machine City is explicitly\nunconfigured while Program City remains usable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/init.js",
         "file:src/index/blueprint.js",
+        "file:src/index/engineering.js",
         "file:src/index/stack.js",
         "file:src/index/agent-skills.js",
         "file:src/index/codex-hooks.js",
@@ -48,6 +49,7 @@
         "src/cli.js",
         "src/index/init.js",
         "src/index/blueprint.js",
+        "src/index/engineering.js",
         "src/index/stack.js",
         "src/index/agent-skills.js",
         "src/index/codex-hooks.js",
@@ -63,11 +65,12 @@
       "implementationMap": "- `recordCodexTurn()` — stores a small per-session baseline below Git metadata.\n- `completeCodexTurn()` — advances the bounded implementation, optional Post-change, reconciliation, Deslop, summary, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `postChangeContinuation()` — combines all effective Post-change prose into one code-changing turn with general Stack Guidance.\n- `reconciliationContinuation()` — supplies changed paths, the explanation-only reconciliation contract, and optional general Stack Guidance.\n- `deslopContinuation()` — combines the cleanup skill entrypoint with optional general Guidance, Deslop guidance, and technology-skill enrichment.\n- `finalSummaryContinuation()` — supplies the context-only, no-tools user-summary contract.",
       "name": "cleanup",
       "path": "genesis/program/codex/cleanup.md",
-      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive one composed Post-change continuation when the\nselected Stack supplies any such prose. That bounded code-changing step receives\neffective general Guidance, never cleanup-only Deslop guidance, and is skipped\nentirely when empty. A reconciliation continuation then may update the\nnon-technical Blueprint and affected Program explanations from the complete\nactual change set. A distinct Deslop continuation contains the\n`genesis-deslop` skill entrypoint, general Guidance, effective cleanup-only\nDeslop guidance, and applicable technology skill catalog. Genesis refreshes\nboth derived City projections after reconciliation and after Deslop. Changed\npaths bound where cleanup may occur but never authorize another implementation:\nDeslop may reorganize behavior already present, while newly discovered defects,\nmissing behavior, contract mismatches, and test gaps remain unchanged and are\nreported as follow-up findings. One final context-only continuation asks for a\nconcise user-facing account and explicitly forbids repository inspection,\ntools, commands, tests, and edits. Genesis, Agent Skill, Codex configuration,\nand verification metadata do not themselves trigger the flow. Persisted phases\nadvance only through this fixed order, and the Stop after the summary always\nends rather than recursively scheduling work.",
+      "publicContract": "The hooks installed by `genesis init` record the Git-visible project state when\na user prompt begins. When the turn stops, unchanged turns finish normally.\nChanged turns first receive one composed Post-change continuation when the\nselected Stack supplies any such prose. That bounded code-changing step receives\nthe effective engineering approach and general Guidance, never cleanup-only\nDeslop guidance, and is skipped\nentirely when empty. A reconciliation continuation then may update the\nnon-technical Blueprint and affected Program explanations from the complete\nactual change set. A distinct Deslop continuation contains the\n`genesis-deslop` skill entrypoint, general Guidance, effective cleanup-only\nDeslop guidance, the same engineering approach, and applicable technology skill catalog. Genesis refreshes\nboth derived City projections after reconciliation and after Deslop. Changed\npaths bound where cleanup may occur but never authorize another implementation:\nDeslop may reorganize behavior already present, while newly discovered defects,\nmissing behavior, contract mismatches, and test gaps remain unchanged and are\nreported as follow-up findings. One final context-only continuation asks for a\nconcise user-facing account and explicitly forbids repository inspection,\ntools, commands, tests, and edits. Genesis, Agent Skill, Codex configuration,\nand verification metadata do not themselves trigger the flow. Persisted phases\nadvance only through this fixed order, and the Stop after the summary always\nends rather than recursively scheduling work.",
       "sourceFileIds": [
         "file:src/cli.js",
         "file:src/index/codex-hooks.js",
         "file:src/index/code-index.js",
+        "file:src/index/engineering.js",
         "file:src/index/stack.js",
         "file:prompts/reconcile.txt",
         "file:prompts/deslop.txt",
@@ -78,6 +81,7 @@
         "src/cli.js",
         "src/index/codex-hooks.js",
         "src/index/code-index.js",
+        "src/index/engineering.js",
         "src/index/stack.js",
         "prompts/reconcile.txt",
         "prompts/deslop.txt",
@@ -123,11 +127,12 @@
       "implementationMap": "- `contextForProjectPaths()` — normalizes paths, selects citing modules, and renders one context document.\n- `inspectProgram()` — supplies the validated source-to-Program relationships.\n- `inspectProjectSkills()` — validates and lists progressively loadable project skills.\n- `buildProjectIndex()` — derives current path-local function facts without writing the City cache.",
       "name": "load",
       "path": "genesis/program/context/load.md",
-      "publicContract": "`getContext()` and `genesis context <path...>` return the Program modules that\ncite the requested source paths, functions structurally indexed in those paths,\nconcise selected Stack descriptions and effective Guidance, the available Agent\nSkill catalog, and configured verification commands. An unmapped path is\nreported without inventing a subsystem. The operation reads project material\nbut changes nothing.",
+      "publicContract": "`getContext()` and `genesis context <path...>` return the Program modules that\ncite the requested source paths, functions structurally indexed in those paths,\nthe effective engineering approach, concise selected Stack descriptions and effective Guidance, the available Agent\nSkill catalog, and configured verification commands. An unmapped path is\nreported without inventing a subsystem. The operation reads project material\nbut changes nothing.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/context.js",
+        "file:src/index/engineering.js",
         "file:src/index/code-index.js",
         "file:src/index/program.js",
         "file:src/index/stack.js",
@@ -137,6 +142,7 @@
         "src/index.js",
         "src/cli.js",
         "src/index/context.js",
+        "src/index/engineering.js",
         "src/index/code-index.js",
         "src/index/program.js",
         "src/index/stack.js",
@@ -144,6 +150,39 @@
       ],
       "subsystem": "context",
       "title": "Load relevant Genesis context"
+    },
+    {
+      "description": "Lets people set how conservatively their project should be engineered without\nembedding that preference in a host or technology Stack.",
+      "districtId": "subsystem:engineering",
+      "id": "operation:engineering/approach",
+      "implementationMap": "- `parseEngineeringSource()` — validates the small project selection grammar.\n- `engineeringProfile()` — resolves one installed versioned description.\n- `readEngineering()` — combines the universal gate, selected profile, and project requirements.\n- `selectEngineeringProfile()` — atomically changes only the recorded profile.",
+      "name": "approach",
+      "path": "genesis/program/engineering/approach.md",
+      "publicContract": "`listEngineeringProfiles()`, `inspectEngineering()`,\n`setEngineeringProfile()`, and `genesis engineering list|show|set` expose one\ninstalled versioned catalog. `genesis/engineering.md` records exactly one\nprofile and optional project requirements in portable source. Selection changes\nonly the profile and preserves those requirements. Unknown or ambiguous\nprofiles are rejected.\nEvery profile inherits a universal complexity gate: implementation remains easy\nto reason about, minimal, targeted, and free of speculative advanced machinery.\nWhen a concrete requirement makes material complexity necessary, the agent must\nexplain why the direct design is insufficient and ask before writing it.\n`focused.v1` is the safe default for a project missing the new file; `genesis\ninit` records that default without replacing existing authored material.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/engineering.js",
+        "file:src/index/contracts.js",
+        "file:src/index/paths.js",
+        "file:profiles/engineering/baseline.md",
+        "file:profiles/engineering/focused.v1.md",
+        "file:profiles/engineering/durable.v1.md",
+        "file:profiles/engineering/high-assurance.v1.md"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/engineering.js",
+        "src/index/contracts.js",
+        "src/index/paths.js",
+        "profiles/engineering/baseline.md",
+        "profiles/engineering/focused.v1.md",
+        "profiles/engineering/durable.v1.md",
+        "profiles/engineering/high-assurance.v1.md"
+      ],
+      "subsystem": "engineering",
+      "title": "Choose an engineering approach"
     },
     {
       "description": "Creates one detailed physical view and one simpler explanatory view so agents\nand hosts share the same navigation data.",
@@ -179,11 +218,12 @@
       "implementationMap": "- `inspectProgram()` — validates operation-module shape and cited source existence.\n- `inspectProjectSkills()` — validates selected project skill structure and ownership state.\n- `inspectVerification()` — compares recorded evidence with current code and Stack.\n- `invalidResult()` — returns a bounded structural diagnostic for early failures.",
       "name": "check",
       "path": "genesis/program/inspection/check.md",
-      "publicContract": "`check()` reports Blueprint and Stack validity, Program structural state,\nselected Agent Skill state, declared environment-input presence, and\nverification evidence as current, stale, missing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
+      "publicContract": "`check()` reports Blueprint, engineering approach, and Stack validity, Program structural state,\nselected Agent Skill state, declared environment-input presence, and\nverification evidence as current, stale, missing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/check.js",
+        "file:src/index/engineering.js",
         "file:src/index/program.js",
         "file:src/index/project-state.js",
         "file:src/index/stack-preflight.js",
@@ -193,6 +233,7 @@
         "src/index.js",
         "src/cli.js",
         "src/index/check.js",
+        "src/index/engineering.js",
         "src/index/program.js",
         "src/index/project-state.js",
         "src/index/stack-preflight.js",
@@ -205,14 +246,15 @@
       "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
       "districtId": "subsystem:prompts",
       "id": "operation:prompts/generate",
-      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
       "name": "generate",
       "path": "genesis/program/prompts/generate.md",
-      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its Stack and\nstructural index; supplies the live Stack catalog; asks what a new app is about\nor what the person wants to do with an existing app; and forbids silent\ntechnology selection. A `work` request for an implementation-free project with\nno selected Stack is routed back through this opening contract, even when the\nBlueprint already has a description, so the agent cannot skip explicit Stack\nselection. It also owns the adoption conversation for an existing codebase that\ndoes not yet have Genesis.",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Every task receives the universal engineering gate,\nselected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its Stack and\nstructural index; supplies the live Stack and engineering-profile catalogs; asks what a new app is about\nor what the person wants to do with an existing app; and forbids silent\ntechnology selection. A `work` request for an implementation-free project with\nno selected Stack is routed back through this opening contract, even when the\nBlueprint already has a description, so the agent cannot skip explicit Stack\nselection. It also owns the adoption conversation for an existing codebase that\ndoes not yet have Genesis.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/prompt.js",
+        "file:src/index/engineering.js",
         "file:src/index/assets.js",
         "file:src/index/agent-skills.js",
         "file:src/index/code-index.js",
@@ -228,6 +270,7 @@
         "src/index.js",
         "src/cli.js",
         "src/index/prompt.js",
+        "src/index/engineering.js",
         "src/index/assets.js",
         "src/index/agent-skills.js",
         "src/index/code-index.js",
@@ -442,6 +485,12 @@
       "title": "context"
     },
     {
+      "id": "subsystem:engineering",
+      "parentId": null,
+      "path": "engineering",
+      "title": "engineering"
+    },
+    {
       "id": "subsystem:index",
       "parentId": null,
       "path": "index",
@@ -527,6 +576,11 @@
     {
       "fromId": "operation:blueprint/initialize",
       "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
       "toId": "file:src/index/stack.js"
     },
     {
@@ -558,6 +612,11 @@
       "fromId": "operation:codex/cleanup",
       "kind": "implemented-by",
       "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:codex/cleanup",
+      "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
     },
     {
       "fromId": "operation:codex/cleanup",
@@ -637,6 +696,11 @@
     {
       "fromId": "operation:context/load",
       "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
+    },
+    {
+      "fromId": "operation:context/load",
+      "kind": "implemented-by",
       "toId": "file:src/index/code-index.js"
     },
     {
@@ -653,6 +717,51 @@
       "fromId": "operation:context/load",
       "kind": "implemented-by",
       "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index/contracts.js"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index/paths.js"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:profiles/engineering/baseline.md"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:profiles/engineering/focused.v1.md"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:profiles/engineering/durable.v1.md"
+    },
+    {
+      "fromId": "operation:engineering/approach",
+      "kind": "implemented-by",
+      "toId": "file:profiles/engineering/high-assurance.v1.md"
     },
     {
       "fromId": "operation:index/build",
@@ -702,6 +811,11 @@
     {
       "fromId": "operation:inspection/check",
       "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
       "toId": "file:src/index/program.js"
     },
     {
@@ -733,6 +847,11 @@
       "fromId": "operation:prompts/generate",
       "kind": "implemented-by",
       "toId": "file:src/index/prompt.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
     },
     {
       "fromId": "operation:prompts/generate",
@@ -1005,7 +1124,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:489d271e178011673a30d6bd32b2d2dba00cb8ea572c8c5ad97b76fffa263838",
+  "programHash": "sha256:1d68db2c3d521de80de600861e9ea8e08329357cd7cd69d4e1bf4670e0f2d264",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

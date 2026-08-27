@@ -11,14 +11,16 @@ codebase, tests, Git review, or the coding agent.
 ## Establish context
 
 1. Read `genesis/blueprint.md` for non-technical product intent.
-2. Read `genesis/stack.md` for the selected technical composition, resources,
+2. Read `genesis/engineering.md` for the selected engineering profile and any
+   project-specific requirements.
+3. Read `genesis/stack.md` for the selected technical composition, resources,
    and verification commands.
-3. Locate the source involved in the request.
-4. Run `genesis index <name-or-path>` before adding a helper or public operation.
+4. Locate the source involved in the request.
+5. Run `genesis index <name-or-path>` before adding a helper or public operation.
    Reuse an existing function when it already owns the behavior.
-5. Run `genesis context <path...>` for the relevant Program explanations and
+6. Run `genesis context <path...>` for the relevant Program explanations and
    selected Stack context.
-6. Load applicable technology skills from `.agents/skills/` or from the
+7. Load applicable technology skills from `.agents/skills/` or from the
    agent's own installed skill catalog.
 
 For an existing application's first Stack selection, inspect its real setup,
@@ -40,6 +42,16 @@ Neither is authority or proof; both may be regenerated with `genesis index`.
 
 ## Implement ordinary local work
 
+- Apply the effective engineering approach supplied by Genesis. Every change
+  must be easy to reason about and be the smallest targeted implementation that
+  fully meets known requirements. Do not overengineer or overcomplicate it, and
+  do not add speculative abstractions, layers,
+  dependencies, infrastructure, compatibility paths, distributed patterns,
+  cryptography, or other advanced machinery.
+- When a concrete requirement makes material complexity necessary, stop before
+  writing it. Explain why the direct design is insufficient and the smallest
+  added complexity proposed, then ask the user to approve or clarify the
+  tradeoff. Never silently override the engineering approach.
 - Work directly in the current Git tree and leave useful edits visible in the
   ordinary diff.
 - Do not edit the Blueprint, Program, or `.genesis/` during implementation; the

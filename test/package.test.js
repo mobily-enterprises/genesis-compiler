@@ -15,10 +15,13 @@ test('public surface is prompt generation plus deterministic project operations'
     'indexCodebase',
     'initialize',
     'inspectDerivedArtifacts',
+    'inspectEngineering',
     'inspectEnvironment',
     'inspectStackSection',
     'installCodex',
+    'listEngineeringProfiles',
     'listStackPieces',
+    'setEngineeringProfile',
     'verify',
   ]);
 });
@@ -33,6 +36,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
   assert.equal(manifest.files.includes('.agents/plugins/marketplace.json'), true);
   assert.equal(manifest.files.includes('plugins/genesis'), true);
+  assert.equal(manifest.files.includes('profiles'), true);
   assert.equal(manifest.files.includes('skills'), true);
   assert.equal(manifest.files.includes('stacks/pieces'), false);
   assert.equal(manifest.files.includes('docs/preview-identity-command.md'), false);

@@ -5,6 +5,11 @@ import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt } from './index/prompt.js';
+import {
+  inspectProjectEngineering,
+  listEngineeringProfileCatalog,
+  selectEngineeringProfile,
+} from './index/engineering.js';
 import { initializeProject } from './index/init.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
@@ -96,6 +101,18 @@ export function inspectEnvironment(options) {
 
 export function inspectStackSection(options) {
   return inspectProjectStackSection(options);
+}
+
+export function listEngineeringProfiles() {
+  return listEngineeringProfileCatalog();
+}
+
+export function inspectEngineering(options) {
+  return inspectProjectEngineering(options);
+}
+
+export function setEngineeringProfile(options) {
+  return selectEngineeringProfile(options);
 }
 
 export function generatePrompt(options) {
