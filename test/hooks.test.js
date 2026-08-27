@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 
 import { initialize } from '../src/index.js';
 import {
+  authorizeCodexTurn,
   codexAdoptionRecommendation,
   codexSessionContext,
   completeCodexTurn,
@@ -38,6 +39,24 @@ function runHookCli(root, action, input) {
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout;
+}
+
+function authorizeHookCli(root, input) {
+  const result = spawnSync(process.execPath, [cli, 'hook', 'authorize'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, CODEX_SESSION_ID: input.session_id },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+}
+
+async function recordAuthorizedTurn(input) {
+  await recordCodexTurn({ input });
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: input.cwd,
+    sessionId: input.session_id,
+  })).status, 'authorized');
 }
 
 async function commitStaged(root, message = 'Test commit') {
@@ -118,7 +137,10 @@ test('session hook gives short operating guidance without expanding the Program'
   assert.match(result.output, /smallest targeted change/u);
   assert.match(result.output, /ask the user to approve or clarify/u);
   assert.match(result.output, /Selected Stack components: none/u);
+  assert.match(result.output, /run `genesis hook authorize`/u);
+  assert.match(result.output, /Never authorize answer, explanation, review, or diagnosis-only turns/u);
   assert.match(result.output, /Stop hook owns optional Stack Post-change work/u);
+  assert.doesNotMatch(result.output, /final-summary/u);
   assert.doesNotMatch(result.output, /Public contract/u);
 });
 
@@ -149,11 +171,11 @@ test('hook CLI emits the Codex Stop JSON shape without a result wrapper', async 
   });
   const input = hookInput(root, { turn_id: 'turn-cli' });
   assert.equal(runHookCli(root, 'begin', input), '');
+  authorizeHookCli(root, input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
 
   const reconciliation = JSON.parse(runHookCli(root, 'stop', input));
   const deslop = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
-  const summary = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
   const finished = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
 
   assert.equal(reconciliation.decision, 'block');
@@ -163,23 +185,21 @@ test('hook CLI emits the Codex Stop JSON shape without a result wrapper', async 
   assert.equal(deslop.decision, 'block');
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
   assert.match(deslop.reason, /smallest targeted change/u);
-  assert.equal(summary.decision, 'block');
-  assert.match(summary.reason, /final automatic user-facing summary/u);
+  assert.match(deslop.reason, /final user-facing answer for the original/u);
   assert.deepEqual(finished, {});
 });
 
-test('Stop schedules reconciliation, Deslop, and a terminal context-only summary', async (t) => {
+test('Stop schedules reconciliation and a terminal user-facing Deslop turn', async (t) => {
   const root = await testProject(t, {
     stack: [],
     files: { 'src/value.js': 'export const value = 1;\n' },
   });
   const input = hookInput(root);
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
 
   const reconciliation = await completeCodexTurn({ input: { ...input, stop_hook_active: false } });
   const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
-  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
 
   assert.equal(reconciliation.decision, 'block');
   assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
@@ -195,20 +215,52 @@ test('Stop schedules reconciliation, Deslop, and a terminal context-only summary
   assert.match(deslop.reason, /may not complete, correct, or extend behavior/u);
   assert.match(deslop.reason, /even when it is inside a\s+changed path/u);
   assert.match(deslop.reason, /PROGRAM CITATION MAINTENANCE/u);
+  assert.match(deslop.reason, /final user-facing answer for the original/u);
+  assert.match(deslop.reason, /important implemented behavior/u);
+  assert.match(deslop.reason, /do not mention automatic phases, hooks/u);
   assert.doesNotMatch(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
-  assert.equal(summary.decision, 'block');
-  assert.match(summary.reason, /final automatic user-facing summary/u);
-  assert.match(summary.reason, /Use only the existing conversation context/u);
-  assert.match(summary.reason, /Do not inspect the repository or codebase, call tools/u);
-  assert.match(summary.reason, /Do not mention automatic phases, hooks/u);
-  assert.doesNotMatch(summary.reason, /src\/value\.js/u);
 
-  await writeFile(path.join(root, 'src/after-summary.js'), 'export const ignored = true;\n');
+  await writeFile(path.join(root, 'src/after-deslop.js'), 'export const ignored = true;\n');
   assert.deepEqual(
     await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
     {},
-    'the summary phase is terminal even if its agent ignores the no-edit contract',
+    'the Deslop phase is terminal after its user-facing response',
   );
+});
+
+test('Stop ignores project changes from a turn without implementation authorization', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const input = hookInput(root, { turn_id: 'turn-not-authorized' });
+  await recordCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  assert.deepEqual(await completeCodexTurn({ input }), {});
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: root,
+    sessionId: input.session_id,
+  })).status, 'not-applicable');
+});
+
+test('implementation authorization is current-session scoped and idempotent', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const input = hookInput(root, { turn_id: 'turn-authorized' });
+  await recordCodexTurn({ input });
+
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: root,
+    sessionId: 'another-session',
+  })).status, 'not-applicable');
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: root,
+    sessionId: input.session_id,
+  })).status, 'authorized');
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: root,
+    sessionId: input.session_id,
+  })).status, 'unchanged');
 });
 
 test('Stop composes one Post-change turn before reconciliation and carries its files forward', async (t) => {
@@ -219,7 +271,7 @@ test('Stop composes one Post-change turn before reconciliation and carries its f
   await addPostChangeCustomization(root, 'nodejs', 'Run the Node.js generated-client audit.');
   await addPostChangeCustomization(root, 'vue', 'Run the Vue generated-client audit.');
   const input = hookInput(root, { turn_id: 'turn-post-change' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
 
   const postChange = await completeCodexTurn({ input });
@@ -246,8 +298,6 @@ test('Stop composes one Post-change turn before reconciliation and carries its f
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
   assert.match(deslop.reason, /src\/value\.js/u);
   assert.match(deslop.reason, /src\/generated\.js/u);
-  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
-  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(
     await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
     {},
@@ -262,19 +312,18 @@ test('Post-change phase survives separate CLI processes and cannot recurse', asy
   await addPostChangeCustomization(root, 'nodejs', 'Run the persisted Post-change check.');
   const input = hookInput(root, { turn_id: 'turn-post-change-cli' });
   assert.equal(runHookCli(root, 'begin', input), '');
+  authorizeHookCli(root, input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
 
   const postChange = JSON.parse(runHookCli(root, 'stop', input));
   const reconciliation = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
   const deslop = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
-  const summary = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
   const finished = JSON.parse(runHookCli(root, 'stop', { ...input, stop_hook_active: true }));
 
   assert.match(postChange.reason, /persisted Post-change check/u);
   assert.doesNotMatch(reconciliation.reason, /COMPOSED STACK POST-CHANGE WORK/u);
   assert.match(reconciliation.reason, /automatic Genesis explanation turn/u);
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
-  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(finished, {});
 });
 
@@ -286,7 +335,7 @@ test('Post-change phase aborts on an ordinary Stop or SessionEnd', async (t) => 
   await addPostChangeCustomization(root, 'nodejs', 'Run the optional audit.');
 
   const interrupted = hookInput(root, { turn_id: 'turn-post-change-interrupted' });
-  await recordCodexTurn({ input: interrupted });
+  await recordAuthorizedTurn(interrupted);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   assert.match((await completeCodexTurn({ input: interrupted })).reason, /optional audit/u);
   assert.deepEqual(await completeCodexTurn({ input: interrupted }), {});
@@ -296,7 +345,7 @@ test('Post-change phase aborts on an ordinary Stop or SessionEnd', async (t) => 
   );
 
   const ended = hookInput(root, { turn_id: 'turn-post-change-ended' });
-  await recordCodexTurn({ input: ended });
+  await recordAuthorizedTurn(ended);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
   assert.match((await completeCodexTurn({ input: ended })).reason, /optional audit/u);
   await discardCodexTurn({ input: ended });
@@ -312,7 +361,7 @@ test('Stop refreshes Cities after reconciliation and again after Deslop', async 
     files: { 'src/value.js': 'export function value() { return 1; }\n' },
   });
   const input = hookInput(root, { turn_id: 'turn-city-refresh' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export function value() { return 2; }\n');
 
   await completeCodexTurn({ input });
@@ -344,8 +393,10 @@ test('Stop refreshes Cities after reconciliation and again after Deslop', async 
     'function normalize(input) { return input; }',
     '',
   ].join('\n'));
-  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
-  assert.match(summary.reason, /final automatic user-facing summary/u);
+  assert.deepEqual(
+    await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
+    {},
+  );
   const finalMachine = JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8'));
 
   assert.notEqual(finalMachine.codeHash, reconciledMachine.codeHash);
@@ -359,11 +410,11 @@ test('Stop refreshes Cities after reconciliation and again after Deslop', async 
 test('Stop ignores unchanged work and Genesis documentation changes', async (t) => {
   const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
   const first = hookInput(root, { turn_id: 'turn-unchanged' });
-  await recordCodexTurn({ input: first });
+  await recordAuthorizedTurn(first);
   assert.deepEqual(await completeCodexTurn({ input: first }), {});
 
   const second = hookInput(root, { turn_id: 'turn-genesis' });
-  await recordCodexTurn({ input: second });
+  await recordAuthorizedTurn(second);
   await writeFile(path.join(root, 'genesis/blueprint.md'), '# Blueprint\n\nChanged intent.\n');
   const skill = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
   await writeFile(skill, `${await readFile(skill, 'utf8')}\nProject cleanup guidance.\n`);
@@ -373,7 +424,7 @@ test('Stop ignores unchanged work and Genesis documentation changes', async (t) 
 test('Stop discards an empty normalized path instead of scheduling Deslop', async (t) => {
   const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
   const input = hookInput(root, { turn_id: 'turn-empty-path' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   const { stdout } = await exec('git', ['rev-parse', '--git-path', 'genesis/hooks'], { cwd: root });
   const stateDirectory = path.resolve(root, stdout.trim());
   const [stateName] = await readdir(stateDirectory);
@@ -399,7 +450,7 @@ test('Stop ignores pre-existing dirty work that is only committed', async (t) =>
   await commitAll(root, 'Initial files');
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   const input = hookInput(root, { turn_id: 'turn-commit-dirty' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await commitAll(root, 'Commit existing work');
 
   assert.deepEqual(await completeCodexTurn({ input }), {});
@@ -415,7 +466,7 @@ test('Stop ignores pre-existing staged and untracked work that is only committed
   });
   await exec('git', ['add', 'src/staged.js'], { cwd: root });
   const input = hookInput(root, { turn_id: 'turn-commit-staged-untracked' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await commitAll(root, 'Commit staged and untracked work');
 
   assert.deepEqual(await completeCodexTurn({ input }), {});
@@ -429,7 +480,7 @@ test('Stop ignores a pre-existing deletion that is only committed', async (t) =>
   await commitAll(root, 'Initial files');
   await rm(path.join(root, 'src/value.js'));
   const input = hookInput(root, { turn_id: 'turn-commit-deletion' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await commitAll(root, 'Commit existing deletion');
 
   assert.deepEqual(await completeCodexTurn({ input }), {});
@@ -443,7 +494,7 @@ test('Stop follows up when pre-existing dirty work is modified and committed', a
   await commitAll(root, 'Initial files');
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   const input = hookInput(root, { turn_id: 'turn-modify-dirty' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
   await commitAll(root, 'Implement new value');
 
@@ -459,7 +510,7 @@ test('Stop follows up when a clean file is modified and committed', async (t) =>
   });
   await commitAll(root, 'Initial files');
   const input = hookInput(root, { turn_id: 'turn-modify-clean' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   await commitAll(root, 'Implement new value');
 
@@ -479,7 +530,7 @@ test('Stop follows up only on new work when old work is committed too', async (t
   await commitAll(root, 'Initial files');
   await writeFile(path.join(root, 'src/old.js'), 'export const oldValue = 2;\n');
   const input = hookInput(root, { turn_id: 'turn-mixed-work' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await exec('git', ['add', 'src/old.js'], { cwd: root });
   await commitStaged(root, 'Commit old work');
   await writeFile(path.join(root, 'src/new.js'), 'export const newValue = 2;\n');
@@ -496,7 +547,7 @@ test('selected Stack pieces enrich but do not replace the default Deslop pass', 
     files: { 'src/value.js': 'export const value = 1;\n' },
   });
   const input = hookInput(root, { turn_id: 'turn-stack' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
   const reconciliation = await completeCodexTurn({ input });
   const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
@@ -507,8 +558,6 @@ test('selected Stack pieces enrich but do not replace the default Deslop pass', 
   assert.match(deslop.reason, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(deslop.reason, /Preserve the package's existing module system/u);
   assert.match(deslop.reason, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
-  const summary = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
-  assert.match(summary.reason, /final automatic user-facing summary/u);
   assert.deepEqual(
     await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
     {},
@@ -530,7 +579,7 @@ test('automatic cleanup includes matching project Stack additions', async (t) =>
 - Apply the project's adapter cleanup convention.
 `);
   const input = hookInput(root, { turn_id: 'turn-project-stack' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 5;\n');
 
   await completeCodexTurn({ input });
@@ -543,7 +592,7 @@ test('automatic cleanup includes matching project Stack additions', async (t) =>
 test('SessionEnd discards an unfinished continuation sequence', async (t) => {
   const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
   const input = hookInput(root, { turn_id: 'turn-ended' });
-  await recordCodexTurn({ input });
+  await recordAuthorizedTurn(input);
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 4;\n');
   const reconciliation = await completeCodexTurn({ input });
   assert.equal(reconciliation.decision, 'block');

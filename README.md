@@ -261,26 +261,27 @@ Python, Java, C#, C/C++, PHP, Go, Rust, Ruby, Kotlin, and Shell. A future techno
 adds its adapter through its Stack piece rather than teaching Genesis prompts
 to parse that language.
 
-At the end of a turn that changed Git-visible project files, the Stop hook asks
-Codex for bounded follow-up turns. When the selected Stack contributes
-`Post-change` work, all contributions compose deterministically into one
-optional code-changing turn. Genesis then reconciles the Blueprint and affected
-Program explanations from the complete changed-path set and actual Git diff,
-and refreshes both City projections. A focused, behavior-preserving Deslop pass
-runs before both Cities are refreshed again. Genesis then requests one concise
-user-facing summary using conversation context only; that final phase is not
-Stack-configurable and cannot schedule more cleanup. A project with no selected
-Stack uses only the `genesis-deslop` skill. Selected Stack components enrich
-Post-change work, reconciliation, and cleanup with general Guidance, and enrich
-cleanup further with technology-specific Deslop guidance.
+Before changing project files for a user-requested implementation, Codex runs
+`genesis hook authorize`. At the end of an authorized turn that changed
+Git-visible project files, the Stop hook asks Codex for bounded follow-up turns.
+Unmarked turns finish normally even if another process changes the same
+checkout. When the selected Stack contributes `Post-change` work, all
+contributions compose deterministically into one optional code-changing turn.
+Genesis then reconciles the Blueprint and affected Program explanations from
+the complete changed-path set and actual Git diff, and refreshes both City
+projections. A focused, behavior-preserving Deslop pass runs before both Cities
+are refreshed again; its response is the concise user-facing completion. A
+project with no selected Stack uses only the `genesis-deslop` skill. Selected
+Stack components enrich Post-change work, reconciliation, and cleanup with
+general Guidance, and enrich cleanup further with technology-specific Deslop
+guidance.
 
 The hook never starts another Codex process. Its small per-session phase is
 limited to `implementation -> optional post-change -> reconcile -> deslop ->
-summary -> done`, so it cannot keep continuing recursively. The summary prompt
-forbids repository inspection, tools, commands, tests, and edits, and the next
-Stop always clears the sequence rather than scheduling more work. Empty
-Post-change content is skipped rather than producing an empty turn.
-Question-only and unchanged turns finish normally.
+done`, so it cannot keep continuing recursively. The Stop after Deslop clears
+the sequence rather than scheduling another model turn. Empty Post-change
+content is skipped rather than producing an empty turn. Question, explanation,
+review, diagnosis-only, and unchanged turns finish normally.
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

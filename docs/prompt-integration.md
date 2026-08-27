@@ -77,20 +77,21 @@ command itself and follows its returned prompt in the same conversation. Other
 hosts can call `adoptProject()` and send its `prompt` directly.
 
 Codex can instead use the project-local hooks installed by `genesis init`.
-Those hooks inject a short operating guide, record whether the current turn
-changed project files, then request bounded continuations. Selected
+Those hooks inject a short operating guide and record the Git-visible state when
+each user prompt begins. Before editing for an explicit user implementation
+request, Codex marks that turn with `genesis hook authorize`. Only an authorized
+turn whose project files changed can request bounded continuations; unmarked
+turns finish normally even if another process changes the checkout. Selected
 `Post-change` contributions compose into one optional code-changing turn;
 Genesis then reconciles Blueprint and affected Program explanations from the
-complete Git-visible change set and Deslops the implementation. One final
-summary prompt then asks for a concise user-facing account from conversation
-context only, forbids tools and edits, and cannot schedule more cleanup. The
-hooks invoke the same Genesis project operations and never start another agent
-process. A per-session phase permits only `implementation -> optional
-post-change -> reconcile -> deslop -> summary -> done`. Empty Post-change
-content skips that phase. Genesis refreshes both City projections after
-reconciliation so Deslop sees the current explanation and function inventory,
-then refreshes them again after Deslop in case cleanup changed the
-implementation map.
+complete Git-visible change set and Deslops the implementation. The Deslop
+response is the concise user-facing completion. The hooks invoke the same
+Genesis project operations and never start another agent process. A per-session
+phase permits only `implementation -> optional post-change -> reconcile ->
+deslop -> done`. Empty Post-change content skips that phase. Genesis refreshes
+both City projections after reconciliation so Deslop sees the current
+explanation and function inventory, then refreshes them again after Deslop in
+case cleanup changed the implementation map.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus the effective engineering approach and

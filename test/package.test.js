@@ -45,7 +45,6 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/blueprint.txt',
     'prompts/describe.txt',
     'prompts/deslop.txt',
-    'prompts/final-summary.txt',
     'prompts/program.txt',
     'prompts/reconcile.txt',
     'prompts/review.txt',

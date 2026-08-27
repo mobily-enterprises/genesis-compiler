@@ -157,8 +157,9 @@ export async function codexSessionContext({ projectRoot } = {}) {
       '- Before creating a helper or public operation, run `genesis index <name-or-path>` and reuse an existing function when it already owns the behavior.',
       '- `.genesis/machine-city.json` is the detailed code/function map; `.genesis/program-city.json` is the simpler subsystem/operation map.',
       '- Program is fallible explanation; code, tests, and runtime behavior remain evidence.',
+      '- Before changing project files for a user-requested implementation, run `genesis hook authorize`. Never authorize answer, explanation, review, or diagnosis-only turns.',
       '- Apply the engineering approach below to implementation and cleanup; the Stop hook owns optional Stack Post-change work, Blueprint/Program reconciliation, and Deslop turns.',
-      '- After a code-changing turn, Genesis may request separate post-change, explanation, cleanup, and final-summary turns.',
+      '- After an authorized code-changing turn, Genesis may request separate post-change, explanation, and cleanup turns.',
       `Engineering profile: ${engineering.profile?.id || 'invalid; run \`genesis check\`'}.`,
       `Selected Stack components: ${stackStatus}.`,
       '',
@@ -250,6 +251,7 @@ export async function recordCodexTurn({ input, projectRoot } = {}) {
     schemaVersion: HOOK_STATE_SCHEMA_VERSION,
     turnId: hookId(input, 'turn_id'),
     phase: 'implementation',
+    implementationAuthorized: false,
     snapshot: await repositorySnapshot(root),
   };
   await writeTurnState(statePath, state);
@@ -261,6 +263,27 @@ async function readTurnState(statePath) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
     throw error;
   }
+}
+
+export async function authorizeCodexTurn({
+  projectRoot = process.cwd(),
+  sessionId = process.env.CODEX_SESSION_ID,
+} = {}) {
+  if (!sessionId) {
+    throw new GenesisError(
+      'CODEX_SESSION_ID_MISSING',
+      'genesis hook authorize requires the current Codex session.',
+    );
+  }
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const statePath = await hookStatePath(root, { session_id: sessionId });
+  const state = await readTurnState(statePath);
+  if (!state || state.schemaVersion !== HOOK_STATE_SCHEMA_VERSION || state.phase !== 'implementation') {
+    return { status: 'not-applicable' };
+  }
+  if (state.implementationAuthorized === true) return { status: 'unchanged' };
+  await writeTurnState(statePath, { ...state, implementationAuthorized: true });
+  return { status: 'authorized' };
 }
 
 async function committedPaths(projectRoot, before, after) {
@@ -382,15 +405,16 @@ async function deslopContinuation(projectRoot, changedPaths) {
   ].join('\n');
 }
 
-async function finalSummaryContinuation() {
-  return (await readInstalledAsset('finalSummary')).trim();
-}
-
 export async function completeCodexTurn({ input, projectRoot } = {}) {
   const root = (await gitContext(projectRoot || input?.cwd)).repositoryRoot;
   const statePath = await hookStatePath(root, input);
   const state = await readTurnState(statePath);
   if (!state || state.schemaVersion !== HOOK_STATE_SCHEMA_VERSION) return {};
+
+  if (state.implementationAuthorized !== true) {
+    await rm(statePath, { force: true });
+    return {};
+  }
 
   if (state.phase === 'implementation') {
     if (input?.stop_hook_active === true || state.turnId !== hookId(input, 'turn_id')) {
@@ -465,14 +489,8 @@ export async function completeCodexTurn({ input, projectRoot } = {}) {
 
   if (state.phase === 'deslop') {
     await refreshProjectIndex(root);
-    await writeTurnState(statePath, {
-      ...state,
-      phase: 'summary',
-    });
-    return {
-      decision: 'block',
-      reason: await finalSummaryContinuation(),
-    };
+    await rm(statePath, { force: true });
+    return {};
   }
 
   await rm(statePath, { force: true });

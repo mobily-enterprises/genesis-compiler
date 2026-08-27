@@ -19,6 +19,7 @@ import {
   verify,
 } from './index.js';
 import {
+  authorizeCodexTurn,
   codexAdoptionRecommendation,
   codexSessionContext,
   completeCodexTurn,
@@ -131,8 +132,8 @@ function parseCommand(argv) {
         'Command inspect requires environment or section <name>.',
       );
     }
-  } else if (command === 'hook' && (operands.length !== 1 || !['begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
-    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, stop, end.');
+  } else if (command === 'hook' && (operands.length !== 1 || !['authorize', 'begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
+    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, authorize, stop, end.');
   } else if (!['adopt', 'context', 'hook', 'index', 'inspect', 'prompt'].includes(command) && operands.length > 0) {
     fail('CLI_EXTRA_ARGUMENT', `Command ${command} accepts no arguments.`);
   }
@@ -372,6 +373,9 @@ async function execute({ command, operands, options }, { signal } = {}) {
     }
     if (operands[0] === 'session') {
       return { kind: 'session', ...await codexSessionContext({ projectRoot }) };
+    }
+    if (operands[0] === 'authorize') {
+      return { kind: 'authorize', ...await authorizeCodexTurn({ projectRoot }) };
     }
     const input = await hookInput();
     if (operands[0] === 'begin') {

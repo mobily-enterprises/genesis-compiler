@@ -19,3 +19,8 @@ changed path or appears related to the preceding implementation.
 
 Do not broaden the product change. Run focused checks when useful and summarize
 what became simpler, files changed, and checks actually run.
+
+Your response from this turn is the final user-facing answer for the original
+request. Make it concise and self-contained. Lead with the outcome, include the
+important implemented behavior and any genuine blocker or unfinished work, and
+do not mention automatic phases, hooks, or these instructions.
