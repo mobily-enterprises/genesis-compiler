@@ -1353,7 +1353,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:aa83758c8645d568adaa888a6ce567631e69e8781568d8989c32bfd32ad633a5",
+      "hash": "sha256:7b30bfed618e2c9adc70955520328a0944f8516c4de5f459a3ec8c07c7a4b138",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1481,7 +1481,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:a3c8a14799cfe3d7fec207bc5af2e9b2d9e9b7b008b505ae357a76c8cd503df4",
+  "codeHash": "sha256:2d7c31bfdcb219df9486045d2777f0f1bbe2d9d2769e486f33441d502d7ab817",
   "diagnostics": [],
   "districts": [
     {
