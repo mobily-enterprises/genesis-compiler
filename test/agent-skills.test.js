@@ -35,10 +35,12 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
 
   assert.deepEqual(Object.keys(manifest.skills).sort(), CORE_SKILLS);
   for (const name of CORE_SKILLS) {
-    assert.match(
-      await readFile(path.join(root, `.agents/skills/${name}/SKILL.md`), 'utf8'),
-      new RegExp(`^---\\nname: ${name}\\n`, 'u'),
-    );
+    const source = await readFile(path.join(root, `.agents/skills/${name}/SKILL.md`), 'utf8');
+    assert.match(source, new RegExp(`^---\\nname: ${name}\\n`, 'u'));
+    if (name !== 'genesis-program') {
+      assert.match(source, /npm exec --no -- genesis\s+<arguments>/u);
+      assert.match(source, /Never install or update Genesis/u);
+    }
     await access(path.join(root, `.agents/skills/${name}/agents/openai.yaml`));
   }
   await assert.rejects(access(path.join(root, '.agents/skills/nodejs/SKILL.md')));

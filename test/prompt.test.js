@@ -80,12 +80,12 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /"availableEngineeringProfiles": \[/u);
   assert.match(result.prompt, /"id": "high-assurance\.v1"/u);
   assert.match(result.prompt, /default `focused\.v1` engineering profile/u);
-  assert.match(result.prompt, /genesis engineering set\s+<profile>/u);
+  assert.match(result.prompt, /Genesis `engineering set\s+<profile>` operation/u);
   assert.match(result.prompt, /"id": "jskit"/u);
   assert.match(result.prompt, /first ask what the app is about/u);
   assert.match(result.prompt, /Never silently select a technology/u);
-  assert.match(result.prompt, /genesis stack add <piece\.\.\.>/u);
-  assert.match(result.prompt, /Do not run `genesis verify` before implementation/u);
+  assert.match(result.prompt, /Genesis `stack add <piece\.\.\.>` operation/u);
+  assert.match(result.prompt, /Do not run the Genesis `verify` operation before implementation/u);
   assert.match(result.prompt, /consumer-owned operations\s+remain governed by their own tools/u);
 });
 
@@ -195,7 +195,7 @@ test('start prompt owns adoption guidance for an existing uninitialized project'
   assert.match(result.prompt, /ask what the user wants to\s+understand or change/u);
   assert.match(result.prompt, /strongly recommend preparing the existing project for\s+guided editing/u);
   assert.match(result.prompt, /Do not require the user to know\s+Genesis terminology/u);
-  assert.match(result.prompt, /If they approve, run `genesis adopt`\s+yourself/u);
+  assert.match(result.prompt, /If they approve, run the Genesis `adopt`\s+operation yourself/u);
 });
 
 test('work prompt routes an existing uninitialized project to adoption onboarding', async (t) => {

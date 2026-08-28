@@ -8,6 +8,15 @@ description: Work safely in a Genesis-enriched codebase using its Blueprint, Sta
 Genesis is an explanatory and verification companion. It does not replace the
 codebase, tests, Git review, or the coding agent.
 
+## Run Genesis commands
+
+When this repository is Genesis itself or has `genesis-compiler` installed
+locally, invoke every Genesis CLI operation through the project-pinned package:
+`npm exec --no -- genesis <arguments>`. This runs without fetching another
+package. Otherwise use `genesis <arguments>` only when that executable is
+already available on `PATH`. Never install or update Genesis merely to satisfy
+a workflow instruction.
+
 ## Establish context
 
 1. Read `genesis/blueprint.md` for non-technical product intent.
@@ -16,10 +25,11 @@ codebase, tests, Git review, or the coding agent.
 3. Read `genesis/stack.md` for the selected technical composition, resources,
    and verification commands.
 4. Locate the source involved in the request.
-5. Run `genesis index <name-or-path>` before adding a helper or public operation.
-   Reuse an existing function when it already owns the behavior.
-6. Run `genesis context <path...>` for the relevant Program explanations and
-   selected Stack context.
+5. Run the Genesis `index <name-or-path>` operation before adding a helper or
+   public operation. Reuse an existing function when it already owns the
+   behavior.
+6. Run the Genesis `context <path...>` operation for the relevant Program
+   explanations and selected Stack context.
 7. Load applicable technology skills from `.agents/skills/` or from the
    agent's own installed skill catalog.
 
@@ -38,7 +48,8 @@ tests, and runtime behavior.
 
 `.genesis/machine-city.json` is a derived detailed file/function map.
 `.genesis/program-city.json` is a derived simpler subsystem/operation map.
-Neither is authority or proof; both may be regenerated with `genesis index`.
+Neither is authority or proof; both may be regenerated with the Genesis
+`index` operation.
 
 ## Implement ordinary local work
 
@@ -70,9 +81,9 @@ Neither is authority or proof; both may be regenerated with `genesis index`.
 
 ## Verify and report
 
-After the selected technology's workspace substrate exists, use `genesis
-verify` for the Stack's declared final checks. An unconfigured result means the
-declared workspace or checks do not exist yet; it is not a failing check. Report
-files changed, checks actually run, and anything still requiring attention.
-Never claim that an unrun check passed or that passing checks prove the whole
-product.
+After the selected technology's workspace substrate exists, use the Genesis
+`verify` operation for the Stack's declared final checks. An unconfigured result
+means the declared workspace or checks do not exist yet; it is not a failing
+check. Report files changed, checks actually run, and anything still requiring
+attention. Never claim that an unrun check passed or that passing checks prove
+the whole product.

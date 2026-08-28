@@ -117,7 +117,7 @@ test('CLI adopt initializes an existing project and returns its operational adop
   assert.match(stdout, /Follow the generated adoption prompt now/u);
   assert.match(stdout, /This is a personal notes application\./u);
   assert.match(stdout, /Import the codebase's factual\s+product and operational contracts/u);
-  assert.match(stdout, /genesis prompt --task adopt/u);
+  assert.match(stdout, /Genesis\s+`prompt --task adopt/u);
   assert.match(stdout, /every consumer-owned Stack section supported by direct source evidence/u);
   assert.match(stdout, /Do not install dependencies, prepare a database/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');

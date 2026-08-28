@@ -132,12 +132,17 @@ test('init installs an empty Stack and merges bounded Codex hooks', async (t) =>
 test('session hook gives short operating guidance without expanding the Program', async (t) => {
   const root = await testProject(t, { stack: [] });
   const result = await codexSessionContext({ projectRoot: root });
-  assert.match(result.output, /genesis context <path\.\.\.>/u);
+  assert.match(result.output, /npm exec --no -- genesis <arguments>/u);
+  assert.match(result.output, /project-pinned version/u);
+  assert.match(result.output, /only when that executable is already available on `PATH`/u);
+  assert.match(result.output, /Genesis `context <path\.\.\.>` operation/u);
+  assert.match(result.output, /Genesis `index <name-or-path>` operation/u);
+  assert.doesNotMatch(result.output, /run `genesis (?:context|index|hook authorize)/u);
   assert.match(result.output, /Engineering profile: focused\.v1/u);
   assert.match(result.output, /smallest targeted change/u);
   assert.match(result.output, /ask the user to approve or clarify/u);
   assert.match(result.output, /Selected Stack components: none/u);
-  assert.match(result.output, /run `genesis hook authorize`/u);
+  assert.match(result.output, /Genesis `hook authorize` operation/u);
   assert.match(result.output, /silently run/u);
   assert.match(result.output, /internal Genesis bookkeeping, not a request for user permission/u);
   assert.match(result.output, /do not ask the user, announce successful authorization/u);
@@ -161,7 +166,7 @@ test('global discovery strongly recommends adoption only for existing uninitiali
   const recommendation = await codexAdoptionRecommendation({ projectRoot: root });
   assert.match(recommendation.output, /strongly recommend preparing this existing project for guided editing/u);
   assert.match(recommendation.output, /Do not require the user to know Genesis terminology/u);
-  assert.match(recommendation.output, /run `genesis adopt` yourself/u);
+  assert.match(recommendation.output, /Genesis `adopt` operation yourself/u);
   assert.match(recommendation.output, /Do not run it without the user's approval/u);
 
   const cliOutput = runHookCli(root, 'discover');

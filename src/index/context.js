@@ -116,7 +116,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
       : functions.slice(0, 100).map((entry) => (
         `- ${entry.visibility} \`${entry.qualifiedName}(${entry.parameters.join(', ')})\` — \`${entry.path}:${entry.line}\``
       ))),
-    ...(functions.length > 100 ? [`- ... and ${functions.length - 100} more; run \`genesis index ${targets.join(' ')}\`.`] : []),
+    ...(functions.length > 100 ? [`- ... and ${functions.length - 100} more; run the Genesis \`index ${targets.join(' ')}\` operation.`] : []),
     '',
     'Search the Machine City before adding a helper or public operation; reuse an existing function when it already owns the behavior.',
     ...(skills ? ['', '## Agent Skills', '', skills] : []),

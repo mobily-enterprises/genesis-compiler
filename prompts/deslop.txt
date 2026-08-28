@@ -8,9 +8,10 @@ and immediately related code. Apply every selected Stack cleanup instruction
 supplied below and load applicable official technology skills for additional
 language and framework context.
 
-Use `.genesis/machine-city.json` and `genesis index <name-or-path>` to find
-existing public and internal functions. Remove or consolidate genuine repeated
-helpers, but confirm behavior and call sites in source before changing them.
+Use `.genesis/machine-city.json` and the Genesis `index <name-or-path>` operation
+to find existing public and internal functions. Remove or consolidate genuine
+repeated helpers, but confirm behavior and call sites in source before changing
+them.
 
 The changed paths and nearby code are a location boundary, not permission to
 implement other behavior found there. Deslop may reorganize behavior already

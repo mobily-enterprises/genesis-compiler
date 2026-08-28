@@ -96,7 +96,7 @@ function codeIndexContext(index) {
       status: index.program.status,
       operations: index.operationCount,
     },
-    query: 'genesis index <function-or-path...>',
+    query: 'Genesis index operation: <function-or-path...>',
   };
 }
 
