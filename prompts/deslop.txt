@@ -1,4 +1,6 @@
-Read and follow `.agents/skills/genesis-deslop/SKILL.md` completely.
+For every repository listed in the task, read and follow that repository's
+`.agents/skills/genesis-deslop/SKILL.md` completely. Review and clean every
+listed repository before responding.
 
 This is a dedicated behavior-preserving cleanup task, separate from
 implementation. Review the requested scope, or otherwise the ordinary Git diff

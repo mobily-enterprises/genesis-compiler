@@ -301,7 +301,10 @@ test('work prompt carries preview identity declarations but no environment value
 test('deslop prompt needs no Stack and delegates the default contract to its skill', async (t) => {
   const root = await testProject(t, { stack: [] });
   const result = await generatePrompt({ projectRoot: root, task: 'deslop' });
-  assert.match(result.prompt, /Read and follow `\.agents\/skills\/genesis-deslop\/SKILL\.md`/u);
+  assert.match(
+    result.prompt,
+    /For every repository listed in the task, read and follow that repository's\s+`\.agents\/skills\/genesis-deslop\/SKILL\.md` completely/u,
+  );
   assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
   const skill = await readFile(path.join(root, '.agents/skills/genesis-deslop/SKILL.md'), 'utf8');
   assert.match(skill, /no\s+repeated helpers/u);

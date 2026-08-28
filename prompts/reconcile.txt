@@ -1,5 +1,6 @@
-Read and follow `.agents/skills/genesis-program/SKILL.md` completely, operating
-in focused post-change reconciliation mode.
+For every repository listed in the task, read and follow that repository's
+`.agents/skills/genesis-program/SKILL.md` completely, operating in focused
+post-change reconciliation mode.
 
 Use the preceding implementation turn, listed changed paths, actual Git diff or
 history, and relevant tests. Update Blueprint only for intentional observable

@@ -73,16 +73,17 @@ anything left uncertain.
 Running `genesis init` installs Genesis workflow Agent Skills and project-local
 Codex hooks without selecting any technology. Codex receives a short Genesis
 operating guide, can resolve relevant Program and Stack context after locating
-source paths, and marks a turn before editing only when the person requested an
-implementation. Only marked turns that change project files receive separate
-bounded post-change work, explanation, and behavior-preserving cleanup
-continuations. Selected Stack Guidance enriches those steps; Post-change fields
-supply the optional work and Deslop fields further enrich cleanup. The cleanup
-response itself ends the sequence with a concise account of what happened.
-Question, explanation, review, and diagnosis-only turns finish normally even
-when other work changes the same checkout. Without selected components, the
-optional post-change step is skipped and only the `genesis-deslop` skill applies
-to cleanup.
+source paths, and marks every repository it will edit only when the person
+requested an implementation. Only marked turns that change project files
+receive separate bounded post-change work, explanation, and behavior-preserving
+cleanup across all affected repositories. Selected Stack Guidance enriches
+those steps; Post-change fields supply the optional work and Deslop fields
+further enrich cleanup. The cleanup response itself ends the sequence with a
+concise account of what happened. An interrupted implementation remains
+eligible for later cleanup, but a new question, explanation, review, or
+diagnosis-only turn does not inherit implementation authority or start that
+cleanup. Without selected components, the optional post-change step is skipped
+and only the `genesis-deslop` skill applies to cleanup.
 Genesis does not start an AI agent; the host already in use owns the interaction.
 Genesis does own the first project prompt: new projects begin with questions
 about what the app is for and relevant choices from the current Stack catalog,

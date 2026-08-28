@@ -48,7 +48,7 @@ function authorizeHookCli(root, input) {
     env: { ...process.env, CODEX_SESSION_ID: input.session_id },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, '');
+  assert.equal(result.stdout, 'authorize: authorized\n');
 }
 
 async function recordAuthorizedTurn(input) {
@@ -138,7 +138,13 @@ test('session hook gives short operating guidance without expanding the Program'
   assert.match(result.output, /ask the user to approve or clarify/u);
   assert.match(result.output, /Selected Stack components: none/u);
   assert.match(result.output, /run `genesis hook authorize`/u);
-  assert.match(result.output, /Never authorize answer, explanation, review, or diagnosis-only turns/u);
+  assert.match(result.output, /silently run/u);
+  assert.match(result.output, /internal Genesis bookkeeping, not a request for user permission/u);
+  assert.match(result.output, /do not ask the user, announce successful authorization/u);
+  assert.match(result.output, /Mention it only if the command fails/u);
+  assert.match(result.output, /Authorization is turn-scoped/u);
+  assert.match(result.output, /not again within the same active turn after it succeeds/u);
+  assert.match(result.output, /Never authorize answer, explanation, review, diagnosis-only, reconciliation, or Deslop turns/u);
   assert.match(result.output, /Stop hook owns optional Stack Post-change work/u);
   assert.doesNotMatch(result.output, /final-summary/u);
   assert.doesNotMatch(result.output, /Public contract/u);
@@ -238,10 +244,10 @@ test('Stop ignores project changes from a turn without implementation authorizat
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
 
   assert.deepEqual(await completeCodexTurn({ input }), {});
-  assert.equal((await authorizeCodexTurn({
+  await assert.rejects(() => authorizeCodexTurn({
     projectRoot: root,
     sessionId: input.session_id,
-  })).status, 'not-applicable');
+  }), { code: 'CODEX_HOOK_TURN_UNAVAILABLE' });
 });
 
 test('implementation authorization is current-session scoped and idempotent', async (t) => {
@@ -249,10 +255,10 @@ test('implementation authorization is current-session scoped and idempotent', as
   const input = hookInput(root, { turn_id: 'turn-authorized' });
   await recordCodexTurn({ input });
 
-  assert.equal((await authorizeCodexTurn({
+  await assert.rejects(() => authorizeCodexTurn({
     projectRoot: root,
     sessionId: 'another-session',
-  })).status, 'not-applicable');
+  }), { code: 'CODEX_HOOK_TURN_UNAVAILABLE' });
   assert.equal((await authorizeCodexTurn({
     projectRoot: root,
     sessionId: input.session_id,
@@ -261,6 +267,107 @@ test('implementation authorization is current-session scoped and idempotent', as
     projectRoot: root,
     sessionId: input.session_id,
   })).status, 'unchanged');
+});
+
+test('same-turn user follow-ups preserve implementation authorization and the original snapshot', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const input = hookInput(root, { turn_id: 'turn-with-follow-up' });
+  await recordAuthorizedTurn(input);
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  assert.equal((await recordCodexTurn({ input })).status, 'preserved');
+  const reconciliation = await completeCodexTurn({ input });
+
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+});
+
+test('implementation authorization does not carry into a later question turn', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const implementation = hookInput(root, { turn_id: 'turn-implementation' });
+  await recordAuthorizedTurn(implementation);
+  const question = { ...implementation, turn_id: 'turn-question' };
+  assert.equal((await recordCodexTurn({ input: question })).status, 'recorded');
+  await writeFile(path.join(root, 'src/value.js'), 'export const externalValue = 2;\n');
+
+  assert.deepEqual(await completeCodexTurn({ input: question }), {});
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: root,
+    sessionId: question.session_id,
+  })).status, 'authorized');
+  await discardCodexTurn({ input: question });
+});
+
+test('question turns defer rather than erase cleanup for interrupted implementation', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const interrupted = hookInput(root, { turn_id: 'turn-interrupted' });
+  await recordAuthorizedTurn(interrupted);
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  const question = { ...interrupted, turn_id: 'turn-question' };
+  assert.equal((await recordCodexTurn({ input: question })).status, 'recorded');
+  assert.deepEqual(await completeCodexTurn({ input: question }), {});
+
+  const resumed = { ...interrupted, turn_id: 'turn-resumed' };
+  assert.equal((await recordCodexTurn({ input: resumed })).status, 'recorded');
+  assert.equal((await authorizeCodexTurn({
+    projectRoot: root,
+    sessionId: resumed.session_id,
+  })).status, 'authorized');
+  const reconciliation = await completeCodexTurn({ input: resumed });
+
+  assert.equal(reconciliation.decision, 'block');
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+});
+
+test('one authorized turn reconciles and Deslops every changed registered repository', async (t) => {
+  const coordinatorRoot = await testProject(t, {
+    stack: [],
+    files: { 'src/online.js': 'export const online = 1;\n' },
+  });
+  const publicRoot = await testProject(t, {
+    stack: [],
+    files: { 'src/public.js': 'export const publicValue = 1;\n' },
+  });
+  const input = hookInput(coordinatorRoot, {
+    session_id: `two-repositories-${path.basename(coordinatorRoot)}`,
+    turn_id: 'turn-two-repositories',
+  });
+  assert.equal(runHookCli(coordinatorRoot, 'begin', input), '');
+  authorizeHookCli(coordinatorRoot, input);
+  authorizeHookCli(publicRoot, input);
+  await writeFile(path.join(coordinatorRoot, 'src/online.js'), 'export const online = 2;\n');
+  await writeFile(path.join(publicRoot, 'src/public.js'), 'export const publicValue = 2;\n');
+
+  const reconciliation = JSON.parse(runHookCli(coordinatorRoot, 'stop', input));
+  const deslop = JSON.parse(runHookCli(coordinatorRoot, 'stop', {
+    ...input,
+    stop_hook_active: true,
+  }));
+
+  for (const [root, changedPath] of [
+    [coordinatorRoot, 'src/online.js'],
+    [publicRoot, 'src/public.js'],
+  ]) {
+    assert.equal(reconciliation.reason.includes(`Repository: \`${root}\``), true);
+    assert.equal(reconciliation.reason.includes(changedPath), true);
+    assert.equal(deslop.reason.includes(`Repository: \`${root}\``), true);
+    assert.equal(deslop.reason.includes(changedPath), true);
+  }
+  assert.match(deslop.reason, /Review and clean every\s+listed repository before responding/u);
+  assert.deepEqual(JSON.parse(runHookCli(coordinatorRoot, 'stop', {
+    ...input,
+    stop_hook_active: true,
+  })), {});
 });
 
 test('Stop composes one Post-change turn before reconciliation and carries its files forward', async (t) => {

@@ -257,6 +257,7 @@ function writeResult(command, result) {
   }
   if (command === 'hook') {
     if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
+    else if (result.kind === 'authorize') line(process.stdout, `authorize: ${result.status}`);
     else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
     return;
   }
