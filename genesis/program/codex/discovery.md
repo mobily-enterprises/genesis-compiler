@@ -19,7 +19,8 @@ codebase that has no Genesis explanatory layer.
 Genesis marketplace and discovery plugin with Codex. On startup or resume, its
 `SessionStart` hook inspects the current Git repository before the first user
 prompt. A nonempty project without `genesis/blueprint.md` receives a strong
-instruction to recommend `genesis adopt` in the first assistant reply.
+instruction to recommend the Genesis adoption operation in the first assistant
+reply.
 
 Discovery is silent for empty, non-Git, and already-adopted projects. It never
 runs adoption without user approval. Codex cannot produce an ordinary reply

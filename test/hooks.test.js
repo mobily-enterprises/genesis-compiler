@@ -239,6 +239,48 @@ test('Stop schedules reconciliation and a terminal user-facing Deslop turn', asy
   );
 });
 
+test('automatic phases keep the completed implementation scope when unrelated work appears later', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'src/value.js': 'export const value = 1;\n' },
+  });
+  const input = hookInput(root, { turn_id: 'turn-frozen-scope' });
+  await recordAuthorizedTurn(input);
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  const reconciliation = await completeCodexTurn({ input });
+  await writeFile(path.join(root, 'src/unrelated.js'), 'export const unrelated = true;\n');
+  const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+
+  assert.match(reconciliation.reason, /src\/value\.js/u);
+  assert.match(deslop.reason, /src\/value\.js/u);
+  assert.doesNotMatch(deslop.reason, /src\/unrelated\.js/u);
+});
+
+test('Deslop excludes and reports an implementation path that changes after scope is frozen', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: {
+      'src/stable.js': 'export const stable = 1;\n',
+      'src/value.js': 'export const value = 1;\n',
+    },
+  });
+  const input = hookInput(root, { turn_id: 'turn-drifted-scope' });
+  await recordAuthorizedTurn(input);
+  await writeFile(path.join(root, 'src/stable.js'), 'export const stable = 2;\n');
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
+
+  await completeCodexTurn({ input });
+  await writeFile(path.join(root, 'src/value.js'), 'export const value = 3;\n');
+  const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
+  const [cleanupScope, excludedScope] = deslop.reason.split('### Concurrent changes excluded from cleanup');
+
+  assert.match(cleanupScope, /src\/stable\.js/u);
+  assert.doesNotMatch(cleanupScope, /src\/value\.js/u);
+  assert.match(excludedScope, /Report them, but do not edit them/u);
+  assert.match(excludedScope, /src\/value\.js/u);
+});
+
 test('Stop ignores project changes from a turn without implementation authorization', async (t) => {
   const root = await testProject(t, {
     stack: [],
@@ -332,6 +374,9 @@ test('question turns defer rather than erase cleanup for interrupted implementat
 
   assert.equal(reconciliation.decision, 'block');
   assert.match(reconciliation.reason, /src\/value\.js/u);
+  await writeFile(path.join(root, 'src/after-reconciliation.js'), 'export const external = true;\n');
+  const deslop = await completeCodexTurn({ input: { ...resumed, stop_hook_active: true } });
+  assert.doesNotMatch(deslop.reason, /src\/after-reconciliation\.js/u);
 });
 
 test('one authorized turn reconciles and Deslops every changed registered repository', async (t) => {
@@ -406,10 +451,12 @@ test('Stop composes one Post-change turn before reconciliation and carries its f
   assert.match(reconciliation.reason, /src\/value\.js/u);
   assert.match(reconciliation.reason, /src\/generated\.js/u);
 
+  await writeFile(path.join(root, 'src/after-post-change.js'), 'export const external = true;\n');
   const deslop = await completeCodexTurn({ input: { ...input, stop_hook_active: true } });
   assert.match(deslop.reason, /final automatic Genesis Deslop turn/u);
   assert.match(deslop.reason, /src\/value\.js/u);
   assert.match(deslop.reason, /src\/generated\.js/u);
+  assert.doesNotMatch(deslop.reason, /src\/after-post-change\.js/u);
   assert.deepEqual(
     await completeCodexTurn({ input: { ...input, stop_hook_active: true } }),
     {},

@@ -20,6 +20,11 @@ authoritative skill from Genesis or an installed npm package. Generic official
 or host skills coexist normally and are not replaced by home-grown Genesis
 variants.
 
+The project and cleanup workflow skills direct agents to run a repository's
+local Genesis package through `npm exec --no -- genesis <arguments>` without
+fetching another version. They permit bare `genesis` only when it is already on
+`PATH` and never install or update Genesis merely to satisfy an instruction.
+
 The small `.agents/skills/.genesis-managed.json` manifest records only copies
 Genesis owns. Synchronization updates unmodified owned copies, removes an
 unmodified owned skill when its component is deselected, and preserves

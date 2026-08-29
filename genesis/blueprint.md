@@ -73,14 +73,18 @@ anything left uncertain.
 Running `genesis init` installs Genesis workflow Agent Skills and project-local
 Codex hooks without selecting any technology. Codex receives a short Genesis
 operating guide, can resolve relevant Program and Stack context after locating
-source paths, and marks every repository it will edit only when the person
-requested an implementation. Only marked turns that change project files
+source paths, and silently records every repository it will edit only when the
+person requested an implementation. This is internal workflow bookkeeping, not
+a second request for permission. Only recorded turns that change project files
 receive separate bounded post-change work, explanation, and behavior-preserving
 cleanup across all affected repositories. Selected Stack Guidance enriches
 those steps; Post-change fields supply the optional work and Deslop fields
 further enrich cleanup. The cleanup response itself ends the sequence with a
-concise account of what happened. An interrupted implementation remains
-eligible for later cleanup, but a new question, explanation, review, or
+concise account of what happened. Follow-up work remains confined to the
+recorded implementation and its optional post-change additions: later unrelated
+edits are not swept into cleanup, and overlapping edits made after that scope is
+established are reported and left untouched. An interrupted implementation
+remains eligible for later cleanup, but a new question, explanation, review, or
 diagnosis-only turn does not inherit implementation authority or start that
 cleanup. Without selected components, the optional post-change step is skipped
 and only the `genesis-deslop` skill applies to cleanup.

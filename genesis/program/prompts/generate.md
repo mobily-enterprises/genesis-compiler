@@ -35,9 +35,11 @@ selected Stack Guidance. Every task receives the universal engineering gate,
 selected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill
 entrypoints and keep their optional references progressively loadable instead
 of embedding every technology manual.
-Prompts also identify both derived City files and the exact `genesis index`
-query for finding an existing function before another helper or public
-operation is introduced.
+Prompts also identify both derived City files and the Genesis `index` operation
+for finding an existing function before another helper or public operation is
+introduced. Generated instructions name Genesis operations independently of a
+machine-global executable; project session guidance and installed workflow
+skills supply the project-pinned invocation.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
 classifies an initialized source as new or existing from its Stack and
@@ -56,4 +58,4 @@ does not yet have Genesis.
 - `observeProgram()` — makes fallible Program material safe prompt context.
 - `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
-- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.
+- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.
