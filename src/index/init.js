@@ -6,7 +6,18 @@ import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { installCodexHooks } from './codex-hooks.js';
 import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
 import { gitContext } from './git.js';
-import { BLUEPRINT_PATH, ENGINEERING_PATH, PROGRAM_ROOT, STACK_PATH } from './paths.js';
+import {
+  BLUEPRINT_PATH,
+  ENGINEERING_PATH,
+  PROGRAM_ROOT,
+  PROJECT_VERSION_PATH,
+  STACK_PATH,
+} from './paths.js';
+import {
+  CURRENT_PROJECT_FORMAT_SOURCE,
+  inspectProjectFormatAtRoot,
+  requireCurrentProjectFormat,
+} from './project-format.js';
 import { EMPTY_STACK_SOURCE, readStack } from './stack.js';
 
 async function createIfMissing(projectRoot, relativePath, source) {
@@ -23,6 +34,8 @@ async function createIfMissing(projectRoot, relativePath, source) {
 
 export async function initializeProject({ projectRoot, stackPackages = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
+  const projectFormat = await inspectProjectFormatAtRoot(root);
+  requireCurrentProjectFormat(projectFormat, { allowUninitialized: true });
   const created = (await Promise.all([
     createIfMissing(root, BLUEPRINT_PATH, BLUEPRINT_SKELETON_SOURCE),
     createIfMissing(root, ENGINEERING_PATH, ENGINEERING_SKELETON_SOURCE),
@@ -32,7 +45,12 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
   const stack = await readStack(root, { stackPackages });
   const skills = await syncProjectSkills({ projectRoot: root, stack });
   const hooks = await installCodexHooks({ projectRoot: root });
-  const changedFiles = [...created, ...hooks.changedFiles, ...skills.changedFiles].sort();
+  const version = projectFormat.status === 'uninitialized'
+    ? await createIfMissing(root, PROJECT_VERSION_PATH, CURRENT_PROJECT_FORMAT_SOURCE)
+    : null;
+  const changedFiles = [...created, ...hooks.changedFiles, ...skills.changedFiles, version]
+    .filter(Boolean)
+    .sort();
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: changedFiles.length > 0

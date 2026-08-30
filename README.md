@@ -12,6 +12,7 @@ interaction.
 
 ```text
 genesis/
+  version            project-file format version used for deterministic migrations
   blueprint.md       non-technical product intent
   engineering.md     selected engineering profile and project-specific requirements
   stack.md           selected technology guidance, verification, declarations, and opaque extensions
@@ -106,7 +107,8 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, three project Agent Skills, and project-local Codex hooks. The skills are ordinary
+empty optional Stack, the current `genesis/version`, three project Agent Skills,
+and project-local Codex hooks. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and `genesis-deslop`, each with standard `SKILL.md` and `agents/openai.yaml`
 metadata. Open `/hooks` once in Codex to review and trust the hooks. After
@@ -473,6 +475,8 @@ genesis check
 
 `check` is read-only. It reports only structural or recorded facts:
 
+- whether the project format is current, outdated, unversioned, newer than the
+  running CLI, or invalid;
 - Blueprint, engineering approach, and Stack validity;
 - selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
@@ -491,6 +495,20 @@ hashes match. It does not mean that the product behavior makes sense. Generate
 Genesis does not label Program semantically current. Program is ordinary
 Markdown reviewed through Git.
 
+When `check` reports an outdated or unversioned project, migrate its Genesis
+files to the running CLI's project format:
+
+```bash
+genesis migrate
+```
+
+Migration is deterministic and forward-only. It updates only recognized
+Genesis formats, synchronizes managed skills and hooks, regenerates derived
+indexes, and then returns a fresh `check` result. A newer project is never
+downgraded. Every project-scoped CLI invocation warns when the recorded format
+does not match the running CLI, and ordinary project operations stop until the
+migration is resolved.
+
 ## Public API
 
 ```js
@@ -508,6 +526,7 @@ import {
   installCodex,
   listEngineeringProfiles,
   listStackPieces,
+  migrate,
   setEngineeringProfile,
   verify,
 } from 'genesis-compiler';
@@ -515,6 +534,8 @@ import {
 
 `initialize()` installs the project files, Genesis workflow skills, selected
 Stack skills, and local Codex hooks.
+`migrate()` updates recognized older Genesis project-file formats and returns
+the resulting structural check for hosts such as Vibe64.
 `adoptProject()` also returns the initial `adopt` prompt for an existing
 codebase. `installCodex()` installs the optional global discovery plugin.
 `listEngineeringProfiles()`, `inspectEngineering()`, and

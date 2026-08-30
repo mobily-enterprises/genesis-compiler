@@ -15,6 +15,7 @@ import {
   installCodex,
   listEngineeringProfiles,
   listStackPieces,
+  migrate,
   setEngineeringProfile,
   verify,
 } from './index.js';
@@ -28,6 +29,10 @@ import {
 } from './index/codex-hooks.js';
 import { engineeringProfile, readEngineeringBaseline } from './index/engineering.js';
 import { asDiagnostic, fail } from './index/errors.js';
+import {
+  inspectProjectFormat,
+  projectFormatDiagnostic,
+} from './index/project-format.js';
 
 const USAGE = `Usage:
   genesis init
@@ -40,6 +45,7 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis context <path...>
   genesis index [function-or-path...]
+  genesis migrate
   genesis inspect environment
   genesis inspect section <name>
   genesis prompt [request...]
@@ -59,7 +65,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'stack', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -151,6 +157,9 @@ function namedItems(label, values) {
 }
 
 function writeCheck(result) {
+  const format = result.projectFormat;
+  const version = format.projectVersion === null ? format.status : format.projectVersion;
+  line(process.stdout, `Project format: ${version} (${format.status}; CLI supports ${format.supportedVersion})`);
   line(process.stdout, `Blueprint: ${result.blueprint}`);
   line(process.stdout, `Engineering approach: ${result.engineering}`);
   line(process.stdout, `Stack: ${result.stack}`);
@@ -301,6 +310,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
   const projectRoot = options.projectRoot || process.cwd();
   const stackPackages = options.stackPackages || [];
   if (command === 'init') return initialize({ projectRoot, stackPackages });
+  if (command === 'migrate') return migrate({ projectRoot, stackPackages });
   if (command === 'adopt') {
     return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
   }
@@ -401,6 +411,34 @@ async function execute({ command, operands, options }, { signal } = {}) {
   fail('CLI_UNKNOWN_COMMAND', `Unknown command: ${command}`);
 }
 
+async function optionalProjectFormat(projectRoot) {
+  try {
+    return await inspectProjectFormat({ projectRoot });
+  } catch (error) {
+    if (error?.code === 'GIT_REPOSITORY_REQUIRED') return null;
+    throw error;
+  }
+}
+
+function requiresCurrentProjectFormat(command, operands) {
+  if (['check', 'codex', 'hook', 'migrate'].includes(command)) return false;
+  if (command === 'engineering') {
+    return operands[0] === 'set' || (operands[0] === 'show' && operands.length === 1);
+  }
+  return command !== 'help';
+}
+
+function withProjectFormatWarning(result, projectFormat, diagnostic) {
+  if (!diagnostic) return result;
+  const warnings = [...(result.warnings || [])];
+  if (!warnings.some((warning) => warning.code === diagnostic.code)) warnings.unshift(diagnostic);
+  return {
+    ...result,
+    projectFormat: result.projectFormat || projectFormat,
+    warnings,
+  };
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
   let options = {};
   const controller = new AbortController();
@@ -412,12 +450,24 @@ export async function runCli(argv = process.argv.slice(2)) {
       return 0;
     }
     options = parsed.options;
+    const projectFormat = await optionalProjectFormat(options.projectRoot || process.cwd());
+    const formatDiagnostic = projectFormatDiagnostic(projectFormat);
+    if (formatDiagnostic && !options.json) {
+      line(process.stderr, `WARNING: ${formatDiagnostic.message}`);
+    }
+    if (formatDiagnostic && requiresCurrentProjectFormat(parsed.command, parsed.operands)) {
+      fail(formatDiagnostic.code, formatDiagnostic.message, formatDiagnostic.details);
+    }
     const finiteCommand = parsed.command === 'verify';
     if (finiteCommand) {
       process.once('SIGINT', abort);
       process.once('SIGTERM', abort);
     }
-    const result = await execute(parsed, { signal: controller.signal });
+    const result = withProjectFormatWarning(
+      await execute(parsed, { signal: controller.signal }),
+      projectFormat,
+      formatDiagnostic,
+    );
     if (options.json) line(process.stdout, JSON.stringify(result));
     else writeResult(parsed.command, result);
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;

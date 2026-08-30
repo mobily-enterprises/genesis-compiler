@@ -11,17 +11,19 @@ import {
   selectEngineeringProfile,
 } from './index/engineering.js';
 import { initializeProject } from './index/init.js';
+import { migrateProject } from './index/migration.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
 import { inspectProjectStackSection } from './index/stack-section-inspection.js';
 import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
+import { uniqueSorted } from './index/utils.js';
 import { verifyProject } from './index/verification.js';
 
 export { GENESIS_CONTRACTS };
 
 function withIndexResult(result, index) {
-  const changedFiles = [...new Set([...result.changedFiles, ...index.changedFiles])].sort();
+  const changedFiles = uniqueSorted([...result.changedFiles, ...index.changedFiles]);
   const refreshedOnly = result.status === 'unchanged' && index.changedFiles.length > 0;
   return {
     ...result,
@@ -40,6 +42,20 @@ async function initializeWithIndex(projectRoot, stackPackages = []) {
 
 export function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
   return initializeWithIndex(projectRoot, stackPackages);
+}
+
+export async function migrate({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  const migrated = await migrateProject({ projectRoot, stackPackages });
+  const index = await buildProjectIndex({ projectRoot, stackPackages });
+  const result = withIndexResult(migrated, index);
+  const checked = await checkProject({ projectRoot, stackPackages });
+  return {
+    ...result,
+    projectFormat: checked.projectFormat,
+    check: checked,
+    diagnostics: [...result.diagnostics, ...checked.diagnostics],
+    guidance: checked.guidance,
+  };
 }
 
 export async function adoptProject({

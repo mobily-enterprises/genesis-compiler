@@ -7,7 +7,7 @@
       "implementationMap": "- `initializeProject()` — creates only missing Genesis material, synchronizes skills, and merges local hooks.\n- `generateProjectPrompt()` — constructs the initial `describe` prompt.",
       "name": "adopt",
       "path": "genesis/program/blueprint/adopt.md",
-      "publicContract": "`adoptProject()` and `genesis adopt [product guidance...]` preserve the existing\nimplementation, idempotently initialize the empty Blueprint, optional Stack,\nProgram directory, Genesis workflow Agent Skills, selected Stack skills, and\nproject-local Codex hooks, then return a directly usable `describe` prompt.\nOptional guidance is included in that prompt. Repeating adoption preserves\nauthored Genesis material, unmanaged or customized skills, and source code.\nThe prompt lets an agent divide a large codebase inspection among subagents\nwhen useful, but requires one coherent Blueprint and subsystem-oriented Program\nplus explicit unresolved uncertainty. Genesis returns the prompt; it does not\nstart an agent.",
+      "publicContract": "`adoptProject()` and `genesis adopt [product guidance...]` preserve the existing\nimplementation, idempotently initialize the empty Blueprint, optional Stack,\nProgram directory, current project-format marker, Genesis workflow Agent Skills,\nselected Stack skills, and project-local Codex hooks, then return a directly\nusable `describe` prompt. Optional guidance is included in that prompt.\nRepeating adoption preserves authored Genesis material, unmanaged or customized\nskills, and source code. Existing non-current Genesis material is migrated\nthrough the separate migration operation rather than reinterpreted by adoption.\nThe prompt lets an agent divide a large codebase inspection among subagents\nwhen useful, but requires one coherent Blueprint and subsystem-oriented Program\nplus explicit unresolved uncertainty. Genesis returns the prompt; it does not\nstart an agent.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -29,14 +29,15 @@
       "description": "Installs the small explanatory project structure and Codex integration without\nselecting technology or replacing existing authored material.",
       "districtId": "subsystem:blueprint",
       "id": "operation:blueprint/initialize",
-      "implementationMap": "- `initializeProject()` — creates missing project files and delegates skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `parseEngineeringSource()` — defines the portable engineering selection structure.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
+      "implementationMap": "- `initializeProject()` — requires a new or current project format, creates missing project files, and writes the new marker after skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `parseEngineeringSource()` — defines the portable engineering selection structure.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
       "name": "initialize",
       "path": "genesis/program/blueprint/initialize.md",
-      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, a default focused\n`genesis/engineering.md`, an empty optional `genesis/stack.md`, the Genesis\nworkflow Agent Skills, selected Stack skills,\nand the project-local Codex hooks while preserving authored files, unmanaged or\ncustomized skills, and existing hooks. It also creates the derived Machine and\nProgram City files; with no selected technology, Machine City is explicitly\nunconfigured while Program City remains usable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.",
+      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, a default focused\n`genesis/engineering.md`, an empty optional `genesis/stack.md`, the current\n`genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,\nand the project-local Codex hooks while preserving authored files, unmanaged or\ncustomized skills, and existing hooks. It also creates the derived Machine and\nProgram City files; with no selected technology, Machine City is explicitly\nunconfigured while Program City remains usable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.\nInitialization accepts a new project or one already recorded in the current\nproject format. It rejects unversioned, older, newer, or malformed Genesis\nproject material before creating missing project files; legacy projects must\nuse migration instead. A new project's format marker is written only after its\nproject files, skill synchronization, and hook installation succeed.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/init.js",
+        "file:src/index/project-format.js",
         "file:src/index/blueprint.js",
         "file:src/index/engineering.js",
         "file:src/index/stack.js",
@@ -48,6 +49,7 @@
         "src/index.js",
         "src/cli.js",
         "src/index/init.js",
+        "src/index/project-format.js",
         "src/index/blueprint.js",
         "src/index/engineering.js",
         "src/index/stack.js",
@@ -59,13 +61,40 @@
       "title": "Initialize Genesis"
     },
     {
+      "description": "Advances recognized Genesis project material to the format understood by the\nrunning tool without confusing migration with new-project initialization.",
+      "districtId": "subsystem:blueprint",
+      "id": "operation:blueprint/migrate",
+      "implementationMap": "- `inspectProjectFormatAtRoot()` — classifies new, unversioned, older, current, newer, and invalid projects.\n- `projectFormatDiagnostic()` — supplies stable mismatch codes and corrective guidance.\n- `migrateProject()` — validates and applies installed forward steps, then reuses initialization synchronization.\n- `runCli()` — emits mismatch warnings and gates format-dependent commands.",
+      "name": "migrate",
+      "path": "genesis/program/blueprint/migrate.md",
+      "publicContract": "`genesis/version` contains one non-negative project-file format epoch rather\nthan the Genesis package release number.\n`migrate()` and `genesis migrate` advance an unversioned or older recognized\nGenesis project format to the current supported format. Migration is\ndeterministic and forward-only: each installed step validates the legacy\nmaterial before advancing its marker, and Genesis never downgrades a project\ncreated by a newer version. A project with no Genesis material uses\ninitialization instead; an invalid format or unsupported migration fails with a\nconcrete diagnostic and does not claim the target version.\nAfter advancing the format, migration performs the ordinary initialization\nsync, refreshes both derived City projections, and returns a fresh structural\ncheck alongside the starting version, target version, current format projection,\nand changed-file list. This creates newly required managed files and updates\nGenesis-owned skills and hooks while preserving authored or customized material.\nRepeating migration on a current project converges without another format\nchange.\nBefore every non-help CLI invocation in a Git project, Genesis compares the\nproject marker with the format supported by that CLI. A mismatch produces a\nhuman-readable warning; successful JSON operations carry the same condition as\na structured warning, while blocked JSON operations return it as their error.\nOperations that interpret project files stop until the mismatch is resolved,\nwhile checking and migration remain available so people and hosts can determine\nand perform the required action.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/migration.js",
+        "file:src/index/project-format.js",
+        "file:src/index/init.js",
+        "file:src/index/check.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/migration.js",
+        "src/index/project-format.js",
+        "src/index/init.js",
+        "src/index/check.js"
+      ],
+      "subsystem": "blueprint",
+      "title": "Migrate Genesis project files"
+    },
+    {
       "description": "Automatically follows explicitly authorized, completed code-changing Codex work\nacross one or more Git repositories with bounded optional post-change,\nexplanation, and cleanup turns without starting another agent process.",
       "districtId": "subsystem:codex",
       "id": "operation:codex/cleanup",
-      "implementationMap": "- `recordCodexTurn()` — stores the coordinator baseline, preserves same-turn authority, and carries interrupted repository baselines into later unmarked turns.\n- `readHookLocator()` and `writeHookLocator()` — connect authorization from another repository to the session coordinator's Git-local state.\n- `authorizeCodexTurn()` — registers the current repository and marks the current turn as a user-requested implementation before project edits begin.\n- `registeredRepositories()` and `changedRepositories()` — retain per-repository baselines and select only registered repositories changed since authorization.\n- `completeCodexTurn()` — defers pending interrupted work during unmarked turns and advances authorized repository changes through optional Post-change, reconciliation, Deslop, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `postChangeContinuation()` — combines all effective per-repository Post-change prose into one code-changing turn with general Stack Guidance.\n- `reconciliationContinuation()` — groups changed paths and explanation guidance for every affected repository.\n- `deslopContinuation()` — groups every affected repository's cleanup skill entrypoint, optional Guidance, Deslop guidance, technology-skill enrichment, and the final user-facing response contract.",
+      "implementationMap": "- `recordCodexTurn()` — stores the coordinator baseline, preserves same-turn authority, and carries interrupted repository baselines into later unmarked turns.\n- `readHookLocator()` and `writeHookLocator()` — connect authorization from another repository to the session coordinator's Git-local state.\n- `authorizeCodexTurn()` — registers the current repository and marks the current turn as a user-requested implementation before project edits begin.\n- `registeredRepositories()` and `changedRepositories()` — retain per-repository baselines and select only registered repositories changed since the relevant implementation or Post-change baseline.\n- `freezeChangedRepositories()` — records the owned paths and their content state at an implementation or Post-change boundary.\n- `cleanupScopeRepositories()` — removes later-drifted owned paths from the editable Deslop scope while retaining them for an explicit report.\n- `completeCodexTurn()` — defers pending interrupted work during unmarked turns and advances authorized repository changes through optional Post-change, reconciliation, Deslop, and done phases.\n- `discardCodexTurn()` — removes an unfinished session baseline when Codex closes it.\n- `postChangeContinuation()` — combines all effective per-repository Post-change prose into one code-changing turn with general Stack Guidance.\n- `reconciliationContinuation()` — groups changed paths and explanation guidance for every affected repository.\n- `deslopContinuation()` — groups every affected repository's cleanup skill entrypoint, optional Guidance, Deslop guidance, technology-skill enrichment, and the final user-facing response contract.",
       "name": "cleanup",
       "path": "genesis/program/codex/cleanup.md",
-      "publicContract": "The hooks installed by `genesis init` record Git-visible project state when a\nuser prompt begins. Session guidance requires Codex to mark every Git repository\nit will edit only when the user requested implementation. The authorization\ncommand confirms whether each repository was newly registered or already\nregistered and rejects a missing active implementation turn instead of silently\ncontinuing.\nAuthorization is turn-scoped. Repeated prompt submission within the same active\nturn preserves its authorization and original repository baselines. A later\nquestion, explanation, review, or diagnosis-only turn does not inherit that\nauthority and starts no follow-up work. When implementation is interrupted,\nhowever, its changed repository baselines remain pending through those unmarked\nturns so a later explicitly authorized implementation continuation cannot erase\nthe cleanup obligation. Unmarked and unchanged work still finishes normally,\nso unrelated checkout changes cannot independently start the sequence.\nAn authorized changed turn first receives one composed Post-change continuation\nwhen any changed registered repository supplies such prose. That bounded\ncode-changing step receives each repository's effective engineering approach\nand general Guidance, never cleanup-only Deslop guidance, and is skipped\nentirely when empty. A reconciliation continuation then loads each repository's\nProgram skill and may update its non-technical Blueprint and affected Program\nexplanations from the complete actual change set. A distinct Deslop continuation\nloads and applies each repository's `genesis-deslop` skill, general Guidance,\neffective cleanup-only Deslop guidance, engineering approach, and applicable\ntechnology skill catalog. Both continuations explicitly group changed paths and\nguidance by repository. The Deslop response is the concise, self-contained\nuser-facing completion for the original request.\nGenesis refreshes both derived City projections after reconciliation and after\nDeslop. Changed paths bound where cleanup may occur but never authorize another\nimplementation: Deslop may reorganize behavior already present, while newly\ndiscovered defects, missing behavior, contract mismatches, and test gaps remain\nunchanged and are reported as follow-up findings. Genesis, Agent Skill, Codex\nconfiguration, and verification metadata do not themselves trigger the flow.\nPersisted phases advance only through the fixed implementation, optional\nPost-change, reconciliation, and Deslop order; the Stop after Deslop clears the\nsession coordination state rather than scheduling another model turn.",
+      "publicContract": "The hooks installed by `genesis init` record Git-visible project state when a\nuser prompt begins. Session guidance requires Codex to register every Git\nrepository immediately before its first edit only when the user requested\nimplementation. Registration is silent internal Genesis bookkeeping rather\nthan a request for user permission: successful registration is not announced\nor included in progress or final summaries, while a failure is surfaced. The\nauthorization command confirms whether each repository was newly registered or\nalready registered and rejects a missing active implementation turn instead of\nsilently continuing.\nThe same session guidance makes Genesis command execution project-local. When\n`genesis-compiler` is installed in the repository, agents use\n`npm exec --no -- genesis <arguments>` so the pinned version runs without a\npackage fetch. Bare `genesis` is used only when that executable is already on\n`PATH`; workflow instructions never install or update Genesis merely to run an\noperation.\nAuthorization is turn-scoped. Each repository is registered once before its\nfirst edit, not again during the same active turn, and is registered again for a\nlater user-requested code-changing turn. Repeated prompt submission within the\nsame active turn preserves its authorization and original repository baselines.\nA later question, explanation, review, or diagnosis-only turn does not inherit\nthat authority and starts no follow-up work. When implementation is interrupted,\nhowever, its changed repository baselines remain pending through those unmarked\nturns so a later explicitly authorized implementation continuation cannot erase\nthe cleanup obligation. Unmarked and unchanged work still finishes normally,\nso unrelated checkout changes cannot independently start the sequence.\nAn authorized changed turn first receives one composed Post-change continuation\nwhen any changed registered repository supplies such prose. That bounded\ncode-changing step receives each repository's effective engineering approach\nand general Guidance, never cleanup-only Deslop guidance, and is skipped\nentirely when empty. A reconciliation continuation then loads each repository's\nProgram skill and may update its non-technical Blueprint and affected Program\nexplanations from the completed implementation scope and any paths added by the\nbounded Post-change step. A distinct Deslop continuation\nloads and applies each repository's `genesis-deslop` skill, general Guidance,\neffective cleanup-only Deslop guidance, engineering approach, and applicable\ntechnology skill catalog. Both continuations explicitly group changed paths and\nguidance by repository. The Deslop response is the concise, self-contained\nuser-facing completion for the original request.\nGenesis refreshes both derived City projections after reconciliation and after\nDeslop. Genesis freezes each repository's changed paths and their state when the\nimplementation completes. When Post-change runs, it receives its own baseline;\npaths added during that bounded step join the frozen scope before reconciliation.\nFiles that appear later are ignored. If a frozen path changes before Deslop, it\nis removed from the editable cleanup scope and listed separately for the agent\nto report without editing. This guards phase-to-phase ownership without trying\nto infer which process authored changes inside a phase.\nChanged paths bound where cleanup may occur but never authorize another\nimplementation: Deslop may reorganize behavior already present, while newly\ndiscovered defects, missing behavior, contract mismatches, and test gaps remain\nunchanged and are reported as follow-up findings. Genesis, Agent Skill, Codex\nconfiguration, and verification metadata do not themselves trigger the flow.\nPersisted phases advance only through the fixed implementation, optional\nPost-change, reconciliation, and Deslop order; the Stop after Deslop clears the\nsession coordination state rather than scheduling another model turn.",
       "sourceFileIds": [
         "file:src/cli.js",
         "file:src/index/codex-hooks.js",
@@ -96,7 +125,7 @@
       "implementationMap": "- `installCodexPlugin()` — registers the local marketplace and current plugin version.\n- `codexAdoptionRecommendation()` — performs the bounded project eligibility check and renders the instruction.",
       "name": "discovery",
       "path": "genesis/program/codex/discovery.md",
-      "publicContract": "`installCodex()` and `genesis codex install` idempotently register the packaged\nGenesis marketplace and discovery plugin with Codex. On startup or resume, its\n`SessionStart` hook inspects the current Git repository before the first user\nprompt. A nonempty project without `genesis/blueprint.md` receives a strong\ninstruction to recommend `genesis adopt` in the first assistant reply.\nDiscovery is silent for empty, non-Git, and already-adopted projects. It never\nruns adoption without user approval. Codex cannot produce an ordinary reply\nbefore a user turn; the hook supplies context before that turn instead.",
+      "publicContract": "`installCodex()` and `genesis codex install` idempotently register the packaged\nGenesis marketplace and discovery plugin with Codex. On startup or resume, its\n`SessionStart` hook inspects the current Git repository before the first user\nprompt. A nonempty project without `genesis/blueprint.md` receives a strong\ninstruction to recommend the Genesis adoption operation in the first assistant\nreply.\nDiscovery is silent for empty, non-Git, and already-adopted projects. It never\nruns adoption without user approval. Codex cannot produce an ordinary reply\nbefore a user turn; the hook supplies context before that turn instead.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -213,14 +242,15 @@
       "description": "Reports mechanically observable Genesis state without claiming that prose and\nsoftware are semantically correct.",
       "districtId": "subsystem:inspection",
       "id": "operation:inspection/check",
-      "implementationMap": "- `inspectProgram()` — validates operation-module shape and cited source existence.\n- `inspectProjectSkills()` — validates selected project skill structure and ownership state.\n- `inspectVerification()` — compares recorded evidence with current code and Stack.\n- `invalidResult()` — returns a bounded structural diagnostic for early failures.",
+      "implementationMap": "- `inspectProgram()` — validates operation-module shape and cited source existence.\n- `inspectProjectSkills()` — validates selected project skill structure and ownership state.\n- `inspectVerification()` — compares recorded evidence with current code and Stack.\n- `inspectProjectFormatAtRoot()` — classifies the marker before format-dependent project material is read.\n- `formatMismatchResult()` — returns the host-facing action and leaves incompatible areas unknown.\n- `invalidResult()` — returns a bounded structural diagnostic for early failures.",
       "name": "check",
       "path": "genesis/program/inspection/check.md",
-      "publicContract": "`check()` reports Blueprint, engineering approach, and Stack validity, Program structural state,\nselected Agent Skill state, declared environment-input presence, and\nverification evidence as current, stale, missing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
+      "publicContract": "`check()` first returns a `projectFormat` projection containing the marker path,\nstatus, recorded project version, supported version, and corrective action a\nhost such as Vibe64 should take. Current and genuinely uninitialized projects\ncontinue through the ordinary structural inspection. Unversioned and older\nprojects require attention and name migration as their action; a newer project\nis blocked and names a Genesis update; a malformed marker is invalid and names\nrepair. While formats do not match, other project areas are reported as unknown\nrather than interpreted through an incompatible grammar.\nFor a compatible format, `check()` reports Blueprint, engineering approach, and\nStack validity, Program structural state, selected Agent Skill state, declared\nenvironment-input presence, and verification evidence as current, stale,\nmissing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/check.js",
+        "file:src/index/project-format.js",
         "file:src/index/engineering.js",
         "file:src/index/program.js",
         "file:src/index/project-state.js",
@@ -231,6 +261,7 @@
         "src/index.js",
         "src/cli.js",
         "src/index/check.js",
+        "src/index/project-format.js",
         "src/index/engineering.js",
         "src/index/program.js",
         "src/index/project-state.js",
@@ -244,10 +275,10 @@
       "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
       "districtId": "subsystem:prompts",
       "id": "operation:prompts/generate",
-      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.",
       "name": "generate",
       "path": "genesis/program/prompts/generate.md",
-      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Every task receives the universal engineering gate,\nselected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the exact `genesis index`\nquery for finding an existing function before another helper or public\noperation is introduced.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its Stack and\nstructural index; supplies the live Stack and engineering-profile catalogs; asks what a new app is about\nor what the person wants to do with an existing app; and forbids silent\ntechnology selection. A `work` request for an implementation-free project with\nno selected Stack is routed back through this opening contract, even when the\nBlueprint already has a description, so the agent cannot skip explicit Stack\nselection. It also owns the adoption conversation for an existing codebase that\ndoes not yet have Genesis.",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Every task receives the universal engineering gate,\nselected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nPrompts also identify both derived City files and the Genesis `index` operation\nfor finding an existing function before another helper or public operation is\nintroduced. Generated instructions name Genesis operations independently of a\nmachine-global executable; project session guidance and installed workflow\nskills supply the project-pinned invocation.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its Stack and\nstructural index; supplies the live Stack and engineering-profile catalogs; asks what a new app is about\nor what the person wants to do with an existing app; and forbids silent\ntechnology selection. A `work` request for an implementation-free project with\nno selected Stack is routed back through this opening contract, even when the\nBlueprint already has a description, so the agent cannot skip explicit Stack\nselection. It also owns the adoption conversation for an existing codebase that\ndoes not yet have Genesis.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -290,7 +321,7 @@
       "implementationMap": "- `projectSkillPlan()` — resolves core and selected authoritative skill sources.\n- `syncProjectSkills()` — safely reconciles owned copies with project directories.\n- `inspectProjectSkills()` — reports current, customized, missing, or invalid skill state.\n- `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.",
       "name": "manage",
       "path": "genesis/program/skills/manage.md",
-      "publicContract": "`genesis init`, `genesis adopt`, and `genesis stack add` synchronize complete\nstandard Agent Skill directories below `.agents/skills/`. Every project gets\nthe three Genesis workflow skills. A selected Stack piece may add one\nauthoritative skill from Genesis or an installed npm package. Generic official\nor host skills coexist normally and are not replaced by home-grown Genesis\nvariants.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, a directory name\nmatching the skill name, and relative Markdown references that exist inside the\nsame relocatable Skill root.",
+      "publicContract": "`genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`\nsynchronize complete standard Agent Skill directories below `.agents/skills/`.\nEvery project gets the three Genesis workflow skills. A selected Stack piece\nmay add one authoritative skill from Genesis or an installed npm package.\nGeneric official or host skills coexist normally and are not replaced by\nhome-grown Genesis variants.\nThe project and cleanup workflow skills direct agents to run a repository's\nlocal Genesis package through `npm exec --no -- genesis <arguments>` without\nfetching another version. They permit bare `genesis` only when it is already on\n`PATH` and never install or update Genesis merely to satisfy an instruction.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, a directory name\nmatching the skill name, and relative Markdown references that exist inside the\nsame relocatable Skill root.",
       "sourceFileIds": [
         "file:src/index/agent-skills.js",
         "file:skills/genesis-project/SKILL.md",
@@ -569,6 +600,11 @@
     {
       "fromId": "operation:blueprint/initialize",
       "kind": "implemented-by",
+      "toId": "file:src/index/project-format.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
       "toId": "file:src/index/blueprint.js"
     },
     {
@@ -595,6 +631,36 @@
       "fromId": "operation:blueprint/initialize",
       "kind": "implemented-by",
       "toId": "file:src/index/code-index.js"
+    },
+    {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/migration.js"
+    },
+    {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/project-format.js"
+    },
+    {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/init.js"
+    },
+    {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/check.js"
     },
     {
       "fromId": "operation:codex/cleanup",
@@ -800,6 +866,11 @@
       "fromId": "operation:inspection/check",
       "kind": "implemented-by",
       "toId": "file:src/index/check.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
+      "toId": "file:src/index/project-format.js"
     },
     {
       "fromId": "operation:inspection/check",
@@ -1117,7 +1188,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:09aaf81027e93fdd81557e84f1ed19eda493e11a5efa094815a7ed01b775f0d8",
+  "programHash": "sha256:f6ae4fea7fc21a7594ee57d0503e29b48f4be5ab5267923334338d6ff18c6932",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

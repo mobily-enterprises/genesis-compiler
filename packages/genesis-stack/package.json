@@ -1,6 +1,6 @@
 {
   "name": "genesis-stack",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "The optional curated technology Stack catalog for Genesis projects.",
   "type": "module",
   "repository": {
@@ -19,7 +19,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@jskit-ai/agent-docs": "0.1.147"
+    "@jskit-ai/agent-docs": "0.1.148"
   },
   "engines": {
     "node": ">=22"

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { syncProjectSkills } from '../src/index/agent-skills.js';
+import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
 import { readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
@@ -20,6 +21,7 @@ export async function testProject(t, {
   environmentFiles = null,
   sections = [],
   resources = null,
+  projectFormatVersion = CURRENT_PROJECT_FORMAT_VERSION,
   stackPackages = ['genesis-stack'],
   syncSkills = true,
 } = {}) {
@@ -36,6 +38,9 @@ export async function testProject(t, {
     );
   }
   await mkdir(path.join(root, 'genesis'), { recursive: true });
+  if (projectFormatVersion !== null) {
+    await writeFile(path.join(root, 'genesis/version'), `${projectFormatVersion}\n`);
+  }
   await writeFile(path.join(root, 'genesis/blueprint.md'), `# Blueprint\n\n${blueprint}\n`);
   await writeFile(path.join(root, 'genesis/engineering.md'), [
     '# Engineering approach',

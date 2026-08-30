@@ -14,7 +14,7 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'engineering set', 'stack add', 'context', 'index', 'inspect', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'engineering set', 'stack add', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
@@ -122,6 +122,7 @@ test('CLI adopt initializes an existing project and returns its operational adop
   assert.match(stdout, /Do not install dependencies, prepare a database/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '1\n');
 });
 
 test('CLI prints a directly usable prompt and accepts an improvement request', async (t) => {

@@ -63,6 +63,14 @@ People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,
 and distinguish evidence from inference.
 
+Each initialized project records the format of its Genesis files. Genesis
+reports when that format differs from the format understood by the running
+tool, including a concrete action that a host can follow. Recognized older or
+previously unversioned projects can be advanced deterministically; projects
+created by a newer Genesis are never downgraded. Initialization remains the
+starting point for a new project and does not silently reinterpret legacy
+Genesis material.
+
 An existing codebase can adopt Genesis without importing, moving, or replacing
 its implementation. Adoption initializes the explanatory files and hooks, then
 returns the prompt for creating its initial Blueprint and Program. On a large

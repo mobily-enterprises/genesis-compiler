@@ -9,10 +9,15 @@ import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { inspectProjectEnvironment } from './environment-files.js';
 import { readEngineering } from './engineering.js';
+import {
+  inspectProjectFormatAtRoot,
+  projectFormatDiagnostic,
+} from './project-format.js';
 
-function invalidResult(area, error) {
+function invalidResult(area, error, projectFormat) {
   return {
     status: 'invalid',
+    projectFormat,
     blueprint: area === 'blueprint' ? 'invalid' : 'valid',
     engineering: area === 'engineering' ? 'invalid' : 'unknown',
     stack: area === 'stack' ? 'invalid' : 'unknown',
@@ -29,16 +34,44 @@ function invalidResult(area, error) {
   };
 }
 
+function formatMismatchResult(projectFormat) {
+  const diagnostic = projectFormatDiagnostic(projectFormat);
+  const status = ['unversioned', 'outdated'].includes(projectFormat.status)
+    ? 'attention'
+    : projectFormat.status === 'newer' ? 'blocked' : 'invalid';
+  return {
+    status,
+    projectFormat,
+    blueprint: 'unknown',
+    engineering: 'unknown',
+    stack: 'unknown',
+    skills: 'unknown',
+    program: 'unknown',
+    environment: 'unknown',
+    extensions: 'unknown',
+    resources: 'unknown',
+    verification: 'unknown',
+    programFiles: [],
+    subsystems: [],
+    diagnostics: [diagnostic],
+    guidance: diagnostic.message,
+  };
+}
+
 export async function checkProject({
   environment = process.env,
   projectRoot,
   stackPackages = [],
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
+  const projectFormat = await inspectProjectFormatAtRoot(root);
+  if (!['current', 'uninitialized'].includes(projectFormat.status)) {
+    return formatMismatchResult(projectFormat);
+  }
   try {
     await readBlueprint(root, { required: true, requireDescription: true });
   } catch (error) {
-    return invalidResult('blueprint', error);
+    return invalidResult('blueprint', error, projectFormat);
   }
 
   let stack;
@@ -46,13 +79,13 @@ export async function checkProject({
   try {
     engineering = await readEngineering(root);
   } catch (error) {
-    return invalidResult('engineering', error);
+    return invalidResult('engineering', error, projectFormat);
   }
 
   try {
     stack = await readStack(root, { stackPackages });
   } catch (error) {
-    return invalidResult('stack', error);
+    return invalidResult('stack', error, projectFormat);
   }
 
   let program;
@@ -119,6 +152,7 @@ export async function checkProject({
     status: program.status === 'invalid' || skills.status === 'invalid' || verification.status === 'invalid'
       ? 'invalid'
       : needsAttention ? 'attention' : 'ok',
+    projectFormat,
     blueprint: 'valid',
     engineering: engineering.status,
     stack: 'valid',
