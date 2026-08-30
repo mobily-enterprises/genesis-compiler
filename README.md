@@ -127,12 +127,12 @@ complete directory into `.agents/skills/`, including its `references/`,
 `scripts/`, `assets/`, and agent metadata. Every relative Markdown link and image
 must resolve within that same Skill directory after relocation; a missing
 target or path that escapes the Skill root makes the Skill invalid. The agent
-loads valid resources only when the Skill requires them. For example, the
-`genesis-stack` catalog's JSKIT piece installs the JSKIT package's own `jskit`
-skill. A piece's optional
-`## Guidance` is concise
-supplemental project-work guidance; it does not create or replace a generic
-technology skill.
+loads valid resources only when the Skill requires them. A technology does not
+need a Skill to be selectable: the curated JSKIT piece, like ordinary framework
+pieces, links its authoritative framework documentation through Stack prose and
+declares no Skill. A piece's optional `## Guidance` is concise supplemental
+project-work guidance; it does not create or replace a generic technology
+skill.
 
 `.agents/skills/.genesis-managed.json` records only copies Genesis owns.
 Genesis never overwrites an unmanaged skill and preserves locally modified

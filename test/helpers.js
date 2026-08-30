@@ -10,7 +10,7 @@ import { readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
 const catalogRoot = path.resolve('packages/genesis-stack');
-const agentDocsFixture = path.resolve('test/fixtures/jskit-agent-docs');
+const externalSkillStackFixture = path.resolve('test/fixtures/external-skill-stack');
 
 export async function testProject(t, {
   blueprint = 'A small application.',
@@ -31,9 +31,11 @@ export async function testProject(t, {
   if (stackPackages.includes('genesis-stack')) {
     const installedCatalog = path.join(root, 'node_modules/genesis-stack');
     await cp(catalogRoot, installedCatalog, { recursive: true });
+  }
+  if (stackPackages.includes('external-skill-stack')) {
     await cp(
-      agentDocsFixture,
-      path.join(installedCatalog, 'node_modules/@jskit-ai/agent-docs'),
+      externalSkillStackFixture,
+      path.join(root, 'node_modules/external-skill-stack'),
       { recursive: true },
     );
   }

@@ -3,21 +3,23 @@
 ## Description
 
 AI-first JSKIT runtime capabilities, tested source patterns, Vue surfaces, and
-application-owned composition.
+application-owned composition. Authoritative framework documentation:
+https://mobily-enterprises.github.io/jskit-ai/
 
 ## Requires
 
 - `nodejs`
 
-## Skill
-
-- Package: `@jskit-ai/agent-docs`
-- Path: `skills/jskit`
-
 ## Guidance
 
-- Before creating or modifying JSKIT Vue/Vuetify UI, load the installed
-  `jskit` Agent Skill and read its `references/material-3.md` completely.
+- Read the authoritative JSKIT framework guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/` and select the narrow
+  relevant source pattern from
+  `https://mobily-enterprises.github.io/jskit-ai/patterns/` before implementing.
+- Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
+  contract at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
+  completely.
 - Implement Material 3 through JSKIT patterns, shared screens, shell and
   placement seams, app-owned theme configuration, and supported Vuetify APIs.
 - Use geometry-preserving Material skeletons for all user-visible loading;
@@ -29,7 +31,8 @@ application-owned composition.
 
 ## Adoption
 
-- Read the installed JSKIT skill's existing-application migration guidance
+- Read the authoritative existing-application migration guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/existing-application-migration`
   completely before editing Stack or assessing readiness.
 - Inventory the coordinated `@jskit-ai/*` package graph, application-owned
   composition, package-owned migrations, explicit repositories/features/named
@@ -99,8 +102,9 @@ application-owned composition.
 
 ## Deslop
 
-- For every affected JSKIT screen, load the installed `jskit` Agent Skill,
-  read `references/material-3.md`, and execute its Material 3 audit.
+- For every affected JSKIT screen, read the Material 3 contract at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
+  and execute its audit.
 - Use JSKIT patterns, packages, resources, composables, screens, and placement
   seams instead of parallel framework plumbing.
 - Treat copied pattern source as app-owned and customizable. Adapt routes,

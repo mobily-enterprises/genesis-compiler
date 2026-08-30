@@ -77,23 +77,27 @@ test('Vue catalog guidance depends on Node.js without owning a generic skill', a
   await assert.rejects(access(path.join(root, '.agents/skills/vue/SKILL.md')));
 });
 
-test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contract', async (t) => {
+test('JSKIT is an ordinary framework piece that links its authoritative documentation', async (t) => {
   const root = await testProject(t, { stack: ['jskit'] });
   const stack = await readStack(root);
   const jskit = stack.components.find(({ id }) => id === 'jskit');
 
-  assert.equal(jskit.skill.path, 'skills/jskit');
-  assert.match(jskit.guidance, /read its `references\/material-3\.md` completely/u);
+  assert.equal(jskit.skill, null);
+  assert.match(jskit.description, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\//u);
+  assert.match(jskit.guidance, /\/jskit-ai\/guide\//u);
+  assert.match(jskit.guidance, /\/jskit-ai\/patterns\//u);
+  assert.match(jskit.guidance, /\/guide\/framework\/material-3/u);
   assert.match(jskit.guidance, /non-layout-shifting action\s+feedback\/snackbar path/u);
   assert.match(jskit.guidance, /geometry-preserving Material skeletons/u);
   assert.match(jskit.guidance, /never use a generic spinner or circular progress indicator/u);
   assert.match(jskit.guidance, /Actions use stable disabled\/pending labels/u);
-  assert.match(jskit.adoption, /existing-application migration guidance/u);
+  assert.match(jskit.adoption, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(jskit.adoption, /Never infer `db:prepare`/u);
   assert.match(jskit.adoption, /Preview identity\s+command/u);
   assert.match(jskit.adoption, /host-saved identity name\/value is not a\s+substitute/u);
   assert.match(stack.adoption, /package scripts with JSKIT's current Workspace setup/u);
-  assert.match(jskit.deslop, /execute its Material 3 audit/u);
+  assert.match(jskit.deslop, /\/guide\/framework\/material-3/u);
+  assert.match(jskit.deslop, /execute its audit/u);
   assert.match(jskit.deslop, /generic in-content spinners with Material skeletons/u);
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
   assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
@@ -124,6 +128,7 @@ test('JSKIT Stack guidance explicitly loads its authoritative Material 3 contrac
     pathPrefix: null,
     component: 'jskit',
   }]);
+  await assert.rejects(access(path.join(root, '.agents/skills/jskit/SKILL.md')));
 });
 
 test('an external Stack package exposes concrete host recipes without framework inference', async (t) => {

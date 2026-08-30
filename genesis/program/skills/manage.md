@@ -9,15 +9,15 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-project/SKILL.md`
 - `skills/genesis-program/SKILL.md`
 - `skills/genesis-deslop/SKILL.md`
-- `packages/genesis-stack/stacks/pieces/jskit.md`
 
 ## Public contract
 
 `genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`
 synchronize complete standard Agent Skill directories below `.agents/skills/`.
 Every project gets the three Genesis workflow skills. A selected Stack piece
-may add one authoritative skill from Genesis or an installed npm package.
-Generic official or host skills coexist normally and are not replaced by
+may add one authoritative skill from Genesis or an installed npm package only
+when it explicitly declares that skill. Selecting a technology does not imply
+one. Generic official or host skills coexist normally and are not replaced by
 home-grown Genesis variants.
 
 The project and cleanup workflow skills direct agents to run a repository's

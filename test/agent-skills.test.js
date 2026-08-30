@@ -70,27 +70,24 @@ test('Genesis-managed project files honor a shared-workspace umask', async (t) =
   }
 });
 
-test('selecting JSKIT installs its authoritative complete skill directory', async (t) => {
-  const stackPackages = ['genesis-stack'];
+test('a Stack package may install an externally owned complete skill directory', async (t) => {
+  const stackPackages = ['external-skill-stack'];
   const root = await testProject(t, { stack: [], stackPackages });
-  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root, stackPackages });
+  const result = await addStackPieces({ pieces: ['example-framework'], projectRoot: root, stackPackages });
 
-  assert.equal(result.changedFiles.includes('.agents/skills/jskit/SKILL.md'), true);
+  assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), true);
   for (const file of [
     'SKILL.md',
     'agents/openai.yaml',
-    'references/app-operations.md',
-    'references/crud-operations.md',
-    'references/material-3.md',
-    'references/ui-operations.md',
-  ]) await access(path.join(root, '.agents/skills/jskit', file));
+    'references/operations.md',
+  ]) await access(path.join(root, '.agents/skills/example-framework', file));
   assert.match(
-    await readFile(path.join(root, '.agents/skills/jskit/references/material-3.md'), 'utf8'),
-    /shared action\s+feedback\/snackbar path/u,
+    await readFile(path.join(root, '.agents/skills/example-framework/references/operations.md'), 'utf8'),
+    /complete\s+directory/u,
   );
   const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
   assert.equal(inspected.status, 'current');
-  assert.equal(inspected.skills.some(({ name }) => name === 'jskit'), true);
+  assert.equal(inspected.skills.some(({ name }) => name === 'example-framework'), true);
 });
 
 test('check reports a missing local Markdown reference in a managed skill', async (t) => {
@@ -173,20 +170,20 @@ test('shared group ACL execute bits do not turn a non-executable skill document 
 });
 
 test('skill synchronization preserves an unmanaged project skill with a selected name', async (t) => {
-  const stackPackages = ['genesis-stack'];
+  const stackPackages = ['external-skill-stack'];
   const root = await testProject(t, { stack: [], stackPackages });
-  const directory = path.join(root, '.agents/skills/jskit');
+  const directory = path.join(root, '.agents/skills/example-framework');
   const source = `---
-name: jskit
-description: Project-owned JSKIT instructions.
+name: example-framework
+description: Project-owned framework instructions.
 ---
 
-# Project JSKIT
+# Project framework
 `;
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'SKILL.md'), source);
 
-  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root, stackPackages });
+  const result = await addStackPieces({ pieces: ['example-framework'], projectRoot: root, stackPackages });
 
   assert.equal(await readFile(path.join(directory, 'SKILL.md'), 'utf8'), source);
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_EXTERNAL'), true);
@@ -217,13 +214,16 @@ description: Stock Vue instructions owned outside Genesis.
 });
 
 test('deselecting a Stack component removes only its unmodified managed skill', async (t) => {
-  const root = await testProject(t, { stack: ['nodejs', 'jskit'] });
+  const root = await testProject(t, {
+    stack: ['example-framework'],
+    stackPackages: ['external-skill-stack'],
+  });
   await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
 
   const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
 
-  assert.equal(result.changedFiles.includes('.agents/skills/jskit/SKILL.md'), true);
-  await assert.rejects(access(path.join(root, '.agents/skills/jskit/SKILL.md')));
+  assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), true);
+  await assert.rejects(access(path.join(root, '.agents/skills/example-framework/SKILL.md')));
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 });
 

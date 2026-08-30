@@ -29,14 +29,15 @@ provisioning instructions. A Stack may also declare project-relative
 environment files that a host can materialize from its own resolved values.
 Genesis returns only their formats and paths; it never reads values, writes
 environment files, or stores secrets.
-Genesis installs its own workflow skills and complete selected technology
-skills below `.agents/skills/` while preserving
-skills owned or customized by the project. It does not replace generic official
-technology skills with Genesis variants. Concise Stack Guidance supplements
-those skills across implementation, explanation, review, and cleanup without
-becoming verification evidence. The generated work prompt may use an existing
-Program explanation and function inventory, but code and executable checks
-remain the implementation evidence.
+Genesis installs its own workflow skills and any explicitly declared selected
+technology skills below `.agents/skills/` while preserving skills owned or
+customized by the project. Selecting a technology does not imply that it owns a
+Skill, and Genesis does not replace generic official technology skills with its
+own variants. Concise Stack Guidance applies across implementation,
+explanation, review, and cleanup whether or not the piece declares a Skill,
+without becoming verification evidence. The generated work prompt may use an
+existing Program explanation and function inventory, but code and executable
+checks remain the implementation evidence.
 
 Program is maintained through an explicit prompt. It explains only meaningful
 public operations while hiding incidental helpers and framework plumbing.

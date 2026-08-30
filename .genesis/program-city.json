@@ -321,20 +321,18 @@
       "implementationMap": "- `projectSkillPlan()` — resolves core and selected authoritative skill sources.\n- `syncProjectSkills()` — safely reconciles owned copies with project directories.\n- `inspectProjectSkills()` — reports current, customized, missing, or invalid skill state.\n- `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.",
       "name": "manage",
       "path": "genesis/program/skills/manage.md",
-      "publicContract": "`genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`\nsynchronize complete standard Agent Skill directories below `.agents/skills/`.\nEvery project gets the three Genesis workflow skills. A selected Stack piece\nmay add one authoritative skill from Genesis or an installed npm package.\nGeneric official or host skills coexist normally and are not replaced by\nhome-grown Genesis variants.\nThe project and cleanup workflow skills direct agents to run a repository's\nlocal Genesis package through `npm exec --no -- genesis <arguments>` without\nfetching another version. They permit bare `genesis` only when it is already on\n`PATH` and never install or update Genesis merely to satisfy an instruction.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, a directory name\nmatching the skill name, and relative Markdown references that exist inside the\nsame relocatable Skill root.",
+      "publicContract": "`genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`\nsynchronize complete standard Agent Skill directories below `.agents/skills/`.\nEvery project gets the three Genesis workflow skills. A selected Stack piece\nmay add one authoritative skill from Genesis or an installed npm package only\nwhen it explicitly declares that skill. Selecting a technology does not imply\none. Generic official or host skills coexist normally and are not replaced by\nhome-grown Genesis variants.\nThe project and cleanup workflow skills direct agents to run a repository's\nlocal Genesis package through `npm exec --no -- genesis <arguments>` without\nfetching another version. They permit bare `genesis` only when it is already on\n`PATH` and never install or update Genesis merely to satisfy an instruction.\nThe small `.agents/skills/.genesis-managed.json` manifest records only copies\nGenesis owns. Synchronization updates unmodified owned copies, removes an\nunmodified owned skill when its component is deselected, and preserves\nunmanaged or locally modified directories. Skill validation requires standard\nYAML name and description metadata, safe ordinary files, a directory name\nmatching the skill name, and relative Markdown references that exist inside the\nsame relocatable Skill root.",
       "sourceFileIds": [
         "file:src/index/agent-skills.js",
         "file:skills/genesis-project/SKILL.md",
         "file:skills/genesis-program/SKILL.md",
-        "file:skills/genesis-deslop/SKILL.md",
-        "file:packages/genesis-stack/stacks/pieces/jskit.md"
+        "file:skills/genesis-deslop/SKILL.md"
       ],
       "sources": [
         "src/index/agent-skills.js",
         "skills/genesis-project/SKILL.md",
         "skills/genesis-program/SKILL.md",
-        "skills/genesis-deslop/SKILL.md",
-        "packages/genesis-stack/stacks/pieces/jskit.md"
+        "skills/genesis-deslop/SKILL.md"
       ],
       "subsystem": "skills",
       "title": "Manage project Agent Skills"
@@ -988,11 +986,6 @@
       "toId": "file:skills/genesis-deslop/SKILL.md"
     },
     {
-      "fromId": "operation:skills/manage",
-      "kind": "implemented-by",
-      "toId": "file:packages/genesis-stack/stacks/pieces/jskit.md"
-    },
-    {
       "fromId": "operation:stack/inspect-environment-files",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -1188,7 +1181,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:f6ae4fea7fc21a7594ee57d0503e29b48f4be5ab5267923334338d6ff18c6932",
+  "programHash": "sha256:4cd89fdedfb2868a3e3db9f907bb7b6a988f724f554ef87fc5771ab6ebebe40e",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

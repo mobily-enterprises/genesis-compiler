@@ -24,10 +24,15 @@ genesis stack add --stack-package genesis-stack jskit jskit-mysql
 Genesis records `genesis-stack` in `genesis/stack.md`, so later commands and
 other hosts resolve the same catalog without another flag.
 
-The package contains static Markdown declarations only. Genesis reads its
-manifest and Stack pieces; it never imports or executes catalog code. A piece
-may point to a technology's authoritative Agent Skill. For example, the JSKIT
-piece points to the skill owned by `@jskit-ai/agent-docs`.
+The package contains static Markdown declarations only and has no framework
+dependencies. Genesis reads its manifest and Stack pieces; it never imports or
+executes catalog code. Framework pieces such as JSKIT link to their
+authoritative documentation in ordinary Stack guidance.
+
+Genesis still supports optional Agent Skills generically. A Stack piece from
+any resolvable package may declare one when selecting that piece should install
+that skill. Documentation alone does not require a skill declaration or a
+catalog dependency.
 
 New curated technologies should normally contribute a piece to this catalog.
 Do not add technology-specific knowledge or dependencies to

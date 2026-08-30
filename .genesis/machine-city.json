@@ -21,17 +21,17 @@
       "title": "genesis.js"
     },
     {
-      "bytes": 1649,
+      "bytes": 1905,
       "districtId": "directory:packages/genesis-stack/test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:a029027920058fa83442b1ca9bb7b958e488b432493d58754e844a7666298bea",
+      "hash": "sha256:539cccf807e72fd1cbebdf13b6def61d0d88b2955ac53e9ea21f2ab6cdf7f3e9",
       "id": "file:packages/genesis-stack/test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 48,
+      "lines": 52,
       "mode": 33188,
       "path": "packages/genesis-stack/test/package.test.js",
       "presentationCampusId": null,
@@ -1177,7 +1177,7 @@
       "title": "verification.js"
     },
     {
-      "bytes": 10477,
+      "bytes": 10551,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1186,7 +1186,7 @@
         "function:test/agent-skills.test.js:skillTreeModes:function:17:1",
         "function:test/agent-skills.test.js:skillTreeModes.visit:function:19:3"
       ],
-      "hash": "sha256:5dfa7f695dfc722ad408b682b2b1fd65a56fccfed50b0e9c9e835bf27a6801d8",
+      "hash": "sha256:2d8c77cdb063e6fb0227b72dc3530139592e09455eee0f5ab51a38f10300a139",
       "id": "file:test/agent-skills.test.js",
       "internalFunctionCount": 2,
       "language": "javascript",
@@ -1367,7 +1367,7 @@
       "title": "environment-files.test.js"
     },
     {
-      "bytes": 3010,
+      "bytes": 3080,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1375,11 +1375,11 @@
       "functionIds": [
         "function:test/helpers.js:testProject:function:15:8"
       ],
-      "hash": "sha256:839aa22ba80f1589e32659bf50430fd3160647169f5f7809c67e8106c0d40809",
+      "hash": "sha256:443585038378fc7334657d2062cd77d8557b066068968adb26c2a1157ed24ff3",
       "id": "file:test/helpers.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 78,
+      "lines": 80,
       "mode": 33188,
       "path": "test/helpers.js",
       "presentationCampusId": null,
@@ -1443,7 +1443,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:a562a2a46bf8c364a2a1416b9ba8f9b5feec46190d63337d67efdbedd06e05f1",
+      "hash": "sha256:398c3e9283998c03746e0d64656cb3f575746d19c5b4c86e82a3638e7aae530f",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1480,17 +1480,17 @@
       "title": "process.test.js"
     },
     {
-      "bytes": 17575,
+      "bytes": 17931,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:91f9d82016deb315f5939d08e656f7816d359f778a63e167fe9fed5e9c5ba661",
+      "hash": "sha256:a7759a4fd2b04614a527b9f715b9627f8b3e29c5da534280992d34d35204b147",
       "id": "file:test/prompt.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 393,
+      "lines": 397,
       "mode": 33188,
       "path": "test/prompt.test.js",
       "presentationCampusId": null,
@@ -1523,19 +1523,19 @@
       "title": "stack-section.test.js"
     },
     {
-      "bytes": 20603,
+      "bytes": 20928,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:test/stack.test.js:source:function:587:18"
+        "function:test/stack.test.js:source:function:592:18"
       ],
-      "hash": "sha256:141667f1f305d64ae82a95d1783ef2b2d635ff16632ebe12e4379ff38e2613b0",
+      "hash": "sha256:29dbd20379773eb39381fd4330a1eb088f671a9eb4fcabb95a830c48dc8f843a",
       "id": "file:test/stack.test.js",
       "internalFunctionCount": 1,
       "language": "javascript",
-      "lines": 611,
+      "lines": 616,
       "mode": 33188,
       "path": "test/stack.test.js",
       "presentationCampusId": null,
@@ -1571,7 +1571,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:c4532477de3d6fdfeb7e88daaf116b07b723f209879d66e29190dd451b79b347",
+  "codeHash": "sha256:3690fd521b6133292d4a34e9f047d6de99b3878881220447bd89977b5d5902d2",
   "diagnostics": [],
   "districts": [
     {
@@ -8438,10 +8438,10 @@
       "extractor": "javascript",
       "fileId": "file:test/stack.test.js",
       "generator": false,
-      "id": "function:test/stack.test.js:source:function:587:18",
+      "id": "function:test/stack.test.js:source:function:592:18",
       "kind": "function",
       "language": "javascript",
-      "line": 587,
+      "line": 592,
       "name": "source",
       "parameters": [
         "cityRegions"

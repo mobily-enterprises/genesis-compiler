@@ -47,7 +47,7 @@ Lists notes.
   assert.match(result.prompt, /People keep a persistent collection of notes\./u);
   assert.match(result.prompt, /genesis\/program\/notes\/list-notes\.md/u);
   assert.match(result.prompt, /AVAILABLE AGENT SKILLS/u);
-  assert.match(result.prompt, /\.agents\/skills\/jskit\/SKILL\.md/u);
+  assert.doesNotMatch(result.prompt, /\.agents\/skills\/jskit\/SKILL\.md/u);
   assert.doesNotMatch(result.prompt, /# JSKIT application operations/u);
   assert.match(result.prompt, /"host": "DB_HOST"/u);
   assert.match(result.prompt, /"port": "DB_PORT"/u);
@@ -58,7 +58,9 @@ Lists notes.
   assert.match(result.prompt, /smallest targeted change/u);
   assert.match(result.prompt, /ask the user to approve or clarify/u);
   assert.match(result.prompt, /warm query cache/u);
-  assert.match(result.prompt, /read its `references\/material-3\.md` completely/u);
+  assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\/guide\//u);
+  assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\/patterns\//u);
+  assert.match(result.prompt, /\/guide\/framework\/material-3/u);
   assert.match(result.prompt, /non-layout-shifting action\s+feedback\/snackbar path/u);
   assert.match(result.prompt, /geometry-preserving Material skeletons/u);
   assert.match(result.prompt, /never use a generic spinner or circular progress indicator/u);
@@ -82,6 +84,7 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /default `focused\.v1` engineering profile/u);
   assert.match(result.prompt, /Genesis `engineering set\s+<profile>` operation/u);
   assert.match(result.prompt, /"id": "jskit"/u);
+  assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\//u);
   assert.match(result.prompt, /first ask what the app is about/u);
   assert.match(result.prompt, /Never silently select a technology/u);
   assert.match(result.prompt, /Genesis `stack add <piece\.\.\.>` operation/u);
@@ -243,6 +246,7 @@ test('adoption prompt composes selected technology import requirements without e
 
   assert.equal(result.task, 'adopt');
   assert.match(result.prompt, /SELECTED STACK ADOPTION GUIDANCE/u);
+  assert.match(result.prompt, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(result.prompt, /real package scripts with JSKIT's current Workspace setup/u);
   assert.match(result.prompt, /Never infer `db:prepare`/u);
   assert.match(result.prompt, /host-saved identity name\/value is not a\s+substitute/u);

@@ -46,10 +46,11 @@ Genesis keeps each instruction at one useful level:
   selected profile in every implementation and cleanup path.
 - The generated JSON block contains current structural facts and warnings.
 
-Detailed technology manuals belong in the technology skill's `references/`
-directory. Concise rules Genesis needs beyond that skill belong in Stack
-`Guidance`; they are composed into relevant prompts without creating a
-colliding generic skill.
+Detailed technology manuals belong to the technology's authoritative
+documentation, which Stack prose may link directly. A technology may also
+offer a separately installable Skill with its own `references/` directory.
+Concise rules needed in project prompts belong in Stack `Guidance`; they are
+composed without creating a colliding generic skill.
 
 ## Existing projects
 
