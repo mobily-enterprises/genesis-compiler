@@ -21,8 +21,11 @@ genesis stack add --stack-package genesis-stack cpp
 genesis stack add --stack-package genesis-stack jskit jskit-mysql
 ```
 
-Genesis records `genesis-stack` in `genesis/stack.md`, so later commands and
-other hosts resolve the same catalog without another flag.
+Genesis records `genesis-stack` in `genesis/stack.md`, materializes the selected
+pieces' missing operation proposals as project-owned contracts, and returns a
+one-time preparation prompt. Later commands and other hosts resolve the same
+catalog without another flag, while catalog upgrades cannot silently rewrite
+the established project operations.
 
 The package contains static Markdown declarations only and has no framework
 dependencies. Genesis reads its manifest and Stack pieces; it never imports or

@@ -60,6 +60,11 @@ Lists notes.
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\/guide\//u);
   assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\/patterns\//u);
+  assert.match(result.prompt, /one smallest JSKIT lane/u);
+  assert.match(result.prompt, /login-required records use the shell, authentication/u);
+  assert.match(result.prompt, /AUTH_LOCAL_SESSION_SECRET/u);
+  assert.match(result.prompt, /one\s+smallest\s+implementation path/u);
+  assert.match(result.prompt, /anything not proven/u);
   assert.match(result.prompt, /\/guide\/framework\/material-3/u);
   assert.match(result.prompt, /non-layout-shifting action\s+feedback\/snackbar path/u);
   assert.match(result.prompt, /geometry-preserving Material skeletons/u);
@@ -70,6 +75,7 @@ Lists notes.
 
 test('start prompt owns new-project questions and exposes the live Stack catalog', async (t) => {
   const root = await testProject(t, { blueprint: '', stack: [] });
+  const instructions = await readFile(new URL('../prompts/start.txt', import.meta.url), 'utf8');
   const result = await generatePrompt({
     projectRoot: root,
     request: 'I want to make something useful.',
@@ -84,12 +90,30 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /default `focused\.v1` engineering profile/u);
   assert.match(result.prompt, /Genesis `engineering set\s+<profile>` operation/u);
   assert.match(result.prompt, /"id": "jskit"/u);
+  assert.doesNotMatch(result.prompt, /genesis-stack/u);
   assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\//u);
-  assert.match(result.prompt, /first ask what the app is about/u);
+  assert.match(result.prompt, /what is being built, who or what will use\s+or invoke it/u);
+  assert.match(result.prompt, /first observable useful\s+outcome/u);
+  assert.match(result.prompt, /Stack confirmation is not product intent/u);
+  assert.match(result.prompt, /A reply confirms only what\s+it explicitly answers/u);
+  assert.match(result.prompt, /one\s+smallest\s+implementation path/u);
+  assert.match(result.prompt, /authoritative technology documentation when the catalog has no match/u);
+  assert.match(result.prompt, /Do not survey alternative foundations/u);
   assert.match(result.prompt, /Never silently select a technology/u);
-  assert.match(result.prompt, /Genesis `stack add <piece\.\.\.>` operation/u);
+  assert.match(result.prompt, /Genesis\s+`stack add <piece\.\.\.>` operation/u);
   assert.match(result.prompt, /Do not run the Genesis `verify` operation before implementation/u);
   assert.match(result.prompt, /consumer-owned operations\s+remain governed by their own tools/u);
+  assert.match(result.prompt, /Genesis `stack list` operation the\s+first technology action/u);
+  assert.match(result.prompt, /Would you like me to add it to this\s+project and prepare the app with its official guidance/u);
+  assert.match(result.prompt, /Do not run `stack add\s+<piece\.\.\.>` without that confirmation/u);
+  assert.match(result.prompt, /synchronize any skill the component\s+declares/u);
+  assert.match(result.prompt, /Then run `context \.`/u);
+  assert.match(result.prompt, /load the applicable installed skill if present/u);
+  assert.match(result.prompt, /Never infer an install command\s+from a component id/u);
+  assert.match(result.prompt, /If declined, continue\s+without adding it or asking again/u);
+  assert.match(result.prompt, /do not invent one/u);
+  assert.doesNotMatch(instructions, /\bJSKIT\b/u);
+  assert.doesNotMatch(instructions, /\bGodot\b/u);
 });
 
 test('a host-supplied catalog is available before a new project records its Stack package', async (t) => {
@@ -130,15 +154,9 @@ test('a host-supplied catalog remains available while building an existing proje
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
     stack: ['nodejs', 'jskit', 'vue'],
   });
-  await writeFile(path.join(root, 'genesis/stack.md'), [
-    '# Stack',
-    '',
-    '## Components',
-    '- `nodejs`',
-    '- `jskit`',
-    '- `vue`',
-    '',
-  ].join('\n'));
+  const stackPath = path.join(root, 'genesis/stack.md');
+  const stack = await readFile(stackPath, 'utf8');
+  await writeFile(stackPath, stack.replace(/\n## Stack packages\n- `genesis-stack`\n/u, ''));
 
   const result = await generatePrompt({
     projectRoot: root,
@@ -181,8 +199,8 @@ test('start prompt asks what to do with an existing explained project', async (t
   assert.match(result.prompt, /"projectKind": "existing"/u);
   assert.match(result.prompt, /ask what the user wants to understand or\s+change/u);
   assert.match(result.prompt, /selecting\s+the component does not port an older implementation/u);
-  assert.match(result.prompt, /project-owned replacements using\s+the consumer's current schema/u);
-  assert.match(result.prompt, /Never report an\s+inherited operation as usable/u);
+  assert.match(result.prompt, /replace the complete project-owned section\s+using the consumer's\s+current schema/u);
+  assert.match(result.prompt, /Never report a\s+proposed operation as\s+usable/u);
 });
 
 test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
@@ -255,7 +273,7 @@ test('adoption prompt composes selected technology import requirements without e
   assert.match(result.prompt, /Do not install dependencies, prepare a database/u);
   assert.match(result.prompt, /retired\s+or tool-specific manifests as evidence/u);
   assert.match(result.prompt, /project contract may therefore own complete `## Resources`,\s+`## Environment defaults`, `## Environment files`, `## Verification`,\s+and any\s+evidence-backed consumer-owned opaque sections/u);
-  assert.match(result.prompt, /project section replaces the\s+component declaration for that concern, so it must be complete/u);
+  assert.match(result.prompt, /Replace the complete section for that concern/u);
   assert.match(result.prompt, /Program sources must be current Git-visible files/u);
   assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });
@@ -270,8 +288,33 @@ test('deslop prompt uses general Stack guidance and cleanup guidance', async (t)
   assert.match(result.prompt, /Review only src\/server\./u);
   assert.match(result.prompt, /\.agents\/skills\/genesis-deslop\/SKILL\.md/u);
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
+  assert.match(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /Keep single-consumer helpers private/u);
+  assert.match(result.prompt, /Stack guidance may improve\s+technology-specific cleanup/u);
+});
+
+test('work prompt composes Post-change guidance into the implementation turn', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+
+## Add
+
+### Post-change
+
+- Refresh the generated public command list before reporting completion.
+`);
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'Add one command.',
+    task: 'work',
+  });
+
+  assert.match(result.prompt, /SELECTED STACK POST-CHANGE GUIDANCE/u);
+  assert.match(result.prompt, /Refresh the generated public command list/u);
+  assert.match(result.prompt, /belongs to this implementation turn/u);
+  assert.doesNotMatch(result.prompt, /separate reconciliation turn/u);
 });
 
 test('work prompt carries preview identity declarations but no environment values', async (t) => {
@@ -307,10 +350,15 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   const result = await generatePrompt({ projectRoot: root, task: 'deslop' });
   assert.match(
     result.prompt,
-    /For every repository listed in the task, read and follow that repository's\s+`\.agents\/skills\/genesis-deslop\/SKILL\.md` completely/u,
+    /Read and follow `\.agents\/skills\/genesis-deslop\/SKILL\.md` completely/u,
   );
+  assert.match(result.prompt, /Deslop the latest commit/u);
   assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
   const skill = await readFile(path.join(root, '.agents/skills/genesis-deslop/SKILL.md'), 'utf8');
+  assert.match(skill, /require a clean worktree and\s+index/u);
+  assert.match(skill, /With no stated scope, use the latest commit/u);
+  assert.match(skill, /last N commits.*net surviving change/su);
+  assert.match(skill, /explicit commit range means exactly that range/u);
   assert.match(skill, /no\s+repeated helpers/u);
   assert.match(skill, /unclear or hard to reason about/u);
   assert.match(skill, /established patterns in the codebase/u);
@@ -320,8 +368,14 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /report it as a follow-up finding and leave it\s+unchanged/u);
   assert.match(skill, /even when it\s+is inside a changed path/u);
   assert.match(skill, /Do\s+not implement the finding or alter tests/u);
+  assert.match(skill, /Leave the cleanup as ordinary uncommitted work/u);
+  assert.match(skill, /Never amend or rewrite the selected commits/u);
+  assert.match(skill, /Stack guidance enriches this contract/u);
+  assert.match(skill, /prompt --task deslop/u);
+  assert.match(skill, /contains `GENESIS CONTEXT` whose task is `deslop`/u);
+  assert.match(skill, /pass that exact request as one safely quoted argument/u);
+  assert.match(skill, /do not generate it again/u);
   assert.doesNotMatch(skill, /no\s+obviously wrong code/u);
-  assert.match(result.prompt, /location boundary, not permission to\s+implement other behavior/u);
 });
 
 test('Program prompt repairs invalid explanation and includes Stack guidance', async (t) => {

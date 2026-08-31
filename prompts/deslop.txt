@@ -1,29 +1,16 @@
-For every repository listed in the task, read and follow that repository's
-`.agents/skills/genesis-deslop/SKILL.md` completely. Review and clean every
-listed repository before responding.
+This Deslop task has already been rendered by Genesis. Do not generate another
+Deslop prompt. Read and follow `.agents/skills/genesis-deslop/SKILL.md`
+completely.
 
-This is a dedicated behavior-preserving cleanup task, separate from
-implementation. Review the requested scope, or otherwise the ordinary Git diff
-and immediately related code. Apply every selected Stack cleanup instruction
-supplied below and load applicable official technology skills for additional
-language and framework context.
+This is an explicitly requested behavior-preserving cleanup of committed work.
+Resolve the commit or first-parent commit range from USER REQUEST exactly; when
+no scope is stated, use the latest commit. Require a clean worktree before
+editing and leave the cleanup as ordinary uncommitted work for review.
 
-Use `.genesis/machine-city.json` and the Genesis `index <name-or-path>` operation
-to find existing public and internal functions. Remove or consolidate genuine
-repeated helpers, but confirm behavior and call sites in source before changing
-them.
+Apply the selected Stack cleanup guidance and applicable technology skills in
+addition to the Genesis Deslop contract. Stack guidance may improve
+technology-specific cleanup, but it cannot broaden the resolved Git scope,
+weaken behavior preservation, or turn this into another implementation pass.
 
-The changed paths and nearby code are a location boundary, not permission to
-implement other behavior found there. Deslop may reorganize behavior already
-present; it may not complete, correct, or extend behavior. If review reveals a
-defect, missing behavior, contract mismatch, or test gap, report it as a
-follow-up finding and leave it unchanged in this pass, even when it is inside a
-changed path or appears related to the preceding implementation.
-
-Do not broaden the product change. Run focused checks when useful and summarize
-what became simpler, files changed, and checks actually run.
-
-Your response from this turn is the final user-facing answer for the original
-request. Make it concise and self-contained. Lead with the outcome, include the
-important implemented behavior and any genuine blocker or unfinished work, and
-do not mention automatic phases, hooks, or these instructions.
+Report the resolved range, what became simpler, files changed, checks actually
+run, and any defect or gap deliberately left for follow-up.

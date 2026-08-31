@@ -1,6 +1,33 @@
 {
   "buildings": [
     {
+      "bytes": 1751,
+      "districtId": "directory:.opencode/plugins",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:.opencode/plugins/genesis-project-guidance.js:renderProjectContext:function:8:1",
+        "function:.opencode/plugins/genesis-project-guidance.js:eventSessionId:function:21:1",
+        "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance:function:27:39",
+        "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.contextForSession:function:31:3",
+        "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.event:function:44:12",
+        "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.\"experimental.chat.system.transform\":function:49:43"
+      ],
+      "hash": "sha256:d67c9904146242522580f5b6337df0a60482b1d0d74b6502cef2246e8630ca12",
+      "id": "file:.opencode/plugins/genesis-project-guidance.js",
+      "internalFunctionCount": 3,
+      "language": "javascript",
+      "lines": 56,
+      "mode": 33188,
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "publicFunctionCount": 3,
+      "role": "source",
+      "title": "genesis-project-guidance.js"
+    },
+    {
       "bytes": 359,
       "districtId": "directory:bin",
       "extractors": [
@@ -21,17 +48,17 @@
       "title": "genesis.js"
     },
     {
-      "bytes": 1905,
+      "bytes": 3030,
       "districtId": "directory:packages/genesis-stack/test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:539cccf807e72fd1cbebdf13b6def61d0d88b2955ac53e9ea21f2ab6cdf7f3e9",
+      "hash": "sha256:5912448b346d6a98b0ebb9ef80debee3322b1e9a2b76e150d0892bcfd56eb417",
       "id": "file:packages/genesis-stack/test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 52,
+      "lines": 77,
       "mode": 33188,
       "path": "packages/genesis-stack/test/package.test.js",
       "presentationCampusId": null,
@@ -41,33 +68,60 @@
       "title": "package.test.js"
     },
     {
-      "bytes": 18554,
+      "bytes": 1751,
+      "districtId": "directory:plugins/opencode",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:plugins/opencode/project-guidance.js:renderProjectContext:function:8:1",
+        "function:plugins/opencode/project-guidance.js:eventSessionId:function:21:1",
+        "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance:function:27:39",
+        "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.contextForSession:function:31:3",
+        "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.event:function:44:12",
+        "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.\"experimental.chat.system.transform\":function:49:43"
+      ],
+      "hash": "sha256:d67c9904146242522580f5b6337df0a60482b1d0d74b6502cef2246e8630ca12",
+      "id": "file:plugins/opencode/project-guidance.js",
+      "internalFunctionCount": 3,
+      "language": "javascript",
+      "lines": 56,
+      "mode": 33188,
+      "path": "plugins/opencode/project-guidance.js",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "publicFunctionCount": 3,
+      "role": "source",
+      "title": "project-guidance.js"
+    },
+    {
+      "bytes": 17830,
       "districtId": "directory:src",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/cli.js:parseCommand:function:70:1",
-        "function:src/cli.js:line:function:149:1",
-        "function:src/cli.js:namedItems:function:153:1",
-        "function:src/cli.js:writeCheck:function:159:1",
-        "function:src/cli.js:writeEngineering:function:179:1",
-        "function:src/cli.js:writeInspection:function:202:1",
-        "function:src/cli.js:writeResult:function:220:1",
-        "function:src/cli.js:hookInput:function:295:1",
-        "function:src/cli.js:execute:function:309:1",
-        "function:src/cli.js:execute.onEvent:function:405:16",
-        "function:src/cli.js:optionalProjectFormat:function:414:1",
-        "function:src/cli.js:requiresCurrentProjectFormat:function:423:1",
-        "function:src/cli.js:withProjectFormatWarning:function:431:1",
-        "function:src/cli.js:runCli:function:442:8",
-        "function:src/cli.js:runCli.abort:function:445:17"
+        "function:src/cli.js:parseCommand:function:68:1",
+        "function:src/cli.js:line:function:147:1",
+        "function:src/cli.js:namedItems:function:151:1",
+        "function:src/cli.js:writeCheck:function:157:1",
+        "function:src/cli.js:writeEngineering:function:177:1",
+        "function:src/cli.js:writeInspection:function:200:1",
+        "function:src/cli.js:writeResult:function:218:1",
+        "function:src/cli.js:cliStackPackages:function:295:1",
+        "function:src/cli.js:execute:function:306:1",
+        "function:src/cli.js:execute.onEvent:function:389:16",
+        "function:src/cli.js:optionalProjectFormat:function:398:1",
+        "function:src/cli.js:requiresCurrentProjectFormat:function:407:1",
+        "function:src/cli.js:withProjectFormatWarning:function:415:1",
+        "function:src/cli.js:runCli:function:426:8",
+        "function:src/cli.js:runCli.abort:function:429:17"
       ],
-      "hash": "sha256:fdfda611f21fe29c4f4e42eb037eecca2d209f67e5741182a8fbbab1bd22f2a0",
+      "hash": "sha256:9a7abc1142a172f0beb480ed9e6bc8332a8ddd14063d34794a1820e664c531de",
       "id": "file:src/cli.js",
       "internalFunctionCount": 14,
       "language": "javascript",
-      "lines": 483,
+      "lines": 467,
       "mode": 33188,
       "path": "src/cli.js",
       "presentationCampusId": null,
@@ -157,19 +211,19 @@
       "title": "agent-skills.js"
     },
     {
-      "bytes": 743,
+      "bytes": 690,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/assets.js:readInstalledAsset:function:16:8"
+        "function:src/index/assets.js:readInstalledAsset:function:15:8"
       ],
-      "hash": "sha256:7ee0cabf880072a074f392b666862977abafb93d6a854e0c4b344b27b98cc234",
+      "hash": "sha256:9de289cb1a23b3f9311780a481053f7e3dd311df7b51311fa469e1427685fabb",
       "id": "file:src/index/assets.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 20,
+      "lines": 19,
       "mode": 33188,
       "path": "src/index/assets.js",
       "presentationCampusId": null,
@@ -336,62 +390,30 @@
       "title": "ast-grep.js"
     },
     {
-      "bytes": 27131,
+      "bytes": 5106,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/codex-hooks.js:hookCommand:function:18:1",
-        "function:src/index/codex-hooks.js:genesisHookInstalled:function:78:1",
-        "function:src/index/codex-hooks.js:installedHooksSource:function:82:1",
-        "function:src/index/codex-hooks.js:installCodexHooks:function:99:8",
-        "function:src/index/codex-hooks.js:optionalStack:function:117:1",
-        "function:src/index/codex-hooks.js:optionalEngineering:function:121:1",
-        "function:src/index/codex-hooks.js:codexSessionContext:function:139:8",
-        "function:src/index/codex-hooks.js:codexAdoptionRecommendation:function:177:8",
-        "function:src/index/codex-hooks.js:hookId:function:201:1",
-        "function:src/index/codex-hooks.js:normalizedPaths:function:209:1",
-        "function:src/index/codex-hooks.js:zeroPaths:function:213:1",
-        "function:src/index/codex-hooks.js:projectPathStates:function:217:1",
-        "function:src/index/codex-hooks.js:repositorySnapshot:function:224:1",
-        "function:src/index/codex-hooks.js:hookStatePath:function:241:1",
-        "function:src/index/codex-hooks.js:hookLocatorPath:function:247:1",
-        "function:src/index/codex-hooks.js:writeTurnState:function:253:1",
-        "function:src/index/codex-hooks.js:refreshProjectIndex:function:257:1",
-        "function:src/index/codex-hooks.js:recordCodexTurn:function:261:8",
-        "function:src/index/codex-hooks.js:readTurnState:function:286:1",
-        "function:src/index/codex-hooks.js:readHookLocator:function:293:1",
-        "function:src/index/codex-hooks.js:writeHookLocator:function:300:1",
-        "function:src/index/codex-hooks.js:removeTurnState:function:307:1",
-        "function:src/index/codex-hooks.js:registeredRepositories:function:314:1",
-        "function:src/index/codex-hooks.js:authorizeCodexTurn:function:328:8",
-        "function:src/index/codex-hooks.js:committedPaths:function:386:1",
-        "function:src/index/codex-hooks.js:changedProjectPaths:function:399:1",
-        "function:src/index/codex-hooks.js:changedPathLines:function:420:1",
-        "function:src/index/codex-hooks.js:changedRepositoryLines:function:429:1",
-        "function:src/index/codex-hooks.js:changedRepositories:function:446:1",
-        "function:src/index/codex-hooks.js:freezeChangedRepositories:function:461:1",
-        "function:src/index/codex-hooks.js:cleanupScopeRepositories:function:480:1",
-        "function:src/index/codex-hooks.js:repositoryContexts:function:502:1",
-        "function:src/index/codex-hooks.js:repositoryGuidanceLines:function:512:1",
-        "function:src/index/codex-hooks.js:reconciliationContinuation:function:533:1",
-        "function:src/index/codex-hooks.js:postChangeContinuation:function:554:1",
-        "function:src/index/codex-hooks.js:deslopContinuation:function:571:1",
-        "function:src/index/codex-hooks.js:refreshProjectIndexes:function:599:1",
-        "function:src/index/codex-hooks.js:completeCodexTurn:function:603:8",
-        "function:src/index/codex-hooks.js:discardCodexTurn:function:704:8"
+        "function:src/index/codex-hooks.js:hookCommand:function:14:1",
+        "function:src/index/codex-hooks.js:genesisProjectHook:function:39:1",
+        "function:src/index/codex-hooks.js:removeGenesisProjectHooks:function:46:1",
+        "function:src/index/codex-hooks.js:installedHooksSource:function:61:1",
+        "function:src/index/codex-hooks.js:installCodexHooks:function:78:8",
+        "function:src/index/codex-hooks.js:zeroPaths:function:93:1",
+        "function:src/index/codex-hooks.js:codexAdoptionRecommendation:function:97:8"
       ],
-      "hash": "sha256:27516939d5e0e9b777153afbfed132c9fc4aa22662fb84ff1c9d084d79994029",
+      "hash": "sha256:efc7fed7adbd4dfcff0dbc762288613f37f60418b8a8a2d38846490781318740",
       "id": "file:src/index/codex-hooks.js",
-      "internalFunctionCount": 32,
+      "internalFunctionCount": 5,
       "language": "javascript",
-      "lines": 708,
+      "lines": 119,
       "mode": 33188,
       "path": "src/index/codex-hooks.js",
       "presentationCampusId": null,
       "presentationRegionId": null,
-      "publicFunctionCount": 7,
+      "publicFunctionCount": 2,
       "role": "source",
       "title": "codex-hooks.js"
     },
@@ -420,7 +442,7 @@
       "title": "codex-plugin.js"
     },
     {
-      "bytes": 5449,
+      "bytes": 5973,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -430,14 +452,15 @@
         "function:src/index/context.js:citesTarget:function:18:1",
         "function:src/index/context.js:stackSummary:function:24:1",
         "function:src/index/context.js:stackGuidance:function:33:1",
-        "function:src/index/context.js:pathMatchesTarget:function:49:1",
-        "function:src/index/context.js:contextForProjectPaths:function:53:8"
+        "function:src/index/context.js:stackContracts:function:49:1",
+        "function:src/index/context.js:pathMatchesTarget:function:68:1",
+        "function:src/index/context.js:contextForProjectPaths:function:72:8"
       ],
-      "hash": "sha256:eeaaa61bb6ad4d2f3745f07b31ed41d942f23197e6632133998264a43e2d9102",
+      "hash": "sha256:452eadfa85f60574050c2f5956a854e8d63228209b2673366b85d1a28d895a7b",
       "id": "file:src/index/context.js",
-      "internalFunctionCount": 5,
+      "internalFunctionCount": 6,
       "language": "javascript",
-      "lines": 146,
+      "lines": 166,
       "mode": 33188,
       "path": "src/index/context.js",
       "presentationCampusId": null,
@@ -571,20 +594,20 @@
       "title": "git.js"
     },
     {
-      "bytes": 2881,
+      "bytes": 3207,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/init.js:createIfMissing:function:23:1",
-        "function:src/index/init.js:initializeProject:function:35:8"
+        "function:src/index/init.js:createIfMissing:function:24:1",
+        "function:src/index/init.js:initializeProject:function:36:8"
       ],
-      "hash": "sha256:1cb9998551d123c0b6107890e59c09cbfe86278240cd90c9a3028d9f20d8023a",
+      "hash": "sha256:9a31ce1cc5af1631df6dc4dd0a5d529a3a336177e54309c1cfa4b0dad4909734",
       "id": "file:src/index/init.js",
       "internalFunctionCount": 1,
       "language": "javascript",
-      "lines": 69,
+      "lines": 80,
       "mode": 33188,
       "path": "src/index/init.js",
       "presentationCampusId": null,
@@ -594,20 +617,21 @@
       "title": "init.js"
     },
     {
-      "bytes": 3285,
+      "bytes": 3599,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/migration.js:validateLegacyProject:function:17:1",
-        "function:src/index/migration.js:migrateProject:function:40:8"
+        "function:src/index/migration.js:validateLegacyProject:function:20:1",
+        "function:src/index/migration.js:materializeProjectContracts:function:39:1",
+        "function:src/index/migration.js:migrateProject:function:48:8"
       ],
-      "hash": "sha256:2859a9c5cc34d4b82983669578cd8ce7cc099e5fff191751d46f76c0fd60e6c5",
+      "hash": "sha256:1dfc23cc95acf2592eda432a9aeda9bef28ca0f7a9abf1c2a70cbc81ce7427cc",
       "id": "file:src/index/migration.js",
-      "internalFunctionCount": 1,
+      "internalFunctionCount": 2,
       "language": "javascript",
-      "lines": 85,
+      "lines": 94,
       "mode": 33188,
       "path": "src/index/migration.js",
       "presentationCampusId": null,
@@ -615,6 +639,29 @@
       "publicFunctionCount": 1,
       "role": "source",
       "title": "migration.js"
+    },
+    {
+      "bytes": 1027,
+      "districtId": "directory:src/index",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:src/index/opencode-plugin.js:existingSource:function:10:1",
+        "function:src/index/opencode-plugin.js:installOpenCodePlugin:function:19:8"
+      ],
+      "hash": "sha256:047c6b2beae73fe192bdc770374c472e4fc9ca0b17b0638342cd0704124b6195",
+      "id": "file:src/index/opencode-plugin.js",
+      "internalFunctionCount": 1,
+      "language": "javascript",
+      "lines": 28,
+      "mode": 33188,
+      "path": "src/index/opencode-plugin.js",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "publicFunctionCount": 1,
+      "role": "source",
+      "title": "opencode-plugin.js"
     },
     {
       "bytes": 553,
@@ -737,7 +784,7 @@
         "function:src/index/project-format.js:requireCurrentProjectFormat:function:128:8",
         "function:src/index/project-format.js:writeProjectFormatVersion:function:134:8"
       ],
-      "hash": "sha256:ca202cbf5d800fcb1e53da073a0860b449a5b9eedeace2a1df807531506c1791",
+      "hash": "sha256:41fb2d1aba9d37833e5ab861e79d0401304e0ab4d0322e9471b43fc7ecea0a95",
       "id": "file:src/index/project-format.js",
       "internalFunctionCount": 2,
       "language": "javascript",
@@ -778,7 +825,7 @@
       "title": "project-state.js"
     },
     {
-      "bytes": 15014,
+      "bytes": 15132,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -790,16 +837,16 @@
         "function:src/index/prompt.js:programContext:function:71:1",
         "function:src/index/prompt.js:codeIndexContext:function:86:1",
         "function:src/index/prompt.js:renderPrompt:function:103:1",
-        "function:src/index/prompt.js:generateAdoptionPrompt:function:134:1",
-        "function:src/index/prompt.js:generateExplanationPrompt:function:182:1",
-        "function:src/index/prompt.js:generateStartPrompt:function:223:1",
-        "function:src/index/prompt.js:generateProjectPrompt:function:305:8"
+        "function:src/index/prompt.js:generateAdoptionPrompt:function:136:1",
+        "function:src/index/prompt.js:generateExplanationPrompt:function:184:1",
+        "function:src/index/prompt.js:generateStartPrompt:function:225:1",
+        "function:src/index/prompt.js:generateProjectPrompt:function:307:8"
       ],
-      "hash": "sha256:4e442f7ce1952ede51d99b7295bb3d383a019694393d686b24e245b68871a9e9",
+      "hash": "sha256:cdf9d7deb0a95576f0d67c0933523e18bb07dea73d58c8c85716903d3a1bb040",
       "id": "file:src/index/prompt.js",
       "internalFunctionCount": 9,
       "language": "javascript",
-      "lines": 463,
+      "lines": 466,
       "mode": 33188,
       "path": "src/index/prompt.js",
       "presentationCampusId": null,
@@ -809,29 +856,55 @@
       "title": "prompt.js"
     },
     {
-      "bytes": 5289,
+      "bytes": 5094,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/stack-catalog.js:normalizeStackPackageName:function:14:8",
-        "function:src/index/stack-catalog.js:packageDirectory:function:26:1",
-        "function:src/index/stack-catalog.js:readPieceDirectory:function:53:1",
-        "function:src/index/stack-catalog.js:readExternalStackPieces:function:95:1",
-        "function:src/index/stack-catalog.js:readStackCatalog:function:119:8",
-        "function:src/index/stack-catalog.js:listStackCatalogPieces:function:141:8"
+        "function:src/index/session-context.js:optionalStack:function:6:1",
+        "function:src/index/session-context.js:optionalEngineering:function:10:1",
+        "function:src/index/session-context.js:optionalStackComponentIds:function:27:1",
+        "function:src/index/session-context.js:projectSessionContext:function:37:8"
       ],
-      "hash": "sha256:764462f19ddd312ad3ac81cf383e45b5ec2df56639cfd82ff4d630fe10125966",
+      "hash": "sha256:e31e26540091823d79a92bc6e5f5bbd7a338a6493656ed6c1d2266c1a5cf5e74",
+      "id": "file:src/index/session-context.js",
+      "internalFunctionCount": 3,
+      "language": "javascript",
+      "lines": 73,
+      "mode": 33188,
+      "path": "src/index/session-context.js",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "publicFunctionCount": 1,
+      "role": "source",
+      "title": "session-context.js"
+    },
+    {
+      "bytes": 5643,
+      "districtId": "directory:src/index",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:src/index/stack-catalog.js:normalizeStackPackageName:function:15:8",
+        "function:src/index/stack-catalog.js:packageDirectory:function:27:1",
+        "function:src/index/stack-catalog.js:installedFirstPartyStackPackages:function:54:8",
+        "function:src/index/stack-catalog.js:readPieceDirectory:function:64:1",
+        "function:src/index/stack-catalog.js:readExternalStackPieces:function:106:1",
+        "function:src/index/stack-catalog.js:readStackCatalog:function:130:8",
+        "function:src/index/stack-catalog.js:listStackCatalogPieces:function:152:8"
+      ],
+      "hash": "sha256:32a0bbf1e86428c3336adb6f82888006b60875892b0384356302171184bd54d7",
       "id": "file:src/index/stack-catalog.js",
       "internalFunctionCount": 3,
       "language": "javascript",
-      "lines": 160,
+      "lines": 171,
       "mode": 33188,
       "path": "src/index/stack-catalog.js",
       "presentationCampusId": null,
       "presentationRegionId": null,
-      "publicFunctionCount": 3,
+      "publicFunctionCount": 4,
       "role": "source",
       "title": "stack-catalog.js"
     },
@@ -1021,6 +1094,40 @@
       "title": "stack-process.js"
     },
     {
+      "bytes": 8514,
+      "districtId": "directory:src/index",
+      "extractors": [
+        "javascript"
+      ],
+      "functionIds": [
+        "function:src/index/stack-project-contracts.js:distinctVerificationCommands:function:17:1",
+        "function:src/index/stack-project-contracts.js:projectResource:function:28:1",
+        "function:src/index/stack-project-contracts.js:resourceLines:function:43:1",
+        "function:src/index/stack-project-contracts.js:environmentDefaultLines:function:54:1",
+        "function:src/index/stack-project-contracts.js:environmentFileLines:function:60:1",
+        "function:src/index/stack-project-contracts.js:verificationLines:function:66:1",
+        "function:src/index/stack-project-contracts.js:componentGenesisContracts:function:74:1",
+        "function:src/index/stack-project-contracts.js:stackPieceContractNames:function:87:8",
+        "function:src/index/stack-project-contracts.js:contractSections:function:97:1",
+        "function:src/index/stack-project-contracts.js:materializeStackProjectContracts:function:137:8",
+        "function:src/index/stack-project-contracts.js:requireMaterializedStackProjectContracts:function:141:8",
+        "function:src/index/stack-project-contracts.js:contractBlocks:function:154:1",
+        "function:src/index/stack-project-contracts.js:renderStackPreparationPrompt:function:170:8"
+      ],
+      "hash": "sha256:e40512e62cda94cf7e675100c0d486a57ad2f88a751ae99fed8a537ca4e82a63",
+      "id": "file:src/index/stack-project-contracts.js",
+      "internalFunctionCount": 9,
+      "language": "javascript",
+      "lines": 205,
+      "mode": 33188,
+      "path": "src/index/stack-project-contracts.js",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "publicFunctionCount": 4,
+      "role": "source",
+      "title": "stack-project-contracts.js"
+    },
+    {
       "bytes": 1274,
       "districtId": "directory:src/index",
       "extractors": [
@@ -1043,7 +1150,7 @@
       "title": "stack-section-inspection.js"
     },
     {
-      "bytes": 2645,
+      "bytes": 2653,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -1054,7 +1161,7 @@
         "function:src/index/stack-section.js:opaqueStackSections:function:23:8",
         "function:src/index/stack-section.js:composeStackSections:function:37:8"
       ],
-      "hash": "sha256:d497e505c3679d971ef704f5657c0195b58e445b768436b089fd8d35103f4fcd",
+      "hash": "sha256:cfb36a00f772be30c46fbe62bedd7896720e3e9828eda2c69b5f277e429ae19d",
       "id": "file:src/index/stack-section.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1091,35 +1198,36 @@
       "title": "stack-verification.js"
     },
     {
-      "bytes": 13986,
+      "bytes": 15123,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/stack.js:parseSections:function:48:1",
-        "function:src/index/stack.js:componentIds:function:74:1",
-        "function:src/index/stack.js:stackPackageNames:function:93:1",
-        "function:src/index/stack.js:knownPieces:function:114:1",
-        "function:src/index/stack.js:renderStack:function:125:1",
-        "function:src/index/stack.js:addStackPieces:function:159:8",
-        "function:src/index/stack.js:distinctVerificationCommands:function:244:1",
-        "function:src/index/stack.js:resourceDeclarations:function:254:1",
-        "function:src/index/stack.js:composedProse:function:261:1",
-        "function:src/index/stack.js:customizePiece:function:268:1",
-        "function:src/index/stack.js:readStack:function:283:8",
-        "function:src/index/stack.js:stackPromptContext:function:370:8"
+        "function:src/index/stack.js:parseSections:function:51:1",
+        "function:src/index/stack.js:componentIds:function:77:1",
+        "function:src/index/stack.js:stackPackageNames:function:96:1",
+        "function:src/index/stack.js:knownPieces:function:117:1",
+        "function:src/index/stack.js:renderStack:function:128:1",
+        "function:src/index/stack.js:addStackPieces:function:164:8",
+        "function:src/index/stack.js:materializeProjectStackContracts:function:259:8",
+        "function:src/index/stack.js:composedProse:function:272:1",
+        "function:src/index/stack.js:customizePiece:function:279:1",
+        "function:src/index/stack.js:readStackWithContractMode:function:294:1",
+        "function:src/index/stack.js:readStack:function:391:8",
+        "function:src/index/stack.js:readLegacyStack:function:398:8",
+        "function:src/index/stack.js:stackPromptContext:function:405:8"
       ],
-      "hash": "sha256:1b076afa22163c245ea66479e265ab239f37bd7c391bb0c7fb7f513e708fc0b1",
+      "hash": "sha256:2ab70f44ed58706ad4365ec87bff9b1b2e0bf290013f490c3d963596c691c2eb",
       "id": "file:src/index/stack.js",
-      "internalFunctionCount": 9,
+      "internalFunctionCount": 8,
       "language": "javascript",
-      "lines": 393,
+      "lines": 427,
       "mode": 33188,
       "path": "src/index/stack.js",
       "presentationCampusId": null,
       "presentationRegionId": null,
-      "publicFunctionCount": 3,
+      "publicFunctionCount": 5,
       "role": "source",
       "title": "stack.js"
     },
@@ -1220,17 +1328,17 @@
       "title": "blueprint.test.js"
     },
     {
-      "bytes": 8222,
+      "bytes": 9578,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:88bc6660f1ec65cd1b245b49c8cab85306c1fb458856f014b6499ca63dfa3a1a",
+      "hash": "sha256:5a1d23481316a2103f651c05058e5dc46b9d1058a4554b09dfbd484bdd33a10b",
       "id": "file:test/cli.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 170,
+      "lines": 197,
       "mode": 33188,
       "path": "test/cli.test.js",
       "presentationCampusId": null,
@@ -1283,7 +1391,7 @@
       "title": "codex-plugin.test.js"
     },
     {
-      "bytes": 3222,
+      "bytes": 3900,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1291,11 +1399,11 @@
       "functionIds": [
         "function:test/context.test.js:programModule:function:9:1"
       ],
-      "hash": "sha256:1c752da6b2387de1e272b77c5ace687c3507247bced23bae947295bd97828e59",
+      "hash": "sha256:7dc165bec855844817d655d2e2ebb1c559034144d1a183af0fe63764f85980fd",
       "id": "file:test/context.test.js",
       "internalFunctionCount": 1,
       "language": "javascript",
-      "lines": 67,
+      "lines": 83,
       "mode": 33188,
       "path": "test/context.test.js",
       "presentationCampusId": null,
@@ -1347,13 +1455,13 @@
       "title": "engineering.test.js"
     },
     {
-      "bytes": 5988,
+      "bytes": 5947,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:f3e3e9cbaa0cbeccfcd29b5829cc6fa32cd355dd274223ffca7568c954cc2c33",
+      "hash": "sha256:cb1801cf93459f41bcc12572bf2ce00c67f4cfd2adffb1d022f6864fb741a18c",
       "id": "file:test/environment-files.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1367,7 +1475,7 @@
       "title": "environment-files.test.js"
     },
     {
-      "bytes": 3080,
+      "bytes": 3290,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1375,11 +1483,11 @@
       "functionIds": [
         "function:test/helpers.js:testProject:function:15:8"
       ],
-      "hash": "sha256:443585038378fc7334657d2062cd77d8557b066068968adb26c2a1157ed24ff3",
+      "hash": "sha256:f6dc213e48762c6a3d4955d8a8fcce0d2d2ae65b1e4b1a044ef98e62fbb1a07b",
       "id": "file:test/helpers.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 80,
+      "lines": 84,
       "mode": 33188,
       "path": "test/helpers.js",
       "presentationCampusId": null,
@@ -1389,25 +1497,20 @@
       "title": "helpers.js"
     },
     {
-      "bytes": 34206,
+      "bytes": 12385,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:test/hooks.test.js:hookInput:function:25:1",
-        "function:test/hooks.test.js:runHookCli:function:34:1",
-        "function:test/hooks.test.js:authorizeHookCli:function:44:1",
-        "function:test/hooks.test.js:recordAuthorizedTurn:function:54:1",
-        "function:test/hooks.test.js:commitStaged:function:62:1",
-        "function:test/hooks.test.js:commitAll:function:70:1",
-        "function:test/hooks.test.js:addPostChangeCustomization:function:75:1"
+        "function:test/hooks.test.js:legacyHookCommand:function:22:1",
+        "function:test/hooks.test.js:runCli:function:27:1"
       ],
-      "hash": "sha256:80aa94f334cbfee7f9d2f7aebf688d65c35c3d2e40faf399fb3d9f16c71dd9c8",
+      "hash": "sha256:5e4898785733f8282008febf66cc011fbc2c9f43bd8a3fe75938cc3f0206df03",
       "id": "file:test/hooks.test.js",
-      "internalFunctionCount": 7,
+      "internalFunctionCount": 2,
       "language": "javascript",
-      "lines": 760,
+      "lines": 249,
       "mode": 33188,
       "path": "test/hooks.test.js",
       "presentationCampusId": null,
@@ -1417,17 +1520,17 @@
       "title": "hooks.test.js"
     },
     {
-      "bytes": 6474,
+      "bytes": 8563,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:0cf06b2ca474fa4de8606c7550a9b3041b83945b8c21e11efbc5f881c4f6df3c",
+      "hash": "sha256:f77ef8f11500f887dd1c16ee66f1a4150e17764dc2b46f021573ea6f875003b1",
       "id": "file:test/migration.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 169,
+      "lines": 218,
       "mode": 33188,
       "path": "test/migration.test.js",
       "presentationCampusId": null,
@@ -1437,13 +1540,13 @@
       "title": "migration.test.js"
     },
     {
-      "bytes": 2124,
+      "bytes": 2162,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:203fc9a53e4cb3b206700ef289642dc35a808188df446327ddccb7398a78e7b3",
+      "hash": "sha256:8a94df4eebee88df4489ef5a42e3da54b785bcf113b6e4a838e75dfbe2321ec1",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1480,17 +1583,17 @@
       "title": "process.test.js"
     },
     {
-      "bytes": 17931,
+      "bytes": 21440,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:a7759a4fd2b04614a527b9f715b9627f8b3e29c5da534280992d34d35204b147",
+      "hash": "sha256:0d313c29662982fe66d28d27a79be4a01f779fefc3e29403326a28f398b25643",
       "id": "file:test/prompt.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 397,
+      "lines": 451,
       "mode": 33188,
       "path": "test/prompt.test.js",
       "presentationCampusId": null,
@@ -1500,7 +1603,7 @@
       "title": "prompt.test.js"
     },
     {
-      "bytes": 3629,
+      "bytes": 3595,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1509,7 +1612,7 @@
         "function:test/stack-section.test.js:piece:function:61:17",
         "function:test/stack-section.test.js:piece:function:73:17"
       ],
-      "hash": "sha256:67fb523fcd16182f90995c4fba6a60ab584d0ff1f6d8a7bf5e9dc6155216e04d",
+      "hash": "sha256:c5413816f96efef28a4d6ecbd78082ac745f9102cace6d4590196767194953dc",
       "id": "file:test/stack-section.test.js",
       "internalFunctionCount": 2,
       "language": "javascript",
@@ -1523,19 +1626,19 @@
       "title": "stack-section.test.js"
     },
     {
-      "bytes": 20928,
+      "bytes": 25089,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:test/stack.test.js:source:function:592:18"
+        "function:test/stack.test.js:source:function:667:18"
       ],
-      "hash": "sha256:29dbd20379773eb39381fd4330a1eb088f671a9eb4fcabb95a830c48dc8f843a",
+      "hash": "sha256:b4c7203f677942db7aad6ecc4b2992262f8242cf48d7b06defc110b1e43a5aa8",
       "id": "file:test/stack.test.js",
       "internalFunctionCount": 1,
       "language": "javascript",
-      "lines": 616,
+      "lines": 691,
       "mode": 33188,
       "path": "test/stack.test.js",
       "presentationCampusId": null,
@@ -1571,7 +1674,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:e6bab1a2747c3a2b67c5037a000001e15414e39fe6544fccc02a9b209eaad6cb",
+  "codeHash": "sha256:fdeda91f2b56fc819b8963abdcfb303edb3b2e25c87dcb22a131d06123caa0a1",
   "diagnostics": [],
   "districts": [
     {
@@ -1581,6 +1684,22 @@
       "presentationCampusId": null,
       "presentationRegionId": null,
       "title": "Project"
+    },
+    {
+      "id": "directory:.opencode",
+      "parentId": "directory:.",
+      "path": ".opencode",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "title": ".opencode"
+    },
+    {
+      "id": "directory:.opencode/plugins",
+      "parentId": "directory:.opencode",
+      "path": ".opencode/plugins",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "title": "plugins"
     },
     {
       "id": "directory:bin",
@@ -1613,6 +1732,22 @@
       "presentationCampusId": null,
       "presentationRegionId": null,
       "title": "test"
+    },
+    {
+      "id": "directory:plugins",
+      "parentId": "directory:.",
+      "path": "plugins",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "title": "plugins"
+    },
+    {
+      "id": "directory:plugins/opencode",
+      "parentId": "directory:plugins",
+      "path": "plugins/opencode",
+      "presentationCampusId": null,
+      "presentationRegionId": null,
+      "title": "opencode"
     },
     {
       "id": "directory:src",
@@ -1649,16 +1784,270 @@
   ],
   "functions": [
     {
+      "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:.opencode/plugins/genesis-project-guidance.js",
+      "generator": false,
+      "id": "function:.opencode/plugins/genesis-project-guidance.js:renderProjectContext:function:8:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 8,
+      "name": "renderProjectContext",
+      "parameters": [
+        "projectRoot"
+      ],
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "qualifiedName": "renderProjectContext",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:.opencode/plugins/genesis-project-guidance.js",
+      "generator": false,
+      "id": "function:.opencode/plugins/genesis-project-guidance.js:eventSessionId:function:21:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 21,
+      "name": "eventSessionId",
+      "parameters": [
+        "event = {}"
+      ],
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "qualifiedName": "eventSessionId",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 39,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:.opencode/plugins/genesis-project-guidance.js",
+      "generator": false,
+      "id": "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance:function:27:39",
+      "kind": "function",
+      "language": "javascript",
+      "line": 27,
+      "name": "GenesisProjectGuidance",
+      "parameters": [
+        "{ directory, worktree } = {}"
+      ],
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 3,
+      "container": "GenesisProjectGuidance",
+      "extractor": "javascript",
+      "fileId": "file:.opencode/plugins/genesis-project-guidance.js",
+      "generator": false,
+      "id": "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.contextForSession:function:31:3",
+      "kind": "function",
+      "language": "javascript",
+      "line": 31,
+      "name": "contextForSession",
+      "parameters": [
+        "sessionId"
+      ],
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance.contextForSession",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 12,
+      "container": "GenesisProjectGuidance",
+      "extractor": "javascript",
+      "fileId": "file:.opencode/plugins/genesis-project-guidance.js",
+      "generator": false,
+      "id": "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.event:function:44:12",
+      "kind": "function",
+      "language": "javascript",
+      "line": 44,
+      "name": "event",
+      "parameters": [
+        "{ event } = {}"
+      ],
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance.event",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": true,
+      "column": 43,
+      "container": "GenesisProjectGuidance",
+      "extractor": "javascript",
+      "fileId": "file:.opencode/plugins/genesis-project-guidance.js",
+      "generator": false,
+      "id": "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.\"experimental.chat.system.transform\":function:49:43",
+      "kind": "function",
+      "language": "javascript",
+      "line": 49,
+      "name": "\"experimental.chat.system.transform\"",
+      "parameters": [
+        "input = {}",
+        "output = {}"
+      ],
+      "path": ".opencode/plugins/genesis-project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance.\"experimental.chat.system.transform\"",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:plugins/opencode/project-guidance.js",
+      "generator": false,
+      "id": "function:plugins/opencode/project-guidance.js:renderProjectContext:function:8:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 8,
+      "name": "renderProjectContext",
+      "parameters": [
+        "projectRoot"
+      ],
+      "path": "plugins/opencode/project-guidance.js",
+      "qualifiedName": "renderProjectContext",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:plugins/opencode/project-guidance.js",
+      "generator": false,
+      "id": "function:plugins/opencode/project-guidance.js:eventSessionId:function:21:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 21,
+      "name": "eventSessionId",
+      "parameters": [
+        "event = {}"
+      ],
+      "path": "plugins/opencode/project-guidance.js",
+      "qualifiedName": "eventSessionId",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 39,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:plugins/opencode/project-guidance.js",
+      "generator": false,
+      "id": "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance:function:27:39",
+      "kind": "function",
+      "language": "javascript",
+      "line": 27,
+      "name": "GenesisProjectGuidance",
+      "parameters": [
+        "{ directory, worktree } = {}"
+      ],
+      "path": "plugins/opencode/project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 3,
+      "container": "GenesisProjectGuidance",
+      "extractor": "javascript",
+      "fileId": "file:plugins/opencode/project-guidance.js",
+      "generator": false,
+      "id": "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.contextForSession:function:31:3",
+      "kind": "function",
+      "language": "javascript",
+      "line": 31,
+      "name": "contextForSession",
+      "parameters": [
+        "sessionId"
+      ],
+      "path": "plugins/opencode/project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance.contextForSession",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 12,
+      "container": "GenesisProjectGuidance",
+      "extractor": "javascript",
+      "fileId": "file:plugins/opencode/project-guidance.js",
+      "generator": false,
+      "id": "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.event:function:44:12",
+      "kind": "function",
+      "language": "javascript",
+      "line": 44,
+      "name": "event",
+      "parameters": [
+        "{ event } = {}"
+      ],
+      "path": "plugins/opencode/project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance.event",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": true,
+      "column": 43,
+      "container": "GenesisProjectGuidance",
+      "extractor": "javascript",
+      "fileId": "file:plugins/opencode/project-guidance.js",
+      "generator": false,
+      "id": "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.\"experimental.chat.system.transform\":function:49:43",
+      "kind": "function",
+      "language": "javascript",
+      "line": 49,
+      "name": "\"experimental.chat.system.transform\"",
+      "parameters": [
+        "input = {}",
+        "output = {}"
+      ],
+      "path": "plugins/opencode/project-guidance.js",
+      "qualifiedName": "GenesisProjectGuidance.\"experimental.chat.system.transform\"",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
       "async": false,
       "column": 1,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:parseCommand:function:70:1",
+      "id": "function:src/cli.js:parseCommand:function:68:1",
       "kind": "function",
       "language": "javascript",
-      "line": 70,
+      "line": 68,
       "name": "parseCommand",
       "parameters": [
         "argv"
@@ -1676,10 +2065,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:line:function:149:1",
+      "id": "function:src/cli.js:line:function:147:1",
       "kind": "function",
       "language": "javascript",
-      "line": 149,
+      "line": 147,
       "name": "line",
       "parameters": [
         "stream",
@@ -1698,10 +2087,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:namedItems:function:153:1",
+      "id": "function:src/cli.js:namedItems:function:151:1",
       "kind": "function",
       "language": "javascript",
-      "line": 153,
+      "line": 151,
       "name": "namedItems",
       "parameters": [
         "label",
@@ -1720,10 +2109,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:writeCheck:function:159:1",
+      "id": "function:src/cli.js:writeCheck:function:157:1",
       "kind": "function",
       "language": "javascript",
-      "line": 159,
+      "line": 157,
       "name": "writeCheck",
       "parameters": [
         "result"
@@ -1741,10 +2130,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:writeEngineering:function:179:1",
+      "id": "function:src/cli.js:writeEngineering:function:177:1",
       "kind": "function",
       "language": "javascript",
-      "line": 179,
+      "line": 177,
       "name": "writeEngineering",
       "parameters": [
         "result"
@@ -1762,10 +2151,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:writeInspection:function:202:1",
+      "id": "function:src/cli.js:writeInspection:function:200:1",
       "kind": "function",
       "language": "javascript",
-      "line": 202,
+      "line": 200,
       "name": "writeInspection",
       "parameters": [
         "result"
@@ -1783,10 +2172,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:writeResult:function:220:1",
+      "id": "function:src/cli.js:writeResult:function:218:1",
       "kind": "function",
       "language": "javascript",
-      "line": 220,
+      "line": 218,
       "name": "writeResult",
       "parameters": [
         "command",
@@ -1805,14 +2194,17 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:hookInput:function:295:1",
+      "id": "function:src/cli.js:cliStackPackages:function:295:1",
       "kind": "function",
       "language": "javascript",
       "line": 295,
-      "name": "hookInput",
-      "parameters": [],
+      "name": "cliStackPackages",
+      "parameters": [
+        "projectRoot",
+        "supplied"
+      ],
       "path": "src/cli.js",
-      "qualifiedName": "hookInput",
+      "qualifiedName": "cliStackPackages",
       "role": "source",
       "static": false,
       "visibility": "internal"
@@ -1824,10 +2216,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:execute:function:309:1",
+      "id": "function:src/cli.js:execute:function:306:1",
       "kind": "function",
       "language": "javascript",
-      "line": 309,
+      "line": 306,
       "name": "execute",
       "parameters": [
         "{ command, operands, options }",
@@ -1846,10 +2238,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:execute.onEvent:function:405:16",
+      "id": "function:src/cli.js:execute.onEvent:function:389:16",
       "kind": "function",
       "language": "javascript",
-      "line": 405,
+      "line": 389,
       "name": "onEvent",
       "parameters": [
         "event"
@@ -1867,10 +2259,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:optionalProjectFormat:function:414:1",
+      "id": "function:src/cli.js:optionalProjectFormat:function:398:1",
       "kind": "function",
       "language": "javascript",
-      "line": 414,
+      "line": 398,
       "name": "optionalProjectFormat",
       "parameters": [
         "projectRoot"
@@ -1888,10 +2280,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:requiresCurrentProjectFormat:function:423:1",
+      "id": "function:src/cli.js:requiresCurrentProjectFormat:function:407:1",
       "kind": "function",
       "language": "javascript",
-      "line": 423,
+      "line": 407,
       "name": "requiresCurrentProjectFormat",
       "parameters": [
         "command",
@@ -1910,10 +2302,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:withProjectFormatWarning:function:431:1",
+      "id": "function:src/cli.js:withProjectFormatWarning:function:415:1",
       "kind": "function",
       "language": "javascript",
-      "line": 431,
+      "line": 415,
       "name": "withProjectFormatWarning",
       "parameters": [
         "result",
@@ -1933,10 +2325,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:runCli:function:442:8",
+      "id": "function:src/cli.js:runCli:function:426:8",
       "kind": "function",
       "language": "javascript",
-      "line": 442,
+      "line": 426,
       "name": "runCli",
       "parameters": [
         "argv = process.argv.slice(2)"
@@ -1954,10 +2346,10 @@
       "extractor": "javascript",
       "fileId": "file:src/cli.js",
       "generator": false,
-      "id": "function:src/cli.js:runCli.abort:function:445:17",
+      "id": "function:src/cli.js:runCli.abort:function:429:17",
       "kind": "function",
       "language": "javascript",
-      "line": 445,
+      "line": 429,
       "name": "abort",
       "parameters": [],
       "path": "src/cli.js",
@@ -2778,10 +3170,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/assets.js",
       "generator": false,
-      "id": "function:src/index/assets.js:readInstalledAsset:function:16:8",
+      "id": "function:src/index/assets.js:readInstalledAsset:function:15:8",
       "kind": "function",
       "language": "javascript",
-      "line": 16,
+      "line": 15,
       "name": "readInstalledAsset",
       "parameters": [
         "name"
@@ -3922,10 +4314,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:hookCommand:function:18:1",
+      "id": "function:src/index/codex-hooks.js:hookCommand:function:14:1",
       "kind": "function",
       "language": "javascript",
-      "line": 18,
+      "line": 14,
       "name": "hookCommand",
       "parameters": [
         "action"
@@ -3943,17 +4335,37 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:genesisHookInstalled:function:78:1",
+      "id": "function:src/index/codex-hooks.js:genesisProjectHook:function:39:1",
       "kind": "function",
       "language": "javascript",
-      "line": 78,
-      "name": "genesisHookInstalled",
+      "line": 39,
+      "name": "genesisProjectHook",
       "parameters": [
-        "groups",
-        "command"
+        "hook"
       ],
       "path": "src/index/codex-hooks.js",
-      "qualifiedName": "genesisHookInstalled",
+      "qualifiedName": "genesisProjectHook",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/codex-hooks.js",
+      "generator": false,
+      "id": "function:src/index/codex-hooks.js:removeGenesisProjectHooks:function:46:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 46,
+      "name": "removeGenesisProjectHooks",
+      "parameters": [
+        "hooks"
+      ],
+      "path": "src/index/codex-hooks.js",
+      "qualifiedName": "removeGenesisProjectHooks",
       "role": "source",
       "static": false,
       "visibility": "internal"
@@ -3965,10 +4377,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:installedHooksSource:function:82:1",
+      "id": "function:src/index/codex-hooks.js:installedHooksSource:function:61:1",
       "kind": "function",
       "language": "javascript",
-      "line": 82,
+      "line": 61,
       "name": "installedHooksSource",
       "parameters": [
         "location"
@@ -3986,10 +4398,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:installCodexHooks:function:99:8",
+      "id": "function:src/index/codex-hooks.js:installCodexHooks:function:78:8",
       "kind": "function",
       "language": "javascript",
-      "line": 99,
+      "line": 78,
       "name": "installCodexHooks",
       "parameters": [
         "{ projectRoot } = {}"
@@ -4001,143 +4413,16 @@
       "visibility": "public"
     },
     {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:optionalStack:function:117:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 117,
-      "name": "optionalStack",
-      "parameters": [
-        "projectRoot"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "optionalStack",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:optionalEngineering:function:121:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 121,
-      "name": "optionalEngineering",
-      "parameters": [
-        "projectRoot"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "optionalEngineering",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 8,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:codexSessionContext:function:139:8",
-      "kind": "function",
-      "language": "javascript",
-      "line": 139,
-      "name": "codexSessionContext",
-      "parameters": [
-        "{ projectRoot } = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "codexSessionContext",
-      "role": "source",
-      "static": false,
-      "visibility": "public"
-    },
-    {
-      "async": true,
-      "column": 8,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:codexAdoptionRecommendation:function:177:8",
-      "kind": "function",
-      "language": "javascript",
-      "line": 177,
-      "name": "codexAdoptionRecommendation",
-      "parameters": [
-        "{ projectRoot = process.cwd() } = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "codexAdoptionRecommendation",
-      "role": "source",
-      "static": false,
-      "visibility": "public"
-    },
-    {
       "async": false,
       "column": 1,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:hookId:function:201:1",
+      "id": "function:src/index/codex-hooks.js:zeroPaths:function:93:1",
       "kind": "function",
       "language": "javascript",
-      "line": 201,
-      "name": "hookId",
-      "parameters": [
-        "input",
-        "field"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "hookId",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:normalizedPaths:function:209:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 209,
-      "name": "normalizedPaths",
-      "parameters": [
-        "values = []"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "normalizedPaths",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:zeroPaths:function:213:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 213,
+      "line": 93,
       "name": "zeroPaths",
       "parameters": [
         "buffer"
@@ -4149,604 +4434,22 @@
       "visibility": "internal"
     },
     {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:projectPathStates:function:217:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 217,
-      "name": "projectPathStates",
-      "parameters": [
-        "projectRoot",
-        "files"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "projectPathStates",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:repositorySnapshot:function:224:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 224,
-      "name": "repositorySnapshot",
-      "parameters": [
-        "projectRoot"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "repositorySnapshot",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:hookStatePath:function:241:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 241,
-      "name": "hookStatePath",
-      "parameters": [
-        "projectRoot",
-        "input"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "hookStatePath",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:hookLocatorPath:function:247:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 247,
-      "name": "hookLocatorPath",
-      "parameters": [
-        "input"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "hookLocatorPath",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:writeTurnState:function:253:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 253,
-      "name": "writeTurnState",
-      "parameters": [
-        "statePath",
-        "state"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "writeTurnState",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:refreshProjectIndex:function:257:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 257,
-      "name": "refreshProjectIndex",
-      "parameters": [
-        "projectRoot"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "refreshProjectIndex",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
       "async": true,
       "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/codex-hooks.js",
       "generator": false,
-      "id": "function:src/index/codex-hooks.js:recordCodexTurn:function:261:8",
+      "id": "function:src/index/codex-hooks.js:codexAdoptionRecommendation:function:97:8",
       "kind": "function",
       "language": "javascript",
-      "line": 261,
-      "name": "recordCodexTurn",
+      "line": 97,
+      "name": "codexAdoptionRecommendation",
       "parameters": [
-        "{ input, projectRoot } = {}"
+        "{ projectRoot = process.cwd() } = {}"
       ],
       "path": "src/index/codex-hooks.js",
-      "qualifiedName": "recordCodexTurn",
-      "role": "source",
-      "static": false,
-      "visibility": "public"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:readTurnState:function:286:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 286,
-      "name": "readTurnState",
-      "parameters": [
-        "statePath"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "readTurnState",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:readHookLocator:function:293:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 293,
-      "name": "readHookLocator",
-      "parameters": [
-        "input"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "readHookLocator",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:writeHookLocator:function:300:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 300,
-      "name": "writeHookLocator",
-      "parameters": [
-        "input",
-        "coordinatorRoot"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "writeHookLocator",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:removeTurnState:function:307:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 307,
-      "name": "removeTurnState",
-      "parameters": [
-        "statePath",
-        "input"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "removeTurnState",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:registeredRepositories:function:314:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 314,
-      "name": "registeredRepositories",
-      "parameters": [
-        "state",
-        "coordinatorRoot"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "registeredRepositories",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 8,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:authorizeCodexTurn:function:328:8",
-      "kind": "function",
-      "language": "javascript",
-      "line": 328,
-      "name": "authorizeCodexTurn",
-      "parameters": [
-        "{\n  projectRoot = process.cwd(),\n  sessionId = process.env.CODEX_SESSION_ID,\n} = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "authorizeCodexTurn",
-      "role": "source",
-      "static": false,
-      "visibility": "public"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:committedPaths:function:386:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 386,
-      "name": "committedPaths",
-      "parameters": [
-        "projectRoot",
-        "before",
-        "after"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "committedPaths",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:changedProjectPaths:function:399:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 399,
-      "name": "changedProjectPaths",
-      "parameters": [
-        "projectRoot",
-        "before",
-        "after"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "changedProjectPaths",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:changedPathLines:function:420:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 420,
-      "name": "changedPathLines",
-      "parameters": [
-        "changedPaths"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "changedPathLines",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:changedRepositoryLines:function:429:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 429,
-      "name": "changedRepositoryLines",
-      "parameters": [
-        "repositories"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "changedRepositoryLines",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:changedRepositories:function:446:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 446,
-      "name": "changedRepositories",
-      "parameters": [
-        "repositories",
-        "{ snapshotField = 'snapshot' } = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "changedRepositories",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:freezeChangedRepositories:function:461:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 461,
-      "name": "freezeChangedRepositories",
-      "parameters": [
-        "repositories",
-        "{ startPostChange = false } = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "freezeChangedRepositories",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:cleanupScopeRepositories:function:480:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 480,
-      "name": "cleanupScopeRepositories",
-      "parameters": [
-        "repositories"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "cleanupScopeRepositories",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:repositoryContexts:function:502:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 502,
-      "name": "repositoryContexts",
-      "parameters": [
-        "repositories"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "repositoryContexts",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:repositoryGuidanceLines:function:512:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 512,
-      "name": "repositoryGuidanceLines",
-      "parameters": [
-        "{ projectRoot, stack, engineering }",
-        "{\n  deslop = false,\n  postChange = false,\n} = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "repositoryGuidanceLines",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:reconciliationContinuation:function:533:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 533,
-      "name": "reconciliationContinuation",
-      "parameters": [
-        "repositories",
-        "knownContexts"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "reconciliationContinuation",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:postChangeContinuation:function:554:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 554,
-      "name": "postChangeContinuation",
-      "parameters": [
-        "repositories",
-        "contexts"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "postChangeContinuation",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:deslopContinuation:function:571:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 571,
-      "name": "deslopContinuation",
-      "parameters": [
-        "repositories"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "deslopContinuation",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:refreshProjectIndexes:function:599:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 599,
-      "name": "refreshProjectIndexes",
-      "parameters": [
-        "repositories"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "refreshProjectIndexes",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 8,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:completeCodexTurn:function:603:8",
-      "kind": "function",
-      "language": "javascript",
-      "line": 603,
-      "name": "completeCodexTurn",
-      "parameters": [
-        "{ input, projectRoot } = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "completeCodexTurn",
-      "role": "source",
-      "static": false,
-      "visibility": "public"
-    },
-    {
-      "async": true,
-      "column": 8,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/codex-hooks.js",
-      "generator": false,
-      "id": "function:src/index/codex-hooks.js:discardCodexTurn:function:704:8",
-      "kind": "function",
-      "language": "javascript",
-      "line": 704,
-      "name": "discardCodexTurn",
-      "parameters": [
-        "{ input, projectRoot } = {}"
-      ],
-      "path": "src/index/codex-hooks.js",
-      "qualifiedName": "discardCodexTurn",
+      "qualifiedName": "codexAdoptionRecommendation",
       "role": "source",
       "static": false,
       "visibility": "public"
@@ -4909,10 +4612,31 @@
       "extractor": "javascript",
       "fileId": "file:src/index/context.js",
       "generator": false,
-      "id": "function:src/index/context.js:pathMatchesTarget:function:49:1",
+      "id": "function:src/index/context.js:stackContracts:function:49:1",
       "kind": "function",
       "language": "javascript",
       "line": 49,
+      "name": "stackContracts",
+      "parameters": [
+        "stack"
+      ],
+      "path": "src/index/context.js",
+      "qualifiedName": "stackContracts",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/context.js",
+      "generator": false,
+      "id": "function:src/index/context.js:pathMatchesTarget:function:68:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 68,
       "name": "pathMatchesTarget",
       "parameters": [
         "filePath",
@@ -4931,10 +4655,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/context.js",
       "generator": false,
-      "id": "function:src/index/context.js:contextForProjectPaths:function:53:8",
+      "id": "function:src/index/context.js:contextForProjectPaths:function:72:8",
       "kind": "function",
       "language": "javascript",
-      "line": 53,
+      "line": 72,
       "name": "contextForProjectPaths",
       "parameters": [
         "{ paths, projectRoot, stackPackages = [] } = {}"
@@ -5378,10 +5102,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/init.js",
       "generator": false,
-      "id": "function:src/index/init.js:createIfMissing:function:23:1",
+      "id": "function:src/index/init.js:createIfMissing:function:24:1",
       "kind": "function",
       "language": "javascript",
-      "line": 23,
+      "line": 24,
       "name": "createIfMissing",
       "parameters": [
         "projectRoot",
@@ -5401,10 +5125,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/init.js",
       "generator": false,
-      "id": "function:src/index/init.js:initializeProject:function:35:8",
+      "id": "function:src/index/init.js:initializeProject:function:36:8",
       "kind": "function",
       "language": "javascript",
-      "line": 35,
+      "line": 36,
       "name": "initializeProject",
       "parameters": [
         "{ projectRoot, stackPackages = [] } = {}"
@@ -5422,10 +5146,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/migration.js",
       "generator": false,
-      "id": "function:src/index/migration.js:validateLegacyProject:function:17:1",
+      "id": "function:src/index/migration.js:validateLegacyProject:function:20:1",
       "kind": "function",
       "language": "javascript",
-      "line": 17,
+      "line": 20,
       "name": "validateLegacyProject",
       "parameters": [
         "{ projectRoot, stackPackages }"
@@ -5438,21 +5162,84 @@
     },
     {
       "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/migration.js",
+      "generator": false,
+      "id": "function:src/index/migration.js:materializeProjectContracts:function:39:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 39,
+      "name": "materializeProjectContracts",
+      "parameters": [
+        "{ projectRoot, stackPackages }"
+      ],
+      "path": "src/index/migration.js",
+      "qualifiedName": "materializeProjectContracts",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
       "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/migration.js",
       "generator": false,
-      "id": "function:src/index/migration.js:migrateProject:function:40:8",
+      "id": "function:src/index/migration.js:migrateProject:function:48:8",
       "kind": "function",
       "language": "javascript",
-      "line": 40,
+      "line": 48,
       "name": "migrateProject",
       "parameters": [
         "{ projectRoot, stackPackages = [] } = {}"
       ],
       "path": "src/index/migration.js",
       "qualifiedName": "migrateProject",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/opencode-plugin.js",
+      "generator": false,
+      "id": "function:src/index/opencode-plugin.js:existingSource:function:10:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 10,
+      "name": "existingSource",
+      "parameters": [
+        "location"
+      ],
+      "path": "src/index/opencode-plugin.js",
+      "qualifiedName": "existingSource",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/opencode-plugin.js",
+      "generator": false,
+      "id": "function:src/index/opencode-plugin.js:installOpenCodePlugin:function:19:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 19,
+      "name": "installOpenCodePlugin",
+      "parameters": [
+        "{ projectRoot } = {}"
+      ],
+      "path": "src/index/opencode-plugin.js",
+      "qualifiedName": "installOpenCodePlugin",
       "role": "source",
       "static": false,
       "visibility": "public"
@@ -6329,7 +6116,7 @@
       "line": 103,
       "name": "renderPrompt",
       "parameters": [
-        "{\n  instructions,\n  request,\n  context,\n  skills = '',\n  guidance = '',\n  cleanup = '',\n  adoption = '',\n  engineeringGuidance = '',\n}"
+        "{\n  instructions,\n  request,\n  context,\n  skills = '',\n  guidance = '',\n  cleanup = '',\n  postChange = '',\n  adoption = '',\n  engineeringGuidance = '',\n}"
       ],
       "path": "src/index/prompt.js",
       "qualifiedName": "renderPrompt",
@@ -6344,10 +6131,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateAdoptionPrompt:function:134:1",
+      "id": "function:src/index/prompt.js:generateAdoptionPrompt:function:136:1",
       "kind": "function",
       "language": "javascript",
-      "line": 134,
+      "line": 136,
       "name": "generateAdoptionPrompt",
       "parameters": [
         "{ engineering, environment, instructions, program, request, root, stackPackages }"
@@ -6365,10 +6152,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateExplanationPrompt:function:182:1",
+      "id": "function:src/index/prompt.js:generateExplanationPrompt:function:184:1",
       "kind": "function",
       "language": "javascript",
-      "line": 182,
+      "line": 184,
       "name": "generateExplanationPrompt",
       "parameters": [
         "{ engineering, instructions, program, request, root, stackPackages, task }"
@@ -6386,10 +6173,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateStartPrompt:function:223:1",
+      "id": "function:src/index/prompt.js:generateStartPrompt:function:225:1",
       "kind": "function",
       "language": "javascript",
-      "line": 223,
+      "line": 225,
       "name": "generateStartPrompt",
       "parameters": [
         "{\n  hiddenStackPieces,\n  engineering,\n  instructions,\n  program,\n  request,\n  root,\n  stackPackages,\n}"
@@ -6407,10 +6194,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateProjectPrompt:function:305:8",
+      "id": "function:src/index/prompt.js:generateProjectPrompt:function:307:8",
       "kind": "function",
       "language": "javascript",
-      "line": 305,
+      "line": 307,
       "name": "generateProjectPrompt",
       "parameters": [
         "{\n  environment = process.env,\n  hiddenStackPieces = [],\n  projectRoot,\n  request = '',\n  stackPackages = [],\n  task = 'work',\n} = {}"
@@ -6422,16 +6209,103 @@
       "visibility": "public"
     },
     {
+      "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/session-context.js",
+      "generator": false,
+      "id": "function:src/index/session-context.js:optionalStack:function:6:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 6,
+      "name": "optionalStack",
+      "parameters": [
+        "projectRoot",
+        "stackPackages"
+      ],
+      "path": "src/index/session-context.js",
+      "qualifiedName": "optionalStack",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/session-context.js",
+      "generator": false,
+      "id": "function:src/index/session-context.js:optionalEngineering:function:10:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 10,
+      "name": "optionalEngineering",
+      "parameters": [
+        "projectRoot"
+      ],
+      "path": "src/index/session-context.js",
+      "qualifiedName": "optionalEngineering",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/session-context.js",
+      "generator": false,
+      "id": "function:src/index/session-context.js:optionalStackComponentIds:function:27:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 27,
+      "name": "optionalStackComponentIds",
+      "parameters": [
+        "projectRoot",
+        "stack",
+        "stackPackages"
+      ],
+      "path": "src/index/session-context.js",
+      "qualifiedName": "optionalStackComponentIds",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": true,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/session-context.js",
+      "generator": false,
+      "id": "function:src/index/session-context.js:projectSessionContext:function:37:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 37,
+      "name": "projectSessionContext",
+      "parameters": [
+        "{ projectRoot, stackPackages = [] } = {}"
+      ],
+      "path": "src/index/session-context.js",
+      "qualifiedName": "projectSessionContext",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
       "async": false,
       "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/stack-catalog.js",
       "generator": false,
-      "id": "function:src/index/stack-catalog.js:normalizeStackPackageName:function:14:8",
+      "id": "function:src/index/stack-catalog.js:normalizeStackPackageName:function:15:8",
       "kind": "function",
       "language": "javascript",
-      "line": 14,
+      "line": 15,
       "name": "normalizeStackPackageName",
       "parameters": [
         "value"
@@ -6449,10 +6323,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-catalog.js",
       "generator": false,
-      "id": "function:src/index/stack-catalog.js:packageDirectory:function:26:1",
+      "id": "function:src/index/stack-catalog.js:packageDirectory:function:27:1",
       "kind": "function",
       "language": "javascript",
-      "line": 26,
+      "line": 27,
       "name": "packageDirectory",
       "parameters": [
         "packageName",
@@ -6466,15 +6340,36 @@
     },
     {
       "async": true,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-catalog.js",
+      "generator": false,
+      "id": "function:src/index/stack-catalog.js:installedFirstPartyStackPackages:function:54:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 54,
+      "name": "installedFirstPartyStackPackages",
+      "parameters": [
+        "{ projectRoot } = {}"
+      ],
+      "path": "src/index/stack-catalog.js",
+      "qualifiedName": "installedFirstPartyStackPackages",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": true,
       "column": 1,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/stack-catalog.js",
       "generator": false,
-      "id": "function:src/index/stack-catalog.js:readPieceDirectory:function:53:1",
+      "id": "function:src/index/stack-catalog.js:readPieceDirectory:function:64:1",
       "kind": "function",
       "language": "javascript",
-      "line": 53,
+      "line": 64,
       "name": "readPieceDirectory",
       "parameters": [
         "directory",
@@ -6495,10 +6390,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-catalog.js",
       "generator": false,
-      "id": "function:src/index/stack-catalog.js:readExternalStackPieces:function:95:1",
+      "id": "function:src/index/stack-catalog.js:readExternalStackPieces:function:106:1",
       "kind": "function",
       "language": "javascript",
-      "line": 95,
+      "line": 106,
       "name": "readExternalStackPieces",
       "parameters": [
         "packageName",
@@ -6517,10 +6412,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-catalog.js",
       "generator": false,
-      "id": "function:src/index/stack-catalog.js:readStackCatalog:function:119:8",
+      "id": "function:src/index/stack-catalog.js:readStackCatalog:function:130:8",
       "kind": "function",
       "language": "javascript",
-      "line": 119,
+      "line": 130,
       "name": "readStackCatalog",
       "parameters": [
         "{ projectRoot, stackPackages = [] } = {}"
@@ -6538,10 +6433,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack-catalog.js",
       "generator": false,
-      "id": "function:src/index/stack-catalog.js:listStackCatalogPieces:function:141:8",
+      "id": "function:src/index/stack-catalog.js:listStackCatalogPieces:function:152:8",
       "kind": "function",
       "language": "javascript",
-      "line": 141,
+      "line": 152,
       "name": "listStackCatalogPieces",
       "parameters": [
         "options = {}"
@@ -7394,6 +7289,280 @@
       "visibility": "public"
     },
     {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:distinctVerificationCommands:function:17:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 17,
+      "name": "distinctVerificationCommands",
+      "parameters": [
+        "components"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "distinctVerificationCommands",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:projectResource:function:28:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 28,
+      "name": "projectResource",
+      "parameters": [
+        "resource"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "projectResource",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:resourceLines:function:43:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 43,
+      "name": "resourceLines",
+      "parameters": [
+        "components"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "resourceLines",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:environmentDefaultLines:function:54:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 54,
+      "name": "environmentDefaultLines",
+      "parameters": [
+        "components"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "environmentDefaultLines",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:environmentFileLines:function:60:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 60,
+      "name": "environmentFileLines",
+      "parameters": [
+        "components"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "environmentFileLines",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:verificationLines:function:66:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 66,
+      "name": "verificationLines",
+      "parameters": [
+        "components"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "verificationLines",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:componentGenesisContracts:function:74:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 74,
+      "name": "componentGenesisContracts",
+      "parameters": [
+        "components",
+        "sections"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "componentGenesisContracts",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:stackPieceContractNames:function:87:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 87,
+      "name": "stackPieceContractNames",
+      "parameters": [
+        "piece"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "stackPieceContractNames",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:contractSections:function:97:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 97,
+      "name": "contractSections",
+      "parameters": [
+        "{ components, knownSectionNames, sections }"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "contractSections",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:materializeStackProjectContracts:function:137:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 137,
+      "name": "materializeStackProjectContracts",
+      "parameters": [
+        "options"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "materializeStackProjectContracts",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:requireMaterializedStackProjectContracts:function:141:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 141,
+      "name": "requireMaterializedStackProjectContracts",
+      "parameters": [
+        "options"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "requireMaterializedStackProjectContracts",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:contractBlocks:function:154:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 154,
+      "name": "contractBlocks",
+      "parameters": [
+        "projectContracts"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "contractBlocks",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack-project-contracts.js",
+      "generator": false,
+      "id": "function:src/index/stack-project-contracts.js:renderStackPreparationPrompt:function:170:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 170,
+      "name": "renderStackPreparationPrompt",
+      "parameters": [
+        "{\n  components,\n  materializedSections = [],\n  newlySelected = [],\n  projectContracts = [],\n  reviewSections = [],\n} = {}"
+      ],
+      "path": "src/index/stack-project-contracts.js",
+      "qualifiedName": "renderStackPreparationPrompt",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
       "async": true,
       "column": 8,
       "container": null,
@@ -7554,10 +7723,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:parseSections:function:48:1",
+      "id": "function:src/index/stack.js:parseSections:function:51:1",
       "kind": "function",
       "language": "javascript",
-      "line": 48,
+      "line": 51,
       "name": "parseSections",
       "parameters": [
         "source"
@@ -7575,10 +7744,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:componentIds:function:74:1",
+      "id": "function:src/index/stack.js:componentIds:function:77:1",
       "kind": "function",
       "language": "javascript",
-      "line": 74,
+      "line": 77,
       "name": "componentIds",
       "parameters": [
         "sections"
@@ -7596,10 +7765,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:stackPackageNames:function:93:1",
+      "id": "function:src/index/stack.js:stackPackageNames:function:96:1",
       "kind": "function",
       "language": "javascript",
-      "line": 93,
+      "line": 96,
       "name": "stackPackageNames",
       "parameters": [
         "sections"
@@ -7617,10 +7786,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:knownPieces:function:114:1",
+      "id": "function:src/index/stack.js:knownPieces:function:117:1",
       "kind": "function",
       "language": "javascript",
-      "line": 114,
+      "line": 117,
       "name": "knownPieces",
       "parameters": [
         "resolution"
@@ -7638,13 +7807,13 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:renderStack:function:125:1",
+      "id": "function:src/index/stack.js:renderStack:function:128:1",
       "kind": "function",
       "language": "javascript",
-      "line": 125,
+      "line": 128,
       "name": "renderStack",
       "parameters": [
-        "{\n  componentIds: componentIdsValue,\n  environmentDefaultLines = null,\n  environmentFileLines = null,\n  resourceLines = null,\n  extensionSections = [],\n  stackPackages = [],\n  verificationLines = [],\n}"
+        "{\n  componentIds: componentIdsValue,\n  environmentDefaultLines = null,\n  environmentFileLines = null,\n  resourceLines = null,\n  extensionSections = [],\n  stackPackages = [],\n  verificationLines = null,\n}"
       ],
       "path": "src/index/stack.js",
       "qualifiedName": "renderStack",
@@ -7659,10 +7828,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:addStackPieces:function:159:8",
+      "id": "function:src/index/stack.js:addStackPieces:function:164:8",
       "kind": "function",
       "language": "javascript",
-      "line": 159,
+      "line": 164,
       "name": "addStackPieces",
       "parameters": [
         "{ pieces, projectRoot, stackPackages = [] }"
@@ -7674,25 +7843,25 @@
       "visibility": "public"
     },
     {
-      "async": false,
-      "column": 1,
+      "async": true,
+      "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:distinctVerificationCommands:function:244:1",
+      "id": "function:src/index/stack.js:materializeProjectStackContracts:function:259:8",
       "kind": "function",
       "language": "javascript",
-      "line": 244,
-      "name": "distinctVerificationCommands",
+      "line": 259,
+      "name": "materializeProjectStackContracts",
       "parameters": [
-        "commands"
+        "{ projectRoot, stackPackages = [] }"
       ],
       "path": "src/index/stack.js",
-      "qualifiedName": "distinctVerificationCommands",
+      "qualifiedName": "materializeProjectStackContracts",
       "role": "source",
       "static": false,
-      "visibility": "internal"
+      "visibility": "public"
     },
     {
       "async": false,
@@ -7701,31 +7870,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:resourceDeclarations:function:254:1",
+      "id": "function:src/index/stack.js:composedProse:function:272:1",
       "kind": "function",
       "language": "javascript",
-      "line": 254,
-      "name": "resourceDeclarations",
-      "parameters": [
-        "components"
-      ],
-      "path": "src/index/stack.js",
-      "qualifiedName": "resourceDeclarations",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/stack.js",
-      "generator": false,
-      "id": "function:src/index/stack.js:composedProse:function:261:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 261,
+      "line": 272,
       "name": "composedProse",
       "parameters": [
         "components",
@@ -7744,10 +7892,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:customizePiece:function:268:1",
+      "id": "function:src/index/stack.js:customizePiece:function:279:1",
       "kind": "function",
       "language": "javascript",
-      "line": 268,
+      "line": 279,
       "name": "customizePiece",
       "parameters": [
         "projectRoot",
@@ -7761,15 +7909,37 @@
     },
     {
       "async": true,
+      "column": 1,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack.js",
+      "generator": false,
+      "id": "function:src/index/stack.js:readStackWithContractMode:function:294:1",
+      "kind": "function",
+      "language": "javascript",
+      "line": 294,
+      "name": "readStackWithContractMode",
+      "parameters": [
+        "projectRoot",
+        "{\n  allowComponentContracts,\n  stackPackages = [],\n}"
+      ],
+      "path": "src/index/stack.js",
+      "qualifiedName": "readStackWithContractMode",
+      "role": "source",
+      "static": false,
+      "visibility": "internal"
+    },
+    {
+      "async": false,
       "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:readStack:function:283:8",
+      "id": "function:src/index/stack.js:readStack:function:391:8",
       "kind": "function",
       "language": "javascript",
-      "line": 283,
+      "line": 391,
       "name": "readStack",
       "parameters": [
         "projectRoot",
@@ -7788,10 +7958,32 @@
       "extractor": "javascript",
       "fileId": "file:src/index/stack.js",
       "generator": false,
-      "id": "function:src/index/stack.js:stackPromptContext:function:370:8",
+      "id": "function:src/index/stack.js:readLegacyStack:function:398:8",
       "kind": "function",
       "language": "javascript",
-      "line": 370,
+      "line": 398,
+      "name": "readLegacyStack",
+      "parameters": [
+        "projectRoot",
+        "{ stackPackages = [] } = {}"
+      ],
+      "path": "src/index/stack.js",
+      "qualifiedName": "readLegacyStack",
+      "role": "source",
+      "static": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "column": 8,
+      "container": null,
+      "extractor": "javascript",
+      "fileId": "file:src/index/stack.js",
+      "generator": false,
+      "id": "function:src/index/stack.js:stackPromptContext:function:405:8",
+      "kind": "function",
+      "language": "javascript",
+      "line": 405,
       "name": "stackPromptContext",
       "parameters": [
         "stack"
@@ -8181,7 +8373,7 @@
       "name": "testProject",
       "parameters": [
         "t",
-        "{\n  blueprint = 'A small application.',\n  files = {},\n  stack = ['nodejs'],\n  commands = [],\n  environmentDefaults = null,\n  environmentFiles = null,\n  sections = [],\n  resources = null,\n  projectFormatVersion = CURRENT_PROJECT_FORMAT_VERSION,\n  stackPackages = ['genesis-stack'],\n  syncSkills = true,\n} = {}"
+        "{\n  blueprint = 'A small application.',\n  files = {},\n  stack = ['nodejs'],\n  commands = [],\n  environmentDefaults = null,\n  environmentFiles = null,\n  sections = [],\n  resources = null,\n  projectFormatVersion = CURRENT_PROJECT_FORMAT_VERSION,\n  stackPackages = ['genesis-stack'],\n  materializeContracts = true,\n  syncSkills = true,\n} = {}"
       ],
       "path": "test/helpers.js",
       "qualifiedName": "testProject",
@@ -8196,62 +8388,16 @@
       "extractor": "javascript",
       "fileId": "file:test/hooks.test.js",
       "generator": false,
-      "id": "function:test/hooks.test.js:hookInput:function:25:1",
+      "id": "function:test/hooks.test.js:legacyHookCommand:function:22:1",
       "kind": "function",
       "language": "javascript",
-      "line": 25,
-      "name": "hookInput",
+      "line": 22,
+      "name": "legacyHookCommand",
       "parameters": [
-        "root",
-        "overrides = {}"
+        "action"
       ],
       "path": "test/hooks.test.js",
-      "qualifiedName": "hookInput",
-      "role": "test",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:test/hooks.test.js",
-      "generator": false,
-      "id": "function:test/hooks.test.js:runHookCli:function:34:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 34,
-      "name": "runHookCli",
-      "parameters": [
-        "root",
-        "action",
-        "input"
-      ],
-      "path": "test/hooks.test.js",
-      "qualifiedName": "runHookCli",
-      "role": "test",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:test/hooks.test.js",
-      "generator": false,
-      "id": "function:test/hooks.test.js:authorizeHookCli:function:44:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 44,
-      "name": "authorizeHookCli",
-      "parameters": [
-        "root",
-        "input"
-      ],
-      "path": "test/hooks.test.js",
-      "qualifiedName": "authorizeHookCli",
+      "qualifiedName": "legacyHookCommand",
       "role": "test",
       "static": false,
       "visibility": "internal"
@@ -8263,83 +8409,17 @@
       "extractor": "javascript",
       "fileId": "file:test/hooks.test.js",
       "generator": false,
-      "id": "function:test/hooks.test.js:recordAuthorizedTurn:function:54:1",
+      "id": "function:test/hooks.test.js:runCli:function:27:1",
       "kind": "function",
       "language": "javascript",
-      "line": 54,
-      "name": "recordAuthorizedTurn",
-      "parameters": [
-        "input"
-      ],
-      "path": "test/hooks.test.js",
-      "qualifiedName": "recordAuthorizedTurn",
-      "role": "test",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:test/hooks.test.js",
-      "generator": false,
-      "id": "function:test/hooks.test.js:commitStaged:function:62:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 62,
-      "name": "commitStaged",
+      "line": 27,
+      "name": "runCli",
       "parameters": [
         "root",
-        "message = 'Test commit'"
+        "...args"
       ],
       "path": "test/hooks.test.js",
-      "qualifiedName": "commitStaged",
-      "role": "test",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:test/hooks.test.js",
-      "generator": false,
-      "id": "function:test/hooks.test.js:commitAll:function:70:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 70,
-      "name": "commitAll",
-      "parameters": [
-        "root",
-        "message = 'Test commit'"
-      ],
-      "path": "test/hooks.test.js",
-      "qualifiedName": "commitAll",
-      "role": "test",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": true,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:test/hooks.test.js",
-      "generator": false,
-      "id": "function:test/hooks.test.js:addPostChangeCustomization:function:75:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 75,
-      "name": "addPostChangeCustomization",
-      "parameters": [
-        "root",
-        "component",
-        "instruction"
-      ],
-      "path": "test/hooks.test.js",
-      "qualifiedName": "addPostChangeCustomization",
+      "qualifiedName": "runCli",
       "role": "test",
       "static": false,
       "visibility": "internal"
@@ -8438,10 +8518,10 @@
       "extractor": "javascript",
       "fileId": "file:test/stack.test.js",
       "generator": false,
-      "id": "function:test/stack.test.js:source:function:592:18",
+      "id": "function:test/stack.test.js:source:function:667:18",
       "kind": "function",
       "language": "javascript",
-      "line": 592,
+      "line": 667,
       "name": "source",
       "parameters": [
         "cityRegions"

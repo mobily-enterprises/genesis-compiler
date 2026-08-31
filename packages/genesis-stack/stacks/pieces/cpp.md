@@ -12,6 +12,18 @@ C and C++ translation-unit, header, callable, ownership, build, and test convent
 
 - `cpp`
 
+## Guidance
+
+- Derive one smallest C or C++ lane from established product intent: an
+  executable, a reusable library, or both; the supported platform; and the
+  first observable behavior. Ask only unresolved product or interface
+  questions instead of presenting build systems and frameworks as product
+  choices.
+- Follow one build and test path selected by the request or existing source.
+  Read only the exact official guidance it requires; do not survey alternative
+  build systems, libraries, engines, or layouts unless a concrete failure
+  requires one exact investigation.
+
 ## Adoption
 
 - Identify the actual build system and presets, compiler and language level,

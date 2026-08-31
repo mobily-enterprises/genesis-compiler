@@ -12,7 +12,7 @@ import {
 } from './paths.js';
 import { normalizeSource, pathState, writeFileAtomic } from './utils.js';
 
-export const CURRENT_PROJECT_FORMAT_VERSION = 1;
+export const CURRENT_PROJECT_FORMAT_VERSION = 2;
 export const CURRENT_PROJECT_FORMAT_SOURCE = `${CURRENT_PROJECT_FORMAT_VERSION}\n`;
 
 const VERSION_PATTERN = /^(0|[1-9][0-9]*)\n?$/u;

@@ -1,0 +1,63 @@
+# Stack piece: laravel-mysql
+
+## Description
+
+Laravel MySQL connection, migration, Eloquent, and database environment conventions.
+
+## Requires
+
+- `laravel`
+- `mysql`
+
+## Conflicts
+
+- `laravel-postgresql`
+
+## Environment defaults
+
+- Default `DB_CONNECTION`: `mysql`
+- Default `DB_HOST`: `127.0.0.1`
+- Default `DB_PORT`: `3306`
+- Default `DB_DATABASE`: `laravel`
+- Default `DB_USERNAME`: `root`
+
+## Resources
+
+```json genesis-resource
+{
+  "id": "database",
+  "kind": "mysql",
+  "environmentAlternatives": [
+    {
+      "bindings": {
+        "database": "DB_DATABASE",
+        "host": "DB_HOST",
+        "password": "DB_PASSWORD",
+        "port": "DB_PORT",
+        "username": "DB_USERNAME"
+      },
+      "allowEmpty": ["password"],
+      "preferred": true
+    },
+    {
+      "bindings": {
+        "url": "DB_URL"
+      }
+    }
+  ]
+}
+```
+
+## Guidance
+
+- Use Laravel's application-owned migrations and seeders. Add the exact
+  `php artisan migrate` or production `php artisan migrate --force` operation
+  to the applicable project contract only when that consumer owns executing it.
+- Keep the project Resource contract aligned with `config/database.php` if the
+  application deliberately changes Laravel's conventional environment names.
+
+## Adoption
+
+- Confirm the selected connection, URL alternative, individual `DB_*` names,
+  migrations, seeders, and production migration ownership from source before
+  declaring readiness or connecting to the database.

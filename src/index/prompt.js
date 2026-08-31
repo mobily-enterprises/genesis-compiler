@@ -25,7 +25,7 @@ const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
   adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
-  deslop: 'Simplify the current Git-visible work without making unrelated changes.',
+  deslop: 'Deslop the latest commit.',
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
@@ -107,6 +107,7 @@ function renderPrompt({
   skills = '',
   guidance = '',
   cleanup = '',
+  postChange = '',
   adoption = '',
   engineeringGuidance = '',
 }) {
@@ -126,6 +127,7 @@ function renderPrompt({
     ...(guidance ? ['', 'SELECTED STACK GUIDANCE', '', guidance] : []),
     ...(adoption ? ['', 'SELECTED STACK ADOPTION GUIDANCE', '', adoption] : []),
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
+    ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
     '',
   ].join('\n');
@@ -451,6 +453,7 @@ export async function generateProjectPrompt({
     engineeringGuidance: engineering.guidance,
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
+    postChange: task === 'work' ? stack.postChange : '',
     cleanup: task === 'deslop' ? stack.deslop : '',
   });
   return {

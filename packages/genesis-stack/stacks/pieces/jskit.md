@@ -12,10 +12,26 @@ https://mobily-enterprises.github.io/jskit-ai/
 
 ## Guidance
 
+- Derive one smallest JSKIT lane from established product intent instead of
+  asking the user to choose framework shape: a public page uses the minimal
+  foundation; navigation or settings uses the shell foundation; persistent
+  records add the matching database integration and one CRUD pattern;
+  login-required records use the shell, authentication, matching database
+  integration, and one CRUD pattern; and an administrative dashboard uses the
+  shell plus its relevant authenticated dashboard pattern. These are routing
+  examples, not substitutes for unresolved product, access, or data decisions.
 - Read the authoritative JSKIT framework guide at
-  `https://mobily-enterprises.github.io/jskit-ai/guide/` and select the narrow
-  relevant source pattern from
-  `https://mobily-enterprises.github.io/jskit-ai/patterns/` before implementing.
+  `https://mobily-enterprises.github.io/jskit-ai/guide/` and only the foundation
+  and next source pattern required by that lane from
+  `https://mobily-enterprises.github.io/jskit-ai/patterns/`. Do not compare every
+  foundation, clone the whole framework repository, inspect unrelated package
+  internals, or delegate research unless a concrete failure requires one exact
+  investigation.
+- When local authentication is selected, ask whether the relevant application
+  surfaces are public or login-required and expose
+  `AUTH_LOCAL_SESSION_SECRET` as a required environment name in the project's
+  established environment contract and committed environment example. Never
+  commit or invent its value.
 - Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
   contract at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
@@ -38,7 +54,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   composition, package-owned migrations, explicit repositories/features/named
   actions, and current client resources without running a broad package update.
 - Compare the real package scripts with JSKIT's current Workspace setup,
-  Launch, verification, and consumer-owned Deployment proposal. Genesis keeps
+  Outputs, Verification, and consumer-owned Deployment proposal. Genesis keeps
   that extra section opaque; the deployment consumer validates it. Older source
   needs a complete project-owned override until a separately approved port
   supplies the current commands.
@@ -47,7 +63,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   component when the script or preparation file does not exist.
 - When authenticated Preview exists, preserve the app-owned Preview identity
   command, selectors, protocol, environment names, runtime, and timeout in the
-  project's Launch declaration. A host-saved identity name/value is not a
+  project's Outputs declaration. A host-saved identity name/value is not a
   substitute for this application contract.
 - Treat generator descriptors, receipts, sync commands, legacy service
   locators, and retired tool manifests as migration evidence only. Translate
@@ -57,7 +73,6 @@ https://mobily-enterprises.github.io/jskit-ai/
 ## Workspace setup
 
 - Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
-- Prepare `Prepare database` with `nodejs` if `scripts/prepare-database.js` exists: `npm` `run` `db:prepare`
 
 ## Environment files
 
@@ -97,7 +112,6 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Ready when: `GET` `/api/health` returns `200`
 - Prepare `Install dependencies`: `npm` `ci`
 - Build `Build`: `npm` `run` `build`
-- Migrate `Prepare database`: `npm` `run` `db:prepare`
 - Serve `Start`: `npm` `start`
 
 ## Deslop

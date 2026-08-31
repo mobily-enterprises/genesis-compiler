@@ -46,6 +46,25 @@ function stackGuidance(stack) {
   ];
 }
 
+function stackContracts(stack) {
+  if (stack.projectContracts.length === 0) return [];
+  return [
+    '',
+    '## Project Stack contracts',
+    '',
+    'These exact project-owned sections in `genesis/stack.md` are authoritative. Genesis executes only Verification; each other named consumer owns its section.',
+    '',
+    ...stack.projectContracts.flatMap(({ name, lines }) => [
+      `### \`## ${name}\``,
+      '',
+      '```markdown',
+      ...lines,
+      '```',
+      '',
+    ]),
+  ];
+}
+
 function pathMatchesTarget(filePath, target) {
   return !target || filePath === target || filePath.startsWith(`${target}/`);
 }
@@ -108,6 +127,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     '',
     ...stackSummary(stack),
     ...stackGuidance(stack),
+    ...stackContracts(stack),
     '',
     '## Existing functions',
     '',

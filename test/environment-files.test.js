@@ -25,7 +25,7 @@ test('JSKIT declares its environment requirements without reading or writing val
     files: [{
       format: 'dotenv',
       path: '.env',
-      source: 'component:jskit',
+      source: 'project',
     }],
     resources: [],
     diagnostics: [],
@@ -71,7 +71,7 @@ test('environment inspection reports resource inputs without exposing their valu
   assert.deepEqual(missing.environmentDefaults, [{
     name: 'DB_CLIENT',
     value: 'mysql2',
-    sources: ['component:jskit-mysql'],
+    sources: ['project'],
   }]);
 
   const ready = await inspectEnvironment({
@@ -103,7 +103,7 @@ test('database integration defaults complete the selected driver without overrid
   assert.deepEqual(inspected.environmentDefaults, [{
     name: 'DB_CLIENT',
     value: 'pg',
-    sources: ['component:jskit-postgresql'],
+    sources: ['project'],
   }]);
 });
 

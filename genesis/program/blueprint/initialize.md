@@ -1,6 +1,6 @@
 # Initialize Genesis
 
-Installs the small explanatory project structure and Codex integration without
+Installs the small explanatory project structure and agent integrations without
 selecting technology or replacing existing authored material.
 
 ## Sources
@@ -14,6 +14,9 @@ selecting technology or replacing existing authored material.
 - `src/index/stack.js`
 - `src/index/agent-skills.js`
 - `src/index/codex-hooks.js`
+- `src/index/opencode-plugin.js`
+- `src/index/session-context.js`
+- `plugins/opencode/project-guidance.js`
 - `src/index/code-index.js`
 
 ## Public contract
@@ -21,10 +24,24 @@ selecting technology or replacing existing authored material.
 `initialize()` creates an empty `genesis/blueprint.md`, a default focused
 `genesis/engineering.md`, an empty optional `genesis/stack.md`, the current
 `genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,
-and the project-local Codex hooks while preserving authored files, unmanaged or
-customized skills, and existing hooks. It also creates the derived Machine and
-Program City files; with no selected technology, Machine City is explicitly
-unconfigured while Program City remains usable. It selects no technology.
+and the project-local Codex and OpenCode guidance adapters while preserving
+authored files, unmanaged or customized skills, and unrelated Codex hooks. Its
+session guide prevents technology research and source creation for a new
+application until the person has established what is being built, who or what
+uses or invokes it, and its first observable useful outcome. It then asks the
+agent to follow one smallest path through selected technology guidance, or
+authoritative documentation for an unmatched technology, and broaden research
+only for a concrete failure. The guide also directs an agent
+that receives an explicit unselected technology choice to check the current
+catalog and ask before adding an exact match. A confirmed selection applies its
+dependency closure, materializes its missing operation proposals, and returns
+one preparation prompt for the current task. The agent then loads the resulting
+Stack context plus any component-declared skill before technology-owned
+guidance prepares project dependencies and operations; a declined or unmatched
+choice continues without a fabricated component or repeated prompt.
+It also creates the derived Machine and Program City files; with no selected
+technology, Machine City is explicitly unconfigured while Program City remains
+usable. It selects no technology.
 Repeating it is idempotent. It is the direct starting operation for a new
 project and the initialization step reused by existing-project adoption.
 
@@ -38,7 +55,9 @@ project files, skill synchronization, and hook installation succeed.
 
 - `initializeProject()` — requires a new or current project format, creates missing project files, and writes the new marker after skill and hook installation.
 - `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.
-- `installCodexHooks()` — merges Genesis lifecycle hooks into existing Codex configuration.
+- `projectSessionContext()` — renders the one portable operating guide shared by agent adapters and hosts.
+- `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, clear, and compaction.
+- `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction.
 - `parseBlueprintSource()` — defines the small Blueprint structure used later.
 - `parseEngineeringSource()` — defines the portable engineering selection structure.
 - `buildProjectIndex()` — refreshes both replaceable City projections.

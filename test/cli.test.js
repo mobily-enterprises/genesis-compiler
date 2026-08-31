@@ -80,10 +80,37 @@ test('CLI lists a project-recorded Stack catalog without host flags', async (t) 
   const result = JSON.parse(stdout);
 
   assert.equal(result.status, 'ok');
-  assert.equal(result.pieces.length, 17);
+  assert.equal(result.pieces.length, 20);
   assert.equal(result.pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(result.pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(result.pieces.some(({ id }) => id === 'java'), true);
+});
+
+test('naked CLI bootstraps an installed first-party catalog without exposing package flags', async (t) => {
+  const root = await testProject(t, { stack: [], stackPackages: [] });
+  const listed = await exec(process.execPath, [
+    cli, 'stack', 'list', '--project-root', root, '--json',
+  ]);
+  const pieces = JSON.parse(listed.stdout).pieces;
+
+  assert.equal(pieces.length, 20);
+  assert.equal(pieces.some(({ id }) => id === 'laravel'), true);
+  assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
+  assert.equal(pieces.some(({ id }) => id === 'python'), true);
+  assert.equal(pieces.some(({ id }) => id === 'vue'), true);
+
+  const session = await exec(process.execPath, [cli, 'hook', 'session', '--project-root', root]);
+  assert.match(session.stdout, /Available Stack components:.*`jskit`.*`nodejs`.*`python`.*`vue`/u);
+  assert.doesNotMatch(session.stdout, /Available Stack components:.*genesis-stack/u);
+
+  const added = await exec(process.execPath, [
+    cli, 'stack', 'add', 'python', '--project-root', root,
+  ]);
+  assert.match(added.stdout, /# Prepare the selected Stack/u);
+  assert.match(added.stdout, /Continue this same task now:/u);
+  const stack = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.match(stack, /## Stack packages\n- `genesis-stack`/u);
+  assert.match(stack, /## Components\n- `python`/u);
 });
 
 test('CLI writes both City projections and queries existing functions', async (t) => {
@@ -122,7 +149,7 @@ test('CLI adopt initializes an existing project and returns its operational adop
   assert.match(stdout, /Do not install dependencies, prepare a database/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '1\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
 });
 
 test('CLI prints a directly usable prompt and accepts an improvement request', async (t) => {

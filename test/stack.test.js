@@ -17,32 +17,38 @@ const REACTIVE_STATE_HYDRATION = `### Reactive state hydration
 - Persist user-selected filters and screen context in the URL when they must survive navigation.
 - Test stateful screens by navigating away and back with a warm query cache, including browser back/forward navigation.`;
 
-test('stack add stores external package ownership plus ids and dependency closure', async (t) => {
+test('stack add stores dependency closure and materializes project operation contracts', async (t) => {
   const stackPackages = ['genesis-stack'];
   const root = await testProject(t, { stack: ['nodejs'], stackPackages });
   const result = await addStackPieces({ pieces: ['jskit-mysql'], projectRoot: root, stackPackages });
   assert.deepEqual(result.components, ['nodejs', 'jskit', 'mysql', 'jskit-mysql']);
-  assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), `# Stack
-
-## Stack packages
-- \`genesis-stack\`
-
-## Components
-- \`nodejs\`
-- \`jskit\`
-- \`mysql\`
-- \`jskit-mysql\`
-`);
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.match(source, /## Stack packages\n- `genesis-stack`/u);
+  assert.match(source, /## Components\n- `nodejs`\n- `jskit`\n- `mysql`\n- `jskit-mysql`/u);
+  assert.match(source, /## Resources\n\n```json genesis-resource[\s\S]*"database": "DB_NAME"/u);
+  assert.match(source, /## Environment defaults\n\n- Default `DB_CLIENT`: `mysql2`/u);
+  assert.match(source, /## Environment files\n\n- Dotenv `.env`/u);
+  assert.match(source, /## Verification\n\n- Verify `application`: `npm` `run` `verify`/u);
+  assert.match(source, /## Workspace setup\n\n- Prepare `Install dependencies`/u);
+  assert.match(source, /## Outputs\n\n### Target `app`: Run app/u);
+  assert.match(source, /## Deployment\n\n- Runtimes: `nodejs`/u);
+  assert.match(result.prompt, /# Prepare the selected Stack/u);
+  assert.match(result.prompt, /future catalog releases must not silently change it/u);
+  assert.match(result.prompt, /## Project contracts to satisfy/u);
+  assert.match(result.prompt, /For a new project, implement the source and commands/u);
+  assert.match(result.prompt, /~~~markdown\n```json genesis-resource[\s\S]*```\n~~~/u);
+  assert.doesNotMatch(result.prompt, /```markdown\n```json genesis-resource/u);
 });
 
 test('a recorded Stack package is sufficient for standalone catalog discovery', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
   const pieces = await listStackPieces({ projectRoot: root });
 
-  assert.equal(pieces.length, 17);
+  assert.equal(pieces.length, 20);
   assert.equal(pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(pieces.some(({ id }) => id === 'java'), true);
+  assert.equal(pieces.some(({ id }) => id === 'laravel'), true);
 });
 
 test('an initialized Stack may intentionally select no technology', async (t) => {
@@ -153,6 +159,74 @@ test('an external Stack package exposes concrete host recipes without framework 
   assert.deepEqual(pieces.find(({ id }) => id === 'php').extensions, []);
 });
 
+test('Laravel integrations materialize conventional database names and non-secret defaults', async (t) => {
+  const mysqlRoot = await testProject(t, { stack: ['laravel-mysql'] });
+  const mysql = await readStack(mysqlRoot);
+  assert.deepEqual(mysql.environmentDefaults, [
+    { name: 'DB_CONNECTION', value: 'mysql', sources: ['project'] },
+    { name: 'DB_DATABASE', value: 'laravel', sources: ['project'] },
+    { name: 'DB_HOST', value: '127.0.0.1', sources: ['project'] },
+    { name: 'DB_PORT', value: '3306', sources: ['project'] },
+    { name: 'DB_USERNAME', value: 'root', sources: ['project'] },
+  ]);
+  assert.equal(mysql.environmentDefaults.some(({ name }) => name === 'DB_PASSWORD'), false);
+  assert.deepEqual(mysql.resources[0].resource.environmentAlternatives[0].bindings, {
+    database: 'DB_DATABASE',
+    host: 'DB_HOST',
+    password: 'DB_PASSWORD',
+    port: 'DB_PORT',
+    username: 'DB_USERNAME',
+  });
+  assert.match(
+    await readFile(path.join(mysqlRoot, 'genesis/stack.md'), 'utf8'),
+    /## Environment defaults[\s\S]*Default `DB_DATABASE`: `laravel`[\s\S]*Default `DB_USERNAME`: `root`/u,
+  );
+
+  const postgresqlRoot = await testProject(t, { stack: ['laravel-postgresql'] });
+  const postgresql = await readStack(postgresqlRoot);
+  assert.deepEqual(postgresql.environmentDefaults, [
+    { name: 'DB_CONNECTION', value: 'pgsql', sources: ['project'] },
+    { name: 'DB_DATABASE', value: 'laravel', sources: ['project'] },
+    { name: 'DB_HOST', value: '127.0.0.1', sources: ['project'] },
+    { name: 'DB_PORT', value: '5432', sources: ['project'] },
+    { name: 'DB_USERNAME', value: 'postgres', sources: ['project'] },
+  ]);
+});
+
+test('current-format reads reject selected components whose contracts were not materialized', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit'],
+    materializeContracts: false,
+    syncSkills: false,
+  });
+
+  await assert.rejects(
+    readStack(root),
+    (error) => (
+      error.code === 'STACK_PROJECT_CONTRACTS_INCOMPLETE'
+      && error.details.sections.includes('Verification')
+      && error.details.sections.includes('Outputs')
+    ),
+  );
+});
+
+test('stack preparation is emitted once and preserves existing project contracts for review', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    sections: [{ name: 'Outputs', lines: ['project-owned output'] }],
+  });
+
+  const first = await addStackPieces({ pieces: ['jskit'], projectRoot: root });
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.match(source, /## Outputs\n\nproject-owned output/u);
+  assert.match(first.prompt, /existing project contracts remained authoritative[\s\S]*`## Outputs`/u);
+  assert.match(first.prompt, /Reconcile them against the newly selected technology/u);
+
+  const second = await addStackPieces({ pieces: ['jskit'], projectRoot: root });
+  assert.equal(second.status, 'unchanged');
+  assert.equal(second.prompt, '');
+});
+
 test('common language Stack pieces select shared structural indexers', async (t) => {
   const root = await testProject(t, {
     stack: ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'],
@@ -221,7 +295,7 @@ test('PostgreSQL is a portable alternative database integration', async (t) => {
   );
 });
 
-test('project Verify commands replace component defaults', async (t) => {
+test('project Verification commands remain authoritative after materialization', async (t) => {
   const root = await testProject(t, {
     stack: ['nodejs', 'jskit'],
     commands: ['- Verify `focused`: `node` `verify.js`'],
@@ -232,7 +306,7 @@ test('project Verify commands replace component defaults', async (t) => {
   }]);
 });
 
-test('project Resources and Environment defaults completely replace component contracts', async (t) => {
+test('existing project Resources and Environment defaults remain authoritative during selection', async (t) => {
   const projectResource = {
     id: 'catalog-store',
     kind: 'custom-sql',
@@ -527,6 +601,7 @@ test('retired construction commands are rejected instead of silently migrated', 
       '- Develop `server`: `npm` `start`',
       '- Verify `tests`: `npm` `test`',
     ],
+    materializeContracts: false,
     syncSkills: false,
   });
   await assert.rejects(

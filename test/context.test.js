@@ -65,3 +65,19 @@ test('context includes effective selected Stack guidance', async (t) => {
   assert.match(result.context, /## Engineering approach/u);
   assert.match(result.context, /smallest targeted change/u);
 });
+
+test('context exposes exact durable project Stack contracts on demand', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    files: { 'src/server.js': 'export function startServer() {}\n' },
+  });
+
+  const result = await getContext({ paths: ['src/server.js'], projectRoot: root });
+
+  assert.match(result.context, /## Project Stack contracts/u);
+  assert.match(result.context, /### `## Resources`/u);
+  assert.match(result.context, /"database": "DB_NAME"/u);
+  assert.match(result.context, /### `## Verification`/u);
+  assert.match(result.context, /### `## Outputs`/u);
+  assert.match(result.context, /Genesis executes only Verification/u);
+});

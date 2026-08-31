@@ -26,6 +26,9 @@ test("genesis-stack is one static optional catalog containing every curated tech
     "jskit-postgresql.md",
     "jskit.md",
     "kotlin.md",
+    "laravel-mysql.md",
+    "laravel-postgresql.md",
+    "laravel.md",
     "mysql.md",
     "nodejs.md",
     "php.md",
@@ -41,6 +44,10 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.doesNotMatch(jskit, /## Skill/u);
   assert.doesNotMatch(jskit, /@jskit-ai\/agent-docs/u);
   assert.match(jskit, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\//u);
+  assert.match(jskit, /one smallest JSKIT lane/u);
+  assert.match(jskit, /login-required records use the shell, authentication/u);
+  assert.match(jskit, /Do not compare every\s+foundation/u);
+  assert.match(jskit, /AUTH_LOCAL_SESSION_SECRET/u);
   assert.match(jskit, /\/guide\/framework\/material-3/u);
   assert.match(jskit, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(jskit, /## Outputs/u);
@@ -49,4 +56,22 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.doesNotMatch(jskit, /## Launch/u);
   assert.match(jskit, /- Recreate on restore: `node_modules`/u);
   assert.doesNotMatch(jskit, /Recreate on restore: `dist`/u);
+  assert.doesNotMatch(
+    jskit,
+    /^- (?:Prepare|Build|Serve|Run|Verify).*`db:prepare`$/mu
+  );
+
+  const cpp = await readFile(path.join(root, manifest.genesis.stackPieces, "cpp.md"), "utf8");
+  assert.match(cpp, /executable, a reusable library, or both/u);
+  assert.match(cpp, /do not survey alternative\s+build systems, libraries, engines, or layouts/u);
+
+  const laravelMysql = await readFile(
+    path.join(root, manifest.genesis.stackPieces, "laravel-mysql.md"),
+    "utf8"
+  );
+  assert.match(laravelMysql, /Default `DB_HOST`: `127\.0\.0\.1`/u);
+  assert.match(laravelMysql, /Default `DB_PORT`: `3306`/u);
+  assert.match(laravelMysql, /Default `DB_DATABASE`: `laravel`/u);
+  assert.match(laravelMysql, /Default `DB_USERNAME`: `root`/u);
+  assert.doesNotMatch(laravelMysql, /Default `DB_PASSWORD`/u);
 });

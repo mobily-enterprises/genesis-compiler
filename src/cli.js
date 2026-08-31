@@ -20,12 +20,7 @@ import {
   verify,
 } from './index.js';
 import {
-  authorizeCodexTurn,
   codexAdoptionRecommendation,
-  codexSessionContext,
-  completeCodexTurn,
-  discardCodexTurn,
-  recordCodexTurn,
 } from './index/codex-hooks.js';
 import { engineeringProfile, readEngineeringBaseline } from './index/engineering.js';
 import { asDiagnostic, fail } from './index/errors.js';
@@ -33,6 +28,9 @@ import {
   inspectProjectFormat,
   projectFormatDiagnostic,
 } from './index/project-format.js';
+import { projectSessionContext } from './index/session-context.js';
+import { installedFirstPartyStackPackages } from './index/stack-catalog.js';
+import { readStack } from './index/stack.js';
 
 const USAGE = `Usage:
   genesis init
@@ -138,8 +136,8 @@ function parseCommand(argv) {
         'Command inspect requires environment or section <name>.',
       );
     }
-  } else if (command === 'hook' && (operands.length !== 1 || !['authorize', 'begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
-    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, authorize, stop, end.');
+  } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session'].includes(operands[0]))) {
+    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session.');
   } else if (!['adopt', 'context', 'hook', 'index', 'inspect', 'prompt'].includes(command) && operands.length > 0) {
     fail('CLI_EXTRA_ARGUMENT', `Command ${command} accepts no arguments.`);
   }
@@ -266,8 +264,6 @@ function writeResult(command, result) {
   }
   if (command === 'hook') {
     if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
-    else if (result.kind === 'authorize') line(process.stdout, `authorize: ${result.status}`);
-    else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
     return;
   }
   if (command === 'stack' && Array.isArray(result.pieces)) {
@@ -289,26 +285,27 @@ function writeResult(command, result) {
     }
   }
   if (result.guidance) line(process.stdout, result.guidance);
+  if (result.prompt) {
+    line(process.stdout, '');
+    process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
+  }
   line(process.stdout, `${command}: ${result.status}`);
 }
 
-async function hookInput() {
-  if (process.stdin.isTTY) fail('CODEX_HOOK_INPUT_INVALID', 'Codex hook input must be supplied on stdin.');
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of process.stdin) {
-    bytes += chunk.length;
-    if (bytes > 1024 * 1024) fail('CODEX_HOOK_INPUT_INVALID', 'Codex hook input exceeds 1 MiB.');
-    chunks.push(chunk);
+async function cliStackPackages(projectRoot, supplied) {
+  if (supplied.length > 0) return supplied;
+  try {
+    const stack = await readStack(projectRoot);
+    if (stack.stackPackages.length > 0) return [];
+  } catch (error) {
+    if (error?.code !== 'STACK_REQUIRED') return [];
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (error) {
-    fail('CODEX_HOOK_INPUT_INVALID', `Codex hook input is invalid JSON: ${error.message}.`);
-  }
+  return installedFirstPartyStackPackages({ projectRoot });
 }
 
 async function execute({ command, operands, options }, { signal } = {}) {
   const projectRoot = options.projectRoot || process.cwd();
-  const stackPackages = options.stackPackages || [];
+  const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
   if (command === 'init') return initialize({ projectRoot, stackPackages });
   if (command === 'migrate') return migrate({ projectRoot, stackPackages });
   if (command === 'adopt') {
@@ -382,20 +379,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
     if (operands[0] === 'discover') {
       return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
     }
-    if (operands[0] === 'session') {
-      return { kind: 'session', ...await codexSessionContext({ projectRoot }) };
-    }
-    if (operands[0] === 'authorize') {
-      return { kind: 'authorize', ...await authorizeCodexTurn({ projectRoot }) };
-    }
-    const input = await hookInput();
-    if (operands[0] === 'begin') {
-      return { kind: 'begin', ...await recordCodexTurn({ input, projectRoot }) };
-    }
-    if (operands[0] === 'end') {
-      return { kind: 'end', ...await discardCodexTurn({ input, projectRoot }) };
-    }
-    return { kind: 'stop', status: 'ready', output: await completeCodexTurn({ input, projectRoot }) };
+    return { kind: 'session', ...await projectSessionContext({ projectRoot, stackPackages }) };
   }
   if (command === 'verify') {
     return verify({

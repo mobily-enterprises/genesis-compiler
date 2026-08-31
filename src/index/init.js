@@ -6,6 +6,7 @@ import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { installCodexHooks } from './codex-hooks.js';
 import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
 import { gitContext } from './git.js';
+import { installOpenCodePlugin } from './opencode-plugin.js';
 import {
   BLUEPRINT_PATH,
   ENGINEERING_PATH,
@@ -44,22 +45,32 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
   const stack = await readStack(root, { stackPackages });
   const skills = await syncProjectSkills({ projectRoot: root, stack });
-  const hooks = await installCodexHooks({ projectRoot: root });
+  const [hooks, openCodePlugin] = await Promise.all([
+    installCodexHooks({ projectRoot: root }),
+    installOpenCodePlugin({ projectRoot: root }),
+  ]);
   const version = projectFormat.status === 'uninitialized'
     ? await createIfMissing(root, PROJECT_VERSION_PATH, CURRENT_PROJECT_FORMAT_SOURCE)
     : null;
-  const changedFiles = [...created, ...hooks.changedFiles, ...skills.changedFiles, version]
+  const changedFiles = [
+    ...created,
+    ...hooks.changedFiles,
+    ...openCodePlugin.changedFiles,
+    ...skills.changedFiles,
+    version,
+  ]
     .filter(Boolean)
     .sort();
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: changedFiles.length > 0
-      ? 'Initialized Genesis, Agent Skills, and project Codex hooks.'
-      : 'Genesis, its Agent Skills, and project Codex hooks are already initialized.',
+      ? 'Initialized Genesis, Agent Skills, and project guidance for Codex and OpenCode.'
+      : 'Genesis, its Agent Skills, and project guidance for Codex and OpenCode are already initialized.',
     changedFiles,
     diagnostics: skills.diagnostics,
     guidance: [
-      'Open Codex and use /hooks to review and trust the project hooks.',
+      'Open Codex and use /hooks to review and trust the project guidance hook.',
+      'OpenCode loads the project guidance plugin automatically.',
       'Genesis workflow skills are available in .agents/skills/.',
       'Describe product intent in genesis/blueprint.md.',
       'Choose the project engineering approach with genesis engineering set <profile>.',

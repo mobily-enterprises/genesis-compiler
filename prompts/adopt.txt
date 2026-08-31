@@ -26,8 +26,9 @@ Adoption requirements.
 
 Read every selected technology skill named by the regenerated prompt and its
 relevant existing-application migration reference. Apply all SELECTED STACK
-ADOPTION GUIDANCE. Component defaults describe current foundations and are
-hypotheses until they match this source. They do not upgrade an older project.
+ADOPTION GUIDANCE. Materialized component proposals describe current
+foundations and remain hypotheses until they match this source. They do not
+upgrade an older project.
 
 Build one evidence-backed import inventory covering the selected technologies,
 public environment/resource declarations, concrete Verification commands, and
@@ -36,8 +37,8 @@ selected technology skill and the section's declared schema for any
 consumer-specific detail; do not invent a generic operational grammar.
 
 Translate observed contracts into exact project-owned Stack sections whenever
-the selected components' defaults differ. A project section replaces the
-component declaration for that concern, so it must be complete. Inspect retired
+a materialized proposal differs. Replace the complete section for that concern;
+do not leave a proposal that the implementation cannot perform. Inspect retired
 or tool-specific manifests as evidence and carry every still-valid fact into
 Genesis; never add a permanent legacy reader or shim. Do not delete an old
 manifest until all of its live facts have been accounted for.

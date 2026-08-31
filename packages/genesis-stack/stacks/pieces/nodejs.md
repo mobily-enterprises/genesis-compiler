@@ -21,7 +21,7 @@ Node.js package, command, module, dependency, and test conventions.
   development, and production commands. Do not assume `npm run develop`,
   `npm test`, or `npm start` exists merely because a current foundation uses it.
 - Identify every long-running process, its workdir, host/port handling,
-  readiness signal, and shutdown ownership before declaring Launch.
+  readiness signal, and shutdown ownership before declaring Outputs.
 
 ## Deslop
 

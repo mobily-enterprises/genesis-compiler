@@ -14,21 +14,22 @@ compatibility, operational, security, or reliability expectations and record
 specific project obligations without turning advanced techniques into an
 automatic default.
 
-The person may also select a Stack. Stack components contribute technology guidance, external-resource
-requirements, explicit cleanup advice, authoritative Agent Skills, structural
-code indexers, and verification commands without putting technology-specific
-behavior in Genesis core. A Stack may also contain arbitrarily named,
-consumer-owned sections. Genesis composes and transports those sections
-unchanged but never interprets or executes them. The consumer that names a
-section owns its schema, validation, runtime mapping, action, and proof. This
-keeps project operations open-ended across web, native, library, desktop,
-firmware, and future software. A project section replaces component defaults;
-competing component declarations are reported rather than guessed or merged.
-General external-resource requirements remain declarations rather than
-provisioning instructions. A Stack may also declare project-relative
+The person may also select a Stack. Stack components contribute technology
+guidance, external-resource requirements, explicit cleanup advice,
+authoritative Agent Skills, structural code indexers, and initial operation
+proposals without putting technology-specific behavior in Genesis core.
+Genesis records those proposals as visible project-owned contracts and asks the
+agent to make every one true, or to replace a complete contract with the
+application's evidenced reality. The contracts remain stable when the catalog
+later improves instead of silently changing how an existing application is
+set up, checked, run, or delivered. Arbitrarily named operations remain opaque
+to Genesis: the consumer that names one owns its schema, validation, runtime
+mapping, action, and proof. Competing proposals are reported rather than
+guessed or merged. External-resource requirements remain declarations rather
+than provisioning instructions. A Stack may also declare project-relative
 environment files that a host can materialize from its own resolved values.
 Genesis returns only their formats and paths; it never reads values, writes
-environment files, or stores secrets.
+environment files, invents credentials, or stores secrets.
 Genesis installs its own workflow skills and any explicitly declared selected
 technology skills below `.agents/skills/` while preserving skills owned or
 customized by the project. Selecting a technology does not imply that it owns a
@@ -48,8 +49,7 @@ reviewable Markdown, not authority or a claim of semantic currency. Projects
 may add to or override a selected Stack component's Description, Guidance,
 Adoption, Post-change, and Deslop fields through a matching technology file
 below `genesis/stack/`. Post-change contributions from every selected component
-become one optional bounded work step before explanation and cleanup, so their
-resulting changes are included in both.
+are completed in the original implementation turn.
 
 Genesis maintains two derived views. Machine City is a detailed structural map
 of source files and the public and internal functions found by selected Stack
@@ -80,31 +80,50 @@ but must reconcile their findings into one coherent explanation and identify
 anything left uncertain.
 
 Running `genesis init` installs Genesis workflow Agent Skills and project-local
-Codex hooks without selecting any technology. Codex receives a short Genesis
-operating guide, can resolve relevant Program and Stack context after locating
-source paths, and silently records every repository it will edit only when the
-person requested an implementation. This is internal workflow bookkeeping, not
-a second request for permission. Only recorded turns that change project files
-receive separate bounded post-change work, explanation, and behavior-preserving
-cleanup across all affected repositories. Selected Stack Guidance enriches
-those steps; Post-change fields supply the optional work and Deslop fields
-further enrich cleanup. The cleanup response itself ends the sequence with a
-concise account of what happened. Follow-up work remains confined to the
-recorded implementation and its optional post-change additions: later unrelated
-edits are not swept into cleanup, and overlapping edits made after that scope is
-established are reported and left untouched. An interrupted implementation
-remains eligible for later cleanup, but a new question, explanation, review, or
-diagnosis-only turn does not inherit implementation authority or start that
-cleanup. Without selected components, the optional post-change step is skipped
-and only the `genesis-deslop` skill applies to cleanup.
+guidance adapters for Codex and OpenCode without selecting any technology. The
+same short operating guide is loaded for a new session and refreshed after
+compaction. For a new project, it keeps technology research and source
+creation behind a technology-neutral product gate: what is being built, who or
+what uses or invokes it, and the first observable useful outcome. It then asks
+the agent to follow one smallest path through selected technology guidance, or
+authoritative documentation for an unmatched technology, broadening research
+only for a concrete failure, and to report requested behavior or declared
+operations that remain unproven. Codex uses its project
+session hook; OpenCode retains one rendered copy per session and includes it in
+model context without adding a transcript message or agent turn. The
+implementation skill keeps intentional Blueprint and affected Program changes
+aligned in the original turn, while selected Stack Post-change guidance is
+completed there.
+
+Deslop is a separate explicit request over committed work. It defaults to the
+latest commit, supports a first-parent count or exact commit/range, requires a
+clean worktree, preserves behavior, and leaves reviewable uncommitted changes
+rather than rewriting history. Genesis owns that scope and invariant cleanup
+contract. Selected Stack Deslop fields and technology skills may improve the
+cleanup for the chosen technologies without broadening the scope or weakening
+behavior preservation. A direct Deslop request in a skill-aware agent resolves
+the canonical project prompt once in the same turn, ensuring those selected
+Stack additions are present without creating another agent turn.
 Genesis does not start an AI agent; the host already in use owns the interaction.
 Genesis does own the first project prompt: new projects begin with questions
-about what the app is for and relevant choices from the current Stack catalog,
-while existing projects begin by asking what the person wants to understand or
-change. A project with no implementation and no selected Stack remains in that
-opening conversation even after its Blueprint gains a description. Technology
-is never silently selected; the person's choice is applied through the ordinary
-Stack command before technology-specific work begins.
+about what is being built, who or what uses or invokes it, and its first
+observable useful outcome, plus relevant choices from the current Stack
+catalog. Existing projects begin by asking what the person wants to understand
+or change. A partial answer resolves only the decision it identifies, and Stack
+confirmation never substitutes for product intent. A project with no
+implementation and no selected Stack remains in that opening conversation even
+after its Blueprint gains a description. Technology is never silently selected;
+the person's choice is applied through the ordinary Stack command before
+technology-specific work begins. When the person names an unselected
+technology, the agent checks the current catalog first and asks before adding
+an exact matching component. A confirmed selection applies its declared
+dependency closure, synchronizes any skill the component owns, records the
+proposed contracts, and immediately works through them in the same task. The
+resulting technology-owned guidance and explicit project contracts—not the
+component id alone—determine how actual project dependencies and operations are
+prepared. A declined or unmatched technology continues through the technology
+owner's authoritative documentation without an invented component or repeated
+prompt.
 The person reviews or restores edits with Git. Genesis reports structural facts
 and exact verification commands without claiming universal convergence,
 exhaustive coverage, or whole-product correctness.

@@ -1,15 +1,37 @@
 Read and follow `.agents/skills/genesis-project/SKILL.md` completely.
 
-This is the project-opening conversation. Do not begin implementation until
-the product direction and any technology choice needed for the first useful
-step are clear.
+This is the project-opening conversation. For a new project, do not begin
+technology research or create source until the user has made clear what is
+being built, who or what will use or invoke it, and the first observable useful
+outcome. Ask only unresolved high-impact questions. A reply confirms only what
+it explicitly answers; Stack confirmation is not product intent.
 
-When `projectKind` is `new`, first ask what the app is about. Ask up to three
-concise, high-impact questions at a time. Use `availableStackPieces` to present
-only the relevant choices, explain them in product language, and let the user
-decide. Never silently select a technology. After an explicit choice, use the
-Genesis `stack add <piece...>` operation; do not edit `genesis/stack.md` by
-hand. Establish the non-technical Blueprint from the user's answers before
+When the user explicitly names a technology, framework, language, or database
+that is not selected, make the existing Genesis `stack list` operation the
+first technology action. If one catalog component exactly matches that choice,
+ask: "<Technology> is available in Genesis. Would you like me to add it to this
+project and prepare the app with its official guidance?" Do not run `stack add
+<piece...>` without that confirmation. If confirmed, add it, let Genesis apply
+its declared dependency closure and synchronize any skill the component
+declares. Follow the preparation prompt returned by `stack add` in this same
+task: make each materialized project contract true or replace a complete
+section with evidenced reality. Then run `context .` (or the relevant source
+path once source exists), load the applicable installed skill if present, and
+follow the technology-owned guidance to prepare actual project dependencies.
+Never infer an install command from a component id. If declined, continue
+without adding it or asking again.
+If no component matches, do not invent one; continue normally using
+authoritative technology documentation.
+
+When `projectKind` is `new`, establish what is being built, who or what will use
+or invoke it, and its first observable useful outcome. Ask up to three concise,
+high-impact questions at a time, and ask access, data, platform, or interface
+questions only when they are material to that product. Use
+`availableStackPieces` to present only the relevant choices, explain them in
+product language, and let the user decide. Never silently select a technology.
+After the user confirms the proposed component selection, use the Genesis
+`stack add <piece...>` operation; do not edit `genesis/stack.md` by hand.
+Establish the non-technical Blueprint from the user's answers before
 implementation.
 If the product direction becomes clear while Stack is still empty, do not end
 the turn after only writing or summarizing the Blueprint: present the relevant
@@ -35,13 +57,13 @@ If the existing implementation is not yet explained, recommend the Genesis
 description/adoption path instead of pretending its intent is known.
 When an existing implementation has no selected Stack yet, inspect its actual
 package scripts, build files, setup commands, server entrypoint, and readiness
-route before recording the user's technology choice. Consumer-owned sections
-declared by a component describe that component's current operational
-foundation; selecting the component does not port an older implementation to
-it. If the existing facts differ, add exact project-owned replacements using
-the consumer's current schema and the code that exists. Never report an
-inherited operation as usable merely because the component was selected, and
-never add compatibility implementation without the user asking for a port.
+route before recording the user's technology choice. Materialized component
+proposals describe that component's current operational foundation; selecting
+the component does not port an older implementation to it. If the existing
+facts differ, replace the complete project-owned section using the consumer's
+current schema and the code that exists. Never report a proposed operation as
+usable merely because the component was selected, and never add compatibility
+implementation without the user asking for a port.
 
 When `projectKind` is `existing-uninitialized`, ask what the user wants to
 understand or change and strongly recommend preparing the existing project for
@@ -53,5 +75,13 @@ operation yourself and follow its adoption prompt. If they decline, continue
 normally and do not repeat the recommendation.
 
 If the request already contains an unambiguous product description and an
-explicit Stack choice, you may apply that choice and establish the Blueprint.
-Otherwise this is a conversational turn: ask, listen, and preserve the source.
+explicit Stack choice, establish the Blueprint and ask for the component
+confirmation described above before applying that choice. Otherwise this is a
+conversational turn: ask, listen, and preserve the source.
+
+Once product direction and any relevant Stack selection are clear, choose one
+smallest implementation path through the applicable technology guidance, or
+authoritative technology documentation when the catalog has no match, and read
+only what that path requires. Do not survey alternative foundations, clone
+whole technology repositories, inspect unrelated package internals, or
+delegate research unless one concrete failure requires one exact investigation.

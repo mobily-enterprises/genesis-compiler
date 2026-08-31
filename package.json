@@ -1,8 +1,8 @@
 {
   "name": "genesis-compiler",
-  "version": "1.2.24",
+  "version": "1.2.28",
   "type": "module",
-  "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with optional Codex hooks.",
+  "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with project agent guidance.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mobily-enterprises/genesis-compiler.git"
@@ -32,11 +32,11 @@
     "prompts/describe.txt",
     "prompts/deslop.txt",
     "prompts/program.txt",
-    "prompts/reconcile.txt",
     "prompts/review.txt",
     "prompts/start.txt",
     "prompts/work.txt",
     "plugins/genesis",
+    "plugins/opencode",
     "profiles",
     "skills",
     "src"

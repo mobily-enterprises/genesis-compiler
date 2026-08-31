@@ -35,6 +35,15 @@ selected Stack Guidance. Every task receives the universal engineering gate,
 selected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill
 entrypoints and keep their optional references progressively loadable instead
 of embedding every technology manual.
+The `work` task composes effective Stack Post-change guidance into the same
+implementation turn. The `deslop` task is always explicit and defaults to the
+latest commit, with requested first-parent counts and exact commits or ranges
+resolved by the installed Deslop skill. Genesis supplies the invariant
+behavior-preserving contract while selected Stack Deslop prose adds
+technology-specific cleanup guidance. The installed Deslop skill generates
+this canonical prompt once when invoked by a direct agent request; a task whose
+Genesis context already identifies `deslop` follows the rendered prompt
+without recursively generating it.
 Prompts also identify both derived City files and the Genesis `index` operation
 for finding an existing function before another helper or public operation is
 introduced. Generated instructions name Genesis operations independently of a
@@ -43,19 +52,43 @@ skills supply the project-pinned invocation.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
 classifies an initialized source as new or existing from its Stack and
-structural index; supplies the live Stack and engineering-profile catalogs; asks what a new app is about
-or what the person wants to do with an existing app; and forbids silent
-technology selection. A `work` request for an implementation-free project with
-no selected Stack is routed back through this opening contract, even when the
-Blueprint already has a description, so the agent cannot skip explicit Stack
-selection. It also owns the adoption conversation for an existing codebase that
-does not yet have Genesis.
+structural index; supplies the live Stack and engineering-profile catalogs; and
+asks what is being built, who or what uses or invokes it, and its first
+observable useful outcome before a new project triggers technology research
+or source creation. Partial replies resolve only the decisions they identify,
+and Stack confirmation is not product intent. Existing projects begin with what
+the person wants to understand or change. A `work` request for an
+implementation-free project with no selected Stack is routed back through this
+opening contract, even when the Blueprint already has a description, so the
+agent cannot skip explicit Stack selection. It also owns the adoption
+conversation for an existing codebase that does not yet have Genesis.
+
+Once product direction is established, `start` and `work` direct the agent to
+follow one smallest implementation path through selected technology guidance,
+or authoritative documentation for an unmatched technology, read only what
+that path requires, and broaden research only for one concrete failure. Before
+completion, the work prompt compares requested observable behavior, required
+inputs and resources, declared project operations, and focused evidence with
+what actually exists and reports anything not proven.
+
+When the request explicitly names an unselected technology, the opening and
+session guidance makes `genesis stack list` the first technology action. One
+exact catalog match is presented for confirmation, then a confirmed choice is
+selected through `genesis stack add` with its dependency closure. The agent
+follows the returned preparation prompt in the same task, making each
+materialized project contract true or replacing a complete section with
+evidenced reality, and then loads `genesis context` and any applicable
+component-declared skill. Those explicit contracts and the resulting
+technology-owned guidance, rather than the component id, determine dependency
+preparation and operations. A declined or unmatched choice continues through
+ordinary authoritative technology documentation without an invented component
+or repeated prompt.
 
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
 - `generateStartPrompt()` — builds the project-opening questions and live Stack choices.
 - `observeProgram()` — makes fallible Program material safe prompt context.
-- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, and cleanup-only overlays.
+- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
 - `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.

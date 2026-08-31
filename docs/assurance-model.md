@@ -34,8 +34,7 @@ project. It creates ordinary project files with mode `0666`, directories and
 executable skill files with mode `0777`, and lets the invoking process umask
 and the destination directory's inherited ACL establish the effective mode and
 group. Atomic replacements are created beside their destination so they inherit
-the same filesystem policy before becoming visible. Private hook continuation
-state remains explicitly `0600`.
+the same filesystem policy before becoming visible.
 
 This keeps ordinary single-user projects conventional while allowing a managed
 host to require shared-group writes and no access for other users. The host is

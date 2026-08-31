@@ -11,14 +11,17 @@ import {
   writeProjectFormatVersion,
 } from './project-format.js';
 import { PROJECT_VERSION_PATH } from './paths.js';
-import { readStack } from './stack.js';
+import {
+  materializeProjectStackContracts,
+  readLegacyStack,
+} from './stack.js';
 import { uniqueSorted } from './utils.js';
 
 async function validateLegacyProject({ projectRoot, stackPackages }) {
   try {
     await readBlueprint(projectRoot, { required: true });
     await readEngineering(projectRoot);
-    await readStack(projectRoot, { stackPackages });
+    await readLegacyStack(projectRoot, { stackPackages });
     try {
       await inspectProgram(projectRoot);
     } catch (error) {
@@ -33,8 +36,13 @@ async function validateLegacyProject({ projectRoot, stackPackages }) {
   }
 }
 
+async function materializeProjectContracts({ projectRoot, stackPackages }) {
+  return materializeProjectStackContracts({ projectRoot, stackPackages });
+}
+
 const MIGRATIONS = new Map([
   [0, validateLegacyProject],
+  [1, materializeProjectContracts],
 ]);
 
 export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {
@@ -62,7 +70,8 @@ export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {
         { projectVersion: version, supportedVersion: CURRENT_PROJECT_FORMAT_VERSION },
       );
     }
-    await migration({ projectRoot: root, stackPackages });
+    const result = await migration({ projectRoot: root, stackPackages });
+    migratedFiles.push(...(result?.changedFiles || []));
     version += 1;
     await writeProjectFormatVersion(root, version);
     migratedFiles.push(PROJECT_VERSION_PATH);

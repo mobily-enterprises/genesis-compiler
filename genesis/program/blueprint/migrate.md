@@ -25,6 +25,12 @@ created by a newer version. A project with no Genesis material uses
 initialization instead; an invalid format or unsupported migration fails with a
 concrete diagnostic and does not claim the target version.
 
+The format 1 to format 2 step snapshots the previously effective Resources,
+Environment defaults, Environment files, Verification, and opaque consumer
+operations into `genesis/stack.md`. Existing project sections remain
+authoritative. After this one-time materialization, current project reads no
+longer inherit operational contracts from a changing component catalog.
+
 After advancing the format, migration performs the ordinary initialization
 sync, refreshes both derived City projections, and returns a fresh structural
 check alongside the starting version, target version, current format projection,
@@ -46,4 +52,5 @@ and perform the required action.
 - `inspectProjectFormatAtRoot()` — classifies new, unversioned, older, current, newer, and invalid projects.
 - `projectFormatDiagnostic()` — supplies stable mismatch codes and corrective guidance.
 - `migrateProject()` — validates and applies installed forward steps, then reuses initialization synchronization.
+- `materializeProjectStackContracts()` — records format 1 component operations as format 2 project contracts.
 - `runCli()` — emits mismatch warnings and gates format-dependent commands.

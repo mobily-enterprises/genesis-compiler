@@ -36,8 +36,8 @@ Genesis keeps each instruction at one useful level:
 - `prompts/<task>.txt` is a task launcher. It selects the relevant
   workflow skill and states only that turn's edit boundary.
 - a declared Stack package's `stacks/pieces/<component>.md` supplies concise Description, supplemental
-  Guidance, Adoption requirements, Resources, Deslop overlays, structural Indexers, verification
-  commands, opaque consumer sections, and an optional authoritative Agent Skill source.
+  Guidance, Adoption requirements, initial operation proposals, Deslop overlays,
+  structural Indexers, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
 - `profiles/engineering/*.md` owns the installed versioned engineering
@@ -57,17 +57,18 @@ composed without creating a colliding generic skill.
 `genesis adopt [product guidance...]` is the explicit starting point for a
 nonempty project. It preserves source, calls the same idempotent initialization
 used by `genesis init`, and prints an `adopt` prompt for the current agent to
-follow. Adoption first records observed Stack components, regenerates itself so
-their technology-specific `## Adoption` requirements are present, translates
-the application's real operational contracts into project Stack sections, and
-then creates one Blueprint and subsystem-oriented Program.
+follow. Adoption first records observed Stack components, follows the
+preparation prompt returned by selection so their technology-specific `##
+Adoption` requirements and proposed project contracts are visible, translates
+those contracts to match the application's evidenced reality, and then creates
+one Blueprint and subsystem-oriented Program.
 
-Adoption does not upgrade an application's technology foundation. Component
-defaults apply only when direct source evidence matches. Older or otherwise
+Adoption does not upgrade an application's technology foundation. Materialized
+component proposals are starting candidates, not evidence. Older or otherwise
 different applications receive complete project-owned environment/resource,
-Verification, and consumer-owned opaque declarations as applicable. Genesis
-does not interpret those opaque bodies; the consumer's schema and technology
-skill determine what must be preserved.
+Verification, and consumer-owned opaque declarations that match source reality.
+Genesis does not interpret those opaque bodies; the consumer's schema and
+technology skill determine what must be preserved.
 
 Codex users can run `genesis codex install` once to install the packaged
 Genesis discovery plugin. Its `SessionStart` hook executes before the first
@@ -77,26 +78,45 @@ does not perform adoption automatically. If the user accepts, Codex runs the
 command itself and follows its returned prompt in the same conversation. Other
 hosts can call `adoptProject()` and send its `prompt` directly.
 
-Codex can instead use the project-local hooks installed by `genesis init`.
-Those hooks inject a short operating guide and record the Git-visible state when
-each user prompt begins. Before editing for an explicit user implementation
-request, Codex marks that turn with `genesis hook authorize`. Only an authorized
-turn whose project files changed can request bounded continuations; unmarked
-turns finish normally even if another process changes the checkout. Selected
-`Post-change` contributions compose into one optional code-changing turn;
-Genesis then reconciles Blueprint and affected Program explanations from the
-complete Git-visible change set and Deslops the implementation. The Deslop
-response is the concise user-facing completion. The hooks invoke the same
-Genesis project operations and never start another agent process. A per-session
-phase permits only `implementation -> optional post-change -> reconcile ->
-deslop -> done`. Empty Post-change content skips that phase. Genesis refreshes
-both City projections after reconciliation so Deslop sees the current
-explanation and function inventory, then refreshes them again after Deslop in
-case cleanup changed the implementation map.
+Codex and OpenCode can use the project-local adapters installed by `genesis
+init`. Both receive the same short operating guide for a new session and after
+compaction. Codex uses `SessionStart` for startup, clear, and compact events.
+OpenCode renders once per session, keeps that value active in its stateless
+model requests, and rerenders after its `session.compacted` event. Neither
+adapter records a user message, authorizes edits, intercepts completion, or
+requests another model turn. Selected `Post-change` contributions are included
+in the original implementation prompt, whose project skill also keeps
+intentional Blueprint and affected Program changes aligned.
+
+The operating guide dynamically lists only the component ids in the currently
+available Stack catalogs. The naked CLI uses an explicitly installed
+first-party `genesis-stack` package as its initial catalog without exposing the
+package name to the agent or scanning arbitrary packages. When the user names
+an unselected technology that exactly matches a listed component, the agent
+confirms before adding it. A confirmed selection uses the ordinary `stack add`
+operation, applies dependency closure, synchronizes any component-declared
+skill, materializes missing operation proposals into the project Stack, and
+prints a one-time preparation prompt. The agent follows that prompt in the same
+task, satisfying every heading or replacing a complete section with evidenced
+reality. It then uses `genesis context` for exact project contracts and
+path-local guidance. Genesis never infers an install command from a component
+id. A declined or unmatched choice continues with authoritative technology
+documentation.
+
+Deslop is an explicit prompt task available to any host or command-line user.
+It resolves the latest commit by default, a requested first-parent count, or an
+exact commit/range; requires a clean worktree; and leaves cleanup as ordinary
+uncommitted work. Genesis owns that invariant contract. Selected Stack
+`Deslop` prose and applicable technology skills enrich the cleanup without
+changing its scope or behavior-preserving boundary. When the installed Deslop
+skill is invoked by a direct agent request, it generates this canonical prompt
+once in the same turn so those effective Stack instructions are present. A
+prompt whose Genesis context already identifies the Deslop task is followed
+directly and never generated recursively.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
-Program modules citing those paths plus the effective engineering approach and
-concise selected Stack context, the
+Program modules citing those paths plus the effective engineering approach,
+concise selected Stack guidance, exact project-owned Stack contracts, the
 functions structurally indexed in those paths, available Agent Skill catalog,
 and verification commands. `genesis index <name-or-path>` searches the complete
 current function inventory and refreshes `.genesis/machine-city.json` and
@@ -113,7 +133,6 @@ user-installed generic technology skills independent.
 Matching files under `genesis/stack/<component>.md` may add to or override that
 selected component's Description, Guidance, Adoption, Post-change, and Deslop
 fields. Effective Guidance is used by work, review, Program, describe, Deslop,
-and path-context generation. The Codex continuation flow also carries it into
-Post-change work, reconciliation, and cleanup; effective Post-change work runs
-once before reconciliation, while Deslop guidance remains cleanup-only. Effective Adoption
-guidance is included only in the adoption workflow.
+and path-context generation. Effective Post-change work is composed into the
+implementation prompt, while Deslop guidance remains cleanup-only. Effective
+Adoption guidance is included only in the adoption workflow.

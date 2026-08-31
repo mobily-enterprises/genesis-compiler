@@ -25,7 +25,7 @@ returning supplied values or taking ownership of secrets.
 `unconfigured` status, its identity hash, selected components, public non-secret
 `environmentDefaults`, resource declarations, value-free diagnostics, and
 normalized project-relative environment files. Each default identifies its
-name, value, and component sources; each file has an explicit format and source.
+name and value; each file has an explicit format and project source.
 
 Every resource alternative maps consumer-defined semantic fields to concrete
 environment names and exactly one alternative is preferred. Optional bindings
@@ -36,17 +36,17 @@ them. It applies defaults beneath explicit host values when evaluating
 resources and verification, but never returns supplied values, writes a
 projection, stores a secret, or chooses which host values are included.
 
-A project `## Environment files` section replaces component defaults,
-including with `- Nothing.`. Without a project section, component declarations
-compose and identical paths collapse. The concrete `jskit` component declares
-the conventional `.env` dotenv projection.
+Component resource, default, and file declarations are proposals composed only
+while a Stack selection or legacy migration materializes them. Ordinary reads
+use the resulting project sections, including an explicit `- Nothing.`. The
+concrete `jskit` component proposes the conventional `.env` dotenv projection.
 
 ## Implementation map
 
 - `parseStackEnvironmentFileLines()` — parses and validates readable dotenv declarations.
-- `composeStackEnvironmentFiles()` — applies project replacement or deterministic component composition.
+- `composeStackEnvironmentFiles()` — deterministically composes component proposals during materialization.
 - `parseStackEnvironmentDefaultLines()` — parses public non-secret component constants.
-- `composeStackEnvironmentDefaults()` — collapses matching defaults and rejects conflicts.
+- `composeStackEnvironmentDefaults()` — collapses matching proposed defaults and rejects conflicts during materialization.
 - `parseStackResourceLines()` — validates semantic resource bindings and one preferred alternative.
 - `withStackEnvironmentDefaults()` — applies defaults beneath explicit host values.
 - `missingStackResources()` — checks the concrete names declared by each alternative without interpreting their semantics.

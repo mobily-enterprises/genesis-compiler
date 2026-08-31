@@ -31,12 +31,13 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
-  assert.equal(manifest.version, '1.2.24');
+  assert.equal(manifest.version, '1.2.28');
   assert.equal(Object.keys(manifest.dependencies).some((name) => name.startsWith('@jskit-ai/')), false);
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
   assert.equal(manifest.files.includes('.agents/plugins/marketplace.json'), true);
   assert.equal(manifest.files.includes('plugins/genesis'), true);
+  assert.equal(manifest.files.includes('plugins/opencode'), true);
   assert.equal(manifest.files.includes('profiles'), true);
   assert.equal(manifest.files.includes('skills'), true);
   assert.equal(manifest.files.includes('stacks/pieces'), false);
@@ -47,7 +48,6 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/describe.txt',
     'prompts/deslop.txt',
     'prompts/program.txt',
-    'prompts/reconcile.txt',
     'prompts/review.txt',
     'prompts/start.txt',
     'prompts/work.txt',

@@ -27,13 +27,13 @@ test('a project Stack section remains opaque and mechanically inspectable', asyn
   assert.match(inspected.sectionHash, /^sha256:[a-f0-9]{64}$/u);
 });
 
-test('a component-owned opaque section composes without Genesis interpreting it', async (t) => {
+test('a materialized opaque section remains project-owned without Genesis interpreting it', async (t) => {
   const root = await testProject(t, { stack: ['jskit'] });
   const inspected = await inspectStackSection({ name: 'Deployment', projectRoot: root });
 
   assert.equal(inspected.status, 'ready');
-  assert.equal(inspected.source, 'component:jskit');
-  assert.match(inspected.content, /- Migrate `Prepare database`: `npm` `run` `db:prepare`/u);
+  assert.equal(inspected.source, 'project');
+  assert.doesNotMatch(inspected.content, /db:prepare/u);
   assert.match(inspected.content, /- Ready when: `GET` `\/api\/health` returns `200`/u);
 });
 
@@ -69,7 +69,7 @@ test('competing component sections block generically instead of being merged', (
   assert.equal(extensions[0].diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
 });
 
-test('a project section chooses between component defaults without inspecting content', () => {
+test('a project section chooses between component proposals without inspecting content', () => {
   const piece = (id, value) => parseStackPieceSource(`# Stack piece: ${id}\n\n## Description\n\n${id}\n\n## Requires\n\n- Nothing.\n\n## Host action\n\n${value}\n`);
   const extensions = composeStackSections([
     piece('one', 'first'),

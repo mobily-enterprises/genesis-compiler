@@ -3,22 +3,33 @@ implement the request in the ordinary local Git tree.
 
 Load the applicable official or project technology skills listed below. Use
 their normal generators, commands, packages, and established seams. Do not
-search package internals or unrelated manuals merely to reconfirm an exact lane.
+turn technology choices into another product questionnaire. Choose one smallest
+implementation path through selected guidance, or authoritative technology
+documentation when the catalog has no match, and read only what that path
+requires. Do not survey alternative foundations, clone whole technology
+repositories, inspect unrelated package internals, or delegate research unless
+one concrete failure requires one exact investigation.
 Before adding a helper or public operation, query the Genesis
 `index <name-or-path>` operation and reuse an existing function when it already
 owns the behavior.
 
-This is the implementation turn. Do not edit the Blueprint, Program, or
-`.genesis/`; the separate reconciliation turn owns explanatory changes. Keep
-applicable consumer-owned Stack sections aligned when the implementation changes
-facts governed by those contracts. Follow the selected technology skill and the
-section's own schema; Genesis only transports the section and does not interpret
-or execute it. Never put an environment value or secret in Stack. Never invent
-missing external-resource values. Preserve useful work and report a genuinely
-missing resource instead of constructing a parallel fallback.
+Keep the Blueprint and affected Program modules aligned in this turn when the
+implementation intentionally changes observable product behavior. Private
+restructuring may require only corrected source citations or no explanatory
+edit. Keep applicable consumer-owned Stack sections aligned when implementation
+changes facts governed by those contracts. Follow the selected technology skill
+and the section's own schema; Genesis only transports the section and does not
+interpret or execute it. Never put an environment value or secret in Stack.
+Never invent missing external-resource values. Preserve useful work and report
+a genuinely missing resource instead of constructing a parallel fallback.
 
-Run focused checks when useful. Summarize files changed, checks actually run,
-and anything still requiring attention.
+Apply any supplied Stack Post-change guidance before reporting completion. It
+belongs to this implementation turn and does not request a follow-up agent turn.
+Run focused checks when useful. Before reporting completion, compare the
+requested observable behavior, required inputs and resources, declared project
+operations, and focused evidence with what actually exists. Summarize
+files changed, checks actually run, anything not proven, and anything still
+requiring attention.
 
 If no Stack components are selected, continue the project-opening
 conversation instead of guessing a technology. Use the Genesis `stack list`

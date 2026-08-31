@@ -18,10 +18,13 @@ technology material without guessing from the user's prose.
 
 `getContext()` and `genesis context <path...>` return the Program modules that
 cite the requested source paths, functions structurally indexed in those paths,
-the effective engineering approach, concise selected Stack descriptions and effective Guidance, the available Agent
-Skill catalog, and configured verification commands. An unmapped path is
-reported without inventing a subsystem. The operation reads project material
-but changes nothing.
+the effective engineering approach, concise selected Stack descriptions and
+Guidance, every exact project-owned Stack contract, the available Agent Skill
+catalog, and configured verification commands. This exposes durable setup,
+output, resource, verification, and other consumer operations on demand without
+bloating permanent session guidance. An unmapped path is reported without
+inventing a subsystem. The operation reads project material but changes
+nothing.
 
 ## Implementation map
 

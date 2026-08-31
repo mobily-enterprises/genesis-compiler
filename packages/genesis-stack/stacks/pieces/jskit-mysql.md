@@ -57,6 +57,13 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   constraints safely, and invokes an app-owned idempotent seed. Do not execute
   it during adoption.
 
+## Guidance
+
+- Use the application-owned JSKIT database preparation command only after the
+  app implements it. Record that exact command in the project's Workspace
+  setup and Deployment contracts when database preparation is part of those
+  operations; do not copy a command that the application does not provide.
+
 ## Deslop
 
 - Use the installed JSKIT database runtime and generated resource/repository

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 
 import { syncProjectSkills } from '../src/index/agent-skills.js';
 import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
-import { readStack } from '../src/index/stack.js';
+import { addStackPieces, readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
 const catalogRoot = path.resolve('packages/genesis-stack');
@@ -23,6 +23,7 @@ export async function testProject(t, {
   resources = null,
   projectFormatVersion = CURRENT_PROJECT_FORMAT_VERSION,
   stackPackages = ['genesis-stack'],
+  materializeContracts = true,
   syncSkills = true,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
@@ -63,7 +64,7 @@ export async function testProject(t, {
       : []),
     '',
     '## Components',
-    ...stack.map((id) => `- \`${id}\``),
+    ...(materializeContracts ? [] : stack.map((id) => `- \`${id}\``)),
     ...(resources === null ? [] : ['', '## Resources', '', ...resources]),
     ...(environmentDefaults === null ? [] : ['', '## Environment defaults', '', ...environmentDefaults]),
     ...(environmentFiles === null ? [] : ['', '## Environment files', '', ...environmentFiles]),
@@ -74,6 +75,9 @@ export async function testProject(t, {
   for (const [file, source] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), source);
+  }
+  if (materializeContracts && stack.length > 0) {
+    await addStackPieces({ pieces: stack, projectRoot: root, stackPackages });
   }
   if (syncSkills) await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
   return root;

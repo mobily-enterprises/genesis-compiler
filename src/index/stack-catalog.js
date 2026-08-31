@@ -10,6 +10,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const PACKAGE_NAME = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/u;
+const FIRST_PARTY_STACK_PACKAGE = 'genesis-stack';
 
 export function normalizeStackPackageName(value) {
   const name = String(value ?? '').trim();
@@ -48,6 +49,16 @@ async function packageDirectory(packageName, projectRoot) {
     `Selected Stack package is unavailable: ${packageName}. Install it beside Genesis or in the project.`,
     { package: packageName },
   );
+}
+
+export async function installedFirstPartyStackPackages({ projectRoot } = {}) {
+  try {
+    await packageDirectory(FIRST_PARTY_STACK_PACKAGE, projectRoot);
+    return [FIRST_PARTY_STACK_PACKAGE];
+  } catch (error) {
+    if (error?.code === 'STACK_PACKAGE_UNAVAILABLE') return [];
+    throw error;
+  }
 }
 
 async function readPieceDirectory(

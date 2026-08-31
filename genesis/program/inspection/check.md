@@ -31,7 +31,9 @@ Stack validity, Program structural state, selected Agent Skill state, declared
 environment-input presence, and verification evidence as current, stale,
 missing, invalid, or unconfigured.
 It also reports whether consumer-owned Stack sections compose unambiguously,
-without validating their private schemas.
+without validating their private schemas. A current-format Stack whose selected
+components still lack materialized project contracts is invalid rather than
+silently inheriting changed catalog operations.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
 

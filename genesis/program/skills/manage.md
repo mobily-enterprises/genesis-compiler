@@ -24,6 +24,10 @@ The project and cleanup workflow skills direct agents to run a repository's
 local Genesis package through `npm exec --no -- genesis <arguments>` without
 fetching another version. They permit bare `genesis` only when it is already on
 `PATH` and never install or update Genesis merely to satisfy an instruction.
+When Deslop is requested directly, its workflow skill generates the canonical
+Deslop prompt once in the same turn so selected Stack cleanup guidance and
+project customization are included; an already-rendered Deslop task is not
+generated again.
 
 The small `.agents/skills/.genesis-managed.json` manifest records only copies
 Genesis owns. Synchronization updates unmodified owned copies, removes an

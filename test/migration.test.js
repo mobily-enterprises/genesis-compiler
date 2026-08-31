@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +19,8 @@ test('check exposes the project format state and required host action', async (t
   assert.deepEqual(current.projectFormat, {
     path: 'genesis/version',
     status: 'current',
-    projectVersion: 1,
-    supportedVersion: 1,
+    projectVersion: 2,
+    supportedVersion: 2,
     action: null,
   });
 
@@ -46,7 +46,7 @@ test('check exposes the project format state and required host action', async (t
 
   const newerRoot = await testProject(t, {
     ...LIGHT_PROJECT,
-    projectFormatVersion: 2,
+    projectFormatVersion: 3,
   });
   const newer = await check({ projectRoot: newerRoot });
   assert.equal(newer.status, 'blocked');
@@ -73,17 +73,66 @@ test('migrate upgrades a recognized legacy project and converges', async (t) => 
   const first = await migrate({ projectRoot: root });
   assert.equal(first.status, 'updated');
   assert.equal(first.fromVersion, null);
-  assert.equal(first.toVersion, 1);
+  assert.equal(first.toVersion, 2);
   assert.equal(first.projectFormat.status, 'current');
   assert.equal(first.check.projectFormat.status, 'current');
   assert.equal(first.changedFiles.includes('genesis/version'), true);
   assert.equal(first.changedFiles.includes('genesis/engineering.md'), true);
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '1\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 
   const second = await migrate({ projectRoot: root });
   assert.equal(second.status, 'unchanged');
   assert.deepEqual(second.changedFiles, []);
+});
+
+test('format 1 migration snapshots effective component operations as project contracts', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    projectFormatVersion: 1,
+    materializeContracts: false,
+    syncSkills: false,
+  });
+
+  const result = await migrate({ projectRoot: root });
+  const stack = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+
+  assert.equal(result.toVersion, 2);
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
+  assert.match(stack, /## Resources\n\n```json genesis-resource/u);
+  assert.match(stack, /"database": "DB_NAME"/u);
+  assert.match(stack, /## Environment defaults\n\n- Default `DB_CLIENT`: `mysql2`/u);
+  assert.match(stack, /## Verification\n\n- Verify `application`: `npm` `run` `verify`/u);
+  assert.match(stack, /## Outputs\n\n### Target `app`: Run app/u);
+  assert.doesNotMatch(stack, /db:prepare/u);
+  assert.equal(result.changedFiles.includes('genesis/stack.md'), true);
+});
+
+test('migrate removes only the legacy Genesis hook description', async (t) => {
+  const root = await testProject(t, {
+    ...LIGHT_PROJECT,
+    projectFormatVersion: null,
+  });
+  await mkdir(path.join(root, '.codex'), { recursive: true });
+  await writeFile(path.join(root, '.codex/hooks.json'), `${JSON.stringify({
+    description: 'Genesis project hooks.',
+    projectMetadata: { owner: 'user' },
+    hooks: {
+      Notification: [{
+        matcher: 'permission_prompt',
+        hooks: [{ type: 'command', command: 'user-owned-notification' }],
+      }],
+    },
+  }, null, 2)}\n`);
+
+  const result = await migrate({ projectRoot: root });
+  const hooks = JSON.parse(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'));
+
+  assert.equal(result.changedFiles.includes('.codex/hooks.json'), true);
+  assert.equal(Object.hasOwn(hooks, 'description'), false);
+  assert.deepEqual(hooks.projectMetadata, { owner: 'user' });
+  assert.equal(JSON.stringify(hooks.hooks.Notification).includes('user-owned-notification'), true);
+  assert.equal(hooks.hooks.SessionStart.length, 1);
 });
 
 test('migrate leaves an unrecognized legacy project unversioned', async (t) => {
@@ -103,14 +152,14 @@ test('migrate leaves an unrecognized legacy project unversioned', async (t) => {
 test('migrate never downgrades a project created by a newer Genesis', async (t) => {
   const root = await testProject(t, {
     ...LIGHT_PROJECT,
-    projectFormatVersion: 2,
+    projectFormatVersion: 3,
   });
 
   await assert.rejects(
     migrate({ projectRoot: root }),
     (error) => error.code === 'PROJECT_FORMAT_NEWER',
   );
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
 });
 
 test('init rejects an existing unversioned project before writing', async (t) => {
