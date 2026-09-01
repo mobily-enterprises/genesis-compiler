@@ -9,7 +9,15 @@ import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
 
-const REACTIVE_STATE_HYDRATION = `### Reactive state hydration
+const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`https://vuejs.org/\` and
+  match the installed Vue major version. For Vue 3, read only the Guide pages
+  needed by the change from \`https://vuejs.org/guide/\` and the exact API entries
+  needed from \`https://vuejs.org/api/\`. For Vue 2 or migration work, follow the
+  official version or migration link from the documentation index. Preserve the
+  project's established Options API or Composition API style and do not turn a
+  focused change into a framework migration or broad ecosystem survey.
+
+### Reactive state hydration
 
 - Cached query/resource data and route state may already exist when a component is created. Never rely on a default lazy \`watch()\` to initialize writable UI state.
 - Prefer a computed source of truth. When local writable state is necessary, initialize it synchronously and use \`{ immediate: true }\` for watchers that hydrate or validate from resource data, query results, props, or \`route.query\`.
@@ -64,7 +72,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
-test('Vue catalog guidance depends on Node.js without owning a generic skill', async (t) => {
+test('Vue catalog guidance links its version-appropriate authoritative documentation', async (t) => {
   const root = await testProject(t, { stack: ['vue'] });
   const stack = await readStack(root);
 
@@ -72,13 +80,15 @@ test('Vue catalog guidance depends on Node.js without owning a generic skill', a
   const vue = stack.components.find(({ id }) => id === 'vue');
   assert.deepEqual(vue.requires, ['nodejs']);
   assert.equal(vue.skill, null);
-  assert.equal(vue.guidance, REACTIVE_STATE_HYDRATION);
-  assert.equal(stack.guidance, REACTIVE_STATE_HYDRATION);
+  assert.match(vue.description, /https:\/\/vuejs\.org\//u);
+  assert.equal(vue.guidance, VUE_GUIDANCE);
+  assert.equal(stack.guidance, `### \`vue\`\n\n${VUE_GUIDANCE}`);
   const listed = (await listStackCatalogPieces({
     projectRoot: root,
     stackPackages: stack.stackPackages,
   })).find(({ id }) => id === 'vue');
-  assert.equal(listed.guidance, REACTIVE_STATE_HYDRATION);
+  assert.match(listed.description, /https:\/\/vuejs\.org\//u);
+  assert.equal(listed.guidance, VUE_GUIDANCE);
   assert.equal(listed.skill, null);
   await assert.rejects(access(path.join(root, '.agents/skills/vue/SKILL.md')));
 });
@@ -487,17 +497,17 @@ Node.js guidance as this project actually uses it.
     'Node.js guidance as this project actually uses it.',
     'Project-specific Node guidance.',
   ].join('\n\n'));
-  assert.equal(stack.guidance, nodejs.guidance);
+  assert.equal(stack.guidance, `### \`nodejs\`\n\n${nodejs.guidance}`);
   assert.equal(nodejs.adoption, [
     '- Verify the project\'s exact executable contract.',
     '- Preserve the project\'s historical process metadata.',
   ].join('\n\n'));
-  assert.equal(stack.adoption, nodejs.adoption);
+  assert.equal(stack.adoption, `### \`nodejs\`\n\n${nodejs.adoption}`);
   assert.equal(nodejs.postChange, [
     '- Rebuild the project\'s generated client.',
     '- Run the project\'s generated-client audit.',
   ].join('\n\n'));
-  assert.equal(stack.postChange, nodejs.postChange);
+  assert.equal(stack.postChange, `### \`nodejs\`\n\n${nodejs.postChange}`);
   assert.equal(nodejs.deslop, [
     '- Keep project process ownership explicit.',
     '- Preserve the project\'s command registry.',
@@ -533,7 +543,9 @@ test('Post-change prose composes once in deterministic selected Stack order', as
   const stack = await readStack(root);
   assert.deepEqual(stack.components.map(({ id }) => id), ['nodejs', 'vue']);
   assert.equal(stack.postChange, [
+    '### `nodejs`',
     '- Run the Node.js post-change check.',
+    '### `vue`',
     '- Run the Vue post-change check.',
   ].join('\n\n'));
 });

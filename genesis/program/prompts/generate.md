@@ -8,12 +8,18 @@ technology guidance for an agent the person already uses.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/prompt.js`
+- `src/index/stack.js`
 - `src/index/engineering.js`
 - `src/index/assets.js`
 - `src/index/agent-skills.js`
 - `src/index/code-index.js`
+- `src/index/project-files.js`
+- `src/index/paths.js`
 - `prompts/work.txt`
 - `prompts/start.txt`
+- `prompts/start-new.txt`
+- `prompts/start-existing.txt`
+- `prompts/start-existing-uninitialized.txt`
 - `prompts/deslop.txt`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
@@ -44,20 +50,29 @@ technology-specific cleanup guidance. The installed Deslop skill generates
 this canonical prompt once when invoked by a direct agent request; a task whose
 Genesis context already identifies `deslop` follows the rendered prompt
 without recursively generating it.
-Prompts also identify both derived City files and the Genesis `index` operation
-for finding an existing function before another helper or public operation is
-introduced. Generated instructions name Genesis operations independently of a
-machine-global executable; project session guidance and installed workflow
-skills supply the project-pinned invocation.
+Code-aware prompts identify both derived City files and the Genesis `index`
+operation for finding an existing function before another helper or public
+operation is introduced. Generated instructions name Genesis operations
+independently of a machine-global executable; project session guidance and
+installed workflow skills supply the project-pinned invocation.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
-classifies an initialized source as new or existing from its Stack and
-structural index; supplies the live Stack and engineering-profile catalogs; and
-asks what is being built, who or what uses or invokes it, and its first
-observable useful outcome before a new project triggers technology research
-or source creation. Partial replies resolve only the decisions they identify,
-and Stack confirmation is not product intent. Existing projects begin with what
-the person wants to understand or change. A `work` request for an
+classifies an initialized source as new or existing from its selected Stack and
+Git-visible project paths without building or reading the structural code
+index, then appends exactly one project-kind launcher to the small common
+launcher. New projects alone receive the product questions, live Stack catalog,
+and engineering-profile catalog. Existing projects receive no new-project
+launcher or catalog. Their context keeps the full Blueprint, selected component
+descriptions, and only Program status, subsystem names, and a module count; it
+omits Program files, modules, sources, project Stack operations, duplicated
+guidance fields, and the Agent Skill catalog. Exact Program modules, contracts,
+indexed functions, verification commands, and applicable skills are loaded on
+demand with path-focused `context`. Full effective selected Stack Guidance
+remains outside JSON, once, with a heading for every component that contributes
+it. Existing projects direct an unselected technology request through the
+Genesis `stack list` operation before selection. The new-project launcher asks
+what is being built, who or what uses or invokes it, and its first observable
+useful outcome before technology research or source creation. A `work` request for an
 implementation-free project with no selected Stack is routed back through this
 opening contract, even when the Blueprint already has a description, so the
 agent cannot skip explicit Stack selection. It also owns the adoption
@@ -87,7 +102,11 @@ or repeated prompt.
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
-- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.
+- `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.
+- `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.
+- `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.
+- `generateStartPrompt()` — classifies the project and builds its kind-specific opening prompt.
+- `classifyProjectKind()` — cheaply and consistently separates new from existing projects without hashing or parsing their files.
 - `observeProgram()` — makes fallible Program material safe prompt context.
 - `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.

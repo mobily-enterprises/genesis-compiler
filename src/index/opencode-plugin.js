@@ -2,9 +2,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { gitContext } from './git.js';
+import { OPENCODE_PLUGIN_PATH } from './paths.js';
 import { writeFileAtomic } from './utils.js';
 
-const OPENCODE_PLUGIN_PATH = '.opencode/plugins/genesis-project-guidance.js';
 const OPENCODE_PLUGIN_SOURCE = new URL('../../plugins/opencode/project-guidance.js', import.meta.url);
 
 async function existingSource(location) {

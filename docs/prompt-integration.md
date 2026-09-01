@@ -17,9 +17,16 @@ await currentAgent.send(work.prompt);
 
 Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 `start` is the host-independent first conversation: it classifies an initialized
-project from current Genesis facts, asks what a new app is about, exposes the
-live Stack catalog for an explicit user choice, or asks what the person wants
-to do with an existing project. For an existing uninitialized codebase it owns
+project from its selected Stack and Git-visible project paths without building
+the code index. A new project gets the product questions and live Stack and
+engineering-profile catalogs. An existing project gets none of that
+new-project launcher or catalog: its opening JSON contains the full Blueprint,
+selected component summaries, and only bounded Program status, subsystem names,
+and a module count. The complete effective Guidance remains present once under
+component headings. Exact Program modules, sources, project contracts, indexed
+functions, verification commands, and skills are deferred to `genesis context
+<relevant-path...>`. A new technology request goes through `genesis stack list`
+before selection. For an existing uninitialized codebase it owns
 the adoption recommendation as part of the same portable prompt. A host such as Vibe64 sends this prompt on the
 first chat turn; it does not recreate the questions or Stack catalog.
 `describe` creates or refreshes the complete Blueprint and useful Program in one
@@ -33,8 +40,9 @@ Genesis keeps each instruction at one useful level:
 - `skills/genesis-project/`, `skills/genesis-program/`, and
   `skills/genesis-deslop/` are the reusable workflow sources copied into each
   project's `.agents/skills/` directory.
-- `prompts/<task>.txt` is a task launcher. It selects the relevant
-  workflow skill and states only that turn's edit boundary.
+- `prompts/<task>.txt` is a task launcher. `start.txt` is only the common opening
+  seam; one of its new, existing, or existing-uninitialized launchers is appended
+  after classification. Each launcher states only its own project kind's work.
 - a declared Stack package's `stacks/pieces/<component>.md` supplies concise Description, supplemental
   Guidance, Adoption requirements, initial operation proposals, Deslop overlays,
   structural Indexers, and an optional authoritative Agent Skill source.
@@ -50,7 +58,8 @@ Detailed technology manuals belong to the technology's authoritative
 documentation, which Stack prose may link directly. A technology may also
 offer a separately installable Skill with its own `references/` directory.
 Concise rules needed in project prompts belong in Stack `Guidance`; they are
-composed without creating a colliding generic skill.
+composed dependency-first without semantic blending and retain a heading for
+each contributing component.
 
 ## Existing projects
 

@@ -2,13 +2,22 @@
 
 ## Description
 
-Vue component, reactive state, resource hydration, routing, and screen-state conventions.
+Vue component, reactive state, resource hydration, routing, and screen-state
+conventions. Authoritative framework documentation: https://vuejs.org/
 
 ## Requires
 
 - `nodejs`
 
 ## Guidance
+
+- Read the authoritative Vue documentation index at `https://vuejs.org/` and
+  match the installed Vue major version. For Vue 3, read only the Guide pages
+  needed by the change from `https://vuejs.org/guide/` and the exact API entries
+  needed from `https://vuejs.org/api/`. For Vue 2 or migration work, follow the
+  official version or migration link from the documentation index. Preserve the
+  project's established Options API or Composition API style and do not turn a
+  focused change into a framework migration or broad ecosystem survey.
 
 ### Reactive state hydration
 

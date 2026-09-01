@@ -10,6 +10,8 @@ installed first-party catalog to bootstrap an unconfigured project.
 - `src/cli.js`
 - `src/index/stack-catalog.js`
 - `src/index/stack-piece.js`
+- `packages/genesis-stack/stacks/pieces/jskit.md`
+- `packages/genesis-stack/stacks/pieces/vue.md`
 
 ## Public contract
 
@@ -20,6 +22,9 @@ through `genesis stack list`. Before the first selection, the CLI reads the
 explicitly installed first-party catalog if available; it does not scan npm or
 hard-code component ids. Consumer-owned sections remain opaque and are not
 projected as operation-specific fields.
+Curated framework pieces carry bounded authoritative documentation entry points
+in their ordinary Description and Guidance prose without requiring a generic
+technology Skill.
 
 ## Implementation map
 

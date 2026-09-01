@@ -3,9 +3,8 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
-import { isProjectContentPath } from './paths.js';
-import { runGit } from './process.js';
-import { normalizeRelative, pathState, writeFileAtomic } from './utils.js';
+import { classifyProjectKind } from './project-files.js';
+import { pathState, writeFileAtomic } from './utils.js';
 
 const HOOKS_PATH = '.codex/hooks.json';
 const LEGACY_GENESIS_HOOKS_DESCRIPTION = 'Genesis project hooks.';
@@ -90,20 +89,15 @@ export async function installCodexHooks({ projectRoot } = {}) {
   return { status: 'updated', changedFiles: [HOOKS_PATH] };
 }
 
-function zeroPaths(buffer) {
-  return [...new Set(buffer.toString('utf8').split('\0').map(normalizeRelative).filter(Boolean))];
-}
-
 export async function codexAdoptionRecommendation({ projectRoot = process.cwd() } = {}) {
   let root;
   try { root = (await gitContext(projectRoot)).repositoryRoot; } catch { return { status: 'not-applicable', output: '' }; }
   if ((await pathState(path.join(root, 'genesis/blueprint.md'))).exists) {
     return { status: 'not-applicable', output: '' };
   }
-  const files = zeroPaths((await runGit(root, [
-    'ls-files', '-z', '--cached', '--others', '--exclude-standard',
-  ])).stdout).filter(isProjectContentPath);
-  if (files.length === 0) return { status: 'not-applicable', output: '' };
+  if (await classifyProjectKind({ projectRoot: root }) === 'new') {
+    return { status: 'not-applicable', output: '' };
+  }
   return {
     status: 'ready',
     output: [

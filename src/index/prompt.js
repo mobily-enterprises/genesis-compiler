@@ -17,8 +17,7 @@ import { inspectVerification } from './project-state.js';
 import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { stableJson } from './utils.js';
-import { gitVisibleFileStates } from './project-files.js';
-import { isProjectContentPath } from './paths.js';
+import { classifyProjectKind } from './project-files.js';
 
 const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
@@ -81,6 +80,26 @@ function programContext(program) {
     })),
     ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
   };
+}
+
+function startProgramContext(program) {
+  return {
+    status: program.status,
+    subsystems: program.subsystems,
+    moduleCount: program.modules.length,
+    ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
+  };
+}
+
+function startStackContext(stack) {
+  return {
+    components: stack.components.map(({ id, description }) => ({ id, description })),
+  };
+}
+
+async function startInstructions(instructions, projectKind) {
+  const specific = await readInstalledAsset(`start-${projectKind}`);
+  return `${instructions.trim()}\n\n${specific.trim()}`;
 }
 
 function codeIndexContext(index) {
@@ -231,21 +250,17 @@ async function generateStartPrompt({
   root,
   stackPackages,
 }) {
-  const availableEngineeringProfiles = (await listEngineeringProfileCatalog())
-    .map(({ id, name, description }) => ({ id, name, description }));
   let blueprint;
   try {
     blueprint = await readBlueprint(root, { required: true });
   } catch (error) {
     if (error?.code !== 'BLUEPRINT_REQUIRED') throw error;
-    const files = await gitVisibleFileStates(root, { includePath: isProjectContentPath });
-    const existing = [...files.values()].some((state) => state.exists);
-    if (!existing) throw error;
+    if (await classifyProjectKind({ projectRoot: root }) === 'new') throw error;
     return {
       status: 'ready',
       task: 'start',
       prompt: renderPrompt({
-        instructions,
+        instructions: await startInstructions(instructions, 'existing-uninitialized'),
         request,
         context: {
           task: 'start',
@@ -253,8 +268,6 @@ async function generateStartPrompt({
           projectKind: 'existing-uninitialized',
           genesis: { initialized: false },
           engineering: engineeringPromptContext(engineering),
-          availableEngineeringProfiles,
-          program: programContext(program),
         },
         engineeringGuidance: engineering.guidance,
       }),
@@ -263,42 +276,51 @@ async function generateStartPrompt({
     };
   }
   const stack = await readStack(root, { stackPackages });
+  const projectKind = await classifyProjectKind({
+    projectRoot: root,
+    stackComponents: stack.components,
+  });
   const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
-  const [index, catalog] = await Promise.all([
-    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
-    listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
+  const [catalog, availableEngineeringProfiles, projectSkills, renderedInstructions] = await Promise.all([
+    projectKind === 'new'
+      ? listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages })
+      : Promise.resolve([]),
+    projectKind === 'new'
+      ? listEngineeringProfileCatalog()
+        .then((profiles) => profiles.map(({ id, name, description }) => ({ id, name, description })))
+      : Promise.resolve([]),
+    inspectProjectSkills({ projectRoot: root, stack }),
+    startInstructions(instructions, projectKind),
   ]);
-  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
-  const newProject = stack.components.length === 0 && index.fileCount === 0;
   return {
     status: 'ready',
     task: 'start',
     prompt: renderPrompt({
-      instructions,
+      instructions: renderedInstructions,
       request,
       context: {
         task: 'start',
         projectRoot: root,
-        projectKind: newProject ? 'new' : 'existing',
+        projectKind,
         blueprint: {
           path: blueprint.path,
           description: blueprint.description,
         },
         engineering: engineeringPromptContext(engineering),
-        availableEngineeringProfiles,
-        stack: stackPromptContext(stack),
-        availableStackPieces: stackCatalogContext(catalog, hiddenStackPieces),
-        program: programContext(program),
-        codeIndex: codeIndexContext(index),
+        stack: startStackContext(stack),
+        ...(projectKind === 'new'
+          ? {
+            availableEngineeringProfiles,
+            availableStackPieces: stackCatalogContext(catalog, hiddenStackPieces),
+          }
+          : { program: startProgramContext(program) }),
       },
       engineeringGuidance: engineering.guidance,
       guidance: stack.guidance,
-      skills: renderAgentSkillCatalog(projectSkills.skills),
     }),
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),
       ...projectSkills.diagnostics,
-      ...index.diagnostics,
     ],
     verificationCommands: [],
   };

@@ -29,9 +29,14 @@ Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
 CLI exposes the operation as `genesis stack add`. A matching
 `genesis/stack/<component>.md` may add to or override only the selected
 component's Description, Guidance, Adoption, Post-change, and Deslop prose.
-Effective Post-change prose composes dependency-first in deterministic selected
-Stack order for the original implementation turn; it remains instructional
-prose and does not change verification identity. Selection also synchronizes the complete
+Effective Guidance, Adoption, Post-change, and Deslop prose composes
+dependency-first in deterministic selected Stack order. Every contributing
+component retains its complete prose beneath a component heading; Genesis does
+not blend, summarize, or semantically deduplicate those instructions. Declared
+component conflicts fail mechanically, while prose remains ordinary
+instructional text rather than a claim that contradictions were detected.
+Post-change prose applies to the original implementation turn and does not
+change verification identity. Selection also synchronizes the complete
 authoritative Agent Skill directories declared by selected pieces; unmanaged
 and locally customized project skills are preserved. Selection also refreshes
 both derived City files so newly selected structural indexers become available

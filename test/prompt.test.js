@@ -75,7 +75,10 @@ Lists notes.
 
 test('start prompt owns new-project questions and exposes the live Stack catalog', async (t) => {
   const root = await testProject(t, { blueprint: '', stack: [] });
-  const instructions = await readFile(new URL('../prompts/start.txt', import.meta.url), 'utf8');
+  const instructions = [
+    await readFile(new URL('../prompts/start.txt', import.meta.url), 'utf8'),
+    await readFile(new URL('../prompts/start-new.txt', import.meta.url), 'utf8'),
+  ].join('\n');
   const result = await generatePrompt({
     projectRoot: root,
     request: 'I want to make something useful.',
@@ -85,6 +88,7 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.equal(result.task, 'start');
   assert.match(result.prompt, /"projectKind": "new"/u);
   assert.match(result.prompt, /"availableStackPieces": \[/u);
+  assert.doesNotMatch(result.prompt, /"codeIndex"/u);
   assert.match(result.prompt, /"availableEngineeringProfiles": \[/u);
   assert.match(result.prompt, /"id": "high-assurance\.v1"/u);
   assert.match(result.prompt, /default `focused\.v1` engineering profile/u);
@@ -92,26 +96,26 @@ test('start prompt owns new-project questions and exposes the live Stack catalog
   assert.match(result.prompt, /"id": "jskit"/u);
   assert.doesNotMatch(result.prompt, /genesis-stack/u);
   assert.match(result.prompt, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\//u);
+  assert.match(result.prompt, /https:\/\/vuejs\.org\//u);
   assert.match(result.prompt, /what is being built, who or what will use\s+or invoke it/u);
-  assert.match(result.prompt, /first observable useful\s+outcome/u);
-  assert.match(result.prompt, /Stack confirmation is not product intent/u);
-  assert.match(result.prompt, /A reply confirms only what\s+it explicitly answers/u);
+  assert.match(result.prompt, /first observable\s+useful outcome/u);
+  assert.match(result.prompt, /Stack choice is not product intent/u);
+  assert.match(result.prompt, /do not repeat\s+facts already supplied by the user/u);
   assert.match(result.prompt, /one\s+smallest\s+implementation path/u);
-  assert.match(result.prompt, /authoritative technology documentation when the catalog has no match/u);
-  assert.match(result.prompt, /Do not survey alternative foundations/u);
-  assert.match(result.prompt, /Never silently select a technology/u);
+  assert.match(result.prompt, /authoritative documentation without inventing a component/u);
+  assert.match(result.prompt, /Never silently select one/u);
   assert.match(result.prompt, /Genesis\s+`stack add <piece\.\.\.>` operation/u);
   assert.match(result.prompt, /Do not run the Genesis `verify` operation before implementation/u);
-  assert.match(result.prompt, /consumer-owned operations\s+remain governed by their own tools/u);
-  assert.match(result.prompt, /Genesis `stack list` operation the\s+first technology action/u);
-  assert.match(result.prompt, /Would you like me to add it to this\s+project and prepare the app with its official guidance/u);
-  assert.match(result.prompt, /Do not run `stack add\s+<piece\.\.\.>` without that confirmation/u);
-  assert.match(result.prompt, /synchronize any skill the component\s+declares/u);
-  assert.match(result.prompt, /Then run `context \.`/u);
-  assert.match(result.prompt, /load the applicable installed skill if present/u);
+  assert.match(result.prompt, /Genesis `stack list` operation first/u);
+  assert.match(result.prompt, /ask whether to\s+add it and prepare the project with its official guidance/u);
+  assert.match(result.prompt, /On confirmation, run\s+the Genesis `stack add/u);
+  assert.match(result.prompt, /then run `context \.`/u);
+  assert.match(result.prompt, /load any\s+applicable installed skill/u);
   assert.match(result.prompt, /Never infer an install command\s+from a component id/u);
-  assert.match(result.prompt, /If declined, continue\s+without adding it or asking again/u);
-  assert.match(result.prompt, /do not invent one/u);
+  assert.match(result.prompt, /If the user declines, do not ask again/u);
+  assert.doesNotMatch(result.prompt, /The project already exists/u);
+  assert.doesNotMatch(result.prompt, /existing project without Genesis project context/u);
+  assert.doesNotMatch(result.prompt, /AVAILABLE AGENT SKILLS/u);
   assert.doesNotMatch(instructions, /\bJSKIT\b/u);
   assert.doesNotMatch(instructions, /\bGodot\b/u);
 });
@@ -185,7 +189,7 @@ test('work prompt keeps an implementation-free empty-Stack project in onboarding
   assert.match(result.prompt, /Continue with the technology choice\./u);
   assert.match(result.prompt, /"projectKind": "new"/u);
   assert.match(result.prompt, /"availableStackPieces": \[/u);
-  assert.match(result.prompt, /do not end\s+the turn after only writing or summarizing the Blueprint/u);
+  assert.match(result.prompt, /present the relevant Stack choices in this same\s+turn/u);
 });
 
 test('start prompt asks what to do with an existing explained project', async (t) => {
@@ -194,13 +198,82 @@ test('start prompt asks what to do with an existing explained project', async (t
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
     stack: ['nodejs'],
   });
+  await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
+
+Lists notes.
+
+## Sources
+
+- \`src/notes.js\`
+
+## Public contract
+
+\`listNotes()\` returns notes.
+`);
   const result = await generatePrompt({ projectRoot: root, task: 'start' });
 
   assert.match(result.prompt, /"projectKind": "existing"/u);
-  assert.match(result.prompt, /ask what the user wants to understand or\s+change/u);
-  assert.match(result.prompt, /selecting\s+the component does not port an older implementation/u);
-  assert.match(result.prompt, /replace the complete project-owned section\s+using the consumer's\s+current schema/u);
-  assert.match(result.prompt, /Never report a\s+proposed operation as\s+usable/u);
+  assert.match(result.prompt, /"id": "nodejs"/u);
+  assert.match(result.prompt, /"moduleCount": 1/u);
+  assert.match(result.prompt, /"subsystems": \[\s+"notes"/u);
+  assert.doesNotMatch(result.prompt, /"availableStackPieces"/u);
+  assert.doesNotMatch(result.prompt, /"availableEngineeringProfiles"/u);
+  assert.doesNotMatch(result.prompt, /"id": "jskit"/u);
+  assert.doesNotMatch(result.prompt, /"codeIndex"/u);
+  assert.doesNotMatch(result.prompt, /"files":/u);
+  assert.doesNotMatch(result.prompt, /"modules":/u);
+  assert.doesNotMatch(result.prompt, /"sources":/u);
+  assert.doesNotMatch(result.prompt, /"guidance":/u);
+  assert.doesNotMatch(result.prompt, /AVAILABLE AGENT SKILLS/u);
+  assert.doesNotMatch(result.prompt, /what is being built/u);
+  assert.doesNotMatch(result.prompt, /first observable useful outcome/u);
+  assert.match(result.prompt, /Genesis `stack list`\s+operation first/u);
+  assert.match(result.prompt, /Otherwise ask what the person wants to understand or change/u);
+  assert.match(result.prompt, /selecting a component does not port an\s+older implementation/u);
+  assert.match(result.prompt, /Preserve evidenced project-owned contracts/u);
+  assert.match(result.prompt, /context <relevant-path\.\.\.>/u);
+});
+
+test('existing start keeps full selected guidance once and labels every contributing component', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People keep a private collection of records.',
+    files: { 'src/records.js': 'export function listRecords() { return []; }\n' },
+    stack: ['jskit', 'vue'],
+  });
+
+  const result = await generatePrompt({ projectRoot: root, task: 'start' });
+  const jskitHeading = result.prompt.indexOf('### `jskit`');
+  const vueHeading = result.prompt.indexOf('### `vue`');
+
+  assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
+  assert.equal(jskitHeading > 0, true);
+  assert.equal(vueHeading > jskitHeading, true);
+  assert.match(result.prompt, /one smallest JSKIT lane/u);
+  assert.match(result.prompt, /https:\/\/vuejs\.org\/guide\//u);
+  assert.match(result.prompt, /https:\/\/vuejs\.org\/api\//u);
+  assert.match(result.prompt, /match the installed Vue major version/u);
+  assert.match(result.prompt, /warm query cache/u);
+  assert.equal(result.prompt.match(/one smallest JSKIT lane/gu)?.length, 1);
+  assert.doesNotMatch(result.prompt, /"guidance":/u);
+  assert.doesNotMatch(result.prompt, /existing-application-migration/u);
+  assert.doesNotMatch(result.prompt, /"availableStackPieces"/u);
+  assert.doesNotMatch(result.prompt, /AVAILABLE AGENT SKILLS/u);
+});
+
+test('start classifies existing content without depending on a selected structural indexer', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People keep custom records.',
+    files: { 'src/records.custom': 'existing project content\n' },
+    stack: [],
+  });
+
+  const result = await generatePrompt({ projectRoot: root, task: 'start' });
+
+  assert.match(result.prompt, /"projectKind": "existing"/u);
+  assert.doesNotMatch(result.prompt, /"availableStackPieces"/u);
+  assert.match(result.prompt, /Genesis `stack list`\s+operation first/u);
+  assert.doesNotMatch(result.prompt, /what is being built/u);
 });
 
 test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
@@ -213,10 +286,13 @@ test('start prompt owns adoption guidance for an existing uninitialized project'
   const result = await generatePrompt({ projectRoot: root, task: 'start' });
 
   assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
-  assert.match(result.prompt, /ask what the user wants to\s+understand or change/u);
-  assert.match(result.prompt, /strongly recommend preparing the existing project for\s+guided editing/u);
-  assert.match(result.prompt, /Do not require the user to know\s+Genesis terminology/u);
-  assert.match(result.prompt, /If they approve, run the Genesis `adopt`\s+operation yourself/u);
+  assert.match(result.prompt, /Ask what the person wants to understand\s+or change/u);
+  assert.match(result.prompt, /strongly recommend preparing the project for guided editing/u);
+  assert.match(result.prompt, /Do not require the person to know Genesis terminology/u);
+  assert.match(result.prompt, /If they approve, run the Genesis `adopt` operation/u);
+  assert.doesNotMatch(result.prompt, /what is being built/u);
+  assert.doesNotMatch(result.prompt, /"availableEngineeringProfiles"/u);
+  assert.doesNotMatch(result.prompt, /"program"/u);
 });
 
 test('work prompt routes an existing uninitialized project to adoption onboarding', async (t) => {
@@ -233,7 +309,7 @@ test('work prompt routes an existing uninitialized project to adoption onboardin
 
   assert.equal(result.task, 'start');
   assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
-  assert.match(result.prompt, /strongly recommend preparing the existing project for\s+guided editing/u);
+  assert.match(result.prompt, /strongly recommend preparing the project for guided editing/u);
 });
 
 test('adoption prompt composes selected technology import requirements without executing them', async (t) => {

@@ -105,12 +105,18 @@ behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 Genesis does not start an AI agent; the host already in use owns the interaction.
-Genesis does own the first project prompt: new projects begin with questions
-about what is being built, who or what uses or invokes it, and its first
-observable useful outcome, plus relevant choices from the current Stack
-catalog. Existing projects begin by asking what the person wants to understand
-or change. A partial answer resolves only the decision it identifies, and Stack
-confirmation never substitutes for product intent. A project with no
+Genesis does own the first project prompt and gives each project kind a separate
+opening contract. New projects alone receive product-discovery questions and
+the current Stack and engineering-profile catalogs. Existing projects receive
+none of that new-project guidance: they receive the full Blueprint, a concise
+summary of selected technologies and Program status, and the complete effective
+guidance for each contributing Stack component under its own heading. Detailed
+Program modules, source lists, project operations, indexes, and skills are
+loaded later for the relevant path instead of becoming opening paperwork. When
+the person requests another technology, the agent checks Genesis's current
+supported choices before proposing how to add it. A partial new-project answer
+resolves only the decision it identifies, and Stack confirmation never
+substitutes for product intent. A project with no
 implementation and no selected Stack remains in that opening conversation even
 after its Blueprint gains a description. Technology is never silently selected;
 the person's choice is applied through the ordinary Stack command before

@@ -59,6 +59,9 @@ test('context includes effective selected Stack guidance', async (t) => {
   const result = await getContext({ paths: ['src/screen.js'], projectRoot: root });
 
   assert.match(result.context, /## Selected Stack guidance/u);
+  assert.match(result.context, /### `vue`/u);
+  assert.match(result.context, /https:\/\/vuejs\.org\/guide\//u);
+  assert.match(result.context, /https:\/\/vuejs\.org\/api\//u);
   assert.match(result.context, /### Reactive state hydration/u);
   assert.match(result.context, /warm query cache/u);
   assert.equal(result.engineeringProfile, 'focused.v1');

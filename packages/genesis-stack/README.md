@@ -29,7 +29,7 @@ the established project operations.
 
 The package contains static Markdown declarations only and has no framework
 dependencies. Genesis reads its manifest and Stack pieces; it never imports or
-executes catalog code. Framework pieces such as JSKIT link to their
+executes catalog code. Framework pieces such as JSKIT and Vue link to their
 authoritative documentation in ordinary Stack guidance.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from

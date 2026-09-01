@@ -1,6 +1,6 @@
 {
   "name": "genesis-stack",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "The optional curated technology Stack catalog for Genesis projects.",
   "type": "module",
   "repository": {

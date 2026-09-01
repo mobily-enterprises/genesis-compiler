@@ -1,0 +1,8 @@
+This is an existing project without Genesis project context. Do not ask
+new-project product-discovery questions. Ask what the person wants to understand
+or change and strongly recommend preparing the project for guided editing before
+substantial work. Explain in product language that preparation preserves the
+implementation while importing its current product, setup, run, data, preview,
+and verification facts. Do not require the person to know Genesis terminology or
+type a command. If they approve, run the Genesis `adopt` operation and follow its
+prompt. If they decline, continue normally and do not repeat the recommendation.

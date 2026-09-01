@@ -4,6 +4,7 @@ export const STACK_PATH = 'genesis/stack.md';
 export const PROGRAM_ROOT = 'genesis/program';
 export const PROJECT_VERSION_PATH = 'genesis/version';
 export const VERIFICATION_PATH = '.genesis/verification.json';
+export const OPENCODE_PLUGIN_PATH = '.opencode/plugins/genesis-project-guidance.js';
 
 export function isProjectContentPath(file) {
   const first = file.split('/')[0];

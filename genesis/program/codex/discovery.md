@@ -9,6 +9,8 @@ codebase that has no Genesis explanatory layer.
 - `src/cli.js`
 - `src/index/codex-plugin.js`
 - `src/index/codex-hooks.js`
+- `src/index/project-files.js`
+- `src/index/paths.js`
 - `.agents/plugins/marketplace.json`
 - `plugins/genesis/.codex-plugin/plugin.json`
 - `plugins/genesis/hooks.json`
@@ -29,4 +31,5 @@ before a user turn; the hook supplies context before that turn instead.
 ## Implementation map
 
 - `installCodexPlugin()` — registers the local marketplace and current plugin version.
+- `classifyProjectKind()` — shares the cheap new/existing decision used by project-opening prompts.
 - `codexAdoptionRecommendation()` — performs the bounded project eligibility check and renders the instruction.

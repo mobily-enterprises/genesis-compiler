@@ -97,7 +97,7 @@
       "description": "Makes Codex recommend optional Genesis adoption when it opens an existing\ncodebase that has no Genesis explanatory layer.",
       "districtId": "subsystem:codex",
       "id": "operation:codex/discovery",
-      "implementationMap": "- `installCodexPlugin()` — registers the local marketplace and current plugin version.\n- `codexAdoptionRecommendation()` — performs the bounded project eligibility check and renders the instruction.",
+      "implementationMap": "- `installCodexPlugin()` — registers the local marketplace and current plugin version.\n- `classifyProjectKind()` — shares the cheap new/existing decision used by project-opening prompts.\n- `codexAdoptionRecommendation()` — performs the bounded project eligibility check and renders the instruction.",
       "name": "discovery",
       "path": "genesis/program/codex/discovery.md",
       "publicContract": "`installCodex()` and `genesis codex install` idempotently register the packaged\nGenesis marketplace and discovery plugin with Codex. On startup or resume, its\n`SessionStart` hook inspects the current Git repository before the first user\nprompt. A nonempty project without `genesis/blueprint.md` receives a strong\ninstruction to recommend the Genesis adoption operation in the first assistant\nreply.\nDiscovery is silent for empty, non-Git, and already-adopted projects. It never\nruns adoption without user approval. Codex cannot produce an ordinary reply\nbefore a user turn; the hook supplies context before that turn instead.",
@@ -106,6 +106,8 @@
         "file:src/cli.js",
         "file:src/index/codex-plugin.js",
         "file:src/index/codex-hooks.js",
+        "file:src/index/project-files.js",
+        "file:src/index/paths.js",
         "file:.agents/plugins/marketplace.json",
         "file:plugins/genesis/.codex-plugin/plugin.json",
         "file:plugins/genesis/hooks.json"
@@ -115,6 +117,8 @@
         "src/cli.js",
         "src/index/codex-plugin.js",
         "src/index/codex-hooks.js",
+        "src/index/project-files.js",
+        "src/index/paths.js",
         ".agents/plugins/marketplace.json",
         "plugins/genesis/.codex-plugin/plugin.json",
         "plugins/genesis/hooks.json"
@@ -250,20 +254,26 @@
       "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
       "districtId": "subsystem:prompts",
       "id": "operation:prompts/generate",
-      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.\n- `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.\n- `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.\n- `generateStartPrompt()` — classifies the project and builds its kind-specific opening prompt.\n- `classifyProjectKind()` — cheaply and consistently separates new from existing projects without hashing or parsing their files.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.",
       "name": "generate",
       "path": "genesis/program/prompts/generate.md",
-      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Every task receives the universal engineering gate,\nselected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nThe `work` task composes effective Stack Post-change guidance into the same\nimplementation turn. The `deslop` task is always explicit and defaults to the\nlatest commit, with requested first-parent counts and exact commits or ranges\nresolved by the installed Deslop skill. Genesis supplies the invariant\nbehavior-preserving contract while selected Stack Deslop prose adds\ntechnology-specific cleanup guidance. The installed Deslop skill generates\nthis canonical prompt once when invoked by a direct agent request; a task whose\nGenesis context already identifies `deslop` follows the rendered prompt\nwithout recursively generating it.\nPrompts also identify both derived City files and the Genesis `index` operation\nfor finding an existing function before another helper or public operation is\nintroduced. Generated instructions name Genesis operations independently of a\nmachine-global executable; project session guidance and installed workflow\nskills supply the project-pinned invocation.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its Stack and\nstructural index; supplies the live Stack and engineering-profile catalogs; and\nasks what is being built, who or what uses or invokes it, and its first\nobservable useful outcome before a new project triggers technology research\nor source creation. Partial replies resolve only the decisions they identify,\nand Stack confirmation is not product intent. Existing projects begin with what\nthe person wants to understand or change. A `work` request for an\nimplementation-free project with no selected Stack is routed back through this\nopening contract, even when the Blueprint already has a description, so the\nagent cannot skip explicit Stack selection. It also owns the adoption\nconversation for an existing codebase that does not yet have Genesis.\nOnce product direction is established, `start` and `work` direct the agent to\nfollow one smallest implementation path through selected technology guidance,\nor authoritative documentation for an unmatched technology, read only what\nthat path requires, and broaden research only for one concrete failure. Before\ncompletion, the work prompt compares requested observable behavior, required\ninputs and resources, declared project operations, and focused evidence with\nwhat actually exists and reports anything not proven.\nWhen the request explicitly names an unselected technology, the opening and\nsession guidance makes `genesis stack list` the first technology action. One\nexact catalog match is presented for confirmation, then a confirmed choice is\nselected through `genesis stack add` with its dependency closure. The agent\nfollows the returned preparation prompt in the same task, making each\nmaterialized project contract true or replacing a complete section with\nevidenced reality, and then loads `genesis context` and any applicable\ncomponent-declared skill. Those explicit contracts and the resulting\ntechnology-owned guidance, rather than the component id, determine dependency\npreparation and operations. A declined or unmatched choice continues through\nordinary authoritative technology documentation without an invented component\nor repeated prompt.",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Every task receives the universal engineering gate,\nselected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nThe `work` task composes effective Stack Post-change guidance into the same\nimplementation turn. The `deslop` task is always explicit and defaults to the\nlatest commit, with requested first-parent counts and exact commits or ranges\nresolved by the installed Deslop skill. Genesis supplies the invariant\nbehavior-preserving contract while selected Stack Deslop prose adds\ntechnology-specific cleanup guidance. The installed Deslop skill generates\nthis canonical prompt once when invoked by a direct agent request; a task whose\nGenesis context already identifies `deslop` follows the rendered prompt\nwithout recursively generating it.\nCode-aware prompts identify both derived City files and the Genesis `index`\noperation for finding an existing function before another helper or public\noperation is introduced. Generated instructions name Genesis operations\nindependently of a machine-global executable; project session guidance and\ninstalled workflow skills supply the project-pinned invocation.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its selected Stack and\nGit-visible project paths without building or reading the structural code\nindex, then appends exactly one project-kind launcher to the small common\nlauncher. New projects alone receive the product questions, live Stack catalog,\nand engineering-profile catalog. Existing projects receive no new-project\nlauncher or catalog. Their context keeps the full Blueprint, selected component\ndescriptions, and only Program status, subsystem names, and a module count; it\nomits Program files, modules, sources, project Stack operations, duplicated\nguidance fields, and the Agent Skill catalog. Exact Program modules, contracts,\nindexed functions, verification commands, and applicable skills are loaded on\ndemand with path-focused `context`. Full effective selected Stack Guidance\nremains outside JSON, once, with a heading for every component that contributes\nit. Existing projects direct an unselected technology request through the\nGenesis `stack list` operation before selection. The new-project launcher asks\nwhat is being built, who or what uses or invokes it, and its first observable\nuseful outcome before technology research or source creation. A `work` request for an\nimplementation-free project with no selected Stack is routed back through this\nopening contract, even when the Blueprint already has a description, so the\nagent cannot skip explicit Stack selection. It also owns the adoption\nconversation for an existing codebase that does not yet have Genesis.\nOnce product direction is established, `start` and `work` direct the agent to\nfollow one smallest implementation path through selected technology guidance,\nor authoritative documentation for an unmatched technology, read only what\nthat path requires, and broaden research only for one concrete failure. Before\ncompletion, the work prompt compares requested observable behavior, required\ninputs and resources, declared project operations, and focused evidence with\nwhat actually exists and reports anything not proven.\nWhen the request explicitly names an unselected technology, the opening and\nsession guidance makes `genesis stack list` the first technology action. One\nexact catalog match is presented for confirmation, then a confirmed choice is\nselected through `genesis stack add` with its dependency closure. The agent\nfollows the returned preparation prompt in the same task, making each\nmaterialized project contract true or replacing a complete section with\nevidenced reality, and then loads `genesis context` and any applicable\ncomponent-declared skill. Those explicit contracts and the resulting\ntechnology-owned guidance, rather than the component id, determine dependency\npreparation and operations. A declined or unmatched choice continues through\nordinary authoritative technology documentation without an invented component\nor repeated prompt.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/prompt.js",
+        "file:src/index/stack.js",
         "file:src/index/engineering.js",
         "file:src/index/assets.js",
         "file:src/index/agent-skills.js",
         "file:src/index/code-index.js",
+        "file:src/index/project-files.js",
+        "file:src/index/paths.js",
         "file:prompts/work.txt",
         "file:prompts/start.txt",
+        "file:prompts/start-new.txt",
+        "file:prompts/start-existing.txt",
+        "file:prompts/start-existing-uninitialized.txt",
         "file:prompts/deslop.txt",
         "file:prompts/program.txt",
         "file:prompts/blueprint.txt",
@@ -274,12 +284,18 @@
         "src/index.js",
         "src/cli.js",
         "src/index/prompt.js",
+        "src/index/stack.js",
         "src/index/engineering.js",
         "src/index/assets.js",
         "src/index/agent-skills.js",
         "src/index/code-index.js",
+        "src/index/project-files.js",
+        "src/index/paths.js",
         "prompts/work.txt",
         "prompts/start.txt",
+        "prompts/start-new.txt",
+        "prompts/start-existing.txt",
+        "prompts/start-existing-uninitialized.txt",
         "prompts/deslop.txt",
         "prompts/program.txt",
         "prompts/blueprint.txt",
@@ -385,18 +401,22 @@
       "implementationMap": "- `readStackCatalog()` — loads and validates explicitly selected npm Stack packages.\n- `installedFirstPartyStackPackages()` — exposes the one optional first-party bootstrap catalog only when installed.\n- `parseStackPieceSource()` — interprets the concise component Markdown format.\n- `parseStackEnvironmentFileLines()` — validates optional host projection declarations.\n- `opaqueStackSections()` — preserves every non-Genesis section for its consumer.",
       "name": "list",
       "path": "genesis/program/stack/list.md",
-      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory,\ndeclared resources and structural indexers. The CLI renders the same catalog\nthrough `genesis stack list`. Before the first selection, the CLI reads the\nexplicitly installed first-party catalog if available; it does not scan npm or\nhard-code component ids. Consumer-owned sections remain opaque and are not\nprojected as operation-specific fields.",
+      "publicContract": "`listStackPieces()` returns each installed component's id, description,\noptional Guidance, dependencies, conflicts, optional Agent Skill directory,\ndeclared resources and structural indexers. The CLI renders the same catalog\nthrough `genesis stack list`. Before the first selection, the CLI reads the\nexplicitly installed first-party catalog if available; it does not scan npm or\nhard-code component ids. Consumer-owned sections remain opaque and are not\nprojected as operation-specific fields.\nCurated framework pieces carry bounded authoritative documentation entry points\nin their ordinary Description and Guidance prose without requiring a generic\ntechnology Skill.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/stack-catalog.js",
-        "file:src/index/stack-piece.js"
+        "file:src/index/stack-piece.js",
+        "file:packages/genesis-stack/stacks/pieces/jskit.md",
+        "file:packages/genesis-stack/stacks/pieces/vue.md"
       ],
       "sources": [
         "src/index.js",
         "src/cli.js",
         "src/index/stack-catalog.js",
-        "src/index/stack-piece.js"
+        "src/index/stack-piece.js",
+        "packages/genesis-stack/stacks/pieces/jskit.md",
+        "packages/genesis-stack/stacks/pieces/vue.md"
       ],
       "subsystem": "stack",
       "title": "List Stack components"
@@ -408,7 +428,7 @@
       "implementationMap": "- `resolveStackPieces()` — computes dependency closure and detects conflicts.\n- `materializeStackProjectContracts()` — composes missing catalog proposals beneath existing project decisions.\n- `renderStackPreparationPrompt()` — returns the one-time heading-by-heading continuation for a changed selection.\n- `parseStackVerificationLines()` — validates shell-free Genesis Verification data.\n- `composeStackEnvironmentDefaults()` — composes public integration constants and rejects conflicts.\n- `composeStackSections()` — transports arbitrary consumer sections with project replacement and generic ambiguity diagnostics.\n- `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.\n- `readStack()` — resolves the stored selection and project-owned contracts plus effective prose without runtime fallback to catalog operations.\n- `syncProjectSkills()` — updates only the selected skill copies Genesis owns.\n- `buildProjectIndex()` — applies the selected indexer set to the derived City projections.",
       "name": "select",
       "path": "genesis/program/stack/select.md",
-      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project-owned operation sections or\nmatching customization files. Resources, Environment defaults, Environment\nfiles, Verification, and opaque consumer sections declared by components are\ncatalog proposals: selection composes each missing proposal once and writes it\ninto the project Stack. Existing project sections remain authoritative and are\nidentified for review rather than overwritten.\nUnknown, cyclic, or conflicting selections fail with a concrete diagnostic. The\nCLI exposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description, Guidance, Adoption, Post-change, and Deslop prose.\nEffective Post-change prose composes dependency-first in deterministic selected\nStack order for the original implementation turn; it remains instructional\nprose and does not change verification identity. Selection also synchronizes the complete\nauthoritative Agent Skill directories declared by selected pieces; unmanaged\nand locally customized project skills are preserved. Selection also refreshes\nboth derived City files so newly selected structural indexers become available\nimmediately. A changed selection also returns one preparation prompt containing\nevery exact project contract. The current agent must make source and commands\nsatisfy those headings or replace a complete section with evidenced reality in\nthe same task. Repeating a complete selection returns no preparation prompt.\nThe naked CLI may resolve the explicitly installed first-party catalog before\nthe first selection. Selection still records the owning package and remains a\nproject mutation: agent guidance asks for confirmation before applying a\ntechnology named in conversation. Once confirmed, the selected context, the\nmaterialized project contracts, and any component-declared skill—not the\ncomponent id alone—govern dependency setup and project operations.\nCurrent-format reads reject missing materialized contracts so a catalog update\ncannot silently substitute new operational behavior.",
+      "publicContract": "`addStack()` selects requested components and their dependency closure in\n`genesis/stack.md` without discarding project-owned operation sections or\nmatching customization files. Resources, Environment defaults, Environment\nfiles, Verification, and opaque consumer sections declared by components are\ncatalog proposals: selection composes each missing proposal once and writes it\ninto the project Stack. Existing project sections remain authoritative and are\nidentified for review rather than overwritten.\nUnknown, cyclic, or conflicting selections fail with a concrete diagnostic. The\nCLI exposes the operation as `genesis stack add`. A matching\n`genesis/stack/<component>.md` may add to or override only the selected\ncomponent's Description, Guidance, Adoption, Post-change, and Deslop prose.\nEffective Guidance, Adoption, Post-change, and Deslop prose composes\ndependency-first in deterministic selected Stack order. Every contributing\ncomponent retains its complete prose beneath a component heading; Genesis does\nnot blend, summarize, or semantically deduplicate those instructions. Declared\ncomponent conflicts fail mechanically, while prose remains ordinary\ninstructional text rather than a claim that contradictions were detected.\nPost-change prose applies to the original implementation turn and does not\nchange verification identity. Selection also synchronizes the complete\nauthoritative Agent Skill directories declared by selected pieces; unmanaged\nand locally customized project skills are preserved. Selection also refreshes\nboth derived City files so newly selected structural indexers become available\nimmediately. A changed selection also returns one preparation prompt containing\nevery exact project contract. The current agent must make source and commands\nsatisfy those headings or replace a complete section with evidenced reality in\nthe same task. Repeating a complete selection returns no preparation prompt.\nThe naked CLI may resolve the explicitly installed first-party catalog before\nthe first selection. Selection still records the owning package and remains a\nproject mutation: agent guidance asks for confirmation before applying a\ntechnology named in conversation. Once confirmed, the selected context, the\nmaterialized project contracts, and any component-declared skill—not the\ncomponent id alone—govern dependency setup and project operations.\nCurrent-format reads reject missing materialized contracts so a catalog update\ncannot silently substitute new operational behavior.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
@@ -675,6 +695,16 @@
     {
       "fromId": "operation:codex/discovery",
       "kind": "implemented-by",
+      "toId": "file:src/index/project-files.js"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
+      "toId": "file:src/index/paths.js"
+    },
+    {
+      "fromId": "operation:codex/discovery",
+      "kind": "implemented-by",
       "toId": "file:.agents/plugins/marketplace.json"
     },
     {
@@ -865,6 +895,11 @@
     {
       "fromId": "operation:prompts/generate",
       "kind": "implemented-by",
+      "toId": "file:src/index/stack.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
       "toId": "file:src/index/engineering.js"
     },
     {
@@ -885,12 +920,37 @@
     {
       "fromId": "operation:prompts/generate",
       "kind": "implemented-by",
+      "toId": "file:src/index/project-files.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/paths.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
       "toId": "file:prompts/work.txt"
     },
     {
       "fromId": "operation:prompts/generate",
       "kind": "implemented-by",
       "toId": "file:prompts/start.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/start-new.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/start-existing.txt"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:prompts/start-existing-uninitialized.txt"
     },
     {
       "fromId": "operation:prompts/generate",
@@ -1048,6 +1108,16 @@
       "toId": "file:src/index/stack-piece.js"
     },
     {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:packages/genesis-stack/stacks/pieces/jskit.md"
+    },
+    {
+      "fromId": "operation:stack/list",
+      "kind": "implemented-by",
+      "toId": "file:packages/genesis-stack/stacks/pieces/vue.md"
+    },
+    {
       "fromId": "operation:stack/select",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -1138,7 +1208,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:d9c6f01a206227c84700d84a102cbd5c36dc8d6f4fd935c6c36abfdb106eadf1",
+  "programHash": "sha256:ee4027dbc58657795f14ce7f675dea649f011fb442fc0abb6a0632b64507483c",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

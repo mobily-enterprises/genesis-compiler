@@ -271,8 +271,8 @@ export async function materializeProjectStackContracts({ projectRoot, stackPacka
 
 function composedProse(components, field) {
   return components
-    .map((piece) => piece[field] || '')
-    .filter(Boolean)
+    .filter((piece) => piece[field])
+    .map((piece) => `### \`${piece.id}\`\n\n${piece[field]}`)
     .join('\n\n');
 }
 

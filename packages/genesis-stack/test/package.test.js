@@ -61,6 +61,13 @@ test("genesis-stack is one static optional catalog containing every curated tech
     /^- (?:Prepare|Build|Serve|Run|Verify).*`db:prepare`$/mu
   );
 
+  const vue = await readFile(path.join(root, manifest.genesis.stackPieces, "vue.md"), "utf8");
+  assert.doesNotMatch(vue, /## Skill/u);
+  assert.match(vue, /https:\/\/vuejs\.org\/guide\//u);
+  assert.match(vue, /https:\/\/vuejs\.org\/api\//u);
+  assert.match(vue, /installed Vue major version/u);
+  assert.match(vue, /Options API or Composition API/u);
+
   const cpp = await readFile(path.join(root, manifest.genesis.stackPieces, "cpp.md"), "utf8");
   assert.match(cpp, /executable, a reusable library, or both/u);
   assert.match(cpp, /do not survey alternative\s+build systems, libraries, engines, or layouts/u);

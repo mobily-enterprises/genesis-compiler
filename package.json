@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.2.28",
+  "version": "1.2.29",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with project agent guidance.",
   "repository": {
@@ -34,6 +34,9 @@
     "prompts/program.txt",
     "prompts/review.txt",
     "prompts/start.txt",
+    "prompts/start-existing.txt",
+    "prompts/start-existing-uninitialized.txt",
+    "prompts/start-new.txt",
     "prompts/work.txt",
     "plugins/genesis",
     "plugins/opencode",

@@ -200,9 +200,9 @@ complete directory into `.agents/skills/`, including its `references/`,
 must resolve within that same Skill directory after relocation; a missing
 target or path that escapes the Skill root makes the Skill invalid. The agent
 loads valid resources only when the Skill requires them. A technology does not
-need a Skill to be selectable: the curated JSKIT piece, like ordinary framework
-pieces, links its authoritative framework documentation through Stack prose and
-declares no Skill. A piece's optional `## Guidance` is concise supplemental
+need a Skill to be selectable: the curated JSKIT and Vue pieces link their
+authoritative framework documentation through Stack prose and declare no Skill.
+A piece's optional `## Guidance` is concise supplemental
 project-work guidance; it does not create or replace a generic technology
 skill.
 
@@ -518,8 +518,13 @@ The eight task types are deliberately explicit:
 - `start` opens the project conversation. For a new project it establishes what
   is being built, who or what will use or invoke it, and the first useful
   observable outcome before presenting relevant choices from the live Stack
-  catalog. A partial reply resolves only what it explicitly answers. For an
-  existing project it asks what the person wants to understand or change.
+  and engineering-profile catalogs. A partial reply resolves only what it
+  explicitly answers. An existing project receives none of those new-project
+  questions or catalogs. Its opening contains the full Blueprint, concise
+  selected Stack and Program summaries, and full selected Guidance separated by
+  component headings; detailed Program modules, sources, operations, indexes,
+  and skills are loaded later with `genesis context <relevant-path...>`. It
+  checks `genesis stack list` before proposing an additional technology.
 - `adopt` imports an existing application's factual operational and product
   contracts into Genesis metadata. It composes technology-specific Adoption
   requirements from the selected Stack and does not change application code.
@@ -645,7 +650,10 @@ General `Guidance` enriches implementation, review, Program, description, and
 cleanup tasks; `Adoption` adds import-only requirements; `Post-change` adds
 work to finish in the original implementation turn; `Deslop` adds
 technology-specific cleanup rules to Genesis's invariant behavior-preserving
-contract. None shadows an official generic technology skill or assumes that an
+contract. When several components contribute one of these prose fields,
+Genesis retains each complete contribution under its component heading in
+dependency-first selected order; it does not blend or semantically deduplicate
+their instructions. None shadows an official generic technology skill or assumes that an
 upstream skill contains every rule Genesis needs.
 
 Genesis core contains no Stack pieces and no database, framework, language, or

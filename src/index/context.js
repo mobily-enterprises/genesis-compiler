@@ -31,18 +31,13 @@ function stackSummary(stack) {
 }
 
 function stackGuidance(stack) {
-  const pieces = stack.components.filter(({ guidance }) => guidance);
-  if (pieces.length === 0) return [];
+  if (!stack.guidance) return [];
   return [
     '',
     '## Selected Stack guidance',
     '',
-    ...pieces.flatMap(({ id, guidance }) => [
-      `### ${id}`,
-      '',
-      guidance,
-      '',
-    ]),
+    stack.guidance,
+    '',
   ];
 }
 
