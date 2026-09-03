@@ -15,6 +15,81 @@ const work = await generatePrompt({
 await currentAgent.send(work.prompt);
 ```
 
+A persistent host installs stable context separately and keeps ordinary user
+text unchanged:
+
+```js
+import {
+  generatePrompt,
+  projectSessionContext,
+  projectTurnContext,
+} from 'genesis-compiler';
+
+const sessionContext = await projectSessionContext({
+  projectRoot,
+  hostDriver,
+  hostDriverInput: {
+    scope: 'session',
+    conversationKind: 'main',
+    session: { managedPreview: true },
+  },
+});
+await provider.installTrustedSessionContext(sessionContext.output);
+
+const task = await generatePrompt({
+  projectRoot,
+  task: 'work',
+  request: userMessage,
+  sessionContextInstalled: true,
+});
+const turnContext = await projectTurnContext({
+  hostDriver,
+  hostDriverInput: {
+    scope: 'turn',
+    actor: { preferredAddressName: 'Merc' },
+  },
+});
+await provider.sendUserTurn({
+  text: task.prompt,
+  untrustedContext: turnContext.output,
+});
+```
+
+The provider method names above are illustrative. Genesis supplies semantic
+session and untrusted-turn results; the host's provider adapter owns their
+native placement. The driver never receives or rewrites `userMessage`, and
+Genesis supports only the one explicitly supplied driver—there is no discovery
+or plugin registry.
+
+When the project-local Codex or OpenCode adapter runs in a separate process,
+the host can configure that same one-driver boundary without adding another
+prompt compositor:
+
+```text
+GENESIS_HOST_CONTEXT_RESOLVER=/path/to/host-context-resolver
+GENESIS_HOST_CONTEXT_RESOLVER_DATA={"registry":"/runtime/host-sessions.json"}
+```
+
+For `genesis hook session`, Genesis invokes that one executable with bounded
+JSON on stdin:
+
+```json
+{
+  "scope": "session",
+  "providerSessionId": "native-session-id",
+  "data": { "registry": "/runtime/host-sessions.json" }
+}
+```
+
+For `genesis hook turn`, the input has the same shape with `scope: "turn"`.
+The executable returns only the requested host contribution as text. Codex's
+hook input and OpenCode's transform callbacks supply the native session id;
+Genesis extracts that id but does not understand the host registry or the
+provider's prompt-placement rules. The Codex prompt hook and OpenCode message
+transform place a nonempty turn result separately from authored user text. If
+no resolver is configured, both turn paths are empty and the adapters render
+ordinary Genesis session context exactly as before.
+
 Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 `start` is the host-independent first conversation: it classifies an initialized
 project from its selected Stack and Git-visible project paths without building
@@ -48,6 +123,9 @@ Genesis keeps each instruction at one useful level:
   structural Indexers, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
+- `genesis/collaboration.md` selects Genesis-owned tone, response-length,
+  assumed-experience, and explanation-style instructions plus optional authored
+  project requirements.
 - `profiles/engineering/*.md` owns the installed versioned engineering
   profiles. `genesis/engineering.md` selects one profile and records explicit
   project requirements. A universal complexity gate is composed ahead of the
@@ -96,6 +174,21 @@ adapter records a user message, authorizes edits, intercepts completion, or
 requests another model turn. Selected `Post-change` contributions are included
 in the original implementation prompt, whose project skill also keeps
 intentional Blueprint and affected Program changes aligned.
+
+An out-of-process host may configure the single resolver described above. Each
+adapter passes only its native session id to Genesis; Genesis sends that id,
+the requested lane, and explicitly configured opaque data to the resolver.
+Session output is composed with the stable guide; turn output remains a small
+untrusted item beside a selected real user turn. This is one process bridge,
+not a driver or plugin registry.
+
+Hosts that own a persistent provider conversation can call
+`projectSessionContext()` directly and pass at most one explicit host driver.
+The complete result includes Genesis Collaboration and Engineering guidance and
+has a stable identity. `projectTurnContext()` calls that driver only for a real
+turn selected by the host and labels its separate result untrusted. Hosts use
+`sessionContextInstalled: true` for task prompts only after installing the
+session result; the default command-line prompt remains self-contained.
 
 The operating guide dynamically lists only the component ids in the currently
 available Stack catalogs. The naked CLI uses an explicitly installed

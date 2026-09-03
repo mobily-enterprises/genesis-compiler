@@ -1,4 +1,5 @@
 import { readBlueprint } from './blueprint.js';
+import { materializeDefaultCollaboration } from './collaboration.js';
 import { readEngineering } from './engineering.js';
 import { asDiagnostic, GenesisError } from './errors.js';
 import { gitContext } from './git.js';
@@ -43,6 +44,7 @@ async function materializeProjectContracts({ projectRoot, stackPackages }) {
 const MIGRATIONS = new Map([
   [0, validateLegacyProject],
   [1, materializeProjectContracts],
+  [2, materializeDefaultCollaboration],
 ]);
 
 export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {

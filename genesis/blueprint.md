@@ -14,6 +14,12 @@ compatibility, operational, security, or reliability expectations and record
 specific project obligations without turning advanced techniques into an
 automatic default.
 
+The person may also choose a project-wide collaboration approach: tone, answer
+length, assumed experience, explanation style, and additional authored
+requirements. The choice follows the project, applies to future conversations,
+and remains useful with any coding agent or host rather than belonging to one
+editor.
+
 The person may also select a Stack. Stack components contribute technology
 guidance, external-resource requirements, explicit cleanup advice,
 authoritative Agent Skills, structural code indexers, and initial operation
@@ -94,6 +100,17 @@ model context without adding a transcript message or agent turn. The
 implementation skill keeps intentional Blueprint and affected Program changes
 aligned in the original turn, while selected Stack Post-change guidance is
 completed there.
+
+A persistent host may add one stable host-owned contribution to that session
+guide and one separate untrusted contribution to selected real user turns. The
+host owns the contribution's meaning and provider-native placement; Genesis
+only invokes the one explicitly supplied driver, bounds its text, and never
+passes it the authored user message. The turn contribution is deliberately
+small and contains none of the stable project guidance. When the installed
+session adapter and host driver are in different processes, one explicitly
+configured executable may resolve either contribution from the provider's
+native session id and requested lane. There is no driver discovery or general
+plugin system.
 
 Deslop is a separate explicit request over committed work. It defaults to the
 latest commit, supports a first-parent count or exact commit/range, requires a

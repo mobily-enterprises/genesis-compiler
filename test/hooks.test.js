@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -30,6 +30,41 @@ async function runCli(root, ...args) {
   } catch (error) {
     return error;
   }
+}
+
+async function runCliWithInput(root, args, { environment, input }) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      cwd: root,
+      env: environment,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('close', (code) => resolve({ code, stderr, stdout }));
+    child.stdin.end(input);
+  });
+}
+
+async function writeHostContextResolver(directory) {
+  const filePath = path.join(directory, 'host-context-resolver');
+  await writeFile(filePath, [
+    '#!/usr/bin/env node',
+    "let source = '';",
+    "process.stdin.setEncoding('utf8');",
+    "process.stdin.on('data', (chunk) => { source += chunk; });",
+    "process.stdin.on('end', () => {",
+    '  const input = JSON.parse(source);',
+    "  process.stdout.write(`Vibe64 ${input.scope} context for ${input.providerSessionId}; kind=${input.data.conversationKind}`);",
+    '});',
+    '',
+  ].join('\n'));
+  await chmod(filePath, 0o755);
+  return filePath;
 }
 
 test('init installs agent session guidance and removes obsolete Genesis lifecycle hooks', async (t) => {
@@ -71,6 +106,10 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
     await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'),
     /## Profile\n\n- `focused\.v1`/u,
   );
+  assert.match(
+    await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8'),
+    /## Tone\n\n- `encouraging`/u,
+  );
   assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), '# Stack\n\n## Components\n');
   for (const skill of ['genesis-project', 'genesis-program', 'genesis-deslop']) {
     assert.match(
@@ -94,6 +133,11 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
     .filter(({ command = '' }) => command.includes('genesis hook session'));
   assert.equal(sessionHooks.length, 1);
   assert.equal(hooks.hooks.SessionStart.at(-1).matcher, '^(startup|clear|compact)$');
+  const turnHooks = hooks.hooks.UserPromptSubmit
+    .flatMap((group) => group.hooks)
+    .filter(({ command = '' }) => command.includes('genesis hook turn'));
+  assert.equal(turnHooks.length, 1);
+  assert.equal(turnHooks[0].additionalContextLimit, 512);
 
   const fallback = sessionHooks[0].command.match(/; else (.+); fi$/u)?.[1];
   assert.ok(fallback);
@@ -115,6 +159,7 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.deepEqual(Object.keys(hooks), ['hooks']);
   assert.equal(hooks.hooks.SessionStart.length, 1);
   assert.equal(hooks.hooks.SessionStart[0].matcher, '^(startup|clear|compact)$');
+  assert.equal(hooks.hooks.UserPromptSubmit.length, 1);
   assert.match(projectSkill, /Run the Genesis `stack list` operation as the first technology action/u);
   assert.match(projectSkill, /Would you like me to add it to this project and prepare\s+the app with its official guidance/u);
   assert.match(projectSkill, /Do not run `stack add <piece\.\.\.>`\s+without that confirmation/u);
@@ -172,17 +217,53 @@ test('OpenCode keeps session guidance active and rerenders only for new or compa
   const root = await testProject(t, { stack: [] });
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-opencode-bin-'));
   const previousPath = process.env.PATH;
+  const previousResolver = process.env.GENESIS_HOST_CONTEXT_RESOLVER;
+  const previousResolverData = process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA;
+  const previousSessionContextInstalled = process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
   t.after(async () => {
     process.env.PATH = previousPath;
+    if (previousResolver === undefined) delete process.env.GENESIS_HOST_CONTEXT_RESOLVER;
+    else process.env.GENESIS_HOST_CONTEXT_RESOLVER = previousResolver;
+    if (previousResolverData === undefined) delete process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA;
+    else process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = previousResolverData;
+    if (previousSessionContextInstalled === undefined) delete process.env.GENESIS_SESSION_CONTEXT_INSTALLED;
+    else process.env.GENESIS_SESSION_CONTEXT_INSTALLED = previousSessionContextInstalled;
     await rm(executableRoot, { recursive: true, force: true });
   });
   await symlink(cli, path.join(executableRoot, 'genesis'));
   process.env.PATH = [executableRoot, previousPath].filter(Boolean).join(path.delimiter);
+  process.env.GENESIS_HOST_CONTEXT_RESOLVER = await writeHostContextResolver(executableRoot);
+  process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = JSON.stringify({ conversationKind: 'main' });
   const plugin = await GenesisProjectGuidance({ directory: root });
   const first = Object.freeze({ system: [] });
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, first);
   assert.equal(first.system.length, 1);
   assert.match(first.system[0], /Engineering profile: focused\.v1/u);
+  assert.match(first.system[0], /Vibe64 session context for session-1; kind=main/u);
+
+  const turn = {
+    messages: [{
+      info: { id: 'message-1', role: 'user', sessionID: 'session-1' },
+      parts: [{
+        id: 'part-1',
+        messageID: 'message-1',
+        sessionID: 'session-1',
+        text: 'Hello',
+        type: 'text',
+      }],
+    }],
+  };
+  await plugin['experimental.chat.messages.transform']({}, turn);
+  await plugin['experimental.chat.messages.transform']({}, turn);
+  assert.equal(turn.messages[0].parts.length, 2);
+  assert.deepEqual(turn.messages[0].parts[1], {
+    id: 'message-1_genesis_turn_context',
+    messageID: 'message-1',
+    sessionID: 'session-1',
+    synthetic: true,
+    text: 'Vibe64 turn context for session-1; kind=main',
+    type: 'text',
+  });
 
   await writeFile(path.join(root, 'genesis/engineering.md'), [
     '# Engineering approach',
@@ -213,9 +294,14 @@ test('OpenCode keeps session guidance active and rerenders only for new or compa
   const compacted = { system: [] };
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, compacted);
   assert.match(compacted.system[0], /Engineering profile: durable\.v1/u);
+
+  process.env.GENESIS_SESSION_CONTEXT_INSTALLED = '1';
+  const hostInstalled = { system: [] };
+  await plugin['experimental.chat.system.transform']({ sessionID: 'session-3' }, hostInstalled);
+  assert.deepEqual(hostInstalled.system, []);
 });
 
-test('hook CLI exposes only discovery and session context', async (t) => {
+test('hook CLI exposes only discovery, session, and turn context', async (t) => {
   const root = await testProject(t, { stack: [] });
   const session = await runCli(root, 'hook', 'session');
   assert.equal(session.code, undefined);
@@ -224,8 +310,67 @@ test('hook CLI exposes only discovery and session context', async (t) => {
   for (const obsolete of ['authorize', 'begin', 'stop', 'end']) {
     const result = await runCli(root, 'hook', obsolete);
     assert.notEqual(result.code, undefined);
-    assert.match(result.stderr, /Command hook requires exactly one of: discover, session/u);
+    assert.match(result.stderr, /Command hook requires exactly one of: discover, session, turn/u);
   }
+});
+
+test('Codex session hook resolves host context from its native session id', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-resolver-'));
+  t.after(() => rm(executableRoot, { recursive: true, force: true }));
+  const resolver = await writeHostContextResolver(executableRoot);
+  const result = await runCliWithInput(root, ['hook', 'session'], {
+    environment: {
+      ...process.env,
+      GENESIS_HOST_CONTEXT_RESOLVER: resolver,
+      GENESIS_HOST_CONTEXT_RESOLVER_DATA: JSON.stringify({ conversationKind: 'temporary-task' }),
+    },
+    input: JSON.stringify({ session_id: 'codex-session-1' }),
+  });
+
+  assert.equal(result.code, 0);
+  assert.match(
+    result.stdout,
+    /HOST CONTEXT\n\nVibe64 session context for codex-session-1; kind=temporary-task/u,
+  );
+});
+
+test('Codex turn hook resolves only host turn context from its native session id', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-turn-resolver-'));
+  t.after(() => rm(executableRoot, { recursive: true, force: true }));
+  const resolver = await writeHostContextResolver(executableRoot);
+  const result = await runCliWithInput(root, ['hook', 'turn'], {
+    environment: {
+      ...process.env,
+      GENESIS_HOST_CONTEXT_RESOLVER: resolver,
+      GENESIS_HOST_CONTEXT_RESOLVER_DATA: JSON.stringify({ conversationKind: 'main' }),
+      GENESIS_SESSION_CONTEXT_INSTALLED: '1',
+    },
+    input: JSON.stringify({ session_id: 'codex-session-1' }),
+  });
+
+  assert.equal(result.code, 0);
+  assert.equal(
+    result.stdout,
+    'Vibe64 turn context for codex-session-1; kind=main\n',
+  );
+  assert.equal(result.stderr, '');
+});
+
+test('Codex session hook stays empty when a host already installed complete session context', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const result = await runCliWithInput(root, ['hook', 'session'], {
+    environment: {
+      ...process.env,
+      GENESIS_SESSION_CONTEXT_INSTALLED: '1',
+    },
+    input: JSON.stringify({ session_id: 'codex-session-1' }),
+  });
+
+  assert.equal(result.code, 0);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
 });
 
 test('global discovery recommends adoption only for existing uninitialized projects', async (t) => {

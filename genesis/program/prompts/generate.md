@@ -10,6 +10,7 @@ technology guidance for an agent the person already uses.
 - `src/index/prompt.js`
 - `src/index/stack.js`
 - `src/index/engineering.js`
+- `src/index/collaboration.js`
 - `src/index/assets.js`
 - `src/index/agent-skills.js`
 - `src/index/code-index.js`
@@ -37,8 +38,11 @@ responsible for one coherent result and explicit uncertainties. Generation
 itself is read-only. Missing declared resource inputs and invalid optional
 Program material appear as warnings rather than invented values or model
 failures. Every task except the non-technical Blueprint task receives effective
-selected Stack Guidance. Every task receives the universal engineering gate,
-selected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill
+selected Stack Guidance. Standalone prompts receive the universal engineering
+gate, selected versioned profile, and portable collaboration approach. A
+persistent host may declare that stable session context is already installed;
+Genesis then omits the Engineering and Collaboration blocks and their JSON
+facts from that task prompt. Prompts identify standard project Agent Skill
 entrypoints and keep their optional references progressively loadable instead
 of embedding every technology manual.
 The `work` task composes effective Stack Post-change guidance into the same
@@ -108,6 +112,6 @@ or repeated prompt.
 - `generateStartPrompt()` — classifies the project and builds its kind-specific opening prompt.
 - `classifyProjectKind()` — cheaply and consistently separates new from existing projects without hashing or parsing their files.
 - `observeProgram()` — makes fallible Program material safe prompt context.
-- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
+- `renderPrompt()` — assembles instructions, request, structured context, effective collaboration, engineering, and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
 - `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.

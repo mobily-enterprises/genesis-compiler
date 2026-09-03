@@ -9,6 +9,7 @@ software are semantically correct.
 - `src/cli.js`
 - `src/index/check.js`
 - `src/index/project-format.js`
+- `src/index/collaboration.js`
 - `src/index/engineering.js`
 - `src/index/program.js`
 - `src/index/project-state.js`
@@ -26,10 +27,10 @@ is blocked and names a Genesis update; a malformed marker is invalid and names
 repair. While formats do not match, other project areas are reported as unknown
 rather than interpreted through an incompatible grammar.
 
-For a compatible format, `check()` reports Blueprint, engineering approach, and
-Stack validity, Program structural state, selected Agent Skill state, declared
-environment-input presence, and verification evidence as current, stale,
-missing, invalid, or unconfigured.
+For a compatible format, `check()` reports Blueprint, Collaboration,
+Engineering, and Stack validity, Program structural state, selected Agent Skill
+state, declared environment-input presence, and verification evidence as
+current, stale, missing, invalid, or unconfigured.
 It also reports whether consumer-owned Stack sections compose unambiguously,
 without validating their private schemas. A current-format Stack whose selected
 components still lack materialized project contracts is invalid rather than

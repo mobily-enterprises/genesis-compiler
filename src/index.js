@@ -2,6 +2,10 @@ import path from 'node:path';
 
 import { checkProject } from './index/check.js';
 import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index.js';
+import {
+  inspectProjectCollaboration,
+  setProjectCollaboration,
+} from './index/collaboration.js';
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt } from './index/prompt.js';
@@ -19,8 +23,21 @@ import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
 import { uniqueSorted } from './index/utils.js';
 import { verifyProject } from './index/verification.js';
+import { projectSessionContext, projectTurnContext } from './index/session-context.js';
+import {
+  HOST_CONTEXT_RESOLVER_DATA_ENV,
+  HOST_CONTEXT_RESOLVER_ENV,
+  SESSION_CONTEXT_INSTALLED_ENV,
+} from './index/host-context-resolver.js';
 
-export { GENESIS_CONTRACTS };
+export {
+  GENESIS_CONTRACTS,
+  HOST_CONTEXT_RESOLVER_DATA_ENV,
+  HOST_CONTEXT_RESOLVER_ENV,
+  SESSION_CONTEXT_INSTALLED_ENV,
+  projectSessionContext,
+  projectTurnContext,
+};
 
 function withIndexResult(result, index) {
   const changedFiles = uniqueSorted([...result.changedFiles, ...index.changedFiles]);
@@ -115,6 +132,10 @@ export function inspectEnvironment(options) {
   return inspectProjectEnvironment(options);
 }
 
+export function inspectCollaboration(options) {
+  return inspectProjectCollaboration(options);
+}
+
 export function inspectStackSection(options) {
   return inspectProjectStackSection(options);
 }
@@ -129,6 +150,10 @@ export function inspectEngineering(options) {
 
 export function setEngineeringProfile(options) {
   return selectEngineeringProfile(options);
+}
+
+export function setCollaboration(options) {
+  return setProjectCollaboration(options);
 }
 
 export function generatePrompt(options) {

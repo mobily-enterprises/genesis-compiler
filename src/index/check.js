@@ -1,4 +1,5 @@
 import { readBlueprint } from './blueprint.js';
+import { readCollaboration } from './collaboration.js';
 import { inspectProjectSkills } from './agent-skills.js';
 import { readStack } from './stack.js';
 import { asDiagnostic } from './errors.js';
@@ -19,6 +20,7 @@ function invalidResult(area, error, projectFormat) {
     status: 'invalid',
     projectFormat,
     blueprint: area === 'blueprint' ? 'invalid' : 'valid',
+    collaboration: area === 'collaboration' ? 'invalid' : 'unknown',
     engineering: area === 'engineering' ? 'invalid' : 'unknown',
     stack: area === 'stack' ? 'invalid' : 'unknown',
     skills: area === 'skills' ? 'invalid' : 'unknown',
@@ -43,6 +45,7 @@ function formatMismatchResult(projectFormat) {
     status,
     projectFormat,
     blueprint: 'unknown',
+    collaboration: 'unknown',
     engineering: 'unknown',
     stack: 'unknown',
     skills: 'unknown',
@@ -75,7 +78,13 @@ export async function checkProject({
   }
 
   let stack;
+  let collaboration;
   let engineering;
+  try {
+    collaboration = await readCollaboration(root);
+  } catch (error) {
+    return invalidResult('collaboration', error, projectFormat);
+  }
   try {
     engineering = await readEngineering(root);
   } catch (error) {
@@ -154,6 +163,7 @@ export async function checkProject({
       : needsAttention ? 'attention' : 'ok',
     projectFormat,
     blueprint: 'valid',
+    collaboration: collaboration.status,
     engineering: engineering.status,
     stack: 'valid',
     skills: skills.status,

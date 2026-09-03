@@ -8,7 +8,7 @@ import { pathState, writeFileAtomic } from './utils.js';
 
 const HOOKS_PATH = '.codex/hooks.json';
 const LEGACY_GENESIS_HOOKS_DESCRIPTION = 'Genesis project hooks.';
-const PROJECT_HOOK_ACTIONS = ['session', 'begin', 'stop', 'end'];
+const PROJECT_HOOK_ACTIONS = ['session', 'turn', 'begin', 'stop', 'end'];
 
 function hookCommand(action) {
   const local = `const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','${action}'])`;
@@ -26,6 +26,19 @@ const SESSION_HOOK = {
       timeout: 5,
       statusMessage: 'Loading Genesis guidance',
       additionalContextLimit: 4000,
+    }],
+  },
+};
+
+const TURN_HOOK = {
+  event: 'UserPromptSubmit',
+  group: {
+    hooks: [{
+      type: 'command',
+      command: hookCommand('turn'),
+      commandWindows: 'genesis hook turn',
+      timeout: 5,
+      additionalContextLimit: 512,
     }],
   },
 };
@@ -83,6 +96,8 @@ export async function installCodexHooks({ projectRoot } = {}) {
   removeGenesisProjectHooks(value.hooks);
   const groups = value.hooks[SESSION_HOOK.event] ||= [];
   groups.push(SESSION_HOOK.group);
+  const turnGroups = value.hooks[TURN_HOOK.event] ||= [];
+  turnGroups.push(TURN_HOOK.group);
   const rendered = `${JSON.stringify(value, null, 2)}\n`;
   if (source === rendered) return { status: 'unchanged', changedFiles: [] };
   await writeFileAtomic(location, rendered);

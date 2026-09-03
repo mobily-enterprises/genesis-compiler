@@ -19,8 +19,8 @@ test('check exposes the project format state and required host action', async (t
   assert.deepEqual(current.projectFormat, {
     path: 'genesis/version',
     status: 'current',
-    projectVersion: 2,
-    supportedVersion: 2,
+    projectVersion: 3,
+    supportedVersion: 3,
     action: null,
   });
 
@@ -46,7 +46,7 @@ test('check exposes the project format state and required host action', async (t
 
   const newerRoot = await testProject(t, {
     ...LIGHT_PROJECT,
-    projectFormatVersion: 3,
+    projectFormatVersion: 4,
   });
   const newer = await check({ projectRoot: newerRoot });
   assert.equal(newer.status, 'blocked');
@@ -73,12 +73,13 @@ test('migrate upgrades a recognized legacy project and converges', async (t) => 
   const first = await migrate({ projectRoot: root });
   assert.equal(first.status, 'updated');
   assert.equal(first.fromVersion, null);
-  assert.equal(first.toVersion, 2);
+  assert.equal(first.toVersion, 3);
   assert.equal(first.projectFormat.status, 'current');
   assert.equal(first.check.projectFormat.status, 'current');
   assert.equal(first.changedFiles.includes('genesis/version'), true);
   assert.equal(first.changedFiles.includes('genesis/engineering.md'), true);
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
+  await access(path.join(root, 'genesis/collaboration.md'));
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 
   const second = await migrate({ projectRoot: root });
@@ -97,8 +98,9 @@ test('format 1 migration snapshots effective component operations as project con
   const result = await migrate({ projectRoot: root });
   const stack = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
 
-  assert.equal(result.toVersion, 2);
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
+  assert.equal(result.toVersion, 3);
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
+  await access(path.join(root, 'genesis/collaboration.md'));
   assert.match(stack, /## Resources\n\n```json genesis-resource/u);
   assert.match(stack, /"database": "DB_NAME"/u);
   assert.match(stack, /## Environment defaults\n\n- Default `DB_CLIENT`: `mysql2`/u);
@@ -106,6 +108,21 @@ test('format 1 migration snapshots effective component operations as project con
   assert.match(stack, /## Outputs\n\n### Target `app`: Run app/u);
   assert.doesNotMatch(stack, /db:prepare/u);
   assert.equal(result.changedFiles.includes('genesis/stack.md'), true);
+});
+
+test('format 2 migration adds the portable collaboration declaration', async (t) => {
+  const root = await testProject(t, {
+    ...LIGHT_PROJECT,
+    projectFormatVersion: 2,
+  });
+
+  const result = await migrate({ projectRoot: root });
+  const source = await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8');
+
+  assert.equal(result.toVersion, 3);
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
+  assert.match(source, /## Tone\n\n- `encouraging`/u);
+  assert.equal(result.changedFiles.includes('genesis/collaboration.md'), true);
 });
 
 test('migrate removes only the legacy Genesis hook description', async (t) => {
@@ -152,14 +169,14 @@ test('migrate leaves an unrecognized legacy project unversioned', async (t) => {
 test('migrate never downgrades a project created by a newer Genesis', async (t) => {
   const root = await testProject(t, {
     ...LIGHT_PROJECT,
-    projectFormatVersion: 3,
+    projectFormatVersion: 4,
   });
 
   await assert.rejects(
     migrate({ projectRoot: root }),
     (error) => error.code === 'PROJECT_FORMAT_NEWER',
   );
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '4\n');
 });
 
 test('init rejects an existing unversioned project before writing', async (t) => {

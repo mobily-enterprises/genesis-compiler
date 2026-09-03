@@ -55,6 +55,8 @@ Lists notes.
   assert.match(result.prompt, /"value": "mysql2"/u);
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
   assert.match(result.prompt, /ENGINEERING APPROACH/u);
+  assert.match(result.prompt, /COLLABORATION APPROACH/u);
+  assert.match(result.prompt, /Be warm, encouraging/u);
   assert.match(result.prompt, /smallest targeted change/u);
   assert.match(result.prompt, /ask the user to approve or clarify/u);
   assert.match(result.prompt, /warm query cache/u);
@@ -71,6 +73,24 @@ Lists notes.
   assert.match(result.prompt, /never use a generic spinner or circular progress indicator/u);
   assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
   await assert.rejects(access(path.join(root, '.genesis')));
+});
+
+test('persistent hosts can omit stable engineering and collaboration guidance from task prompts', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People can keep notes.',
+    files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
+  });
+  const result = await generatePrompt({
+    projectRoot: root,
+    request: 'Add title filtering.',
+    sessionContextInstalled: true,
+  });
+
+  assert.match(result.prompt, /Add title filtering\./u);
+  assert.doesNotMatch(result.prompt, /ENGINEERING APPROACH/u);
+  assert.doesNotMatch(result.prompt, /COLLABORATION APPROACH/u);
+  assert.doesNotMatch(result.prompt, /"engineering":/u);
+  assert.doesNotMatch(result.prompt, /"collaboration":/u);
 });
 
 test('start prompt owns new-project questions and exposes the live Stack catalog', async (t) => {
@@ -426,7 +446,7 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   const result = await generatePrompt({ projectRoot: root, task: 'deslop' });
   assert.match(
     result.prompt,
-    /Read and follow `\.agents\/skills\/genesis-deslop\/SKILL\.md` completely/u,
+    /Read and follow `\.agents\/skills\/genesis-deslop\/SKILL\.md`\s+completely/u,
   );
   assert.match(result.prompt, /Deslop the latest commit/u);
   assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);

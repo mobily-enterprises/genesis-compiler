@@ -11,6 +11,7 @@ running tool without confusing migration with new-project initialization.
 - `src/index/project-format.js`
 - `src/index/init.js`
 - `src/index/check.js`
+- `src/index/collaboration.js`
 
 ## Public contract
 
@@ -30,6 +31,11 @@ Environment defaults, Environment files, Verification, and opaque consumer
 operations into `genesis/stack.md`. Existing project sections remain
 authoritative. After this one-time materialization, current project reads no
 longer inherit operational contracts from a changing component catalog.
+
+The format 2 to format 3 step adds the default portable Collaboration
+declaration. Existing valid authored Collaboration source is preserved. A
+current-format project requires the declaration instead of silently applying a
+permanent compatibility default.
 
 After advancing the format, migration performs the ordinary initialization
 sync, refreshes both derived City projections, and returns a fresh structural
@@ -53,4 +59,5 @@ and perform the required action.
 - `projectFormatDiagnostic()` — supplies stable mismatch codes and corrective guidance.
 - `migrateProject()` — validates and applies installed forward steps, then reuses initialization synchronization.
 - `materializeProjectStackContracts()` — records format 1 component operations as format 2 project contracts.
+- `materializeDefaultCollaboration()` — records the format 3 collaboration declaration when it is absent.
 - `runCli()` — emits mismatch warnings and gates format-dependent commands.

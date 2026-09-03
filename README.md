@@ -24,6 +24,7 @@ The useful mental model is:
 genesis/
   version            project-file format version used for deterministic migrations
   blueprint.md       non-technical product intent
+  collaboration.md   project-wide communication choices and authored requirements
   engineering.md     selected engineering profile and project-specific requirements
   stack.md           selected components, resources, verification, and project-owned operation contracts
   stack/             optional per-component Description, Guidance, Adoption, Post-change, and Deslop customization
@@ -236,6 +237,60 @@ Project-scoped options follow the command, for example
 `genesis check --project-root /path/to/project`. Commands support `--json` when
 a host or script needs the normalized result. Run `genesis --help` for the
 compact CLI synopsis.
+
+## Collaboration approach
+
+Genesis keeps project-wide communication guidance in ordinary source rather
+than in a host-private policy or a repeated user-message prefix:
+
+```markdown
+# Collaboration approach
+
+## Tone
+
+- `encouraging`
+
+## Response length
+
+- `concise`
+
+## Assumed experience
+
+- `comfortable`
+
+## Explanation style
+
+- `concise`
+
+## Project requirements
+
+- Nothing.
+```
+
+Inspect or change it without parsing Markdown yourself:
+
+```bash
+genesis collaboration show
+genesis collaboration set direct balanced expert conclusions "Be candid."
+```
+
+Genesis owns the supported choices and their concise expansions. Authored
+project requirements receive one fixed framing sentence and are otherwise
+preserved. They are omitted when the source says `- Nothing.`.
+
+Persistent hosts should install `projectSessionContext()` once when a provider
+conversation is created or refreshed. They may then generate task prompts with
+`sessionContextInstalled: true`, preventing the stable Collaboration and
+Engineering guidance from being repeated in each task. A host can supply one
+explicit session/turn driver; Genesis performs no driver discovery and labels
+turn output untrusted. If the project-local Codex or OpenCode adapter runs in a
+separate process, the host may set `GENESIS_HOST_CONTEXT_RESOLVER` to one
+executable and optionally supply opaque JSON in
+`GENESIS_HOST_CONTEXT_RESOLVER_DATA`. Session and turn hooks pass only the
+requested lane, native provider session id, and that configured data to the
+executable. Session output is composed into stable context; a nonempty turn
+result is capped at 512 bytes, labeled untrusted, and kept separate from the
+authored user message. This is a single process bridge, not a plugin registry.
 
 ## Engineering approach
 
@@ -780,7 +835,8 @@ genesis migrate
 
 Migration is deterministic and forward-only. The format 2 migration snapshots
 the previously effective Stack operations into project-owned sections before
-removing component-runtime fallback. Migration also synchronizes managed skills
+removing component-runtime fallback; format 3 adds the portable Collaboration
+declaration. Migration also synchronizes managed skills
 and hooks, regenerates derived indexes, and then returns a fresh `check`
 result. A newer project is never downgraded. Every project-scoped CLI
 invocation warns when the recorded format does not match the running CLI, and
@@ -797,6 +853,7 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectCollaboration,
   inspectEngineering,
   inspectEnvironment,
   inspectStackSection,
@@ -804,6 +861,9 @@ import {
   listEngineeringProfiles,
   listStackPieces,
   migrate,
+  projectSessionContext,
+  projectTurnContext,
+  setCollaboration,
   setEngineeringProfile,
   verify,
 } from 'genesis-compiler';
@@ -818,6 +878,12 @@ codebase. `installCodex()` installs the optional global discovery plugin.
 `listEngineeringProfiles()`, `inspectEngineering()`, and
 `setEngineeringProfile()` expose the same built-in catalog and portable
 project selection used by the CLI and hosts.
+`inspectCollaboration()` and `setCollaboration()` expose the portable
+communication declaration and Genesis-owned choice expansions.
+`projectSessionContext()` composes stable project guidance with one explicitly
+supplied host-driver result. `projectTurnContext()` invokes that same optional
+driver for the separate untrusted turn lane without accepting user-message
+text.
 `getContext()` resolves source paths to the Program modules that cite them,
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the
@@ -829,8 +895,9 @@ projection paths without returning any supplied environment value.
 interpreting or executing its contents.
 
 Normalized results identify their stable public contract in the `contract`
-field: `genesis.engineering.v1`, `genesis.environment.v2`,
-`genesis.stack-section.v1`, or
+field: `genesis.collaboration.v1`, `genesis.engineering.v1`,
+`genesis.environment.v2`, `genesis.session-context.v1`,
+`genesis.stack-section.v1`, `genesis.turn-context.v1`, or
 `genesis.verification.v1`. A consumer defines any schema embedded inside the
 opaque section body.
 

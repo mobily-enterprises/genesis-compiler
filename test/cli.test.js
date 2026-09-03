@@ -14,12 +14,39 @@ const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'engineering set', 'stack add', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'collaboration set', 'engineering set', 'stack add', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
   assert.match(stdout, /start\|adopt\|work\|deslop/u);
   assert.match(stdout, /blueprint\|describe\|review/u);
+});
+
+test('CLI inspects and updates the collaboration approach', async (t) => {
+  const root = await testProject(t);
+  const shown = await exec(process.execPath, [
+    cli, 'collaboration', 'show', '--project-root', root, '--json',
+  ]);
+  const selected = await exec(process.execPath, [
+    cli,
+    'collaboration',
+    'set',
+    'direct',
+    'balanced',
+    'expert',
+    'conclusions',
+    'Be candid.',
+    '--project-root',
+    root,
+    '--json',
+  ]);
+
+  assert.equal(JSON.parse(shown.stdout).tone, 'encouraging');
+  assert.equal(JSON.parse(selected.stdout).tone, 'direct');
+  assert.match(
+    await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8'),
+    /## Project requirements\n\nBe candid\./u,
+  );
 });
 
 test('CLI lists, explains, and selects engineering profiles', async (t) => {
@@ -149,7 +176,7 @@ test('CLI adopt initializes an existing project and returns its operational adop
   assert.match(stdout, /Do not install dependencies, prepare a database/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\n');
-  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '2\n');
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
 });
 
 test('CLI prints a directly usable prompt and accepts an improvement request', async (t) => {

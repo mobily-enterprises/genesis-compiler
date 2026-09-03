@@ -29,16 +29,17 @@
       "description": "Installs the small explanatory project structure and agent integrations without\nselecting technology or replacing existing authored material.",
       "districtId": "subsystem:blueprint",
       "id": "operation:blueprint/initialize",
-      "implementationMap": "- `initializeProject()` — requires a new or current project format, creates missing project files, and writes the new marker after skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `projectSessionContext()` — renders the one portable operating guide shared by agent adapters and hosts.\n- `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, clear, and compaction.\n- `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `parseEngineeringSource()` — defines the portable engineering selection structure.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
+      "implementationMap": "- `initializeProject()` — requires a new or current project format, creates missing project files, and writes the new marker after skill and hook installation.\n- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.\n- `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, clear, and compaction.\n- `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction.\n- `parseBlueprintSource()` — defines the small Blueprint structure used later.\n- `parseCollaborationSource()` — defines the portable collaboration declaration.\n- `parseEngineeringSource()` — defines the portable engineering selection structure.\n- `buildProjectIndex()` — refreshes both replaceable City projections.",
       "name": "initialize",
       "path": "genesis/program/blueprint/initialize.md",
-      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, a default focused\n`genesis/engineering.md`, an empty optional `genesis/stack.md`, the current\n`genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,\nand the project-local Codex and OpenCode guidance adapters while preserving\nauthored files, unmanaged or customized skills, and unrelated Codex hooks. Its\nsession guide prevents technology research and source creation for a new\napplication until the person has established what is being built, who or what\nuses or invokes it, and its first observable useful outcome. It then asks the\nagent to follow one smallest path through selected technology guidance, or\nauthoritative documentation for an unmatched technology, and broaden research\nonly for a concrete failure. The guide also directs an agent\nthat receives an explicit unselected technology choice to check the current\ncatalog and ask before adding an exact match. A confirmed selection applies its\ndependency closure, materializes its missing operation proposals, and returns\none preparation prompt for the current task. The agent then loads the resulting\nStack context plus any component-declared skill before technology-owned\nguidance prepares project dependencies and operations; a declined or unmatched\nchoice continues without a fabricated component or repeated prompt.\nIt also creates the derived Machine and Program City files; with no selected\ntechnology, Machine City is explicitly unconfigured while Program City remains\nusable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.\nInitialization accepts a new project or one already recorded in the current\nproject format. It rejects unversioned, older, newer, or malformed Genesis\nproject material before creating missing project files; legacy projects must\nuse migration instead. A new project's format marker is written only after its\nproject files, skill synchronization, and hook installation succeed.",
+      "publicContract": "`initialize()` creates an empty `genesis/blueprint.md`, a default collaboration\ndeclaration, a default focused `genesis/engineering.md`, an empty optional\n`genesis/stack.md`, the current\n`genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,\nand the project-local Codex and OpenCode guidance adapters while preserving\nauthored files, unmanaged or customized skills, and unrelated Codex hooks. Its\nsession guide prevents technology research and source creation for a new\napplication until the person has established what is being built, who or what\nuses or invokes it, and its first observable useful outcome. It then asks the\nagent to follow one smallest path through selected technology guidance, or\nauthoritative documentation for an unmatched technology, and broaden research\nonly for a concrete failure. The guide also directs an agent\nthat receives an explicit unselected technology choice to check the current\ncatalog and ask before adding an exact match. A confirmed selection applies its\ndependency closure, materializes its missing operation proposals, and returns\none preparation prompt for the current task. The agent then loads the resulting\nStack context plus any component-declared skill before technology-owned\nguidance prepares project dependencies and operations; a declined or unmatched\nchoice continues without a fabricated component or repeated prompt.\nIt also creates the derived Machine and Program City files; with no selected\ntechnology, Machine City is explicitly unconfigured while Program City remains\nusable. It selects no technology.\nRepeating it is idempotent. It is the direct starting operation for a new\nproject and the initialization step reused by existing-project adoption.\nInitialization accepts a new project or one already recorded in the current\nproject format. It rejects unversioned, older, newer, or malformed Genesis\nproject material before creating missing project files; legacy projects must\nuse migration instead. A new project's format marker is written only after its\nproject files, skill synchronization, and hook installation succeed.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/init.js",
         "file:src/index/project-format.js",
         "file:src/index/blueprint.js",
+        "file:src/index/collaboration.js",
         "file:src/index/engineering.js",
         "file:src/index/stack.js",
         "file:src/index/agent-skills.js",
@@ -54,6 +55,7 @@
         "src/index/init.js",
         "src/index/project-format.js",
         "src/index/blueprint.js",
+        "src/index/collaboration.js",
         "src/index/engineering.js",
         "src/index/stack.js",
         "src/index/agent-skills.js",
@@ -70,17 +72,18 @@
       "description": "Advances recognized Genesis project material to the format understood by the\nrunning tool without confusing migration with new-project initialization.",
       "districtId": "subsystem:blueprint",
       "id": "operation:blueprint/migrate",
-      "implementationMap": "- `inspectProjectFormatAtRoot()` — classifies new, unversioned, older, current, newer, and invalid projects.\n- `projectFormatDiagnostic()` — supplies stable mismatch codes and corrective guidance.\n- `migrateProject()` — validates and applies installed forward steps, then reuses initialization synchronization.\n- `materializeProjectStackContracts()` — records format 1 component operations as format 2 project contracts.\n- `runCli()` — emits mismatch warnings and gates format-dependent commands.",
+      "implementationMap": "- `inspectProjectFormatAtRoot()` — classifies new, unversioned, older, current, newer, and invalid projects.\n- `projectFormatDiagnostic()` — supplies stable mismatch codes and corrective guidance.\n- `migrateProject()` — validates and applies installed forward steps, then reuses initialization synchronization.\n- `materializeProjectStackContracts()` — records format 1 component operations as format 2 project contracts.\n- `materializeDefaultCollaboration()` — records the format 3 collaboration declaration when it is absent.\n- `runCli()` — emits mismatch warnings and gates format-dependent commands.",
       "name": "migrate",
       "path": "genesis/program/blueprint/migrate.md",
-      "publicContract": "`genesis/version` contains one non-negative project-file format epoch rather\nthan the Genesis package release number.\n`migrate()` and `genesis migrate` advance an unversioned or older recognized\nGenesis project format to the current supported format. Migration is\ndeterministic and forward-only: each installed step validates the legacy\nmaterial before advancing its marker, and Genesis never downgrades a project\ncreated by a newer version. A project with no Genesis material uses\ninitialization instead; an invalid format or unsupported migration fails with a\nconcrete diagnostic and does not claim the target version.\nThe format 1 to format 2 step snapshots the previously effective Resources,\nEnvironment defaults, Environment files, Verification, and opaque consumer\noperations into `genesis/stack.md`. Existing project sections remain\nauthoritative. After this one-time materialization, current project reads no\nlonger inherit operational contracts from a changing component catalog.\nAfter advancing the format, migration performs the ordinary initialization\nsync, refreshes both derived City projections, and returns a fresh structural\ncheck alongside the starting version, target version, current format projection,\nand changed-file list. This creates newly required managed files and updates\nGenesis-owned skills and hooks while preserving authored or customized material.\nRepeating migration on a current project converges without another format\nchange.\nBefore every non-help CLI invocation in a Git project, Genesis compares the\nproject marker with the format supported by that CLI. A mismatch produces a\nhuman-readable warning; successful JSON operations carry the same condition as\na structured warning, while blocked JSON operations return it as their error.\nOperations that interpret project files stop until the mismatch is resolved,\nwhile checking and migration remain available so people and hosts can determine\nand perform the required action.",
+      "publicContract": "`genesis/version` contains one non-negative project-file format epoch rather\nthan the Genesis package release number.\n`migrate()` and `genesis migrate` advance an unversioned or older recognized\nGenesis project format to the current supported format. Migration is\ndeterministic and forward-only: each installed step validates the legacy\nmaterial before advancing its marker, and Genesis never downgrades a project\ncreated by a newer version. A project with no Genesis material uses\ninitialization instead; an invalid format or unsupported migration fails with a\nconcrete diagnostic and does not claim the target version.\nThe format 1 to format 2 step snapshots the previously effective Resources,\nEnvironment defaults, Environment files, Verification, and opaque consumer\noperations into `genesis/stack.md`. Existing project sections remain\nauthoritative. After this one-time materialization, current project reads no\nlonger inherit operational contracts from a changing component catalog.\nThe format 2 to format 3 step adds the default portable Collaboration\ndeclaration. Existing valid authored Collaboration source is preserved. A\ncurrent-format project requires the declaration instead of silently applying a\npermanent compatibility default.\nAfter advancing the format, migration performs the ordinary initialization\nsync, refreshes both derived City projections, and returns a fresh structural\ncheck alongside the starting version, target version, current format projection,\nand changed-file list. This creates newly required managed files and updates\nGenesis-owned skills and hooks while preserving authored or customized material.\nRepeating migration on a current project converges without another format\nchange.\nBefore every non-help CLI invocation in a Git project, Genesis compares the\nproject marker with the format supported by that CLI. A mismatch produces a\nhuman-readable warning; successful JSON operations carry the same condition as\na structured warning, while blocked JSON operations return it as their error.\nOperations that interpret project files stop until the mismatch is resolved,\nwhile checking and migration remain available so people and hosts can determine\nand perform the required action.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/migration.js",
         "file:src/index/project-format.js",
         "file:src/index/init.js",
-        "file:src/index/check.js"
+        "file:src/index/check.js",
+        "file:src/index/collaboration.js"
       ],
       "sources": [
         "src/index.js",
@@ -88,7 +91,8 @@
         "src/index/migration.js",
         "src/index/project-format.js",
         "src/index/init.js",
-        "src/index/check.js"
+        "src/index/check.js",
+        "src/index/collaboration.js"
       ],
       "subsystem": "blueprint",
       "title": "Migrate Genesis project files"
@@ -125,6 +129,31 @@
       ],
       "subsystem": "codex",
       "title": "Install Codex project discovery"
+    },
+    {
+      "description": "Lets a project state how its coding agent should communicate without storing\nthose preferences in one host or repeating them in every user message.",
+      "districtId": "subsystem:collaboration",
+      "id": "operation:collaboration/approach",
+      "implementationMap": "- `parseCollaborationSource()` — validates the complete source grammar.\n- `collaborationGuidance()` — expands selected choices and frames authored requirements.\n- `readCollaboration()` — returns the normalized declaration, choices, guidance, and identity.\n- `setProjectCollaboration()` — validates and atomically writes one changed declaration.",
+      "name": "approach",
+      "path": "genesis/program/collaboration/approach.md",
+      "publicContract": "`inspectCollaboration()`, `setCollaboration()`, and `genesis collaboration\nshow|set` expose one portable `genesis.collaboration.v1` declaration.\n`genesis/collaboration.md` records one supported tone, response length,\nassumed-experience level, and explanation style plus optional project-specific\nrequirements. Genesis owns the choices and their concise instruction strings.\nAuthored requirements are preserved after newline and outer-whitespace\nnormalization beneath one fixed framing sentence; Genesis does not paraphrase\nor infer more instructions from them. `- Nothing.` omits that block. Unknown\nchoices, missing sections, duplicate sections, headings inside authored\nrequirements, and excessive requirements are rejected before source changes.\nMutation is atomic and preserves fields not supplied by the caller.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/cli.js",
+        "file:src/index/collaboration.js",
+        "file:src/index/contracts.js",
+        "file:src/index/paths.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/cli.js",
+        "src/index/collaboration.js",
+        "src/index/contracts.js",
+        "src/index/paths.js"
+      ],
+      "subsystem": "collaboration",
+      "title": "Choose a collaboration approach"
     },
     {
       "description": "Resolves source paths selected by an agent to concise explanatory Program and\ntechnology material without guessing from the user's prose.",
@@ -224,12 +253,13 @@
       "implementationMap": "- `inspectProgram()` — validates operation-module shape and cited source existence.\n- `inspectProjectSkills()` — validates selected project skill structure and ownership state.\n- `inspectVerification()` — compares recorded evidence with current code and Stack.\n- `inspectProjectFormatAtRoot()` — classifies the marker before format-dependent project material is read.\n- `formatMismatchResult()` — returns the host-facing action and leaves incompatible areas unknown.\n- `invalidResult()` — returns a bounded structural diagnostic for early failures.",
       "name": "check",
       "path": "genesis/program/inspection/check.md",
-      "publicContract": "`check()` first returns a `projectFormat` projection containing the marker path,\nstatus, recorded project version, supported version, and corrective action a\nhost such as Vibe64 should take. Current and genuinely uninitialized projects\ncontinue through the ordinary structural inspection. Unversioned and older\nprojects require attention and name migration as their action; a newer project\nis blocked and names a Genesis update; a malformed marker is invalid and names\nrepair. While formats do not match, other project areas are reported as unknown\nrather than interpreted through an incompatible grammar.\nFor a compatible format, `check()` reports Blueprint, engineering approach, and\nStack validity, Program structural state, selected Agent Skill state, declared\nenvironment-input presence, and verification evidence as current, stale,\nmissing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas. A current-format Stack whose selected\ncomponents still lack materialized project contracts is invalid rather than\nsilently inheriting changed catalog operations.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
+      "publicContract": "`check()` first returns a `projectFormat` projection containing the marker path,\nstatus, recorded project version, supported version, and corrective action a\nhost such as Vibe64 should take. Current and genuinely uninitialized projects\ncontinue through the ordinary structural inspection. Unversioned and older\nprojects require attention and name migration as their action; a newer project\nis blocked and names a Genesis update; a malformed marker is invalid and names\nrepair. While formats do not match, other project areas are reported as unknown\nrather than interpreted through an incompatible grammar.\nFor a compatible format, `check()` reports Blueprint, Collaboration,\nEngineering, and Stack validity, Program structural state, selected Agent Skill\nstate, declared environment-input presence, and verification evidence as\ncurrent, stale, missing, invalid, or unconfigured.\nIt also reports whether consumer-owned Stack sections compose unambiguously,\nwithout validating their private schemas. A current-format Stack whose selected\ncomponents still lack materialized project contracts is invalid rather than\nsilently inheriting changed catalog operations.\nOptional missing or stale material requires attention; malformed required\nstructure is invalid.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/check.js",
         "file:src/index/project-format.js",
+        "file:src/index/collaboration.js",
         "file:src/index/engineering.js",
         "file:src/index/program.js",
         "file:src/index/project-state.js",
@@ -241,6 +271,7 @@
         "src/cli.js",
         "src/index/check.js",
         "src/index/project-format.js",
+        "src/index/collaboration.js",
         "src/index/engineering.js",
         "src/index/program.js",
         "src/index/project-state.js",
@@ -251,19 +282,51 @@
       "title": "Check project structure and evidence"
     },
     {
+      "description": "Keeps stable project and host guidance out of repeated user messages while\nallowing a host to supply the one small piece of context it owns.",
+      "districtId": "subsystem:prompts",
+      "id": "operation:prompts/compose-session-context",
+      "implementationMap": "- `hostContextContribution()` — validates and invokes the one supplied driver for an exact lane.\n- `composedContext()` — gives normalized session or turn output a stable identity.\n- `resolveConfiguredHostContext()` — invokes one explicitly configured, bounded resolver across the process boundary for the requested lane.\n- `hookSessionId()` — extracts only the provider's native session id from bounded hook input.\n- `stableSessionPromptParts()` — keeps standalone prompts complete and persistent-host tasks concise.",
+      "name": "compose-session-context",
+      "path": "genesis/program/prompts/compose-session-context.md",
+      "publicContract": "`projectSessionContext()` composes Genesis operating guidance, the selected\nEngineering and Collaboration approaches, concise Stack identity, and at most\none explicitly supplied host-driver contribution. It returns normalized text\nand a stable identity. The driver receives only the host input explicitly\nprovided for `scope: \"session\"`; Genesis validates the lane and bounded text\nresult while treating host-specific fields as opaque.\n`projectTurnContext()` invokes that same optional driver only for\n`scope: \"turn\"`, returns at most 512 bytes separately from the user message,\nand labels the result `untrusted`. Genesis does not decorate, inspect, or\nrewrite the authored user message. A host decides which real human turns need\nthis lane and maps it to an appropriately untrusted provider channel. Stable\nGenesis, Engineering, Collaboration, and host instructions never enter this\nturn result.\n`generatePrompt({ sessionContextInstalled: true })` omits stable Engineering\nand Collaboration context from a task prompt for a persistent host that has\nalready installed the session result. The default remains `false`, so ordinary\ncommand-line prompts are complete without a host session.\nThere is no driver discovery, contributor list, ordering API, plugin manifest,\nor provider-specific branch. Genesis behaves normally when no driver is\nprovided.\nThe installed session adapters also support one explicit process-boundary\nresolver for a host whose driver cannot run inside the Genesis process. When\n`GENESIS_HOST_CONTEXT_RESOLVER` names one executable, `genesis hook session`\nor `genesis hook turn` sends it a bounded JSON object containing the requested\nscope, the native provider session id when available, and only the opaque JSON\nconfigured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns the\nsingle host contribution for that lane. Codex supplies its session id in hook\ninput; the OpenCode adapter forwards it from its system or message transform.\nThe OpenCode adapter caches session context but resolves turn context only for\nthe latest user message. Genesis does not inspect a host registry, expose\nresolver discovery, or give the resolver user-message text. A resolver failure\nfails that render instead of silently installing partial context.",
+      "sourceFileIds": [
+        "file:src/index.js",
+        "file:src/index/session-context.js",
+        "file:src/index/host-context-resolver.js",
+        "file:src/cli.js",
+        "file:src/index/prompt.js",
+        "file:src/index/collaboration.js",
+        "file:src/index/engineering.js",
+        "file:plugins/opencode/project-guidance.js"
+      ],
+      "sources": [
+        "src/index.js",
+        "src/index/session-context.js",
+        "src/index/host-context-resolver.js",
+        "src/cli.js",
+        "src/index/prompt.js",
+        "src/index/collaboration.js",
+        "src/index/engineering.js",
+        "plugins/opencode/project-guidance.js"
+      ],
+      "subsystem": "prompts",
+      "title": "Compose persistent host context"
+    },
+    {
       "description": "Combines explicit user intent with the relevant local explanation and selected\ntechnology guidance for an agent the person already uses.",
       "districtId": "subsystem:prompts",
       "id": "operation:prompts/generate",
-      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.\n- `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.\n- `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.\n- `generateStartPrompt()` — classifies the project and builds its kind-specific opening prompt.\n- `classifyProjectKind()` — cheaply and consistently separates new from existing projects without hashing or parsing their files.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective engineering and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.",
+      "implementationMap": "- `requestText()` — validates and supplies the task's explicit/default request.\n- `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.\n- `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.\n- `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.\n- `generateStartPrompt()` — classifies the project and builds its kind-specific opening prompt.\n- `classifyProjectKind()` — cheaply and consistently separates new from existing projects without hashing or parsing their files.\n- `observeProgram()` — makes fallible Program material safe prompt context.\n- `renderPrompt()` — assembles instructions, request, structured context, effective collaboration, engineering, and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.\n- `inspectProjectSkills()` — validates and lists the project skill entrypoints.\n- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.",
       "name": "generate",
       "path": "genesis/program/prompts/generate.md",
-      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Every task receives the universal engineering gate,\nselected versioned profile, and explicit project requirements. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nThe `work` task composes effective Stack Post-change guidance into the same\nimplementation turn. The `deslop` task is always explicit and defaults to the\nlatest commit, with requested first-parent counts and exact commits or ranges\nresolved by the installed Deslop skill. Genesis supplies the invariant\nbehavior-preserving contract while selected Stack Deslop prose adds\ntechnology-specific cleanup guidance. The installed Deslop skill generates\nthis canonical prompt once when invoked by a direct agent request; a task whose\nGenesis context already identifies `deslop` follows the rendered prompt\nwithout recursively generating it.\nCode-aware prompts identify both derived City files and the Genesis `index`\noperation for finding an existing function before another helper or public\noperation is introduced. Generated instructions name Genesis operations\nindependently of a machine-global executable; project session guidance and\ninstalled workflow skills supply the project-pinned invocation.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its selected Stack and\nGit-visible project paths without building or reading the structural code\nindex, then appends exactly one project-kind launcher to the small common\nlauncher. New projects alone receive the product questions, live Stack catalog,\nand engineering-profile catalog. Existing projects receive no new-project\nlauncher or catalog. Their context keeps the full Blueprint, selected component\ndescriptions, and only Program status, subsystem names, and a module count; it\nomits Program files, modules, sources, project Stack operations, duplicated\nguidance fields, and the Agent Skill catalog. Exact Program modules, contracts,\nindexed functions, verification commands, and applicable skills are loaded on\ndemand with path-focused `context`. Full effective selected Stack Guidance\nremains outside JSON, once, with a heading for every component that contributes\nit. Existing projects direct an unselected technology request through the\nGenesis `stack list` operation before selection. The new-project launcher asks\nwhat is being built, who or what uses or invokes it, and its first observable\nuseful outcome before technology research or source creation. A `work` request for an\nimplementation-free project with no selected Stack is routed back through this\nopening contract, even when the Blueprint already has a description, so the\nagent cannot skip explicit Stack selection. It also owns the adoption\nconversation for an existing codebase that does not yet have Genesis.\nOnce product direction is established, `start` and `work` direct the agent to\nfollow one smallest implementation path through selected technology guidance,\nor authoritative documentation for an unmatched technology, read only what\nthat path requires, and broaden research only for one concrete failure. Before\ncompletion, the work prompt compares requested observable behavior, required\ninputs and resources, declared project operations, and focused evidence with\nwhat actually exists and reports anything not proven.\nWhen the request explicitly names an unselected technology, the opening and\nsession guidance makes `genesis stack list` the first technology action. One\nexact catalog match is presented for confirmation, then a confirmed choice is\nselected through `genesis stack add` with its dependency closure. The agent\nfollows the returned preparation prompt in the same task, making each\nmaterialized project contract true or replacing a complete section with\nevidenced reality, and then loads `genesis context` and any applicable\ncomponent-declared skill. Those explicit contracts and the resulting\ntechnology-owned guidance, rather than the component id, determine dependency\npreparation and operations. A declined or unmatched choice continues through\nordinary authoritative technology documentation without an invented component\nor repeated prompt.",
+      "publicContract": "`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,\n`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to\ncreate or refresh the complete non-technical Blueprint and useful subsystem\nProgram together. For a codebase too large for careful inspection in one pass,\nthat prompt lets the agent choose and coordinate subagents while remaining\nresponsible for one coherent result and explicit uncertainties. Generation\nitself is read-only. Missing declared resource inputs and invalid optional\nProgram material appear as warnings rather than invented values or model\nfailures. Every task except the non-technical Blueprint task receives effective\nselected Stack Guidance. Standalone prompts receive the universal engineering\ngate, selected versioned profile, and portable collaboration approach. A\npersistent host may declare that stable session context is already installed;\nGenesis then omits the Engineering and Collaboration blocks and their JSON\nfacts from that task prompt. Prompts identify standard project Agent Skill\nentrypoints and keep their optional references progressively loadable instead\nof embedding every technology manual.\nThe `work` task composes effective Stack Post-change guidance into the same\nimplementation turn. The `deslop` task is always explicit and defaults to the\nlatest commit, with requested first-parent counts and exact commits or ranges\nresolved by the installed Deslop skill. Genesis supplies the invariant\nbehavior-preserving contract while selected Stack Deslop prose adds\ntechnology-specific cleanup guidance. The installed Deslop skill generates\nthis canonical prompt once when invoked by a direct agent request; a task whose\nGenesis context already identifies `deslop` follows the rendered prompt\nwithout recursively generating it.\nCode-aware prompts identify both derived City files and the Genesis `index`\noperation for finding an existing function before another helper or public\noperation is introduced. Generated instructions name Genesis operations\nindependently of a machine-global executable; project session guidance and\ninstalled workflow skills supply the project-pinned invocation.\n`start` is the first-turn contract shared by Genesis CLI users and hosts. It\nclassifies an initialized source as new or existing from its selected Stack and\nGit-visible project paths without building or reading the structural code\nindex, then appends exactly one project-kind launcher to the small common\nlauncher. New projects alone receive the product questions, live Stack catalog,\nand engineering-profile catalog. Existing projects receive no new-project\nlauncher or catalog. Their context keeps the full Blueprint, selected component\ndescriptions, and only Program status, subsystem names, and a module count; it\nomits Program files, modules, sources, project Stack operations, duplicated\nguidance fields, and the Agent Skill catalog. Exact Program modules, contracts,\nindexed functions, verification commands, and applicable skills are loaded on\ndemand with path-focused `context`. Full effective selected Stack Guidance\nremains outside JSON, once, with a heading for every component that contributes\nit. Existing projects direct an unselected technology request through the\nGenesis `stack list` operation before selection. The new-project launcher asks\nwhat is being built, who or what uses or invokes it, and its first observable\nuseful outcome before technology research or source creation. A `work` request for an\nimplementation-free project with no selected Stack is routed back through this\nopening contract, even when the Blueprint already has a description, so the\nagent cannot skip explicit Stack selection. It also owns the adoption\nconversation for an existing codebase that does not yet have Genesis.\nOnce product direction is established, `start` and `work` direct the agent to\nfollow one smallest implementation path through selected technology guidance,\nor authoritative documentation for an unmatched technology, read only what\nthat path requires, and broaden research only for one concrete failure. Before\ncompletion, the work prompt compares requested observable behavior, required\ninputs and resources, declared project operations, and focused evidence with\nwhat actually exists and reports anything not proven.\nWhen the request explicitly names an unselected technology, the opening and\nsession guidance makes `genesis stack list` the first technology action. One\nexact catalog match is presented for confirmation, then a confirmed choice is\nselected through `genesis stack add` with its dependency closure. The agent\nfollows the returned preparation prompt in the same task, making each\nmaterialized project contract true or replacing a complete section with\nevidenced reality, and then loads `genesis context` and any applicable\ncomponent-declared skill. Those explicit contracts and the resulting\ntechnology-owned guidance, rather than the component id, determine dependency\npreparation and operations. A declined or unmatched choice continues through\nordinary authoritative technology documentation without an invented component\nor repeated prompt.",
       "sourceFileIds": [
         "file:src/index.js",
         "file:src/cli.js",
         "file:src/index/prompt.js",
         "file:src/index/stack.js",
         "file:src/index/engineering.js",
+        "file:src/index/collaboration.js",
         "file:src/index/assets.js",
         "file:src/index/agent-skills.js",
         "file:src/index/code-index.js",
@@ -286,6 +349,7 @@
         "src/index/prompt.js",
         "src/index/stack.js",
         "src/index/engineering.js",
+        "src/index/collaboration.js",
         "src/index/assets.js",
         "src/index/agent-skills.js",
         "src/index/code-index.js",
@@ -503,6 +567,12 @@
       "title": "codex"
     },
     {
+      "id": "subsystem:collaboration",
+      "parentId": null,
+      "path": "collaboration",
+      "title": "collaboration"
+    },
+    {
       "id": "subsystem:context",
       "parentId": null,
       "path": "context",
@@ -605,6 +675,11 @@
     {
       "fromId": "operation:blueprint/initialize",
       "kind": "implemented-by",
+      "toId": "file:src/index/collaboration.js"
+    },
+    {
+      "fromId": "operation:blueprint/initialize",
+      "kind": "implemented-by",
       "toId": "file:src/index/engineering.js"
     },
     {
@@ -673,6 +748,11 @@
       "toId": "file:src/index/check.js"
     },
     {
+      "fromId": "operation:blueprint/migrate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/collaboration.js"
+    },
+    {
       "fromId": "operation:codex/discovery",
       "kind": "implemented-by",
       "toId": "file:src/index.js"
@@ -716,6 +796,31 @@
       "fromId": "operation:codex/discovery",
       "kind": "implemented-by",
       "toId": "file:plugins/genesis/hooks.json"
+    },
+    {
+      "fromId": "operation:collaboration/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:collaboration/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:collaboration/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index/collaboration.js"
+    },
+    {
+      "fromId": "operation:collaboration/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index/contracts.js"
+    },
+    {
+      "fromId": "operation:collaboration/approach",
+      "kind": "implemented-by",
+      "toId": "file:src/index/paths.js"
     },
     {
       "fromId": "operation:context/load",
@@ -855,6 +960,11 @@
     {
       "fromId": "operation:inspection/check",
       "kind": "implemented-by",
+      "toId": "file:src/index/collaboration.js"
+    },
+    {
+      "fromId": "operation:inspection/check",
+      "kind": "implemented-by",
       "toId": "file:src/index/engineering.js"
     },
     {
@@ -876,6 +986,46 @@
       "fromId": "operation:inspection/check",
       "kind": "implemented-by",
       "toId": "file:src/index/agent-skills.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/index.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/index/session-context.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/index/host-context-resolver.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/cli.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/index/prompt.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/index/collaboration.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:src/index/engineering.js"
+    },
+    {
+      "fromId": "operation:prompts/compose-session-context",
+      "kind": "implemented-by",
+      "toId": "file:plugins/opencode/project-guidance.js"
     },
     {
       "fromId": "operation:prompts/generate",
@@ -901,6 +1051,11 @@
       "fromId": "operation:prompts/generate",
       "kind": "implemented-by",
       "toId": "file:src/index/engineering.js"
+    },
+    {
+      "fromId": "operation:prompts/generate",
+      "kind": "implemented-by",
+      "toId": "file:src/index/collaboration.js"
     },
     {
       "fromId": "operation:prompts/generate",
@@ -1208,7 +1363,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:ee4027dbc58657795f14ce7f675dea649f011fb442fc0abb6a0632b64507483c",
+  "programHash": "sha256:1a51598341b0d916181c6133be46dfb3bbd9c59a75c65d842c4db5c0bfe4c08f",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

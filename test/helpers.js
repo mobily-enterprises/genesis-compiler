@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { syncProjectSkills } from '../src/index/agent-skills.js';
+import { COLLABORATION_SKELETON_SOURCE } from '../src/index/collaboration.js';
 import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 
@@ -45,6 +46,12 @@ export async function testProject(t, {
     await writeFile(path.join(root, 'genesis/version'), `${projectFormatVersion}\n`);
   }
   await writeFile(path.join(root, 'genesis/blueprint.md'), `# Blueprint\n\n${blueprint}\n`);
+  if (projectFormatVersion !== null && projectFormatVersion >= 3) {
+    await writeFile(
+      path.join(root, 'genesis/collaboration.md'),
+      COLLABORATION_SKELETON_SOURCE,
+    );
+  }
   await writeFile(path.join(root, 'genesis/engineering.md'), [
     '# Engineering approach',
     '',

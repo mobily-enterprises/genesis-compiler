@@ -2,6 +2,7 @@ import { readInstalledAsset } from './assets.js';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-index.js';
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
+import { defaultCollaboration, readCollaboration } from './collaboration.js';
 import {
   engineeringPromptContext,
   listEngineeringProfileCatalog,
@@ -18,6 +19,7 @@ import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { stableJson } from './utils.js';
 import { classifyProjectKind } from './project-files.js';
+import { inspectProjectFormatAtRoot } from './project-format.js';
 
 const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
@@ -128,6 +130,7 @@ function renderPrompt({
   cleanup = '',
   postChange = '',
   adoption = '',
+  collaborationGuidance = '',
   engineeringGuidance = '',
 }) {
   return [
@@ -143,6 +146,7 @@ function renderPrompt({
     stableJson(context).trimEnd(),
     '```',
     ...(engineeringGuidance ? ['', 'ENGINEERING APPROACH', '', engineeringGuidance] : []),
+    ...(collaborationGuidance ? ['', 'COLLABORATION APPROACH', '', collaborationGuidance] : []),
     ...(guidance ? ['', 'SELECTED STACK GUIDANCE', '', guidance] : []),
     ...(adoption ? ['', 'SELECTED STACK ADOPTION GUIDANCE', '', adoption] : []),
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
@@ -152,7 +156,43 @@ function renderPrompt({
   ].join('\n');
 }
 
-async function generateAdoptionPrompt({ engineering, environment, instructions, program, request, root, stackPackages }) {
+function collaborationPromptContext(collaboration) {
+  return {
+    path: collaboration.path,
+    status: collaboration.status,
+    tone: collaboration.tone,
+    responseLength: collaboration.responseLength,
+    experience: collaboration.experience,
+    explanationStyle: collaboration.explanationStyle,
+    requirements: collaboration.requirements || 'Nothing.',
+  };
+}
+
+function stableSessionPromptParts({ collaboration, engineering, installed }) {
+  return installed
+    ? { context: {}, collaborationGuidance: '', engineeringGuidance: '' }
+    : {
+        context: {
+          collaboration: collaborationPromptContext(collaboration),
+          engineering: engineeringPromptContext(engineering),
+        },
+        collaborationGuidance: collaboration.guidance,
+        engineeringGuidance: engineering.guidance,
+      };
+}
+
+async function collaborationForPrompt(projectRoot) {
+  try {
+    return await readCollaboration(projectRoot);
+  } catch (error) {
+    if (error?.code !== 'COLLABORATION_REQUIRED') throw error;
+    const format = await inspectProjectFormatAtRoot(projectRoot);
+    if (format.status !== 'uninitialized') throw error;
+    return defaultCollaboration();
+  }
+}
+
+async function generateAdoptionPrompt({ environment, instructions, program, request, root, sessionPrompt, stackPackages }) {
   const blueprint = await readBlueprint(root, { required: true });
   const stack = await readStack(root, { stackPackages });
   const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
@@ -176,7 +216,7 @@ async function generateAdoptionPrompt({ engineering, environment, instructions, 
         projectRoot: root,
         projectKind: 'existing',
         blueprint: { path: blueprint.path, source: blueprint.source },
-        engineering: engineeringPromptContext(engineering),
+        ...sessionPrompt.context,
         stack: stackPromptContext(stack),
         availableStackPieces: stackCatalogContext(catalog),
         program: programContext(program),
@@ -185,7 +225,8 @@ async function generateAdoptionPrompt({ engineering, environment, instructions, 
           : { status: 'present' },
         codeIndex: codeIndexContext(index),
       },
-      engineeringGuidance: engineering.guidance,
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       guidance: stack.guidance,
       adoption: stack.adoption,
       skills: renderAgentSkillCatalog(projectSkills.skills),
@@ -200,7 +241,7 @@ async function generateAdoptionPrompt({ engineering, environment, instructions, 
   };
 }
 
-async function generateExplanationPrompt({ engineering, instructions, program, request, root, stackPackages, task }) {
+async function generateExplanationPrompt({ instructions, program, request, root, sessionPrompt, stackPackages, task }) {
   const blueprint = await readBlueprint(root, {
     required: true,
     requireDescription: task === 'program',
@@ -223,12 +264,13 @@ async function generateExplanationPrompt({ engineering, instructions, program, r
         task,
         projectRoot: root,
         blueprint: blueprintContext,
-        engineering: engineeringPromptContext(engineering),
+        ...sessionPrompt.context,
         stack: stackPromptContext(stack),
         program: programContext(program),
         codeIndex: codeIndexContext(index),
       },
-      engineeringGuidance: engineering.guidance,
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       guidance: stack.guidance,
       skills: renderAgentSkillCatalog(projectSkills.skills),
     }),
@@ -248,6 +290,7 @@ async function generateStartPrompt({
   program,
   request,
   root,
+  sessionPrompt,
   stackPackages,
 }) {
   let blueprint;
@@ -267,9 +310,10 @@ async function generateStartPrompt({
           projectRoot: root,
           projectKind: 'existing-uninitialized',
           genesis: { initialized: false },
-          engineering: engineeringPromptContext(engineering),
+          ...sessionPrompt.context,
         },
-        engineeringGuidance: engineering.guidance,
+        collaborationGuidance: sessionPrompt.collaborationGuidance,
+        engineeringGuidance: sessionPrompt.engineeringGuidance,
       }),
       warnings: program.diagnostic ? [program.diagnostic] : [],
       verificationCommands: [],
@@ -306,7 +350,7 @@ async function generateStartPrompt({
           path: blueprint.path,
           description: blueprint.description,
         },
-        engineering: engineeringPromptContext(engineering),
+        ...sessionPrompt.context,
         stack: startStackContext(stack),
         ...(projectKind === 'new'
           ? {
@@ -315,7 +359,8 @@ async function generateStartPrompt({
           }
           : { program: startProgramContext(program) }),
       },
-      engineeringGuidance: engineering.guidance,
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       guidance: stack.guidance,
     }),
     warnings: [
@@ -331,6 +376,7 @@ export async function generateProjectPrompt({
   hiddenStackPieces = [],
   projectRoot,
   request = '',
+  sessionContextInstalled = false,
   stackPackages = [],
   task = 'work',
 } = {}) {
@@ -339,10 +385,16 @@ export async function generateProjectPrompt({
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
-  const [instructions, engineering] = await Promise.all([
+  const [instructions, collaboration, engineering] = await Promise.all([
     readInstalledAsset(task),
+    collaborationForPrompt(root),
     readEngineering(root),
   ]);
+  const sessionPrompt = stableSessionPromptParts({
+    collaboration,
+    engineering,
+    installed: sessionContextInstalled === true,
+  });
 
   if (task === 'blueprint') {
     const blueprint = await readBlueprint(root);
@@ -357,9 +409,10 @@ export async function generateProjectPrompt({
           path: 'genesis/blueprint.md',
           source: blueprint?.source || BLUEPRINT_SKELETON_SOURCE,
         },
-        engineering: engineeringPromptContext(engineering),
+        ...sessionPrompt.context,
       },
-      engineeringGuidance: engineering.guidance,
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       skills: renderAgentSkillCatalog(projectSkills.skills),
     });
     return {
@@ -380,17 +433,18 @@ export async function generateProjectPrompt({
       program,
       request: userRequest,
       root,
+      sessionPrompt,
       stackPackages,
     });
   }
   if (task === 'adopt') {
     return generateAdoptionPrompt({
       environment,
-      engineering,
       instructions,
       program,
       request: userRequest,
       root,
+      sessionPrompt,
       stackPackages,
     });
   }
@@ -407,6 +461,7 @@ export async function generateProjectPrompt({
         program,
         request: userRequest,
         root,
+        sessionPrompt,
         stackPackages,
       });
     }
@@ -418,6 +473,7 @@ export async function generateProjectPrompt({
         program,
         request: userRequest,
         root,
+        sessionPrompt,
         stackPackages,
       });
     }
@@ -425,10 +481,10 @@ export async function generateProjectPrompt({
   if (['describe', 'program'].includes(task)) {
     return generateExplanationPrompt({
       instructions,
-      engineering,
       program,
       request: userRequest,
       root,
+      sessionPrompt,
       stackPackages,
       task,
     });
@@ -454,7 +510,7 @@ export async function generateProjectPrompt({
     task,
     projectRoot: root,
     blueprint: { path: blueprint.path, description: blueprint.description },
-    engineering: engineeringPromptContext(engineering),
+    ...sessionPrompt.context,
     stack: stackPromptContext(stack),
     program: programContext(program),
     resourceInputs: missing.length > 0
@@ -472,7 +528,8 @@ export async function generateProjectPrompt({
     instructions,
     request: userRequest,
     context,
-    engineeringGuidance: engineering.guidance,
+    collaborationGuidance: sessionPrompt.collaborationGuidance,
+    engineeringGuidance: sessionPrompt.engineeringGuidance,
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
     postChange: task === 'work' ? stack.postChange : '',

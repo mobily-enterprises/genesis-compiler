@@ -10,6 +10,7 @@ selecting technology or replacing existing authored material.
 - `src/index/init.js`
 - `src/index/project-format.js`
 - `src/index/blueprint.js`
+- `src/index/collaboration.js`
 - `src/index/engineering.js`
 - `src/index/stack.js`
 - `src/index/agent-skills.js`
@@ -21,8 +22,9 @@ selecting technology or replacing existing authored material.
 
 ## Public contract
 
-`initialize()` creates an empty `genesis/blueprint.md`, a default focused
-`genesis/engineering.md`, an empty optional `genesis/stack.md`, the current
+`initialize()` creates an empty `genesis/blueprint.md`, a default collaboration
+declaration, a default focused `genesis/engineering.md`, an empty optional
+`genesis/stack.md`, the current
 `genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,
 and the project-local Codex and OpenCode guidance adapters while preserving
 authored files, unmanaged or customized skills, and unrelated Codex hooks. Its
@@ -55,9 +57,9 @@ project files, skill synchronization, and hook installation succeed.
 
 - `initializeProject()` — requires a new or current project format, creates missing project files, and writes the new marker after skill and hook installation.
 - `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.
-- `projectSessionContext()` — renders the one portable operating guide shared by agent adapters and hosts.
 - `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, clear, and compaction.
 - `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction.
 - `parseBlueprintSource()` — defines the small Blueprint structure used later.
+- `parseCollaborationSource()` — defines the portable collaboration declaration.
 - `parseEngineeringSource()` — defines the portable engineering selection structure.
 - `buildProjectIndex()` — refreshes both replaceable City projections.
