@@ -38,7 +38,12 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
     const source = await readFile(path.join(root, `.agents/skills/${name}/SKILL.md`), 'utf8');
     assert.match(source, new RegExp(`^---\\nname: ${name}\\n`, 'u'));
     if (name !== 'genesis-program') {
+      assert.match(source, /Read the repository-root `package\.json`/u);
+      assert.match(source, /manifest's `name` is `genesis-compiler`/u);
       assert.match(source, /npm exec --no -- genesis\s+<arguments>/u);
+      assert.match(source, /Otherwise, do not try `npm exec`/u);
+      assert.match(source, /command -v genesis/u);
+      assert.match(source, /Do not use a[\s\S]+`genesis --version` as an availability probe/u);
       assert.match(source, /Never install or update Genesis/u);
     }
     await access(path.join(root, `.agents/skills/${name}/agents/openai.yaml`));

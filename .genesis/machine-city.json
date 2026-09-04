@@ -1364,7 +1364,7 @@
       "title": "verification.js"
     },
     {
-      "bytes": 10551,
+      "bytes": 10908,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1373,11 +1373,11 @@
         "function:test/agent-skills.test.js:skillTreeModes:function:17:1",
         "function:test/agent-skills.test.js:skillTreeModes.visit:function:19:3"
       ],
-      "hash": "sha256:2d8c77cdb063e6fb0227b72dc3530139592e09455eee0f5ab51a38f10300a139",
+      "hash": "sha256:cd5955c4f1422c4938a102513561f0c6f09e089ad4a3b1119ee727e05037d285",
       "id": "file:test/agent-skills.test.js",
       "internalFunctionCount": 2,
       "language": "javascript",
-      "lines": 240,
+      "lines": 245,
       "mode": 33188,
       "path": "test/agent-skills.test.js",
       "presentationCampusId": null,
@@ -1673,7 +1673,7 @@
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:73d16dc0fc2f59be9bb5cf79e94fe257d139f8030dde4ca447da8b9a34a596b6",
+      "hash": "sha256:b6f3767e9e7adef9a9f73e0b79cbb161f8f992648b3e0c0c893a43a5373a55c4",
       "id": "file:test/package.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
@@ -1821,7 +1821,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:71159429dd95d18b7ff82715498500c247ed3ff95fc89967b67aafae5973d89c",
+  "codeHash": "sha256:7e4afa1d3401549cea34f082d6e9371f8ce9d842fcb8d06a5009ffa2d4a71238",
   "diagnostics": [],
   "districts": [
     {

@@ -20,10 +20,15 @@ when it explicitly declares that skill. Selecting a technology does not imply
 one. Generic official or host skills coexist normally and are not replaced by
 home-grown Genesis variants.
 
-The project and cleanup workflow skills direct agents to run a repository's
-local Genesis package through `npm exec --no -- genesis <arguments>` without
-fetching another version. They permit bare `genesis` only when it is already on
-`PATH` and never install or update Genesis merely to satisfy an instruction.
+Before the first Genesis operation, the project and cleanup workflow skills
+direct agents to classify the repository from its root `package.json`. A
+repository whose manifest is `genesis-compiler` or declares that exact package
+uses `npm exec --no -- genesis <arguments>` without fetching or falling back to
+another version. Every other repository must skip `npm exec`, resolve an
+existing `genesis` executable on `PATH`, and invoke it directly. Neither a
+Genesis operation nor the unsupported `genesis --version` flag is an
+availability probe, and the skills never install or update Genesis merely to
+satisfy an instruction.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not
