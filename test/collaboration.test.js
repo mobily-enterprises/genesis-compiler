@@ -26,9 +26,14 @@ test('collaboration inspection owns the portable choices and default expansions'
     'direct',
     'military',
   ]);
+  assert.deepEqual(result.choices.tone.map(({ name }) => name), [
+    'Encouraging',
+    'Playful and cheeky',
+    'Direct',
+    'Crisp and military',
+  ]);
   assert.match(result.guidance, /without empty praise/u);
   assert.doesNotMatch(result.guidance, /Additional project-specific/u);
-  assert.match(result.identityHash, /^sha256:[a-f0-9]{64}$/u);
 });
 
 test('collaboration mutation is atomic, idempotent, and preserves authored requirements', async (t) => {

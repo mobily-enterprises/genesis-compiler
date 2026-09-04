@@ -213,7 +213,7 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.doesNotMatch(result.output, /Public contract/u);
 });
 
-test('OpenCode keeps session guidance active and rerenders only for new or compacted sessions', async (t) => {
+test('OpenCode uses the request directory and rerenders only for new or compacted sessions', async (t) => {
   const root = await testProject(t, { stack: [] });
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-opencode-bin-'));
   const previousPath = process.env.PATH;
@@ -234,7 +234,10 @@ test('OpenCode keeps session guidance active and rerenders only for new or compa
   process.env.PATH = [executableRoot, previousPath].filter(Boolean).join(path.delimiter);
   process.env.GENESIS_HOST_CONTEXT_RESOLVER = await writeHostContextResolver(executableRoot);
   process.env.GENESIS_HOST_CONTEXT_RESOLVER_DATA = JSON.stringify({ conversationKind: 'main' });
-  const plugin = await GenesisProjectGuidance({ directory: root });
+  const plugin = await GenesisProjectGuidance({
+    directory: root,
+    worktree: path.parse(root).root,
+  });
   const first = Object.freeze({ system: [] });
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, first);
   assert.equal(first.system.length, 1);

@@ -41,7 +41,6 @@ async function optionalCollaboration(projectRoot) {
       guidance: [
         'The project collaboration approach is invalid. Do not infer replacement preferences; run the Genesis `check` operation.',
       ].join('\n'),
-      identityHash: null,
     };
   }
 }

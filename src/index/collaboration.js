@@ -5,34 +5,76 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { COLLABORATION_PATH } from './paths.js';
-import { normalizeSource, sha256, stableJson, writeFileAtomic } from './utils.js';
+import { normalizeSource, writeFileAtomic } from './utils.js';
 
 const MAX_REQUIREMENTS_BYTES = 64 * 1024;
 
-const DIMENSIONS = Object.freeze({
-  tone: Object.freeze({
-    encouraging: 'Be warm, encouraging, and enthusiastic without empty praise.',
-    playful: 'Be warm, cheeky, and lightly funny when the situation allows it.',
-    direct: 'Be direct, calm, and matter-of-fact.',
-    military: 'Use crisp, disciplined, command-style language while remaining respectful.',
-  }),
-  responseLength: Object.freeze({
-    very_short: 'Use very short sentences and the fewest words that still answer clearly.',
-    concise: 'Keep responses concise while including the information needed to act.',
-    balanced: 'Use a balanced amount of detail.',
-    detailed: 'Give thorough, structured explanations when they help.',
-  }),
-  experience: Object.freeze({
-    beginner: 'Assume the user is new to software development; explain necessary terms in plain language.',
-    comfortable: 'Assume the user is comfortable with ordinary software concepts; explain only unfamiliar or consequential details.',
-    expert: 'Assume the user is an expert; use precise technical language and omit introductory explanations.',
-  }),
-  explanationStyle: Object.freeze({
-    conclusions: 'Lead with conclusions and omit rationale unless the user asks for it or it is needed for safety.',
-    concise: 'Give a brief, useful rationale for decisions and recommendations.',
-    teaching: 'Explain the practical reasoning behind decisions in a teaching-oriented way.',
-  }),
-});
+const DIMENSIONS = {
+  tone: {
+    encouraging: {
+      name: 'Encouraging',
+      guidance: 'Be warm, encouraging, and enthusiastic without empty praise.',
+    },
+    playful: {
+      name: 'Playful and cheeky',
+      guidance: 'Be warm, cheeky, and lightly funny when the situation allows it.',
+    },
+    direct: {
+      name: 'Direct',
+      guidance: 'Be direct, calm, and matter-of-fact.',
+    },
+    military: {
+      name: 'Crisp and military',
+      guidance: 'Use crisp, disciplined, command-style language while remaining respectful.',
+    },
+  },
+  responseLength: {
+    very_short: {
+      name: 'Very short',
+      guidance: 'Use very short sentences and the fewest words that still answer clearly.',
+    },
+    concise: {
+      name: 'Concise',
+      guidance: 'Keep responses concise while including the information needed to act.',
+    },
+    balanced: {
+      name: 'Balanced',
+      guidance: 'Use a balanced amount of detail.',
+    },
+    detailed: {
+      name: 'Detailed',
+      guidance: 'Give thorough, structured explanations when they help.',
+    },
+  },
+  experience: {
+    beginner: {
+      name: 'Beginner',
+      guidance: 'Assume the user is new to software development; explain necessary terms in plain language.',
+    },
+    comfortable: {
+      name: 'Comfortable',
+      guidance: 'Assume the user is comfortable with ordinary software concepts; explain only unfamiliar or consequential details.',
+    },
+    expert: {
+      name: 'Expert',
+      guidance: 'Assume the user is an expert; use precise technical language and omit introductory explanations.',
+    },
+  },
+  explanationStyle: {
+    conclusions: {
+      name: 'Conclusions only',
+      guidance: 'Lead with conclusions and omit rationale unless the user asks for it or it is needed for safety.',
+    },
+    concise: {
+      name: 'Concise rationale',
+      guidance: 'Give a brief, useful rationale for decisions and recommendations.',
+    },
+    teaching: {
+      name: 'Teaching detail',
+      guidance: 'Explain the practical reasoning behind decisions in a teaching-oriented way.',
+    },
+  },
+};
 
 const SECTION_FIELDS = Object.freeze({
   'Tone': 'tone',
@@ -147,21 +189,10 @@ function normalizedRequirements(value) {
   return requirements;
 }
 
-function collaborationIdentity(value) {
-  return sha256(stableJson({
-    contract: GENESIS_CONTRACTS.collaboration,
-    tone: value.tone,
-    responseLength: value.responseLength,
-    experience: value.experience,
-    explanationStyle: value.explanationStyle,
-    requirements: value.requirements,
-  }));
-}
-
 function collaborationCatalog() {
   return Object.fromEntries(Object.entries(DIMENSIONS).map(([field, choices]) => [
     field,
-    Object.entries(choices).map(([id, guidance]) => ({ id, guidance })),
+    Object.entries(choices).map(([id, choice]) => ({ id, ...choice })),
   ]));
 }
 
@@ -169,19 +200,19 @@ function collaborationGuidance(value) {
   return [
     '## Tone',
     '',
-    DIMENSIONS.tone[value.tone],
+    DIMENSIONS.tone[value.tone].guidance,
     '',
     '## Response length',
     '',
-    DIMENSIONS.responseLength[value.responseLength],
+    DIMENSIONS.responseLength[value.responseLength].guidance,
     '',
     '## Assumed experience',
     '',
-    DIMENSIONS.experience[value.experience],
+    DIMENSIONS.experience[value.experience].guidance,
     '',
     '## Explanation style',
     '',
-    DIMENSIONS.explanationStyle[value.explanationStyle],
+    DIMENSIONS.explanationStyle[value.explanationStyle].guidance,
     ...(value.requirements ? [
       '',
       '## Project requirements',
@@ -231,7 +262,6 @@ function collaborationResult(parsed, status = 'configured') {
     ...parsed,
     choices: collaborationCatalog(),
     guidance: collaborationGuidance(parsed),
-    identityHash: collaborationIdentity(parsed),
   };
 }
 
@@ -267,10 +297,6 @@ function renderCollaboration(value) {
     value.requirements || '- Nothing.',
     '',
   ].join('\n');
-}
-
-function normalizedCollaboration(value) {
-  return parseCollaborationSource(renderCollaboration(value));
 }
 
 export async function readCollaboration(projectRoot) {
@@ -317,13 +343,13 @@ export async function setProjectCollaboration({
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const current = await readCollaboration(root);
-  const next = normalizedCollaboration({
+  const next = parseCollaborationSource(renderCollaboration({
     tone: tone ?? current.tone,
     responseLength: responseLength ?? current.responseLength,
     experience: experience ?? current.experience,
     explanationStyle: explanationStyle ?? current.explanationStyle,
     requirements: requirements ?? current.requirements,
-  });
+  }));
   const rendered = renderCollaboration(next);
   const changed = current.source !== rendered;
   if (changed) await writeFileAtomic(path.join(root, COLLABORATION_PATH), rendered);
@@ -340,7 +366,6 @@ export async function setProjectCollaboration({
     requirements: next.requirements,
     choices: collaborationCatalog(),
     guidance: collaborationGuidance(next),
-    identityHash: collaborationIdentity(next),
     changedFiles: changed ? [COLLABORATION_PATH] : [],
   };
 }

@@ -134,7 +134,7 @@
       "description": "Lets a project state how its coding agent should communicate without storing\nthose preferences in one host or repeating them in every user message.",
       "districtId": "subsystem:collaboration",
       "id": "operation:collaboration/approach",
-      "implementationMap": "- `parseCollaborationSource()` — validates the complete source grammar.\n- `collaborationGuidance()` — expands selected choices and frames authored requirements.\n- `readCollaboration()` — returns the normalized declaration, choices, guidance, and identity.\n- `setProjectCollaboration()` — validates and atomically writes one changed declaration.",
+      "implementationMap": "- `parseCollaborationSource()` — validates the complete source grammar.\n- `collaborationGuidance()` — expands selected choices and frames authored requirements.\n- `readCollaboration()` — returns the normalized declaration, named choices, and guidance.\n- `setProjectCollaboration()` — validates and atomically writes one changed declaration.",
       "name": "approach",
       "path": "genesis/program/collaboration/approach.md",
       "publicContract": "`inspectCollaboration()`, `setCollaboration()`, and `genesis collaboration\nshow|set` expose one portable `genesis.collaboration.v1` declaration.\n`genesis/collaboration.md` records one supported tone, response length,\nassumed-experience level, and explanation style plus optional project-specific\nrequirements. Genesis owns the choices and their concise instruction strings.\nAuthored requirements are preserved after newline and outer-whitespace\nnormalization beneath one fixed framing sentence; Genesis does not paraphrase\nor infer more instructions from them. `- Nothing.` omits that block. Unknown\nchoices, missing sections, duplicate sections, headings inside authored\nrequirements, and excessive requirements are rejected before source changes.\nMutation is atomic and preserves fields not supplied by the caller.",
@@ -1363,7 +1363,7 @@
       "toId": "file:src/index/stack-preflight.js"
     }
   ],
-  "programHash": "sha256:1a51598341b0d916181c6133be46dfb3bbd9c59a75c65d842c4db5c0bfe4c08f",
+  "programHash": "sha256:d3de5e201d9f3288571aa33a5c4e1d3d4a637ba96d156ea4ff51962db2cd2df5",
   "schema": "genesis.program-city.v1",
   "schemaVersion": 1,
   "status": "valid"

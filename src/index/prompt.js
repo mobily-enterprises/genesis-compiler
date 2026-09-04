@@ -285,7 +285,6 @@ async function generateExplanationPrompt({ instructions, program, request, root,
 
 async function generateStartPrompt({
   hiddenStackPieces,
-  engineering,
   instructions,
   program,
   request,
@@ -429,7 +428,6 @@ export async function generateProjectPrompt({
     return generateStartPrompt({
       instructions,
       hiddenStackPieces,
-      engineering,
       program,
       request: userRequest,
       root,
@@ -457,7 +455,6 @@ export async function generateProjectPrompt({
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
         hiddenStackPieces,
-        engineering,
         program,
         request: userRequest,
         root,
@@ -469,7 +466,6 @@ export async function generateProjectPrompt({
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
         hiddenStackPieces,
-        engineering,
         program,
         request: userRequest,
         root,

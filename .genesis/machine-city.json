@@ -15,7 +15,7 @@
         "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.\"experimental.chat.system.transform\":function:55:43",
         "function:.opencode/plugins/genesis-project-guidance.js:GenesisProjectGuidance.\"experimental.chat.messages.transform\":function:61:45"
       ],
-      "hash": "sha256:62255b31d249e4026d052d832855302f76b777ca1083d4d3fd24adec7b454897",
+      "hash": "sha256:bc1d1d989cac37105134d40e0385fad963e0ce144c33fb76c47bf5b4432faf97",
       "id": "file:.opencode/plugins/genesis-project-guidance.js",
       "internalFunctionCount": 3,
       "language": "javascript",
@@ -83,7 +83,7 @@
         "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.\"experimental.chat.system.transform\":function:55:43",
         "function:plugins/opencode/project-guidance.js:GenesisProjectGuidance.\"experimental.chat.messages.transform\":function:61:45"
       ],
-      "hash": "sha256:62255b31d249e4026d052d832855302f76b777ca1083d4d3fd24adec7b454897",
+      "hash": "sha256:bc1d1d989cac37105134d40e0385fad963e0ce144c33fb76c47bf5b4432faf97",
       "id": "file:plugins/opencode/project-guidance.js",
       "internalFunctionCount": 3,
       "language": "javascript",
@@ -449,34 +449,32 @@
       "title": "codex-plugin.js"
     },
     {
-      "bytes": 10920,
+      "bytes": 11103,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
       ],
       "functionIds": [
-        "function:src/index/collaboration.js:sections:function:75:1",
-        "function:src/index/collaboration.js:sectionText:function:112:1",
-        "function:src/index/collaboration.js:dimensionValue:function:116:1",
-        "function:src/index/collaboration.js:normalizedRequirements:function:130:1",
-        "function:src/index/collaboration.js:collaborationIdentity:function:150:1",
-        "function:src/index/collaboration.js:collaborationCatalog:function:161:1",
-        "function:src/index/collaboration.js:collaborationGuidance:function:168:1",
-        "function:src/index/collaboration.js:parseCollaborationSource:function:195:8",
-        "function:src/index/collaboration.js:collaborationResult:function:227:1",
-        "function:src/index/collaboration.js:defaultCollaboration:function:238:8",
-        "function:src/index/collaboration.js:renderCollaboration:function:245:1",
-        "function:src/index/collaboration.js:normalizedCollaboration:function:272:1",
-        "function:src/index/collaboration.js:readCollaboration:function:276:8",
-        "function:src/index/collaboration.js:materializeDefaultCollaboration:function:293:8",
-        "function:src/index/collaboration.js:inspectProjectCollaboration:function:305:8",
-        "function:src/index/collaboration.js:setProjectCollaboration:function:310:8"
+        "function:src/index/collaboration.js:sections:function:117:1",
+        "function:src/index/collaboration.js:sectionText:function:154:1",
+        "function:src/index/collaboration.js:dimensionValue:function:158:1",
+        "function:src/index/collaboration.js:normalizedRequirements:function:172:1",
+        "function:src/index/collaboration.js:collaborationCatalog:function:192:1",
+        "function:src/index/collaboration.js:collaborationGuidance:function:199:1",
+        "function:src/index/collaboration.js:parseCollaborationSource:function:226:8",
+        "function:src/index/collaboration.js:collaborationResult:function:258:1",
+        "function:src/index/collaboration.js:defaultCollaboration:function:268:8",
+        "function:src/index/collaboration.js:renderCollaboration:function:275:1",
+        "function:src/index/collaboration.js:readCollaboration:function:302:8",
+        "function:src/index/collaboration.js:materializeDefaultCollaboration:function:319:8",
+        "function:src/index/collaboration.js:inspectProjectCollaboration:function:331:8",
+        "function:src/index/collaboration.js:setProjectCollaboration:function:336:8"
       ],
-      "hash": "sha256:beaa63993069e3cf4954e7576ea7e00c93bc9e735450184fbc057abbc3f49316",
+      "hash": "sha256:f4d5ecc9dd4c7f4acc162383c1011371b3ff06d0a6f1cebfbff757bd09688c4e",
       "id": "file:src/index/collaboration.js",
-      "internalFunctionCount": 10,
+      "internalFunctionCount": 8,
       "language": "javascript",
-      "lines": 346,
+      "lines": 371,
       "mode": 33188,
       "path": "src/index/collaboration.js",
       "presentationCampusId": null,
@@ -896,7 +894,7 @@
       "title": "project-state.js"
     },
     {
-      "bytes": 17701,
+      "bytes": 17625,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -917,13 +915,13 @@
         "function:src/index/prompt.js:generateAdoptionPrompt:function:195:1",
         "function:src/index/prompt.js:generateExplanationPrompt:function:244:1",
         "function:src/index/prompt.js:generateStartPrompt:function:286:1",
-        "function:src/index/prompt.js:generateProjectPrompt:function:374:8"
+        "function:src/index/prompt.js:generateProjectPrompt:function:373:8"
       ],
-      "hash": "sha256:a61b8aeb0d0e5fe76897514a8dcaf6be799dc4688d992dba7f30810f2147e2de",
+      "hash": "sha256:9da9dd8a233730ac0ebfa30aea8de193653ee622cdd2e270bbff1c8fb8ddfe11",
       "id": "file:src/index/prompt.js",
       "internalFunctionCount": 15,
       "language": "javascript",
-      "lines": 545,
+      "lines": 541,
       "mode": 33188,
       "path": "src/index/prompt.js",
       "presentationCampusId": null,
@@ -933,7 +931,7 @@
       "title": "prompt.js"
     },
     {
-      "bytes": 7892,
+      "bytes": 7866,
       "districtId": "directory:src/index",
       "extractors": [
         "javascript"
@@ -942,17 +940,17 @@
         "function:src/index/session-context.js:optionalStack:function:15:1",
         "function:src/index/session-context.js:optionalEngineering:function:19:1",
         "function:src/index/session-context.js:optionalCollaboration:function:36:1",
-        "function:src/index/session-context.js:hostContextContribution:function:49:1",
-        "function:src/index/session-context.js:composedContext:function:87:1",
-        "function:src/index/session-context.js:optionalStackComponentIds:function:96:1",
-        "function:src/index/session-context.js:projectSessionContext:function:106:8",
-        "function:src/index/session-context.js:projectTurnContext:function:154:8"
+        "function:src/index/session-context.js:hostContextContribution:function:48:1",
+        "function:src/index/session-context.js:composedContext:function:86:1",
+        "function:src/index/session-context.js:optionalStackComponentIds:function:95:1",
+        "function:src/index/session-context.js:projectSessionContext:function:105:8",
+        "function:src/index/session-context.js:projectTurnContext:function:153:8"
       ],
-      "hash": "sha256:ed4aeb53e0154e3a7af08ab3832bfc800fc5f8693b70187341b0425f8d12d86d",
+      "hash": "sha256:b5872cdf93640e044bbbd5b6f54521a47175936ecafaacaaeeb8cc493a840d27",
       "id": "file:src/index/session-context.js",
       "internalFunctionCount": 6,
       "language": "javascript",
-      "lines": 164,
+      "lines": 163,
       "mode": 33188,
       "path": "src/index/session-context.js",
       "presentationCampusId": null,
@@ -1472,17 +1470,17 @@
       "title": "codex-plugin.test.js"
     },
     {
-      "bytes": 3303,
+      "bytes": 3397,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
       ],
       "functionIds": [],
-      "hash": "sha256:73bc88f50f6cf3acc559164f3aa45977a0d2122540ade988c8efdf59fd14cc6b",
+      "hash": "sha256:dc8faba166c1c599f10e469e825e65986bd253987521efc24ada03e69a8b299f",
       "id": "file:test/collaboration.test.js",
       "internalFunctionCount": 0,
       "language": "javascript",
-      "lines": 83,
+      "lines": 88,
       "mode": 33188,
       "path": "test/collaboration.test.js",
       "presentationCampusId": null,
@@ -1598,7 +1596,7 @@
       "title": "helpers.js"
     },
     {
-      "bytes": 18348,
+      "bytes": 18389,
       "districtId": "directory:test",
       "extractors": [
         "javascript"
@@ -1609,11 +1607,11 @@
         "function:test/hooks.test.js:runCliWithInput:function:35:1",
         "function:test/hooks.test.js:writeHostContextResolver:function:53:1"
       ],
-      "hash": "sha256:ed5c3f7da9fe0a0c25c60aa1d60d64c2b07b0333d2bd09dadd301b87078e9218",
+      "hash": "sha256:881d65c433fbd642674b16532fec6a189c700cd6127c8b8169049249624239d0",
       "id": "file:test/hooks.test.js",
       "internalFunctionCount": 4,
       "language": "javascript",
-      "lines": 394,
+      "lines": 397,
       "mode": 33188,
       "path": "test/hooks.test.js",
       "presentationCampusId": null,
@@ -1823,7 +1821,7 @@
       "title": "verification.test.js"
     }
   ],
-  "codeHash": "sha256:d8aae055eb8e8f1805d73de53bc33ab9260c0032fc4029f96aa67b7159938ee0",
+  "codeHash": "sha256:71159429dd95d18b7ff82715498500c247ed3ff95fc89967b67aafae5973d89c",
   "diagnostics": [],
   "districts": [
     {
@@ -4821,10 +4819,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:sections:function:75:1",
+      "id": "function:src/index/collaboration.js:sections:function:117:1",
       "kind": "function",
       "language": "javascript",
-      "line": 75,
+      "line": 117,
       "name": "sections",
       "parameters": [
         "source"
@@ -4842,10 +4840,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:sectionText:function:112:1",
+      "id": "function:src/index/collaboration.js:sectionText:function:154:1",
       "kind": "function",
       "language": "javascript",
-      "line": 112,
+      "line": 154,
       "name": "sectionText",
       "parameters": [
         "all",
@@ -4864,10 +4862,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:dimensionValue:function:116:1",
+      "id": "function:src/index/collaboration.js:dimensionValue:function:158:1",
       "kind": "function",
       "language": "javascript",
-      "line": 116,
+      "line": 158,
       "name": "dimensionValue",
       "parameters": [
         "all",
@@ -4887,10 +4885,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:normalizedRequirements:function:130:1",
+      "id": "function:src/index/collaboration.js:normalizedRequirements:function:172:1",
       "kind": "function",
       "language": "javascript",
-      "line": 130,
+      "line": 172,
       "name": "normalizedRequirements",
       "parameters": [
         "value"
@@ -4908,31 +4906,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:collaborationIdentity:function:150:1",
+      "id": "function:src/index/collaboration.js:collaborationCatalog:function:192:1",
       "kind": "function",
       "language": "javascript",
-      "line": 150,
-      "name": "collaborationIdentity",
-      "parameters": [
-        "value"
-      ],
-      "path": "src/index/collaboration.js",
-      "qualifiedName": "collaborationIdentity",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/collaboration.js",
-      "generator": false,
-      "id": "function:src/index/collaboration.js:collaborationCatalog:function:161:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 161,
+      "line": 192,
       "name": "collaborationCatalog",
       "parameters": [],
       "path": "src/index/collaboration.js",
@@ -4948,10 +4925,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:collaborationGuidance:function:168:1",
+      "id": "function:src/index/collaboration.js:collaborationGuidance:function:199:1",
       "kind": "function",
       "language": "javascript",
-      "line": 168,
+      "line": 199,
       "name": "collaborationGuidance",
       "parameters": [
         "value"
@@ -4969,10 +4946,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:parseCollaborationSource:function:195:8",
+      "id": "function:src/index/collaboration.js:parseCollaborationSource:function:226:8",
       "kind": "function",
       "language": "javascript",
-      "line": 195,
+      "line": 226,
       "name": "parseCollaborationSource",
       "parameters": [
         "source"
@@ -4990,10 +4967,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:collaborationResult:function:227:1",
+      "id": "function:src/index/collaboration.js:collaborationResult:function:258:1",
       "kind": "function",
       "language": "javascript",
-      "line": 227,
+      "line": 258,
       "name": "collaborationResult",
       "parameters": [
         "parsed",
@@ -5012,10 +4989,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:defaultCollaboration:function:238:8",
+      "id": "function:src/index/collaboration.js:defaultCollaboration:function:268:8",
       "kind": "function",
       "language": "javascript",
-      "line": 238,
+      "line": 268,
       "name": "defaultCollaboration",
       "parameters": [],
       "path": "src/index/collaboration.js",
@@ -5031,10 +5008,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:renderCollaboration:function:245:1",
+      "id": "function:src/index/collaboration.js:renderCollaboration:function:275:1",
       "kind": "function",
       "language": "javascript",
-      "line": 245,
+      "line": 275,
       "name": "renderCollaboration",
       "parameters": [
         "value"
@@ -5046,37 +5023,16 @@
       "visibility": "internal"
     },
     {
-      "async": false,
-      "column": 1,
-      "container": null,
-      "extractor": "javascript",
-      "fileId": "file:src/index/collaboration.js",
-      "generator": false,
-      "id": "function:src/index/collaboration.js:normalizedCollaboration:function:272:1",
-      "kind": "function",
-      "language": "javascript",
-      "line": 272,
-      "name": "normalizedCollaboration",
-      "parameters": [
-        "value"
-      ],
-      "path": "src/index/collaboration.js",
-      "qualifiedName": "normalizedCollaboration",
-      "role": "source",
-      "static": false,
-      "visibility": "internal"
-    },
-    {
       "async": true,
       "column": 8,
       "container": null,
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:readCollaboration:function:276:8",
+      "id": "function:src/index/collaboration.js:readCollaboration:function:302:8",
       "kind": "function",
       "language": "javascript",
-      "line": 276,
+      "line": 302,
       "name": "readCollaboration",
       "parameters": [
         "projectRoot"
@@ -5094,10 +5050,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:materializeDefaultCollaboration:function:293:8",
+      "id": "function:src/index/collaboration.js:materializeDefaultCollaboration:function:319:8",
       "kind": "function",
       "language": "javascript",
-      "line": 293,
+      "line": 319,
       "name": "materializeDefaultCollaboration",
       "parameters": [
         "{ projectRoot } = {}"
@@ -5115,10 +5071,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:inspectProjectCollaboration:function:305:8",
+      "id": "function:src/index/collaboration.js:inspectProjectCollaboration:function:331:8",
       "kind": "function",
       "language": "javascript",
-      "line": 305,
+      "line": 331,
       "name": "inspectProjectCollaboration",
       "parameters": [
         "{ projectRoot } = {}"
@@ -5136,10 +5092,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/collaboration.js",
       "generator": false,
-      "id": "function:src/index/collaboration.js:setProjectCollaboration:function:310:8",
+      "id": "function:src/index/collaboration.js:setProjectCollaboration:function:336:8",
       "kind": "function",
       "language": "javascript",
-      "line": 310,
+      "line": 336,
       "name": "setProjectCollaboration",
       "parameters": [
         "{\n  experience,\n  explanationStyle,\n  projectRoot,\n  requirements,\n  responseLength,\n  tone,\n} = {}"
@@ -7064,7 +7020,7 @@
       "line": 286,
       "name": "generateStartPrompt",
       "parameters": [
-        "{\n  hiddenStackPieces,\n  engineering,\n  instructions,\n  program,\n  request,\n  root,\n  sessionPrompt,\n  stackPackages,\n}"
+        "{\n  hiddenStackPieces,\n  instructions,\n  program,\n  request,\n  root,\n  sessionPrompt,\n  stackPackages,\n}"
       ],
       "path": "src/index/prompt.js",
       "qualifiedName": "generateStartPrompt",
@@ -7079,10 +7035,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/prompt.js",
       "generator": false,
-      "id": "function:src/index/prompt.js:generateProjectPrompt:function:374:8",
+      "id": "function:src/index/prompt.js:generateProjectPrompt:function:373:8",
       "kind": "function",
       "language": "javascript",
-      "line": 374,
+      "line": 373,
       "name": "generateProjectPrompt",
       "parameters": [
         "{\n  environment = process.env,\n  hiddenStackPieces = [],\n  projectRoot,\n  request = '',\n  sessionContextInstalled = false,\n  stackPackages = [],\n  task = 'work',\n} = {}"
@@ -7164,10 +7120,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/session-context.js",
       "generator": false,
-      "id": "function:src/index/session-context.js:hostContextContribution:function:49:1",
+      "id": "function:src/index/session-context.js:hostContextContribution:function:48:1",
       "kind": "function",
       "language": "javascript",
-      "line": 49,
+      "line": 48,
       "name": "hostContextContribution",
       "parameters": [
         "{ hostDriver, hostDriverInput, scope }"
@@ -7185,10 +7141,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/session-context.js",
       "generator": false,
-      "id": "function:src/index/session-context.js:composedContext:function:87:1",
+      "id": "function:src/index/session-context.js:composedContext:function:86:1",
       "kind": "function",
       "language": "javascript",
-      "line": 87,
+      "line": 86,
       "name": "composedContext",
       "parameters": [
         "contract",
@@ -7207,10 +7163,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/session-context.js",
       "generator": false,
-      "id": "function:src/index/session-context.js:optionalStackComponentIds:function:96:1",
+      "id": "function:src/index/session-context.js:optionalStackComponentIds:function:95:1",
       "kind": "function",
       "language": "javascript",
-      "line": 96,
+      "line": 95,
       "name": "optionalStackComponentIds",
       "parameters": [
         "projectRoot",
@@ -7230,10 +7186,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/session-context.js",
       "generator": false,
-      "id": "function:src/index/session-context.js:projectSessionContext:function:106:8",
+      "id": "function:src/index/session-context.js:projectSessionContext:function:105:8",
       "kind": "function",
       "language": "javascript",
-      "line": 106,
+      "line": 105,
       "name": "projectSessionContext",
       "parameters": [
         "{\n  hostDriver,\n  hostDriverInput,\n  projectRoot,\n  stackPackages = [],\n} = {}"
@@ -7251,10 +7207,10 @@
       "extractor": "javascript",
       "fileId": "file:src/index/session-context.js",
       "generator": false,
-      "id": "function:src/index/session-context.js:projectTurnContext:function:154:8",
+      "id": "function:src/index/session-context.js:projectTurnContext:function:153:8",
       "kind": "function",
       "language": "javascript",
-      "line": 154,
+      "line": 153,
       "name": "projectTurnContext",
       "parameters": [
         "{ hostDriver, hostDriverInput } = {}"

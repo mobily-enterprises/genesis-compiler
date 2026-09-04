@@ -30,5 +30,5 @@ Mutation is atomic and preserves fields not supplied by the caller.
 
 - `parseCollaborationSource()` — validates the complete source grammar.
 - `collaborationGuidance()` — expands selected choices and frames authored requirements.
-- `readCollaboration()` — returns the normalized declaration, choices, guidance, and identity.
+- `readCollaboration()` — returns the normalized declaration, named choices, and guidance.
 - `setProjectCollaboration()` — validates and atomically writes one changed declaration.
