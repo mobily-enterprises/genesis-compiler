@@ -28,7 +28,9 @@ another version. Every other repository must skip `npm exec`, resolve an
 existing `genesis` executable on `PATH`, and invoke it directly. Neither a
 Genesis operation nor the unsupported `genesis --version` flag is an
 availability probe, and the skills never install or update Genesis merely to
-satisfy an instruction.
+satisfy an instruction. Successful selection is routine and remains
+unnarrated: the skills report invocation details only when resolution fails or
+the person asks, and never characterize direct `PATH` use as a fallback.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not

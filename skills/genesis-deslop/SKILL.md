@@ -26,6 +26,12 @@ Genesis operation or `genesis --version` as an availability probe.
    unavailable. Never install or update Genesis merely to satisfy a workflow
    instruction.
 
+Successful invocation resolution is routine. Do not narrate whether Genesis is
+project-pinned or on `PATH`, and never describe direct `PATH` use as a fallback.
+Mention how the invocation was selected only when resolution fails or the user
+explicitly asks. This does not suppress an otherwise-required work update about
+using Genesis; keep that update about the project work, not executable selection.
+
 ## Load the effective project instructions once
 
 A Deslop request may arrive either as a complete Genesis-generated prompt or
