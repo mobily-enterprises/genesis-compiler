@@ -40,3 +40,12 @@ This keeps ordinary single-user projects conventional while allowing a managed
 host to require shared-group writes and no access for other users. The host is
 responsible for establishing and verifying that umask, setgid directory, ACL,
 and cross-identity contract before Genesis or an agent starts.
+
+A host may explicitly grant `withTrustedGitRepository()` one canonical,
+absolute worktree root it has already authorized. Genesis carries that exact
+`safe.directory` only in its Git subprocess arguments within the operation's
+async context. It does not trust all repositories, inherit another concurrent
+operation's grant, or modify Git configuration or ownership. Ordinary calls
+retain Git's ownership protection. Trust is not a filesystem sandbox and does
+not authorize the callback itself; selecting and authorizing the root remains
+the host's responsibility.

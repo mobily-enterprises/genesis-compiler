@@ -24,6 +24,7 @@ import { addStackPieces, readStack } from './index/stack.js';
 import { uniqueSorted } from './index/utils.js';
 import { verifyProject } from './index/verification.js';
 import { projectSessionContext, projectTurnContext } from './index/session-context.js';
+import { withTrustedGitRepository } from './index/process.js';
 import {
   HOST_CONTEXT_RESOLVER_DATA_ENV,
   HOST_CONTEXT_RESOLVER_ENV,
@@ -37,6 +38,7 @@ export {
   SESSION_CONTEXT_INSTALLED_ENV,
   projectSessionContext,
   projectTurnContext,
+  withTrustedGitRepository,
 };
 
 function withIndexResult(result, index) {

@@ -866,6 +866,7 @@ import {
   setCollaboration,
   setEngineeringProfile,
   verify,
+  withTrustedGitRepository,
 } from 'genesis-compiler';
 ```
 
@@ -893,6 +894,15 @@ public non-secret defaults, value-free missing-input diagnostics, and dotenv
 projection paths without returning any supplied environment value.
 `inspectStackSection()` returns one exact consumer-owned section without
 interpreting or executing its contents.
+
+Hosts that already validate access to a shared worktree may wrap an operation
+in `withTrustedGitRepository(absoluteWorktreeRoot, () => inspectEnvironment({
+projectRoot: absoluteWorktreeRoot }))`. This explicitly trusts that one
+canonical worktree for Genesis's Git subprocesses in the callback's async
+context. Concurrent and nested operations remain isolated; it does not change
+global Git configuration, repository ownership, or filesystem permissions.
+Without this explicit host grant, Git's ownership check remains in force and
+an ownership rejection reports `GIT_REPOSITORY_UNTRUSTED`.
 
 Normalized results identify their stable public contract in the `contract`
 field: `genesis.collaboration.v1`, `genesis.engineering.v1`,
