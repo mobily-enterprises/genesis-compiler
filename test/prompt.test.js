@@ -290,9 +290,9 @@ test('start classifies existing content without depending on a selected structur
 
   const result = await generatePrompt({ projectRoot: root, task: 'start' });
 
-  assert.match(result.prompt, /"projectKind": "existing"/u);
+  assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
   assert.doesNotMatch(result.prompt, /"availableStackPieces"/u);
-  assert.match(result.prompt, /Genesis `stack list`\s+operation first/u);
+  assert.match(result.prompt, /"initialized": true/u);
   assert.doesNotMatch(result.prompt, /what is being built/u);
 });
 
@@ -306,10 +306,10 @@ test('start prompt owns adoption guidance for an existing uninitialized project'
   const result = await generatePrompt({ projectRoot: root, task: 'start' });
 
   assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
-  assert.match(result.prompt, /Ask what the person wants to understand\s+or change/u);
-  assert.match(result.prompt, /strongly recommend preparing the project for guided editing/u);
+  assert.match(result.prompt, /Ask what this project does and which\s+application, command, or output/u);
+  assert.match(result.prompt, /Recommend preparing the project for guided editing/u);
   assert.match(result.prompt, /Do not require the person to know Genesis terminology/u);
-  assert.match(result.prompt, /If they approve, run the Genesis `adopt` operation/u);
+  assert.match(result.prompt, /Otherwise, run it when they approve/u);
   assert.doesNotMatch(result.prompt, /what is being built/u);
   assert.doesNotMatch(result.prompt, /"availableEngineeringProfiles"/u);
   assert.doesNotMatch(result.prompt, /"program"/u);
@@ -329,7 +329,7 @@ test('work prompt routes an existing uninitialized project to adoption onboardin
 
   assert.equal(result.task, 'start');
   assert.match(result.prompt, /"projectKind": "existing-uninitialized"/u);
-  assert.match(result.prompt, /strongly recommend preparing the project for guided editing/u);
+  assert.match(result.prompt, /Recommend preparing the project for guided editing/u);
 });
 
 test('adoption prompt composes selected technology import requirements without executing them', async (t) => {

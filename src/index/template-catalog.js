@@ -1,0 +1,100 @@
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { GenesisError } from './errors.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
+import { readGitSnapshot } from './template-source.js';
+import { readStack } from './stack.js';
+
+const require = createRequire(import.meta.url);
+const NAME = /^[a-z][a-z0-9-]*$/u;
+const ID = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
+
+function templateCatalogError(message) {
+  return new GenesisError('TEMPLATE_CATALOG_INVALID', message);
+}
+
+function parseTemplateCatalog(value, namespace) {
+  if (!NAME.test(namespace) || value?.schemaVersion !== 1 || !Array.isArray(value.templates)) {
+    throw templateCatalogError('A template catalogue requires a namespace, schemaVersion 1, and templates.');
+  }
+  const ids = new Set();
+  return value.templates.map((entry) => {
+    if (!ID.test(entry?.id) || ids.has(entry.id)
+      || typeof entry.name !== 'string' || !entry.name.trim()
+      || typeof entry.repository !== 'string' || !entry.repository
+      || typeof entry.branch !== 'string' || !entry.branch
+      || entry.technology !== entry.id.split('/')[0]) {
+      throw templateCatalogError(`Invalid or duplicate template in ${namespace}: ${entry?.id || '(missing id)'}.`);
+    }
+    ids.add(entry.id);
+    return {
+      id: `${namespace}:${entry.id}`,
+      namespace,
+      technology: entry.technology,
+      variant: entry.id.split('/')[1],
+      name: entry.name.trim(),
+      description: typeof entry.description === 'string' ? entry.description.trim() : '',
+      repository: entry.repository,
+      branch: entry.branch,
+    };
+  });
+}
+
+async function installedCatalogs(stackPackages, projectRoot) {
+  const sources = [];
+  for (const packageName of stackPackages) {
+    let manifestPath;
+    try {
+      manifestPath = require.resolve(`${packageName}/package.json`, { paths: [projectRoot, ...require.resolve.paths(packageName)] });
+    } catch { throw templateCatalogError(`Configured Stack package is not installed: ${packageName}.`); }
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    const declaration = manifest.genesis?.templates;
+    if (!declaration) continue;
+    if (!NAME.test(declaration.namespace) || declaration.path !== 'genesis.templates.json') {
+      throw templateCatalogError(`Invalid template declaration in ${packageName}.`);
+    }
+    sources.push({
+      namespace: declaration.namespace,
+      catalog: JSON.parse(await readFile(path.join(path.dirname(manifestPath), declaration.path), 'utf8')),
+    });
+  }
+  return sources;
+}
+
+/** Catalogues are explicit data sources. A Stack or Skill never implicitly installs a template. */
+export async function listTemplates({ projectRoot = process.cwd(), stackPackages = [], templateSources = [] } = {}) {
+  let recorded = [];
+  try { recorded = (await readStack(projectRoot, { stackPackages })).stackPackages; } catch { /* Explicit sources also work before init. */ }
+  stackPackages = [...new Set([...recorded, ...stackPackages])];
+  const sources = [...await installedCatalogs(stackPackages, projectRoot), ...templateSources];
+  const namespaces = new Set();
+  const templates = [];
+  for (const source of sources) {
+    if (!NAME.test(source.namespace) || namespaces.has(source.namespace)) {
+      throw templateCatalogError(`Duplicate or invalid template source namespace: ${source.namespace}.`);
+    }
+    namespaces.add(source.namespace);
+    let catalog = source.catalog;
+    if (!catalog) {
+      const snapshot = await readGitSnapshot({ repository: source.repository, branch: source.branch || 'main' });
+      const file = snapshot.files.find(({ path: name }) => name === 'genesis.templates.json');
+      if (!file) throw templateCatalogError(`${source.namespace} does not contain genesis.templates.json.`);
+      try { catalog = JSON.parse(file.contents.toString('utf8')); }
+      catch { throw templateCatalogError(`${source.namespace}/genesis.templates.json is not valid JSON.`); }
+    }
+    templates.push(...parseTemplateCatalog(catalog, source.namespace));
+  }
+  return { contract: GENESIS_CONTRACTS.templates, templates };
+}
+
+export function resolveTemplate(templates, id) {
+  const matches = templates.filter((entry) => entry.id === id || (!id.includes(':') && entry.id.split(':')[1] === id));
+  if (matches.length !== 1) {
+    throw new GenesisError(matches.length ? 'TEMPLATE_AMBIGUOUS' : 'TEMPLATE_NOT_FOUND',
+      matches.length ? `Choose a catalogue-qualified template: ${matches.map(({ id: name }) => name).join(', ')}.`
+        : `No configured template matches ${id}.`, { matches: matches.map(({ id: name }) => name) });
+  }
+  return matches[0];
+}

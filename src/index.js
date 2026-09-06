@@ -22,9 +22,14 @@ import { inspectProjectStackSection } from './index/stack-section-inspection.js'
 import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
 import { uniqueSorted } from './index/utils.js';
+import { inspectProject } from './index/project-inspection.js';
 import { verifyProject } from './index/verification.js';
 import { projectSessionContext, projectTurnContext } from './index/session-context.js';
 import { withTrustedGitRepository } from './index/process.js';
+
+export { inspectProject };
+export { listTemplates } from './index/template-catalog.js';
+export { applyTemplate } from './index/template-project.js';
 import {
   HOST_CONTEXT_RESOLVER_DATA_ENV,
   HOST_CONTEXT_RESOLVER_ENV,
@@ -59,8 +64,14 @@ async function initializeWithIndex(projectRoot, stackPackages = []) {
   return withIndexResult(initialized, index);
 }
 
-export function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  return initializeWithIndex(projectRoot, stackPackages);
+export async function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  const initialized = await initializeWithIndex(projectRoot, stackPackages);
+  const inspection = await inspectProject({ projectRoot, stackPackages });
+  return { ...initialized, inspection, guidance: `${initialized.guidance}\n${inspection.state === 'adoption'
+    ? 'Existing application detected. Initialization has not documented it: open your agent to describe the project and choose what to run. Do not seed this repository.'
+    : inspection.state === 'new'
+      ? 'Ready for a new project. Open your agent or list ready-made starting points with genesis templates list.'
+      : 'Open your agent to continue. Session startup does not run application verification.'}` };
 }
 
 export async function migrate({ projectRoot = process.cwd(), stackPackages = [] } = {}) {

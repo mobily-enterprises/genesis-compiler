@@ -1,8 +1,8 @@
 import path from 'node:path';
 
-import { isProjectContentPath, OPENCODE_PLUGIN_PATH } from './paths.js';
 import { runGit } from './process.js';
 import { pathState } from './utils.js';
+import { inspectProjectContent } from './project-inspection.js';
 
 async function visiblePaths(projectRoot) {
   const [visible, deleted] = await Promise.all([
@@ -25,12 +25,7 @@ export async function gitVisibleFileStates(projectRoot, { includePath = () => tr
 }
 
 /** Classifies opening behavior from cheap Git-visible paths and selected Stack state. */
-export async function classifyProjectKind({ projectRoot, stackComponents = [] } = {}) {
-  if (stackComponents.length > 0) return 'existing';
-  const existing = (await visiblePaths(projectRoot)).some((file) => (
-    isProjectContentPath(file)
-    && file !== OPENCODE_PLUGIN_PATH
-    && !file.split('/').includes('node_modules')
-  ));
-  return existing ? 'existing' : 'new';
+export async function classifyProjectKind({ projectRoot } = {}) {
+  const content = await inspectProjectContent(projectRoot);
+  return content.kind === 'existing' ? 'existing' : 'new';
 }

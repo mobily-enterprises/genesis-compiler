@@ -210,6 +210,8 @@ export async function runGit(cwd, args, options = {}) {
       ...options.env,
     }),
     maxBytes: options.maxBytes,
+    timeoutMs: options.timeoutMs,
+    signal: options.signal,
     code: options.code || 'GIT_EXEC_FAILED',
   });
 }

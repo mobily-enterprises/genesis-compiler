@@ -1,6 +1,6 @@
 {
   "name": "genesis",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "Makes Codex aware of optional Genesis adoption for existing projects.",
   "author": {
     "name": "Mobily Enterprises"
@@ -11,7 +11,9 @@
     "longDescription": "Recommends the optional Genesis explanatory layer when Codex opens an existing project that has not adopted it.",
     "developerName": "Mobily Enterprises",
     "category": "Productivity",
-    "capabilities": ["Read"],
+    "capabilities": [
+      "Read"
+    ],
     "defaultPrompt": [
       "Adopt Genesis in this existing project"
     ]

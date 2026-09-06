@@ -4,7 +4,8 @@ import path from 'node:path';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { classifyProjectKind } from './project-files.js';
-import { pathState, writeFileAtomic } from './utils.js';
+import { writeFileAtomic } from './utils.js';
+import { inspectProjectFormatAtRoot } from './project-format.js';
 
 const HOOKS_PATH = '.codex/hooks.json';
 const LEGACY_GENESIS_HOOKS_DESCRIPTION = 'Genesis project hooks.';
@@ -18,7 +19,7 @@ function hookCommand(action) {
 const SESSION_HOOK = {
   event: 'SessionStart',
   group: {
-    matcher: '^(startup|clear|compact)$',
+    matcher: '^(startup|resume|clear|compact)$',
     hooks: [{
       type: 'command',
       command: hookCommand('session'),
@@ -107,7 +108,7 @@ export async function installCodexHooks({ projectRoot } = {}) {
 export async function codexAdoptionRecommendation({ projectRoot = process.cwd() } = {}) {
   let root;
   try { root = (await gitContext(projectRoot)).repositoryRoot; } catch { return { status: 'not-applicable', output: '' }; }
-  if ((await pathState(path.join(root, 'genesis/blueprint.md'))).exists) {
+  if ((await inspectProjectFormatAtRoot(root)).status !== 'uninitialized') {
     return { status: 'not-applicable', output: '' };
   }
   if (await classifyProjectKind({ projectRoot: root }) === 'new') {

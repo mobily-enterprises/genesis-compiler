@@ -63,6 +63,10 @@ completely or correctly explains the implementation.
 
 ## Quick start
 
+For ready-made applications and the shared new/existing-project workflow, see
+[Project opening and templates](docs/templates.md). Templates belong to Genesis
+and work through the CLI or Vibe64's Preview pane.
+
 Genesis requires Node.js 22 or newer and Git.
 
 Install the framework-neutral compiler and the optional first-party technology

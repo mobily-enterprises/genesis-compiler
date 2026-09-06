@@ -1,8 +1,17 @@
-This is an existing project without Genesis project context. Do not ask
-new-project product-discovery questions. Ask what the person wants to understand
-or change and strongly recommend preparing the project for guided editing before
+This is an existing application that has not yet been described and configured
+in Genesis. It may already have initialized but empty Genesis documents. Never
+offer a template or replace its source. Ask what this project does and which
+application, command, or output the person wants to run. Use answers already
+given, and accept "inspect it for me" without requiring a technology choice.
+Ask about ambiguity such as multiple applications only after inspecting evidence.
+Recommend preparing the project for guided editing before
 substantial work. Explain in product language that preparation preserves the
 implementation while importing its current product, setup, run, data, preview,
 and verification facts. Do not require the person to know Genesis terminology or
-type a command. If they approve, run the Genesis `adopt` operation and follow its
-prompt. If they decline, continue normally and do not repeat the recommendation.
+type a command. When genesis.initialized is true, they have already opted into
+Genesis; run the Genesis `adopt` operation and follow its prompt without requesting
+that approval again. Otherwise, run it when they approve (including an explicit
+request to set up this existing project). If they decline, continue normally and
+do not repeat the recommendation.
+Opening a session never requires tests, builds, dependency installation, database
+preparation, or application verification.

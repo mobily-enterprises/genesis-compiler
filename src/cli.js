@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import {
   addStack,
   adoptProject,
+  applyTemplate,
   check,
   generatePrompt,
   getContext,
@@ -13,9 +14,11 @@ import {
   inspectEngineering,
   inspectEnvironment,
   inspectStackSection,
+  inspectProject,
   installCodex,
   listEngineeringProfiles,
   listStackPieces,
+  listTemplates,
   migrate,
   setCollaboration,
   setEngineeringProfile,
@@ -51,10 +54,13 @@ const USAGE = `Usage:
   genesis engineering set <profile>
   genesis stack list
   genesis stack add <piece...>
+  genesis templates list
+  genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
   genesis index [function-or-path...]
   genesis migrate
   genesis inspect environment
+  genesis inspect project
   genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|program|blueprint|describe|review> [request...]
@@ -64,6 +70,7 @@ const USAGE = `Usage:
 Options:
   --project-root <path>  Set the project root (default: current directory)
   --stack-package <name> Add an installed external Stack package (repeatable)
+  --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
   --json                 Emit one machine-readable result
   -h, --help             Show this help
@@ -73,7 +80,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -91,6 +98,7 @@ function parseCommand(argv) {
         json: { type: 'boolean', default: false },
         'project-root': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
+        'template-source': { type: 'string', multiple: true, default: [] },
         task: { type: 'string' },
       },
     });
@@ -101,13 +109,27 @@ function parseCommand(argv) {
     json: parsed.values.json,
     projectRoot: parsed.values['project-root'],
     stackPackages: parsed.values['stack-package'],
+    templateSources: parsed.values['template-source'].map((source) => {
+      const separator = source.indexOf('=');
+      if (separator < 1) fail('CLI_TEMPLATE_SOURCE_INVALID', 'Use --template-source namespace=repository[#branch].');
+      const repositoryRef = source.slice(separator + 1);
+      const hash = repositoryRef.lastIndexOf('#');
+      return { namespace: source.slice(0, separator), repository: hash < 0 ? repositoryRef : repositoryRef.slice(0, hash), branch: hash < 0 ? 'main' : repositoryRef.slice(hash + 1) };
+    }),
     task: parsed.values.task,
   };
   const operands = parsed.positionals;
+  if (options.templateSources.length && command !== 'templates') {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --template-source is not applicable to ${command}.`);
+  }
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
   }
-  if (command === 'collaboration') {
+  if (command === 'templates') {
+    if (!(operands[0] === 'list' && operands.length === 1) && !(operands[0] === 'apply' && operands.length === 2)) {
+      fail('CLI_TEMPLATE_ACTION_REQUIRED', 'Use templates list or templates apply <catalogue:technology/variant>.');
+    }
+  } else if (command === 'collaboration') {
     const [action] = operands;
     if (!['show', 'set'].includes(action)) {
       fail('CLI_COLLABORATION_ACTION_REQUIRED', 'Command collaboration requires show or set.');
@@ -152,12 +174,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && operands[0] === 'environment';
+    const ordinaryInspection = operands.length === 1 && ['environment', 'project'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires environment or section <name>.',
+        'Command inspect requires project, environment, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -256,6 +278,21 @@ function writeInspection(result) {
 }
 
 function writeResult(command, result) {
+  if (command === 'templates') {
+    if (result.templates) for (const entry of result.templates) line(process.stdout, `${entry.id}: ${entry.name} — ${entry.description}`);
+    else {
+      line(process.stdout, `Applied ${result.template.id} from ${result.source.repository} (${result.source.branch} at ${result.source.revision}).`);
+      namedItems('Changed files', result.changedFiles);
+      line(process.stdout, result.guidance);
+    }
+    return;
+  }
+  if (command === 'inspect' && result.inspection === 'project') {
+    line(process.stdout, `Project: ${result.state}; source: ${result.content.kind}; Genesis: ${result.projectFormat.status}`);
+    line(process.stdout, `Next action: ${result.nextAction}. Templates: ${result.templateEligible ? 'available' : 'not applicable'}.`);
+    for (const diagnostic of result.diagnostics) line(process.stdout, `${diagnostic.code}: ${diagnostic.message}`);
+    return;
+  }
   if (command === 'prompt') {
     process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
     return;
@@ -377,6 +414,10 @@ async function execute({ command, operands, options }, { signal } = {}) {
   const projectRoot = options.projectRoot || process.cwd();
   const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
   if (command === 'init') return initialize({ projectRoot, stackPackages });
+  if (command === 'templates') {
+    const templateOptions = { projectRoot, stackPackages, templateSources: options.templateSources };
+    return operands[0] === 'list' ? listTemplates(templateOptions) : applyTemplate({ ...templateOptions, templateId: operands[1] });
+  }
   if (command === 'migrate') return migrate({ projectRoot, stackPackages });
   if (command === 'adopt') {
     return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
@@ -455,7 +496,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
         }),
       };
     }
-    const inspections = { environment: inspectEnvironment };
+    const inspections = { environment: inspectEnvironment, project: inspectProject };
     return {
       inspection: operands[0],
       ...await inspections[operands[0]]({ projectRoot, stackPackages }),

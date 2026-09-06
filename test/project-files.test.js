@@ -32,7 +32,7 @@ test('project kind ignores Genesis setup and dependency files but detects implem
   assert.equal(await classifyProjectKind({
     projectRoot: root,
     stackComponents: [{ id: 'nodejs' }],
-  }), 'existing');
+  }), 'new');
 
   await mkdir(path.join(root, 'src'), { recursive: true });
   await writeFile(path.join(root, 'src/records.custom'), 'existing project content\n');

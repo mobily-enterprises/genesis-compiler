@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "templates": [
+    {
+      "id": "jskit/public",
+      "technology": "jskit",
+      "name": "JSKIT · Public app",
+      "description": "Fastify and Vue with an adaptive shell. No accounts or database.",
+      "repository": "https://github.com/vibe64-dev/seed-jskit.git",
+      "branch": "public"
+    },
+    {
+      "id": "jskit/accounts",
+      "technology": "jskit",
+      "name": "JSKIT · Accounts and database",
+      "description": "Adaptive shell, sign-up and login, a private home, and MySQL persistence.",
+      "repository": "https://github.com/vibe64-dev/seed-jskit.git",
+      "branch": "accounts"
+    }
+  ]
+}

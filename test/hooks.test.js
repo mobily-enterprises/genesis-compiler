@@ -132,7 +132,7 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
     .flatMap((group) => group.hooks)
     .filter(({ command = '' }) => command.includes('genesis hook session'));
   assert.equal(sessionHooks.length, 1);
-  assert.equal(hooks.hooks.SessionStart.at(-1).matcher, '^(startup|clear|compact)$');
+  assert.equal(hooks.hooks.SessionStart.at(-1).matcher, '^(startup|resume|clear|compact)$');
   const turnHooks = hooks.hooks.UserPromptSubmit
     .flatMap((group) => group.hooks)
     .filter(({ command = '' }) => command.includes('genesis hook turn'));
@@ -158,7 +158,7 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
 
   assert.deepEqual(Object.keys(hooks), ['hooks']);
   assert.equal(hooks.hooks.SessionStart.length, 1);
-  assert.equal(hooks.hooks.SessionStart[0].matcher, '^(startup|clear|compact)$');
+  assert.equal(hooks.hooks.SessionStart[0].matcher, '^(startup|resume|clear|compact)$');
   assert.equal(hooks.hooks.UserPromptSubmit.length, 1);
   assert.match(projectSkill, /Run the Genesis `stack list` operation as the first technology action/u);
   assert.match(projectSkill, /Would you like me to add it to this project and prepare\s+the app with its official guidance/u);

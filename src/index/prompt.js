@@ -20,6 +20,7 @@ import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { stableJson } from './utils.js';
 import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
+import { inspectProject } from './project-inspection.js';
 
 const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
@@ -284,6 +285,7 @@ async function generateExplanationPrompt({ instructions, program, request, root,
 }
 
 async function generateStartPrompt({
+  inspection,
   hiddenStackPieces,
   instructions,
   program,
@@ -292,6 +294,20 @@ async function generateStartPrompt({
   sessionPrompt,
   stackPackages,
 }) {
+  inspection ??= await inspectProject({ projectRoot: root, stackPackages });
+  if (inspection.state === 'adoption') {
+    return {
+      status: 'ready', task: 'start',
+      prompt: renderPrompt({
+        instructions: await startInstructions(instructions, 'existing-uninitialized'), request,
+        context: { task: 'start', projectRoot: root, projectKind: 'existing-uninitialized', inspection,
+          genesis: { initialized: inspection.projectFormat.status === 'current' }, ...sessionPrompt.context },
+        collaborationGuidance: sessionPrompt.collaborationGuidance,
+        engineeringGuidance: sessionPrompt.engineeringGuidance,
+      }),
+      warnings: inspection.diagnostics, verificationCommands: [],
+    };
+  }
   let blueprint;
   try {
     blueprint = await readBlueprint(root, { required: true });
@@ -384,6 +400,15 @@ export async function generateProjectPrompt({
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
+  const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, stackPackages }) : null;
+  if (openingInspection) {
+    const inspection = openingInspection;
+    if (inspection.state === 'attention') {
+      return { status: 'ready', task: 'start',
+        prompt: `This existing Genesis project needs attention. Preserve source and history; never offer a seed. Explain the reported issue and the exact next action. Do not run application verification on startup.\n\n${JSON.stringify(inspection, null, 2)}\n\nUSER REQUEST\n${userRequest}\n`,
+        warnings: inspection.diagnostics, verificationCommands: [] };
+    }
+  }
   const [instructions, collaboration, engineering] = await Promise.all([
     readInstalledAsset(task),
     collaborationForPrompt(root),
@@ -426,6 +451,7 @@ export async function generateProjectPrompt({
   const program = await observeProgram(root);
   if (task === 'start') {
     return generateStartPrompt({
+      inspection: openingInspection,
       instructions,
       hiddenStackPieces,
       program,
