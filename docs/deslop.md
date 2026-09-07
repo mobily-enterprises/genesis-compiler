@@ -1,7 +1,7 @@
 # Deslop
 
-Deslop is an explicit, behavior-preserving cleanup operation over committed
-work. It is not an automatic lifecycle phase and it never runs merely because
+Deslop is an explicit, behavior-preserving cleanup operation over the agent's
+own task changes or an explicitly selected scope. It never runs merely because
 another agent turn finished.
 
 ## Ownership
@@ -9,8 +9,9 @@ another agent turn finished.
 Genesis owns the portable definition of Deslop, the Git scope it receives, and
 the prompt and skill material that make the operation available in any
 Genesis-enriched repository. A host such as Vibe64 may offer the operation at a
-useful moment, but it must pass an exact committed scope to Genesis rather than
-reimplementing Deslop semantics.
+useful moment. A bare request uses the existing agent's task context; an offer
+for a saved commit passes that exact scope. The host does not reimplement
+Deslop semantics, and Genesis does not infer edit ownership from Git authors.
 
 Selected Stack components may enrich Deslop with technology-specific cleanup
 guidance. Their contributions compose on top of the Genesis contract: they may
@@ -20,14 +21,27 @@ into another implementation pass.
 
 ## Scope
 
-- `deslop` targets the latest commit.
+- `deslop` targets only changes made by the invoking agent for the current
+  task, including preceding turns, staged and unstaged edits, new untracked
+  files, and already-committed task changes.
+- The agent establishes ownership from task and edit history and confirms it
+  against current source and diffs. The entire dirty diff, latest commit, and
+  Git author identity are not substitutes for that history.
+- If ownership is unclear, the agent asks which changes to clean up. If it has
+  made no changes for the task, it reports nothing to deslop instead of
+  silently selecting somebody else's work or the latest commit.
+- `deslop the last commit` targets `HEAD` against its first parent.
 - `deslop the last N commits` targets the net surviving change across the last
   N first-parent commits.
-- An explicit commit or commit range targets exactly that committed scope.
-- Deslop starts only from a clean worktree so its reviewable result cannot be
-  confused with pre-existing work.
+- An explicit commit or commit range targets exactly that committed scope and
+  takes precedence over the default, regardless of authorship. A root commit
+  uses Git's root-diff form.
+- A dirty worktree is allowed. Deslop preserves existing staging and unrelated
+  work, including edits in the same files, without stashing or committing as a
+  prerequisite. If an overlap cannot be separated safely, it asks about that
+  overlap instead of treating all uncommitted work as a blocker.
 
-Deslop reads the selected committed diff, the current source, its direct call
+Deslop reads the selected changes, the current source, its direct call
 sites, relevant tests, and the affected Genesis Program and Stack guidance. It
 may reorganize behavior already present in that scope. It must report defects,
 missing behavior, contract mismatches, and test gaps instead of fixing them as
@@ -59,7 +73,7 @@ running any validation conversation. Do not autonomously start Codex or GLM
 works outward through the hosted flow.
 
 - [x] Remove automatic Genesis authorization and follow-up-turn coordination.
-- [x] Replace automatic cleanup language with the explicit committed-scope
+- [x] Replace automatic cleanup language with the explicit behavior-preserving
       Deslop contract.
 - [x] Make migration remove obsolete Genesis-owned hooks while preserving
       unrelated user hooks.

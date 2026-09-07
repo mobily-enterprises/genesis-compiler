@@ -40,6 +40,11 @@ There is no driver discovery, contributor list, ordering API, plugin manifest,
 or provider-specific branch. Genesis behaves normally when no driver is
 provided.
 
+The session guide keeps Deslop explicit and behavior-preserving. Its default
+scope is the invoking agent's own current-task changes, committed or uncommitted;
+explicit commits or ranges take precedence. Existing staging and unrelated work
+remain intact, and a dirty worktree is allowed.
+
 The installed session adapters also support one explicit process-boundary
 resolver for a host whose driver cannot run inside the Genesis process. When
 `GENESIS_HOST_CONTEXT_RESOLVER` names one executable, `genesis hook session`

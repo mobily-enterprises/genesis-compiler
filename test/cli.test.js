@@ -22,6 +22,22 @@ test('CLI exposes prompt generation and deterministic project operations', async
   assert.match(stdout, /blueprint\|describe\|review/u);
 });
 
+test('CLI Deslop defaults to the agent task and preserves explicit commit requests', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  for (const [operands, expected] of [
+    [[], 'Deslop your own changes for the current task.'],
+    [['Deslop', 'the', 'last', 'commit'], 'Deslop the last commit'],
+    [['Deslop a1b2c3d..d4e5f6a'], 'Deslop a1b2c3d..d4e5f6a'],
+  ]) {
+    const { stdout } = await exec(process.execPath, [
+      cli, 'prompt', '--task', 'deslop', '--project-root', root, '--json', ...operands,
+    ]);
+    const result = JSON.parse(stdout);
+    assert.equal(result.status, 'ready');
+    assert.equal(result.prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0], expected);
+  }
+});
+
 test('CLI inspects and updates the collaboration approach', async (t) => {
   const root = await testProject(t);
   const shown = await exec(process.execPath, [

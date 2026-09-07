@@ -281,6 +281,11 @@ genesis collaboration set direct balanced expert conclusions "Be candid."
 Genesis owns the supported choices and their concise expansions. Authored
 project requirements receive one fixed framing sentence and are otherwise
 preserved. They are omitted when the source says `- Nothing.`.
+The configured style applies to progress updates as well as final answers,
+with technical depth and terminology matched to the selected experience level.
+Updates should describe actual progress, findings, decisions, or blockers,
+rather than announce compliance with guidance or reassure the user about
+unrelated behavior staying unchanged.
 
 Persistent hosts should install `projectSessionContext()` once when a provider
 conversation is created or refreshed. They may then generate task prompts with
@@ -446,21 +451,25 @@ turn, and the project skill keeps intentional Blueprint and affected Program
 changes aligned there.
 
 Deslop runs only when explicitly requested. With no stated scope it reviews the
-latest commit; “the last N commits” reviews the net surviving first-parent
-range, and a named commit or range is honored exactly. It requires a clean
-worktree and leaves ordinary uncommitted cleanup for review rather than
-amending history. Genesis supplies the behavior-preserving boundary and Git
+agent's own changes for the current task across preceding turns, committed or
+uncommitted. An explicit commit, first-parent count, or range takes precedence
+regardless of authorship. The agent establishes ownership from task and edit
+history, preserves unrelated edits and existing staging, and asks for scope
+when ownership is unclear. A dirty worktree is allowed, and cleanup remains
+uncommitted for review. Genesis supplies the behavior-preserving boundary and
 scope rules. Selected Stack components add technology-specific Deslop guidance
 without weakening or broadening that contract.
 
-### Deslop committed work
+### Deslop your changes or specified commits
 
 Inside Codex, OpenCode, or another skill-aware coding agent, ask directly:
 
 ```text
 Deslop
+Deslop the last commit
 Deslop the last 5 commits
 Deslop commit a1b2c3d
+Deslop a1b2c3d..d4e5f6a
 ```
 
 The installed `genesis-deslop` skill generates the canonical project prompt
@@ -473,8 +482,10 @@ selection, generate the same complete prompt explicitly:
 
 ```bash
 genesis prompt --task deslop
+genesis prompt --task deslop "Deslop the last commit"
 genesis prompt --task deslop "Deslop the last 5 commits"
 genesis prompt --task deslop "Deslop commit a1b2c3d"
+genesis prompt --task deslop "Deslop a1b2c3d..d4e5f6a"
 ```
 
 Give the printed prompt to the coding agent that has access to the repository.
@@ -486,10 +497,12 @@ Stack component. Project additions or overrides from
 The main `genesis/stack.md` records component selection and durable project
 operations; it intentionally does not duplicate installed guidance bodies.
 
-Deslop refuses to mix cleanup with an existing dirty worktree. Its result is a
-normal uncommitted diff for review and a later commit. It never amends the
-selected commit, silently fixes newly discovered defects, or runs as an
-automatic completion phase.
+The whole dirty diff is not automatically the agent's work. Deslop preserves
+the user's and other agents' changes, including edits in the same files. With
+no changes of its own for the task, it reports that there is nothing to clean
+up; it does not silently select the latest commit. Its result is a normal
+uncommitted diff for review and a later commit. It never amends selected commits,
+silently fixes newly discovered defects, or runs as an automatic completion phase.
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:
@@ -563,7 +576,8 @@ genesis prompt                                      # implementation work
 genesis prompt --task start                        # open a new or existing project conversation
 genesis prompt --task adopt                        # import an existing project's complete contract
 genesis prompt "Add filtering by note title"
-genesis prompt --task deslop                        # clean up the latest commit
+genesis prompt --task deslop                        # clean up the agent's own task changes
+genesis prompt --task deslop "Deslop the last commit"
 genesis prompt --task deslop "Deslop the last 5 commits"
 genesis prompt --task deslop "Deslop commit a1b2c3d"
 genesis prompt --task program                       # refresh explanation
@@ -590,9 +604,10 @@ The eight task types are deliberately explicit:
 - `work` implements the Blueprint and optional request using current code,
   Program, the selected engineering approach, selected Stack context, and
   progressively loaded Agent Skills.
-- `deslop` requests behavior-preserving cleanup of committed work explicitly.
-  It defaults to the latest commit, accepts a first-parent commit count or exact
-  commit/range, requires a clean worktree, and leaves its result uncommitted.
+- `deslop` explicitly requests behavior-preserving cleanup of the agent's own
+  task changes, committed or uncommitted. An explicit commit, first-parent
+  count, or range takes precedence. It preserves unrelated work and existing
+  staging, permits a dirty worktree, and leaves its result uncommitted.
 - `program` edits only `genesis/program/` to explain the code that exists, with
   selected Stack guidance available for technology-specific correctness.
 - `blueprint` edits only `genesis/blueprint.md` from explicit user intent. It

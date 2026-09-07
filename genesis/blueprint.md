@@ -22,6 +22,10 @@ length, assumed experience, explanation style, and additional authored
 requirements. The choice follows the project, applies to future conversations,
 and remains useful with any coding agent or host rather than belonging to one
 editor.
+These configured choices apply to progress updates as well as final answers.
+Technical depth and terminology follow the selected experience level. Updates
+describe actual changes, findings, decisions, or blockers instead of announcing
+compliance with guidance or adding stock assurances about unrelated behavior.
 
 The person may also select a Stack. Stack components contribute technology
 guidance, external-resource requirements, explicit cleanup advice,
@@ -115,11 +119,15 @@ configured executable may resolve either contribution from the provider's
 native session id and requested lane. There is no driver discovery or general
 plugin system.
 
-Deslop is a separate explicit request over committed work. It defaults to the
-latest commit, supports a first-parent count or exact commit/range, requires a
-clean worktree, preserves behavior, and leaves reviewable uncommitted changes
-rather than rewriting history. Genesis owns that scope and invariant cleanup
-contract. Selected Stack Deslop fields and technology skills may improve the
+Deslop is a separate explicit request. By default it cleans up the invoking
+agent's own changes for the current task across preceding turns, committed or
+uncommitted. An explicit commit, first-parent count, or exact range takes
+precedence regardless of authorship. The agent establishes ownership from task
+and edit history, preserves unrelated work and existing staging, and asks for
+scope when ownership is unclear. A dirty worktree is allowed; a prior commit
+is not required. Deslop preserves behavior and leaves reviewable uncommitted
+changes without rewriting history. Genesis owns that scope and invariant
+cleanup contract. Selected Stack Deslop fields and technology skills may improve the
 cleanup for the chosen technologies without broadening the scope or weakening
 behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected

@@ -22,6 +22,8 @@ technology guidance for an agent the person already uses.
 - `prompts/start-existing.txt`
 - `prompts/start-existing-uninitialized.txt`
 - `prompts/deslop.txt`
+- `skills/genesis-deslop/SKILL.md`
+- `skills/genesis-deslop/agents/openai.yaml`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
 - `prompts/describe.txt`
@@ -47,8 +49,12 @@ entrypoints and keep their optional references progressively loadable instead
 of embedding every technology manual.
 The `work` task composes effective Stack Post-change guidance into the same
 implementation turn. The `deslop` task is always explicit and defaults to the
-latest commit, with requested first-parent counts and exact commits or ranges
-resolved by the installed Deslop skill. Genesis supplies the invariant
+invoking agent's own changes for the current task across preceding turns,
+committed or uncommitted. Explicit commits, first-parent counts, and ranges
+take precedence regardless of authorship. The installed skill establishes
+ownership from task and edit history, preserves unrelated edits and existing
+staging, and asks for scope when ownership is unclear. It permits a dirty
+worktree and leaves cleanup uncommitted. Genesis supplies the invariant
 behavior-preserving contract while selected Stack Deslop prose adds
 technology-specific cleanup guidance. The installed Deslop skill generates
 this canonical prompt once when invoked by a direct agent request; a task whose

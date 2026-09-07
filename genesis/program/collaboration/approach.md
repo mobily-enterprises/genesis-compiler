@@ -18,6 +18,13 @@ show|set` expose one portable `genesis.collaboration.v1` declaration.
 `genesis/collaboration.md` records one supported tone, response length,
 assumed-experience level, and explanation style plus optional project-specific
 requirements. Genesis owns the choices and their concise instruction strings.
+The expanded guidance applies those choices to every user-facing message,
+including progress updates and final responses. Technical depth and terminology
+follow the configured experience level. Updates describe concrete progress,
+findings, decisions, or blockers; they avoid routine announcements about
+following guidance and unsolicited assurances about unrelated behavior staying
+unchanged. Process and scope explanations remain available when requested or
+relevant to a decision or blocker, in the configured style.
 
 Authored requirements are preserved after newline and outer-whitespace
 normalization beneath one fixed framing sentence; Genesis does not paraphrase

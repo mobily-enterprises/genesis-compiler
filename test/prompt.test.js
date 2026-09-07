@@ -56,6 +56,8 @@ Lists notes.
   assert.match(result.prompt, /SELECTED STACK GUIDANCE/u);
   assert.match(result.prompt, /ENGINEERING APPROACH/u);
   assert.match(result.prompt, /COLLABORATION APPROACH/u);
+  assert.match(result.prompt, /including progress updates and final responses/u);
+  assert.match(result.prompt, /Do not announce that you are following project, UI, Stack, or Agent Skill guidance/u);
   assert.match(result.prompt, /Be warm, encouraging/u);
   assert.match(result.prompt, /smallest targeted change/u);
   assert.match(result.prompt, /ask the user to approve or clarify/u);
@@ -448,11 +450,23 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
     result.prompt,
     /Read and follow `\.agents\/skills\/genesis-deslop\/SKILL\.md`\s+completely/u,
   );
-  assert.match(result.prompt, /Deslop the latest commit/u);
+  assert.match(result.prompt, /USER REQUEST\n\nDeslop your own changes for the current task\./u);
+  assert.match(result.prompt, /committed or uncommitted/u);
+  assert.match(result.prompt, /explicit commit.*takes precedence/su);
   assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
   const skill = await readFile(path.join(root, '.agents/skills/genesis-deslop/SKILL.md'), 'utf8');
-  assert.match(skill, /require a clean worktree and\s+index/u);
-  assert.match(skill, /With no stated scope, use the latest commit/u);
+  assert.match(skill, /With no stated scope, select only your own changes for the current task/u);
+  assert.match(skill, /preceding turns/u);
+  assert.match(skill, /staged and unstaged edits,\s+new untracked files, and already-committed/u);
+  assert.match(skill, /task and edit history/u);
+  assert.match(skill, /including edits in the\s+same files/u);
+  assert.match(skill, /If ownership cannot be established, ask/u);
+  assert.match(skill, /nothing to\s+deslop/u);
+  assert.match(skill, /regardless of who authored/u);
+  assert.match(skill, /dirty worktree is allowed/u);
+  assert.match(skill, /Preserve the\s+existing index/u);
+  assert.doesNotMatch(skill, /require a clean worktree|With no stated scope, use the latest commit/u);
+  assert.match(skill, /last commit.*HEAD.*first parent/su);
   assert.match(skill, /last N commits.*net surviving change/su);
   assert.match(skill, /explicit commit range means exactly that range/u);
   assert.match(skill, /no\s+repeated helpers/u);
@@ -472,6 +486,38 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /pass that exact request as one safely quoted argument/u);
   assert.match(skill, /do not generate it again/u);
   assert.doesNotMatch(skill, /no\s+obviously wrong code/u);
+  const metadata = await readFile(path.join(root, '.agents/skills/genesis-deslop/agents/openai.yaml'), 'utf8');
+  assert.match(metadata, /default_prompt: "Use \$genesis-deslop to Deslop your own changes for the current task\."/u);
+});
+
+test('deslop keeps explicit commit scopes and leaves mixed working changes and staging untouched', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    files: { 'shared.js': 'export const value = 1;\n' },
+  });
+  await execFileAsync('git', ['add', '--', 'shared.js'], { cwd: root });
+  await writeFile(path.join(root, 'shared.js'), 'export const value = 2;\n');
+  await writeFile(path.join(root, 'other-agent.js'), 'export const other = true;\n');
+  const before = await execFileAsync('git', ['status', '--porcelain=v1'], { cwd: root });
+  const indexBefore = await readFile(path.join(root, '.git/index'));
+  for (const request of [
+    'Deslop',
+    'Deslop the last commit',
+    'Deslop the last 5 commits',
+    'Deslop commit a1b2c3d',
+    'Deslop a1b2c3d..d4e5f6a',
+  ]) {
+    const result = await generatePrompt({ projectRoot: root, task: 'deslop', request });
+    assert.equal(result.status, 'ready');
+    assert.equal(result.prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0], request);
+    assert.match(result.prompt, /explicit commit.*takes precedence/su);
+    assert.doesNotMatch(result.prompt, /Require a clean worktree/u);
+  }
+  const after = await execFileAsync('git', ['status', '--porcelain=v1'], { cwd: root });
+  assert.equal(after.stdout, before.stdout);
+  assert.deepEqual(await readFile(path.join(root, '.git/index')), indexBefore);
+  assert.equal(await readFile(path.join(root, 'shared.js'), 'utf8'), 'export const value = 2;\n');
+  assert.equal(await readFile(path.join(root, 'other-agent.js'), 'utf8'), 'export const other = true;\n');
 });
 
 test('Program prompt repairs invalid explanation and includes Stack guidance', async (t) => {

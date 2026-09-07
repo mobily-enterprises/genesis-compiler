@@ -31,10 +31,17 @@ availability probe, and the skills never install or update Genesis merely to
 satisfy an instruction. Successful selection is routine and remains
 unnarrated: the skills report invocation details only when resolution fails or
 the person asks, and never characterize direct `PATH` use as a fallback.
+User-facing updates follow the configured Collaboration approach, including
+technical depth and response length, and report concrete progress instead of
+announcing that the agent is following guidance.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not
 generated again.
+Its default scope is the invoking agent's own task changes across preceding
+turns, including uncommitted work. Explicit commits or ranges override that
+default. The skill requires the agent to establish ownership from task history
+and preserve unrelated edits and the index, without requiring a clean worktree.
 
 The small `.agents/skills/.genesis-managed.json` manifest records only copies
 Genesis owns. Synchronization updates unmodified owned copies, removes an

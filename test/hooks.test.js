@@ -198,7 +198,13 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.match(result.output, /Do not survey alternatives, clone whole technology repositories/u);
   assert.match(result.output, /State anything not proven/u);
   assert.match(result.output, /Deslop only when explicitly requested/u);
-  assert.match(result.output, /selected Stack components may add technology-specific cleanup guidance/u);
+  assert.match(result.output, /including progress updates and final responses/u);
+  assert.match(result.output, /Do not announce that you are following project, UI, Stack, or Agent Skill guidance/u);
+  assert.match(result.output, /your own changes for the current task, committed or uncommitted/u);
+  assert.match(result.output, /explicit commits or ranges take precedence/u);
+  assert.match(result.output, /dirty worktree is allowed/u);
+  assert.doesNotMatch(result.output, /behavior-preserving committed scope/u);
+  assert.match(result.output, /Selected Stack components may add technology-specific cleanup guidance/u);
   assert.match(result.output, /Available Stack components:.*`jskit`.*`nodejs`.*`python`.*`vue`.*`zig`/u);
   assert.doesNotMatch(result.output, /Available Stack components:.*genesis-stack/u);
   assert.match(result.output, /run `genesis stack list`/u);

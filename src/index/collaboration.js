@@ -198,6 +198,10 @@ function collaborationCatalog() {
 
 function collaborationGuidance(value) {
   return [
+    'Apply the configured tone, response length, assumed experience, and explanation style to every user-facing message, including progress updates and final responses.',
+    'Match technical depth and terminology to the configured experience level. Report concrete changes, findings, decisions, or blockers at that level of detail.',
+    'Do not announce that you are following project, UI, Stack, or Agent Skill guidance, or add unsolicited assurances about unrelated behavior staying unchanged. Explain process or scope when the user asks or it matters to a decision or blocker, using the configured style.',
+    '',
     '## Tone',
     '',
     DIMENSIONS.tone[value.tone].guidance,
