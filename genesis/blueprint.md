@@ -7,6 +7,9 @@ inspect and verify an ordinary local Git project.
 An embedding host may explicitly authorize one shared worktree owned by another
 user; that authorization stays isolated from concurrent work and does not
 change filesystem permissions or machine-wide trust.
+When repository discovery fails, Genesis distinguishes an absent worktree from
+an unavailable Git command, rejected ownership, or an inaccessible path. Its
+diagnostics retain the failing stage and the underlying error details.
 
 The person describes the product in a non-technical Blueprint and may select a
 project-wide engineering approach. Every approach keeps implementation easy to

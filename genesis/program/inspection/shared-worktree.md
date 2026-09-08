@@ -21,3 +21,12 @@ is changed. This is explicit Git trust, not a filesystem sandbox.
 
 Without a grant, Git ownership checks remain authoritative. An ownership
 rejection reports `GIT_REPOSITORY_UNTRUSTED`, separately from a missing worktree.
+
+Discovery preserves Git's command, arguments, exit status, signal, and bounded
+stdout/stderr diagnostics. Other command failures retain their original code;
+only Git's explicit non-worktree failure becomes `GIT_REPOSITORY_REQUIRED`.
+The diagnostic stage distinguishes resolving the caller's project directory,
+running the Git probe, and resolving the returned worktree. Missing project
+paths report `GIT_PROJECT_ROOT_UNAVAILABLE`; inaccessible reported roots use
+`GIT_WORKTREE_PATH_UNAVAILABLE`, and invalid or unrelated roots use
+`GIT_WORKTREE_PATH_INVALID`. Directory-name whitespace remains significant.
