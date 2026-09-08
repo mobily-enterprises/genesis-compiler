@@ -12,6 +12,7 @@ allowing a host to supply the one small piece of context it owns.
 - `src/index/prompt.js`
 - `src/index/collaboration.js`
 - `src/index/engineering.js`
+- `src/index/agent-skills.js`
 - `plugins/opencode/project-guidance.js`
 
 ## Public contract
@@ -22,6 +23,11 @@ one explicitly supplied host-driver contribution. It returns normalized text
 and a stable identity. The driver receives only the host input explicitly
 provided for `scope: "session"`; Genesis validates the lane and bounded text
 result while treating host-specific fields as opaque.
+For a current-format project, the session guide also reports selected-skill
+maintenance diagnostics, including outdated managed copies and their explicit
+synchronization command. Those diagnostics are returned as structured warnings.
+Rendering remains read-only and does not authorize a source write or prove that
+an already-running assistant has refreshed its context.
 
 `projectTurnContext()` invokes that same optional driver only for
 `scope: "turn"`, returns at most 512 bytes separately from the user message,

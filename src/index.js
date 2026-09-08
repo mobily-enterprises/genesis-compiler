@@ -1,6 +1,9 @@
 import path from 'node:path';
 
 import { checkProject } from './index/check.js';
+import { inspectProjectSkills, syncProjectSkills } from './index/agent-skills.js';
+import { gitContext } from './index/git.js';
+import { inspectProjectFormatAtRoot, requireCurrentProjectFormat } from './index/project-format.js';
 import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index.js';
 import {
   inspectProjectCollaboration,
@@ -199,4 +202,24 @@ export function verify(options) {
 
 export function check(options) {
   return checkProject(options);
+}
+
+async function projectSkillContext({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  requireCurrentProjectFormat(await inspectProjectFormatAtRoot(root), { allowUninitialized: true });
+  return { projectRoot: root, stack: await readStack(root, { stackPackages }) };
+}
+
+export async function inspectSkills(options) {
+  return inspectProjectSkills(await projectSkillContext(options));
+}
+
+export async function syncSkills(options) {
+  const context = await projectSkillContext(options);
+  const result = await syncProjectSkills(context);
+  return {
+    ...result,
+    inspection: await inspectProjectSkills(context),
+    guidance: 'Review changed skills in the ordinary Git diff. An assistant that already loaded them needs its supported context refresh before using the new guidance.',
+  };
 }

@@ -140,7 +140,7 @@ export async function checkProject({
   if (program.status === 'missing') guidance.push('Generate an explanatory Program prompt with genesis prompt --task program.');
   if (engineering.status === 'defaulted') guidance.push('Run genesis init or genesis engineering set focused.v1 to record the default engineering approach.');
   if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
-  if (skills.status === 'missing') guidance.push('Run genesis init to install selected project Agent Skills.');
+  if (['missing', 'outdated'].includes(skills.status)) guidance.push('Run genesis skills sync to refresh selected project Agent Skills.');
   if (skills.status === 'invalid') guidance.push('Repair the reported Agent Skill or managed-skill manifest.');
   if (missingResources.length > 0) {
     guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
@@ -152,7 +152,7 @@ export async function checkProject({
 
   const needsAttention = program.status === 'missing'
     || engineering.status === 'defaulted'
-    || skills.status === 'missing'
+    || ['missing', 'outdated'].includes(skills.status)
     || missingResources.length > 0
     || extensionDiagnostics.length > 0
     || ['missing', 'stale', 'unconfigured'].includes(verification.status);

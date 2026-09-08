@@ -47,7 +47,13 @@ Genesis installs its own workflow skills and any explicitly declared selected
 technology skills below `.agents/skills/` while preserving skills owned or
 customized by the project. Selecting a technology does not imply that it owns a
 Skill, and Genesis does not replace generic official technology skills with its
-own variants. Concise Stack Guidance applies across implementation,
+own variants. People and hosts can inspect whether managed copies are current
+and explicitly refresh them without reinitializing the project. That refresh
+uses the project's installed Genesis dependency when declared, preserves local
+customizations, and does not install packages or run application commands.
+Read-only guidance reports outdated copies; an existing assistant still needs
+its normal context refresh to use changed instructions.
+Concise Stack Guidance applies across implementation,
 explanation, review, and cleanup whether or not the piece declares a Skill,
 without becoming verification evidence. The generated work prompt may use an
 existing Program explanation and function inventory, but code and executable

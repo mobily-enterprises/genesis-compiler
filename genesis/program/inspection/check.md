@@ -37,6 +37,9 @@ components still lack materialized project contracts is invalid rather than
 silently inheriting changed catalog operations.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
+Outdated unmodified Agent Skills require attention and name `genesis skills
+sync` as the narrow repair. Customizations remain preserved and visible in
+diagnostics; an unchanged installed copy is not automatically up to date.
 
 ## Implementation map
 

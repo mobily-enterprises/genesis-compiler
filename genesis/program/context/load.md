@@ -25,6 +25,8 @@ output, resource, verification, and other consumer operations on demand without
 bloating permanent session guidance. An unmapped path is reported without
 inventing a subsystem. The operation reads project material but changes
 nothing.
+Skill freshness and ownership diagnostics remain available in `warnings` and
+the CLI's stderr; outdated copies name the explicit skill synchronization command.
 
 ## Implementation map
 

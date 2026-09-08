@@ -15,6 +15,7 @@ import {
   inspectEnvironment,
   inspectStackSection,
   inspectProject,
+  inspectSkills,
   installCodex,
   listEngineeringProfiles,
   listStackPieces,
@@ -22,6 +23,7 @@ import {
   migrate,
   setCollaboration,
   setEngineeringProfile,
+  syncSkills,
   verify,
 } from './index.js';
 import {
@@ -54,6 +56,7 @@ const USAGE = `Usage:
   genesis engineering set <profile>
   genesis stack list
   genesis stack add <piece...>
+  genesis skills sync
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -61,6 +64,7 @@ const USAGE = `Usage:
   genesis migrate
   genesis inspect environment
   genesis inspect project
+  genesis inspect skills
   genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|program|blueprint|describe|review> [request...]
@@ -80,7 +84,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'stack', 'templates', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'skills', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -167,6 +171,10 @@ function parseCommand(argv) {
     if (action === 'set' && operands.length !== 2) {
       fail('CLI_ENGINEERING_PROFILE_REQUIRED', 'Command engineering set requires exactly one profile.');
     }
+  } else if (command === 'skills') {
+    if (operands.length !== 1 || operands[0] !== 'sync') {
+      fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
+    }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
       fail('CLI_CODEX_ACTION_REQUIRED', 'Command codex requires exactly: install.');
@@ -174,12 +182,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && ['environment', 'project'].includes(operands[0]);
+    const ordinaryInspection = operands.length === 1 && ['environment', 'project', 'skills'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires project, environment, or section <name>.',
+        'Command inspect requires project, environment, skills, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -278,6 +286,12 @@ function writeInspection(result) {
 }
 
 function writeResult(command, result) {
+  if (command === 'inspect' && result.inspection === 'skills') {
+    line(process.stdout, `Agent Skills: ${result.status}`);
+    for (const skill of result.skills) line(process.stdout, `  - ${skill.name}: ${skill.status}`);
+    for (const diagnostic of result.diagnostics) line(process.stdout, `${diagnostic.code}: ${diagnostic.message}`);
+    return;
+  }
   if (command === 'templates') {
     if (result.templates) for (const entry of result.templates) line(process.stdout, `${entry.id}: ${entry.name} — ${entry.description}`);
     else {
@@ -419,6 +433,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
     return operands[0] === 'list' ? listTemplates(templateOptions) : applyTemplate({ ...templateOptions, templateId: operands[1] });
   }
   if (command === 'migrate') return migrate({ projectRoot, stackPackages });
+  if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
   if (command === 'adopt') {
     return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
   }
@@ -496,7 +511,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
         }),
       };
     }
-    const inspections = { environment: inspectEnvironment, project: inspectProject };
+    const inspections = { environment: inspectEnvironment, project: inspectProject, skills: inspectSkills };
     return {
       inspection: operands[0],
       ...await inspections[operands[0]]({ projectRoot, stackPackages }),
@@ -611,7 +626,12 @@ export async function runCli(argv = process.argv.slice(2)) {
       formatDiagnostic,
     );
     if (options.json) line(process.stdout, JSON.stringify(result));
-    else writeResult(parsed.command, result);
+    else {
+      writeResult(parsed.command, result);
+      for (const warning of result.warnings || []) {
+        if (warning.code !== formatDiagnostic?.code) line(process.stderr, `WARNING: ${warning.code}: ${warning.message}`);
+      }
+    }
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
   } catch (error) {
     const diagnostic = asDiagnostic(error);

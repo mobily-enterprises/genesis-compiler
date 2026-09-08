@@ -213,8 +213,23 @@ skill.
 
 `.agents/skills/.genesis-managed.json` records only copies Genesis owns.
 Genesis never overwrites an unmanaged skill and preserves locally modified
-managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
-or use `genesis stack add`, to synchronize selected skills.
+managed skills. `genesis check` and `genesis inspect skills` distinguish outdated
+managed copies from local customizations. After updating Genesis or a selected
+skill package, run `genesis skills sync` to refresh only those skill directories
+and their ownership manifest. Repeating it makes no changes. It does not install
+packages, initialize project files, migrate contracts, rebuild indexes, or run
+verification.
+
+Projects that declare `genesis-compiler` use the skills from that installed
+project dependency, including when a host embeds a different compiler. An
+unprepared declared dependency is reported instead of substituting the host's
+version. Other projects use the running compiler's packaged skills. Package
+upgrades remain explicit dependency changes.
+
+Inspection, context generation, and session hooks remain read-only and report
+skill maintenance diagnostics. An assistant that already loaded old skills
+needs its supported context refresh before using their replacement; changing
+files alone does not refresh its existing context.
 
 ## Commands at a glance
 
@@ -228,9 +243,11 @@ or use `genesis stack add`, to synchronize selected skills.
 | `genesis engineering set <profile>` | Records the selected engineering profile while preserving project-specific requirements. |
 | `genesis stack list` | Lists technology components from the installed Stack catalog. |
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
+| `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
+| `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification` and records exact evidence. |
@@ -875,6 +892,7 @@ import {
   inspectCollaboration,
   inspectEngineering,
   inspectEnvironment,
+  inspectSkills,
   inspectStackSection,
   installCodex,
   listEngineeringProfiles,
@@ -884,6 +902,7 @@ import {
   projectTurnContext,
   setCollaboration,
   setEngineeringProfile,
+  syncSkills,
   verify,
   withTrustedGitRepository,
 } from 'genesis-compiler';
@@ -900,6 +919,12 @@ codebase. `installCodex()` installs the optional global discovery plugin.
 project selection used by the CLI and hosts.
 `inspectCollaboration()` and `setCollaboration()` expose the portable
 communication declaration and Genesis-owned choice expansions.
+`inspectSkills()` and `syncSkills()` expose the same inspection and narrow
+synchronization used by the CLI. Both accept `projectRoot` and `stackPackages`.
+Inspection returns aggregate status, per-skill status for valid installed copies,
+and diagnostics for missing, invalid, outdated, customized, or unmanaged skills.
+Synchronization returns changed paths, preservation diagnostics, and the resulting
+`inspection`. Hosts own source-write exclusion and assistant context lifecycle.
 `projectSessionContext()` composes stable project guidance with one explicitly
 supplied host-driver result. `projectTurnContext()` invokes that same optional
 driver for the separate untrusted turn lane without accepting user-message
