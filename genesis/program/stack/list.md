@@ -25,6 +25,10 @@ projected as operation-specific fields.
 Curated framework pieces carry bounded authoritative documentation entry points
 in their ordinary Description and Guidance prose without requiring a generic
 technology Skill.
+JSKIT also proposes an opaque `Resource estimates` section for its app output
+and preparation. Node and Vue provide adoption guidance without another competing
+section. The consumer owns memory grammar and policy; Genesis continues to return
+only static text and its normal composition diagnostics.
 
 ## Implementation map
 

@@ -69,6 +69,14 @@ https://mobily-enterprises.github.io/jskit-ai/
   locators, and retired tool manifests as migration evidence only. Translate
   live facts into current source/Stack and report remaining port work; do not
   add compatibility readers or claim adoption performed the port.
+- Review the Vibe64-owned Resource estimates proposal against the application's
+  actual Outputs target ids and Workspace setup. Its initial Node development
+  estimates are planning hints, not measured requirements, hard memory limits,
+  or a promise of available capacity. Keep startup/build and ready runtime
+  separate, and give an isolated test target its own estimates. Do not add a
+  shared database's full footprint to every application target. Hosts own
+  measured history, admission and limits outside project source; they do not
+  rewrite this section as they learn. Preserve an existing project section.
 
 ## Workspace setup
 
@@ -104,6 +112,20 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Preferred port: `3000`
 - URL path: `/`
 - Ready when: `GET` `/api/health` returns `200`
+
+## Resource estimates
+
+### Output `app`
+
+- Startup typical MiB: `1024`
+- Startup high MiB: `1536`
+- Running typical MiB: `768`
+- Running high MiB: `1536`
+
+### Workspace setup
+
+- Typical MiB: `1024`
+- High MiB: `1536`
 
 ## Deployment
 

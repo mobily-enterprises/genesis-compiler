@@ -51,6 +51,11 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.match(jskit, /\/guide\/framework\/material-3/u);
   assert.match(jskit, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(jskit, /## Outputs/u);
+  assert.match(jskit, /^## Resource estimates$/mu);
+  assert.match(jskit, /^### Output `app`$/mu);
+  assert.match(jskit, /^- Startup typical MiB: `1024`$/mu);
+  assert.match(jskit, /^- Running typical MiB: `768`$/mu);
+  assert.match(jskit, /planning hints, not measured requirements/u);
   assert.match(jskit, /- Mode: `interactive`/u);
   assert.match(jskit, /#### Presentation/u);
   assert.doesNotMatch(jskit, /## Launch/u);
@@ -67,6 +72,11 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.match(vue, /https:\/\/vuejs\.org\/api\//u);
   assert.match(vue, /installed Vue major version/u);
   assert.match(vue, /Options API or Composition API/u);
+  assert.doesNotMatch(vue, /^## Resource estimates$/mu);
+  assert.match(vue, /does not create a second service/u);
+  const nodejs = await readFile(path.join(root, manifest.genesis.stackPieces, "nodejs.md"), "utf8");
+  assert.doesNotMatch(nodejs, /^## Resource estimates$/mu);
+  assert.match(nodejs, /Never infer a command/u);
 
   const cpp = await readFile(path.join(root, manifest.genesis.stackPieces, "cpp.md"), "utf8");
   assert.match(cpp, /executable, a reusable library, or both/u);

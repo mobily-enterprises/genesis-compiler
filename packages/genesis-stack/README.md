@@ -48,3 +48,18 @@ New curated technologies should normally contribute a piece to this catalog.
 Do not add technology-specific knowledge or dependencies to
 `genesis-compiler`, and do not create one catalog package per framework unless
 the single-catalog model becomes genuinely unworkable.
+
+## Resource-estimate proposals
+
+JSKIT proposes Vibe64's optional `Resource estimates` section for its concrete
+`app` output and Workspace setup. The startup, running and preparation values
+are initial planning estimates, not measured minima, reservations or memory
+limits. Vibe64 owns the grammar and a host owns admission, learned consumption
+and owner settings; Genesis only materializes and transports the exact text.
+
+Node and Vue contribute adoption guidance without competing section proposals.
+Their estimates must not be added to JSKIT's for the same process tree. A
+project's complete reviewed section wins; a catalog upgrade never rewrites it.
+Projects with different output ids or commands must review the proposal during
+preparation. A project can omit estimates and use its host's generic starting
+policy. Neither the catalog nor the project stores host observations or limits.

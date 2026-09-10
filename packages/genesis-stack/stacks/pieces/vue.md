@@ -35,3 +35,7 @@ conventions. Authoritative framework documentation: https://vuejs.org/
 - Record existing unit and browser-test commands plus their base-URL, storage
   state, and managed-browser assumptions. Do not install a browser or replace a
   working host-managed browser contract during adoption.
+- Attribute a Vue build/dev server's memory to its actual Node output target.
+  Vue selection does not create a second service or another memory charge.
+  Review any Vibe64 Resource estimates in the project's existing complete
+  section; this piece does not propose a competing section alongside a framework.

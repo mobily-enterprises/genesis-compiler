@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import test from 'node:test';
 
 import { inspectStackSection } from '../src/index.js';
@@ -6,6 +8,34 @@ import { addStackPieces, readStack } from '../src/index/stack.js';
 import { parseStackPieceSource } from '../src/index/stack-piece.js';
 import { composeStackSections } from '../src/index/stack-section.js';
 import { testProject } from './helpers.js';
+
+test('JSKIT, Node and Vue materialize one opaque resource-estimate proposal', async (t) => {
+  const root = await testProject(t, { stack: ['jskit', 'vue'] });
+  const section = await inspectStackSection({ name: 'Resource estimates', projectRoot: root });
+  assert.equal(section.status, 'ready');
+  assert.equal(section.source, 'project');
+  assert.match(section.content, /### Output `app`/u);
+  assert.match(section.content, /Startup typical MiB: `1024`/u);
+  assert.deepEqual(section.diagnostics, []);
+  assert.equal((await readStack(root)).extensions.filter(({ name }) => name === 'Resource estimates').length, 1);
+});
+
+test('project estimates survive catalog changes without a new operational authority', async (t) => {
+  const lines = ['### Output `custom`', '- Consumer-specific estimate: `not Genesis grammar`'];
+  const root = await testProject(t, {
+    stack: ['jskit'],
+    sections: [{ name: 'Resource estimates', lines }]
+  });
+  const before = await inspectStackSection({ name: 'Resource estimates', projectRoot: root });
+  const piecePath = path.join(root, 'node_modules/genesis-stack/stacks/pieces/jskit.md');
+  const piece = await readFile(piecePath, 'utf8');
+  await writeFile(piecePath, piece.replace('Startup typical MiB: `1024`', 'Startup typical MiB: `2048`'));
+  await addStackPieces({ pieces: ['vue'], projectRoot: root });
+  const after = await inspectStackSection({ name: 'Resource estimates', projectRoot: root });
+  assert.deepEqual(after.lines, lines);
+  assert.equal(after.source, 'project');
+  assert.equal(after.sectionHash, before.sectionHash);
+});
 
 test('a project Stack section remains opaque and mechanically inspectable', async (t) => {
   const lines = [
