@@ -238,3 +238,13 @@ test('CLI verify runs declared commands and records passing evidence', async (t)
   const evidence = JSON.parse(await readFile(path.join(root, '.genesis/verification.json'), 'utf8'));
   assert.equal(evidence.commands[0].label, 'focused');
 });
+
+test('CLI exposes the subsystem declaration and an explicit missing state', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const missing = await exec(process.execPath, [cli, 'inspect', 'subsystems', '--project-root', root, '--json']);
+  assert.equal(JSON.parse(missing.stdout).status, 'missing');
+  await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n- Nothing.\n');
+  const empty = await exec(process.execPath, [cli, 'inspect', 'subsystems', '--project-root', root, '--json']);
+  assert.equal(JSON.parse(empty.stdout).contract, 'genesis.subsystems.v0');
+  assert.equal(JSON.parse(empty.stdout).status, 'empty');
+});

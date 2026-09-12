@@ -74,6 +74,7 @@ function programContext(program) {
   return {
     status: program.status,
     files: program.files,
+    subsystemMap: program.subsystemMap,
     subsystems: program.subsystems,
     modules: program.modules.map(({ path, name, sources, subsystem }) => ({
       path,
@@ -90,6 +91,7 @@ function startProgramContext(program) {
     status: program.status,
     subsystems: program.subsystems,
     moduleCount: program.modules.length,
+    subsystemMapStatus: program.subsystemMap?.status,
     ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
   };
 }

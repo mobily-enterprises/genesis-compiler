@@ -43,7 +43,7 @@ function subsystemId(value) {
 }
 
 function operationId(module) {
-  return `operation:${module.subsystem}/${module.name}`;
+  return `operation:${module.path}`;
 }
 
 function parentDirectory(value) {
@@ -70,18 +70,10 @@ function directoryRecords(paths) {
 }
 
 function subsystemRecords(subsystems) {
-  const paths = new Set();
-  for (const subsystem of subsystems) {
-    const segments = subsystem.split('/');
-    for (let count = 1; count <= segments.length; count += 1) {
-      paths.add(segments.slice(0, count).join('/'));
-    }
-  }
-  return [...paths].sort().map((subsystem) => ({
-    id: subsystemId(subsystem),
-    path: subsystem,
-    title: path.posix.basename(subsystem).replace(/-/gu, ' '),
-    parentId: subsystem.includes('/') ? subsystemId(parentDirectory(subsystem)) : null,
+  return subsystems.map((entry) => ({
+    id: subsystemId(entry.id), path: entry.id, title: entry.title,
+    description: entry.description, parentId: null,
+    dataOwned: entry.dataOwned, dataUsed: entry.dataUsed,
   }));
 }
 
@@ -195,7 +187,7 @@ async function programCity(projectRoot) {
       implementationMap: module.implementationMap,
       path: module.path,
       subsystem: module.subsystem,
-      districtId: subsystemId(module.subsystem),
+      districtId: module.subsystem === null ? null : subsystemId(module.subsystem),
       sources: module.sources,
       sourceFileIds: module.sources.map(fileId),
     }));
@@ -203,9 +195,9 @@ async function programCity(projectRoot) {
       schema: 'genesis.program-city.v1',
       schemaVersion: 1,
       status: program.status,
-      programHash: sha256(stableJson(operations)),
+      programHash: sha256(stableJson({ operations, subsystems: program.subsystemMap })),
       diagnostics: [],
-      districts: subsystemRecords(program.subsystems),
+      districts: subsystemRecords(program.subsystemMap.subsystems),
       buildings: operations,
       links: operations.flatMap((operation) => operation.sourceFileIds.map((targetId) => ({
         kind: 'implemented-by',

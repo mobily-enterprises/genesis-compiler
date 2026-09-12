@@ -5,6 +5,8 @@ selecting technology or replacing existing authored material.
 
 ## Sources
 
+- `src/index/subsystems.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/init.js`
@@ -63,3 +65,8 @@ project files, skill synchronization, and hook installation succeed.
 - `parseCollaborationSource()` — defines the portable collaboration declaration.
 - `parseEngineeringSource()` — defines the portable engineering selection structure.
 - `buildProjectIndex()` — refreshes both replaceable City projections.
+
+Subsystem identities, responsibilities, Program membership, and table associations
+come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
+Program directories never supply inferred ownership. Relevant context and
+maintenance prompts carry this authored map alongside Program.

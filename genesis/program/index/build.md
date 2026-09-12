@@ -5,6 +5,8 @@ and hosts share the same navigation data.
 
 ## Sources
 
+- `src/index/subsystems.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/code-index.js`
@@ -35,3 +37,8 @@ semantic correctness, or actual duplication.
 - `machineCity()` — combines selected extractor contributions into the detailed physical projection.
 - `programCity()` — projects validated explanatory modules without re-extracting functions.
 - `functionMatches()` — searches the canonical Machine City function inventory.
+
+Subsystem identities, responsibilities, Program membership, and table associations
+come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
+Program directories never supply inferred ownership. Relevant context and
+maintenance prompts carry this authored map alongside Program.

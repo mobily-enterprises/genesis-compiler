@@ -5,11 +5,12 @@ import test from 'node:test';
 
 import { getContext, indexCodebase, initialize } from '../src/index.js';
 import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
-import { testProject } from './helpers.js';
+import { testProject, writeSubsystemMap } from './helpers.js';
 
 const STACK = ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
 
 async function writeProgramModule(root) {
+  await writeSubsystemMap(root, [['catalog', ['genesis/program/catalog/list-items.md']]]);
   const directory = path.join(root, 'genesis/program/catalog');
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'list-items.md'), [
@@ -111,7 +112,7 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.deepEqual(first.program.buildings[0].sourceFileIds, ['file:src/catalog.js']);
   assert.deepEqual(first.program.links, [{
     kind: 'implemented-by',
-    fromId: 'operation:catalog/list-items',
+    fromId: 'operation:genesis/program/catalog/list-items.md',
     toId: 'file:src/catalog.js',
   }]);
 

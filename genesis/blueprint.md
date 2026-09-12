@@ -64,8 +64,9 @@ checks remain the implementation evidence.
 
 Program is maintained through an explicit prompt. It explains only meaningful
 public operations while hiding incidental helpers and framework plumbing.
-Conceptual directories form explanatory subsystems independently of language
-or source layout. A Program module may also record a short informational map of
+A separate authored subsystem map explains responsibilities and connects each
+subsystem to its operations and the data it owns or uses. These associations
+are explicit and independent of language or directory layout. A Program module may also record a short informational map of
 the important helpers needed to change its operation. Program is ordinary
 reviewable Markdown, not authority or a claim of semantic currency. Projects
 may add to or override a selected Stack component's Description, Guidance,

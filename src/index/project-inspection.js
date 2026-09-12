@@ -16,6 +16,7 @@ import { readStack } from './stack.js';
 export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
   'genesis/version',
   'genesis/blueprint.md',
+  'genesis/subsystems.md',
   'genesis/stack.md',
   'genesis/collaboration.md',
   'genesis/engineering.md',

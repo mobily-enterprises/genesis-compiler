@@ -5,6 +5,8 @@ technology material without guessing from the user's prose.
 
 ## Sources
 
+- `src/index/subsystems.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/context.js`
@@ -34,3 +36,8 @@ the CLI's stderr; outdated copies name the explicit skill synchronization comman
 - `inspectProgram()` — supplies the validated source-to-Program relationships.
 - `inspectProjectSkills()` — validates and lists progressively loadable project skills.
 - `buildProjectIndex()` — derives current path-local function facts without writing the City cache.
+
+Subsystem identities, responsibilities, Program membership, and table associations
+come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
+Program directories never supply inferred ownership. Relevant context and
+maintenance prompts carry this authored map alongside Program.

@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { getContext } from '../src/index.js';
-import { testProject } from './helpers.js';
+import { testProject, writeSubsystemMap } from './helpers.js';
 
 async function programModule(root, subsystem, operation, sourcePath, contract) {
   const directory = path.join(root, 'genesis/program', subsystem);
@@ -23,6 +23,7 @@ test('context resolves only Program modules that cite the requested paths', asyn
   await programModule(root, 'notes', 'list-notes', 'src/notes.js', '`listNotes()` returns notes.');
   await programModule(root, 'shell', 'show-shell', 'src/shell.js', '`showShell()` displays the shell.');
 
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']], ['shell', ['genesis/program/shell/show-shell.md']]]);
   const result = await getContext({ paths: ['notes.js'], projectRoot: path.join(root, 'src') });
 
   assert.deepEqual(result.modules.map(({ path: modulePath }) => modulePath), [

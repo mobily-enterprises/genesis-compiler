@@ -223,3 +223,5 @@ export async function syncSkills(options) {
     guidance: 'Review changed skills in the ordinary Git diff. An assistant that already loaded them needs its supported context refresh before using the new guidance.',
   };
 }
+
+export { inspectSubsystems } from './index/subsystems.js';

@@ -89,3 +89,9 @@ export async function testProject(t, {
   if (syncSkills) await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
   return root;
 }
+
+export async function writeSubsystemMap(root, entries) {
+  await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n' + entries.map(([id, modules]) =>
+    `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Program\n${modules.map((file) => `- \`${file}\``).join('\n')}\n\n### Data owned\n- Nothing.\n\n### Data used\n- Nothing.\n`
+  ).join('\n'));
+}

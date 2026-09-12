@@ -7,7 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { generatePrompt } from '../src/index.js';
-import { testProject } from './helpers.js';
+import { testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -17,6 +17,7 @@ test('work prompt combines request, explanations, Stack, Agent Skills, and concr
     stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql', 'vue'],
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
   });
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']]]);
   await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
 
@@ -220,6 +221,7 @@ test('start prompt asks what to do with an existing explained project', async (t
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
     stack: ['nodejs'],
   });
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']]]);
   await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
 
@@ -530,7 +532,7 @@ test('Program prompt repairs invalid explanation and includes Stack guidance', a
   const result = await generatePrompt({ projectRoot: root, task: 'program' });
   assert.equal(result.status, 'ready');
   assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');
-  assert.match(result.prompt, /Edit only explanatory Markdown below\s+`genesis\/program\/`/u);
+  assert.match(result.prompt, /Edit only `genesis\/subsystems\.md` and explanatory Markdown below\s+`genesis\/program\/`/u);
   assert.match(result.prompt, /do not edit code, tests/u);
   assert.match(result.prompt, /warm query cache/u);
 });

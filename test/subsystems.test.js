@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { writeFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { inspectSubsystems, getContext, indexCodebase, generatePrompt, initialize, inspectProject } from '../src/index.js';
+import { inspectProgram } from '../src/index/program.js';
+import { testProject } from './helpers.js';
+
+const entry = (id, program = '- Nothing.', owned = '- Nothing.', used = '- Nothing.') => `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Program\n${program}\n\n### Data owned\n${owned}\n\n### Data used\n${used}\n`;
+const map = (...entries) => `# Subsystems\n\n${entries.join('\n')}`;
+const file = 'genesis/program/unrelated/render.md';
+async function fixture(t) {
+  return testProject(t, { stack: ['jskit-mysql'], files: {
+    'src/forms.js': 'export function render() {}\n',
+    [file]: '# Render\n\nRenders forms.\n\n## Sources\n- `src/forms.js`\n\n## Public contract\nReturns a form.\n',
+    'genesis/subsystems.md': map(entry('forms', `- \`${file}\``, '- Table `database` `default` `forms`'), entry('accounts', '- Nothing.', '- Table `database` `default` `users`')),
+  } });
+}
+
+test('authored membership connects operations, context and City independently of folders', async (t) => {
+  const root = await fixture(t);
+  const inspected = await inspectProgram(root);
+  assert.equal(inspected.modules[0].subsystem, 'forms');
+  assert.deepEqual(inspected.subsystems, ['forms', 'accounts']);
+  const context = await getContext({ projectRoot: root, paths: ['src/forms.js'] });
+  assert.deepEqual(context.subsystems.map(({ id }) => id), ['forms']);
+  assert.equal(context.subsystems[0].dataOwned[0].table, 'forms');
+  const city = await indexCodebase({ projectRoot: root });
+  assert.equal(city.program.districts.length, 2);
+  assert.equal(city.program.buildings[0].districtId, 'subsystem:forms');
+  const before = city.program.programHash;
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``, '- Table `database` `default` `definitions`')));
+  assert.notEqual((await indexCodebase({ projectRoot: root })).program.programHash, before);
+  const prompt = await generatePrompt({ projectRoot: root, task: 'program' });
+  assert.match(prompt.prompt, /definitions/);
+});
+
+test('missing and empty maps preserve Program without inventing folder ownership', async (t) => {
+  const root = await fixture(t);
+  await rm(path.join(root, 'genesis/subsystems.md'));
+  const missing = await inspectProgram(root);
+  assert.equal(missing.subsystemMap.status, 'missing');
+  assert.equal(missing.modules[0].subsystem, null);
+  assert.equal(missing.modules.length, 1);
+  assert.equal((await inspectProject({ projectRoot: root })).state, 'ready');
+  const context = await getContext({ projectRoot: root, paths: ['src/forms.js'] });
+  assert.match(context.context, /map needs authoring/);
+  assert.equal(context.modules.length, 1);
+  await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n- Nothing.\n');
+  assert.equal((await inspectProgram(root)).modules[0].subsystem, null);
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('other')));
+  await assert.rejects(inspectProgram(root), { code: 'SUBSYSTEMS_PROGRAM_UNASSIGNED' });
+});
+
+test('invalid ownership, references, and grammar fail explicitly', async (t) => {
+  const root = await fixture(t);
+  const invalid = [
+    '# Subsystems\n',
+    map(entry('a', '- Nothing.', '- Table `unknown` `default` `forms`')),
+    map(entry('forms'), entry('forms')),
+    map(entry('a', `- \`${file}\``), entry('b', `- \`${file}\``)),
+    map(entry('a', '- Nothing.', '- Table `database` `default` `forms`'), entry('b', '- Nothing.', '- Table `database` `default` `forms`')),
+    map(entry('a', '- Nothing.', '- Nothing.', '- Table `database` `default` `unknown`')),
+    map(entry('a', '- `../outside.md`')),
+    map(entry('a')).replace('### Data used', '### Unknown'),
+  ];
+  for (const source of invalid) {
+    await writeFile(path.join(root, 'genesis/subsystems.md'), source);
+    await assert.rejects(inspectSubsystems({ projectRoot: root }), { code: 'SUBSYSTEMS_INVALID' });
+  }
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('a', '- `genesis/program/missing.md`')));
+  await assert.rejects(inspectProgram(root), { code: 'SUBSYSTEMS_PROGRAM_MISSING' });
+});
+
+test('initialization creates an empty map and preserves authored declarations', async (t) => {
+  const root = await testProject(t, { stack: ['jskit-mysql'] });
+  await initialize({ projectRoot: root });
+  assert.equal((await inspectSubsystems({ projectRoot: root })).status, 'empty');
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('data', '- Nothing.', '- Table `database` `default` `records`')));
+  await initialize({ projectRoot: root });
+  assert.equal((await inspectSubsystems({ projectRoot: root })).subsystems[0].id, 'data');
+  const city = await indexCodebase({ projectRoot: root });
+  assert.equal(city.program.status, 'valid');
+  assert.equal(city.program.districts[0].id, 'subsystem:data');
+});
+
+test('shared data use retains distinct resource and schema identities', async (t) => {
+  const root = await fixture(t);
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(
+    entry('owner', `- \`${file}\``, '- Table `database` `first` `records`\n- Table `database` `second` `records`'),
+    entry('reader', '- Nothing.', '- Nothing.', '- Table `database` `first` `records`'),
+  ));
+  const result = await inspectSubsystems({ projectRoot: root });
+  assert.equal(result.subsystems[0].dataOwned.length, 2);
+  assert.deepEqual(result.subsystems[1].dataUsed, [{ resource: 'database', schema: 'first', table: 'records' }]);
+});

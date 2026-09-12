@@ -5,6 +5,8 @@ technology guidance for an agent the person already uses.
 
 ## Sources
 
+- `src/index/subsystems.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/prompt.js`
@@ -121,3 +123,8 @@ or repeated prompt.
 - `renderPrompt()` — assembles instructions, request, structured context, effective collaboration, engineering, and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
 - `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.
+
+Subsystem identities, responsibilities, Program membership, and table associations
+come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
+Program directories never supply inferred ownership. Relevant context and
+maintenance prompts carry this authored map alongside Program.

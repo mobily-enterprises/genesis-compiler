@@ -14,6 +14,7 @@ import {
   inspectEngineering,
   inspectEnvironment,
   inspectStackSection,
+  inspectSubsystems,
   inspectProject,
   inspectSkills,
   installCodex,
@@ -62,6 +63,7 @@ const USAGE = `Usage:
   genesis context <path...>
   genesis index [function-or-path...]
   genesis migrate
+  genesis inspect subsystems
   genesis inspect environment
   genesis inspect project
   genesis inspect skills
@@ -182,12 +184,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && ['environment', 'project', 'skills'].includes(operands[0]);
+    const ordinaryInspection = operands.length === 1 && ['environment', 'project', 'skills', 'subsystems'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires project, environment, skills, or section <name>.',
+        'Command inspect requires project, environment, skills, subsystems, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -272,7 +274,9 @@ function writeInspection(result) {
   line(process.stdout, `${title}: ${result.status}`);
   namedItems('Components', result.components);
   namedItems('Runtimes', result.runtimeRequirements);
-  if (result.inspection === 'environment') {
+  if (result.inspection === 'subsystems') {
+    namedItems('Subsystems', result.subsystems.map(({ id, title }) => `${id}: ${title}`));
+  } else if (result.inspection === 'environment') {
     namedItems('Public defaults', result.environmentDefaults.map(({ name, value }) => `${name}=${value}`));
     namedItems('Environment files', result.files.map(({ format, path: filePath }) => `${format}: ${filePath}`));
   } else if (result.inspection === 'section') {
@@ -511,7 +515,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
         }),
       };
     }
-    const inspections = { environment: inspectEnvironment, project: inspectProject, skills: inspectSkills };
+    const inspections = { subsystems: inspectSubsystems, environment: inspectEnvironment, project: inspectProject, skills: inspectSkills };
     return {
       inspection: operands[0],
       ...await inspections[operands[0]]({ projectRoot, stackPackages }),

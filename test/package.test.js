@@ -25,6 +25,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'inspectProject',
     'inspectSkills',
     'inspectStackSection',
+    'inspectSubsystems',
     'installCodex',
     'listEngineeringProfiles',
     'listStackPieces',
@@ -44,7 +45,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
-  assert.equal(manifest.version, '1.5.0');
+  assert.equal(manifest.version, '1.6.0');
   assert.equal(Object.keys(manifest.dependencies).some((name) => name.startsWith('@jskit-ai/')), false);
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);

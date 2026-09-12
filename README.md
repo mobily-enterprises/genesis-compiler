@@ -28,7 +28,8 @@ genesis/
   engineering.md     selected engineering profile and project-specific requirements
   stack.md           selected components, resources, verification, and project-owned operation contracts
   stack/             optional per-component Description, Guidance, Adoption, Post-change, and Deslop customization
-  program/           concise explanations grouped into conceptual subsystems
+  subsystems.md      authored responsibilities, Program membership, and data ownership/use
+  program/           concise public-operation explanations
 .agents/skills/
   genesis-*          Genesis workflow skills
   <technology>/      authoritative skills installed by selected Stack pieces
@@ -977,3 +978,60 @@ project operations, and records exact verification evidence. Code, tests, Git
 review, and the user's chosen agent remain responsible for implementation. It
 does not claim universal semantic convergence, exhaustive coverage, or
 whole-product correctness.
+
+## Authored subsystems (version zero)
+
+`genesis/subsystems.md` is the single authored map connecting architectural
+responsibilities to Program operations and data. Program directories are only
+navigation; Genesis never infers subsystem membership from them. Blueprint
+remains non-technical product intent. Source, migrations and runtime behavior
+remain evidence; the map does not define application behavior or database DDL.
+
+```markdown
+# Subsystems
+
+## `forms` Forms
+
+Owns reusable form authoring, rendering, and answer validation.
+
+### Program
+- `genesis/program/forms/render.md`
+
+### Data owned
+- Table `database` `default` `form_definitions`
+
+### Data used
+- Nothing.
+```
+
+Each subsystem has a unique lowercase hyphenated id, title, responsibility
+prose, and exactly the three shown sections. Each Program module is assigned
+exactly once, by its complete project-relative path. Each table has at most one
+owner. Data used names a table owned by another declared subsystem. Empty
+sections explicitly say `- Nothing.`; an empty initialized map contains
+`# Subsystems` followed by `- Nothing.`. Data-only and code-only subsystems are
+valid. No subsystem hierarchy is inferred from paths.
+
+Table references contain three distinct values: declared Stack resource **id**,
+schema, and table. `default` selects that resource's default schema; other schema
+names are literal. Never put host database names or environment values here.
+Genesis validates declarations and resource references without opening a database.
+Hosts resolve table references against their inspected schema and show missing
+references and unassigned tables explicitly; the map is not a complete schema
+inventory. Table/column descriptions and relationships remain database metadata.
+
+`inspectSubsystems({ projectRoot })` and `genesis inspect subsystems --json`
+return `genesis.subsystems.v0`, normalized entries, status and a deterministic
+identity. Program inspection additionally validates membership and referenced
+modules. Context includes the relevant subsystem through its Program Sources;
+`context .` includes all subsystems. Program City uses authored titles and table
+associations, including data-only districts, and changes its hash when the map
+changes. Opening context stays concise; detailed associations load on demand.
+
+Adoption, Program refresh, work prompts, session guidance and installed workflow
+skills maintain the map alongside Program in the same turn. Review checks it
+read-only; Blueprint-only work leaves it alone. Ordinary private helper edits
+need no map change. Existing projects do not need a bulk update: missing or empty maps preserve
+Program access and instruct the agent to author the map from source before its
+next implementation task. Until then, operations have no declared subsystem;
+there is no folder-based compatibility reader or automatic ownership inference. Initialization creates an empty map without replacing one.
