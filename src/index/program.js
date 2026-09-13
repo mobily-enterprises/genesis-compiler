@@ -93,13 +93,12 @@ function moduleContents(source, programPath) {
   const sources = sourceLines.map((line) => line.match(SOURCE_LINE)?.[1]);
   const nextHeading = headings.find(({ index }) => index > contractHeading[0].index);
   const contractLines = lines
-    .slice(contractHeading[0].index + 1, nextHeading?.index ?? lines.length)
-    .filter((line) => line.trim());
+    .slice(contractHeading[0].index + 1, nextHeading?.index ?? lines.length);
   if (
     sources.length === 0
     || sources.some((sourcePath) => sourcePath === undefined)
     || new Set(sources).size !== sources.length
-    || contractLines.length === 0
+    || !contractLines.some((line) => line.trim())
   ) {
     throw new GenesisError(
       'PROGRAM_INVALID',

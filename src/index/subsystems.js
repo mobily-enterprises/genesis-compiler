@@ -33,7 +33,10 @@ export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
   const empty = lines.join('\n').trim() === '- Nothing.';
   if (!empty && !lines.some((line) => line.trim())) invalid('An empty map must say - Nothing.');
   if (!empty) for (const line of lines) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      if (current && !section) current.description += '\n';
+      continue;
+    }
     const heading = line.match(/^## `([a-z0-9]+(?:-[a-z0-9]+)*)` (\S.*)$/u);
     if (heading) {
       finish();

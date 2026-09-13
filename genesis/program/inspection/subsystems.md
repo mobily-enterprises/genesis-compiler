@@ -19,3 +19,6 @@ operations. The next implementation prompt asks the agent to author the map. Inv
 undeclared resources and invalid cross-subsystem data use fail with a diagnostic.
 No database connection or application command is executed. Program inspection
 checks that every declared operation exists and every module has one owner.
+Responsibility descriptions and Program contracts retain their authored Markdown,
+including paragraph breaks, list indentation, and code-block spacing, so hosts
+can render them without reconstructing their structure.

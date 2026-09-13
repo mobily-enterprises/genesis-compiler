@@ -35,6 +35,27 @@ test('authored membership connects operations, context and City independently of
   assert.match(prompt.prompt, /definitions/);
 });
 
+test('inspection and City preserve authored Markdown paragraphs and list spacing', async (t) => {
+  const root = await fixture(t);
+  const description = 'Owns forms.\n\nKeeps **validation** beside the form.\n\n- One responsibility\n  with a continued line.\n- Another responsibility';
+  const publicContract = 'Submit a form.\n\nValidation errors stay beside their fields.\n\n- Keep the input.\n  Keep its order.\n\n```js\nconst first = 1;\n\nconst second = 2;\n```';
+  const source = map(entry('forms', `- \`${file}\``)).replace('Owns forms.', description);
+  await writeFile(path.join(root, 'genesis/subsystems.md'), source.replaceAll('\n', '\r\n'));
+  await writeFile(path.join(root, file), `# Render\n\nRenders forms.\n\n## Sources\n- \`src/forms.js\`\n\n## Public contract\n\n${publicContract}\n`);
+  const inspected = await inspectProgram(root);
+  assert.equal(inspected.subsystemMap.subsystems[0].description, description);
+  assert.equal(inspected.modules[0].publicContract, publicContract);
+  const city = await indexCodebase({ projectRoot: root });
+  assert.equal(city.program.districts[0].description, description);
+  assert.equal(city.program.buildings[0].publicContract, publicContract);
+});
+
+test('preserving contract whitespace still rejects a blank public contract', async (t) => {
+  const root = await fixture(t);
+  await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- `src/forms.js`\n\n## Public contract\n\n  \n\t\n');
+  await assert.rejects(inspectProgram(root), { code: 'PROGRAM_INVALID' });
+});
+
 test('missing and empty maps preserve Program without inventing folder ownership', async (t) => {
   const root = await fixture(t);
   await rm(path.join(root, 'genesis/subsystems.md'));
