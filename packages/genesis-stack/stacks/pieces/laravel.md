@@ -21,6 +21,32 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 - Use Laravel's built-in `/up` health route unless the application deliberately
   changes it and updates its project Outputs contract.
 
+- When application integrations are requested or `integrations.json` exists,
+  read the application-owned file and the selected provider's supplied static
+  schema, credential instructions, callback requirements and operation contract.
+  Reuse those declarations rather than translating them into a second settings
+  authority. Request missing contract material; do not guess fields or install
+  JavaScript packages to interpret it. Configure only requested providers.
+- Read Env-backed credentials through Laravel's configuration facilities and
+  keep actual values outside source and browser responses. Implement provider
+  calls, OAuth callbacks, persisted connections, token refresh and revocation
+  using native PHP libraries and application services. Shared administrator
+  accounts and app-user accounts need separate policies and storage scopes.
+- For Stripe/Paddle payments, `extensions.payments` supplies the portable plan
+  and environment declaration. Follow the supplied payment semantics and
+  operation examples with native SDKs, migrations, transactions, signed raw-body
+  webhook verification and idempotent reconciliation. The application owns
+  billable subjects, entitlements, credits and provider mappings; neither
+  Genesis nor the editor is a payment runtime. Static guidance does not prove
+  a working payment implementation.
+- Implement any requested integration-setup command as an app-owned Artisan
+  command matching its supplied JSON input/output contract. A local administrator
+  command and customer HTTP routes have different authority: use policies for
+  the selected subject, derive customer actors from authenticated sessions and
+  never accept an administrator flag from JSON. Keep commands usable from an
+  ordinary CLI outside the editor. Verify with native tests and controlled
+  provider fixtures; no Node or JSKIT runtime is required for integrations.
+
 ## Adoption
 
 - Inspect `composer.lock`, `composer.json`, `artisan`, `bootstrap/app.php`,

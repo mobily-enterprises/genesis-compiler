@@ -56,6 +56,12 @@ Laravel PostgreSQL connection, migration, Eloquent, and database environment con
 - Keep the project Resource contract aligned with `config/database.php` if the
   application deliberately changes Laravel's conventional environment names.
 
+- Apply the inherited Laravel integration guidance to `integrations.json`.
+  Keep connection/payment records in the app's selected database through its
+  existing migration and transaction owner. Test scoped uniqueness, duplicate
+  webhooks and concurrent credit debits on this driver before claiming database
+  correctness; provider calls and app authorization remain outside the database.
+
 ## Adoption
 
 - Confirm the selected connection, URL alternative, individual `DB_*` names,

@@ -12,6 +12,23 @@ Node.js package, command, module, dependency, and test conventions.
 
 - `javascript`
 
+## Guidance
+
+- For requested application integrations, read `integrations.json` and the
+  supplied static provider schema, credential/callback instructions and operation
+  contract. Configure only selected providers. Keep this file authoritative and
+  credentials behind Env references; request missing contract material instead
+  of guessing fields. Provider registrations, connections and billing state
+  belong to the application, not Genesis or its editor.
+- Use the existing Node module/command entry point, JSON parsing and server environment resolver with the selected HTTP client or provider SDK. Preserve promise cancellation and raw webhook bytes; use the application’s existing database transactions.
+- Keep local administrator commands separate from authenticated app-user
+  routes and scope access to the app, environment and billable user/workspace.
+  Distributed clients must not embed shared secret credentials: use an app-owned
+  backend or a provider-supported public-client flow. For payments, consume the
+  supplied `extensions.payments` semantics and verify signatures, deduplication,
+  entitlement transitions and transactional credits using controlled fixtures.
+  Native implementation remains required; guidance is not a working connector.
+
 ## Adoption
 
 - Identify the package manager from the lockfile and preserve the existing

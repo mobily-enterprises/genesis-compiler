@@ -19,6 +19,17 @@ conventions. Authoritative framework documentation: https://vuejs.org/
   project's established Options API or Composition API style and do not turn a
   focused change into a framework migration or broad ecosystem survey.
 
+- For application integrations, render the selected configuration and safe
+  status supplied by the app backend; `integrations.json` is not a browser secret
+  store. Never bundle provider API keys, client secrets or refresh tokens in
+  Vue or public build-time environment values. Provider-designated public tokens
+  may be exposed only for their documented purpose.
+- Keep administrator setup and per-user connection flows distinct. Use native
+  app routes for consent, checkout and customer portals; the backend authorizes
+  the subject and verifies webhooks. A successful browser redirect is not proof
+  of payment. Preserve drafts, focus, pending/error states and selected accounts
+  across responsive changes; use the project's established resource composables.
+
 ### Reactive state hydration
 
 - Cached query/resource data and route state may already exist when a component is created. Never rely on a default lazy `watch()` to initialize writable UI state.

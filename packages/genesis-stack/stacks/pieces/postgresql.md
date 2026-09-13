@@ -8,6 +8,21 @@ PostgreSQL persistence and migration conventions.
 
 - Nothing.
 
+## Guidance
+
+- For application integrations and payments, `integrations.json` remains the
+  configuration authority; postgresql stores app-owned connections, provider mappings,
+  event receipts, subscriptions and credit records only when the app needs them.
+  Keep provider secrets under the application's secret-storage policy.
+- Scope records and uniqueness constraints by application, merchant/environment
+  and billable subject. Use the existing migration ledger and explicit database
+  transactions for event deduplication, credit grants/debits and reconciliation.
+  Prove atomicity and concurrent access with this database before claiming it;
+  a SQLite fixture does not establish postgresql locking behavior.
+- Provider calls, signature verification and authorization belong to the app's
+  runtime. Database configuration alone does not implement a provider, and the
+  editor does not acquire ownership of application billing records.
+
 ## Adoption
 
 - Identify the application's accepted connection alternatives, client/driver,

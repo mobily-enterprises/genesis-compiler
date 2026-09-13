@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -68,6 +68,20 @@ test('context includes effective selected Stack guidance', async (t) => {
   assert.equal(result.engineeringProfile, 'focused.v1');
   assert.match(result.context, /## Engineering approach/u);
   assert.match(result.context, /smallest targeted change/u);
+});
+
+test('context delivers application integration ownership for every catalogue Stack', async (t) => {
+  const entries = await readdir('packages/genesis-stack/stacks/pieces');
+  for (const entry of entries.filter((name) => name.endsWith('.md')).sort()) {
+    const piece = entry.slice(0, -3);
+    await t.test(piece, async (st) => {
+      const root = await testProject(st, { stack: [piece], syncSkills: false });
+      const result = await getContext({ paths: ['genesis/stack.md'], projectRoot: root });
+      assert.ok(result.context.includes(`### \`${piece}\``));
+      assert.match(result.context, /integrations\.json/u);
+      assert.match(result.context, /application|app backend|app's/u);
+    });
+  }
 });
 
 test('context exposes exact durable project Stack contracts on demand', async (t) => {

@@ -66,3 +66,15 @@ cannot silently substitute new operational behavior.
 - `readStack()` — resolves the stored selection and project-owned contracts plus effective prose without runtime fallback to catalog operations.
 - `syncProjectSkills()` — updates only the selected skill copies Genesis owns.
 - `buildProjectIndex()` — applies the selected indexer set to the derived City projections.
+
+The optional catalogue's JSKIT and Laravel Guidance directs integration work to
+application configuration and provider-owned instructions. JSKIT points to its
+ordinary package documentation; Laravel uses supplied static contracts through
+native framework facilities. This is selected prose, not compiler behavior or
+proof that a project has implemented any provider.
+
+All catalogue pieces now describe their integration role: native runtimes own
+commands and provider behavior, Vue owns safe presentation, and database pieces
+own persistence guidance. Framework/database combinations inherit the matching
+framework and database guidance. No provider runtime or dependency is selected
+merely by composing this conditional prose.

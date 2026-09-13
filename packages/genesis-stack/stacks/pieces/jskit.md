@@ -45,6 +45,31 @@ https://mobily-enterprises.github.io/jskit-ai/
   user-command failures through JSKIT's shared non-layout-shifting action
   feedback/snackbar path.
 
+- When application integrations are requested or `integrations.json` exists,
+  treat that file as the application-owned configuration used by both editor
+  forms and CLI work. Inspect the selected provider's installed package README
+  and setup instructions before changing its registration, scopes or callbacks.
+  For catalogue providers, start with `@jskit-ai/connectors-catalog/README.md`
+  and its `docs/<provider-id>.md`; separately packaged providers own their docs.
+  Do not configure every provider merely because the catalogue is installed.
+- Read credentials through the declared Env references on the server. Keep
+  registrations, callbacks, connection persistence and refresh/revocation with
+  the application. Use its durable identity rather than deriving identity from
+  a deployment URL. Shared administrator connections and each app user's
+  connections require distinct authorization and storage scopes.
+- For Stripe/Paddle subscription features, read the installed
+  `@jskit-ai/payments-core/docs/standalone.md` and `docs/contract.md` before
+  composing its ordinary libraries, package migrations and authenticated app
+  routes. `extensions.payments` in the same configuration declares plans and
+  environment bindings; an editor is not needed to author it. Missing package
+  availability or provider credentials must be stated, not silently invented.
+- If the project uses an editor integration-setup command, implement the exact
+  supplied static operation contract through the app's existing command entry
+  point. Keep local administrator authority separate from customer web routes;
+  input fields never grant administrator access. Verify the requested provider
+  outcomes and denied access with controlled fixtures. Genesis transports
+  guidance and opaque declarations; it does not execute integrations or payments.
+
 ## Adoption
 
 - Read the authoritative existing-application migration guide at

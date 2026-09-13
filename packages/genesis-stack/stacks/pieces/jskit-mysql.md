@@ -64,6 +64,12 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   setup and Deployment contracts when database preparation is part of those
   operations; do not copy a command that the application does not provide.
 
+- Apply the inherited JSKIT integration guidance to `integrations.json`.
+  Keep connection/payment records in the app's selected database through its
+  existing migration and transaction owner. Test scoped uniqueness, duplicate
+  webhooks and concurrent credit debits on this driver before claiming database
+  correctness; provider calls and app authorization remain outside the database.
+
 ## Deslop
 
 - Use the installed JSKIT database runtime and generated resource/repository

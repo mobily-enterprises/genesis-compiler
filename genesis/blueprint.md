@@ -174,3 +174,8 @@ exhaustive coverage, or whole-product correctness.
 An optional Codex discovery plugin runs at session start and strongly recommends
 adoption when an existing nonempty Git project has no Genesis Blueprint; it
 never performs adoption without the person's approval.
+
+The curated technology guidance explains application-owned integration
+configuration and Env references. Runtime pieces describe native implementation,
+Vue covers client boundaries, and database pieces cover persistence correctness.
+They point to provider contracts without turning Genesis into an integration runtime.
