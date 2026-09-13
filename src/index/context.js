@@ -4,6 +4,7 @@ import path from 'node:path';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { buildProjectIndex } from './code-index.js';
 import { asDiagnostic, GenesisError } from './errors.js';
+import { readEngineering } from './engineering.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { readStack } from './stack.js';
@@ -30,16 +31,30 @@ function stackSummary(stack) {
 }
 
 function stackGuidance(stack) {
-  const pieces = stack.components.filter(({ guidance }) => guidance);
-  if (pieces.length === 0) return [];
+  if (!stack.guidance) return [];
   return [
     '',
     '## Selected Stack guidance',
     '',
-    ...pieces.flatMap(({ id, guidance }) => [
-      `### ${id}`,
+    stack.guidance,
+    '',
+  ];
+}
+
+function stackContracts(stack) {
+  if (stack.projectContracts.length === 0) return [];
+  return [
+    '',
+    '## Project Stack contracts',
+    '',
+    'These exact project-owned sections in `genesis/stack.md` are authoritative. Genesis executes only Verification; each other named consumer owns its section.',
+    '',
+    ...stack.projectContracts.flatMap(({ name, lines }) => [
+      `### \`## ${name}\``,
       '',
-      guidance,
+      '```markdown',
+      ...lines,
+      '```',
       '',
     ]),
   ];
@@ -56,13 +71,14 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
   const location = await gitContext(projectRoot);
   const root = location.repositoryRoot;
   const targets = [...new Set(paths.map((value) => projectPath(root, location.workingDirectory, value)))];
-  const [program, stack] = await Promise.all([
+  const [program, stack, engineering] = await Promise.all([
     inspectProgram(root).catch((error) => ({
       status: 'invalid',
       modules: [],
       diagnostic: asDiagnostic(error),
     })),
     readStack(root, { stackPackages }),
+    readEngineering(root),
   ]);
   const modules = program.modules.filter((module) => targets.some((target) => citesTarget(module, target)));
   const moduleSources = await Promise.all(modules.map(async (module) => ({
@@ -95,11 +111,23 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     '',
     'Use Program as a concise, fallible explanation. Code, tests, and runtime behavior remain the evidence.',
     '',
+    '## Relevant subsystems',
+    '',
+    ...(['missing', 'empty'].includes(program.subsystemMap?.status) ? ['The subsystem map needs authoring. Before implementation, create genesis/subsystems.md from source, schema, and existing Program; preserve existing explanations and do not infer ownership from folders.'] : []),
+    ...((program.subsystemMap?.subsystems || []).filter((entry) => targets.includes('') || modules.some((module) => module.subsystem === entry.id)).map((entry) => JSON.stringify(entry, null, 2))),
+    '',
     '## Relevant Program',
     '',
     ...programDetails,
+    '## Engineering approach',
+    '',
+    `Profile: \`${engineering.profile.id}\` — ${engineering.profile.description}`,
+    '',
+    engineering.guidance,
+    '',
     ...stackSummary(stack),
     ...stackGuidance(stack),
+    ...stackContracts(stack),
     '',
     '## Existing functions',
     '',
@@ -108,7 +136,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
       : functions.slice(0, 100).map((entry) => (
         `- ${entry.visibility} \`${entry.qualifiedName}(${entry.parameters.join(', ')})\` — \`${entry.path}:${entry.line}\``
       ))),
-    ...(functions.length > 100 ? [`- ... and ${functions.length - 100} more; run \`genesis index ${targets.join(' ')}\`.`] : []),
+    ...(functions.length > 100 ? [`- ... and ${functions.length - 100} more; run the Genesis \`index ${targets.join(' ')}\` operation.`] : []),
     '',
     'Search the Machine City before adding a helper or public operation; reuse an existing function when it already owns the behavior.',
     ...(skills ? ['', '## Agent Skills', '', skills] : []),
@@ -124,7 +152,9 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     status: 'ready',
     paths: targets,
     modules: moduleSources.map(({ source: _source, ...module }) => module),
+    subsystems: (program.subsystemMap?.subsystems || []).filter((entry) => targets.includes('') || modules.some((module) => module.subsystem === entry.id)),
     components: stack.components.map(({ id }) => id),
+    engineeringProfile: engineering.profile.id,
     verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),

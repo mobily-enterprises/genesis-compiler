@@ -1,22 +1,56 @@
 import path from 'node:path';
 
 import { checkProject } from './index/check.js';
+import { inspectProjectSkills, syncProjectSkills } from './index/agent-skills.js';
+import { gitContext } from './index/git.js';
+import { inspectProjectFormatAtRoot, requireCurrentProjectFormat } from './index/project-format.js';
 import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index.js';
+import {
+  inspectProjectCollaboration,
+  setProjectCollaboration,
+} from './index/collaboration.js';
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
 import { generateProjectPrompt } from './index/prompt.js';
+import {
+  inspectProjectEngineering,
+  listEngineeringProfileCatalog,
+  selectEngineeringProfile,
+} from './index/engineering.js';
 import { initializeProject } from './index/init.js';
+import { migrateProject } from './index/migration.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
 import { inspectProjectStackSection } from './index/stack-section-inspection.js';
 import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
+import { uniqueSorted } from './index/utils.js';
+import { inspectProject } from './index/project-inspection.js';
 import { verifyProject } from './index/verification.js';
+import { projectSessionContext, projectTurnContext } from './index/session-context.js';
+import { withTrustedGitRepository } from './index/process.js';
 
-export { GENESIS_CONTRACTS };
+export { inspectProject };
+export { listTemplates } from './index/template-catalog.js';
+export { applyTemplate } from './index/template-project.js';
+import {
+  HOST_CONTEXT_RESOLVER_DATA_ENV,
+  HOST_CONTEXT_RESOLVER_ENV,
+  SESSION_CONTEXT_INSTALLED_ENV,
+} from './index/host-context-resolver.js';
+
+export {
+  GENESIS_CONTRACTS,
+  HOST_CONTEXT_RESOLVER_DATA_ENV,
+  HOST_CONTEXT_RESOLVER_ENV,
+  SESSION_CONTEXT_INSTALLED_ENV,
+  projectSessionContext,
+  projectTurnContext,
+  withTrustedGitRepository,
+};
 
 function withIndexResult(result, index) {
-  const changedFiles = [...new Set([...result.changedFiles, ...index.changedFiles])].sort();
+  const changedFiles = uniqueSorted([...result.changedFiles, ...index.changedFiles]);
   const refreshedOnly = result.status === 'unchanged' && index.changedFiles.length > 0;
   return {
     ...result,
@@ -33,8 +67,28 @@ async function initializeWithIndex(projectRoot, stackPackages = []) {
   return withIndexResult(initialized, index);
 }
 
-export function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
-  return initializeWithIndex(projectRoot, stackPackages);
+export async function initialize({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  const initialized = await initializeWithIndex(projectRoot, stackPackages);
+  const inspection = await inspectProject({ projectRoot, stackPackages });
+  return { ...initialized, inspection, guidance: `${initialized.guidance}\n${inspection.state === 'adoption'
+    ? 'Existing application detected. Initialization has not documented it: open your agent to describe the project and choose what to run. Do not seed this repository.'
+    : inspection.state === 'new'
+      ? 'Ready for a new project. Open your agent or list ready-made starting points with genesis templates list.'
+      : 'Open your agent to continue. Session startup does not run application verification.'}` };
+}
+
+export async function migrate({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  const migrated = await migrateProject({ projectRoot, stackPackages });
+  const index = await buildProjectIndex({ projectRoot, stackPackages });
+  const result = withIndexResult(migrated, index);
+  const checked = await checkProject({ projectRoot, stackPackages });
+  return {
+    ...result,
+    projectFormat: checked.projectFormat,
+    check: checked,
+    diagnostics: [...result.diagnostics, ...checked.diagnostics],
+    guidance: checked.guidance,
+  };
 }
 
 export async function adoptProject({
@@ -94,8 +148,28 @@ export function inspectEnvironment(options) {
   return inspectProjectEnvironment(options);
 }
 
+export function inspectCollaboration(options) {
+  return inspectProjectCollaboration(options);
+}
+
 export function inspectStackSection(options) {
   return inspectProjectStackSection(options);
+}
+
+export function listEngineeringProfiles() {
+  return listEngineeringProfileCatalog();
+}
+
+export function inspectEngineering(options) {
+  return inspectProjectEngineering(options);
+}
+
+export function setEngineeringProfile(options) {
+  return selectEngineeringProfile(options);
+}
+
+export function setCollaboration(options) {
+  return setProjectCollaboration(options);
 }
 
 export function generatePrompt(options) {
@@ -129,3 +203,25 @@ export function verify(options) {
 export function check(options) {
   return checkProject(options);
 }
+
+async function projectSkillContext({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  requireCurrentProjectFormat(await inspectProjectFormatAtRoot(root), { allowUninitialized: true });
+  return { projectRoot: root, stack: await readStack(root, { stackPackages }) };
+}
+
+export async function inspectSkills(options) {
+  return inspectProjectSkills(await projectSkillContext(options));
+}
+
+export async function syncSkills(options) {
+  const context = await projectSkillContext(options);
+  const result = await syncProjectSkills(context);
+  return {
+    ...result,
+    inspection: await inspectProjectSkills(context),
+    guidance: 'Review changed skills in the ordinary Git diff. An assistant that already loaded them needs its supported context refresh before using the new guidance.',
+  };
+}
+
+export { inspectSubsystems } from './index/subsystems.js';

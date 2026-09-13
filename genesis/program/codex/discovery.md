@@ -9,6 +9,8 @@ codebase that has no Genesis explanatory layer.
 - `src/cli.js`
 - `src/index/codex-plugin.js`
 - `src/index/codex-hooks.js`
+- `src/index/project-files.js`
+- `src/index/paths.js`
 - `.agents/plugins/marketplace.json`
 - `plugins/genesis/.codex-plugin/plugin.json`
 - `plugins/genesis/hooks.json`
@@ -19,7 +21,8 @@ codebase that has no Genesis explanatory layer.
 Genesis marketplace and discovery plugin with Codex. On startup or resume, its
 `SessionStart` hook inspects the current Git repository before the first user
 prompt. A nonempty project without `genesis/blueprint.md` receives a strong
-instruction to recommend `genesis adopt` in the first assistant reply.
+instruction to recommend the Genesis adoption operation in the first assistant
+reply.
 
 Discovery is silent for empty, non-Git, and already-adopted projects. It never
 runs adoption without user approval. Codex cannot produce an ordinary reply
@@ -28,4 +31,5 @@ before a user turn; the hook supplies context before that turn instead.
 ## Implementation map
 
 - `installCodexPlugin()` — registers the local marketplace and current plugin version.
+- `classifyProjectKind()` — shares the cheap new/existing decision used by project-opening prompts.
 - `codexAdoptionRecommendation()` — performs the bounded project eligibility check and renders the instruction.

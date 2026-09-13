@@ -1,9 +1,24 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
+import { realpath } from 'node:fs/promises';
+import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 
 const MAX_DIAGNOSTIC_OUTPUT = 16_384;
 const DEFAULT_TERMINATION_GRACE_MS = 1_000;
+const trustedGitRepository = new AsyncLocalStorage();
+
+/** A host may explicitly trust one validated worktree for this async operation. */
+export async function withTrustedGitRepository(repositoryRoot, operation) {
+  if (typeof repositoryRoot !== 'string' || !path.isAbsolute(repositoryRoot) || repositoryRoot.includes('*')) {
+    throw new TypeError('Git repository trust requires an explicit absolute worktree path without wildcards.');
+  }
+  if (typeof operation !== 'function') throw new TypeError('Git repository trust requires an operation.');
+  const root = await realpath(repositoryRoot);
+  if (root.includes('*')) throw new TypeError('Git repository trust does not accept wildcard paths.');
+  return trustedGitRepository.run(root, operation);
+}
 
 function processTerminationError(code, message) {
   const error = new Error(message);
@@ -180,10 +195,12 @@ export async function runProcess(command, args, {
 }
 
 export async function runGit(cwd, args, options = {}) {
+  const trustedRoot = trustedGitRepository.getStore();
   return runProcess('git', [
     '-c', 'core.hooksPath=/dev/null',
     '-c', 'commit.gpgSign=false',
     '-c', 'core.fsmonitor=false',
+    ...(trustedRoot ? ['-c', `safe.directory=${trustedRoot}`] : []),
     ...args,
   ], {
     cwd,
@@ -193,6 +210,8 @@ export async function runGit(cwd, args, options = {}) {
       ...options.env,
     }),
     maxBytes: options.maxBytes,
+    timeoutMs: options.timeoutMs,
+    signal: options.signal,
     code: options.code || 'GIT_EXEC_FAILED',
   });
 }

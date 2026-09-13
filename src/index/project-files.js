@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { runGit } from './process.js';
 import { pathState } from './utils.js';
+import { inspectProjectContent } from './project-inspection.js';
 
 async function visiblePaths(projectRoot) {
   const [visible, deleted] = await Promise.all([
@@ -21,4 +22,10 @@ export async function gitVisibleFileStates(projectRoot, { includePath = () => tr
     states.set(file, await pathState(path.join(projectRoot, file)));
   }
   return states;
+}
+
+/** Classifies opening behavior from cheap Git-visible paths and selected Stack state. */
+export async function classifyProjectKind({ projectRoot } = {}) {
+  const content = await inspectProjectContent(projectRoot);
+  return content.kind === 'existing' ? 'existing' : 'new';
 }

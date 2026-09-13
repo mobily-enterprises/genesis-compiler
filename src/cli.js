@@ -4,35 +4,69 @@ import { parseArgs } from 'node:util';
 import {
   addStack,
   adoptProject,
+  applyTemplate,
   check,
   generatePrompt,
   getContext,
   indexCodebase,
   initialize,
+  inspectCollaboration,
+  inspectEngineering,
   inspectEnvironment,
   inspectStackSection,
+  inspectSubsystems,
+  inspectProject,
+  inspectSkills,
   installCodex,
+  listEngineeringProfiles,
   listStackPieces,
+  listTemplates,
+  migrate,
+  setCollaboration,
+  setEngineeringProfile,
+  syncSkills,
   verify,
 } from './index.js';
 import {
   codexAdoptionRecommendation,
-  codexSessionContext,
-  completeCodexTurn,
-  discardCodexTurn,
-  recordCodexTurn,
 } from './index/codex-hooks.js';
+import { engineeringProfile, readEngineeringBaseline } from './index/engineering.js';
 import { asDiagnostic, fail } from './index/errors.js';
+import {
+  HOST_CONTEXT_INPUT_ENV,
+  HOST_CONTEXT_RESOLVER_ENV,
+  SESSION_CONTEXT_INSTALLED_ENV,
+  resolveConfiguredHostContext,
+} from './index/host-context-resolver.js';
+import {
+  inspectProjectFormat,
+  projectFormatDiagnostic,
+} from './index/project-format.js';
+import { projectSessionContext, projectTurnContext } from './index/session-context.js';
+import { installedFirstPartyStackPackages } from './index/stack-catalog.js';
+import { readStack } from './index/stack.js';
 
 const USAGE = `Usage:
   genesis init
   genesis adopt [product guidance...]
   genesis codex install
+  genesis collaboration show
+  genesis collaboration set <tone> <response-length> <experience> <explanation-style> [project requirements...]
+  genesis engineering list
+  genesis engineering show [profile]
+  genesis engineering set <profile>
   genesis stack list
   genesis stack add <piece...>
+  genesis skills sync
+  genesis templates list
+  genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
   genesis index [function-or-path...]
+  genesis migrate
+  genesis inspect subsystems
   genesis inspect environment
+  genesis inspect project
+  genesis inspect skills
   genesis inspect section <name>
   genesis prompt [request...]
   genesis prompt --task <start|adopt|work|deslop|program|blueprint|describe|review> [request...]
@@ -42,6 +76,7 @@ const USAGE = `Usage:
 Options:
   --project-root <path>  Set the project root (default: current directory)
   --stack-package <name> Add an installed external Stack package (repeatable)
+  --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
   --json                 Emit one machine-readable result
   -h, --help             Show this help
@@ -51,7 +86,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'context', 'hook', 'index', 'init', 'inspect', 'prompt', 'stack', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'skills', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -69,6 +104,7 @@ function parseCommand(argv) {
         json: { type: 'boolean', default: false },
         'project-root': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
+        'template-source': { type: 'string', multiple: true, default: [] },
         task: { type: 'string' },
       },
     });
@@ -79,13 +115,41 @@ function parseCommand(argv) {
     json: parsed.values.json,
     projectRoot: parsed.values['project-root'],
     stackPackages: parsed.values['stack-package'],
+    templateSources: parsed.values['template-source'].map((source) => {
+      const separator = source.indexOf('=');
+      if (separator < 1) fail('CLI_TEMPLATE_SOURCE_INVALID', 'Use --template-source namespace=repository[#branch].');
+      const repositoryRef = source.slice(separator + 1);
+      const hash = repositoryRef.lastIndexOf('#');
+      return { namespace: source.slice(0, separator), repository: hash < 0 ? repositoryRef : repositoryRef.slice(0, hash), branch: hash < 0 ? 'main' : repositoryRef.slice(hash + 1) };
+    }),
     task: parsed.values.task,
   };
   const operands = parsed.positionals;
+  if (options.templateSources.length && command !== 'templates') {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --template-source is not applicable to ${command}.`);
+  }
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
   }
-  if (command === 'stack') {
+  if (command === 'templates') {
+    if (!(operands[0] === 'list' && operands.length === 1) && !(operands[0] === 'apply' && operands.length === 2)) {
+      fail('CLI_TEMPLATE_ACTION_REQUIRED', 'Use templates list or templates apply <catalogue:technology/variant>.');
+    }
+  } else if (command === 'collaboration') {
+    const [action] = operands;
+    if (!['show', 'set'].includes(action)) {
+      fail('CLI_COLLABORATION_ACTION_REQUIRED', 'Command collaboration requires show or set.');
+    }
+    if (action === 'show' && operands.length !== 1) {
+      fail('CLI_EXTRA_ARGUMENT', 'Command collaboration show accepts no extra arguments.');
+    }
+    if (action === 'set' && operands.length < 5) {
+      fail(
+        'CLI_COLLABORATION_VALUES_REQUIRED',
+        'Command collaboration set requires tone, response length, experience, and explanation style.',
+      );
+    }
+  } else if (command === 'stack') {
     if (!['list', 'add'].includes(operands[0])) {
       fail('CLI_STACK_ACTION_REQUIRED', 'Command stack requires list or add.');
     }
@@ -95,6 +159,24 @@ function parseCommand(argv) {
     if (operands[0] === 'list' && operands.length !== 1) {
       fail('CLI_EXTRA_ARGUMENT', 'Command stack list accepts no extra arguments.');
     }
+  } else if (command === 'engineering') {
+    const [action] = operands;
+    if (!['list', 'show', 'set'].includes(action)) {
+      fail('CLI_ENGINEERING_ACTION_REQUIRED', 'Command engineering requires list, show, or set.');
+    }
+    if (action === 'list' && operands.length !== 1) {
+      fail('CLI_EXTRA_ARGUMENT', 'Command engineering list accepts no extra arguments.');
+    }
+    if (action === 'show' && operands.length > 2) {
+      fail('CLI_EXTRA_ARGUMENT', 'Command engineering show accepts at most one profile.');
+    }
+    if (action === 'set' && operands.length !== 2) {
+      fail('CLI_ENGINEERING_PROFILE_REQUIRED', 'Command engineering set requires exactly one profile.');
+    }
+  } else if (command === 'skills') {
+    if (operands.length !== 1 || operands[0] !== 'sync') {
+      fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
+    }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
       fail('CLI_CODEX_ACTION_REQUIRED', 'Command codex requires exactly: install.');
@@ -102,16 +184,16 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && operands[0] === 'environment';
+    const ordinaryInspection = operands.length === 1 && ['environment', 'project', 'skills', 'subsystems'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires environment or section <name>.',
+        'Command inspect requires project, environment, skills, subsystems, or section <name>.',
       );
     }
-  } else if (command === 'hook' && (operands.length !== 1 || !['begin', 'discover', 'end', 'session', 'stop'].includes(operands[0]))) {
-    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, begin, stop, end.');
+  } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
+    fail('CLI_HOOK_ACTION_REQUIRED', 'Command hook requires exactly one of: discover, session, turn.');
   } else if (!['adopt', 'context', 'hook', 'index', 'inspect', 'prompt'].includes(command) && operands.length > 0) {
     fail('CLI_EXTRA_ARGUMENT', `Command ${command} accepts no arguments.`);
   }
@@ -129,7 +211,12 @@ function namedItems(label, values) {
 }
 
 function writeCheck(result) {
+  const format = result.projectFormat;
+  const version = format.projectVersion === null ? format.status : format.projectVersion;
+  line(process.stdout, `Project format: ${version} (${format.status}; CLI supports ${format.supportedVersion})`);
   line(process.stdout, `Blueprint: ${result.blueprint}`);
+  line(process.stdout, `Collaboration approach: ${result.collaboration}`);
+  line(process.stdout, `Engineering approach: ${result.engineering}`);
   line(process.stdout, `Stack: ${result.stack}`);
   line(process.stdout, `Agent Skills: ${result.skills}`);
   line(process.stdout, `Program: ${result.program}`);
@@ -144,12 +231,52 @@ function writeCheck(result) {
   line(process.stdout, `Check: ${result.status}`);
 }
 
+function writeCollaboration(result) {
+  line(process.stdout, `Tone: ${result.tone}`);
+  line(process.stdout, `Response length: ${result.responseLength}`);
+  line(process.stdout, `Assumed experience: ${result.experience}`);
+  line(process.stdout, `Explanation style: ${result.explanationStyle}`);
+  if (result.requirements) {
+    line(process.stdout, 'Project requirements:');
+    line(process.stdout, result.requirements);
+  }
+  if (result.action === 'set') {
+    namedItems('Changed files', result.changedFiles);
+    line(process.stdout, `collaboration: ${result.status}`);
+  }
+}
+
+function writeEngineering(result) {
+  if (result.action === 'list') {
+    for (const profile of result.profiles) {
+      line(process.stdout, `${profile.id}: ${profile.name} — ${profile.description}`);
+    }
+    return;
+  }
+  if (result.profile) {
+    line(process.stdout, `${result.profile.name} (${result.profile.id})`);
+    line(process.stdout, result.profile.description);
+  }
+  if (result.guidance) {
+    line(process.stdout, '');
+    line(process.stdout, result.guidance);
+  }
+  if (result.action === 'set') {
+    namedItems('Changed files', result.changedFiles);
+    line(process.stdout, `engineering: ${result.status}`);
+  } else if (result.status) {
+    line(process.stdout, `Engineering approach: ${result.status}`);
+  }
+}
+
 function writeInspection(result) {
   const title = result.inspection[0].toUpperCase() + result.inspection.slice(1);
   line(process.stdout, `${title}: ${result.status}`);
   namedItems('Components', result.components);
   namedItems('Runtimes', result.runtimeRequirements);
-  if (result.inspection === 'environment') {
+  if (result.inspection === 'subsystems') {
+    namedItems('Subsystems', result.subsystems.map(({ id, title }) => `${id}: ${title}`));
+  } else if (result.inspection === 'environment') {
     namedItems('Public defaults', result.environmentDefaults.map(({ name, value }) => `${name}=${value}`));
     namedItems('Environment files', result.files.map(({ format, path: filePath }) => `${format}: ${filePath}`));
   } else if (result.inspection === 'section') {
@@ -163,6 +290,27 @@ function writeInspection(result) {
 }
 
 function writeResult(command, result) {
+  if (command === 'inspect' && result.inspection === 'skills') {
+    line(process.stdout, `Agent Skills: ${result.status}`);
+    for (const skill of result.skills) line(process.stdout, `  - ${skill.name}: ${skill.status}`);
+    for (const diagnostic of result.diagnostics) line(process.stdout, `${diagnostic.code}: ${diagnostic.message}`);
+    return;
+  }
+  if (command === 'templates') {
+    if (result.templates) for (const entry of result.templates) line(process.stdout, `${entry.id}: ${entry.name} — ${entry.description}`);
+    else {
+      line(process.stdout, `Applied ${result.template.id} from ${result.source.repository} (${result.source.branch} at ${result.source.revision}).`);
+      namedItems('Changed files', result.changedFiles);
+      line(process.stdout, result.guidance);
+    }
+    return;
+  }
+  if (command === 'inspect' && result.inspection === 'project') {
+    line(process.stdout, `Project: ${result.state}; source: ${result.content.kind}; Genesis: ${result.projectFormat.status}`);
+    line(process.stdout, `Next action: ${result.nextAction}. Templates: ${result.templateEligible ? 'available' : 'not applicable'}.`);
+    for (const diagnostic of result.diagnostics) line(process.stdout, `${diagnostic.code}: ${diagnostic.message}`);
+    return;
+  }
   if (command === 'prompt') {
     process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
     return;
@@ -177,6 +325,14 @@ function writeResult(command, result) {
   }
   if (command === 'check') {
     writeCheck(result);
+    return;
+  }
+  if (command === 'engineering') {
+    writeEngineering(result);
+    return;
+  }
+  if (command === 'collaboration') {
+    writeCollaboration(result);
     return;
   }
   if (command === 'context') {
@@ -206,8 +362,7 @@ function writeResult(command, result) {
     return;
   }
   if (command === 'hook') {
-    if (['discover', 'session'].includes(result.kind) && result.output) line(process.stdout, result.output);
-    else if (result.kind === 'stop') line(process.stdout, JSON.stringify(result.output));
+    if (['discover', 'session', 'turn'].includes(result.kind) && result.output) line(process.stdout, result.output);
     return;
   }
   if (command === 'stack' && Array.isArray(result.pieces)) {
@@ -229,31 +384,110 @@ function writeResult(command, result) {
     }
   }
   if (result.guidance) line(process.stdout, result.guidance);
+  if (result.prompt) {
+    line(process.stdout, '');
+    process.stdout.write(result.prompt.endsWith('\n') ? result.prompt : `${result.prompt}\n`);
+  }
   line(process.stdout, `${command}: ${result.status}`);
 }
 
-async function hookInput() {
-  if (process.stdin.isTTY) fail('CODEX_HOOK_INPUT_INVALID', 'Codex hook input must be supplied on stdin.');
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of process.stdin) {
-    bytes += chunk.length;
-    if (bytes > 1024 * 1024) fail('CODEX_HOOK_INPUT_INVALID', 'Codex hook input exceeds 1 MiB.');
-    chunks.push(chunk);
+async function hookSessionId(environment = process.env) {
+  if (!environment[HOST_CONTEXT_RESOLVER_ENV]) return null;
+  let source = environment[HOST_CONTEXT_INPUT_ENV];
+  if (source === undefined && !process.stdin.isTTY) {
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of process.stdin) {
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > 16 * 1024) {
+        fail('HOST_CONTEXT_INPUT_INVALID', 'The host hook input exceeds 16 KiB.');
+      }
+      chunks.push(chunk);
+    }
+    source = Buffer.concat(chunks).toString('utf8');
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (error) {
-    fail('CODEX_HOOK_INPUT_INVALID', `Codex hook input is invalid JSON: ${error.message}.`);
+  if (!String(source || '').trim()) return null;
+  let input;
+  try {
+    input = JSON.parse(source);
+  } catch {
+    fail('HOST_CONTEXT_INPUT_INVALID', 'The host hook input must contain JSON.');
   }
+  const sessionId = input?.sessionId ?? input?.session_id;
+  return typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null;
+}
+
+async function cliStackPackages(projectRoot, supplied) {
+  if (supplied.length > 0) return supplied;
+  try {
+    const stack = await readStack(projectRoot);
+    if (stack.stackPackages.length > 0) return [];
+  } catch (error) {
+    if (error?.code !== 'STACK_REQUIRED') return [];
+  }
+  return installedFirstPartyStackPackages({ projectRoot });
 }
 
 async function execute({ command, operands, options }, { signal } = {}) {
   const projectRoot = options.projectRoot || process.cwd();
-  const stackPackages = options.stackPackages || [];
+  const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
   if (command === 'init') return initialize({ projectRoot, stackPackages });
+  if (command === 'templates') {
+    const templateOptions = { projectRoot, stackPackages, templateSources: options.templateSources };
+    return operands[0] === 'list' ? listTemplates(templateOptions) : applyTemplate({ ...templateOptions, templateId: operands[1] });
+  }
+  if (command === 'migrate') return migrate({ projectRoot, stackPackages });
+  if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
   if (command === 'adopt') {
     return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
   }
   if (command === 'codex') return installCodex();
+  if (command === 'collaboration') {
+    if (operands[0] === 'show') {
+      return { action: 'show', ...await inspectCollaboration({ projectRoot }) };
+    }
+    return {
+      action: 'set',
+      ...await setCollaboration({
+        projectRoot,
+        tone: operands[1],
+        responseLength: operands[2],
+        experience: operands[3],
+        explanationStyle: operands[4],
+        ...(operands.length > 5 ? { requirements: operands.slice(5).join(' ') } : {}),
+      }),
+    };
+  }
+  if (command === 'engineering') {
+    if (operands[0] === 'list') {
+      return { action: 'list', status: 'ok', profiles: await listEngineeringProfiles() };
+    }
+    if (operands[0] === 'show') {
+      if (!operands[1]) return { action: 'show', ...await inspectEngineering({ projectRoot }) };
+      const [baseline, profile] = await Promise.all([
+        readEngineeringBaseline(),
+        engineeringProfile(operands[1]),
+      ]);
+      return {
+        action: 'show',
+        status: 'ready',
+        profile,
+        guidance: [
+          '## Universal complexity gate',
+          '',
+          baseline,
+          '',
+          '## Profile guidance',
+          '',
+          profile.guidance,
+        ].join('\n'),
+      };
+    }
+    return {
+      action: 'set',
+      ...await setEngineeringProfile({ profile: operands[1], projectRoot }),
+    };
+  }
   if (command === 'stack') {
     if (operands[0] === 'list') {
       return { status: 'ok', pieces: await listStackPieces({ projectRoot, stackPackages }) };
@@ -281,7 +515,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
         }),
       };
     }
-    const inspections = { environment: inspectEnvironment };
+    const inspections = { subsystems: inspectSubsystems, environment: inspectEnvironment, project: inspectProject, skills: inspectSkills };
     return {
       inspection: operands[0],
       ...await inspections[operands[0]]({ projectRoot, stackPackages }),
@@ -291,17 +525,38 @@ async function execute({ command, operands, options }, { signal } = {}) {
     if (operands[0] === 'discover') {
       return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
     }
-    if (operands[0] === 'session') {
-      return { kind: 'session', ...await codexSessionContext({ projectRoot }) };
+    const scope = operands[0];
+    if (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1') {
+      return { kind: 'session', status: 'ready', output: '' };
     }
-    const input = await hookInput();
-    if (operands[0] === 'begin') {
-      return { kind: 'begin', ...await recordCodexTurn({ input, projectRoot }) };
+    const providerSessionId = await hookSessionId();
+    const hostContext = await resolveConfiguredHostContext({
+      projectRoot,
+      providerSessionId,
+      scope,
+    });
+    if (scope === 'turn') {
+      return hostContext === null
+        ? { kind: 'turn', status: 'ready', output: '' }
+        : {
+            kind: 'turn',
+            ...await projectTurnContext({
+              hostDriver: () => hostContext,
+              hostDriverInput: { scope: 'turn' },
+            }),
+          };
     }
-    if (operands[0] === 'end') {
-      return { kind: 'end', ...await discardCodexTurn({ input, projectRoot }) };
-    }
-    return { kind: 'stop', status: 'ready', output: await completeCodexTurn({ input, projectRoot }) };
+    return {
+      kind: 'session',
+      ...await projectSessionContext({
+        ...(hostContext === null ? {} : {
+          hostDriver: () => hostContext,
+          hostDriverInput: { scope: 'session' },
+        }),
+        projectRoot,
+        stackPackages,
+      }),
+    };
   }
   if (command === 'verify') {
     return verify({
@@ -317,6 +572,34 @@ async function execute({ command, operands, options }, { signal } = {}) {
   fail('CLI_UNKNOWN_COMMAND', `Unknown command: ${command}`);
 }
 
+async function optionalProjectFormat(projectRoot) {
+  try {
+    return await inspectProjectFormat({ projectRoot });
+  } catch (error) {
+    if (error?.code === 'GIT_REPOSITORY_REQUIRED') return null;
+    throw error;
+  }
+}
+
+function requiresCurrentProjectFormat(command, operands) {
+  if (['check', 'codex', 'hook', 'migrate'].includes(command)) return false;
+  if (command === 'engineering') {
+    return operands[0] === 'set' || (operands[0] === 'show' && operands.length === 1);
+  }
+  return command !== 'help';
+}
+
+function withProjectFormatWarning(result, projectFormat, diagnostic) {
+  if (!diagnostic) return result;
+  const warnings = [...(result.warnings || [])];
+  if (!warnings.some((warning) => warning.code === diagnostic.code)) warnings.unshift(diagnostic);
+  return {
+    ...result,
+    projectFormat: result.projectFormat || projectFormat,
+    warnings,
+  };
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
   let options = {};
   const controller = new AbortController();
@@ -328,14 +611,31 @@ export async function runCli(argv = process.argv.slice(2)) {
       return 0;
     }
     options = parsed.options;
+    const projectFormat = await optionalProjectFormat(options.projectRoot || process.cwd());
+    const formatDiagnostic = projectFormatDiagnostic(projectFormat);
+    if (formatDiagnostic && !options.json) {
+      line(process.stderr, `WARNING: ${formatDiagnostic.message}`);
+    }
+    if (formatDiagnostic && requiresCurrentProjectFormat(parsed.command, parsed.operands)) {
+      fail(formatDiagnostic.code, formatDiagnostic.message, formatDiagnostic.details);
+    }
     const finiteCommand = parsed.command === 'verify';
     if (finiteCommand) {
       process.once('SIGINT', abort);
       process.once('SIGTERM', abort);
     }
-    const result = await execute(parsed, { signal: controller.signal });
+    const result = withProjectFormatWarning(
+      await execute(parsed, { signal: controller.signal }),
+      projectFormat,
+      formatDiagnostic,
+    );
     if (options.json) line(process.stdout, JSON.stringify(result));
-    else writeResult(parsed.command, result);
+    else {
+      writeResult(parsed.command, result);
+      for (const warning of result.warnings || []) {
+        if (warning.code !== formatDiagnostic?.code) line(process.stderr, `WARNING: ${warning.code}: ${warning.message}`);
+      }
+    }
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
   } catch (error) {
     const diagnostic = asDiagnostic(error);

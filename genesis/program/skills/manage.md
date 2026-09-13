@@ -5,20 +5,49 @@ shadowing or overwriting skills owned by the user, host, or another package.
 
 ## Sources
 
+- `src/index.js`
+- `src/cli.js`
 - `src/index/agent-skills.js`
 - `skills/genesis-project/SKILL.md`
 - `skills/genesis-program/SKILL.md`
 - `skills/genesis-deslop/SKILL.md`
-- `packages/genesis-stack/stacks/pieces/jskit.md`
 
 ## Public contract
 
-`genesis init`, `genesis adopt`, and `genesis stack add` synchronize complete
-standard Agent Skill directories below `.agents/skills/`. Every project gets
-the three Genesis workflow skills. A selected Stack piece may add one
-authoritative skill from Genesis or an installed npm package. Generic official
-or host skills coexist normally and are not replaced by home-grown Genesis
-variants.
+`genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`
+synchronize complete standard Agent Skill directories below `.agents/skills/`.
+`syncSkills()` and `genesis skills sync` perform that synchronization alone,
+returning changed paths, preservation diagnostics, and a fresh inspection.
+They do not initialize hooks or project files, migrate formats, build indexes,
+install packages, or execute verification. A second synchronization is a no-op.
+Every project gets the three Genesis workflow skills. A selected Stack piece
+may add one authoritative skill from Genesis or an installed npm package only
+when it explicitly declares that skill. Selecting a technology does not imply
+one. Generic official or host skills coexist normally and are not replaced by
+home-grown Genesis variants.
+
+Before the first Genesis operation, the project and cleanup workflow skills
+direct agents to classify the repository from its root `package.json`. A
+repository whose manifest is `genesis-compiler` or declares that exact package
+uses `npm exec --no -- genesis <arguments>` without fetching or falling back to
+another version. Every other repository must skip `npm exec`, resolve an
+existing `genesis` executable on `PATH`, and invoke it directly. Neither a
+Genesis operation nor the unsupported `genesis --version` flag is an
+availability probe, and the skills never install or update Genesis merely to
+satisfy an instruction. Successful selection is routine and remains
+unnarrated: the skills report invocation details only when resolution fails or
+the person asks, and never characterize direct `PATH` use as a fallback.
+User-facing updates follow the configured Collaboration approach, including
+technical depth and response length, and report concrete progress instead of
+announcing that the agent is following guidance.
+When Deslop is requested directly, its workflow skill generates the canonical
+Deslop prompt once in the same turn so selected Stack cleanup guidance and
+project customization are included; an already-rendered Deslop task is not
+generated again.
+Its default scope is the invoking agent's own task changes across preceding
+turns, including uncommitted work. Explicit commits or ranges override that
+default. The skill requires the agent to establish ownership from task history
+and preserve unrelated edits and the index, without requiring a clean worktree.
 
 The small `.agents/skills/.genesis-managed.json` manifest records only copies
 Genesis owns. Synchronization updates unmodified owned copies, removes an
@@ -28,9 +57,31 @@ YAML name and description metadata, safe ordinary files, a directory name
 matching the skill name, and relative Markdown references that exist inside the
 same relocatable Skill root.
 
+`inspectSkills()`, `genesis inspect skills`, and the skill portion of `genesis
+check` compare the project copy with both its recorded ownership and its
+currently selected source. An unchanged older managed copy is outdated, not
+current. Customized and unmanaged copies remain preserved. Outdated ownership
+metadata for an already-current copy is repaired without replacing its files.
+Inspection returns per-skill status for valid copies and diagnostics for missing
+or invalid copies; aggregate precedence is invalid, missing, outdated,
+customized (including unmanaged), then current.
+
+When the project declares `genesis-compiler`, its installed dependency supplies
+the core skills even to an embedding compiler. Missing declared dependencies
+fail explicitly. Genesis's own source repository uses its source skills; other
+projects use the running compiler's package. Selected technology skills retain
+their declared source resolution. Updating the package remains separate from
+synchronizing its project copies.
+
+Context, prompt, and session guidance expose maintenance diagnostics without
+changing source. CLI text and JSON carry those same diagnostics. Synchronization
+does not restart an assistant or rewrite its context; the person or host owns
+the provider's supported refresh lifecycle.
+
 ## Implementation map
 
 - `projectSkillPlan()` — resolves core and selected authoritative skill sources.
 - `syncProjectSkills()` — safely reconciles owned copies with project directories.
-- `inspectProjectSkills()` — reports current, customized, missing, or invalid skill state.
+- `skillStatus()` — classifies ownership and freshness for both inspection and synchronization.
+- `inspectProjectSkills()` — reports current, outdated, customized, missing, or invalid aggregate state.
 - `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.

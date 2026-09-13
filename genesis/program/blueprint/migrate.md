@@ -1,0 +1,63 @@
+# Migrate Genesis project files
+
+Advances recognized Genesis project material to the format understood by the
+running tool without confusing migration with new-project initialization.
+
+## Sources
+
+- `src/index.js`
+- `src/cli.js`
+- `src/index/migration.js`
+- `src/index/project-format.js`
+- `src/index/init.js`
+- `src/index/check.js`
+- `src/index/collaboration.js`
+
+## Public contract
+
+`genesis/version` contains one non-negative project-file format epoch rather
+than the Genesis package release number.
+
+`migrate()` and `genesis migrate` advance an unversioned or older recognized
+Genesis project format to the current supported format. Migration is
+deterministic and forward-only: each installed step validates the legacy
+material before advancing its marker, and Genesis never downgrades a project
+created by a newer version. A project with no Genesis material uses
+initialization instead; an invalid format or unsupported migration fails with a
+concrete diagnostic and does not claim the target version.
+
+The format 1 to format 2 step snapshots the previously effective Resources,
+Environment defaults, Environment files, Verification, and opaque consumer
+operations into `genesis/stack.md`. Existing project sections remain
+authoritative. After this one-time materialization, current project reads no
+longer inherit operational contracts from a changing component catalog.
+
+The format 2 to format 3 step adds the default portable Collaboration
+declaration. Existing valid authored Collaboration source is preserved. A
+current-format project requires the declaration instead of silently applying a
+permanent compatibility default.
+
+After advancing the format, migration performs the ordinary initialization
+sync, refreshes both derived City projections, and returns a fresh structural
+check alongside the starting version, target version, current format projection,
+and changed-file list. This creates newly required managed files and updates
+Genesis-owned skills and hooks while preserving authored or customized material.
+Repeating migration on a current project converges without another format
+change.
+
+Before every non-help CLI invocation in a Git project, Genesis compares the
+project marker with the format supported by that CLI. A mismatch produces a
+human-readable warning; successful JSON operations carry the same condition as
+a structured warning, while blocked JSON operations return it as their error.
+Operations that interpret project files stop until the mismatch is resolved,
+while checking and migration remain available so people and hosts can determine
+and perform the required action.
+
+## Implementation map
+
+- `inspectProjectFormatAtRoot()` — classifies new, unversioned, older, current, newer, and invalid projects.
+- `projectFormatDiagnostic()` — supplies stable mismatch codes and corrective guidance.
+- `migrateProject()` — validates and applies installed forward steps, then reuses initialization synchronization.
+- `materializeProjectStackContracts()` — records format 1 component operations as format 2 project contracts.
+- `materializeDefaultCollaboration()` — records the format 3 collaboration declaration when it is absent.
+- `runCli()` — emits mismatch warnings and gates format-dependent commands.

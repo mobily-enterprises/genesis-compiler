@@ -15,15 +15,15 @@ data means.
 ## Public contract
 
 `inspectStackSection()` and `genesis inspect section <name>` return one exact
-project or selected-component section with its source, lines, content hash,
+project-owned section with its source, lines, content hash,
 Stack hash, and generic composition diagnostics. Genesis treats the body as an
 opaque value. The consumer that chose the section name owns its schema,
 validation, execution, and evidence of success.
 
-A project section replaces component defaults with the same name. Without a
-project declaration, exactly one component may provide the section; competing
-component declarations are blocked rather than merged. An absent section is
-honestly unconfigured.
+During selection, an existing project section wins; otherwise exactly one
+component proposal may be materialized. Competing component proposals are
+blocked rather than merged. Ordinary inspection never falls back to the
+catalog, and an absent section is honestly unconfigured.
 
 ## Implementation map
 

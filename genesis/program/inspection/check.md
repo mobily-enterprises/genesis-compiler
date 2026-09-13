@@ -8,6 +8,9 @@ software are semantically correct.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/check.js`
+- `src/index/project-format.js`
+- `src/index/collaboration.js`
+- `src/index/engineering.js`
 - `src/index/program.js`
 - `src/index/project-state.js`
 - `src/index/stack-preflight.js`
@@ -15,17 +18,34 @@ software are semantically correct.
 
 ## Public contract
 
-`check()` reports Blueprint and Stack validity, Program structural state,
-selected Agent Skill state, declared environment-input presence, and
-verification evidence as current, stale, missing, invalid, or unconfigured.
+`check()` first returns a `projectFormat` projection containing the marker path,
+status, recorded project version, supported version, and corrective action a
+host such as Vibe64 should take. Current and genuinely uninitialized projects
+continue through the ordinary structural inspection. Unversioned and older
+projects require attention and name migration as their action; a newer project
+is blocked and names a Genesis update; a malformed marker is invalid and names
+repair. While formats do not match, other project areas are reported as unknown
+rather than interpreted through an incompatible grammar.
+
+For a compatible format, `check()` reports Blueprint, Collaboration,
+Engineering, and Stack validity, Program structural state, selected Agent Skill
+state, declared environment-input presence, and verification evidence as
+current, stale, missing, invalid, or unconfigured.
 It also reports whether consumer-owned Stack sections compose unambiguously,
-without validating their private schemas.
+without validating their private schemas. A current-format Stack whose selected
+components still lack materialized project contracts is invalid rather than
+silently inheriting changed catalog operations.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
+Outdated unmodified Agent Skills require attention and name `genesis skills
+sync` as the narrow repair. Customizations remain preserved and visible in
+diagnostics; an unchanged installed copy is not automatically up to date.
 
 ## Implementation map
 
 - `inspectProgram()` — validates operation-module shape and cited source existence.
 - `inspectProjectSkills()` — validates selected project skill structure and ownership state.
 - `inspectVerification()` — compares recorded evidence with current code and Stack.
+- `inspectProjectFormatAtRoot()` — classifies the marker before format-dependent project material is read.
+- `formatMismatchResult()` — returns the host-facing action and leaves incompatible areas unknown.
 - `invalidResult()` — returns a bounded structural diagnostic for early failures.

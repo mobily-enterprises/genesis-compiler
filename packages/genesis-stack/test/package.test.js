@@ -11,6 +11,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.equal(manifest.name, "genesis-stack");
   assert.equal(manifest.genesis.stackPieces, "stacks/pieces");
   assert.equal(manifest.exports, undefined);
+  assert.equal(manifest.dependencies, undefined);
   assert.equal(manifest.peerDependencies, undefined);
 
   const pieces = (await readdir(path.join(root, manifest.genesis.stackPieces)))
@@ -25,6 +26,9 @@ test("genesis-stack is one static optional catalog containing every curated tech
     "jskit-postgresql.md",
     "jskit.md",
     "kotlin.md",
+    "laravel-mysql.md",
+    "laravel-postgresql.md",
+    "laravel.md",
     "mysql.md",
     "nodejs.md",
     "php.md",
@@ -37,8 +41,54 @@ test("genesis-stack is one static optional catalog containing every curated tech
   ]);
 
   const jskit = await readFile(path.join(root, manifest.genesis.stackPieces, "jskit.md"), "utf8");
-  assert.match(jskit, /Package: `@jskit-ai\/agent-docs`/u);
-  assert.match(jskit, /Path: `skills\/jskit`/u);
+  assert.doesNotMatch(jskit, /## Skill/u);
+  assert.doesNotMatch(jskit, /@jskit-ai\/agent-docs/u);
+  assert.match(jskit, /https:\/\/mobily-enterprises\.github\.io\/jskit-ai\//u);
+  assert.match(jskit, /one smallest JSKIT lane/u);
+  assert.match(jskit, /login-required records use the shell, authentication/u);
+  assert.match(jskit, /Do not compare every\s+foundation/u);
+  assert.match(jskit, /AUTH_LOCAL_SESSION_SECRET/u);
+  assert.match(jskit, /\/guide\/framework\/material-3/u);
+  assert.match(jskit, /\/guide\/app-setup\/existing-application-migration/u);
+  assert.match(jskit, /## Outputs/u);
+  assert.match(jskit, /^## Resource estimates$/mu);
+  assert.match(jskit, /^### Output `app`$/mu);
+  assert.match(jskit, /^- Startup typical MiB: `1024`$/mu);
+  assert.match(jskit, /^- Running typical MiB: `768`$/mu);
+  assert.match(jskit, /planning hints, not measured requirements/u);
+  assert.match(jskit, /- Mode: `interactive`/u);
+  assert.match(jskit, /#### Presentation/u);
+  assert.doesNotMatch(jskit, /## Launch/u);
   assert.match(jskit, /- Recreate on restore: `node_modules`/u);
   assert.doesNotMatch(jskit, /Recreate on restore: `dist`/u);
+  assert.doesNotMatch(
+    jskit,
+    /^- (?:Prepare|Build|Serve|Run|Verify).*`db:prepare`$/mu
+  );
+
+  const vue = await readFile(path.join(root, manifest.genesis.stackPieces, "vue.md"), "utf8");
+  assert.doesNotMatch(vue, /## Skill/u);
+  assert.match(vue, /https:\/\/vuejs\.org\/guide\//u);
+  assert.match(vue, /https:\/\/vuejs\.org\/api\//u);
+  assert.match(vue, /installed Vue major version/u);
+  assert.match(vue, /Options API or Composition API/u);
+  assert.doesNotMatch(vue, /^## Resource estimates$/mu);
+  assert.match(vue, /does not create a second service/u);
+  const nodejs = await readFile(path.join(root, manifest.genesis.stackPieces, "nodejs.md"), "utf8");
+  assert.doesNotMatch(nodejs, /^## Resource estimates$/mu);
+  assert.match(nodejs, /Never infer a command/u);
+
+  const cpp = await readFile(path.join(root, manifest.genesis.stackPieces, "cpp.md"), "utf8");
+  assert.match(cpp, /executable, a reusable library, or both/u);
+  assert.match(cpp, /do not survey alternative\s+build systems, libraries, engines, or layouts/u);
+
+  const laravelMysql = await readFile(
+    path.join(root, manifest.genesis.stackPieces, "laravel-mysql.md"),
+    "utf8"
+  );
+  assert.match(laravelMysql, /Default `DB_HOST`: `127\.0\.0\.1`/u);
+  assert.match(laravelMysql, /Default `DB_PORT`: `3306`/u);
+  assert.match(laravelMysql, /Default `DB_DATABASE`: `laravel`/u);
+  assert.match(laravelMysql, /Default `DB_USERNAME`: `root`/u);
+  assert.doesNotMatch(laravelMysql, /Default `DB_PASSWORD`/u);
 });

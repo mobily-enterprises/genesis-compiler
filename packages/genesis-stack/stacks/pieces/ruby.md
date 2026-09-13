@@ -12,6 +12,23 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
 
 - `ruby`
 
+## Guidance
+
+- For requested application integrations, read `integrations.json` and the
+  supplied static provider schema, credential/callback instructions and operation
+  contract. Configure only selected providers. Keep this file authoritative and
+  credentials behind Env references; request missing contract material instead
+  of guessing fields. Provider registrations, connections and billing state
+  belong to the application, not Genesis or its editor.
+- Use the existing Ruby command/service, JSON parsing and environment configuration with native Bundler HTTP/provider libraries. Preserve framework request authorization, raw webhook bytes and its transaction/job lifecycle.
+- Keep local administrator commands separate from authenticated app-user
+  routes and scope access to the app, environment and billable user/workspace.
+  Distributed clients must not embed shared secret credentials: use an app-owned
+  backend or a provider-supported public-client flow. For payments, consume the
+  supplied `extensions.payments` semantics and verify signatures, deduplication,
+  entitlement transitions and transactional credits using controlled fixtures.
+  Native implementation remains required; guidance is not a working connector.
+
 ## Deslop
 
 - Preserve established modules, public entry points, dependency boundaries,

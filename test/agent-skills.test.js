@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { access, chmod, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, chmod, cp, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+import { getContext, inspectSkills, projectSessionContext, syncSkills } from '../src/index.js';
 
 import {
   inspectProjectSkills,
@@ -13,6 +18,8 @@ import { addStackPieces, readStack } from '../src/index/stack.js';
 import { testProject } from './helpers.js';
 
 const CORE_SKILLS = ['genesis-deslop', 'genesis-program', 'genesis-project'];
+const exec = promisify(execFile);
+const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 
 async function skillTreeModes(directory) {
   const entries = [];
@@ -35,10 +42,22 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
 
   assert.deepEqual(Object.keys(manifest.skills).sort(), CORE_SKILLS);
   for (const name of CORE_SKILLS) {
-    assert.match(
-      await readFile(path.join(root, `.agents/skills/${name}/SKILL.md`), 'utf8'),
-      new RegExp(`^---\\nname: ${name}\\n`, 'u'),
-    );
+    const source = await readFile(path.join(root, `.agents/skills/${name}/SKILL.md`), 'utf8');
+    assert.match(source, new RegExp(`^---\\nname: ${name}\\n`, 'u'));
+    if (name !== 'genesis-program') {
+      assert.match(source, /Read the repository-root `package\.json`/u);
+      assert.match(source, /manifest's `name` is `genesis-compiler`/u);
+      assert.match(source, /npm exec --no -- genesis\s+<arguments>/u);
+      assert.match(source, /Otherwise, do not try `npm exec`/u);
+      assert.match(source, /command -v genesis/u);
+      assert.match(source, /Do not use a[\s\S]+`genesis --version` as an availability probe/u);
+      assert.match(source, /Never install or update Genesis/u);
+      assert.match(source, /Follow the configured Collaboration approach for user-facing updates/u);
+      assert.doesNotMatch(source, /otherwise-required work update about\s+using Genesis/u);
+      assert.match(source, /Successful invocation resolution is routine/u);
+      assert.match(source, /never describe direct `PATH` use as a fallback/u);
+      assert.match(source, /only when resolution fails or the user\s+explicitly asks/u);
+    }
     await access(path.join(root, `.agents/skills/${name}/agents/openai.yaml`));
   }
   await assert.rejects(access(path.join(root, '.agents/skills/nodejs/SKILL.md')));
@@ -68,27 +87,24 @@ test('Genesis-managed project files honor a shared-workspace umask', async (t) =
   }
 });
 
-test('selecting JSKIT installs its authoritative complete skill directory', async (t) => {
-  const stackPackages = ['genesis-stack'];
+test('a Stack package may install an externally owned complete skill directory', async (t) => {
+  const stackPackages = ['external-skill-stack'];
   const root = await testProject(t, { stack: [], stackPackages });
-  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root, stackPackages });
+  const result = await addStackPieces({ pieces: ['example-framework'], projectRoot: root, stackPackages });
 
-  assert.equal(result.changedFiles.includes('.agents/skills/jskit/SKILL.md'), true);
+  assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), true);
   for (const file of [
     'SKILL.md',
     'agents/openai.yaml',
-    'references/app-operations.md',
-    'references/crud-operations.md',
-    'references/material-3.md',
-    'references/ui-operations.md',
-  ]) await access(path.join(root, '.agents/skills/jskit', file));
+    'references/operations.md',
+  ]) await access(path.join(root, '.agents/skills/example-framework', file));
   assert.match(
-    await readFile(path.join(root, '.agents/skills/jskit/references/material-3.md'), 'utf8'),
-    /shared action\s+feedback\/snackbar path/u,
+    await readFile(path.join(root, '.agents/skills/example-framework/references/operations.md'), 'utf8'),
+    /complete\s+directory/u,
   );
   const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
   assert.equal(inspected.status, 'current');
-  assert.equal(inspected.skills.some(({ name }) => name === 'jskit'), true);
+  assert.equal(inspected.skills.some(({ name }) => name === 'example-framework'), true);
 });
 
 test('check reports a missing local Markdown reference in a managed skill', async (t) => {
@@ -150,6 +166,8 @@ test('skill synchronization repairs stale ownership metadata for an authoritativ
   manifest.skills['genesis-project'].hash = `sha256:${'0'.repeat(64)}`;
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
+  assert.equal((await inspectSkills({ projectRoot: root })).status, 'outdated');
+
   const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
   const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
   const repaired = JSON.parse(await readFile(manifestPath, 'utf8'));
@@ -157,6 +175,116 @@ test('skill synchronization repairs stale ownership metadata for an authoritativ
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_CUSTOMIZED'), false);
   assert.notEqual(repaired.skills['genesis-project'].hash, `sha256:${'0'.repeat(64)}`);
   assert.equal(inspected.status, 'current');
+  assert.deepEqual(result.changedFiles, ['.agents/skills/.genesis-managed.json']);
+});
+
+test('CLI and API detect an installed package upgrade and explicitly synchronize only managed skills', async (t) => {
+  const root = await testProject(t, {
+    stack: ['example-framework'],
+    stackPackages: ['external-skill-stack'],
+    commands: ['- Verify `sentinel`: `node` `-e` `require("fs").writeFileSync("verification-ran", "yes")`'],
+  });
+  const relativeSkill = '.agents/skills/example-framework/SKILL.md';
+  const skillPath = path.join(root, relativeSkill);
+  const original = await readFile(skillPath, 'utf8');
+  const expected = `${original}\nUse the updated package guidance.\n`;
+  await writeFile(path.join(root, 'node_modules/external-skill-stack/skills/example-framework/SKILL.md'), expected);
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const originalManifest = await readFile(manifestPath, 'utf8');
+  const projectFiles = ['blueprint.md', 'collaboration.md', 'engineering.md', 'stack.md', 'version'];
+  const projectBefore = await Promise.all(projectFiles.map((name) => readFile(path.join(root, 'genesis', name), 'utf8')));
+
+  const inspection = await inspectSkills({ projectRoot: root });
+  assert.equal(inspection.status, 'outdated');
+  assert.equal(inspection.skills.find(({ name }) => name === 'example-framework').status, 'outdated');
+  assert.equal(inspection.diagnostics[0].code, 'AGENT_SKILL_OUTDATED');
+  const checked = await checkProject({ projectRoot: root });
+  assert.equal(checked.skills, 'outdated');
+  assert.equal(checked.status, 'attention');
+  assert.match(checked.guidance, /genesis skills sync/u);
+  const context = await getContext({ paths: ['.'], projectRoot: root });
+  const session = await projectSessionContext({ projectRoot: root });
+  for (const result of [context, session]) {
+    assert.equal(result.warnings.some(({ code }) => code === 'AGENT_SKILL_OUTDATED'), true);
+  }
+  assert.match(session.output, /genesis skills sync/u);
+  for (const command of [['check'], ['inspect', 'skills'], ['context', '.']]) {
+    const plain = await exec(process.execPath, [cli, ...command, '--project-root', root]);
+    assert.match(plain.stdout + plain.stderr, /AGENT_SKILL_OUTDATED/u);
+    assert.match(plain.stdout + plain.stderr, /genesis skills sync/u);
+  }
+  const json = await exec(process.execPath, [cli, 'inspect', 'skills', '--project-root', root, '--json']);
+  const { inspection: target, ...cliInspection } = JSON.parse(json.stdout);
+  assert.equal(target, 'skills');
+  assert.deepEqual(cliInspection, inspection);
+  assert.equal(json.stderr, '');
+  assert.equal(await readFile(skillPath, 'utf8'), original);
+  assert.equal(await readFile(manifestPath, 'utf8'), originalManifest);
+
+  const synced = await exec(process.execPath, [cli, 'skills', 'sync', '--project-root', root, '--json']);
+  const result = JSON.parse(synced.stdout);
+  assert.equal(result.status, 'updated');
+  assert.equal(result.inspection.status, 'current');
+  assert.equal(result.changedFiles.includes(relativeSkill), true);
+  assert.equal(result.changedFiles.every((file) => file.startsWith('.agents/skills/')), true);
+  assert.equal(await readFile(skillPath, 'utf8'), expected);
+  const repeated = await syncSkills({ projectRoot: root });
+  assert.equal(repeated.status, 'unchanged');
+  assert.deepEqual(repeated.changedFiles, []);
+  assert.equal(repeated.inspection.status, 'current');
+  const plainSync = await exec(process.execPath, [cli, 'skills', 'sync', '--project-root', root]);
+  assert.match(plainSync.stdout, /skills: unchanged/u);
+  assert.deepEqual(await Promise.all(projectFiles.map((name) => readFile(path.join(root, 'genesis', name), 'utf8'))), projectBefore);
+  for (const absent of ['.genesis', '.codex', '.opencode', 'verification-ran']) {
+    await assert.rejects(access(path.join(root, absent)), { code: 'ENOENT' });
+  }
+});
+
+test('upgrading a skill package preserves both customized and unmanaged project copies', async (t) => {
+  for (const ownership of ['customized', 'unmanaged']) {
+    const root = await testProject(t, {
+      stack: ['example-framework'],
+      stackPackages: ['external-skill-stack'],
+    });
+    const location = path.join(root, '.agents/skills/example-framework/SKILL.md');
+    const original = await readFile(location, 'utf8');
+    const custom = `${original}\nKeep this project-specific instruction.\n`;
+    await writeFile(location, custom);
+    await writeFile(path.join(root, 'node_modules/external-skill-stack/skills/example-framework/SKILL.md'), `${original}\nNew upstream instruction.\n`);
+    if (ownership === 'unmanaged') {
+      const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      delete manifest.skills['example-framework'];
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+    const before = await inspectSkills({ projectRoot: root });
+    assert.equal(before.skills.find(({ name }) => name === 'example-framework').status, ownership);
+    const result = await syncSkills({ projectRoot: root });
+    assert.equal(result.inspection.status, 'customized');
+    assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), false);
+    assert.equal(await readFile(location, 'utf8'), custom);
+  }
+});
+
+test('a project-pinned compiler owns its skills even when a different compiler embeds the API', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const pinned = path.join(root, 'node_modules/genesis-compiler');
+  await mkdir(pinned, { recursive: true });
+  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '1.0.0' }));
+  await cp(new URL('../skills/', import.meta.url), path.join(pinned, 'skills'), { recursive: true });
+  const location = path.join(pinned, 'skills/genesis-project/SKILL.md');
+  const expected = `${await readFile(location, 'utf8')}\nGuidance from the project-pinned release.\n`;
+  await writeFile(location, expected);
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { 'genesis-compiler': '1.0.0' } }));
+
+  assert.equal((await inspectSkills({ projectRoot: root })).status, 'outdated');
+  const result = await syncSkills({ projectRoot: root });
+  assert.equal(result.inspection.status, 'current');
+  assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
+
+  await rm(pinned, { recursive: true });
+  await assert.rejects(syncSkills({ projectRoot: root }), { code: 'AGENT_SKILL_UNAVAILABLE' });
+  assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
 });
 
 test('shared group ACL execute bits do not turn a non-executable skill document into a customization', async (t) => {
@@ -171,20 +299,20 @@ test('shared group ACL execute bits do not turn a non-executable skill document 
 });
 
 test('skill synchronization preserves an unmanaged project skill with a selected name', async (t) => {
-  const stackPackages = ['genesis-stack'];
+  const stackPackages = ['external-skill-stack'];
   const root = await testProject(t, { stack: [], stackPackages });
-  const directory = path.join(root, '.agents/skills/jskit');
+  const directory = path.join(root, '.agents/skills/example-framework');
   const source = `---
-name: jskit
-description: Project-owned JSKIT instructions.
+name: example-framework
+description: Project-owned framework instructions.
 ---
 
-# Project JSKIT
+# Project framework
 `;
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'SKILL.md'), source);
 
-  const result = await addStackPieces({ pieces: ['jskit'], projectRoot: root, stackPackages });
+  const result = await addStackPieces({ pieces: ['example-framework'], projectRoot: root, stackPackages });
 
   assert.equal(await readFile(path.join(directory, 'SKILL.md'), 'utf8'), source);
   assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_EXTERNAL'), true);
@@ -215,13 +343,16 @@ description: Stock Vue instructions owned outside Genesis.
 });
 
 test('deselecting a Stack component removes only its unmodified managed skill', async (t) => {
-  const root = await testProject(t, { stack: ['nodejs', 'jskit'] });
+  const root = await testProject(t, {
+    stack: ['example-framework'],
+    stackPackages: ['external-skill-stack'],
+  });
   await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
 
   const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
 
-  assert.equal(result.changedFiles.includes('.agents/skills/jskit/SKILL.md'), true);
-  await assert.rejects(access(path.join(root, '.agents/skills/jskit/SKILL.md')));
+  assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), true);
+  await assert.rejects(access(path.join(root, '.agents/skills/example-framework/SKILL.md')));
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 });
 

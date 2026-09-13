@@ -242,12 +242,12 @@ async function describeSkill(directory, source) {
   };
 }
 
-async function packageDirectory(packageName, resolveFrom = null) {
+async function packageDirectory(packageName, resolveFrom = null, { projectOnly = false } = {}) {
   const roots = [
     ...(resolveFrom
       ? createRequire(path.join(resolveFrom, 'package.json')).resolve.paths(packageName) || []
       : []),
-    ...(require.resolve.paths(packageName) || []),
+    ...(projectOnly ? [] : require.resolve.paths(packageName) || []),
   ];
   for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
@@ -274,7 +274,7 @@ async function packageDirectory(packageName, resolveFrom = null) {
 async function resolveLocator(locator) {
   const root = locator.package
     ? await packageDirectory(locator.package, locator.resolveFrom)
-    : packageRoot;
+    : locator.root || packageRoot;
   const directory = path.join(root, locator.path);
   const source = locator.source || (
     locator.package
@@ -287,9 +287,23 @@ async function resolveLocator(locator) {
 }
 
 /** Resolves the three Genesis workflow skills plus authoritative selected Stack skills. */
-export async function projectSkillPlan(stack) {
+export async function projectSkillPlan(stack, { projectRoot } = {}) {
+  let coreRoot = packageRoot;
+  if (projectRoot) {
+    let manifest;
+    try { manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')); } catch (error) {
+      if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+    }
+    if (manifest?.name === 'genesis-compiler') {
+      coreRoot = projectRoot;
+    } else if (['dependencies', 'devDependencies', 'optionalDependencies'].some((field) => (
+      Object.hasOwn(manifest?.[field] || {}, 'genesis-compiler')
+    ))) {
+      coreRoot = await packageDirectory('genesis-compiler', projectRoot, { projectOnly: true });
+    }
+  }
   const locators = [
-    ...CORE_SKILLS,
+    ...CORE_SKILLS.map((skill) => ({ ...skill, root: coreRoot })),
     ...(stack?.components || []).flatMap((component) => (
       component.skill ? [{ ...component.skill, component: component.id }] : []
     )),
@@ -386,9 +400,19 @@ function targetFiles(skill) {
   return skill.files.map(({ path: file }) => `${SKILLS_ROOT}/${skill.name}/${file}`);
 }
 
+function skillStatus(installed, managed, expected) {
+  if (!installed) return 'missing';
+  if (!managed) return 'unmanaged';
+  if (installed.hash !== managed.hash && installed.hash !== expected.hash) return 'customized';
+  if (installed.hash !== expected.hash || managed.hash !== expected.hash || managed.source !== expected.source) {
+    return 'outdated';
+  }
+  return 'current';
+}
+
 /** Installs only Genesis-owned or authoritative Stack-declared skills. */
 export async function syncProjectSkills({ projectRoot, stack } = {}) {
-  const desired = await projectSkillPlan(stack);
+  const desired = await projectSkillPlan(stack, { projectRoot });
   const desiredNames = new Set(desired.map(({ name }) => name));
   const manifest = await readManifest(projectRoot);
   const changedFiles = [];
@@ -400,13 +424,14 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
     const managed = Object.hasOwn(manifest.value.skills, skill.name)
       ? manifest.value.skills[skill.name]
       : null;
-    if (!installed) {
+    const status = skillStatus(installed, managed, skill);
+    if (status === 'missing') {
       await replaceSkill(skill.directory, target);
       manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
       changedFiles.push(...targetFiles(skill));
       continue;
     }
-    if (!managed) {
+    if (status === 'unmanaged') {
       diagnostics.push({
         code: 'AGENT_SKILL_EXTERNAL',
         message: `Preserved existing project Agent Skill ${skill.name}; Genesis does not own it.`,
@@ -414,11 +439,7 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
       });
       continue;
     }
-    if (installed.hash !== managed.hash) {
-      if (installed.hash === skill.hash) {
-        manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
-        continue;
-      }
+    if (status === 'customized') {
       diagnostics.push({
         code: 'AGENT_SKILL_CUSTOMIZED',
         message: `Preserved locally modified Agent Skill ${skill.name}.`,
@@ -426,10 +447,12 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
       });
       continue;
     }
-    if (installed.hash !== skill.hash || managed.source !== skill.source) {
-      await replaceSkill(skill.directory, target);
+    if (status === 'outdated') {
+      if (installed.hash !== skill.hash) {
+        await replaceSkill(skill.directory, target);
+        changedFiles.push(...targetFiles(installed), ...targetFiles(skill));
+      }
       manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
-      changedFiles.push(...new Set([...targetFiles(installed), ...targetFiles(skill)]));
     }
   }
 
@@ -469,13 +492,14 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
 
 /** Inspects the exact project copies without changing them. */
 export async function inspectProjectSkills({ projectRoot, stack } = {}) {
-  const desired = await projectSkillPlan(stack);
+  const desired = await projectSkillPlan(stack, { projectRoot });
   const manifest = await readManifest(projectRoot);
   const diagnostics = [];
   const skills = [];
   let customized = false;
   let invalid = false;
   let missing = false;
+  let outdated = false;
   for (const expected of desired) {
     const target = path.join(projectRoot, SKILLS_ROOT, expected.name);
     let installed;
@@ -488,7 +512,7 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
       missing = true;
       diagnostics.push({
         code: 'AGENT_SKILL_MISSING',
-        message: `Project Agent Skill is missing: ${SKILLS_ROOT}/${expected.name}/SKILL.md.`,
+        message: `Project Agent Skill is missing: ${SKILLS_ROOT}/${expected.name}/SKILL.md. Run \`genesis skills sync\` to install selected skills.`,
         details: { name: expected.name },
       });
       continue;
@@ -496,18 +520,26 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
     const managed = Object.hasOwn(manifest.value.skills, expected.name)
       ? manifest.value.skills[expected.name]
       : null;
-    if (!managed) {
+    const status = skillStatus(installed, managed, expected);
+    if (status === 'unmanaged') {
       customized = true;
       diagnostics.push({
         code: 'AGENT_SKILL_EXTERNAL',
         message: `Project Agent Skill ${expected.name} is externally managed; Genesis preserved it.`,
         details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
       });
-    } else if (installed.hash !== managed.hash && installed.hash !== expected.hash) {
+    } else if (status === 'customized') {
       customized = true;
       diagnostics.push({
         code: 'AGENT_SKILL_CUSTOMIZED',
         message: `Project Agent Skill ${expected.name} differs from its Genesis-managed source.`,
+        details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
+      });
+    } else if (status === 'outdated') {
+      outdated = true;
+      diagnostics.push({
+        code: 'AGENT_SKILL_OUTDATED',
+        message: `Project Agent Skill ${expected.name} is outdated relative to the installed source. Run \`genesis skills sync\` to update unmodified managed skills.`,
         details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
       });
     }
@@ -516,10 +548,11 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
       description: installed.description,
       path: `${SKILLS_ROOT}/${installed.name}/SKILL.md`,
       component: expected.component,
+      status,
     });
   }
   return {
-    status: invalid ? 'invalid' : missing ? 'missing' : customized ? 'customized' : 'current',
+    status: invalid ? 'invalid' : missing ? 'missing' : outdated ? 'outdated' : customized ? 'customized' : 'current',
     diagnostics,
     skills,
   };

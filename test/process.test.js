@@ -68,7 +68,7 @@ setInterval(() => {}, 1000);
     runProcess(process.execPath, [script], {
       cwd: root,
       terminationGraceMs: 50,
-      timeoutMs: 250,
+      timeoutMs: 2_000,
     }),
     (error) => error?.code === 'PROCESS_TIMEOUT',
   );

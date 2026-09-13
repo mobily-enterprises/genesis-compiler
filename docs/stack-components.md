@@ -46,7 +46,26 @@ Concise technology context.
 
 ## Resources
 
-- Resource `database` kind `postgresql`: `DATABASE_URL` OR `DB_HOST` + `DB_NAME`
+```json genesis-resource
+{
+  "id": "database",
+  "kind": "postgresql",
+  "environmentAlternatives": [
+    {
+      "bindings": {
+        "database": "DB_NAME",
+        "host": "DB_HOST",
+        "password": "DB_PASSWORD",
+        "port": "DB_PORT",
+        "username": "DB_USER"
+      },
+      "allowEmpty": ["password"],
+      "preferred": true
+    },
+    { "bindings": { "url": "DATABASE_URL" } }
+  ]
+}
+```
 
 ## Environment defaults
 
@@ -68,6 +87,10 @@ Concise technology context.
 
 - Existing-project import guidance.
 
+## Post-change
+
+- Optional work to perform once after a code-changing implementation turn.
+
 ## Deslop
 
 - Technology-specific cleanup guidance.
@@ -82,29 +105,33 @@ Concise technology context.
 ```
 ````
 
-`Description`, `Guidance`, `Adoption`, and `Deslop` are prose. `Requires` and
-`Conflicts` define component selection. `Skill` names one complete authoritative
-Agent Skill directory. `Indexers` selects installed structural adapters.
+`Description`, `Guidance`, `Adoption`, `Post-change`, and `Deslop` are prose.
+`Requires` and `Conflicts` define component selection. `Skill` names one
+complete authoritative Agent Skill directory. `Indexers` selects installed
+structural adapters.
 `Resources`, `Environment defaults`, `Environment files`, and `Verification`
 use the small Genesis grammars documented below. Every other `##` section is an
-opaque extension.
+opaque extension. These component sections are initial proposals. They do not
+remain a hidden runtime layer beneath the project.
 
 ## Genesis-owned declarations
 
 Resources describe required external inputs as alternatives of environment
 variable names. Genesis can report which names are absent, but never reads a
-service, provisions infrastructure, or returns a supplied value. A project
-`## Resources` section replaces all component resource defaults.
+service, provisions infrastructure, or returns a supplied value. Selection
+materializes the composed proposal into the project's `## Resources` section.
 
-Environment defaults are public, non-secret constants. Component defaults
+Environment defaults are public, non-secret constants. Component proposals
 compose by variable name; identical values collapse and conflicting values
-fail. A project `## Environment defaults` section replaces component defaults.
-Explicit process values always win.
+fail. Selection writes the result into the project's `## Environment defaults`
+section. Explicit process values always win. Conventional host, port, driver,
+database, or username values may be proposed; passwords, tokens, and other
+secrets must not be invented.
 
 Environment files describe safe project-relative dotenv projection paths.
 Genesis returns only the format and path. It does not materialize the file,
-choose which values belong there, or store secrets. A project declaration
-replaces component declarations; otherwise paths compose.
+choose which values belong there, or store secrets. Component paths compose
+during selection and are then written as the project declaration.
 
 Verification contains exact argv tokens:
 
@@ -117,8 +144,9 @@ Verification contains exact argv tokens:
 
 Genesis is the consumer of this section. `genesis verify` runs the declared
 commands directly without a shell after generic resource preflight and records
-the exact successful code, Stack, and command hashes. A project Verification
-section replaces component defaults.
+the exact successful code, Stack, and command hashes. Selection writes proposed
+commands into the project Verification section; only that project section is
+executed afterward.
 
 ## Opaque extensions
 
@@ -126,12 +154,16 @@ Any other `##` heading is consumer-owned data. Genesis validates only the
 section name and composition. It does not parse the body, infer its purpose,
 validate a private schema, map runtimes, execute commands, or prove success.
 
-Composition is intentionally small:
+Proposal composition is intentionally small:
 
-1. A project section replaces component declarations with the same name.
-2. Without a project section, one component declaration is returned unchanged.
-3. Competing component declarations produce `STACK_SECTION_AMBIGUOUS`; Genesis
-   never merges their bodies.
+1. An existing project section remains authoritative and is never overwritten.
+2. Without a project section, one component proposal is copied unchanged.
+3. Competing component proposals produce `STACK_SECTION_AMBIGUOUS`; Genesis
+   never merges their bodies or guesses a winner.
+
+After selection every effective opaque section is project-owned. The component
+catalog may improve later without silently changing the application's setup,
+launch, deployment, packaging, signing, migration, or any other operation.
 
 Call `inspectStackSection({ name, projectRoot })` or:
 
@@ -147,16 +179,22 @@ firmware, desktop software, and future systems Genesis has never seen.
 
 ## Selection and identity
 
-`genesis stack add` records selected packages and component dependency closure
-without discarding project declarations. Stack identity includes component ids,
-resources, environment declarations, Verification commands, City presentation,
-and every opaque extension body. Changing any executable or consumer-owned
-contract therefore stales prior Genesis verification evidence even though
-Genesis does not interpret the extension.
+`genesis stack add` records selected packages and component dependency closure,
+materializes every missing operation proposal, and preserves existing project
+declarations. It then returns one preparation prompt containing every exact
+project contract heading and body. The current agent must make the source and
+commands satisfy those contracts or replace a complete section with evidenced
+reality. Repeating an already-complete selection is quiet.
+
+Stack identity includes component ids, project-owned resources, environment
+declarations, Verification commands, City presentation, and every opaque
+extension body. Changing any executable or consumer-owned contract therefore
+stales prior Genesis verification evidence even though Genesis does not
+interpret the extension.
 
 Prose and Agent Skill contents are instructions rather than verification
-evidence. Changes to Description, Guidance, Adoption, Deslop, or the installed
-Skill do not rewrite what an already-run command proved.
+evidence. Changes to Description, Guidance, Adoption, Post-change, Deslop, or
+the installed Skill do not rewrite what an already-run command proved.
 
 `City regions` and `Indexers` control only the derived structural maps. Indexers
 identify language adapters. City regions can exclude test/spec paths and group
@@ -177,6 +215,10 @@ A selected component may have one prose-only customization at
 
 - Additional project guidance.
 
+### Post-change
+
+- Additional project-specific post-change work.
+
 ## Override
 
 ### Deslop
@@ -184,9 +226,10 @@ A selected component may have one prose-only customization at
 - Replacement cleanup guidance.
 ```
 
-Customizations may add or override only Description, Guidance, Adoption, and
-Deslop. They cannot mutate selection, resources, environment declarations,
-Verification, Agent Skill ownership, indexers, or opaque consumer sections.
+Customizations may add or override only Description, Guidance, Adoption,
+Post-change, and Deslop. They cannot mutate selection, resources, environment
+declarations, Verification, Agent Skill ownership, indexers, or opaque consumer
+sections.
 
 ## Public inspection
 
@@ -202,7 +245,16 @@ const operation = await inspectStackSection({
 });
 ```
 
-`inspectEnvironment()` uses `genesis.environment.v1` and never returns supplied
+`inspectEnvironment()` uses `genesis.environment.v2` and never returns supplied
 values. `inspectStackSection()` uses `genesis.stack-section.v1` and never
 interprets the section. There is no generic Genesis API that executes an opaque
 operation.
+
+## Project format migration
+
+Project format 2 removes runtime inheritance of operation declarations from
+the catalog. `genesis migrate` upgrades format 1 projects by composing the
+previously effective declarations once and writing them into
+`genesis/stack.md`. Existing project sections win exactly as they did before.
+Current-format reads reject a selected component whose required contract was
+not materialized, so a tool upgrade cannot quietly substitute a new proposal.

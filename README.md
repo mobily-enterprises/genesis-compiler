@@ -8,18 +8,33 @@ user request into a complete prompt for the coding agent you already use.
 Genesis outputs text. The agent or host you already use owns execution and
 interaction.
 
+The useful mental model is:
+
+- **Genesis describes** the product, selected technology, project operations,
+  existing code, and checks.
+- **Your coding agent implements** the application and follows the prompts
+  Genesis returns.
+- **The relevant tool or host executes** setup, run, preview, deployment, and
+  other consumer-owned operations. Genesis itself executes only the commands
+  explicitly listed under `## Verification`.
+
 ## Project files
 
 ```text
 genesis/
+  version            project-file format version used for deterministic migrations
   blueprint.md       non-technical product intent
-  stack.md           selected technology guidance, verification, declarations, and opaque extensions
-  stack/             optional per-component Description, Guidance, Adoption, and Deslop customization
-  program/           concise explanations grouped into conceptual subsystems
+  collaboration.md   project-wide communication choices and authored requirements
+  engineering.md     selected engineering profile and project-specific requirements
+  stack.md           selected components, resources, verification, and project-owned operation contracts
+  stack/             optional per-component Description, Guidance, Adoption, Post-change, and Deslop customization
+  subsystems.md      authored responsibilities, Program membership, and data ownership/use
+  program/           concise public-operation explanations
 .agents/skills/
   genesis-*          Genesis workflow skills
   <technology>/      authoritative skills installed by selected Stack pieces
-.codex/hooks.json    optional project-local Codex lifecycle integration
+.codex/hooks.json    project-local Codex lifecycle integration
+.opencode/plugins/   project-local OpenCode lifecycle integration
 .genesis/
   machine-city.json  derived detailed source and function map
   program-city.json  derived simple subsystem and operation map
@@ -47,7 +62,11 @@ prove it current. Program omits incidental framework glue, generated files,
 tests, fixtures, and migrations. It is useful documentation, not proof that it
 completely or correctly explains the implementation.
 
-## Start
+## Quick start
+
+For ready-made applications and the shared new/existing-project workflow, see
+[Project opening and templates](docs/templates.md). Templates belong to Genesis
+and work through the CLI or Vibe64's Preview pane.
 
 Genesis requires Node.js 22 or newer and Git.
 
@@ -62,6 +81,67 @@ npm install --global genesis-compiler genesis-stack
 The catalog is static Markdown and contains the complete curated set of
 language, database, UI, and framework pieces. A host may supply another catalog
 through the same contract.
+
+### Try a new project with Codex or OpenCode
+
+Create an ordinary empty Git repository:
+
+```bash
+mkdir genesis-jskit-test
+cd genesis-jskit-test
+git init
+genesis init
+```
+
+Start Codex or OpenCode in that directory. For a useful discovery test, begin
+with a deliberately incomplete request:
+
+> I want to build something with JSKIT.
+
+The agent should not start surveying frameworks or creating source. It should
+first ask what is being built, who or what will use it, and the first useful
+observable outcome. When it recognizes `jskit` in the live Stack catalog, it
+should ask before adding it.
+
+For a faster end-to-end test, give it the important product facts directly:
+
+> Build a private contact manager with JSKIT and MySQL. Signed-in people can
+> create, edit, search, and delete their own contacts. The first useful outcome
+> is registering, signing in, and saving one contact.
+
+The agent should propose the matching Stack selection and wait for confirmation.
+After you answer yes, it should run `genesis stack add`, receive the preparation
+prompt as command output, and continue that prompt in the same task. There is no
+synthetic follow-up turn.
+
+If you prefer to drive the CLI yourself, the equivalent shortest selection is:
+
+```bash
+genesis stack list
+genesis stack add jskit-mysql
+```
+
+`jskit-mysql` brings in its declared dependencies: `mysql`, `jskit`, and
+`nodejs`. The second command changes `genesis/stack.md`, synchronizes any
+component-declared Agent Skills, and prints one preparation prompt. Genesis
+does not execute that prompt or start an AI. Paste it into your agent if you ran
+the command yourself; if the agent ran the command, it already has the output.
+
+Review the resulting source and contracts, then inspect and verify them:
+
+```bash
+git diff
+genesis check
+genesis inspect environment
+genesis inspect section Outputs
+genesis verify
+```
+
+`check` reports structure and recorded evidence. `verify` runs only the finite
+commands recorded under the project's `## Verification` section; neither
+command claims that the whole product is correct.
+
+### Adopt an existing codebase
 
 For an existing codebase, `adopt` is the direct entry point:
 
@@ -79,15 +159,9 @@ Blueprint and Program. Give it to the agent already working in the repository.
 Adoption edits Genesis metadata only; implementation modernization remains a
 separate, explicitly approved port. “Adopt” never moves the project.
 
-For a new or empty project, initialize first and write the product intent:
-
-```bash
-cd my-project
-git init                         # if needed
-genesis init
-vi genesis/blueprint.md
-codex
-```
+You may write `genesis/blueprint.md` yourself, but normal new-project use can
+let the opening conversation establish it from your answers before source is
+created.
 
 Codex users may also install Genesis's optional discovery plugin once:
 
@@ -104,17 +178,24 @@ assistant runs `genesis adopt`; the person need not know Genesis terminology or
 type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
-`genesis init` creates an empty Blueprint, an empty optional Stack, three
-project Agent Skills, and project-local Codex hooks. The skills are ordinary
+`genesis init` creates an empty Blueprint, a focused engineering approach, an
+empty optional Stack, the current `genesis/version`, three project Agent Skills,
+and project-local guidance adapters for Codex and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and `genesis-deslop`, each with standard `SKILL.md` and `agents/openai.yaml`
-metadata. Open `/hooks` once in Codex to review and trust the hooks. After
-that, use Codex normally. No technology is assumed until you explicitly select
-Stack components:
+metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
+OpenCode discovers its local project plugin automatically. Both use the same
+Genesis-owned operating guide for new sessions and after compaction. When the
+optional first-party catalog is installed beside Genesis, that guide includes
+only its current component ids. If a named technology exactly matches an
+unselected component, the agent asks before selecting it, then loads its Stack
+context and any skill it declares. No technology is assumed until you confirm
+Stack selection:
 
 ```bash
-genesis stack add --stack-package genesis-stack nodejs
-# or: genesis stack add --stack-package genesis-stack jskit jskit-mysql
+genesis stack add nodejs
+# or, with dependencies resolved automatically:
+genesis stack add jskit-mysql
 ```
 
 Genesis does not install substitute generic `nodejs`, `vue`, `php`, or similar
@@ -124,43 +205,198 @@ complete directory into `.agents/skills/`, including its `references/`,
 `scripts/`, `assets/`, and agent metadata. Every relative Markdown link and image
 must resolve within that same Skill directory after relocation; a missing
 target or path that escapes the Skill root makes the Skill invalid. The agent
-loads valid resources only when the Skill requires them. For example, the
-`genesis-stack` catalog's JSKIT piece installs the JSKIT package's own `jskit`
-skill. A piece's optional
-`## Guidance` is concise
-supplemental project-work guidance; it does not create or replace a generic
-technology skill.
+loads valid resources only when the Skill requires them. A technology does not
+need a Skill to be selectable: the curated JSKIT and Vue pieces link their
+authoritative framework documentation through Stack prose and declare no Skill.
+A piece's optional `## Guidance` is concise supplemental
+project-work guidance; it does not create or replace a generic technology
+skill.
 
 `.agents/skills/.genesis-managed.json` records only copies Genesis owns.
 Genesis never overwrites an unmanaged skill and preserves locally modified
-managed skills. Run `genesis init` after manually editing `genesis/stack.md`,
-or use `genesis stack add`, to synchronize selected skills.
+managed skills. `genesis check` and `genesis inspect skills` distinguish outdated
+managed copies from local customizations. After updating Genesis or a selected
+skill package, run `genesis skills sync` to refresh only those skill directories
+and their ownership manifest. Repeating it makes no changes. It does not install
+packages, initialize project files, migrate contracts, rebuild indexes, or run
+verification.
+
+Projects that declare `genesis-compiler` use the skills from that installed
+project dependency, including when a host embeds a different compiler. An
+unprepared declared dependency is reported instead of substituting the host's
+version. Other projects use the running compiler's packaged skills. Package
+upgrades remain explicit dependency changes.
+
+Inspection, context generation, and session hooks remain read-only and report
+skill maintenance diagnostics. An assistant that already loaded old skills
+needs its supported context refresh before using their replacement; changing
+files alone does not refresh its existing context.
+
+## Commands at a glance
+
+| Command | What it does |
+| --- | --- |
+| `genesis init` | Initializes Genesis files, workflow skills, code indexes, and local Codex/OpenCode guidance in a new or current-format project. It selects no technology. |
+| `genesis adopt [guidance...]` | Initializes an existing codebase and prints the prompt for describing its real product and operational contracts without moving or modernizing source. |
+| `genesis codex install` | Installs the optional Codex discovery plugin that recommends adoption for nonempty projects without Genesis. |
+| `genesis engineering list` | Lists the installed engineering profiles. |
+| `genesis engineering show [profile]` | Shows one profile, or the current project profile when omitted. |
+| `genesis engineering set <profile>` | Records the selected engineering profile while preserving project-specific requirements. |
+| `genesis stack list` | Lists technology components from the installed Stack catalog. |
+| `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
+| `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
+| `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
+| `genesis index [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. |
+| `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
+| `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
+| `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
+| `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
+| `genesis verify` | Executes only the ordered finite commands in `## Verification` and records exact evidence. |
+| `genesis check` | Performs a read-only structural check of project format, Blueprint, Stack, skills, Program, resources, and verification evidence. |
+| `genesis migrate` | Advances recognized older Genesis project files deterministically and refreshes managed skills, hooks, and indexes. |
+
+Project-scoped options follow the command, for example
+`genesis check --project-root /path/to/project`. Commands support `--json` when
+a host or script needs the normalized result. Run `genesis --help` for the
+compact CLI synopsis.
+
+## Collaboration approach
+
+Genesis keeps project-wide communication guidance in ordinary source rather
+than in a host-private policy or a repeated user-message prefix:
+
+```markdown
+# Collaboration approach
+
+## Tone
+
+- `encouraging`
+
+## Response length
+
+- `concise`
+
+## Assumed experience
+
+- `comfortable`
+
+## Explanation style
+
+- `concise`
+
+## Project requirements
+
+- Nothing.
+```
+
+Inspect or change it without parsing Markdown yourself:
+
+```bash
+genesis collaboration show
+genesis collaboration set direct balanced expert conclusions "Be candid."
+```
+
+Genesis owns the supported choices and their concise expansions. Authored
+project requirements receive one fixed framing sentence and are otherwise
+preserved. They are omitted when the source says `- Nothing.`.
+The configured style applies to progress updates as well as final answers,
+with technical depth and terminology matched to the selected experience level.
+Updates should describe actual progress, findings, decisions, or blockers,
+rather than announce compliance with guidance or reassure the user about
+unrelated behavior staying unchanged.
+
+Persistent hosts should install `projectSessionContext()` once when a provider
+conversation is created or refreshed. They may then generate task prompts with
+`sessionContextInstalled: true`, preventing the stable Collaboration and
+Engineering guidance from being repeated in each task. A host can supply one
+explicit session/turn driver; Genesis performs no driver discovery and labels
+turn output untrusted. If the project-local Codex or OpenCode adapter runs in a
+separate process, the host may set `GENESIS_HOST_CONTEXT_RESOLVER` to one
+executable and optionally supply opaque JSON in
+`GENESIS_HOST_CONTEXT_RESOLVER_DATA`. Session and turn hooks pass only the
+requested lane, native provider session id, and that configured data to the
+executable. Session output is composed into stable context; a nonempty turn
+result is capped at 512 bytes, labeled untrusted, and kept separate from the
+authored user message. This is a single process bridge, not a plugin registry.
+
+## Engineering approach
+
+Every profile inherits one universal rule: implementation must remain easy to
+reason about and be the smallest targeted change that satisfies current
+requirements. Speculative abstractions, infrastructure, compatibility paths,
+distributed patterns, cryptography, and similarly advanced machinery are not
+allowed. When a concrete requirement makes material complexity necessary, the
+agent must explain why a direct design is insufficient and ask before writing
+that complexity.
+
+The installed, versioned profile descriptions live in
+`profiles/engineering/*.md`. Straight Genesis users can inspect and select them
+without editing Markdown grammar:
+
+```bash
+genesis engineering list
+genesis engineering show focused.v1
+genesis engineering set durable.v1
+```
+
+`focused.v1` is the default for small direct product work. `durable.v1` adds
+explicit compatibility and operational care for long-lived products.
+`high-assurance.v1` adds risk-driven security and reliability discipline. None
+of them mandates complexity without a concrete need.
+
+The selection and any explicit project overrides are portable source:
+
+```markdown
+# Engineering approach
+
+## Profile
+
+- `focused.v1`
+
+## Project requirements
+
+- Nothing.
+```
+
+People may edit `## Project requirements` to name obligations the presets do
+not capture, including a specific organizational, compliance, cryptographic,
+or scale constraint. `genesis engineering set` changes only the profile and
+preserves those requirements. Generated prompts, path-focused context, Codex
+session guidance, implementation Post-change work, and Deslop all receive the effective
+approach. A project upgraded from an older Genesis release safely uses
+`focused.v1` until `genesis init` or `genesis engineering set focused.v1`
+records the file.
 
 Hosts that manage project environments can call `inspectEnvironment()`.
-Concrete Stack integrations may declare public, non-secret Environment
-defaults such as the database driver selected by that integration. Explicit
-host or user values take precedence. The catalog's JSKIT MySQL and PostgreSQL
-pieces respectively declare `DB_CLIENT=mysql2` and `DB_CLIENT=pg`, so users
-provide connection values rather than restating a deterministic technology
-choice.
-A project may instead declare complete `## Resources` and
-`## Environment defaults` sections in `genesis/stack.md`; their presence
-replaces component declarations so an imported C++, PHP, Python, or older
-application keeps its own real names and public constants.
+Concrete Stack integrations may propose public, non-secret Environment
+defaults such as the database driver selected by that integration. `genesis
+stack add` copies those proposals into the project's `## Environment defaults`
+contract; explicit host or user values still take precedence. The catalog's
+JSKIT MySQL and PostgreSQL pieces propose `DB_CLIENT=mysql2` and
+`DB_CLIENT=pg`. Laravel database integrations also propose their conventional
+connection, host, port, database, and username while leaving passwords and
+other secrets unset.
+A project may edit its complete `## Resources` and `## Environment defaults`
+sections in `genesis/stack.md` so an imported C++, PHP, Python, older, or
+deliberately customized application keeps its real names and public constants.
 An optional readable `## Environment files` section declares safe
-project-relative dotenv projections such as `.env`. A project declaration
-replaces component defaults, including with `- Nothing.`; otherwise component
-paths compose. Genesis reports public defaults, resource declarations,
+project-relative dotenv projections such as `.env`. Selection materializes
+the component proposal once, after which the project declaration is
+authoritative and may use `- Nothing.`. Genesis reports public defaults, resource declarations,
 value-free missing-input diagnostics, and paths. It never returns supplied
 environment values, writes files, stores secrets, or decides which resolved
 host values should be materialized.
 
-Consumers may define additional `##` sections in a project or component Stack.
-Genesis composes each section by name, includes its exact text in Stack identity
-and prompt context, and exposes it through `inspectStackSection()`. The body is
-opaque: Genesis does not parse its commands, infer its purpose, or execute it.
-A project section replaces a component default of the same name; competing
-component declarations are reported mechanically instead of merged.
+Consumers may define additional `##` sections in a project Stack, while Stack
+components may propose initial bodies for them. Selection materializes each
+unambiguous proposal into `genesis/stack.md` and returns one preparation prompt
+that asks the current agent to make every heading true. Existing project
+sections are preserved and identified for evidence-based review. Thereafter
+the exact project text is durable across catalog upgrades, participates in
+Stack identity and prompt context, and is exposed through
+`inspectStackSection()`. The body is opaque: Genesis does not parse its
+commands, infer its purpose, or execute it. Competing proposals are reported
+mechanically unless the project already records its decision.
 
 This is the boundary for every consumer-specific operation. The consumer that
 names a section owns its schema, validation, runtime mapping, execution, and
@@ -196,6 +432,19 @@ genesis index normalizeNote
 genesis index src/notes
 ```
 
+This is not merely a README suggestion. The new-session and post-compaction
+guide, generated work prompts, and the installed `genesis-project` skill tell
+the agent to run `genesis context` after locating relevant source and to run
+`genesis index` before adding another helper or public operation. Genesis
+cannot force a model to obey a prompt, so this is not a hidden command gate.
+The delivered prompt is tested, and the transcript plus ordinary Git review
+remain the way to confirm that a particular agent followed it.
+
+`genesis index` answers a structural question—what indexed functions or methods
+already exist by name or path. It does not prove semantic equivalence. The
+agent must still inspect the implementation and direct call sites before
+reusing or consolidating behavior.
+
 `genesis index` regenerates two deterministic projections. Machine City is the
 detailed physical view: indexed files, line and byte weights, public and
 internal functions or methods, signatures, source/test role, language, and
@@ -212,19 +461,66 @@ Python, Java, C#, C/C++, PHP, Go, Rust, Ruby, Kotlin, and Shell. A future techno
 adds its adapter through its Stack piece rather than teaching Genesis prompts
 to parse that language.
 
-At the end of a turn that changed Git-visible project files, the Stop hook asks
-Codex for two separate, bounded follow-up turns. The first reconciles the
-Blueprint and affected Program explanations from the changed paths and actual
-Git diff, then Genesis deterministically refreshes both City projections. The
-second performs the focused, behavior-preserving Deslop pass, after which both
-Cities are refreshed again to reflect any cleanup. A project with no selected
-Stack uses only the `genesis-deslop` skill. Selected Stack components enrich
-reconciliation and cleanup with their general Guidance, and enrich cleanup
-further with technology-specific Deslop guidance.
+The project Codex hook and OpenCode plugin use the same short operating guide
+for a new session and after compaction. They record no conversation message,
+block no completion, and request no follow-up turn. Implementation prompts
+compose selected Stack `Post-change` guidance into the original implementation
+turn, and the project skill keeps intentional Blueprint and affected Program
+changes aligned there.
 
-The hook never starts another Codex process. Its small per-session phase is
-limited to `implementation -> reconcile -> deslop -> done`, so it cannot keep
-continuing recursively. Question-only and unchanged turns finish normally.
+Deslop runs only when explicitly requested. With no stated scope it reviews the
+agent's own changes for the current task across preceding turns, committed or
+uncommitted. An explicit commit, first-parent count, or range takes precedence
+regardless of authorship. The agent establishes ownership from task and edit
+history, preserves unrelated edits and existing staging, and asks for scope
+when ownership is unclear. A dirty worktree is allowed, and cleanup remains
+uncommitted for review. Genesis supplies the behavior-preserving boundary and
+scope rules. Selected Stack components add technology-specific Deslop guidance
+without weakening or broadening that contract.
+
+### Deslop your changes or specified commits
+
+Inside Codex, OpenCode, or another skill-aware coding agent, ask directly:
+
+```text
+Deslop
+Deslop the last commit
+Deslop the last 5 commits
+Deslop commit a1b2c3d
+Deslop a1b2c3d..d4e5f6a
+```
+
+The installed `genesis-deslop` skill generates the canonical project prompt
+once when the request was not already generated by Genesis. It follows that
+prompt in the same agent turn; it does not start another agent or create a
+synthetic follow-up turn.
+
+For a host integration, shell workflow, or agent without automatic skill
+selection, generate the same complete prompt explicitly:
+
+```bash
+genesis prompt --task deslop
+genesis prompt --task deslop "Deslop the last commit"
+genesis prompt --task deslop "Deslop the last 5 commits"
+genesis prompt --task deslop "Deslop commit a1b2c3d"
+genesis prompt --task deslop "Deslop a1b2c3d..d4e5f6a"
+```
+
+Give the printed prompt to the coding agent that has access to the repository.
+Genesis packages four relevant layers: the explicit scope request; the
+portable behavior-preserving contract from `genesis-deslop`; the selected
+engineering approach; and the effective `Deslop` prose from every selected
+Stack component. Project additions or overrides from
+`genesis/stack/<component>.md` are applied before that Stack prose is composed.
+The main `genesis/stack.md` records component selection and durable project
+operations; it intentionally does not duplicate installed guidance bodies.
+
+The whole dirty diff is not automatically the agent's work. Deslop preserves
+the user's and other agents' changes, including edits in the same files. With
+no changes of its own for the task, it reports that there is nothing to clean
+up; it does not silently select the latest commit. Its result is a normal
+uncommitted diff for review and a later commit. It never amends selected commits,
+silently fixes newly discovered defects, or runs as an automatic completion phase.
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:
@@ -242,6 +538,10 @@ Additional project-specific context about how JSKIT is used here.
 
 - Additional project-specific implementation and review guidance.
 
+### Post-change
+
+- Additional project-specific work to perform before the implementation turn completes.
+
 ### Deslop
 
 - Additional project-specific cleanup guidance.
@@ -256,6 +556,10 @@ A replacement for the installed JSKIT description.
 
 - Replacement installed implementation and review guidance.
 
+### Post-change
+
+- Replacement installed post-change work for the implementation turn.
+
 ### Deslop
 
 - Replacement installed cleanup guidance.
@@ -263,10 +567,10 @@ A replacement for the installed JSKIT description.
 
 Every field is optional. For each field, Genesis uses the installed value,
 replaces it when `Override` supplies that field, then appends the corresponding
-`Add` content. Customization affects only `Description`, `Guidance`, and
-`Deslop`; component dependencies, Agent Skill source, resources, and
-verification commands retain their installed contracts. `genesis stack add`
-preserves these matching customization files.
+`Add` content. Customization affects only `Description`, `Guidance`,
+`Adoption`, `Post-change`, and `Deslop`; component dependencies, Agent Skill
+source, resources, and verification commands retain their installed contracts.
+`genesis stack add` preserves these matching customization files.
 
 Prompt generation remains available for other agents and explicit tasks:
 
@@ -290,8 +594,10 @@ genesis prompt                                      # implementation work
 genesis prompt --task start                        # open a new or existing project conversation
 genesis prompt --task adopt                        # import an existing project's complete contract
 genesis prompt "Add filtering by note title"
-genesis prompt --task deslop                        # explicit cleanup
-genesis prompt --task deslop "Only review billing"
+genesis prompt --task deslop                        # clean up the agent's own task changes
+genesis prompt --task deslop "Deslop the last commit"
+genesis prompt --task deslop "Deslop the last 5 commits"
+genesis prompt --task deslop "Deslop commit a1b2c3d"
 genesis prompt --task program                       # refresh explanation
 genesis prompt --task blueprint "Start on notes"   # update product intent
 genesis prompt --task describe                      # create/refresh Blueprint and complete Program
@@ -300,17 +606,26 @@ genesis prompt --task review                        # compare intent, code, and 
 
 The eight task types are deliberately explicit:
 
-- `start` opens the project conversation. For a new project it asks what the
-  app is about, presents relevant choices from the live Stack catalog, and
-  waits for the person to select technology. For an existing project it asks
-  what the person wants to understand or change.
+- `start` opens the project conversation. For a new project it establishes what
+  is being built, who or what will use or invoke it, and the first useful
+  observable outcome before presenting relevant choices from the live Stack
+  and engineering-profile catalogs. A partial reply resolves only what it
+  explicitly answers. An existing project receives none of those new-project
+  questions or catalogs. Its opening contains the full Blueprint, concise
+  selected Stack and Program summaries, and full selected Guidance separated by
+  component headings; detailed Program modules, sources, operations, indexes,
+  and skills are loaded later with `genesis context <relevant-path...>`. It
+  checks `genesis stack list` before proposing an additional technology.
 - `adopt` imports an existing application's factual operational and product
   contracts into Genesis metadata. It composes technology-specific Adoption
   requirements from the selected Stack and does not change application code.
 - `work` implements the Blueprint and optional request using current code,
-  Program, selected Stack context, and progressively loaded Agent Skills.
-- `deslop` requests cleanup explicitly. Codex projects also receive a bounded
-  automatic Deslop turn after their separate explanatory reconciliation turn.
+  Program, the selected engineering approach, selected Stack context, and
+  progressively loaded Agent Skills.
+- `deslop` explicitly requests behavior-preserving cleanup of the agent's own
+  task changes, committed or uncommitted. An explicit commit, first-parent
+  count, or range takes precedence. It preserves unrelated work and existing
+  staging, permits a dirty worktree, and leaves its result uncommitted.
 - `program` edits only `genesis/program/` to explain the code that exists, with
   selected Stack guidance available for technology-specific correctness.
 - `blueprint` edits only `genesis/blueprint.md` from explicit user intent. It
@@ -333,37 +648,160 @@ object.
 List and select pieces from the installed optional catalog:
 
 ```bash
-genesis stack list --stack-package genesis-stack
-genesis stack add --stack-package genesis-stack jskit jskit-mysql
+genesis stack list
+genesis stack add jskit jskit-mysql
 ```
 
-The explicit package flag bootstraps an unconfigured project. Once a Stack
-selection records `genesis-stack` in `genesis/stack.md`, ordinary commands use
-that recorded package directly; `genesis stack list` needs no host flag.
+### What `stack add` actually does
 
-`genesis/stack.md` records the owning Stack package, component ids, and optional
-project verification commands. After the first selection, ordinary commands
-resolve the recorded package without another flag. Selecting no components is
-valid. `genesis-stack` contains the eleven common language families listed
-above, plus Vue, MySQL, PostgreSQL, JSKIT, and JSKIT database integrations.
+`genesis stack add` is deterministic project preparation, not an application
+installer. It:
+
+1. reads the explicitly installed Stack catalog;
+2. resolves requested components, declared dependencies, and conflicts;
+3. records the owning Stack package and complete resolved component selection;
+4. copies every missing operation proposal into `genesis/stack.md` as a
+   project-owned contract;
+5. synchronizes any authoritative Agent Skill explicitly declared by those
+   components; and
+6. prints one heading-by-heading preparation prompt.
+
+That final prompt asks the current agent to make the materialized contracts
+true: create the necessary source and scripts for a new project, or replace a
+complete project section when existing source proves that a proposal is wrong.
+Genesis does not execute the prompt. If the agent ran `stack add`, the prompt is
+already visible as its command result and the Genesis project instructions tell
+it to continue in the same task. If a person ran the command, they give the
+printed prompt to their agent. Repeating an already-complete selection prints no
+second preparation prompt.
+
+`stack add` itself does **not** run `npm install`, Composer, CMake, a database
+migration, a development server, or deployment. Those operations belong to the
+application and the consumer named by the relevant project contract.
+
+For the ordinary naked CLI, an explicitly installed first-party
+`genesis-stack` package bootstraps an unconfigured project without exposing
+catalog package plumbing to the agent. Genesis enumerates component ids from
+that package; it does not hard-code technology names or scan arbitrary npm
+packages. A host can instead supply another catalog explicitly with
+`--stack-package`. Once a selection records its owning package in
+`genesis/stack.md`, ordinary commands use that recorded package directly.
+
+`genesis/stack.md` records the owning Stack package, component ids, and the
+project-owned operation contracts proposed during selection. After the first
+selection, ordinary commands resolve the recorded package without another
+flag, but later catalog releases never silently rewrite those contracts.
+Selecting no components is valid. `genesis-stack` currently contains C/C++,
+C#, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, and Shell, plus Vue,
+MySQL, PostgreSQL, JSKIT, JSKIT database integrations, Laravel, and Laravel
+database integrations.
+
+### Why `genesis/stack.md` is deliberately small
+
+The project Stack is a durable contract, not a copy of every framework manual.
+It contains only:
+
+- the catalog package that owns the selected component definitions;
+- the resolved component ids;
+- Genesis-owned `Resources`, `Environment defaults`, `Environment files`, and
+  `Verification` contracts that are relevant to this project; and
+- exact consumer-owned sections such as `Workspace setup`, `Outputs`, or
+  `Deployment` when selected components propose them.
+
+Concise technology Guidance, Adoption, Post-change, and Deslop prose stays in
+the installed catalog, while larger authoritative instructions remain in
+technology-owned Agent Skills or official documentation. Genesis composes the
+relevant guidance into prompts and path-focused context on demand. Application
+source remains the authority for what actually exists.
+
+Selection copies operation proposals once. From that point onward, the complete
+project sections in `genesis/stack.md` win: upgrading `genesis-stack` can improve
+guidance for future work but cannot silently change how this application is
+installed, checked, run, or deployed.
+
 Components may contribute:
 
 - a concise description and supplemental Guidance used across relevant tasks;
 - existing-project Adoption requirements used only while importing a codebase;
+- optional Post-change work composed into the original implementation turn;
 - one authoritative Agent Skill directory when the component owns one;
 - generic external-resource requirements;
-- cleanup advice used by explicit and automatic Deslop prompts;
+- cleanup advice composed on top of the core explicit Deslop contract;
 - structural code indexers used by Machine City and function lookup;
 - default verification commands.
 
+Resources, environment declarations, Verification, and opaque consumer
+sections are proposals, not live inherited behavior. `genesis stack add`
+materializes them into `genesis/stack.md`, prints a one-time
+heading-by-heading preparation prompt, and expects the implementation or the
+complete project section to be made truthful in that same task. Repeating the
+same selection emits no second preparation prompt.
+
 Technology-specific supplemental rules intentionally remain in Stack pieces.
 General `Guidance` enriches implementation, review, Program, description, and
-cleanup tasks; `Adoption` adds import-only requirements; `Deslop` adds
-cleanup-only rules. None shadows an official generic technology skill or
-assumes that an upstream skill contains every rule Genesis needs.
+cleanup tasks; `Adoption` adds import-only requirements; `Post-change` adds
+work to finish in the original implementation turn; `Deslop` adds
+technology-specific cleanup rules to Genesis's invariant behavior-preserving
+contract. When several components contribute one of these prose fields,
+Genesis retains each complete contribution under its component heading in
+dependency-first selected order; it does not blend or semantically deduplicate
+their instructions. None shadows an official generic technology skill or assumes that an
+upstream skill contains every rule Genesis needs.
 
 Genesis core contains no Stack pieces and no database, framework, language, or
 platform dependency. See [Stack components](docs/stack-components.md).
+
+### The current JSKIT command contract
+
+Selecting `jskit` currently proposes the following operations. These are the
+only commands in the base JSKIT Stack proposal; an application may deliberately
+add or replace complete project sections when its real scripts differ.
+
+| Project contract | Command or probe | Purpose | Executor |
+| --- | --- | --- | --- |
+| `Workspace setup` | `npm install` | Install development dependencies when `package.json` exists. | The operator or host preparing a workspace, such as Vibe64. |
+| `Outputs` | `npm run develop` | Start the interactive development web application. | The operator or output host. |
+| `Outputs` readiness | `GET /api/health` → `200` | Decide when the development output is ready; preferred port is `3000`. | The output host. |
+| `Verification` | `npm run verify` | Run the application's finite declared checks. | `genesis verify` executes this one directly. |
+| `Deployment` prepare | `npm ci` | Recreate production dependencies from the lockfile. | The deployment consumer. |
+| `Deployment` build | `npm run build` | Produce the deployable application build. | The deployment consumer. |
+| `Deployment` serve | `npm start` | Start the built production application. | The deployment consumer. |
+| `Deployment` readiness | `GET /api/health` → `200` | Prove that the deployed service is ready. | The deployment consumer. |
+
+The JSKIT proposal also declares `.env` as its environment projection and says
+that inactive deployment workspaces may recreate `node_modules`; it deliberately
+does not mark built output disposable.
+
+Selecting `jskit-mysql` additionally selects `mysql`, `jskit`, and `nodejs`,
+sets the public default `DB_CLIENT=mysql2`, and declares either
+`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` or `DATABASE_URL` as the
+database input contract, with optional `TEST_DB_NAME`. It does **not** invent a
+database-preparation command. If the application implements a real migration or
+seed script, the agent records that exact command in the complete project
+sections whose consumers need it. Local authentication similarly requires the
+application to declare `AUTH_LOCAL_SESSION_SECRET` without committing its
+value.
+
+### How the Stack contract is enforced
+
+Enforcement deliberately stops at ownership boundaries:
+
+- Genesis strictly parses component ids, dependencies, conflicts, resources,
+  public defaults, environment-file paths, and Verification commands.
+- Current-format projects must contain every project-owned section required by
+  their selected components. Missing materialized contracts make Stack reads
+  and `genesis check` invalid instead of falling back to a newer catalog.
+- `genesis check` validates structure, reports missing declared input names, and
+  reports verification evidence as current, stale, missing, or unconfigured.
+- `genesis verify` executes only the exact argv recorded under
+  `## Verification`, without a shell, and records the passing code and Stack
+  identity.
+- Consumer-owned sections are intentionally opaque to Genesis. The consumer
+  that names `Workspace setup`, `Outputs`, `Deployment`, packaging, signing, or
+  another operation owns its grammar, execution, and proof.
+- The one-time preparation prompt tells the agent to make every heading true,
+  but prompt compliance is not mechanical proof. Source, focused tests, the
+  consumer's validator, runtime behavior, and Git review remain the evidence.
 
 ## Verification
 
@@ -383,12 +821,12 @@ command without a shell. A complete successful run writes only
 - the commands that passed.
 
 The evidence becomes stale when code, selected components, declared resources,
-or verification commands change. Description, Guidance, Adoption, Agent Skill, and Deslop
-prose do not rewrite what an already-run command proved. A failed verification
-removes prior passing evidence before running. Verification does not claim
-whole-product correctness.
+or verification commands change. Description, Guidance, Adoption, Post-change,
+Agent Skill, and Deslop prose do not rewrite what an already-run command proved.
+A failed verification removes prior passing evidence before running.
+Verification does not claim whole-product correctness.
 
-A project can replace component defaults in `genesis/stack.md`:
+The project owns the commands in `genesis/stack.md`:
 
 ```markdown
 ## Verification
@@ -405,7 +843,9 @@ genesis check
 
 `check` is read-only. It reports only structural or recorded facts:
 
-- Blueprint and Stack validity;
+- whether the project format is current, outdated, unversioned, newer than the
+  running CLI, or invalid;
+- Blueprint, engineering approach, and Stack validity;
 - selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
 - environment declarations and consumer-owned Stack extensions as `ready`,
@@ -423,6 +863,22 @@ hashes match. It does not mean that the product behavior makes sense. Generate
 Genesis does not label Program semantically current. Program is ordinary
 Markdown reviewed through Git.
 
+When `check` reports an outdated or unversioned project, migrate its Genesis
+files to the running CLI's project format:
+
+```bash
+genesis migrate
+```
+
+Migration is deterministic and forward-only. The format 2 migration snapshots
+the previously effective Stack operations into project-owned sections before
+removing component-runtime fallback; format 3 adds the portable Collaboration
+declaration. Migration also synchronizes managed skills
+and hooks, regenerates derived indexes, and then returns a fresh `check`
+result. A newer project is never downgraded. Every project-scoped CLI
+invocation warns when the recorded format does not match the running CLI, and
+ordinary project operations stop until the migration is resolved.
+
 ## Public API
 
 ```js
@@ -434,18 +890,46 @@ import {
   getContext,
   indexCodebase,
   initialize,
+  inspectCollaboration,
+  inspectEngineering,
   inspectEnvironment,
+  inspectSkills,
   inspectStackSection,
   installCodex,
+  listEngineeringProfiles,
   listStackPieces,
+  migrate,
+  projectSessionContext,
+  projectTurnContext,
+  setCollaboration,
+  setEngineeringProfile,
+  syncSkills,
   verify,
+  withTrustedGitRepository,
 } from 'genesis-compiler';
 ```
 
 `initialize()` installs the project files, Genesis workflow skills, selected
 Stack skills, and local Codex hooks.
+`migrate()` updates recognized older Genesis project-file formats and returns
+the resulting structural check for hosts such as Vibe64.
 `adoptProject()` also returns the initial `adopt` prompt for an existing
 codebase. `installCodex()` installs the optional global discovery plugin.
+`listEngineeringProfiles()`, `inspectEngineering()`, and
+`setEngineeringProfile()` expose the same built-in catalog and portable
+project selection used by the CLI and hosts.
+`inspectCollaboration()` and `setCollaboration()` expose the portable
+communication declaration and Genesis-owned choice expansions.
+`inspectSkills()` and `syncSkills()` expose the same inspection and narrow
+synchronization used by the CLI. Both accept `projectRoot` and `stackPackages`.
+Inspection returns aggregate status, per-skill status for valid installed copies,
+and diagnostics for missing, invalid, outdated, customized, or unmanaged skills.
+Synchronization returns changed paths, preservation diagnostics, and the resulting
+`inspection`. Hosts own source-write exclusion and assistant context lifecycle.
+`projectSessionContext()` composes stable project guidance with one explicitly
+supplied host-driver result. `projectTurnContext()` invokes that same optional
+driver for the separate untrusted turn lane without accepting user-message
+text.
 `getContext()` resolves source paths to the Program modules that cite them,
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the
@@ -456,8 +940,19 @@ projection paths without returning any supplied environment value.
 `inspectStackSection()` returns one exact consumer-owned section without
 interpreting or executing its contents.
 
+Hosts that already validate access to a shared worktree may wrap an operation
+in `withTrustedGitRepository(absoluteWorktreeRoot, () => inspectEnvironment({
+projectRoot: absoluteWorktreeRoot }))`. This explicitly trusts that one
+canonical worktree for Genesis's Git subprocesses in the callback's async
+context. Concurrent and nested operations remain isolated; it does not change
+global Git configuration, repository ownership, or filesystem permissions.
+Without this explicit host grant, Git's ownership check remains in force and
+an ownership rejection reports `GIT_REPOSITORY_UNTRUSTED`.
+
 Normalized results identify their stable public contract in the `contract`
-field: `genesis.environment.v1`, `genesis.stack-section.v1`, or
+field: `genesis.collaboration.v1`, `genesis.engineering.v1`,
+`genesis.environment.v2`, `genesis.session-context.v1`,
+`genesis.stack-section.v1`, `genesis.turn-context.v1`, or
 `genesis.verification.v1`. A consumer defines any schema embedded inside the
 opaque section body.
 
@@ -483,3 +978,60 @@ project operations, and records exact verification evidence. Code, tests, Git
 review, and the user's chosen agent remain responsible for implementation. It
 does not claim universal semantic convergence, exhaustive coverage, or
 whole-product correctness.
+
+## Authored subsystems (version zero)
+
+`genesis/subsystems.md` is the single authored map connecting architectural
+responsibilities to Program operations and data. Program directories are only
+navigation; Genesis never infers subsystem membership from them. Blueprint
+remains non-technical product intent. Source, migrations and runtime behavior
+remain evidence; the map does not define application behavior or database DDL.
+
+```markdown
+# Subsystems
+
+## `forms` Forms
+
+Owns reusable form authoring, rendering, and answer validation.
+
+### Program
+- `genesis/program/forms/render.md`
+
+### Data owned
+- Table `database` `default` `form_definitions`
+
+### Data used
+- Nothing.
+```
+
+Each subsystem has a unique lowercase hyphenated id, title, responsibility
+prose, and exactly the three shown sections. Each Program module is assigned
+exactly once, by its complete project-relative path. Each table has at most one
+owner. Data used names a table owned by another declared subsystem. Empty
+sections explicitly say `- Nothing.`; an empty initialized map contains
+`# Subsystems` followed by `- Nothing.`. Data-only and code-only subsystems are
+valid. No subsystem hierarchy is inferred from paths.
+
+Table references contain three distinct values: declared Stack resource **id**,
+schema, and table. `default` selects that resource's default schema; other schema
+names are literal. Never put host database names or environment values here.
+Genesis validates declarations and resource references without opening a database.
+Hosts resolve table references against their inspected schema and show missing
+references and unassigned tables explicitly; the map is not a complete schema
+inventory. Table/column descriptions and relationships remain database metadata.
+
+`inspectSubsystems({ projectRoot })` and `genesis inspect subsystems --json`
+return `genesis.subsystems.v0`, normalized entries, status and a deterministic
+identity. Program inspection additionally validates membership and referenced
+modules. Context includes the relevant subsystem through its Program Sources;
+`context .` includes all subsystems. Program City uses authored titles and table
+associations, including data-only districts, and changes its hash when the map
+changes. Opening context stays concise; detailed associations load on demand.
+
+Adoption, Program refresh, work prompts, session guidance and installed workflow
+skills maintain the map alongside Program in the same turn. Review checks it
+read-only; Blueprint-only work leaves it alone. Ordinary private helper edits
+need no map change. Existing projects do not need a bulk update: missing or empty maps preserve
+Program access and instruct the agent to author the map from source before its
+next implementation task. Until then, operations have no declared subsystem;
+there is no folder-based compatibility reader or automatic ownership inference. Initialization creates an empty map without replacing one.

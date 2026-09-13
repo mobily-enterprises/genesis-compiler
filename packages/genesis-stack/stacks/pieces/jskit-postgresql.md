@@ -25,11 +25,20 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   "kind": "postgresql",
   "environmentAlternatives": [
     {
-      "required": ["DATABASE_URL"]
+      "bindings": {
+        "database": "DB_NAME",
+        "host": "DB_HOST",
+        "password": "DB_PASSWORD",
+        "port": "DB_PORT",
+        "username": "DB_USER"
+      },
+      "allowEmpty": ["password"],
+      "preferred": true
     },
     {
-      "required": ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"],
-      "allowEmpty": ["DB_PASSWORD"]
+      "bindings": {
+        "url": "DATABASE_URL"
+      }
     }
   ]
 }
@@ -44,6 +53,19 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   package-owned migration, preserves the existing ledger, orders cross-package
   constraints safely, and invokes an app-owned idempotent seed. Do not execute
   it during adoption.
+
+## Guidance
+
+- Use the application-owned JSKIT database preparation command only after the
+  app implements it. Record that exact command in the project's Workspace
+  setup and Deployment contracts when database preparation is part of those
+  operations; do not copy a command that the application does not provide.
+
+- Apply the inherited JSKIT integration guidance to `integrations.json`.
+  Keep connection/payment records in the app's selected database through its
+  existing migration and transaction owner. Test scoped uniqueness, duplicate
+  webhooks and concurrent credit debits on this driver before claiming database
+  correctness; provider calls and app authorization remain outside the database.
 
 ## Deslop
 

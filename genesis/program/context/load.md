@@ -5,9 +5,12 @@ technology material without guessing from the user's prose.
 
 ## Sources
 
+- `src/index/subsystems.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/context.js`
+- `src/index/engineering.js`
 - `src/index/code-index.js`
 - `src/index/program.js`
 - `src/index/stack.js`
@@ -17,10 +20,15 @@ technology material without guessing from the user's prose.
 
 `getContext()` and `genesis context <path...>` return the Program modules that
 cite the requested source paths, functions structurally indexed in those paths,
-concise selected Stack descriptions and effective Guidance, the available Agent
-Skill catalog, and configured verification commands. An unmapped path is
-reported without inventing a subsystem. The operation reads project material
-but changes nothing.
+the effective engineering approach, concise selected Stack descriptions and
+Guidance, every exact project-owned Stack contract, the available Agent Skill
+catalog, and configured verification commands. This exposes durable setup,
+output, resource, verification, and other consumer operations on demand without
+bloating permanent session guidance. An unmapped path is reported without
+inventing a subsystem. The operation reads project material but changes
+nothing.
+Skill freshness and ownership diagnostics remain available in `warnings` and
+the CLI's stderr; outdated copies name the explicit skill synchronization command.
 
 ## Implementation map
 
@@ -28,3 +36,8 @@ but changes nothing.
 - `inspectProgram()` — supplies the validated source-to-Program relationships.
 - `inspectProjectSkills()` — validates and lists progressively loadable project skills.
 - `buildProjectIndex()` — derives current path-local function facts without writing the City cache.
+
+Subsystem identities, responsibilities, Program membership, and table associations
+come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
+Program directories never supply inferred ownership. Relevant context and
+maintenance prompts carry this authored map alongside Program.

@@ -2,8 +2,15 @@ import { readInstalledAsset } from './assets.js';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-index.js';
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
+import { defaultCollaboration, readCollaboration } from './collaboration.js';
+import {
+  engineeringPromptContext,
+  listEngineeringProfileCatalog,
+  readEngineering,
+} from './engineering.js';
 import { readStack, stackPromptContext } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
+import { normalizeStackPieceId } from './stack-piece.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
@@ -11,27 +18,31 @@ import { inspectVerification } from './project-state.js';
 import { missingStackResources } from './stack-preflight.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { stableJson } from './utils.js';
-import { gitVisibleFileStates } from './project-files.js';
-import { isProjectContentPath } from './paths.js';
+import { classifyProjectKind } from './project-files.js';
+import { inspectProjectFormatAtRoot } from './project-format.js';
+import { inspectProject } from './project-inspection.js';
 
 const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
   adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
-  deslop: 'Simplify the current Git-visible work without making unrelated changes.',
+  deslop: 'Deslop your own changes for the current task.',
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
 };
 
-function stackCatalogContext(pieces = []) {
-  return pieces.map(({ id, description, requires, conflicts }) => ({
-    id,
-    description,
-    requires,
-    conflicts,
-  }));
+function stackCatalogContext(pieces = [], hiddenStackPieces = []) {
+  const hidden = new Set(hiddenStackPieces.map(normalizeStackPieceId));
+  return pieces
+    .filter(({ id }) => !hidden.has(id))
+    .map(({ id, description, requires, conflicts }) => ({
+      id,
+      description,
+      requires,
+      conflicts,
+    }));
 }
 
 function requestText(value, task) {
@@ -63,6 +74,7 @@ function programContext(program) {
   return {
     status: program.status,
     files: program.files,
+    subsystemMap: program.subsystemMap,
     subsystems: program.subsystems,
     modules: program.modules.map(({ path, name, sources, subsystem }) => ({
       path,
@@ -72,6 +84,27 @@ function programContext(program) {
     })),
     ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
   };
+}
+
+function startProgramContext(program) {
+  return {
+    status: program.status,
+    subsystems: program.subsystems,
+    moduleCount: program.modules.length,
+    subsystemMapStatus: program.subsystemMap?.status,
+    ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
+  };
+}
+
+function startStackContext(stack) {
+  return {
+    components: stack.components.map(({ id, description }) => ({ id, description })),
+  };
+}
+
+async function startInstructions(instructions, projectKind) {
+  const specific = await readInstalledAsset(`start-${projectKind}`);
+  return `${instructions.trim()}\n\n${specific.trim()}`;
 }
 
 function codeIndexContext(index) {
@@ -87,7 +120,7 @@ function codeIndexContext(index) {
       status: index.program.status,
       operations: index.operationCount,
     },
-    query: 'genesis index <function-or-path...>',
+    query: 'Genesis index operation: <function-or-path...>',
   };
 }
 
@@ -98,7 +131,10 @@ function renderPrompt({
   skills = '',
   guidance = '',
   cleanup = '',
+  postChange = '',
   adoption = '',
+  collaborationGuidance = '',
+  engineeringGuidance = '',
 }) {
   return [
     instructions.trim(),
@@ -112,15 +148,54 @@ function renderPrompt({
     '```json',
     stableJson(context).trimEnd(),
     '```',
+    ...(engineeringGuidance ? ['', 'ENGINEERING APPROACH', '', engineeringGuidance] : []),
+    ...(collaborationGuidance ? ['', 'COLLABORATION APPROACH', '', collaborationGuidance] : []),
     ...(guidance ? ['', 'SELECTED STACK GUIDANCE', '', guidance] : []),
     ...(adoption ? ['', 'SELECTED STACK ADOPTION GUIDANCE', '', adoption] : []),
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
+    ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
     '',
   ].join('\n');
 }
 
-async function generateAdoptionPrompt({ environment, instructions, program, request, root, stackPackages }) {
+function collaborationPromptContext(collaboration) {
+  return {
+    path: collaboration.path,
+    status: collaboration.status,
+    tone: collaboration.tone,
+    responseLength: collaboration.responseLength,
+    experience: collaboration.experience,
+    explanationStyle: collaboration.explanationStyle,
+    requirements: collaboration.requirements || 'Nothing.',
+  };
+}
+
+function stableSessionPromptParts({ collaboration, engineering, installed }) {
+  return installed
+    ? { context: {}, collaborationGuidance: '', engineeringGuidance: '' }
+    : {
+        context: {
+          collaboration: collaborationPromptContext(collaboration),
+          engineering: engineeringPromptContext(engineering),
+        },
+        collaborationGuidance: collaboration.guidance,
+        engineeringGuidance: engineering.guidance,
+      };
+}
+
+async function collaborationForPrompt(projectRoot) {
+  try {
+    return await readCollaboration(projectRoot);
+  } catch (error) {
+    if (error?.code !== 'COLLABORATION_REQUIRED') throw error;
+    const format = await inspectProjectFormatAtRoot(projectRoot);
+    if (format.status !== 'uninitialized') throw error;
+    return defaultCollaboration();
+  }
+}
+
+async function generateAdoptionPrompt({ environment, instructions, program, request, root, sessionPrompt, stackPackages }) {
   const blueprint = await readBlueprint(root, { required: true });
   const stack = await readStack(root, { stackPackages });
   const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
@@ -144,6 +219,7 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
         projectRoot: root,
         projectKind: 'existing',
         blueprint: { path: blueprint.path, source: blueprint.source },
+        ...sessionPrompt.context,
         stack: stackPromptContext(stack),
         availableStackPieces: stackCatalogContext(catalog),
         program: programContext(program),
@@ -152,6 +228,8 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
           : { status: 'present' },
         codeIndex: codeIndexContext(index),
       },
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       guidance: stack.guidance,
       adoption: stack.adoption,
       skills: renderAgentSkillCatalog(projectSkills.skills),
@@ -166,7 +244,7 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
   };
 }
 
-async function generateExplanationPrompt({ instructions, program, request, root, stackPackages, task }) {
+async function generateExplanationPrompt({ instructions, program, request, root, sessionPrompt, stackPackages, task }) {
   const blueprint = await readBlueprint(root, {
     required: true,
     requireDescription: task === 'program',
@@ -189,10 +267,13 @@ async function generateExplanationPrompt({ instructions, program, request, root,
         task,
         projectRoot: root,
         blueprint: blueprintContext,
+        ...sessionPrompt.context,
         stack: stackPromptContext(stack),
         program: programContext(program),
         codeIndex: codeIndexContext(index),
       },
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       guidance: stack.guidance,
       skills: renderAgentSkillCatalog(projectSkills.skills),
     }),
@@ -205,67 +286,103 @@ async function generateExplanationPrompt({ instructions, program, request, root,
   };
 }
 
-async function generateStartPrompt({ instructions, program, request, root, stackPackages }) {
+async function generateStartPrompt({
+  inspection,
+  hiddenStackPieces,
+  instructions,
+  program,
+  request,
+  root,
+  sessionPrompt,
+  stackPackages,
+}) {
+  inspection ??= await inspectProject({ projectRoot: root, stackPackages });
+  if (inspection.state === 'adoption') {
+    return {
+      status: 'ready', task: 'start',
+      prompt: renderPrompt({
+        instructions: await startInstructions(instructions, 'existing-uninitialized'), request,
+        context: { task: 'start', projectRoot: root, projectKind: 'existing-uninitialized', inspection,
+          genesis: { initialized: inspection.projectFormat.status === 'current' }, ...sessionPrompt.context },
+        collaborationGuidance: sessionPrompt.collaborationGuidance,
+        engineeringGuidance: sessionPrompt.engineeringGuidance,
+      }),
+      warnings: inspection.diagnostics, verificationCommands: [],
+    };
+  }
   let blueprint;
   try {
     blueprint = await readBlueprint(root, { required: true });
   } catch (error) {
     if (error?.code !== 'BLUEPRINT_REQUIRED') throw error;
-    const files = await gitVisibleFileStates(root, { includePath: isProjectContentPath });
-    const existing = [...files.values()].some((state) => state.exists);
-    if (!existing) throw error;
+    if (await classifyProjectKind({ projectRoot: root }) === 'new') throw error;
     return {
       status: 'ready',
       task: 'start',
       prompt: renderPrompt({
-        instructions,
+        instructions: await startInstructions(instructions, 'existing-uninitialized'),
         request,
         context: {
           task: 'start',
           projectRoot: root,
           projectKind: 'existing-uninitialized',
           genesis: { initialized: false },
-          program: programContext(program),
+          ...sessionPrompt.context,
         },
+        collaborationGuidance: sessionPrompt.collaborationGuidance,
+        engineeringGuidance: sessionPrompt.engineeringGuidance,
       }),
       warnings: program.diagnostic ? [program.diagnostic] : [],
       verificationCommands: [],
     };
   }
   const stack = await readStack(root, { stackPackages });
+  const projectKind = await classifyProjectKind({
+    projectRoot: root,
+    stackComponents: stack.components,
+  });
   const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
-  const [index, catalog] = await Promise.all([
-    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
-    listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
+  const [catalog, availableEngineeringProfiles, projectSkills, renderedInstructions] = await Promise.all([
+    projectKind === 'new'
+      ? listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages })
+      : Promise.resolve([]),
+    projectKind === 'new'
+      ? listEngineeringProfileCatalog()
+        .then((profiles) => profiles.map(({ id, name, description }) => ({ id, name, description })))
+      : Promise.resolve([]),
+    inspectProjectSkills({ projectRoot: root, stack }),
+    startInstructions(instructions, projectKind),
   ]);
-  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
-  const newProject = stack.components.length === 0 && index.fileCount === 0;
   return {
     status: 'ready',
     task: 'start',
     prompt: renderPrompt({
-      instructions,
+      instructions: renderedInstructions,
       request,
       context: {
         task: 'start',
         projectRoot: root,
-        projectKind: newProject ? 'new' : 'existing',
+        projectKind,
         blueprint: {
           path: blueprint.path,
           description: blueprint.description,
         },
-        stack: stackPromptContext(stack),
-        availableStackPieces: stackCatalogContext(catalog),
-        program: programContext(program),
-        codeIndex: codeIndexContext(index),
+        ...sessionPrompt.context,
+        stack: startStackContext(stack),
+        ...(projectKind === 'new'
+          ? {
+            availableEngineeringProfiles,
+            availableStackPieces: stackCatalogContext(catalog, hiddenStackPieces),
+          }
+          : { program: startProgramContext(program) }),
       },
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       guidance: stack.guidance,
-      skills: renderAgentSkillCatalog(projectSkills.skills),
     }),
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),
       ...projectSkills.diagnostics,
-      ...index.diagnostics,
     ],
     verificationCommands: [],
   };
@@ -273,8 +390,10 @@ async function generateStartPrompt({ instructions, program, request, root, stack
 
 export async function generateProjectPrompt({
   environment = process.env,
+  hiddenStackPieces = [],
   projectRoot,
   request = '',
+  sessionContextInstalled = false,
   stackPackages = [],
   task = 'work',
 } = {}) {
@@ -283,7 +402,25 @@ export async function generateProjectPrompt({
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
-  const instructions = await readInstalledAsset(task);
+  const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, stackPackages }) : null;
+  if (openingInspection) {
+    const inspection = openingInspection;
+    if (inspection.state === 'attention') {
+      return { status: 'ready', task: 'start',
+        prompt: `This existing Genesis project needs attention. Preserve source and history; never offer a seed. Explain the reported issue and the exact next action. Do not run application verification on startup.\n\n${JSON.stringify(inspection, null, 2)}\n\nUSER REQUEST\n${userRequest}\n`,
+        warnings: inspection.diagnostics, verificationCommands: [] };
+    }
+  }
+  const [instructions, collaboration, engineering] = await Promise.all([
+    readInstalledAsset(task),
+    collaborationForPrompt(root),
+    readEngineering(root),
+  ]);
+  const sessionPrompt = stableSessionPromptParts({
+    collaboration,
+    engineering,
+    installed: sessionContextInstalled === true,
+  });
 
   if (task === 'blueprint') {
     const blueprint = await readBlueprint(root);
@@ -298,7 +435,10 @@ export async function generateProjectPrompt({
           path: 'genesis/blueprint.md',
           source: blueprint?.source || BLUEPRINT_SKELETON_SOURCE,
         },
+        ...sessionPrompt.context,
       },
+      collaborationGuidance: sessionPrompt.collaborationGuidance,
+      engineeringGuidance: sessionPrompt.engineeringGuidance,
       skills: renderAgentSkillCatalog(projectSkills.skills),
     });
     return {
@@ -313,10 +453,13 @@ export async function generateProjectPrompt({
   const program = await observeProgram(root);
   if (task === 'start') {
     return generateStartPrompt({
+      inspection: openingInspection,
       instructions,
+      hiddenStackPieces,
       program,
       request: userRequest,
       root,
+      sessionPrompt,
       stackPackages,
     });
   }
@@ -327,6 +470,7 @@ export async function generateProjectPrompt({
       program,
       request: userRequest,
       root,
+      sessionPrompt,
       stackPackages,
     });
   }
@@ -338,18 +482,22 @@ export async function generateProjectPrompt({
       if (error?.code !== 'STACK_REQUIRED') throw error;
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
+        hiddenStackPieces,
         program,
         request: userRequest,
         root,
+        sessionPrompt,
         stackPackages,
       });
     }
     if (stack.components.length === 0) {
       return generateStartPrompt({
         instructions: await readInstalledAsset('start'),
+        hiddenStackPieces,
         program,
         request: userRequest,
         root,
+        sessionPrompt,
         stackPackages,
       });
     }
@@ -360,6 +508,7 @@ export async function generateProjectPrompt({
       program,
       request: userRequest,
       root,
+      sessionPrompt,
       stackPackages,
       task,
     });
@@ -385,6 +534,7 @@ export async function generateProjectPrompt({
     task,
     projectRoot: root,
     blueprint: { path: blueprint.path, description: blueprint.description },
+    ...sessionPrompt.context,
     stack: stackPromptContext(stack),
     program: programContext(program),
     resourceInputs: missing.length > 0
@@ -402,8 +552,11 @@ export async function generateProjectPrompt({
     instructions,
     request: userRequest,
     context,
+    collaborationGuidance: sessionPrompt.collaborationGuidance,
+    engineeringGuidance: sessionPrompt.engineeringGuidance,
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
+    postChange: task === 'work' ? stack.postChange : '',
     cleanup: task === 'deslop' ? stack.deslop : '',
   });
   return {

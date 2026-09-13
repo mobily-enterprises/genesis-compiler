@@ -5,11 +5,13 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { syncProjectSkills } from '../src/index/agent-skills.js';
-import { readStack } from '../src/index/stack.js';
+import { COLLABORATION_SKELETON_SOURCE } from '../src/index/collaboration.js';
+import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
+import { addStackPieces, readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
 const catalogRoot = path.resolve('packages/genesis-stack');
-const agentDocsFixture = path.resolve('test/fixtures/jskit-agent-docs');
+const externalSkillStackFixture = path.resolve('test/fixtures/external-skill-stack');
 
 export async function testProject(t, {
   blueprint = 'A small application.',
@@ -20,7 +22,9 @@ export async function testProject(t, {
   environmentFiles = null,
   sections = [],
   resources = null,
+  projectFormatVersion = CURRENT_PROJECT_FORMAT_VERSION,
   stackPackages = ['genesis-stack'],
+  materializeContracts = true,
   syncSkills = true,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
@@ -29,14 +33,37 @@ export async function testProject(t, {
   if (stackPackages.includes('genesis-stack')) {
     const installedCatalog = path.join(root, 'node_modules/genesis-stack');
     await cp(catalogRoot, installedCatalog, { recursive: true });
+  }
+  if (stackPackages.includes('external-skill-stack')) {
     await cp(
-      agentDocsFixture,
-      path.join(installedCatalog, 'node_modules/@jskit-ai/agent-docs'),
+      externalSkillStackFixture,
+      path.join(root, 'node_modules/external-skill-stack'),
       { recursive: true },
     );
   }
   await mkdir(path.join(root, 'genesis'), { recursive: true });
+  if (projectFormatVersion !== null) {
+    await writeFile(path.join(root, 'genesis/version'), `${projectFormatVersion}\n`);
+  }
   await writeFile(path.join(root, 'genesis/blueprint.md'), `# Blueprint\n\n${blueprint}\n`);
+  if (projectFormatVersion !== null && projectFormatVersion >= 3) {
+    await writeFile(
+      path.join(root, 'genesis/collaboration.md'),
+      COLLABORATION_SKELETON_SOURCE,
+    );
+  }
+  await writeFile(path.join(root, 'genesis/engineering.md'), [
+    '# Engineering approach',
+    '',
+    '## Profile',
+    '',
+    '- `focused.v1`',
+    '',
+    '## Project requirements',
+    '',
+    '- Nothing.',
+    '',
+  ].join('\n'));
   await writeFile(path.join(root, 'genesis/stack.md'), [
     '# Stack',
     ...(stackPackages.length > 0
@@ -44,7 +71,7 @@ export async function testProject(t, {
       : []),
     '',
     '## Components',
-    ...stack.map((id) => `- \`${id}\``),
+    ...(materializeContracts ? [] : stack.map((id) => `- \`${id}\``)),
     ...(resources === null ? [] : ['', '## Resources', '', ...resources]),
     ...(environmentDefaults === null ? [] : ['', '## Environment defaults', '', ...environmentDefaults]),
     ...(environmentFiles === null ? [] : ['', '## Environment files', '', ...environmentFiles]),
@@ -56,6 +83,15 @@ export async function testProject(t, {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), source);
   }
+  if (materializeContracts && stack.length > 0) {
+    await addStackPieces({ pieces: stack, projectRoot: root, stackPackages });
+  }
   if (syncSkills) await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
   return root;
+}
+
+export async function writeSubsystemMap(root, entries) {
+  await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n' + entries.map(([id, modules]) =>
+    `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Program\n${modules.map((file) => `- \`${file}\``).join('\n')}\n\n### Data owned\n- Nothing.\n\n### Data used\n- Nothing.\n`
+  ).join('\n'));
 }

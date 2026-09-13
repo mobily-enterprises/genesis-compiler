@@ -15,11 +15,93 @@ const work = await generatePrompt({
 await currentAgent.send(work.prompt);
 ```
 
+A persistent host installs stable context separately and keeps ordinary user
+text unchanged:
+
+```js
+import {
+  generatePrompt,
+  projectSessionContext,
+  projectTurnContext,
+} from 'genesis-compiler';
+
+const sessionContext = await projectSessionContext({
+  projectRoot,
+  hostDriver,
+  hostDriverInput: {
+    scope: 'session',
+    conversationKind: 'main',
+    session: { managedPreview: true },
+  },
+});
+await provider.installTrustedSessionContext(sessionContext.output);
+
+const task = await generatePrompt({
+  projectRoot,
+  task: 'work',
+  request: userMessage,
+  sessionContextInstalled: true,
+});
+const turnContext = await projectTurnContext({
+  hostDriver,
+  hostDriverInput: {
+    scope: 'turn',
+    actor: { preferredAddressName: 'Merc' },
+  },
+});
+await provider.sendUserTurn({
+  text: task.prompt,
+  untrustedContext: turnContext.output,
+});
+```
+
+The provider method names above are illustrative. Genesis supplies semantic
+session and untrusted-turn results; the host's provider adapter owns their
+native placement. The driver never receives or rewrites `userMessage`, and
+Genesis supports only the one explicitly supplied driver—there is no discovery
+or plugin registry.
+
+When the project-local Codex or OpenCode adapter runs in a separate process,
+the host can configure that same one-driver boundary without adding another
+prompt compositor:
+
+```text
+GENESIS_HOST_CONTEXT_RESOLVER=/path/to/host-context-resolver
+GENESIS_HOST_CONTEXT_RESOLVER_DATA={"registry":"/runtime/host-sessions.json"}
+```
+
+For `genesis hook session`, Genesis invokes that one executable with bounded
+JSON on stdin:
+
+```json
+{
+  "scope": "session",
+  "providerSessionId": "native-session-id",
+  "data": { "registry": "/runtime/host-sessions.json" }
+}
+```
+
+For `genesis hook turn`, the input has the same shape with `scope: "turn"`.
+The executable returns only the requested host contribution as text. Codex's
+hook input and OpenCode's transform callbacks supply the native session id;
+Genesis extracts that id but does not understand the host registry or the
+provider's prompt-placement rules. The Codex prompt hook and OpenCode message
+transform place a nonempty turn result separately from authored user text. If
+no resolver is configured, both turn paths are empty and the adapters render
+ordinary Genesis session context exactly as before.
+
 Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 `start` is the host-independent first conversation: it classifies an initialized
-project from current Genesis facts, asks what a new app is about, exposes the
-live Stack catalog for an explicit user choice, or asks what the person wants
-to do with an existing project. For an existing uninitialized codebase it owns
+project from its selected Stack and Git-visible project paths without building
+the code index. A new project gets the product questions and live Stack and
+engineering-profile catalogs. An existing project gets none of that
+new-project launcher or catalog: its opening JSON contains the full Blueprint,
+selected component summaries, and only bounded Program status, subsystem names,
+and a module count. The complete effective Guidance remains present once under
+component headings. Exact Program modules, sources, project contracts, indexed
+functions, verification commands, and skills are deferred to `genesis context
+<relevant-path...>`. A new technology request goes through `genesis stack list`
+before selection. For an existing uninitialized codebase it owns
 the adoption recommendation as part of the same portable prompt. A host such as Vibe64 sends this prompt on the
 first chat turn; it does not recreate the questions or Stack catalog.
 `describe` creates or refreshes the complete Blueprint and useful Program in one
@@ -33,36 +115,47 @@ Genesis keeps each instruction at one useful level:
 - `skills/genesis-project/`, `skills/genesis-program/`, and
   `skills/genesis-deslop/` are the reusable workflow sources copied into each
   project's `.agents/skills/` directory.
-- `prompts/<task>.txt` is a task launcher. It selects the relevant
-  workflow skill and states only that turn's edit boundary.
+- `prompts/<task>.txt` is a task launcher. `start.txt` is only the common opening
+  seam; one of its new, existing, or existing-uninitialized launchers is appended
+  after classification. Each launcher states only its own project kind's work.
 - a declared Stack package's `stacks/pieces/<component>.md` supplies concise Description, supplemental
-  Guidance, Adoption requirements, Resources, Deslop overlays, structural Indexers, verification
-  commands, opaque consumer sections, and an optional authoritative Agent Skill source.
+  Guidance, Adoption requirements, initial operation proposals, Deslop overlays,
+  structural Indexers, and an optional authoritative Agent Skill source.
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
+- `genesis/collaboration.md` selects Genesis-owned tone, response-length,
+  assumed-experience, and explanation-style instructions plus optional authored
+  project requirements.
+- `profiles/engineering/*.md` owns the installed versioned engineering
+  profiles. `genesis/engineering.md` selects one profile and records explicit
+  project requirements. A universal complexity gate is composed ahead of the
+  selected profile in every implementation and cleanup path.
 - The generated JSON block contains current structural facts and warnings.
 
-Detailed technology manuals belong in the technology skill's `references/`
-directory. Concise rules Genesis needs beyond that skill belong in Stack
-`Guidance`; they are composed into relevant prompts without creating a
-colliding generic skill.
+Detailed technology manuals belong to the technology's authoritative
+documentation, which Stack prose may link directly. A technology may also
+offer a separately installable Skill with its own `references/` directory.
+Concise rules needed in project prompts belong in Stack `Guidance`; they are
+composed dependency-first without semantic blending and retain a heading for
+each contributing component.
 
 ## Existing projects
 
 `genesis adopt [product guidance...]` is the explicit starting point for a
 nonempty project. It preserves source, calls the same idempotent initialization
 used by `genesis init`, and prints an `adopt` prompt for the current agent to
-follow. Adoption first records observed Stack components, regenerates itself so
-their technology-specific `## Adoption` requirements are present, translates
-the application's real operational contracts into project Stack sections, and
-then creates one Blueprint and subsystem-oriented Program.
+follow. Adoption first records observed Stack components, follows the
+preparation prompt returned by selection so their technology-specific `##
+Adoption` requirements and proposed project contracts are visible, translates
+those contracts to match the application's evidenced reality, and then creates
+one Blueprint and subsystem-oriented Program.
 
-Adoption does not upgrade an application's technology foundation. Component
-defaults apply only when direct source evidence matches. Older or otherwise
+Adoption does not upgrade an application's technology foundation. Materialized
+component proposals are starting candidates, not evidence. Older or otherwise
 different applications receive complete project-owned environment/resource,
-Verification, and consumer-owned opaque declarations as applicable. Genesis
-does not interpret those opaque bodies; the consumer's schema and technology
-skill determine what must be preserved.
+Verification, and consumer-owned opaque declarations that match source reality.
+Genesis does not interpret those opaque bodies; the consumer's schema and
+technology skill determine what must be preserved.
 
 Codex users can run `genesis codex install` once to install the packaged
 Genesis discovery plugin. Its `SessionStart` hook executes before the first
@@ -72,19 +165,60 @@ does not perform adoption automatically. If the user accepts, Codex runs the
 command itself and follows its returned prompt in the same conversation. Other
 hosts can call `adoptProject()` and send its `prompt` directly.
 
-Codex can instead use the project-local hooks installed by `genesis init`.
-Those hooks inject a short operating guide, record whether the current turn
-changed project files, then request two bounded continuations: first reconcile
-Blueprint and affected Program explanations from the Git-visible changes, then
-Deslop the implementation. They invoke the same Genesis project operations and
-never start another agent process. A per-session phase permits only
-`implementation -> reconcile -> deslop -> done`. Genesis refreshes both City
-projections after reconciliation so Deslop sees the current explanation and
-function inventory, then refreshes them again after Deslop in case cleanup
-changed the implementation map.
+Codex and OpenCode can use the project-local adapters installed by `genesis
+init`. Both receive the same short operating guide for a new session and after
+compaction. Codex uses `SessionStart` for startup, clear, and compact events.
+OpenCode renders once per session, keeps that value active in its stateless
+model requests, and rerenders after its `session.compacted` event. Neither
+adapter records a user message, authorizes edits, intercepts completion, or
+requests another model turn. Selected `Post-change` contributions are included
+in the original implementation prompt, whose project skill also keeps
+intentional Blueprint and affected Program changes aligned.
+
+An out-of-process host may configure the single resolver described above. Each
+adapter passes only its native session id to Genesis; Genesis sends that id,
+the requested lane, and explicitly configured opaque data to the resolver.
+Session output is composed with the stable guide; turn output remains a small
+untrusted item beside a selected real user turn. This is one process bridge,
+not a driver or plugin registry.
+
+Hosts that own a persistent provider conversation can call
+`projectSessionContext()` directly and pass at most one explicit host driver.
+The complete result includes Genesis Collaboration and Engineering guidance and
+has a stable identity. `projectTurnContext()` calls that driver only for a real
+turn selected by the host and labels its separate result untrusted. Hosts use
+`sessionContextInstalled: true` for task prompts only after installing the
+session result; the default command-line prompt remains self-contained.
+
+The operating guide dynamically lists only the component ids in the currently
+available Stack catalogs. The naked CLI uses an explicitly installed
+first-party `genesis-stack` package as its initial catalog without exposing the
+package name to the agent or scanning arbitrary packages. When the user names
+an unselected technology that exactly matches a listed component, the agent
+confirms before adding it. A confirmed selection uses the ordinary `stack add`
+operation, applies dependency closure, synchronizes any component-declared
+skill, materializes missing operation proposals into the project Stack, and
+prints a one-time preparation prompt. The agent follows that prompt in the same
+task, satisfying every heading or replacing a complete section with evidenced
+reality. It then uses `genesis context` for exact project contracts and
+path-local guidance. Genesis never infers an install command from a component
+id. A declined or unmatched choice continues with authoritative technology
+documentation.
+
+Deslop is an explicit prompt task available to any host or command-line user.
+It resolves the latest commit by default, a requested first-parent count, or an
+exact commit/range; requires a clean worktree; and leaves cleanup as ordinary
+uncommitted work. Genesis owns that invariant contract. Selected Stack
+`Deslop` prose and applicable technology skills enrich the cleanup without
+changing its scope or behavior-preserving boundary. When the installed Deslop
+skill is invoked by a direct agent request, it generates this canonical prompt
+once in the same turn so those effective Stack instructions are present. A
+prompt whose Genesis context already identifies the Deslop task is followed
+directly and never generated recursively.
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
-Program modules citing those paths plus concise selected Stack context, the
+Program modules citing those paths plus the effective engineering approach,
+concise selected Stack guidance, exact project-owned Stack contracts, the
 functions structurally indexed in those paths, available Agent Skill catalog,
 and verification commands. `genesis index <name-or-path>` searches the complete
 current function inventory and refreshes `.genesis/machine-city.json` and
@@ -99,8 +233,8 @@ This follows Agent Skills progressive disclosure and keeps official or
 user-installed generic technology skills independent.
 
 Matching files under `genesis/stack/<component>.md` may add to or override that
-selected component's Description, Guidance, Adoption, and Deslop fields. Effective
-Guidance is used by work, review, Program, describe, Deslop, and path-context
-generation. The Codex continuation flow also carries it into reconciliation and
-cleanup; effective Deslop guidance remains cleanup-only. Effective Adoption
-guidance is included only in the adoption workflow.
+selected component's Description, Guidance, Adoption, Post-change, and Deslop
+fields. Effective Guidance is used by work, review, Program, describe, Deslop,
+and path-context generation. Effective Post-change work is composed into the
+implementation prompt, while Deslop guidance remains cleanup-only. Effective
+Adoption guidance is included only in the adoption workflow.

@@ -1,6 +1,6 @@
 {
   "name": "genesis-stack",
-  "version": "1.0.2",
+  "version": "1.1.1",
   "description": "The optional curated technology Stack catalog for Genesis projects.",
   "type": "module",
   "repository": {
@@ -13,13 +13,11 @@
   },
   "homepage": "https://github.com/mobily-enterprises/genesis-compiler/tree/genesis-next/packages/genesis-stack#readme",
   "files": [
+    "genesis.templates.json",
     "stacks"
   ],
   "scripts": {
     "test": "node --test"
-  },
-  "dependencies": {
-    "@jskit-ai/agent-docs": "0.1.137"
   },
   "engines": {
     "node": ">=22"
@@ -34,6 +32,10 @@
     "ai"
   ],
   "genesis": {
+    "templates": {
+      "namespace": "official",
+      "path": "genesis.templates.json"
+    },
     "stackPieces": "stacks/pieces"
   }
 }

@@ -1,0 +1,34 @@
+The project is new. Before technology research or source creation, establish
+what is being built, who or what will use or invoke it, and the first observable
+useful outcome. Ask at most three concise questions at a time, and do not repeat
+facts already supplied by the user. A Stack choice is not product intent.
+
+Offer a ready-made starting point through `genesis templates list` when helpful.
+On an explicit choice, use `genesis templates apply <catalogue:technology/variant>`.
+Each choice is one complete repository branch, not a template per selected Skill.
+If multiple catalogues match, ask the user to choose a qualified identifier; never
+guess a source. Applying a template preserves authored project intent and Git
+history. Existing application source must go through adoption, never templates.
+
+Use `availableStackPieces` to offer only relevant technology choices in product
+language. Never silently select one. If the user names an unselected technology,
+run the Genesis `stack list` operation first. For one exact match, ask whether to
+add it and prepare the project with its official guidance. On confirmation, run
+the Genesis `stack add <piece...>` operation, follow its preparation prompt in
+this task, then run `context .` or `context <relevant-path>` and load any
+applicable installed skill. Never infer an install command from a component id.
+If the user declines, do not ask again; if nothing matches, use the technology's
+authoritative documentation without inventing a component.
+
+Establish the non-technical Blueprint before implementation. If product intent
+is clear while Stack is empty, present the relevant Stack choices in this same
+turn. The default `focused.v1` engineering profile suits ordinary work; use
+`availableEngineeringProfiles` only when the user requests another approach or
+the product has material long-lived compatibility, operational, security,
+reliability, or compliance constraints. Apply an explicit choice with the
+Genesis `engineering set <profile>` operation.
+
+This opening owns product direction and Stack selection, not final verification.
+Do not run the Genesis `verify` operation before implementation exists. Use
+`check` only when structural validation is useful. Once direction and Stack are
+clear, follow one smallest implementation path through the selected guidance.

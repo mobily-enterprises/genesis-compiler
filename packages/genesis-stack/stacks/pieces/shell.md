@@ -12,6 +12,23 @@ Shell script function, process, environment, portability, and test conventions.
 
 - `shell`
 
+## Guidance
+
+- For requested application integrations, read `integrations.json` and the
+  supplied static provider schema, credential/callback instructions and operation
+  contract. Configure only selected providers. Keep this file authoritative and
+  credentials behind Env references; request missing contract material instead
+  of guessing fields. Provider registrations, connections and billing state
+  belong to the application, not Genesis or its editor.
+- Use the existing shell command with a real JSON parser and the application’s native integration command or supported provider CLI. Preserve quoting, exit status and bounded execution; never eval configuration or parse JSON with text substitution. Delegate OAuth/webhook servers and transactional billing to the application runtime rather than inventing them in shell.
+- Keep local administrator commands separate from authenticated app-user
+  routes and scope access to the app, environment and billable user/workspace.
+  Distributed clients must not embed shared secret credentials: use an app-owned
+  backend or a provider-supported public-client flow. For payments, consume the
+  supplied `extensions.payments` semantics and verify signatures, deduplication,
+  entitlement transitions and transactional credits using controlled fixtures.
+  Native implementation remains required; guidance is not a working connector.
+
 ## Deslop
 
 - Preserve the script's supported shell, command-line contract, environment

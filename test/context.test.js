@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
 import { getContext } from '../src/index.js';
-import { testProject } from './helpers.js';
+import { testProject, writeSubsystemMap } from './helpers.js';
 
 async function programModule(root, subsystem, operation, sourcePath, contract) {
   const directory = path.join(root, 'genesis/program', subsystem);
@@ -23,6 +23,7 @@ test('context resolves only Program modules that cite the requested paths', asyn
   await programModule(root, 'notes', 'list-notes', 'src/notes.js', '`listNotes()` returns notes.');
   await programModule(root, 'shell', 'show-shell', 'src/shell.js', '`showShell()` displays the shell.');
 
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']], ['shell', ['genesis/program/shell/show-shell.md']]]);
   const result = await getContext({ paths: ['notes.js'], projectRoot: path.join(root, 'src') });
 
   assert.deepEqual(result.modules.map(({ path: modulePath }) => modulePath), [
@@ -59,6 +60,42 @@ test('context includes effective selected Stack guidance', async (t) => {
   const result = await getContext({ paths: ['src/screen.js'], projectRoot: root });
 
   assert.match(result.context, /## Selected Stack guidance/u);
+  assert.match(result.context, /### `vue`/u);
+  assert.match(result.context, /https:\/\/vuejs\.org\/guide\//u);
+  assert.match(result.context, /https:\/\/vuejs\.org\/api\//u);
   assert.match(result.context, /### Reactive state hydration/u);
   assert.match(result.context, /warm query cache/u);
+  assert.equal(result.engineeringProfile, 'focused.v1');
+  assert.match(result.context, /## Engineering approach/u);
+  assert.match(result.context, /smallest targeted change/u);
+});
+
+test('context delivers application integration ownership for every catalogue Stack', async (t) => {
+  const entries = await readdir('packages/genesis-stack/stacks/pieces');
+  for (const entry of entries.filter((name) => name.endsWith('.md')).sort()) {
+    const piece = entry.slice(0, -3);
+    await t.test(piece, async (st) => {
+      const root = await testProject(st, { stack: [piece], syncSkills: false });
+      const result = await getContext({ paths: ['genesis/stack.md'], projectRoot: root });
+      assert.ok(result.context.includes(`### \`${piece}\``));
+      assert.match(result.context, /integrations\.json/u);
+      assert.match(result.context, /application|app backend|app's/u);
+    });
+  }
+});
+
+test('context exposes exact durable project Stack contracts on demand', async (t) => {
+  const root = await testProject(t, {
+    stack: ['jskit-mysql'],
+    files: { 'src/server.js': 'export function startServer() {}\n' },
+  });
+
+  const result = await getContext({ paths: ['src/server.js'], projectRoot: root });
+
+  assert.match(result.context, /## Project Stack contracts/u);
+  assert.match(result.context, /### `## Resources`/u);
+  assert.match(result.context, /"database": "DB_NAME"/u);
+  assert.match(result.context, /### `## Verification`/u);
+  assert.match(result.context, /### `## Outputs`/u);
+  assert.match(result.context, /Genesis executes only Verification/u);
 });

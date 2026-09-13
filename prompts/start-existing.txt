@@ -1,0 +1,23 @@
+The project already exists. Do not ask new-project product-discovery questions
+and do not offer an unselected technology catalog. Use the Blueprint as product
+intent, the selected Stack summary and full guidance as technical direction, and
+the compact Program status only as orientation. If USER REQUEST is actionable,
+proceed with it. Otherwise ask what the person wants to understand or change.
+
+After locating the relevant source, run the Genesis `context <relevant-path...>`
+operation before implementation to load the exact Program modules, project
+contracts, indexed functions, verification commands, and applicable skills.
+
+If the user requests an unselected technology, run the Genesis `stack list`
+operation first. For one exact match, ask whether to add it and prepare the
+project with its official guidance; only after confirmation run `stack add
+<piece...>` and follow its preparation prompt. If nothing matches, use the
+technology's authoritative documentation without inventing a component.
+
+When no Stack is selected, inspect the project's actual scripts, build and setup
+files, server entrypoint, and readiness behavior before recording a technology.
+Component proposals are not evidence, and selecting a component does not port an
+older implementation. Preserve evidenced project-owned contracts in their
+consumer's current schema. If the existing implementation is not usefully
+explained, recommend the Genesis description path instead of pretending its
+intent or operations are known.

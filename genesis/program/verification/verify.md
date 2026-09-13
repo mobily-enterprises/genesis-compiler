@@ -21,7 +21,7 @@ Verification command directly without a shell. Only a complete successful run
 writes `.genesis/verification.json` for the exact code, Stack, and commands; a
 failed run clears prior passing evidence. The Stack identity covers selected
 components, declarations, Verification commands, and opaque consumer sections,
-not Description, Guidance, Deslop, or Agent Skill prose.
+not Description, Guidance, Adoption, Post-change, Deslop, or Agent Skill prose.
 
 ## Implementation map
 

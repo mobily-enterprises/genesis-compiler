@@ -2,7 +2,9 @@
 
 Genesis reports only facts it can establish mechanically:
 
-1. Blueprint, Stack, and Program files satisfy their small structural formats.
+1. Blueprint, Engineering approach, Stack, and Program files satisfy their
+   small structural formats, and the selected engineering profile exists in
+   the installed versioned catalog.
 2. Program operations live in conceptual subsystem directories and cite real
    source files. Optional helper maps are not mechanically certified.
 3. Stack-declared environment inputs are present and non-placeholder. This does
@@ -17,8 +19,8 @@ Genesis reports only facts it can establish mechanically:
    City projects the Program modules and source citations that exist. Neither
    proves semantic equivalence, complete dynamic dispatch, or true duplication.
 
-Prompt text, Stack Description/Guidance/Adoption/Deslop prose, Program prose, Agent Skill
-content, and agent output are not assurance evidence. Genesis does not claim
+Prompt text, engineering guidance, Stack Description/Guidance/Adoption/Post-change/Deslop prose,
+Program prose, Agent Skill content, and agent output are not assurance evidence. Genesis does not claim
 that product intent and code have converged, that Program is complete or
 semantically current, or that passing checks prove the whole product correct.
 
@@ -32,10 +34,18 @@ project. It creates ordinary project files with mode `0666`, directories and
 executable skill files with mode `0777`, and lets the invoking process umask
 and the destination directory's inherited ACL establish the effective mode and
 group. Atomic replacements are created beside their destination so they inherit
-the same filesystem policy before becoming visible. Private hook continuation
-state remains explicitly `0600`.
+the same filesystem policy before becoming visible.
 
 This keeps ordinary single-user projects conventional while allowing a managed
 host to require shared-group writes and no access for other users. The host is
 responsible for establishing and verifying that umask, setgid directory, ACL,
 and cross-identity contract before Genesis or an agent starts.
+
+A host may explicitly grant `withTrustedGitRepository()` one canonical,
+absolute worktree root it has already authorized. Genesis carries that exact
+`safe.directory` only in its Git subprocess arguments within the operation's
+async context. It does not trust all repositories, inherit another concurrent
+operation's grant, or modify Git configuration or ownership. Ordinary calls
+retain Git's ownership protection. Trust is not a filesystem sandbox and does
+not authorize the callback itself; selecting and authorizing the root remains
+the host's responsibility.

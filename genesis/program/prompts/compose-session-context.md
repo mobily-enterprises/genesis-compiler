@@ -1,0 +1,73 @@
+# Compose persistent host context
+
+Keeps stable project and host guidance out of repeated user messages while
+allowing a host to supply the one small piece of context it owns.
+
+## Sources
+
+- `src/index.js`
+- `src/index/session-context.js`
+- `src/index/host-context-resolver.js`
+- `src/cli.js`
+- `src/index/prompt.js`
+- `src/index/collaboration.js`
+- `src/index/engineering.js`
+- `src/index/agent-skills.js`
+- `plugins/opencode/project-guidance.js`
+
+## Public contract
+
+`projectSessionContext()` composes Genesis operating guidance, the selected
+Engineering and Collaboration approaches, concise Stack identity, and at most
+one explicitly supplied host-driver contribution. It returns normalized text
+and a stable identity. The driver receives only the host input explicitly
+provided for `scope: "session"`; Genesis validates the lane and bounded text
+result while treating host-specific fields as opaque.
+For a current-format project, the session guide also reports selected-skill
+maintenance diagnostics, including outdated managed copies and their explicit
+synchronization command. Those diagnostics are returned as structured warnings.
+Rendering remains read-only and does not authorize a source write or prove that
+an already-running assistant has refreshed its context.
+
+`projectTurnContext()` invokes that same optional driver only for
+`scope: "turn"`, returns at most 512 bytes separately from the user message,
+and labels the result `untrusted`. Genesis does not decorate, inspect, or
+rewrite the authored user message. A host decides which real human turns need
+this lane and maps it to an appropriately untrusted provider channel. Stable
+Genesis, Engineering, Collaboration, and host instructions never enter this
+turn result.
+
+`generatePrompt({ sessionContextInstalled: true })` omits stable Engineering
+and Collaboration context from a task prompt for a persistent host that has
+already installed the session result. The default remains `false`, so ordinary
+command-line prompts are complete without a host session.
+
+There is no driver discovery, contributor list, ordering API, plugin manifest,
+or provider-specific branch. Genesis behaves normally when no driver is
+provided.
+
+The session guide keeps Deslop explicit and behavior-preserving. Its default
+scope is the invoking agent's own current-task changes, committed or uncommitted;
+explicit commits or ranges take precedence. Existing staging and unrelated work
+remain intact, and a dirty worktree is allowed.
+
+The installed session adapters also support one explicit process-boundary
+resolver for a host whose driver cannot run inside the Genesis process. When
+`GENESIS_HOST_CONTEXT_RESOLVER` names one executable, `genesis hook session`
+or `genesis hook turn` sends it a bounded JSON object containing the requested
+scope, the native provider session id when available, and only the opaque JSON
+configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns the
+single host contribution for that lane. Codex supplies its session id in hook
+input; the OpenCode adapter forwards it from its system or message transform.
+The OpenCode adapter caches session context but resolves turn context only for
+the latest user message. Genesis does not inspect a host registry, expose
+resolver discovery, or give the resolver user-message text. A resolver failure
+fails that render instead of silently installing partial context.
+
+## Implementation map
+
+- `hostContextContribution()` — validates and invokes the one supplied driver for an exact lane.
+- `composedContext()` — gives normalized session or turn output a stable identity.
+- `resolveConfiguredHostContext()` — invokes one explicitly configured, bounded resolver across the process boundary for the requested lane.
+- `hookSessionId()` — extracts only the provider's native session id from bounded hook input.
+- `stableSessionPromptParts()` — keeps standalone prompts complete and persistent-host tasks concise.

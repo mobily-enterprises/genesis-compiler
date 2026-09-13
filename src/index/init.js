@@ -1,11 +1,27 @@
+import { SUBSYSTEMS_PATH, EMPTY_SUBSYSTEMS_SOURCE } from './subsystems.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { syncProjectSkills } from './agent-skills.js';
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { installCodexHooks } from './codex-hooks.js';
+import { COLLABORATION_SKELETON_SOURCE } from './collaboration.js';
+import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
 import { gitContext } from './git.js';
-import { BLUEPRINT_PATH, PROGRAM_ROOT, STACK_PATH } from './paths.js';
+import { installOpenCodePlugin } from './opencode-plugin.js';
+import {
+  BLUEPRINT_PATH,
+  COLLABORATION_PATH,
+  ENGINEERING_PATH,
+  PROGRAM_ROOT,
+  PROJECT_VERSION_PATH,
+  STACK_PATH,
+} from './paths.js';
+import {
+  CURRENT_PROJECT_FORMAT_SOURCE,
+  inspectProjectFormatAtRoot,
+  requireCurrentProjectFormat,
+} from './project-format.js';
 import { EMPTY_STACK_SOURCE, readStack } from './stack.js';
 
 async function createIfMissing(projectRoot, relativePath, source) {
@@ -22,26 +38,48 @@ async function createIfMissing(projectRoot, relativePath, source) {
 
 export async function initializeProject({ projectRoot, stackPackages = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
+  const projectFormat = await inspectProjectFormatAtRoot(root);
+  requireCurrentProjectFormat(projectFormat, { allowUninitialized: true });
   const created = (await Promise.all([
+    createIfMissing(root, SUBSYSTEMS_PATH, EMPTY_SUBSYSTEMS_SOURCE),
     createIfMissing(root, BLUEPRINT_PATH, BLUEPRINT_SKELETON_SOURCE),
+    createIfMissing(root, COLLABORATION_PATH, COLLABORATION_SKELETON_SOURCE),
+    createIfMissing(root, ENGINEERING_PATH, ENGINEERING_SKELETON_SOURCE),
     createIfMissing(root, STACK_PATH, EMPTY_STACK_SOURCE),
   ])).filter(Boolean);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
   const stack = await readStack(root, { stackPackages });
   const skills = await syncProjectSkills({ projectRoot: root, stack });
-  const hooks = await installCodexHooks({ projectRoot: root });
-  const changedFiles = [...created, ...hooks.changedFiles, ...skills.changedFiles].sort();
+  const [hooks, openCodePlugin] = await Promise.all([
+    installCodexHooks({ projectRoot: root }),
+    installOpenCodePlugin({ projectRoot: root }),
+  ]);
+  const version = projectFormat.status === 'uninitialized'
+    ? await createIfMissing(root, PROJECT_VERSION_PATH, CURRENT_PROJECT_FORMAT_SOURCE)
+    : null;
+  const changedFiles = [
+    ...created,
+    ...hooks.changedFiles,
+    ...openCodePlugin.changedFiles,
+    ...skills.changedFiles,
+    version,
+  ]
+    .filter(Boolean)
+    .sort();
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: changedFiles.length > 0
-      ? 'Initialized Genesis, Agent Skills, and project Codex hooks.'
-      : 'Genesis, its Agent Skills, and project Codex hooks are already initialized.',
+      ? 'Initialized Genesis, Agent Skills, and project guidance for Codex and OpenCode.'
+      : 'Genesis, its Agent Skills, and project guidance for Codex and OpenCode are already initialized.',
     changedFiles,
     diagnostics: skills.diagnostics,
     guidance: [
-      'Open Codex and use /hooks to review and trust the project hooks.',
+      'Open Codex and use /hooks to review and trust the project guidance hook.',
+      'OpenCode loads the project guidance plugin automatically.',
       'Genesis workflow skills are available in .agents/skills/.',
       'Describe product intent in genesis/blueprint.md.',
+      'Choose the project collaboration approach with genesis collaboration set.',
+      'Choose the project engineering approach with genesis engineering set <profile>.',
       'Stack components are optional; add them with genesis stack add <piece...>.',
     ].join(' '),
   };

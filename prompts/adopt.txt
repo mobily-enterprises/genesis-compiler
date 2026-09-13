@@ -9,24 +9,26 @@ Genesis again or require them to understand Genesis terminology.
 Application source, dependencies, migrations, runtime behavior, and deployment
 files are read-only in this turn. You may edit `genesis/blueprint.md`,
 `genesis/stack.md`, explanatory Markdown below `genesis/program/`, and
-Genesis-managed skills/indexes produced by `genesis stack add` or Genesis
-inspection commands. Do not install dependencies, prepare a database, run
-migrations or seeds, start a server, deploy, or add compatibility code.
+Genesis-managed skills/indexes produced by the Genesis `stack add` operation or
+Genesis inspection commands. Do not install dependencies, prepare a database,
+run migrations or seeds, start a server, deploy, or add compatibility code.
 
 If Stack has no components, inspect direct evidence such as manifests,
 lockfiles, build files, entrypoints, package scripts, tests, configuration,
 database and migration code, and existing project-tool metadata. Record only
-technologies the implementation already uses with `genesis stack add
-<piece...>`; this is factual import, not a new-technology choice. Ask a concise
-product-language question only when evidence is genuinely ambiguous. Then run
-`genesis prompt --task adopt "Continue the approved existing-project import."`
+technologies the implementation already uses with the Genesis `stack add
+<piece...>` operation; this is factual import, not a new-technology choice. Ask
+a concise product-language question only when evidence is genuinely ambiguous.
+Then run the Genesis
+`prompt --task adopt "Continue the approved existing-project import."` operation
 and follow the regenerated prompt so every selected Stack piece contributes its
 Adoption requirements.
 
 Read every selected technology skill named by the regenerated prompt and its
 relevant existing-application migration reference. Apply all SELECTED STACK
-ADOPTION GUIDANCE. Component defaults describe current foundations and are
-hypotheses until they match this source. They do not upgrade an older project.
+ADOPTION GUIDANCE. Materialized component proposals describe current
+foundations and remain hypotheses until they match this source. They do not
+upgrade an older project.
 
 Build one evidence-backed import inventory covering the selected technologies,
 public environment/resource declarations, concrete Verification commands, and
@@ -35,8 +37,8 @@ selected technology skill and the section's declared schema for any
 consumer-specific detail; do not invent a generic operational grammar.
 
 Translate observed contracts into exact project-owned Stack sections whenever
-the selected components' defaults differ. A project section replaces the
-component declaration for that concern, so it must be complete. Inspect retired
+a materialized proposal differs. Replace the complete section for that concern;
+do not leave a proposal that the implementation cannot perform. Inspect retired
 or tool-specific manifests as evidence and carry every still-valid fact into
 Genesis; never add a permanent legacy reader or shim. Do not delete an old
 manifest until all of its live facts have been accounted for.
@@ -51,9 +53,25 @@ Create the non-technical Blueprint and useful subsystem-oriented Program from
 current source and tests. Do not cite archive internals or Git object storage as
 implementation source; Program sources must be current Git-visible files.
 
-Run `genesis check` only for structural validation. Missing environment inputs,
-Verification commands, or evidence required by a consumer-owned contract are
-honest import findings, not permission to invent or execute them. Finish with a
-clear inventory of what was imported, what remains unconfigured or blocked, and
-what would require a separately approved implementation port. Never claim the
-project is ready merely because Stack components were selected.
+Run the Genesis `check` operation only for structural validation. Missing
+environment inputs, Verification commands, or evidence required by a
+consumer-owned contract are honest import findings, not permission to invent or
+execute them. Finish with a clear inventory of what was imported, what remains
+unconfigured or blocked, and what would require a separately approved
+implementation port. Never claim the project is ready merely because Stack
+components were selected.
+
+Maintain `genesis/subsystems.md` in the same implementation turn when a change
+adds, removes, or changes a subsystem responsibility, Program membership, or
+data ownership/use. Read the map before changing related code. Reuse existing
+subsystems unless a distinct responsibility is evidenced. Declare each Program
+module exactly once; folders do not determine membership. Keep table references
+grounded in schema/migrations; Genesis does not inspect databases. Private
+helper changes need no map edit when these associations remain unchanged.
+
+If `genesis/subsystems.md` is missing, or is empty in an existing explained
+application, create it from the actual source, schema, and existing Program
+before implementation. This is ordinary explanatory adoption, not a blocker or
+a reason to ask permission again. Preserve the existing Program and source;
+inspect the relevant responsibilities and complete the smallest truthful map.
+Initialization can create the empty file, but only the agent authors its meaning.

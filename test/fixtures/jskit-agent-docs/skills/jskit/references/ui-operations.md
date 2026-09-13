@@ -1,3 +1,0 @@
-# UI operations
-
-Test fixture.

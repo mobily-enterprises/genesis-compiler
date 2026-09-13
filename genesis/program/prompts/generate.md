@@ -5,15 +5,27 @@ technology guidance for an agent the person already uses.
 
 ## Sources
 
+- `src/index/subsystems.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/prompt.js`
+- `src/index/stack.js`
+- `src/index/engineering.js`
+- `src/index/collaboration.js`
 - `src/index/assets.js`
 - `src/index/agent-skills.js`
 - `src/index/code-index.js`
+- `src/index/project-files.js`
+- `src/index/paths.js`
 - `prompts/work.txt`
 - `prompts/start.txt`
+- `prompts/start-new.txt`
+- `prompts/start-existing.txt`
+- `prompts/start-existing-uninitialized.txt`
 - `prompts/deslop.txt`
+- `skills/genesis-deslop/SKILL.md`
+- `skills/genesis-deslop/agents/openai.yaml`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
 - `prompts/describe.txt`
@@ -30,28 +42,89 @@ responsible for one coherent result and explicit uncertainties. Generation
 itself is read-only. Missing declared resource inputs and invalid optional
 Program material appear as warnings rather than invented values or model
 failures. Every task except the non-technical Blueprint task receives effective
-selected Stack Guidance. Prompts identify standard project Agent Skill
+selected Stack Guidance. Standalone prompts receive the universal engineering
+gate, selected versioned profile, and portable collaboration approach. A
+persistent host may declare that stable session context is already installed;
+Genesis then omits the Engineering and Collaboration blocks and their JSON
+facts from that task prompt. Prompts identify standard project Agent Skill
 entrypoints and keep their optional references progressively loadable instead
 of embedding every technology manual.
-Prompts also identify both derived City files and the exact `genesis index`
-query for finding an existing function before another helper or public
-operation is introduced.
+The `work` task composes effective Stack Post-change guidance into the same
+implementation turn. The `deslop` task is always explicit and defaults to the
+invoking agent's own changes for the current task across preceding turns,
+committed or uncommitted. Explicit commits, first-parent counts, and ranges
+take precedence regardless of authorship. The installed skill establishes
+ownership from task and edit history, preserves unrelated edits and existing
+staging, and asks for scope when ownership is unclear. It permits a dirty
+worktree and leaves cleanup uncommitted. Genesis supplies the invariant
+behavior-preserving contract while selected Stack Deslop prose adds
+technology-specific cleanup guidance. The installed Deslop skill generates
+this canonical prompt once when invoked by a direct agent request; a task whose
+Genesis context already identifies `deslop` follows the rendered prompt
+without recursively generating it.
+Code-aware prompts identify both derived City files and the Genesis `index`
+operation for finding an existing function before another helper or public
+operation is introduced. Generated instructions name Genesis operations
+independently of a machine-global executable; project session guidance and
+installed workflow skills supply the project-pinned invocation.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
-classifies an initialized source as new or existing from its Stack and
-structural index; supplies the live Stack catalog; asks what a new app is about
-or what the person wants to do with an existing app; and forbids silent
-technology selection. A `work` request for an implementation-free project with
-no selected Stack is routed back through this opening contract, even when the
-Blueprint already has a description, so the agent cannot skip explicit Stack
-selection. It also owns the adoption conversation for an existing codebase that
-does not yet have Genesis.
+classifies an initialized source as new or existing from its selected Stack and
+Git-visible project paths without building or reading the structural code
+index, then appends exactly one project-kind launcher to the small common
+launcher. New projects alone receive the product questions, live Stack catalog,
+and engineering-profile catalog. Existing projects receive no new-project
+launcher or catalog. Their context keeps the full Blueprint, selected component
+descriptions, and only Program status, subsystem names, and a module count; it
+omits Program files, modules, sources, project Stack operations, duplicated
+guidance fields, and the Agent Skill catalog. Exact Program modules, contracts,
+indexed functions, verification commands, and applicable skills are loaded on
+demand with path-focused `context`. Full effective selected Stack Guidance
+remains outside JSON, once, with a heading for every component that contributes
+it. Existing projects direct an unselected technology request through the
+Genesis `stack list` operation before selection. The new-project launcher asks
+what is being built, who or what uses or invokes it, and its first observable
+useful outcome before technology research or source creation. A `work` request for an
+implementation-free project with no selected Stack is routed back through this
+opening contract, even when the Blueprint already has a description, so the
+agent cannot skip explicit Stack selection. It also owns the adoption
+conversation for an existing codebase that does not yet have Genesis.
+
+Once product direction is established, `start` and `work` direct the agent to
+follow one smallest implementation path through selected technology guidance,
+or authoritative documentation for an unmatched technology, read only what
+that path requires, and broaden research only for one concrete failure. Before
+completion, the work prompt compares requested observable behavior, required
+inputs and resources, declared project operations, and focused evidence with
+what actually exists and reports anything not proven.
+
+When the request explicitly names an unselected technology, the opening and
+session guidance makes `genesis stack list` the first technology action. One
+exact catalog match is presented for confirmation, then a confirmed choice is
+selected through `genesis stack add` with its dependency closure. The agent
+follows the returned preparation prompt in the same task, making each
+materialized project contract true or replacing a complete section with
+evidenced reality, and then loads `genesis context` and any applicable
+component-declared skill. Those explicit contracts and the resulting
+technology-owned guidance, rather than the component id, determine dependency
+preparation and operations. A declined or unmatched choice continues through
+ordinary authoritative technology documentation without an invented component
+or repeated prompt.
 
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
-- `generateStartPrompt()` — builds the project-opening questions and live Stack choices.
+- `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.
+- `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.
+- `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.
+- `generateStartPrompt()` — classifies the project and builds its kind-specific opening prompt.
+- `classifyProjectKind()` — cheaply and consistently separates new from existing projects without hashing or parsing their files.
 - `observeProgram()` — makes fallible Program material safe prompt context.
-- `renderPrompt()` — assembles instructions, request, structured context, effective Stack guidance, skills, and cleanup-only overlays.
+- `renderPrompt()` — assembles instructions, request, structured context, effective collaboration, engineering, and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
-- `codeIndexContext()` — exposes bounded City counts and the exact function-query command.
+- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.
+
+Subsystem identities, responsibilities, Program membership, and table associations
+come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
+Program directories never supply inferred ownership. Relevant context and
+maintenance prompts carry this authored map alongside Program.

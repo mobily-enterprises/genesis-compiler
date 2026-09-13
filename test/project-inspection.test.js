@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+import { initialize, inspectProject } from '../src/index.js';
+
+const exec = promisify(execFile);
+async function project(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-opening-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exec('git', ['init', '--quiet'], { cwd: root });
+  return root;
+}
+
+test('an initialized blank project remains seedable, and inspection writes nothing', async (t) => {
+  const root = await project(t);
+  assert.equal((await inspectProject({ projectRoot: root })).state, 'new');
+  await initialize({ projectRoot: root });
+  const before = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
+  const result = await inspectProject({ projectRoot: root });
+  assert.equal(result.state, 'new');
+  assert.equal(result.templateEligible, true);
+  assert.equal(result.projectFormat.status, 'current');
+  const after = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
+  assert.equal(before.stdout, after.stdout);
+});
+
+test('init on mature or unfamiliar source keeps the adoption decision', async (t) => {
+  const root = await project(t);
+  await writeFile(path.join(root, 'application.unfamiliar'), 'existing implementation');
+  assert.equal((await inspectProject({ projectRoot: root })).state, 'adoption');
+  await initialize({ projectRoot: root });
+  const result = await inspectProject({ projectRoot: root });
+  assert.equal(result.state, 'adoption');
+  assert.equal(result.templateEligible, false);
+  assert.equal(await readFile(path.join(root, 'application.unfamiliar'), 'utf8'), 'existing implementation');
+});
+
+test('custom content in a formerly excluded directory is never an empty project', async (t) => {
+  const root = await project(t);
+  await initialize({ projectRoot: root });
+  await mkdir(path.join(root, '.codex', 'tools'));
+  await writeFile(path.join(root, '.codex', 'tools', 'app.py'), 'print("hello")');
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
+});
+
+test('old, missing, invalid, and future format markers require attention, never seeding', async (t) => {
+  const root = await project(t);
+  await initialize({ projectRoot: root });
+  for (const [source, status] of [['2\n', 'outdated'], ['invalid', 'invalid'], ['999\n', 'newer']]) {
+    await writeFile(path.join(root, 'genesis/version'), source);
+    const result = await inspectProject({ projectRoot: root });
+    assert.equal(result.state, 'attention');
+    assert.equal(result.projectFormat.status, status);
+    assert.equal(result.templateEligible, false);
+  }
+  await rm(path.join(root, 'genesis/version'));
+  assert.equal((await inspectProject({ projectRoot: root })).projectFormat.status, 'unversioned');
+});
+
+test('a missing Stack in a versioned project is a repair case', async (t) => {
+  const root = await project(t);
+  await initialize({ projectRoot: root });
+  await rm(path.join(root, 'genesis/stack.md'));
+  const result = await inspectProject({ projectRoot: root });
+  assert.equal(result.state, 'attention');
+  assert.equal(result.templateEligible, false);
+});

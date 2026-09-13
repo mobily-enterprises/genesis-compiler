@@ -7,19 +7,37 @@ import * as api from '../src/index.js';
 test('public surface is prompt generation plus deterministic project operations', () => {
   assert.deepEqual(Object.keys(api).sort(), [
     'GENESIS_CONTRACTS',
+    'HOST_CONTEXT_RESOLVER_DATA_ENV',
+    'HOST_CONTEXT_RESOLVER_ENV',
+    'SESSION_CONTEXT_INSTALLED_ENV',
     'addStack',
     'adoptProject',
+    'applyTemplate',
     'check',
     'generatePrompt',
     'getContext',
     'indexCodebase',
     'initialize',
+    'inspectCollaboration',
     'inspectDerivedArtifacts',
+    'inspectEngineering',
     'inspectEnvironment',
+    'inspectProject',
+    'inspectSkills',
     'inspectStackSection',
+    'inspectSubsystems',
     'installCodex',
+    'listEngineeringProfiles',
     'listStackPieces',
+    'listTemplates',
+    'migrate',
+    'projectSessionContext',
+    'projectTurnContext',
+    'setCollaboration',
+    'setEngineeringProfile',
+    'syncSkills',
     'verify',
+    'withTrustedGitRepository',
   ]);
 });
 
@@ -27,12 +45,14 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.dependencies['@ast-grep/napi'], '^0.45.1');
   assert.equal(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@ast-grep/lang-')).length, 11);
-  assert.equal(manifest.version, '1.2.13');
+  assert.equal(manifest.version, '1.6.0');
   assert.equal(Object.keys(manifest.dependencies).some((name) => name.startsWith('@jskit-ai/')), false);
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
   assert.equal(manifest.files.includes('.agents/plugins/marketplace.json'), true);
   assert.equal(manifest.files.includes('plugins/genesis'), true);
+  assert.equal(manifest.files.includes('plugins/opencode'), true);
+  assert.equal(manifest.files.includes('profiles'), true);
   assert.equal(manifest.files.includes('skills'), true);
   assert.equal(manifest.files.includes('stacks/pieces'), false);
   assert.equal(manifest.files.includes('docs/preview-identity-command.md'), false);
@@ -42,8 +62,10 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/describe.txt',
     'prompts/deslop.txt',
     'prompts/program.txt',
-    'prompts/reconcile.txt',
     'prompts/review.txt',
+    'prompts/start-existing-uninitialized.txt',
+    'prompts/start-existing.txt',
+    'prompts/start-new.txt',
     'prompts/start.txt',
     'prompts/work.txt',
   ]);

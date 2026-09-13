@@ -1,0 +1,122 @@
+# Project opening and templates
+
+`genesis init` installs the portable Genesis documents, workflow skills, and
+agent integration in an ordinary Git repository. It preserves existing source.
+Initialization is a decision to use Genesis; it is not evidence that an existing
+application has been described or that an application has been created.
+
+`genesis inspect project --json` is a read-only opening inspection shared by
+the CLI, session guidance, and hosts such as Vibe64:
+
+| State | Evidence | Next step |
+| --- | --- | --- |
+| `new` | No content beyond known bootstrap files | Choose a template or create through conversation |
+| `adoption` | Existing content with no Genesis, or initialized documents that still lack product/Stack description | Ask what the project does and what should run; work backwards from existing code into its documents |
+| `ready` | Current format, valid core declarations and any present Program, existing source, product and Stack description | Continue ordinary work |
+| `attention` | Unversioned/old/invalid/newer Genesis, malformed declarations, or broken Program source references | Use the specific diagnostic and `nextAction` for migration, repair, or a compiler update |
+
+`genesis/version` is the format sentinel. Existing Genesis documents without it
+are an unversioned migration case, never an empty project. The supported format
+is independent of the npm package version. A Stack description can use selected
+components or authored project contracts when no catalogue technology matches.
+
+The exact bootstrap allowlist is `GENESIS_BOOTSTRAP_PATHS` in
+`src/index/project-inspection.js`: the four core Markdown documents and version,
+the two derived Cities, Genesis's Codex/OpenCode integration files, its managed
+skills manifest, and the SKILL.md/openai.yaml pair for each of the three Genesis
+workflow skills. Whole `.agents/`, `.codex/`, or `genesis/` directories are not
+exempt. A README, `.gitignore`, application manifest, unfamiliar source file, or
+custom agent tool counts as existing content. Ignored files also count, except
+installed `node_modules` dependencies. Source recognition does not depend on a
+language detector or an AI model.
+
+Opening a session does not run verification, rebuild the source index, install
+dependencies, prepare a database, or start the application. The inspection is
+repeated as a small read when opening/resuming a session and when a host refreshes
+its setup view. There is no persistent “ready” flag that can misclassify a later
+Git import. Program source references are structural evidence; prose accuracy
+still requires review against the implementation during relevant work.
+
+## Choose a starter
+
+Install the optional catalogue alongside the compiler:
+
+```sh
+npm install --global genesis-compiler genesis-stack
+git init
+genesis init
+genesis templates list
+genesis templates apply official:jskit/public
+```
+
+The first-party JSKIT repository is
+[vibe64-dev/seed-jskit](https://github.com/vibe64-dev/seed-jskit). `public` supplies
+an adaptive public app; `accounts` adds local accounts, private Home and MySQL.
+Each branch is a complete, current Genesis project with actual application
+source, dependency lockfile, setup/run contracts and focused checks.
+
+Applying fetches the explicitly named branch once, resolves its commit and reads
+its ordinary Git blobs into a temporary project. Genesis rejects links,
+submodules, unsafe paths, dependencies and private dotenv files in the template.
+It validates the prepared project before changing the destination. A project
+lock serializes competing imports; the source and authored bootstrap files are
+checked again immediately before the copy. An ordinary copy failure rolls back
+written files. If a process is forcibly killed, inspect any partial work and the
+Git-local `genesis-template.lock` before removing the abandoned lock and retrying;
+Genesis never treats partial application code as an empty destination.
+
+The destination keeps its Git history, remotes, branch, meaningful Blueprint,
+collaboration/engineering choices, and authored Stack operation sections.
+Template Stack components/packages are combined with existing selections;
+existing complete operation sections take precedence. No dependency command,
+database command, agent, or Git commit runs during import. The result reports
+the resolved source repository, branch and commit; no provenance ledger is
+written to the project. Review the ordinary diff and commit or use Vibe64 Save.
+
+The application declares its actual operations in `genesis/stack.md`. CLI users
+provide the declared runtimes and resources and execute those commands themselves
+or with their agent. Vibe64 can provide runtimes, resource bindings, workspace
+preparation and preview routing through its existing host facilities.
+
+## Supply catalogues
+
+A catalogue repository has `genesis.templates.json` at its branch root:
+
+```json
+{
+  "schemaVersion": 1,
+  "templates": [{
+    "id": "jskit/public",
+    "technology": "jskit",
+    "name": "Company JSKIT app",
+    "description": "The company's public application starter.",
+    "repository": "https://github.com/example/seed-jskit.git",
+    "branch": "public"
+  }]
+}
+```
+
+Add explicit sources to either command, repeating the option for more sources:
+
+```sh
+genesis templates list --template-source company=https://github.com/example/starters.git#main
+genesis templates apply company:jskit/public --template-source company=https://github.com/example/starters.git#main
+```
+
+Repositories use HTTPS; explicit local absolute paths are also accepted for
+offline use and testing. The catalogue's technology matches a selected Stack
+component in its template. Skills do not trigger template selection: one complete
+template may select several components such as JSKIT, Node and MySQL.
+
+An installed Stack package may ship the same file and declare
+`"genesis": { "templates": { "namespace": "company", "path": "genesis.templates.json" } }`
+in its package.json, alongside `stackPieces`. Project-recorded Stack packages
+and explicit `--stack-package` packages contribute their catalogue data.
+Namespaces must be unique. Competing providers remain separate choices, such as
+`official:jskit/public` and `company:jskit/public`. An ambiguous unqualified ID
+is rejected; source order never chooses a winner.
+
+The JavaScript API exposes `inspectProject`, `listTemplates`, and `applyTemplate`.
+Catalogue options accept `stackPackages` and `templateSources`; explicit source
+records contain `namespace`, `repository`, and `branch`. Hosts configure those
+sources themselves and accept only a selected template ID from their browser.

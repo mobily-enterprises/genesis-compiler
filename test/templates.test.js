@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+import { addStack, applyTemplate, initialize, inspectProject, listTemplates } from '../src/index.js';
+import { resolveTemplate } from '../src/index/template-catalog.js';
+
+const exec = promisify(execFile);
+const stackPackages = ['genesis-stack'];
+async function fixture(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-test-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const source = path.join(root, 'source');
+  const target = path.join(root, 'target');
+  for (const cwd of [source, target]) {
+    await mkdir(cwd);
+    await exec('git', ['init', '--quiet', '--initial-branch=public'], { cwd });
+    await initialize({ projectRoot: cwd, stackPackages });
+  }
+  await addStack({ projectRoot: source, stackPackages, pieces: ['nodejs'] });
+  await writeFile(path.join(source, 'genesis/blueprint.md'), '# Blueprint\n\nA small command-line application.\n');
+  await writeFile(path.join(source, 'app.js'), 'console.log("starter");\n');
+  await commit(source);
+  const catalog = { schemaVersion: 1, templates: [{ id: 'nodejs/public', technology: 'nodejs', name: 'Public', repository: source, branch: 'public' }] };
+  return { source, target, catalog, options: { projectRoot: target, stackPackages, templateId: 'test:nodejs/public', templateSources: [{ namespace: 'test', catalog }] } };
+}
+async function commit(cwd) {
+  await exec('git', ['add', '-A'], { cwd });
+  await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--quiet', '-m', 'Template'], { cwd });
+}
+
+test('catalogue namespaces retain competing offers and require an explicit selection', async (t) => {
+  const { target, catalog } = await fixture(t);
+  const sources = ['official', 'company'].map((namespace) => ({ namespace, catalog }));
+  const { templates } = await listTemplates({ projectRoot: target, templateSources: sources });
+  assert.equal(templates.length, 2);
+  assert.throws(() => resolveTemplate(templates, 'nodejs/public'), { code: 'TEMPLATE_AMBIGUOUS' });
+  assert.equal(resolveTemplate(templates, 'company:nodejs/public').namespace, 'company');
+  await assert.rejects(listTemplates({ projectRoot: target, templateSources: [sources[0], sources[0]] }), { code: 'TEMPLATE_CATALOG_INVALID' });
+  await assert.rejects(listTemplates({ projectRoot: target, templateSources: [{ namespace: 'bad', catalog: { ...catalog, templates: [...catalog.templates, ...catalog.templates] } }] }), { code: 'TEMPLATE_CATALOG_INVALID' });
+});
+
+test('applying a template preserves authored context and history and records the resolved branch commit', async (t) => {
+  const { source, target, options } = await fixture(t);
+  const intent = '# Blueprint\n\nA tool for managing my library.\n';
+  await writeFile(path.join(target, 'genesis/blueprint.md'), intent);
+  await commit(target);
+  const before = (await exec('git', ['rev-parse', 'HEAD'], { cwd: target })).stdout.trim();
+  const result = await applyTemplate(options);
+  assert.equal(result.status, 'applied');
+  assert.equal(result.source.branch, 'public');
+  assert.equal(result.source.revision, (await exec('git', ['rev-parse', 'HEAD'], { cwd: source })).stdout.trim());
+  assert.equal(await readFile(path.join(target, 'genesis/blueprint.md'), 'utf8'), intent);
+  assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  assert.equal((await exec('git', ['rev-parse', 'HEAD'], { cwd: target })).stdout.trim(), before);
+  assert.equal((await inspectProject({ projectRoot: target, stackPackages })).state, 'ready');
+  await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_NOT_EMPTY' });
+});
+
+test('source repositories without Genesis cannot accidentally receive a template', async (t) => {
+  const { target, options } = await fixture(t);
+  await rm(path.join(target, 'genesis'), { recursive: true });
+  await writeFile(path.join(target, 'README.md'), 'Existing project');
+  await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_NOT_EMPTY' });
+  assert.equal(await readFile(path.join(target, 'README.md'), 'utf8'), 'Existing project');
+});
+
+test('templates containing links cannot write outside the destination', async (t) => {
+  const { source, options } = await fixture(t);
+  await symlink('/tmp', path.join(source, 'escape'));
+  await commit(source);
+  await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_TREE_INVALID' });
+});
+
+test('two template requests never both apply', async (t) => {
+  const { options } = await fixture(t);
+  const results = await Promise.allSettled([applyTemplate(options), applyTemplate(options)]);
+  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
+});

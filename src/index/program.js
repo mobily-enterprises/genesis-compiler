@@ -1,6 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
+import { inspectSubsystems } from './subsystems.js';
 import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
 import { normalizeRelative } from './utils.js';
@@ -55,16 +56,15 @@ function moduleIdentity(programPath) {
   const relative = programPath.slice(`${PROGRAM_ROOT}/`.length, -3);
   const normalized = normalizeRelative(relative);
   const segments = normalized.split('/');
-  if (segments.length < 2 || segments.some((segment) => !CONCEPT_NAME.test(segment))) {
+  if (segments.some((segment) => !CONCEPT_NAME.test(segment))) {
     throw new GenesisError(
       'PROGRAM_INVALID',
-      `Program module needs lowercase conceptual subsystem and operation names: ${programPath}.`,
+      `Program module needs lowercase path names: ${programPath}.`,
       { path: programPath },
     );
   }
   return {
     name: segments.at(-1),
-    subsystem: segments.slice(0, -1).join('/'),
   };
 }
 
@@ -136,8 +136,13 @@ function moduleContents(source, programPath) {
 
 export async function inspectProgram(projectRoot) {
   const { files, found } = await markdownFiles(projectRoot);
+  const subsystemMap = await inspectSubsystems({ projectRoot });
+  const assignments = new Map(subsystemMap.subsystems.flatMap((entry) => entry.program.map((file) => [file, entry.id])));
+  for (const file of assignments.keys()) {
+    if (!files.includes(file)) throw new GenesisError('SUBSYSTEMS_PROGRAM_MISSING', `Subsystem cites missing Program module: ${file}.`);
+  }
   if (!found || files.length === 0) {
-    return { status: 'missing', files: [], modules: [], subsystems: [] };
+    return { status: subsystemMap.status === 'valid' ? 'valid' : 'missing', files: [], modules: [], subsystems: subsystemMap.subsystems.map(({ id }) => id), subsystemMap };
   }
 
   const modules = [];
@@ -150,6 +155,7 @@ export async function inspectProgram(projectRoot) {
     }
     const identity = moduleIdentity(programPath);
     const contents = moduleContents(source, programPath);
+    if (subsystemMap.status === 'valid' && !assignments.has(programPath)) throw new GenesisError('SUBSYSTEMS_PROGRAM_UNASSIGNED', `Program module has no declared subsystem: ${programPath}.`);
     const { sources } = contents;
     for (const sourcePath of sources) {
       if (!sourcePath || !isProjectContentPath(sourcePath) || !await sourceExists(projectRoot, sourcePath)) {
@@ -164,7 +170,7 @@ export async function inspectProgram(projectRoot) {
       path: programPath,
       name: identity.name,
       sources,
-      subsystem: identity.subsystem,
+      subsystem: assignments.get(programPath) ?? null,
       title: contents.title,
       description: contents.description,
       publicContract: contents.publicContract,
@@ -176,6 +182,7 @@ export async function inspectProgram(projectRoot) {
     status: 'valid',
     files,
     modules,
-    subsystems: [...new Set(modules.map(({ subsystem }) => subsystem))].sort(),
+    subsystems: subsystemMap.subsystems.map(({ id }) => id),
+    subsystemMap,
   };
 }

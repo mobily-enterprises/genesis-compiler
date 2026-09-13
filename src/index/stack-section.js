@@ -31,8 +31,8 @@ export function opaqueStackSections(sections, knownNames) {
 
 /**
  * Compose consumer-owned Stack sections without interpreting their contents.
- * A project declaration replaces component defaults; otherwise exactly one
- * selected component may provide a section with a given name.
+ * An existing project declaration wins; otherwise exactly one selected
+ * component may propose a section for materialization under a given name.
  */
 export function composeStackSections(components = [], projectSections = []) {
   const projectByName = new Map(projectSections.map((section) => [section.name, section]));
