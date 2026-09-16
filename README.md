@@ -898,6 +898,10 @@ import {
   installCodex,
   listEngineeringProfiles,
   listStackPieces,
+  listParsers,
+  installParsers,
+  verifyParsers,
+  parserEnvironment,
   migrate,
   projectSessionContext,
   projectTurnContext,
@@ -911,6 +915,9 @@ import {
 
 `initialize()` installs the project files, Genesis workflow skills, selected
 Stack skills, and local Codex hooks.
+Extra language parsers install on first use, outside the project's dependencies.
+The CLI can also prepare and verify parsers for an offline host; see
+[language parser management](docs/parsers.md).
 `migrate()` updates recognized older Genesis project-file formats and returns
 the resulting structural check for hosts such as Vibe64.
 `adoptProject()` also returns the initial `adopt` prompt for an existing

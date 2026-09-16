@@ -21,6 +21,9 @@ import {
   listEngineeringProfiles,
   listStackPieces,
   listTemplates,
+  listParsers,
+  installParsers,
+  verifyParsers,
   migrate,
   setCollaboration,
   setEngineeringProfile,
@@ -45,6 +48,7 @@ import {
 import { projectSessionContext, projectTurnContext } from './index/session-context.js';
 import { installedFirstPartyStackPackages } from './index/stack-catalog.js';
 import { readStack } from './index/stack.js';
+import { withParserCancellation } from './index/code-indexers/parsers.js';
 
 const USAGE = `Usage:
   genesis init
@@ -62,6 +66,9 @@ const USAGE = `Usage:
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
   genesis index [function-or-path...]
+  genesis parsers list
+  genesis parsers install <language...> | --all
+  genesis parsers verify <language...> | --all
   genesis migrate
   genesis inspect subsystems
   genesis inspect environment
@@ -78,6 +85,8 @@ Options:
   --stack-package <name> Add an installed external Stack package (repeatable)
   --template-source <namespace=repository[#branch]> Add a template catalogue (repeatable)
   --task <task>          Select the prompt task (default: work)
+  --directory <path>     Parser cache directory (parsers commands only)
+  --all                  Select every parser (parsers install/verify only)
   --json                 Emit one machine-readable result
   -h, --help             Show this help
 
@@ -86,7 +95,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'prompt', 'skills', 'stack', 'templates', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'prompt', 'skills', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -102,6 +111,8 @@ function parseCommand(argv) {
       strict: true,
       options: {
         json: { type: 'boolean', default: false },
+        all: { type: 'boolean', default: false },
+        directory: { type: 'string' },
         'project-root': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
         'template-source': { type: 'string', multiple: true, default: [] },
@@ -113,6 +124,8 @@ function parseCommand(argv) {
   }
   const options = {
     json: parsed.values.json,
+    all: parsed.values.all,
+    directory: parsed.values.directory,
     projectRoot: parsed.values['project-root'],
     stackPackages: parsed.values['stack-package'],
     templateSources: parsed.values['template-source'].map((source) => {
@@ -125,13 +138,23 @@ function parseCommand(argv) {
     task: parsed.values.task,
   };
   const operands = parsed.positionals;
+  if (command !== 'parsers' && (options.all || options.directory !== undefined)) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --all and --directory apply only to parsers commands.');
+  }
   if (options.templateSources.length && command !== 'templates') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --template-source is not applicable to ${command}.`);
   }
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
   }
-  if (command === 'templates') {
+  if (command === 'parsers') {
+    const [action, ...languages] = operands;
+    if (!['list', 'install', 'verify'].includes(action)) fail('CLI_PARSER_ACTION_REQUIRED', 'Use parsers list, install, or verify.');
+    if (action === 'list' && (languages.length || options.all)) fail('CLI_EXTRA_ARGUMENT', 'parsers list accepts no languages or --all.');
+    if (action !== 'list' && (options.all ? languages.length : !languages.length)) {
+      fail('PARSER_SELECTION_INVALID', 'Choose parser names or --all.');
+    }
+  } else if (command === 'templates') {
     if (!(operands[0] === 'list' && operands.length === 1) && !(operands[0] === 'apply' && operands.length === 2)) {
       fail('CLI_TEMPLATE_ACTION_REQUIRED', 'Use templates list or templates apply <catalogue:technology/variant>.');
     }
@@ -290,6 +313,12 @@ function writeInspection(result) {
 }
 
 function writeResult(command, result) {
+  if (command === 'parsers') {
+    line(process.stdout, `Parser directory: ${result.directory}`);
+    if (result.parsers) for (const parser of result.parsers) line(process.stdout, `${parser.language}: ${parser.status}${parser.message ? ` — ${parser.message}` : ''}`);
+    else line(process.stdout, `Parsers verified: ${result.languages.join(', ')}`);
+    return;
+  }
   if (command === 'inspect' && result.inspection === 'skills') {
     line(process.stdout, `Agent Skills: ${result.status}`);
     for (const skill of result.skills) line(process.stdout, `  - ${skill.name}: ${skill.status}`);
@@ -429,6 +458,13 @@ async function cliStackPackages(projectRoot, supplied) {
 }
 
 async function execute({ command, operands, options }, { signal } = {}) {
+  if (command === 'parsers') {
+    const parserOptions = {
+      languages: operands.slice(1), all: options.all, directory: options.directory, signal,
+      onProgress: (message) => line(process.stderr, message),
+    };
+    return { list: listParsers, install: installParsers, verify: verifyParsers }[operands[0]](parserOptions);
+  }
   const projectRoot = options.projectRoot || process.cwd();
   const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
   if (command === 'init') return initialize({ projectRoot, stackPackages });
@@ -582,7 +618,7 @@ async function optionalProjectFormat(projectRoot) {
 }
 
 function requiresCurrentProjectFormat(command, operands) {
-  if (['check', 'codex', 'hook', 'migrate'].includes(command)) return false;
+  if (['check', 'codex', 'hook', 'migrate', 'parsers'].includes(command)) return false;
   if (command === 'engineering') {
     return operands[0] === 'set' || (operands[0] === 'show' && operands.length === 1);
   }
@@ -611,7 +647,7 @@ export async function runCli(argv = process.argv.slice(2)) {
       return 0;
     }
     options = parsed.options;
-    const projectFormat = await optionalProjectFormat(options.projectRoot || process.cwd());
+    const projectFormat = parsed.command === 'parsers' ? null : await optionalProjectFormat(options.projectRoot || process.cwd());
     const formatDiagnostic = projectFormatDiagnostic(projectFormat);
     if (formatDiagnostic && !options.json) {
       line(process.stderr, `WARNING: ${formatDiagnostic.message}`);
@@ -619,13 +655,10 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (formatDiagnostic && requiresCurrentProjectFormat(parsed.command, parsed.operands)) {
       fail(formatDiagnostic.code, formatDiagnostic.message, formatDiagnostic.details);
     }
-    const finiteCommand = parsed.command === 'verify';
-    if (finiteCommand) {
-      process.once('SIGINT', abort);
-      process.once('SIGTERM', abort);
-    }
+    process.once('SIGINT', abort);
+    process.once('SIGTERM', abort);
     const result = withProjectFormatWarning(
-      await execute(parsed, { signal: controller.signal }),
+      await withParserCancellation(controller.signal, () => execute(parsed, { signal: controller.signal })),
       projectFormat,
       formatDiagnostic,
     );

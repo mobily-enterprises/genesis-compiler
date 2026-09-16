@@ -11,6 +11,8 @@ and hosts share the same navigation data.
 - `src/cli.js`
 - `src/index/code-index.js`
 - `src/index/code-indexers/ast-grep.js`
+- `src/index/code-indexers/parsers.js`
+- `src/index/code-indexers/worker.js`
 - `src/index/program.js`
 - `src/index/stack-piece.js`
 
@@ -30,6 +32,29 @@ cited implementation files.
 The files are derived navigation data: warnings are reported without blocking
 ordinary work, and neither projection claims complete runtime behavior,
 semantic correctness, or actual duplication.
+
+Indexing uses one finite child per request. It registers the required languages
+once (as required by ast-grep), returns extracted facts and exits, releasing
+native parser memory. The parent prepares missing parsers without loading them. A missing
+parser uses Genesis's pinned parser installation operation, outside the project.
+Installation failure produces a language/file diagnostic; cancellation aborts
+the command. JavaScript, TypeScript and TSX use the core parser. A selected Stack
+with no matching source does not trigger a download.
+
+`genesis parsers list`, `genesis parsers install <language...> | --all`, and
+`genesis parsers verify <language...> | --all` also work outside a Git project.
+`listParsers()`, `installParsers()`, and `verifyParsers()` expose the same operations
+to hosts. Install and verify smoke-test the native parser in a child process.
+Preparation keeps the host-platform binary and removes generated build source
+and other-platform binaries from the cache. Concurrent installers stage privately
+and atomically publish a complete version; failed staging is removed.
+
+The cache defaults to `$XDG_CACHE_HOME/genesis/parsers` or
+`~/.cache/genesis/parsers`. `--directory` or `GENESIS_PARSER_ROOT` selects an
+absolute portable cache root. `GENESIS_PARSER_AUTO_INSTALL=0` prohibits automatic
+downloads while retaining explicit operator installation. `parserEnvironment()`
+normalizes these settings for hosts and their child processes. Neither parser
+management nor indexing edits project package manifests or lockfiles.
 
 ## Implementation map
 

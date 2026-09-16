@@ -69,7 +69,9 @@ Owns selected engineering approaches and project requirements.
 
 ## `index` Index
 
-Builds derived source and operation navigation from authored declarations.
+Builds derived source and operation navigation from authored declarations. Owns
+installation, verification and lazy loading of the pinned native language parsers
+in a tool-owned cache outside project source.
 
 ### Program
 - `genesis/program/index/build.md`

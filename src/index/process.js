@@ -38,6 +38,7 @@ function signalProcessTree(child, signal) {
 
 function executeFile(command, args, {
   maxBuffer,
+  input,
   signal,
   terminationGraceMs = DEFAULT_TERMINATION_GRACE_MS,
   timeoutMs,
@@ -130,7 +131,10 @@ function executeFile(command, args, {
       )), timeoutMs);
       timeoutTimer.unref?.();
     }
-    child.stdin?.end();
+    child.stdin?.on('error', (error) => {
+      if (error.code !== 'EPIPE') spawnError = error;
+    });
+    child.stdin?.end(input);
   });
 }
 
@@ -156,6 +160,7 @@ export async function runProcess(command, args, {
   env = process.env,
   maxBytes = 32 * 1024 * 1024,
   code = 'PROCESS_EXEC_FAILED',
+  input,
   signal,
   terminationGraceMs,
   timeoutMs,
@@ -168,6 +173,7 @@ export async function runProcess(command, args, {
       encoding: 'buffer',
       maxBuffer: maxBytes,
       shell: false,
+      input,
       signal,
       terminationGraceMs,
       timeoutMs,

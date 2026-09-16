@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { astGrepCodeIndexers } from './code-indexers/ast-grep.js';
+import { extractCodeIndexes } from './code-indexers/ast-grep.js';
 import { asDiagnostic } from './errors.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { cityPathExcluded } from './stack-city-presentation.js';
@@ -27,8 +27,6 @@ export const GENESIS_DERIVED_ARTIFACTS = Object.freeze([
     recreator: 'index-codebase',
   }),
 ]);
-
-const INDEXERS = astGrepCodeIndexers;
 
 function directoryId(value) {
   return `directory:${value || '.'}`;
@@ -262,22 +260,7 @@ export async function buildProjectIndex({
     ))
     .map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
   const indexers = [...new Set(stack.components.flatMap((component) => component.indexers || []))].sort();
-  const contributions = [];
-  const diagnostics = [];
-  for (const id of indexers) {
-    const indexer = INDEXERS.get(id);
-    if (!indexer) {
-      diagnostics.push({ code: 'CODE_INDEXER_UNAVAILABLE', message: `No installed code indexer exists for ${id}.` });
-      continue;
-    }
-    try {
-      const contribution = await indexer.extract({ files, projectRoot: root });
-      contributions.push({ ...contribution, extractor: id });
-      diagnostics.push(...(contribution.diagnostics || []).map((diagnostic) => ({ ...diagnostic, extractor: id })));
-    } catch (error) {
-      diagnostics.push({ ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED', extractor: id });
-    }
-  }
+  const { contributions, diagnostics } = await extractCodeIndexes({ indexers, files, projectRoot: root });
   const machine = machineCity({
     cityRegions: stack.cityRegions,
     components: stack.components.map(({ id }) => id),

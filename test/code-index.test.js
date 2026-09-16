@@ -101,7 +101,10 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
 
   const first = await indexCodebase({ projectRoot: root, queries: ['normalize'] });
 
-  assert.equal(first.status, 'ready');
+  assert.equal(first.status, 'ready', JSON.stringify(first.diagnostics));
+  if (process.platform === 'linux') {
+    assert.doesNotMatch(await readFile('/proc/self/maps', 'utf8'), /\/@ast-grep\//u, 'Indexing must not retain native parsers in the caller.');
+  }
   assert.deepEqual(first.changedFiles, [MACHINE_CITY_PATH, PROGRAM_CITY_PATH]);
   assert.deepEqual(first.machine.indexers, [...STACK.map((id) => (id === 'nodejs' ? 'javascript' : id))].sort());
   assert.equal(first.machine.schema, 'genesis.machine-city.v1');

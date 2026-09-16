@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with project agent guidance.",
   "repository": {
@@ -43,25 +43,18 @@
     "plugins/opencode",
     "profiles",
     "skills",
-    "src"
+    "src",
+    "docs/parsers.md"
   ],
   "scripts": {
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@ast-grep/lang-bash": "^0.0.8",
-    "@ast-grep/lang-c": "^0.0.6",
-    "@ast-grep/lang-cpp": "^0.0.6",
-    "@ast-grep/lang-csharp": "^0.0.6",
-    "@ast-grep/lang-go": "^0.0.6",
-    "@ast-grep/lang-java": "^0.0.7",
-    "@ast-grep/lang-kotlin": "^0.0.7",
-    "@ast-grep/lang-php": "^0.0.7",
-    "@ast-grep/lang-python": "^0.0.6",
-    "@ast-grep/lang-ruby": "^0.0.7",
-    "@ast-grep/lang-rust": "^0.0.7",
     "@ast-grep/napi": "^0.45.1",
     "mdast-util-from-markdown": "^2.0.3",
     "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@ast-grep/lang-python": "0.0.6"
   }
 }

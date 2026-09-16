@@ -75,6 +75,17 @@ Adoption, Post-change, and Deslop fields through a matching technology file
 below `genesis/stack/`. Post-change contributions from every selected component
 are completed in the original implementation turn.
 
+Genesis prepares its own language parsers through the command line or the same
+public library interface used by embedding hosts. Ordinary indexing automatically
+downloads a missing pinned parser when source in that language is first indexed,
+keeps it outside project dependencies, and reuses the verified installation.
+Hosts can prepare and verify the complete set before release and disable runtime
+downloads. Installed parsers are loaded in a finite child only when their language is indexed;
+preparing every language does not load them all into the host process.
+Prepared installations retain the current platform's binary without upstream
+build sources or binaries for other platforms. Failed preparation remains
+visible and does not publish an incomplete installation.
+
 Genesis maintains two derived views. Machine City is a detailed structural map
 of source files and the public and internal functions found by selected Stack
 indexers. Agents can query it before creating another helper or operation so

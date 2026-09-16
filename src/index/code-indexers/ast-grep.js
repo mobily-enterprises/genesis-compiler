@@ -1,18 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import bashLanguage from '@ast-grep/lang-bash';
-import cLanguage from '@ast-grep/lang-c';
-import cppLanguage from '@ast-grep/lang-cpp';
-import csharpLanguage from '@ast-grep/lang-csharp';
-import goLanguage from '@ast-grep/lang-go';
-import javaLanguage from '@ast-grep/lang-java';
-import kotlinLanguage from '@ast-grep/lang-kotlin';
-import phpLanguage from '@ast-grep/lang-php';
-import pythonLanguage from '@ast-grep/lang-python';
-import rubyLanguage from '@ast-grep/lang-ruby';
-import rustLanguage from '@ast-grep/lang-rust';
-import { parseAsync, registerDynamicLanguage } from '@ast-grep/napi';
+import { fileURLToPath } from 'node:url';
+import { asDiagnostic } from '../errors.js';
+import { runProcess } from '../process.js';
+import { parserAbortSignal, prepareCodeParsers } from './parsers.js';
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const OPENING_PARAMETER_DELIMITERS = '([{<';
@@ -21,20 +13,6 @@ const EXCLUDED_DIRECTORIES = new Set([
   '.next', '.nuxt', '.output', '.svelte-kit', 'build', 'coverage', 'dist',
   'node_modules', 'storage', 'target', 'vendor',
 ]);
-
-registerDynamicLanguage({
-  bash: bashLanguage,
-  c: cLanguage,
-  cpp: cppLanguage,
-  csharp: csharpLanguage,
-  go: goLanguage,
-  java: javaLanguage,
-  kotlin: kotlinLanguage,
-  php: phpLanguage,
-  python: pythonLanguage,
-  ruby: rubyLanguage,
-  rust: rustLanguage,
-});
 
 function javascriptParser(filePath) {
   if (/\.tsx$/u.test(filePath)) return 'Tsx';
@@ -350,7 +328,7 @@ function createIndexer(id) {
   const definition = DEFINITIONS[id];
   return {
     id,
-    async extract({ files, projectRoot }) {
+    async extract({ files, projectRoot, parseAsync, parserErrors = {} }) {
       const indexedFiles = [];
       const diagnostics = [];
       for (const file of files.filter((candidate) => isCandidate(candidate, definition))) {
@@ -377,6 +355,10 @@ function createIndexer(id) {
         const functions = [];
         for (const unit of scriptUnits(source, file.path, definition)) {
           try {
+            if (parserErrors[unit.parser]) {
+              diagnostics.push({ ...parserErrors[unit.parser], path: file.path });
+              continue;
+            }
             const parsed = await parseAsync(unit.parser, unit.source);
             const root = parsed.root();
             functions.push(...functionsInTree(root, definition, {
@@ -386,8 +368,9 @@ function createIndexer(id) {
             }));
             diagnostics.push(...syntaxDiagnostics(root, file.path, unit.lineOffset));
           } catch (error) {
+            if (error.code === 'PROCESS_ABORTED') throw error;
             diagnostics.push({
-              code: 'CODE_INDEX_PARSE_FAILED',
+              code: error.code?.startsWith('PARSER_') ? error.code : 'CODE_INDEX_PARSE_FAILED',
               message: error.message,
               path: file.path,
             });
@@ -412,3 +395,32 @@ function createIndexer(id) {
 export const astGrepCodeIndexers = new Map(
   Object.keys(DEFINITIONS).map((id) => [id, createIndexer(id)]),
 );
+
+// ast-grep permits one registration per process. A finite indexing child loads
+// this request's languages once and releases every native parser when it exits.
+export async function extractCodeIndexes({ indexers, files, projectRoot }) {
+  const selected = indexers.filter(id => astGrepCodeIndexers.has(id));
+  const diagnostics = indexers.filter(id => !astGrepCodeIndexers.has(id)).map(id => ({
+    code: 'CODE_INDEXER_UNAVAILABLE', message: `No installed code indexer exists for ${id}.`,
+  }));
+  const languages = selected.flatMap(id => files.filter(file => isCandidate(file, DEFINITIONS[id]))
+    .map(file => typeof DEFINITIONS[id].parser === 'function'
+      ? DEFINITIONS[id].parser(file.path) : DEFINITIONS[id].parser));
+  if (languages.length === 0) return { contributions: [], diagnostics };
+  const { registrations, errors } = await prepareCodeParsers(languages);
+  let contributions;
+  try {
+    const result = await runProcess(process.execPath, [fileURLToPath(new URL('./worker.js', import.meta.url))], {
+      input: JSON.stringify({ indexers: selected, files, projectRoot, registrations, errors }),
+      signal: parserAbortSignal(), timeoutMs: 180_000, code: 'CODE_INDEXER_FAILED',
+    });
+    contributions = JSON.parse(result.stdout.toString('utf8'));
+  } catch (error) {
+    if (error.code === 'PROCESS_ABORTED') throw error;
+    return { contributions: [], diagnostics: [...diagnostics, {
+      ...asDiagnostic(error), code: 'CODE_INDEXER_FAILED',
+    }] };
+  }
+  return { contributions, diagnostics: [...diagnostics, ...contributions.flatMap(value =>
+    value.diagnostics.map(diagnostic => ({ ...diagnostic, extractor: value.extractor }))) ] };
+}
