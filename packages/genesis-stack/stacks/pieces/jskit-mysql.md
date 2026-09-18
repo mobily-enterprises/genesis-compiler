@@ -42,6 +42,7 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
     }
   ],
   "optionalBindings": {
+    "browserTestDatabase": "BROWSER_TEST_DB_NAME",
     "testDatabase": "TEST_DB_NAME"
   }
 }

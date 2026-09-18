@@ -17,6 +17,17 @@ const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`http
   project's established Options API or Composition API style and do not turn a
   focused change into a framework migration or broad ecosystem survey.
 
+- For application integrations, render the selected configuration and safe
+  status supplied by the app backend; \`integrations.json\` is not a browser secret
+  store. Never bundle provider API keys, client secrets or refresh tokens in
+  Vue or public build-time environment values. Provider-designated public tokens
+  may be exposed only for their documented purpose.
+- Keep administrator setup and per-user connection flows distinct. Use native
+  app routes for consent, checkout and customer portals; the backend authorizes
+  the subject and verifies webhooks. A successful browser redirect is not proof
+  of payment. Preserve drafts, focus, pending/error states and selected accounts
+  across responsive changes; use the project's established resource composables.
+
 ### Reactive state hydration
 
 - Cached query/resource data and route state may already exist when a component is created. Never rely on a default lazy \`watch()\` to initialize writable UI state.
@@ -34,6 +45,8 @@ test('stack add stores dependency closure and materializes project operation con
   assert.match(source, /## Stack packages\n- `genesis-stack`/u);
   assert.match(source, /## Components\n- `nodejs`\n- `jskit`\n- `mysql`\n- `jskit-mysql`/u);
   assert.match(source, /## Resources\n\n```json genesis-resource[\s\S]*"database": "DB_NAME"/u);
+  assert.match(source, /"browserTestDatabase": "BROWSER_TEST_DB_NAME"/u);
+  assert.match(source, /"testDatabase": "TEST_DB_NAME"/u);
   assert.match(source, /## Environment defaults\n\n- Default `DB_CLIENT`: `mysql2`/u);
   assert.match(source, /## Environment files\n\n- Dotenv `.env`/u);
   assert.match(source, /## Verification\n\n- Verify `application`: `npm` `run` `verify`/u);
@@ -82,7 +95,8 @@ test('Vue catalog guidance links its version-appropriate authoritative documenta
   assert.equal(vue.skill, null);
   assert.match(vue.description, /https:\/\/vuejs\.org\//u);
   assert.equal(vue.guidance, VUE_GUIDANCE);
-  assert.equal(stack.guidance, `### \`vue\`\n\n${VUE_GUIDANCE}`);
+  const nodejs = stack.components.find(({ id }) => id === 'nodejs');
+  assert.equal(stack.guidance, `### \`nodejs\`\n\n${nodejs.guidance}\n\n### \`vue\`\n\n${VUE_GUIDANCE}`);
   const listed = (await listStackCatalogPieces({
     projectRoot: root,
     stackPackages: stack.stackPackages,
@@ -163,7 +177,7 @@ test('an external Stack package exposes concrete host recipes without framework 
   }]);
   assert.deepEqual(
     pieces.find(({ id }) => id === 'jskit').extensions,
-    ['Workspace setup', 'Outputs', 'Deployment'],
+    ['Workspace setup', 'Outputs', 'Resource estimates', 'Deployment'],
   );
   assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').extensions, []);
   assert.deepEqual(pieces.find(({ id }) => id === 'php').extensions, []);
@@ -266,6 +280,7 @@ test('generic preflight evaluates component-declared alternatives without databa
     preferred: true,
   });
   assert.deepEqual(stack.resources[0].resource.optionalBindings, {
+    browserTestDatabase: 'BROWSER_TEST_DB_NAME',
     testDatabase: 'TEST_DB_NAME',
   });
   const [blocked] = missingStackResources({ environment: {}, resources: stack.resources });
