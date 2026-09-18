@@ -21,7 +21,8 @@ specific project obligations without turning advanced techniques into an
 automatic default.
 Every approach keeps verification proportional to the change: relevant checks
 share setup where appropriate, complete logs remain in local artifacts, and
-agents read concise results before expanding failure evidence. This guidance
+agents read concise results before expanding failure evidence. Browser checks
+use targeted observations and meaningful visual checkpoints. This guidance
 works with any host and preserves required coverage, isolation, exit status
 and the project's policy for broad or final checks.
 
