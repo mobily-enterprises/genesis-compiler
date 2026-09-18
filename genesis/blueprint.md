@@ -19,6 +19,11 @@ design is insufficient and asks before proceeding. People may choose stronger
 compatibility, operational, security, or reliability expectations and record
 specific project obligations without turning advanced techniques into an
 automatic default.
+Every approach keeps verification proportional to the change: relevant checks
+share setup where appropriate, complete logs remain in local artifacts, and
+agents read concise results before expanding failure evidence. This guidance
+works with any host and preserves required coverage, isolation, exit status
+and the project's policy for broad or final checks.
 
 The person may also choose a project-wide collaboration approach: tone, answer
 length, assumed experience, explanation style, and additional authored

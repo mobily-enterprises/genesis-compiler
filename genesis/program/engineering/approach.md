@@ -28,6 +28,10 @@ Every profile inherits a universal complexity gate: implementation remains easy
 to reason about, minimal, targeted, and free of speculative advanced machinery.
 When a concrete requirement makes material complexity necessary, the agent must
 explain why the direct design is insufficient and ask before writing it.
+The shared baseline also directs focused verification, batched setup and
+compact evidence. Complete logs remain in local artifacts; agents preserve
+exit status and startup/cleanup failures while reading only the evidence needed.
+Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
 init` records that default without replacing existing authored material.
 
