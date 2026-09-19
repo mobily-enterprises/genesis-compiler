@@ -401,3 +401,131 @@ test('global discovery recommends adoption only for existing uninitialized proje
   await initialize({ projectRoot: root });
   assert.equal((await codexAdoptionRecommendation({ projectRoot: root })).output, '');
 });
+
+test('OpenCode skips host-disabled turn hooks, caches empty results, and reports bounded hook diagnostics', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-hook-diagnostics-'));
+  const executable = path.join(root, 'genesis');
+  const trace = path.join(root, 'trace');
+  const envNames = ['PATH', 'GENESIS_TURN_CONTEXT_ENABLED', 'GENESIS_TEST_API_KEY'];
+  const previous = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
+  t.after(async () => {
+    for (const name of envNames) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+  process.env.PATH = root;
+  process.env.GENESIS_TURN_CONTEXT_ENABLED = '0';
+  const plugin = await GenesisProjectGuidance({ directory: root });
+  const turn = (id = 'message-1') => ({ messages: [{
+    info: { id, role: 'user', sessionID: 'session-1' }, parts: [{ type: 'text', text: 'Hello' }],
+  }] });
+  const transform = input => plugin['experimental.chat.messages.transform']({}, input);
+  const skipped = turn();
+  await transform(skipped); // No executable exists. Disabled means no subprocess.
+  assert.equal(skipped.messages[0].parts.length, 1);
+  delete process.env.GENESIS_TURN_CONTEXT_ENABLED;
+  async function script(source) {
+    await writeFile(executable, `#!${process.execPath}\n${source}\n`);
+    await chmod(executable, 0o755);
+  }
+  await script(`require('node:fs').appendFileSync(${JSON.stringify(trace)}, 'called\\n');`);
+  await Promise.all([transform(turn('empty')), transform(turn('empty'))]);
+  await transform(turn('empty'));
+  assert.equal(await readFile(trace, 'utf8'), 'called\n');
+  await transform(turn('next'));
+  assert.equal(await readFile(trace, 'utf8'), 'called\ncalled\n');
+  await plugin.event({ event: { type: 'session.compacted', properties: { sessionID: 'session-1' } } });
+  await transform(turn('next'));
+  assert.equal(await readFile(trace, 'utf8'), 'called\ncalled\ncalled\n');
+
+  process.env.GENESIS_TEST_API_KEY = 'example-private-key';
+  await script("process.stderr.write('Resolver failed: ' + process.env.GENESIS_TEST_API_KEY + ' ' + 'x'.repeat(2000)); process.exit(7);");
+  let diagnostic;
+  await assert.rejects(transform(turn('failure')), error => {
+    diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
+    assert.equal(diagnostic.scope, 'turn');
+    assert.equal(diagnostic.outcome, 'failed');
+    assert.equal(diagnostic.code, 7);
+    assert.equal(diagnostic.signal, null);
+    assert.ok(diagnostic.elapsedMs >= 0);
+    assert.ok(diagnostic.stderr.length <= 1500);
+    assert.match(diagnostic.stderr, /Resolver failed: \[redacted\]/u);
+    assert.doesNotMatch(error.message, /example-private-key/u);
+    return true;
+  });
+  await script("process.stdout.write('Recovered context');");
+  const retried = turn('failure');
+  await transform(retried);
+  assert.equal(retried.messages[0].parts[1].text, 'Recovered context');
+
+  await script('setInterval(() => {}, 1000);');
+  await assert.rejects(transform(turn('timeout')), error => {
+    diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
+    assert.equal(diagnostic.outcome, 'timeout');
+    assert.equal(diagnostic.signal, 'SIGTERM');
+    assert.equal(diagnostic.timeoutMs, 5000);
+    assert.ok(diagnostic.elapsedMs >= 5000);
+    return true;
+  });
+  await rm(executable);
+  await assert.rejects(transform(turn('missing')), error => {
+    diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
+    assert.equal(diagnostic.outcome, 'unavailable');
+    assert.equal(diagnostic.code, 'ENOENT');
+    return true;
+  });
+});
+
+test('host-disabled turn hooks do not invoke the host resolver through the CLI', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const result = await runCliWithInput(root, ['hook', 'turn'], {
+    environment: {
+      ...process.env,
+      GENESIS_TURN_CONTEXT_ENABLED: '0',
+      GENESIS_HOST_CONTEXT_RESOLVER: '/does-not-exist',
+    },
+    input: JSON.stringify({ session_id: 'hosted-session' }),
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
+});
+
+test('hosts refresh the generated OpenCode adapter without migrating authored project files', async (t) => {
+  const { inspectOpenCodePlugin, syncOpenCodePlugin } = await import('../src/index.js');
+  const root = await testProject(t, { stack: [] });
+  const location = path.join(root, '.opencode/plugins/genesis-project-guidance.js');
+  assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'missing' });
+  await mkdir(path.dirname(location), { recursive: true });
+  const blueprint = await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8');
+  await writeFile(location, '// Outdated generated adapter\n');
+  assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'outdated' });
+  const custom = path.join(root, '.opencode/plugins/custom.js');
+  await writeFile(custom, '// Authored plugin\n');
+  const result = await syncOpenCodePlugin({ projectRoot: root });
+  assert.deepEqual(result, { status: 'updated', changedFiles: ['.opencode/plugins/genesis-project-guidance.js'] });
+  assert.equal(await readFile(location, 'utf8'), await readFile(path.join(packageRoot, 'plugins/opencode/project-guidance.js'), 'utf8'));
+  assert.deepEqual(await syncOpenCodePlugin({ projectRoot: root }), { status: 'unchanged', changedFiles: [] });
+  assert.deepEqual(await inspectOpenCodePlugin({ projectRoot: root }), { status: 'current' });
+  assert.equal(await readFile(custom, 'utf8'), '// Authored plugin\n');
+  assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), blueprint);
+});
+
+test('OpenCode forwards verified native parent ids for host command trust while retaining the child identity', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-child-context-'));
+  const previous = process.env.PATH;
+  t.after(async () => { process.env.PATH = previous; await rm(root, { recursive: true, force: true }); });
+  const executable = path.join(root, 'genesis');
+  await writeFile(executable, `#!${process.execPath}\nprocess.stdout.write(process.env.GENESIS_HOST_CONTEXT_INPUT);\n`);
+  await chmod(executable, 0o755);
+  process.env.PATH = root;
+  const parents = { grandchild: 'child', child: 'parent' };
+  const plugin = await GenesisProjectGuidance({ directory: root, client: { session: {
+    async get({ path: { id } }) { return { data: { parentID: parents[id] } }; },
+  } } });
+  const output = { system: [] };
+  await plugin['experimental.chat.system.transform']({ sessionID: 'grandchild' }, output);
+  assert.deepEqual(JSON.parse(output.system[0]), { sessionId: 'grandchild', parentSessionIds: ['child', 'parent'] });
+});

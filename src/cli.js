@@ -562,6 +562,9 @@ async function execute({ command, operands, options }, { signal } = {}) {
       return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
     }
     const scope = operands[0];
+    if (scope === 'turn' && process.env.GENESIS_TURN_CONTEXT_ENABLED === '0') {
+      return { kind: 'turn', status: 'ready', output: '' };
+    }
     if (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1') {
       return { kind: 'session', status: 'ready', output: '' };
     }

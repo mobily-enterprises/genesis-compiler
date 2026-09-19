@@ -131,8 +131,11 @@ authoritative documentation for an unmatched technology, broadening research
 only for a concrete failure, and to report requested behavior or declared
 operations that remain unproven. Codex uses its project
 session hook; OpenCode retains one rendered copy per session and includes it in
-model context without adding a transcript message or agent turn. The
-implementation skill keeps intentional Blueprint and affected Program changes
+model context without adding a transcript message or agent turn. Hosts can
+refresh the generated OpenCode adapter independently of authored project files.
+Unused turn hooks can be disabled before spawning a process; active hooks cache
+one result per user message and report bounded exit, signal, timing and stderr
+diagnostics on failure. The implementation skill keeps intentional Blueprint and affected Program changes
 aligned in the original turn, while selected Stack Post-change guidance is
 completed there.
 

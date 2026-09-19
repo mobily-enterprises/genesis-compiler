@@ -14,6 +14,8 @@ allowing a host to supply the one small piece of context it owns.
 - `src/index/engineering.js`
 - `src/index/agent-skills.js`
 - `plugins/opencode/project-guidance.js`
+- `src/index/opencode-plugin.js`
+- `test/hooks.test.js`
 
 ## Public contract
 
@@ -59,8 +61,20 @@ scope, the native provider session id when available, and only the opaque JSON
 configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns the
 single host contribution for that lane. Codex supplies its session id in hook
 input; the OpenCode adapter forwards it from its system or message transform.
-The OpenCode adapter caches session context but resolves turn context only for
-the latest user message. Genesis does not inspect a host registry, expose
+For session hooks, the adapter also reads native parent ancestry and supplies
+`parentSessionIds` in its process input so a host command shim can recognize
+registered ancestors without replacing the child identity sent to its resolver.
+The OpenCode adapter caches session context and the latest user message's turn
+context, including empty results. Compaction and deletion invalidate both; a
+failed render can be retried. `GENESIS_TURN_CONTEXT_ENABLED=0` explicitly
+disables the turn lane in the CLI and skips its subprocess in the OpenCode
+adapter. Session guidance remains enabled. Hook failures include bounded
+`GENESIS_HOOK_FAILURE` JSON with scope, outcome, elapsed milliseconds, timeout,
+exit code, signal and stderr; known secret environment values are redacted.
+`inspectOpenCodePlugin({ projectRoot })` reports current, missing or outdated.
+`syncOpenCodePlugin({ projectRoot })` refreshes only the generated adapter and
+returns its changed path without migrating authored project files. The host
+owns write admission and restarting an already loaded adapter. Genesis does not inspect a host registry, expose
 resolver discovery, or give the resolver user-message text. A resolver failure
 fails that render instead of silently installing partial context.
 

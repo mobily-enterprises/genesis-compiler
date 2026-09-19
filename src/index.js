@@ -226,3 +226,4 @@ export async function syncSkills(options) {
 }
 
 export { inspectSubsystems } from './index/subsystems.js';
+export { inspectOpenCodePlugin, installOpenCodePlugin as syncOpenCodePlugin } from './index/opencode-plugin.js';

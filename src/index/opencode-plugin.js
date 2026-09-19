@@ -26,3 +26,10 @@ export async function installOpenCodePlugin({ projectRoot } = {}) {
   await writeFileAtomic(location, source);
   return { status: 'updated', changedFiles: [OPENCODE_PLUGIN_PATH] };
 }
+
+export async function inspectOpenCodePlugin({ projectRoot } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const current = await existingSource(path.join(root, OPENCODE_PLUGIN_PATH));
+  const source = await readFile(OPENCODE_PLUGIN_SOURCE, 'utf8');
+  return { status: current === source ? 'current' : current === null ? 'missing' : 'outdated' };
+}

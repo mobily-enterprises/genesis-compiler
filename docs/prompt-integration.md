@@ -90,6 +90,32 @@ transform place a nonempty turn result separately from authored user text. If
 no resolver is configured, both turn paths are empty and the adapters render
 ordinary Genesis session context exactly as before.
 
+A host that has no turn contribution can set `GENESIS_TURN_CONTEXT_ENABLED=0`.
+The OpenCode adapter then skips the turn subprocess, and `genesis hook turn`
+returns empty output without calling the resolver. Session guidance remains
+active. Otherwise, OpenCode caches the latest user message's turn result,
+including an empty result, and clears it on compaction or deletion.
+
+OpenCode hook failures carry `GENESIS_HOOK_FAILURE` followed by JSON containing
+`scope`, `outcome` (`timeout`, `unavailable`, or `failed`), `elapsedMs`,
+`timeoutMs`, `code`, `signal`, and bounded `stderr`. Known secret values from the
+environment are redacted. The adapter's five-second deadline is independent of
+Codex hook settings. A host can render these fields as an actionable failure
+instead of displaying the runtime stack.
+
+The OpenCode session adapter also includes verified native `parentSessionIds`
+in `GENESIS_HOST_CONTEXT_INPUT` for host command shims. The resolver still
+receives the actual child's `providerSessionId`; Genesis does not interpret a
+host's ownership rules.
+
+After updating Genesis, hosts can inspect the generated adapter with
+`inspectOpenCodePlugin({ projectRoot })` and call `syncOpenCodePlugin({ projectRoot })`
+from `genesis-compiler` under their ordinary source-write admission. It updates
+only `.opencode/plugins/genesis-project-guidance.js`, returns `status` and
+`changedFiles`, and leaves authored project files and other plugins alone.
+Reload the provider instance to use an adapter that was already loaded. The
+existing `genesis migrate` command also refreshes this generated adapter.
+
 Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 `start` is the host-independent first conversation: it classifies an initialized
 project from its selected Stack and Git-visible project paths without building
