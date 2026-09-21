@@ -200,3 +200,6 @@ The curated technology guidance explains application-owned integration
 configuration and Env references. Runtime pieces describe native implementation,
 Vue covers client boundaries, and database pieces cover persistence correctness.
 They point to provider contracts without turning Genesis into an integration runtime.
+SQLite guidance includes persistent filename declarations and consistent backups;
+its Laravel integration distinguishes the database filename from the driver
+selector. Applications own migrations and preservation of data during adoption.

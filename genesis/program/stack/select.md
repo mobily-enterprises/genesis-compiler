@@ -76,5 +76,8 @@ proof that a project has implemented any provider.
 All catalogue pieces now describe their integration role: native runtimes own
 commands and provider behavior, Vue owns safe presentation, and database pieces
 own persistence guidance. Framework/database combinations inherit the matching
-framework and database guidance. No provider runtime or dependency is selected
+framework and database guidance. SQLite guidance describes file persistence and
+consistent backups; Laravel's SQLite integration declares the database filename
+separately from its driver selector. Genesis transports these declarations
+without provisioning files or executing migrations. No provider runtime or dependency is selected
 merely by composing this conditional prose.

@@ -55,7 +55,7 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 - Record actual Composer and frontend installation, test, build, development,
   queue, scheduler, migration, and production operations. Do not assume the
   catalog proposal matches an older application.
-- When the app uses MySQL or PostgreSQL, select the matching Laravel database
+- When the app uses MySQL, PostgreSQL or SQLite, select the matching Laravel database
   integration so its conventional environment names become explicit.
 
 ## Environment files

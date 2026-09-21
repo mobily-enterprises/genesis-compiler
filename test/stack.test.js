@@ -65,7 +65,7 @@ test('a recorded Stack package is sufficient for standalone catalog discovery', 
   const root = await testProject(t, { stack: ['nodejs'] });
   const pieces = await listStackPieces({ projectRoot: root });
 
-  assert.equal(pieces.length, 20);
+  assert.equal(pieces.length, 22);
   assert.equal(pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(pieces.some(({ id }) => id === 'java'), true);
@@ -215,6 +215,17 @@ test('Laravel integrations materialize conventional database names and non-secre
     { name: 'DB_PORT', value: '5432', sources: ['project'] },
     { name: 'DB_USERNAME', value: 'postgres', sources: ['project'] },
   ]);
+});
+
+test('Laravel SQLite declares a filename resource independently of its driver selector', async (t) => {
+  const root = await testProject(t, { stack: ['laravel-sqlite'] });
+  const stack = await readStack(root);
+  assert.deepEqual(stack.components.map(({ id }) => id), ['php', 'nodejs', 'laravel', 'sqlite', 'laravel-sqlite']);
+  assert.deepEqual(stack.environmentDefaults, [{ name: 'DB_CONNECTION', value: 'sqlite', sources: ['project'] }]);
+  assert.equal(stack.resources[0].resource.kind, 'sqlite');
+  assert.deepEqual(stack.resources[0].resource.environmentAlternatives[0].bindings, { database: 'DB_DATABASE' });
+  assert.match(stack.adoption, /Do not silently switch/u);
+  await assert.rejects(addStackPieces({ pieces: ['laravel-mysql'], projectRoot: root }), /conflict/iu);
 });
 
 test('current-format reads reject selected components whose contracts were not materialized', async (t) => {

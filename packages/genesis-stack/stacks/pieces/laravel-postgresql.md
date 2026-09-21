@@ -12,6 +12,7 @@ Laravel PostgreSQL connection, migration, Eloquent, and database environment con
 ## Conflicts
 
 - `laravel-mysql`
+- `laravel-sqlite`
 
 ## Environment defaults
 

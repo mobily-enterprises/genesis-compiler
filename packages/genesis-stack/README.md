@@ -49,6 +49,11 @@ Do not add technology-specific knowledge or dependencies to
 `genesis-compiler`, and do not create one catalog package per framework unless
 the single-catalog model becomes genuinely unworkable.
 
+The `sqlite` piece covers persistent filenames, transactions, migrations and
+consistent backups. `laravel-sqlite` adds Laravel's `DB_DATABASE` filename
+binding and `DB_CONNECTION=sqlite` default. Hosts own provisioning; applications
+own schema changes and preservation of existing data during adoption.
+
 ## Resource-estimate proposals
 
 JSKIT proposes Vibe64's optional `Resource estimates` section for its concrete

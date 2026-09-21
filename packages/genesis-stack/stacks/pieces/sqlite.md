@@ -1,0 +1,37 @@
+# Stack piece: sqlite
+
+## Description
+
+SQLite file-backed persistence, migrations, and backup conventions.
+
+## Requires
+
+- Nothing.
+
+## Guidance
+
+- Use the application's existing SQLite driver and migration owner. Declare a
+  persistent database filename through the `database` resource semantic and
+  the environment name the application actually reads. A driver selector such
+  as `DB_CONNECTION=sqlite` is configuration, not a database filename.
+- Keep durable database files outside disposable build and release directories.
+  A host may supply a persistent filename; do not replace that value with a
+  repository-relative default or recreate an existing database during setup.
+- Use transactions, foreign-key enforcement, and bounded busy handling. Prove
+  concurrent writes using SQLite itself; a different engine does not establish
+  SQLite's locking behavior.
+- Use SQLite's online backup API or `VACUUM INTO` for a consistent backup of a
+  running database, including committed WAL data. Do not copy only the main file
+  while writers are active. Validate backups and prove restoration before
+  removing the original. See `https://www.sqlite.org/backup.html`.
+- Keep test databases separate from development and production. In-memory
+  databases are useful for tests but are not persistent application resources.
+
+## Adoption
+
+- Identify the configured database filename, driver, migration ledger, journal
+  mode, and any existing data before changing configuration. Preserve a verified
+  snapshot before moving data to a host-managed filename. Do not silently switch
+  an existing application to an empty database.
+- Distinguish fresh creation from migrations of retained data. Record app-owned
+  migration and optional seed commands without resetting the database.

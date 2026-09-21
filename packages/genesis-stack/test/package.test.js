@@ -28,6 +28,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
     "kotlin.md",
     "laravel-mysql.md",
     "laravel-postgresql.md",
+    "laravel-sqlite.md",
     "laravel.md",
     "mysql.md",
     "nodejs.md",
@@ -37,6 +38,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
     "ruby.md",
     "rust.md",
     "shell.md",
+    "sqlite.md",
     "vue.md"
   ]);
 
