@@ -33,10 +33,12 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
 const bootstrapPaths = new Set(GENESIS_BOOTSTRAP_PATHS);
 
 export async function inspectProjectContent(projectRoot) {
+  // Exclude dependency paths in Git before collecting and sorting its output.
+  const sourcePaths = ['--', '.', ':(exclude,glob)**/node_modules/**'];
   const [visible, deleted, ignored] = await Promise.all([
-    runGit(projectRoot, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.']),
-    runGit(projectRoot, ['ls-files', '-z', '--deleted', '--', '.']),
-    runGit(projectRoot, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', '.']),
+    runGit(projectRoot, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', ...sourcePaths]),
+    runGit(projectRoot, ['ls-files', '-z', '--deleted', ...sourcePaths]),
+    runGit(projectRoot, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', ...sourcePaths]),
   ]);
   const absent = new Set(deleted.stdout.toString('utf8').split('\0').filter(Boolean));
   const paths = [...new Set([visible, ignored].flatMap(({ stdout }) => stdout.toString('utf8').split('\0').filter(Boolean)))]

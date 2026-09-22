@@ -13,10 +13,16 @@ software are semantically correct.
 - `src/index/engineering.js`
 - `src/index/program.js`
 - `src/index/project-state.js`
+- `src/index/project-inspection.js`
 - `src/index/stack-preflight.js`
 - `src/index/agent-skills.js`
 
 ## Public contract
+
+Opening inspection classifies existing application content without collecting
+dependency paths under `node_modules`. Git excludes those paths before returning
+its file lists; ignored application files elsewhere still prevent treating an
+existing project as empty or eligible for a starter.
 
 `check()` first returns a `projectFormat` projection containing the marker path,
 status, recorded project version, supported version, and corrective action a

@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { initialize, inspectProject } from '../src/index.js';
+import { inspectProjectContent } from '../src/index/project-inspection.js';
 
 const exec = promisify(execFile);
 async function project(t) {
@@ -44,6 +45,20 @@ test('custom content in a formerly excluded directory is never an empty project'
   await initialize({ projectRoot: root });
   await mkdir(path.join(root, '.codex', 'tools'));
   await writeFile(path.join(root, '.codex', 'tools', 'app.py'), 'print("hello")');
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
+});
+
+test('opening excludes dependency paths at enumeration but retains ignored application files', async (t) => {
+  const root = await project(t);
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\nprivate-app/\n');
+  for (const relative of ['node_modules/pkg/index.js', 'nested/node_modules/pkg/index.js', 'private-app/main.py']) {
+    await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
+    await writeFile(path.join(root, relative), 'existing content');
+  }
+  const content = await inspectProjectContent(root);
+  assert.equal(content.kind, 'existing');
+  assert.ok(content.existingPaths.includes('private-app/main.py'));
+  assert.ok(content.paths.every((file) => !file.split('/').includes('node_modules')));
   assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
 });
 

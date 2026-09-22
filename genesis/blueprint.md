@@ -4,6 +4,9 @@ Genesis is an agent-independent codebase companion. It turns a person's product
 intent and optional request into a complete prompt for the coding agent they
 already use. It also performs the small deterministic operations needed to
 inspect and verify an ordinary local Git project.
+Opening inspection excludes installed dependency files before collecting source
+paths, while retaining ignored application content when deciding whether a
+project is empty.
 An embedding host may explicitly authorize one shared worktree owned by another
 user; that authorization stays isolated from concurrent work and does not
 change filesystem permissions or machine-wide trust.
