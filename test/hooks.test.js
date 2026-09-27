@@ -172,7 +172,7 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.doesNotMatch(projectSkill, /\bJSKIT\b/u);
 });
 
-test('init installs Claude lifecycle hooks using the same Genesis commands as Codex', async (t) => {
+test('init installs Claude lifecycle hooks with native context output', async (t) => {
   const root = await testProject(t, { stack: [] });
   await initialize({ projectRoot: root });
   const claude = JSON.parse(await readFile(path.join(root, '.claude/settings.json'), 'utf8'));
@@ -181,9 +181,15 @@ test('init installs Claude lifecycle hooks using the same Genesis commands as Co
   assert.equal(claude.hooks.SessionStart[0].matcher, '^(startup|resume|clear|compact)$');
   for (const event of ['SessionStart', 'UserPromptSubmit']) {
     const hook = claude.hooks[event][0].hooks[0];
-    assert.equal(hook.command, codex.hooks[event][0].hooks[0].command);
+    assert.equal(hook.command.includes('--claude-part'), event === 'SessionStart');
+    assert.ok(!codex.hooks[event][0].hooks[0].command.includes('--claude-part'));
     assert.deepEqual(Object.keys(hook), ['type', 'command', 'timeout']);
   }
+  const fallback = claude.hooks.SessionStart[0].hooks[0].command.match(/; else (.+); fi$/u)[1];
+  const { stdout } = await exec('/bin/sh', ['-c', fallback], { cwd: packageRoot });
+  assert.match(stdout, /This is a Genesis-enriched project/u);
+  assert.ok(stdout.length < 10000);
+  assert.equal(claude.hooks.SessionStart[0].hooks.length, 4);
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
   assert.deepEqual((await installClaudeHooks({ projectRoot: root })).changedFiles, []);
   const context = await projectSessionContext({ projectRoot: root });
@@ -199,13 +205,18 @@ test('Claude hook synchronization preserves user settings and hooks and refuses 
   await mkdir(path.dirname(file), { recursive: true });
   const userHook = { type: 'command', command: 'user-session-context' };
   await writeFile(file, JSON.stringify({ permissions: { deny: ['Read(.env)'] },
-    hooks: { SessionStart: [{ matcher: 'startup', hooks: [userHook] }] } }));
+    hooks: { SessionStart: [{ matcher: 'startup', hooks: [userHook,
+      { type: 'command', command: legacyHookCommand('session') }] }],
+    UserPromptSubmit: [{ hooks: [{ type: 'command', command: legacyHookCommand('turn') }] }] } }));
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'outdated');
   await installClaudeHooks({ projectRoot: root });
   const saved = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(saved.permissions, { deny: ['Read(.env)'] });
   assert.deepEqual(saved.hooks.SessionStart[0], { matcher: 'startup', hooks: [userHook] });
   assert.equal(saved.hooks.SessionStart.length, 2);
+  assert.equal(saved.hooks.UserPromptSubmit.length, 1);
+  assert.equal(saved.hooks.SessionStart[1].hooks.length, 4);
+  assert.equal(saved.hooks.UserPromptSubmit[0].hooks[0].command, legacyHookCommand('turn'));
   await installClaudeHooks({ projectRoot: root });
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
   for (const source of ['{', '[]', '{"hooks":{"SessionStart":{}}}']) {
@@ -365,6 +376,50 @@ test('hook CLI exposes only discovery, session, and turn context', async (t) => 
     const result = await runCli(root, 'hook', obsolete);
     assert.notEqual(result.code, undefined);
     assert.match(result.stderr, /Command hook requires exactly one of: discover, session, turn/u);
+  }
+});
+
+test('Claude hook parts preserve all guidance and report overflow without partial delivery', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const resolver = await writeHostContextResolver(root);
+  const environment = { ...process.env,
+    GENESIS_HOST_CONTEXT_RESOLVER: resolver,
+    GENESIS_HOST_CONTEXT_RESOLVER_DATA: JSON.stringify({ conversationKind: 'temporary' }),
+  };
+  const input = JSON.stringify({ session_id: 'claude-proof' });
+  const projectRequirements = `${'Guidance line.\n'.repeat(700)}End marker. 🐕`;
+  await writeFile(path.join(root, 'genesis/collaboration.md'), `# Collaboration approach\n\n## Tone\n\n- \`encouraging\`\n\n## Response length\n\n- \`concise\`\n\n## Assumed experience\n\n- \`comfortable\`\n\n## Explanation style\n\n- \`concise\`\n\n## Project requirements\n\n${projectRequirements}\n`);
+  let plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
+  assert.equal(plain.code, 0);
+  assert.ok(plain.stdout.length > 10000);
+  // Put an astral character exactly across the first part boundary.
+  const replacement = 'x'.repeat(8999 - plain.stdout.indexOf('Guidance line.')) + '🐕' + 'y'.repeat(10000);
+  const collaborationFile = path.join(root, 'genesis/collaboration.md');
+  await writeFile(collaborationFile, (await readFile(collaborationFile, 'utf8')).replace(projectRequirements, replacement));
+  plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
+  assert.equal(plain.stdout.slice(8999, 9001), '🐕');
+  const parts = [];
+  for (let part = 1; part <= 4; part++) {
+    const native = await runCliWithInput(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
+    assert.equal(native.code, 0, native.stderr);
+    assert.ok(native.stdout.length < 10000);
+    parts.push(native.stdout.replace(/^Genesis session guidance, part \d of \d \(read in numeric order\):\n/u, ''));
+  }
+  assert.equal(parts.join(''), plain.stdout.trimEnd());
+  assert.equal(parts[3], '');
+  const overflow = (await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8')) + 'More guidance. '.repeat(3000);
+  await writeFile(path.join(root, 'genesis/collaboration.md'), overflow);
+  for (const part of ['1', '4']) {
+    const native = await runCliWithInput(root, ['hook', 'session', '--claude-part', part], { environment, input });
+    assert.equal(native.code, 0);
+    if (part === '1') assert.match(native.stdout, /GENESIS GUIDANCE UNAVAILABLE:.*36,000 characters/u);
+    else assert.equal(native.stdout, '');
+    assert.doesNotMatch(native.stdout, /More guidance/u);
+  }
+  for (const args of [['hook', 'session', '--claude-part', '1', '--json'], ['hook', 'turn', '--claude-part', '1'], ['check', '--claude-part', '1'], ['hook', 'session', '--claude-part', '5']]) {
+    const result = await runCli(root, ...args);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /CLI_OPTION_NOT_APPLICABLE/u);
   }
 });
 

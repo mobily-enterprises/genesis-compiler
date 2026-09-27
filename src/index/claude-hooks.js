@@ -7,8 +7,11 @@ import { genesisHookCommand } from './hook-command.js';
 import { writeFileAtomic } from './utils.js';
 
 const SETTINGS_PATH = '.claude/settings.json';
-const SESSION_COMMAND = genesisHookCommand('session');
+const SESSION_COMMANDS = [1, 2, 3, 4].map((claudePart) => genesisHookCommand('session', { claudePart }));
 const TURN_COMMAND = genesisHookCommand('turn');
+// Refresh exact generated commands, including the previous plain-text output.
+const OWNED_COMMANDS = new Set([...SESSION_COMMANDS, TURN_COMMAND,
+  genesisHookCommand('session')]);
 
 async function renderedSettings(projectRoot) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
@@ -34,13 +37,13 @@ async function renderedSettings(projectRoot) {
     }
     value.hooks[event] = groups.flatMap((group) => {
       if (!Array.isArray(group?.hooks)) return [group];
-      const hooks = group.hooks.filter((hook) => ![SESSION_COMMAND, TURN_COMMAND].includes(hook?.command));
+      const hooks = group.hooks.filter((hook) => !OWNED_COMMANDS.has(hook?.command));
       return hooks.length ? [{ ...group, hooks }] : [];
     });
   }
   (value.hooks.SessionStart ||= []).push({
     matcher: '^(startup|resume|clear|compact)$',
-    hooks: [{ type: 'command', command: SESSION_COMMAND, timeout: 30 }],
+    hooks: SESSION_COMMANDS.map((command) => ({ type: 'command', command, timeout: 30 })),
   });
   (value.hooks.UserPromptSubmit ||= []).push({
     hooks: [{ type: 'command', command: TURN_COMMAND, timeout: 30 }],

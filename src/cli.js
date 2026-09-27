@@ -88,6 +88,7 @@ Options:
   --directory <path>     Parser cache directory (parsers commands only)
   --all                  Select every parser (parsers install/verify only)
   --json                 Emit one machine-readable result
+  --claude-part <1-4>    Emit one bounded Claude session-hook part
   -h, --help             Show this help
 
 Genesis generates prompts; it never starts or manages an AI agent. Give the
@@ -111,6 +112,7 @@ function parseCommand(argv) {
       strict: true,
       options: {
         json: { type: 'boolean', default: false },
+        'claude-part': { type: 'string' },
         all: { type: 'boolean', default: false },
         directory: { type: 'string' },
         'project-root': { type: 'string' },
@@ -124,6 +126,7 @@ function parseCommand(argv) {
   }
   const options = {
     json: parsed.values.json,
+    claudePart: parsed.values['claude-part'],
     all: parsed.values.all,
     directory: parsed.values.directory,
     projectRoot: parsed.values['project-root'],
@@ -138,6 +141,9 @@ function parseCommand(argv) {
     task: parsed.values.task,
   };
   const operands = parsed.positionals;
+  if (options.claudePart !== undefined && (command !== 'hook' || operands[0] !== 'session' || !/^[1-4]$/u.test(options.claudePart) || options.json)) {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Option --claude-part requires hook session, a part from 1 to 4, and no --json.');
+  }
   if (command !== 'parsers' && (options.all || options.directory !== undefined)) {
     fail('CLI_OPTION_NOT_APPLICABLE', 'Options --all and --directory apply only to parsers commands.');
   }
@@ -665,9 +671,24 @@ export async function runCli(argv = process.argv.slice(2)) {
       projectFormat,
       formatDiagnostic,
     );
-    if (options.json) line(process.stdout, JSON.stringify(result));
-    else {
-      writeResult(parsed.command, result);
+    if (options.claudePart !== undefined) {
+      // Claude spills each hook output over 10,000 characters to a file.
+      // Four native hooks deliver the exact text in bounded parts instead.
+      if (result.output.length > 36000) {
+        if (options.claudePart === '1') line(process.stdout,
+          'GENESIS GUIDANCE UNAVAILABLE: The session guide exceeds the Claude hook capacity of 36,000 characters. The guide was not delivered. Tell the user before doing project work. Shorten the project guidance and restart the conversation to load it completely.');
+        return 0;
+      }
+      let start = (Number(options.claudePart) - 1) * 9000;
+      let end = start + 9000;
+      // Keep UTF-16 surrogate pairs together at the shared part boundaries.
+      if (/[\uDC00-\uDFFF]/u.test(result.output[start] || '')) start--;
+      if (/[\uDC00-\uDFFF]/u.test(result.output[end] || '')) end--;
+      const part = result.output.slice(start, end);
+      if (part) process.stdout.write(`Genesis session guidance, part ${options.claudePart} of ${Math.ceil(result.output.length / 9000)} (read in numeric order):\n${part}`);
+    } else if (options.json) line(process.stdout, JSON.stringify(result));
+    else writeResult(parsed.command, result);
+    if (!options.json) {
       for (const warning of result.warnings || []) {
         if (warning.code !== formatDiagnostic?.code) line(process.stderr, `WARNING: ${warning.code}: ${warning.message}`);
       }

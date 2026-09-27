@@ -134,6 +134,8 @@ authoritative documentation for an unmatched technology, broadening research
 only for a concrete failure, and to report requested behavior or declared
 operations that remain unproven. Codex uses its project
 session hook; Claude Code uses project SessionStart and UserPromptSubmit hooks;
+Claude receives the complete guide through bounded native hook outputs so long
+guidance does not depend on the agent opening a separate output file.
 OpenCode retains one rendered copy per session and includes it in
 model context without adding a transcript message or agent turn.
 The common guide includes the names, descriptions and canonical paths of the

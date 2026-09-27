@@ -64,6 +64,11 @@ scope, the native provider session id when available, and only the opaque JSON
 configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns the
 single host contribution for that lane. Codex and Claude Code supply their session IDs in hook
 input; the OpenCode adapter forwards it from its system or message transform.
+Claude's four generated session hooks select `--claude-part <1-4>` to deliver
+the unchanged guide below Claude's per-hook output cap. A guide above 36,000
+characters delivers a guidance-unavailable warning instead of partial context;
+Claude does not enforce a startup hook stop. This transport does not depend on
+Claude opening a saved output file; ordinary CLI output is unchanged.
 For session hooks, the adapter also reads native parent ancestry and supplies
 `parentSessionIds` in its process input so a host command shim can recognize
 registered ancestors without replacing the child identity sent to its resolver.
