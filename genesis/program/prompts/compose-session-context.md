@@ -15,12 +15,15 @@ allowing a host to supply the one small piece of context it owns.
 - `src/index/agent-skills.js`
 - `plugins/opencode/project-guidance.js`
 - `src/index/opencode-plugin.js`
+- `src/index/agent-integrations.js`
+- `src/index/claude-hooks.js`
+- `src/index/codex-hooks.js`
 - `test/hooks.test.js`
 
 ## Public contract
 
 `projectSessionContext()` composes Genesis operating guidance, the selected
-Engineering and Collaboration approaches, concise Stack identity, and at most
+Engineering and Collaboration approaches, concise Stack identity, the canonical project skill catalogue, and at most
 one explicitly supplied host-driver contribution. It returns normalized text
 and a stable identity. The driver receives only the host input explicitly
 provided for `scope: "session"`; Genesis validates the lane and bounded text
@@ -59,7 +62,7 @@ resolver for a host whose driver cannot run inside the Genesis process. When
 or `genesis hook turn` sends it a bounded JSON object containing the requested
 scope, the native provider session id when available, and only the opaque JSON
 configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns the
-single host contribution for that lane. Codex supplies its session id in hook
+single host contribution for that lane. Codex and Claude Code supply their session IDs in hook
 input; the OpenCode adapter forwards it from its system or message transform.
 For session hooks, the adapter also reads native parent ancestry and supplies
 `parentSessionIds` in its process input so a host command shim can recognize
@@ -85,3 +88,14 @@ fails that render instead of silently installing partial context.
 - `resolveConfiguredHostContext()` — invokes one explicitly configured, bounded resolver across the process boundary for the requested lane.
 - `hookSessionId()` — extracts only the provider's native session id from bounded hook input.
 - `stableSessionPromptParts()` — keeps standalone prompts complete and persistent-host tasks concise.
+
+The generated Codex session hook disables native context truncation so the full
+bounded guide reaches the agent. Claude uses `.claude/settings.json` with the
+same session and turn commands. Its SessionStart stdout receives the canonical
+skill catalogue, including paths to `.agents/skills`. Relative `.claude/skills`
+links expose these same directories to native Claude skill discovery; canonical
+edits and selected-technology skill changes are immediately shared. Genesis
+preserves user-owned Claude skill overrides and reports them. It does not duplicate
+skill contents or generate a `CLAUDE.md` that would hide a project's `AGENTS.md` fallback.
+`inspectAgentIntegrations()` and `syncAgentIntegrations()` inspect or synchronize
+these three specific integrations while preserving unrelated user settings.

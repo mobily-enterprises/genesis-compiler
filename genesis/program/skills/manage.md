@@ -5,6 +5,8 @@ shadowing or overwriting skills owned by the user, host, or another package.
 
 ## Sources
 
+- `src/index/claude-hooks.js`
+
 - `src/index.js`
 - `src/cli.js`
 - `src/index/agent-skills.js`
@@ -13,6 +15,12 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-deslop/SKILL.md`
 
 ## Public contract
+
+Canonical skill content stays below `.agents/skills`. Synchronization exposes
+these same directories through relative `.claude/skills/<name>` links for
+native Claude discovery. It removes only exact generated links whose canonical
+skill is gone. Existing user-owned Claude skill entries remain intact and
+produce override diagnostics. No second copy of skill content is maintained.
 
 `genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`
 synchronize complete standard Agent Skill directories below `.agents/skills/`.

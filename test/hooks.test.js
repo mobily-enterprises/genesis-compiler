@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { initialize } from '../src/index.js';
+import { initialize, inspectAgentIntegrations, syncAgentIntegrations } from '../src/index.js';
 import {
   codexAdoptionRecommendation,
 } from '../src/index/codex-hooks.js';
 import { projectSessionContext } from '../src/index/session-context.js';
+import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
 import { testProject } from './helpers.js';
 
@@ -137,6 +138,7 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
     .flatMap((group) => group.hooks)
     .filter(({ command = '' }) => command.includes('genesis hook turn'));
   assert.equal(turnHooks.length, 1);
+  assert.equal(hooks.hooks.SessionStart.at(-1).hooks[0].additionalContextLimit, 0);
   assert.equal(turnHooks[0].additionalContextLimit, 512);
 
   const fallback = sessionHooks[0].command.match(/; else (.+); fi$/u)?.[1];
@@ -168,6 +170,49 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(projectSkill, /Never\s+infer an installation command from a component id/u);
   assert.match(projectSkill, /do not invent one/u);
   assert.doesNotMatch(projectSkill, /\bJSKIT\b/u);
+});
+
+test('init installs Claude lifecycle hooks using the same Genesis commands as Codex', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await initialize({ projectRoot: root });
+  const claude = JSON.parse(await readFile(path.join(root, '.claude/settings.json'), 'utf8'));
+  const codex = JSON.parse(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'));
+  assert.deepEqual(Object.keys(claude.hooks), ['SessionStart', 'UserPromptSubmit']);
+  assert.equal(claude.hooks.SessionStart[0].matcher, '^(startup|resume|clear|compact)$');
+  for (const event of ['SessionStart', 'UserPromptSubmit']) {
+    const hook = claude.hooks[event][0].hooks[0];
+    assert.equal(hook.command, codex.hooks[event][0].hooks[0].command);
+    assert.deepEqual(Object.keys(hook), ['type', 'command', 'timeout']);
+  }
+  assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
+  assert.deepEqual((await installClaudeHooks({ projectRoot: root })).changedFiles, []);
+  const context = await projectSessionContext({ projectRoot: root });
+  for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop']) {
+    assert.ok(context.output.includes(`Path: \`.agents/skills/${name}/SKILL.md\``));
+    assert.equal(await readlink(path.join(root, `.claude/skills/${name}`)), `../../.agents/skills/${name}`);
+  }
+});
+
+test('Claude hook synchronization preserves user settings and hooks and refuses invalid settings', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const file = path.join(root, '.claude/settings.json');
+  await mkdir(path.dirname(file), { recursive: true });
+  const userHook = { type: 'command', command: 'user-session-context' };
+  await writeFile(file, JSON.stringify({ permissions: { deny: ['Read(.env)'] },
+    hooks: { SessionStart: [{ matcher: 'startup', hooks: [userHook] }] } }));
+  assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'outdated');
+  await installClaudeHooks({ projectRoot: root });
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(saved.permissions, { deny: ['Read(.env)'] });
+  assert.deepEqual(saved.hooks.SessionStart[0], { matcher: 'startup', hooks: [userHook] });
+  assert.equal(saved.hooks.SessionStart.length, 2);
+  await installClaudeHooks({ projectRoot: root });
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
+  for (const source of ['{', '[]', '{"hooks":{"SessionStart":{}}}']) {
+    await writeFile(file, source);
+    await assert.rejects(installClaudeHooks({ projectRoot: root }), { code: 'CLAUDE_SETTINGS_INVALID' });
+    assert.equal(await readFile(file, 'utf8'), source);
+  }
 });
 
 test('session guidance refreshes project context without turn coordination', async (t) => {
@@ -528,4 +573,38 @@ test('OpenCode forwards verified native parent ids for host command trust while 
   const output = { system: [] };
   await plugin['experimental.chat.system.transform']({ sessionID: 'grandchild' }, output);
   assert.deepEqual(JSON.parse(output.system[0]), { sessionId: 'grandchild', parentSessionIds: ['child', 'parent'] });
+});
+
+test('agent integration refresh installs missing adapters and is read-only until synchronized', async (t) => {
+  const root = await testProject(t);
+  await rm(path.join(root, '.claude/skills'), { recursive: true, force: true });
+  const before = await inspectAgentIntegrations({ projectRoot: root });
+  assert.equal(before.status, 'missing');
+  assert.deepEqual(Object.keys(before.integrations), ['codex', 'claude', 'opencode']);
+  await assert.rejects(readFile(path.join(root, '.claude/settings.json')), { code: 'ENOENT' });
+  const first = await syncAgentIntegrations({ projectRoot: root });
+  assert.deepEqual(first.changedFiles, ['.claude/settings.json', '.claude/skills/genesis-deslop', '.claude/skills/genesis-program', '.claude/skills/genesis-project', '.codex/hooks.json', '.opencode/plugins/genesis-project-guidance.js']);
+  assert.equal((await inspectAgentIntegrations({ projectRoot: root })).status, 'current');
+  assert.deepEqual(await syncAgentIntegrations({ projectRoot: root }), { status: 'unchanged', changedFiles: [] });
+  await rm(path.join(root, '.claude/settings.json'));
+  assert.equal((await inspectAgentIntegrations({ projectRoot: root })).integrations.claude.status, 'missing');
+  assert.deepEqual((await syncAgentIntegrations({ projectRoot: root })).changedFiles, ['.claude/settings.json']);
+});
+
+test('Claude skill links follow canonical edits and preserve native customizations', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await initialize({ projectRoot: root });
+  const canonical = path.join(root, '.agents/skills/genesis-project/SKILL.md');
+  await writeFile(canonical, `${await readFile(canonical, 'utf8')}\nProject-specific rule.\n`);
+  assert.match(await readFile(path.join(root, '.claude/skills/genesis-project/SKILL.md'), 'utf8'), /Project-specific rule/u);
+  const override = path.join(root, '.claude/skills/genesis-program');
+  await rm(override);
+  await mkdir(override);
+  await writeFile(path.join(override, 'SKILL.md'), 'User-owned Claude skill.');
+  await rm(path.join(root, '.agents/skills/genesis-deslop'), { recursive: true });
+  const result = await installClaudeHooks({ projectRoot: root });
+  assert.deepEqual(result.changedFiles, ['.claude/skills/genesis-deslop']);
+  assert.equal(result.warnings[0].code, 'CLAUDE_SKILL_OVERRIDE');
+  assert.equal(await readFile(path.join(override, 'SKILL.md'), 'utf8'), 'User-owned Claude skill.');
+  assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
 });

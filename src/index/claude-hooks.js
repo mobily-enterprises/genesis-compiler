@@ -1,0 +1,101 @@
+import { mkdir, readFile, readdir, readlink, rm, symlink } from 'node:fs/promises';
+import path from 'node:path';
+
+import { GenesisError } from './errors.js';
+import { gitContext } from './git.js';
+import { genesisHookCommand } from './hook-command.js';
+import { writeFileAtomic } from './utils.js';
+
+const SETTINGS_PATH = '.claude/settings.json';
+const SESSION_COMMAND = genesisHookCommand('session');
+const TURN_COMMAND = genesisHookCommand('turn');
+
+async function renderedSettings(projectRoot) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const location = path.join(root, SETTINGS_PATH);
+  let source = null;
+  let value = {};
+  try {
+    source = await readFile(location, 'utf8');
+    value = JSON.parse(source);
+  } catch (error) {
+    if (!['ENOENT', 'ENOTDIR'].includes(error.code)) {
+      throw new GenesisError('CLAUDE_SETTINGS_INVALID', `${SETTINGS_PATH} is not valid JSON: ${error.message}.`);
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+      || (value.hooks !== undefined && (!value.hooks || typeof value.hooks !== 'object' || Array.isArray(value.hooks)))) {
+    throw new GenesisError('CLAUDE_SETTINGS_INVALID', `${SETTINGS_PATH} must contain an object with an optional hooks object.`);
+  }
+  value.hooks ||= {};
+  for (const [event, groups] of Object.entries(value.hooks)) {
+    if (!Array.isArray(groups)) {
+      throw new GenesisError('CLAUDE_SETTINGS_INVALID', `${SETTINGS_PATH} hooks.${event} must be an array.`);
+    }
+    value.hooks[event] = groups.flatMap((group) => {
+      if (!Array.isArray(group?.hooks)) return [group];
+      const hooks = group.hooks.filter((hook) => ![SESSION_COMMAND, TURN_COMMAND].includes(hook?.command));
+      return hooks.length ? [{ ...group, hooks }] : [];
+    });
+  }
+  (value.hooks.SessionStart ||= []).push({
+    matcher: '^(startup|resume|clear|compact)$',
+    hooks: [{ type: 'command', command: SESSION_COMMAND, timeout: 30 }],
+  });
+  (value.hooks.UserPromptSubmit ||= []).push({
+    hooks: [{ type: 'command', command: TURN_COMMAND, timeout: 30 }],
+  });
+  return { root, location, source, rendered: `${JSON.stringify(value, null, 2)}\n` };
+}
+
+// Claude discovers .claude/skills; the canonical files remain in .agents/skills.
+// Only exact generated links are owned here. User-owned Claude skills win.
+export async function claudeSkillLinks(root, write = false) {
+  const [canonical, installed] = await Promise.all(['.agents/skills', '.claude/skills'].map(async (directory) => {
+    try { return await readdir(path.join(root, directory), { withFileTypes: true }); }
+    catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+  }));
+  const names = new Set(canonical.filter((entry) => entry.isDirectory()).map(({ name }) => name));
+  const existing = new Map(installed.map((entry) => [entry.name, entry]));
+  const changedFiles = [];
+  const warnings = [];
+  for (const name of new Set([...names, ...existing.keys()])) {
+    const relative = `.claude/skills/${name}`;
+    const location = path.join(root, relative);
+    const target = `../../.agents/skills/${name}`;
+    const entry = existing.get(name);
+    const owned = entry?.isSymbolicLink() && await readlink(location) === target;
+    if (!names.has(name)) {
+      if (owned) {
+        changedFiles.push(relative);
+        if (write) await rm(location);
+      }
+    } else if (!entry) {
+      changedFiles.push(relative);
+      if (write) {
+        await mkdir(path.dirname(location), { recursive: true });
+        await symlink(target, location, 'dir');
+      }
+    } else if (!owned) {
+      warnings.push({ code: 'CLAUDE_SKILL_OVERRIDE', message: `${relative} is user-owned and was preserved; Claude uses it instead of the canonical .agents/skills/${name}.` });
+    }
+  }
+  return { changedFiles, ...(warnings.length ? { warnings } : {}) };
+}
+
+export async function installClaudeHooks({ projectRoot } = {}) {
+  const { root, location, source, rendered } = await renderedSettings(projectRoot);
+  const result = await claudeSkillLinks(root, true);
+  if (source !== rendered) {
+    await writeFileAtomic(location, rendered);
+    result.changedFiles.push(SETTINGS_PATH);
+  }
+  return { status: result.changedFiles.length ? 'updated' : 'unchanged', ...result };
+}
+
+export async function inspectClaudeHooks({ projectRoot } = {}) {
+  const { root, source, rendered } = await renderedSettings(projectRoot);
+  const { changedFiles, warnings } = await claudeSkillLinks(root);
+  return { status: source === null ? 'missing' : source !== rendered || changedFiles.length ? 'outdated' : 'current',
+    ...(warnings ? { warnings } : {}) };
+}

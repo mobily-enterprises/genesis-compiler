@@ -34,6 +34,7 @@ genesis/
   genesis-*          Genesis workflow skills
   <technology>/      authoritative skills installed by selected Stack pieces
 .codex/hooks.json    project-local Codex lifecycle integration
+.claude/settings.json project-local Claude Code lifecycle integration
 .opencode/plugins/   project-local OpenCode lifecycle integration
 .genesis/
   machine-city.json  derived detailed source and function map
@@ -82,7 +83,7 @@ The catalog is static Markdown and contains the complete curated set of
 language, database, UI, and framework pieces. A host may supply another catalog
 through the same contract.
 
-### Try a new project with Codex or OpenCode
+### Try a new project with Codex, Claude Code or OpenCode
 
 Create an ordinary empty Git repository:
 
@@ -93,7 +94,7 @@ git init
 genesis init
 ```
 
-Start Codex or OpenCode in that directory. For a useful discovery test, begin
+Start Codex, Claude Code or OpenCode in that directory. For a useful discovery test, begin
 with a deliberately incomplete request:
 
 > I want to build something with JSKIT.
@@ -180,11 +181,11 @@ empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
 empty optional Stack, the current `genesis/version`, three project Agent Skills,
-and project-local guidance adapters for Codex and OpenCode. The skills are ordinary
+and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and `genesis-deslop`, each with standard `SKILL.md` and `agents/openai.yaml`
 metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
-OpenCode discovers its local project plugin automatically. Both use the same
+Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
 optional first-party catalog is installed beside Genesis, that guide includes
 only its current component ids. If a named technology exactly matches an
@@ -236,7 +237,7 @@ files alone does not refresh its existing context.
 
 | Command | What it does |
 | --- | --- |
-| `genesis init` | Initializes Genesis files, workflow skills, code indexes, and local Codex/OpenCode guidance in a new or current-format project. It selects no technology. |
+| `genesis init` | Initializes Genesis files, workflow skills, code indexes, and local Codex/Claude Code/OpenCode guidance in a new or current-format project. It selects no technology. |
 | `genesis adopt [guidance...]` | Initializes an existing codebase and prints the prompt for describing its real product and operational contracts without moving or modernizing source. |
 | `genesis codex install` | Installs the optional Codex discovery plugin that recommends adoption for nonempty projects without Genesis. |
 | `genesis engineering list` | Lists the installed engineering profiles. |
@@ -310,7 +311,7 @@ conversation is created or refreshed. They may then generate task prompts with
 `sessionContextInstalled: true`, preventing the stable Collaboration and
 Engineering guidance from being repeated in each task. A host can supply one
 explicit session/turn driver; Genesis performs no driver discovery and labels
-turn output untrusted. If the project-local Codex or OpenCode adapter runs in a
+turn output untrusted. If the project-local Codex, Claude Code or OpenCode adapter runs in a
 separate process, the host may set `GENESIS_HOST_CONTEXT_RESOLVER` to one
 executable and optionally supply opaque JSON in
 `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. Session and turn hooks pass only the
@@ -461,7 +462,7 @@ Python, Java, C#, C/C++, PHP, Go, Rust, Ruby, Kotlin, and Shell. A future techno
 adds its adapter through its Stack piece rather than teaching Genesis prompts
 to parse that language.
 
-The project Codex hook and OpenCode plugin use the same short operating guide
+The project Codex and Claude Code hooks and OpenCode plugin use the same short operating guide
 for a new session and after compaction. They record no conversation message,
 block no completion, and request no follow-up turn. Implementation prompts
 compose selected Stack `Post-change` guidance into the original implementation

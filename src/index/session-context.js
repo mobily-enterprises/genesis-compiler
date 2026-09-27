@@ -1,5 +1,5 @@
 import { readCollaboration } from './collaboration.js';
-import { inspectProjectSkills } from './agent-skills.js';
+import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { asDiagnostic, GenesisError } from './errors.js';
@@ -166,6 +166,7 @@ export async function projectSessionContext({
     'COLLABORATION APPROACH',
     '',
     collaboration.guidance,
+    ...(skills.skills?.length ? ['', 'PROJECT AGENT SKILLS', '', renderAgentSkillCatalog(skills.skills)] : []),
     ...(hostContext ? ['', 'HOST CONTEXT', '', hostContext] : []),
   ].join('\n');
   return { ...composedContext(GENESIS_CONTRACTS.sessionContext, output), warnings: skills.diagnostics };

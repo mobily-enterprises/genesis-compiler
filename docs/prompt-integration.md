@@ -61,7 +61,7 @@ native placement. The driver never receives or rewrites `userMessage`, and
 Genesis supports only the one explicitly supplied driver—there is no discovery
 or plugin registry.
 
-When the project-local Codex or OpenCode adapter runs in a separate process,
+When the project-local Codex, Claude Code or OpenCode adapter runs in a separate process,
 the host can configure that same one-driver boundary without adding another
 prompt compositor:
 
@@ -82,12 +82,12 @@ JSON on stdin:
 ```
 
 For `genesis hook turn`, the input has the same shape with `scope: "turn"`.
-The executable returns only the requested host contribution as text. Codex's
+The executable returns only the requested host contribution as text. Codex and Claude Code
 hook input and OpenCode's transform callbacks supply the native session id;
 Genesis extracts that id but does not understand the host registry or the
-provider's prompt-placement rules. The Codex prompt hook and OpenCode message
+provider's prompt-placement rules. The Codex and Claude prompt hooks and OpenCode message
 transform place a nonempty turn result separately from authored user text. If
-no resolver is configured, both turn paths are empty and the adapters render
+no resolver is configured, all turn paths are empty and the adapters render
 ordinary Genesis session context exactly as before.
 
 A host that has no turn contribution can set `GENESIS_TURN_CONTEXT_ENABLED=0`.
@@ -108,13 +108,15 @@ in `GENESIS_HOST_CONTEXT_INPUT` for host command shims. The resolver still
 receives the actual child's `providerSessionId`; Genesis does not interpret a
 host's ownership rules.
 
-After updating Genesis, hosts can inspect the generated adapter with
-`inspectOpenCodePlugin({ projectRoot })` and call `syncOpenCodePlugin({ projectRoot })`
-from `genesis-compiler` under their ordinary source-write admission. It updates
-only `.opencode/plugins/genesis-project-guidance.js`, returns `status` and
-`changedFiles`, and leaves authored project files and other plugins alone.
-Reload the provider instance to use an adapter that was already loaded. The
-existing `genesis migrate` command also refreshes this generated adapter.
+After updating Genesis, hosts can inspect all generated integrations with
+`inspectAgentIntegrations({ projectRoot })` and refresh them with
+`syncAgentIntegrations({ projectRoot })` under ordinary source-write admission.
+These finite operations cover Codex hooks, Claude settings and the OpenCode
+plugin. Synchronization preserves unrelated settings and hooks and returns
+`status` and `changedFiles`; it does not migrate authored project contracts.
+The individual OpenCode inspection/sync exports remain available to callers
+that own only that integration. A running provider picks up changes through its
+native reload lifecycle. `genesis init` and migration install all three adapters.
 
 Tasks are `start`, `adopt`, `work`, `deslop`, `program`, `blueprint`, `describe`, and `review`.
 `start` is the host-independent first conversation: it classifies an initialized
@@ -191,11 +193,20 @@ does not perform adoption automatically. If the user accepts, Codex runs the
 command itself and follows its returned prompt in the same conversation. Other
 hosts can call `adoptProject()` and send its `prompt` directly.
 
-Codex and OpenCode can use the project-local adapters installed by `genesis
-init`. Both receive the same short operating guide for a new session and after
-compaction. Codex uses `SessionStart` for startup, clear, and compact events.
+Codex, Claude Code and OpenCode can use the project-local adapters installed by `genesis
+init`. All receive the same short operating guide for a new session and after
+compaction. The Codex session hook sets `additionalContextLimit: 0` so native
+truncation cannot remove part of the bounded guide or host contribution.
+Codex and Claude Code use `SessionStart` for startup, resume, clear, and compact events.
+Claude settings preserve unrelated hooks and configuration. The common operating
+guide lists installed project skills and their canonical `.agents/skills/` paths;
+an agent reads the relevant skill before following its workflow. Genesis exposes
+the canonical skill directories to Claude through relative `.claude/skills/`
+links, so native skill commands use the same files. Skills synchronization adds
+new links and removes only its exact dangling links; existing native Claude
+skills are preserved and reported as overrides.
 OpenCode renders once per session, keeps that value active in its stateless
-model requests, and rerenders after its `session.compacted` event. Neither
+model requests, and rerenders after its `session.compacted` event. No
 adapter records a user message, authorizes edits, intercepts completion, or
 requests another model turn. Selected `Post-change` contributions are included
 in the original implementation prompt, whose project skill also keeps

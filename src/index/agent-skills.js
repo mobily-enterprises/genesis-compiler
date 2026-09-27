@@ -16,6 +16,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { parse as parseYaml } from 'yaml';
 
 import { asDiagnostic, GenesisError } from './errors.js';
+import { claudeSkillLinks } from './claude-hooks.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -482,6 +483,9 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
     await writeFileAtomic(manifest.location, rendered);
     changedFiles.push(MANIFEST_PATH);
   }
+  const links = await claudeSkillLinks(projectRoot, true);
+  changedFiles.push(...links.changedFiles);
+  diagnostics.push(...(links.warnings || []));
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     changedFiles: [...new Set(changedFiles)].sort(),

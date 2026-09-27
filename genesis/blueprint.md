@@ -124,7 +124,7 @@ but must reconcile their findings into one coherent explanation and identify
 anything left uncertain.
 
 Running `genesis init` installs Genesis workflow Agent Skills and project-local
-guidance adapters for Codex and OpenCode without selecting any technology. The
+guidance adapters for Codex, Claude Code and OpenCode without selecting any technology. The
 same short operating guide is loaded for a new session and refreshed after
 compaction. For a new project, it keeps technology research and source
 creation behind a technology-neutral product gate: what is being built, who or
@@ -133,9 +133,13 @@ the agent to follow one smallest path through selected technology guidance, or
 authoritative documentation for an unmatched technology, broadening research
 only for a concrete failure, and to report requested behavior or declared
 operations that remain unproven. Codex uses its project
-session hook; OpenCode retains one rendered copy per session and includes it in
-model context without adding a transcript message or agent turn. Hosts can
-refresh the generated OpenCode adapter independently of authored project files.
+session hook; Claude Code uses project SessionStart and UserPromptSubmit hooks;
+OpenCode retains one rendered copy per session and includes it in
+model context without adding a transcript message or agent turn.
+The common guide includes the names, descriptions and canonical paths of the
+project's installed Genesis skills, so an agent can discover and read them even
+when its native skill search uses a different directory.
+Hosts can refresh the generated OpenCode adapter independently of authored project files.
 Unused turn hooks can be disabled before spawning a process; active hooks cache
 one result per user message and report bounded exit, signal, timing and stderr
 diagnostics on failure. The implementation skill keeps intentional Blueprint and affected Program changes
@@ -206,3 +210,7 @@ They point to provider contracts without turning Genesis into an integration run
 SQLite guidance includes persistent filename declarations and consistent backups;
 its Laravel integration distinguishes the database filename from the driver
 selector. Applications own migrations and preservation of data during adoption.
+
+Claude Code discovers the same canonical project skills through relative links
+in `.claude/skills`; Genesis maintains those links alongside skills without
+copying their content or replacing user-owned Claude skills.

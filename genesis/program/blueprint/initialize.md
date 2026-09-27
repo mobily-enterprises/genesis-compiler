@@ -10,6 +10,9 @@ selecting technology or replacing existing authored material.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/init.js`
+- `src/index/claude-hooks.js`
+- `src/index/agent-integrations.js`
+- `src/index/hook-command.js`
 - `src/index/project-format.js`
 - `src/index/blueprint.js`
 - `src/index/collaboration.js`
@@ -28,8 +31,8 @@ selecting technology or replacing existing authored material.
 declaration, a default focused `genesis/engineering.md`, an empty optional
 `genesis/stack.md`, the current
 `genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,
-and the project-local Codex and OpenCode guidance adapters while preserving
-authored files, unmanaged or customized skills, and unrelated Codex hooks. Its
+and the project-local Codex, Claude Code and OpenCode guidance adapters while preserving
+authored files, unmanaged or customized skills, unrelated hooks and Claude settings. Its
 session guide prevents technology research and source creation for a new
 application until the person has established what is being built, who or what
 uses or invokes it, and its first observable useful outcome. It then asks the
@@ -58,8 +61,9 @@ project files, skill synchronization, and hook installation succeed.
 ## Implementation map
 
 - `initializeProject()` — requires a new or current project format, creates missing project files, and writes the new marker after skill and hook installation.
-- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies.
-- `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, clear, and compaction.
+- `syncProjectSkills()` — synchronizes only Genesis-owned skill copies and their native Claude discovery links.
+- `installCodexHooks()` — removes obsolete Genesis lifecycle hooks, preserves unrelated configuration, and installs the session-guidance hook for startup, resume, clear, and compaction without native output truncation.
+- `installClaudeHooks()` — installs the same Genesis commands for startup, resume, clear, compaction and user prompts in Claude's project settings, preserving unrelated settings and hooks.
 - `installOpenCodePlugin()` — installs the Genesis-owned local plugin that caches one rendered guide per OpenCode session and refreshes it after compaction.
 - `parseBlueprintSource()` — defines the small Blueprint structure used later.
 - `parseCollaborationSource()` — defines the portable collaboration declaration.

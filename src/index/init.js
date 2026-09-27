@@ -4,11 +4,10 @@ import path from 'node:path';
 
 import { syncProjectSkills } from './agent-skills.js';
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
-import { installCodexHooks } from './codex-hooks.js';
+import { syncAgentIntegrations } from './agent-integrations.js';
 import { COLLABORATION_SKELETON_SOURCE } from './collaboration.js';
 import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
 import { gitContext } from './git.js';
-import { installOpenCodePlugin } from './opencode-plugin.js';
 import {
   BLUEPRINT_PATH,
   COLLABORATION_PATH,
@@ -50,17 +49,13 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
   const stack = await readStack(root, { stackPackages });
   const skills = await syncProjectSkills({ projectRoot: root, stack });
-  const [hooks, openCodePlugin] = await Promise.all([
-    installCodexHooks({ projectRoot: root }),
-    installOpenCodePlugin({ projectRoot: root }),
-  ]);
+  const integrations = await syncAgentIntegrations({ projectRoot: root });
   const version = projectFormat.status === 'uninitialized'
     ? await createIfMissing(root, PROJECT_VERSION_PATH, CURRENT_PROJECT_FORMAT_SOURCE)
     : null;
   const changedFiles = [
     ...created,
-    ...hooks.changedFiles,
-    ...openCodePlugin.changedFiles,
+    ...integrations.changedFiles,
     ...skills.changedFiles,
     version,
   ]
@@ -69,12 +64,14 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: changedFiles.length > 0
-      ? 'Initialized Genesis, Agent Skills, and project guidance for Codex and OpenCode.'
-      : 'Genesis, its Agent Skills, and project guidance for Codex and OpenCode are already initialized.',
+      ? 'Initialized Genesis, Agent Skills, and project guidance for Codex, Claude Code and OpenCode.'
+      : 'Genesis, its Agent Skills, and project guidance for Codex, Claude Code and OpenCode are already initialized.',
     changedFiles,
     diagnostics: skills.diagnostics,
+    ...(integrations.warnings ? { warnings: integrations.warnings } : {}),
     guidance: [
       'Open Codex and use /hooks to review and trust the project guidance hook.',
+      'Claude Code loads the project guidance hooks from .claude/settings.json.',
       'OpenCode loads the project guidance plugin automatically.',
       'Genesis workflow skills are available in .agents/skills/.',
       'Describe product intent in genesis/blueprint.md.',

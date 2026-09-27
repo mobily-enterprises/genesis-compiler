@@ -6,15 +6,11 @@ import { gitContext } from './git.js';
 import { classifyProjectKind } from './project-files.js';
 import { writeFileAtomic } from './utils.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
+import { genesisHookCommand as hookCommand } from './hook-command.js';
 
 const HOOKS_PATH = '.codex/hooks.json';
 const LEGACY_GENESIS_HOOKS_DESCRIPTION = 'Genesis project hooks.';
 const PROJECT_HOOK_ACTIONS = ['session', 'turn', 'begin', 'stop', 'end'];
-
-function hookCommand(action) {
-  const local = `const {runCli}=await import('genesis-compiler/cli');process.exitCode=await runCli(['hook','${action}'])`;
-  return `if command -v genesis >/dev/null 2>&1; then genesis hook ${action}; else node --input-type=module --eval "${local}"; fi`;
-}
 
 const SESSION_HOOK = {
   event: 'SessionStart',
@@ -26,7 +22,7 @@ const SESSION_HOOK = {
       commandWindows: 'genesis hook session',
       timeout: 30,
       statusMessage: 'Loading Genesis guidance',
-      additionalContextLimit: 4000,
+      additionalContextLimit: 0,
     }],
   },
 };
@@ -88,7 +84,7 @@ async function installedHooksSource(location) {
   }
 }
 
-export async function installCodexHooks({ projectRoot } = {}) {
+async function renderedHooks(projectRoot) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const location = path.join(root, HOOKS_PATH);
   const { source, value } = await installedHooksSource(location);
@@ -100,6 +96,16 @@ export async function installCodexHooks({ projectRoot } = {}) {
   const turnGroups = value.hooks[TURN_HOOK.event] ||= [];
   turnGroups.push(TURN_HOOK.group);
   const rendered = `${JSON.stringify(value, null, 2)}\n`;
+  return { source, rendered, location };
+}
+
+export async function inspectCodexHooks({ projectRoot } = {}) {
+  const { source, rendered } = await renderedHooks(projectRoot);
+  return { status: source === rendered ? 'current' : source === null ? 'missing' : 'outdated' };
+}
+
+export async function installCodexHooks({ projectRoot } = {}) {
+  const { source, rendered, location } = await renderedHooks(projectRoot);
   if (source === rendered) return { status: 'unchanged', changedFiles: [] };
   await writeFileAtomic(location, rendered);
   return { status: 'updated', changedFiles: [HOOKS_PATH] };

@@ -23,9 +23,11 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
   '.genesis/machine-city.json',
   '.genesis/program-city.json',
   '.codex/hooks.json',
+  '.claude/settings.json',
   '.opencode/plugins/genesis-project-guidance.js',
   '.agents/skills/.genesis-managed.json',
   ...['genesis-project', 'genesis-program', 'genesis-deslop'].flatMap((name) => [
+    `.claude/skills/${name}`,
     `.agents/skills/${name}/SKILL.md`,
     `.agents/skills/${name}/agents/openai.yaml`,
   ]),
