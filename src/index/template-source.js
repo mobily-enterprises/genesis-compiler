@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { GenesisError } from './errors.js';
 import { runGit, runGitText } from './process.js';
+import { claudeSkillLinkTarget } from './claude-hooks.js';
 
 function validateRepository(repository) {
   if (typeof repository !== 'string' || !repository || repository.startsWith('-')) {
@@ -35,11 +36,19 @@ export async function readGitSnapshot({ repository, branch }) {
       const separator = item.indexOf('\t');
       const [mode, type, object] = item.slice(0, separator).split(' ');
       const name = item.slice(separator + 1);
-      if (!['100644', '100755'].includes(mode) || type !== 'blob' || path.isAbsolute(name)
+      if (!['100644', '100755', '120000'].includes(mode) || type !== 'blob' || path.isAbsolute(name)
         || name.includes('\\') || name.split('/').some((part) => !part || ['.', '..', '.git'].includes(part.toLowerCase()))) {
         throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported path or file: ${name}.`);
       }
       const blob = await runGit(temporaryRoot, ['cat-file', 'blob', object]);
+      if (mode === '120000') {
+        const target = claudeSkillLinkTarget(name);
+        if (!target || !blob.stdout.equals(Buffer.from(target))) {
+          throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported link: ${name}.`);
+        }
+        // Regenerate these through initialization from the canonical skill files.
+        continue;
+      }
       bytes += blob.stdout.length;
       if (bytes > 64 * 1024 * 1024 || files.length >= 10_000) {
         throw new GenesisError('TEMPLATE_TREE_TOO_LARGE', 'Template exceeds the source size limit.');

@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseBlueprintSource } from './blueprint.js';
@@ -13,6 +13,7 @@ import { listTemplates, resolveTemplate } from './template-catalog.js';
 import { readGitSnapshot } from './template-source.js';
 import { readStack } from './stack.js';
 import { writeFileAtomic } from './utils.js';
+import { claudeSkillLinkTarget } from './claude-hooks.js';
 
 function sections(source) {
   const result = new Map();
@@ -43,8 +44,12 @@ async function existingFile(root, name) {
   const location = path.join(root, name);
   try {
     const state = await lstat(location);
+    if (state.isSymbolicLink()) {
+      const linkTarget = claudeSkillLinkTarget(name);
+      if (linkTarget && await readlink(location) === linkTarget) return { contents: Buffer.from(linkTarget), linkTarget };
+    }
     if (!state.isFile()) throw new GenesisError('TEMPLATE_DESTINATION_CONFLICT', `Template destination is not an ordinary file: ${name}.`);
-    return await readFile(location);
+    return { contents: await readFile(location), linkTarget: null };
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -57,7 +62,7 @@ async function filesBelow(root, relative = '') {
     if (!relative && entry.name === '.git') continue;
     const name = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isDirectory()) files.push(...await filesBelow(root, name));
-    else if (entry.isFile()) files.push({ path: name, contents: await readFile(path.join(root, name)), mode: (await lstat(path.join(root, name))).mode & 0o111 ? 0o777 : 0o666 });
+    else if (entry.isFile() || entry.isSymbolicLink()) files.push({ path: name, ...await existingFile(root, name), mode: (await lstat(path.join(root, name))).mode & 0o111 ? 0o777 : 0o666 });
     else throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains a non-ordinary file: ${name}.`);
   }
   return files;
@@ -96,28 +101,34 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
       await mkdir(path.dirname(path.join(stagingRoot, file.path)), { recursive: true });
       await writeFile(path.join(stagingRoot, file.path), file.contents, { flag: 'wx', mode: file.mode });
     }
-    const stackSource = await existingFile(stagingRoot, 'genesis/stack.md');
-    if (!stackSource) throw new GenesisError('TEMPLATE_STACK_REQUIRED', 'A template must contain its complete genesis/stack.md.');
+    const stackFile = await existingFile(stagingRoot, 'genesis/stack.md');
+    if (!stackFile) throw new GenesisError('TEMPLATE_STACK_REQUIRED', 'A template must contain its complete genesis/stack.md.');
     const seedStack = await readStack(stagingRoot, { stackPackages });
     if (!seedStack.components.some(({ id }) => id === template.technology)) {
       throw new GenesisError('TEMPLATE_STACK_MISMATCH', 'The template Stack does not contain its advertised technology.');
     }
-    for (const [name, contents] of preserved) {
-      if (contents === null || name.startsWith('.genesis/')) continue;
+    for (const [name, previous] of preserved) {
+      if (previous === null || name.startsWith('.genesis/')) continue;
+      const { contents, linkTarget } = previous;
       if (name === 'genesis/blueprint.md' && !parseBlueprintSource(contents.toString('utf8')).description) continue;
       let value = contents;
-      if (name === 'genesis/stack.md') value = mergeTemplateStack(stackSource.toString('utf8'), contents.toString('utf8'));
-      await mkdir(path.dirname(path.join(stagingRoot, name)), { recursive: true });
-      await writeFile(path.join(stagingRoot, name), value);
+      if (name === 'genesis/stack.md') value = mergeTemplateStack(stackFile.contents.toString('utf8'), contents.toString('utf8'));
+      const location = path.join(stagingRoot, name);
+      await mkdir(path.dirname(location), { recursive: true });
+      if (linkTarget) {
+        await rm(location, { force: true });
+        await symlink(linkTarget, location, 'dir');
+      } else await writeFile(location, value);
     }
     await initializeProject({ projectRoot: stagingRoot, stackPackages });
     await buildProjectIndex({ projectRoot: stagingRoot, stackPackages });
     const prepared = await inspectProject({ projectRoot: stagingRoot, stackPackages });
     if (prepared.state !== 'ready') throw new GenesisError('TEMPLATE_PROJECT_INVALID', 'The prepared template does not contain a usable Genesis project.', { inspection: prepared });
     await assertSeedable(root, stackPackages);
-    for (const [name, contents] of preserved) {
+    for (const [name, previous] of preserved) {
       const current = await existingFile(root, name);
-      if ((contents === null) !== (current === null) || contents && !contents.equals(current)) {
+      if ((previous === null) !== (current === null) || previous &&
+        (previous.linkTarget !== current.linkTarget || !previous.contents.equals(current.contents))) {
         throw new GenesisError('TEMPLATE_DESTINATION_CHANGED', 'Project context changed while the template was being prepared. Nothing was applied.');
       }
     }
@@ -126,16 +137,19 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
     try {
       for (const file of files) {
         const previous = await existingFile(root, file.path);
-        if (previous && previous.equals(file.contents)) continue;
+        if (previous && previous.linkTarget === file.linkTarget && previous.contents.equals(file.contents)) continue;
         if (previous && !preserved.has(file.path)) throw new GenesisError('TEMPLATE_DESTINATION_CHANGED', `Existing project content was preserved: ${file.path}.`);
         await mkdir(path.dirname(path.join(root, file.path)), { recursive: true });
-        if (previous) await writeFileAtomic(path.join(root, file.path), file.contents);
+        if (file.linkTarget || previous?.linkTarget) {
+          if (previous) throw new GenesisError('TEMPLATE_DESTINATION_CHANGED', `Existing project link was preserved: ${file.path}.`);
+          await symlink(file.linkTarget, path.join(root, file.path), 'dir');
+        } else if (previous) await writeFileAtomic(path.join(root, file.path), file.contents);
         else await writeFile(path.join(root, file.path), file.contents, { flag: 'wx', mode: file.mode });
         applied.push({ path: file.path, previous });
       }
     } catch (error) {
       for (const file of applied.reverse()) {
-        if (file.previous) await writeFileAtomic(path.join(root, file.path), file.previous);
+        if (file.previous) await writeFileAtomic(path.join(root, file.path), file.previous.contents);
         else await rm(path.join(root, file.path));
       }
       throw error;

@@ -216,3 +216,6 @@ selector. Applications own migrations and preservation of data during adoption.
 Claude Code discovers the same canonical project skills through relative links
 in `.claude/skills`; Genesis maintains those links alongside skills without
 copying their content or replacing user-owned Claude skills.
+Starter import preserves these exact generated links and recreates them from
+canonical skills in a bare project. Arbitrary source or destination links remain
+rejected rather than followed.

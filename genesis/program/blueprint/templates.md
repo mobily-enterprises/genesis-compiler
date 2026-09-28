@@ -1,0 +1,29 @@
+# Apply an application starter
+
+People can select a configured starter for an empty or bootstrap-only Git project.
+
+## Sources
+
+- `src/index/template-catalog.js`
+- `src/index/template-source.js`
+- `src/index/template-project.js`
+- `src/index/project-inspection.js`
+- `src/index/claude-hooks.js`
+- `test/templates.test.js`
+- `docs/templates.md`
+
+## Public contract
+
+`listTemplates` retains namespace-qualified choices from explicitly configured
+catalogues. `applyTemplate` resolves one choice to a branch commit, prepares it
+in an isolated directory and checks the destination again before applying it.
+Only empty or known-bootstrap projects qualify. The operation preserves Git
+history and authored project preferences, applies source under a project lock,
+and rolls back files written by a failed copy. It runs no application commands.
+
+Source snapshots reject unsafe paths, private environment files, installed
+dependencies and arbitrary links. Exact generated Claude discovery links to
+the corresponding canonical `.agents/skills` directory are omitted from the
+snapshot and regenerated during initialization. Existing generated links are
+preserved and included in the destination-change check. Their contents are
+never read through the link; any other link target is rejected.

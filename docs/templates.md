@@ -23,8 +23,8 @@ components or authored project contracts when no catalogue technology matches.
 The exact bootstrap allowlist is `GENESIS_BOOTSTRAP_PATHS` in
 `src/index/project-inspection.js`: the four core Markdown documents and version,
 the two derived Cities, Genesis's Codex/OpenCode integration files, its managed
-skills manifest, and the SKILL.md/openai.yaml pair for each of the three Genesis
-workflow skills. Whole `.agents/`, `.codex/`, or `genesis/` directories are not
+skills manifest, the relative Claude discovery link, and the SKILL.md/openai.yaml
+pair for each of the three Genesis workflow skills. Whole `.agents/`, `.codex/`, or `genesis/` directories are not
 exempt. A README, `.gitignore`, application manifest, unfamiliar source file, or
 custom agent tool counts as existing content. Ignored files also count, except
 installed `node_modules` dependencies. Source recognition does not depend on a
@@ -56,8 +56,14 @@ Each branch is a complete, current Genesis project with actual application
 source, dependency lockfile, setup/run contracts and focused checks.
 
 Applying fetches the explicitly named branch once, resolves its commit and reads
-its ordinary Git blobs into a temporary project. Genesis rejects links,
+its ordinary Git blobs into a temporary project. Genesis rejects arbitrary links,
 submodules, unsafe paths, dependencies and private dotenv files in the template.
+The only link exception is the exact generated Claude skill discovery link
+`.claude/skills/<name>` → `../../.agents/skills/<name>`. Incoming discovery links
+are omitted and regenerated from the canonical skill directories by initialization.
+Existing exact generated links are preserved and checked again before copying;
+links with another target remain rejected. A bare destination receives the same
+generated links without following links supplied by a template.
 It validates the prepared project before changing the destination. A project
 lock serializes competing imports; the source and authored bootstrap files are
 checked again immediately before the copy. An ordinary copy failure rolls back

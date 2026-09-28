@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -57,6 +57,12 @@ test('applying a template preserves authored context and history and records the
   assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
   assert.equal((await exec('git', ['rev-parse', 'HEAD'], { cwd: target })).stdout.trim(), before);
   assert.equal((await inspectProject({ projectRoot: target, stackPackages })).state, 'ready');
+  for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop']) {
+    const link = path.join(target, '.claude/skills', name);
+    assert.equal((await lstat(link)).isSymbolicLink(), true);
+    assert.equal(await readlink(link), `../../.agents/skills/${name}`);
+    assert.match(await readFile(path.join(link, 'SKILL.md'), 'utf8'), /Genesis/);
+  }
   await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_NOT_EMPTY' });
 });
 
@@ -79,4 +85,27 @@ test('two template requests never both apply', async (t) => {
   const { options } = await fixture(t);
   const results = await Promise.allSettled([applyTemplate(options), applyTemplate(options)]);
   assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
+});
+
+test('a bare Git destination receives regenerated Claude links without following template links', async (t) => {
+  const { target, options } = await fixture(t);
+  await rm(target, { recursive: true });
+  await mkdir(target);
+  await exec('git', ['init', '--quiet'], { cwd: target });
+  await applyTemplate(options);
+  assert.equal(await readlink(path.join(target, '.claude/skills/genesis-project')), '../../.agents/skills/genesis-project');
+  assert.match(await readFile(path.join(target, '.claude/skills/genesis-project/SKILL.md'), 'utf8'), /Genesis/);
+});
+
+test('generated-looking links with another destination remain rejected in source and target', async (t) => {
+  for (const side of ['source', 'target']) {
+    const fixtureState = await fixture(t);
+    const location = path.join(fixtureState[side], '.claude/skills/genesis-project');
+    await rm(location);
+    await symlink('/tmp', location);
+    if (side === 'source') await commit(fixtureState.source);
+    await assert.rejects(applyTemplate(fixtureState.options), { code: side === 'source' ? 'TEMPLATE_TREE_INVALID' : 'TEMPLATE_DESTINATION_CONFLICT' });
+    await assert.rejects(readFile(path.join(fixtureState.target, 'app.js')), { code: 'ENOENT' });
+    assert.equal(await readlink(location), '/tmp');
+  }
 });

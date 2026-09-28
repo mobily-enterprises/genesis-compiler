@@ -53,6 +53,11 @@ async function renderedSettings(projectRoot) {
 
 // Claude discovers .claude/skills; the canonical files remain in .agents/skills.
 // Only exact generated links are owned here. User-owned Claude skills win.
+export function claudeSkillLinkTarget(relative) {
+  const name = /^\.claude\/skills\/([^/\\]+)$/u.exec(relative)?.[1];
+  return name && name !== '.' && name !== '..' ? `../../.agents/skills/${name}` : null;
+}
+
 export async function claudeSkillLinks(root, write = false) {
   const [canonical, installed] = await Promise.all(['.agents/skills', '.claude/skills'].map(async (directory) => {
     try { return await readdir(path.join(root, directory), { withFileTypes: true }); }
@@ -65,7 +70,7 @@ export async function claudeSkillLinks(root, write = false) {
   for (const name of new Set([...names, ...existing.keys()])) {
     const relative = `.claude/skills/${name}`;
     const location = path.join(root, relative);
-    const target = `../../.agents/skills/${name}`;
+    const target = claudeSkillLinkTarget(relative);
     const entry = existing.get(name);
     const owned = entry?.isSymbolicLink() && await readlink(location) === target;
     if (!names.has(name)) {

@@ -8,6 +8,7 @@ Initializes, adopts and migrates portable project explanations without replacing
 - `genesis/program/blueprint/adopt.md`
 - `genesis/program/blueprint/initialize.md`
 - `genesis/program/blueprint/migrate.md`
+- `genesis/program/blueprint/templates.md`
 
 ### Data owned
 - Nothing.
@@ -152,4 +153,3 @@ Executes explicitly declared finite verification commands and records evidence.
 
 ### Data used
 - Nothing.
-
