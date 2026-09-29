@@ -13,6 +13,10 @@ change filesystem permissions or machine-wide trust.
 When repository discovery fails, Genesis distinguishes an absent worktree from
 an unavailable Git command, rejected ownership, or an inaccessible path. Its
 diagnostics retain the failing stage and the underlying error details.
+Hosts can also inspect an opaque Stack section from an explicitly selected
+source directory without Git metadata. This read-only mode uses that exact
+directory, never a containing repository; ordinary project inspection retains
+its repository discovery and trust checks.
 
 The person describes the product in a non-technical Blueprint and may select a
 project-wide engineering approach. Every approach keeps implementation easy to

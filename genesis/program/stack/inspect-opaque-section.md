@@ -20,6 +20,14 @@ Stack hash, and generic composition diagnostics. Genesis treats the body as an
 opaque value. The consumer that chose the section name owns its schema,
 validation, execution, and evidence of success.
 
+The library accepts `rootMode: "directory"` with an explicit absolute
+`projectRoot` for read-only source snapshots without Git metadata. It reads the
+exact directory through the same Stack parser, catalogue and projection; it
+does not discover a containing repository or run any declared operation. The
+default `rootMode: "repository"` and CLI retain Git discovery and ownership
+checks. Unknown modes and missing, relative or non-directory snapshot roots
+fail explicitly; there is no fallback after repository discovery fails.
+
 During selection, an existing project section wins; otherwise exactly one
 component proposal may be materialized. Competing component proposals are
 blocked rather than merged. Ordinary inspection never falls back to the

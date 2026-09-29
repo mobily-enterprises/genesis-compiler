@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -8,6 +8,55 @@ import { addStackPieces, readStack } from '../src/index/stack.js';
 import { parseStackPieceSource } from '../src/index/stack-piece.js';
 import { composeStackSections } from '../src/index/stack-section.js';
 import { testProject } from './helpers.js';
+
+test('explicit directory inspection reads a source snapshot without Git', async (t) => {
+  const projectRoot = await testProject(t, {
+    sections: [{ name: 'Consumer operation', lines: ['snapshot-owned content'] }],
+  });
+  const expected = await inspectStackSection({ name: 'Consumer operation', projectRoot });
+  await rm(path.join(projectRoot, '.git'), { recursive: true });
+  assert.deepEqual(await inspectStackSection({
+    name: 'Consumer operation', projectRoot, rootMode: 'directory',
+  }), expected);
+  assert.equal((await inspectStackSection({
+    name: 'Absent operation', projectRoot, rootMode: 'directory',
+  })).status, 'unconfigured');
+  await assert.rejects(inspectStackSection({ name: 'Consumer operation', projectRoot }), {
+    code: 'GIT_REPOSITORY_REQUIRED',
+  });
+});
+
+test('directory inspection does not discover a containing repository', async (t) => {
+  const root = await testProject(t, {
+    sections: [{ name: 'Consumer operation', lines: ['repository content'] }],
+  });
+  const projectRoot = path.join(root, 'snapshot');
+  await mkdir(projectRoot);
+  await cp(path.join(root, 'genesis'), path.join(projectRoot, 'genesis'), { recursive: true });
+  const stackPath = path.join(projectRoot, 'genesis/stack.md');
+  await writeFile(stackPath, (await readFile(stackPath, 'utf8')).replace('repository content', 'snapshot content'));
+  assert.equal((await inspectStackSection({ name: 'Consumer operation', projectRoot })).content, 'repository content');
+  assert.equal((await inspectStackSection({
+    name: 'Consumer operation', projectRoot, rootMode: 'directory',
+  })).content, 'snapshot content');
+});
+
+test('directory inspection rejects ambiguous roots and invalid Stack content', async (t) => {
+  const projectRoot = await testProject(t);
+  for (const input of [
+    { rootMode: 'unknown', projectRoot },
+    { rootMode: 'directory' },
+    { rootMode: 'directory', projectRoot: '.' },
+    { rootMode: 'directory', projectRoot: path.join(projectRoot, 'genesis/stack.md') },
+  ]) await assert.rejects(inspectStackSection({ name: 'Consumer operation', ...input }), TypeError);
+  await assert.rejects(inspectStackSection({
+    name: 'Consumer operation', rootMode: 'directory', projectRoot: path.join(projectRoot, 'missing'),
+  }), { code: 'ENOENT' });
+  await writeFile(path.join(projectRoot, 'genesis/stack.md'), 'invalid Stack');
+  await assert.rejects(inspectStackSection({ name: 'Consumer operation', projectRoot, rootMode: 'directory' }), {
+    code: 'STACK_INVALID',
+  });
+});
 
 test('JSKIT, Node and Vue materialize one opaque resource-estimate proposal', async (t) => {
   const root = await testProject(t, { stack: ['jskit', 'vue'] });

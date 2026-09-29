@@ -946,7 +946,13 @@ detailed Machine City and simple Program City projections.
 public non-secret defaults, value-free missing-input diagnostics, and dotenv
 projection paths without returning any supplied environment value.
 `inspectStackSection()` returns one exact consumer-owned section without
-interpreting or executing its contents.
+interpreting or executing its contents. Its default `rootMode: "repository"`
+uses Git discovery. For an authorized source snapshot without Git metadata,
+hosts may pass `rootMode: "directory"` and an explicit absolute `projectRoot`.
+This reads that exact directory, including when it sits inside another Git
+repository. It retains the same Stack validation and performs no writes or
+commands. Missing/invalid roots fail; this is never an automatic fallback from
+Git ownership or discovery errors.
 
 Hosts that already validate access to a shared worktree may wrap an operation
 in `withTrustedGitRepository(absoluteWorktreeRoot, () => inspectEnvironment({

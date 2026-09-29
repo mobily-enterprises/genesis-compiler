@@ -1,3 +1,6 @@
+import { realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { gitContext } from './git.js';
 import { readStack } from './stack.js';
@@ -8,10 +11,22 @@ import { sha256, stableJson } from './utils.js';
 export async function inspectProjectStackSection({
   name,
   projectRoot,
+  rootMode = 'repository',
   stackPackages = [],
 } = {}) {
   const sectionName = normalizeStackSectionName(name);
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  let root;
+  if (rootMode === 'repository') {
+    root = (await gitContext(projectRoot)).repositoryRoot;
+  } else if (rootMode === 'directory') {
+    if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
+      throw new TypeError('Directory inspection requires an explicit absolute projectRoot.');
+    }
+    root = await realpath(projectRoot);
+    if (!(await stat(root)).isDirectory()) throw new TypeError('Directory inspection requires a directory.');
+  } else {
+    throw new TypeError('Stack section rootMode must be repository or directory.');
+  }
   const stack = await readStack(root, { stackPackages });
   const section = stack.extensions.find((candidate) => candidate.name === sectionName);
   const diagnostics = [...(section?.diagnostics || [])];
@@ -30,4 +45,3 @@ export async function inspectProjectStackSection({
     diagnostics,
   };
 }
-

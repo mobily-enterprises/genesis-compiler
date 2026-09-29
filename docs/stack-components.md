@@ -177,6 +177,13 @@ The named consumer then owns all interpretation and action. This boundary works
 equally for web applications, libraries, command-line tools, native programs,
 firmware, desktop software, and future systems Genesis has never seen.
 
+The library can inspect a source snapshot without Git metadata with
+`inspectStackSection({ name, projectRoot: absoluteDirectory, rootMode: "directory" })`.
+It uses the exact directory and the same Stack parser without repository
+discovery. Default library and CLI inspection continue to use the enclosing
+Git repository and its trust checks. Invalid modes or directory roots fail;
+there is no automatic fallback.
+
 ## Selection and identity
 
 `genesis stack add` records selected packages and component dependency closure,
