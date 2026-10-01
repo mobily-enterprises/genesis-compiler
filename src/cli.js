@@ -426,8 +426,8 @@ function writeResult(command, result) {
   line(process.stdout, `${command}: ${result.status}`);
 }
 
-async function hookSessionId(environment = process.env) {
-  if (!environment[HOST_CONTEXT_RESOLVER_ENV]) return null;
+async function hookSessionInput(environment = process.env) {
+  if (!environment[HOST_CONTEXT_RESOLVER_ENV]) return {};
   let source = environment[HOST_CONTEXT_INPUT_ENV];
   if (source === undefined && !process.stdin.isTTY) {
     const chunks = [];
@@ -441,7 +441,7 @@ async function hookSessionId(environment = process.env) {
     }
     source = Buffer.concat(chunks).toString('utf8');
   }
-  if (!String(source || '').trim()) return null;
+  if (!String(source || '').trim()) return {};
   let input;
   try {
     input = JSON.parse(source);
@@ -449,7 +449,15 @@ async function hookSessionId(environment = process.env) {
     fail('HOST_CONTEXT_INPUT_INVALID', 'The host hook input must contain JSON.');
   }
   const sessionId = input?.sessionId ?? input?.session_id;
-  return typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null;
+  const parentSessionIds = input?.parentSessionIds ?? [];
+  if (!Array.isArray(parentSessionIds) || parentSessionIds.length > 32 ||
+      parentSessionIds.some(id => typeof id !== 'string' || !id.trim())) {
+    fail('HOST_CONTEXT_INPUT_INVALID', 'Native parent session ids must be a bounded list of strings.');
+  }
+  return {
+    providerSessionId: typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null,
+    ...(parentSessionIds.length ? { parentSessionIds } : {}),
+  };
 }
 
 async function cliStackPackages(projectRoot, supplied) {
@@ -574,19 +582,24 @@ async function execute({ command, operands, options }, { signal } = {}) {
     if (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1') {
       return { kind: 'session', status: 'ready', output: '' };
     }
-    const providerSessionId = await hookSessionId();
+    const nativeSession = await hookSessionInput();
     const hostContext = await resolveConfiguredHostContext({
       projectRoot,
-      providerSessionId,
+      ...nativeSession,
       scope,
     });
+    // Ownership is resolved for this native conversation, not for the project.
+    // A host-owned delivery already contains everything its runtime requires.
+    if (hostContext?.kind === 'delivery') {
+      return { kind: 'session', status: 'ready', output: hostContext.text };
+    }
     if (scope === 'turn') {
       return hostContext === null
         ? { kind: 'turn', status: 'ready', output: '' }
         : {
             kind: 'turn',
             ...await projectTurnContext({
-              hostDriver: () => hostContext,
+              hostDriver: () => hostContext.text,
               hostDriverInput: { scope: 'turn' },
             }),
           };
@@ -595,7 +608,7 @@ async function execute({ command, operands, options }, { signal } = {}) {
       kind: 'session',
       ...await projectSessionContext({
         ...(hostContext === null ? {} : {
-          hostDriver: () => hostContext,
+          hostDriver: () => hostContext.text,
           hostDriverInput: { scope: 'session' },
         }),
         projectRoot,

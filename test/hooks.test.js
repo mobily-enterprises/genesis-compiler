@@ -60,7 +60,7 @@ async function writeHostContextResolver(directory) {
     "process.stdin.on('data', (chunk) => { source += chunk; });",
     "process.stdin.on('end', () => {",
     '  const input = JSON.parse(source);',
-    "  process.stdout.write(`Vibe64 ${input.scope} context for ${input.providerSessionId}; kind=${input.data.conversationKind}`);",
+    "  process.stdout.write(JSON.stringify({ kind: 'contribution', text: `Host ${input.scope} context for ${input.providerSessionId}; kind=${input.data.conversationKind}` }));",
     '});',
     '',
   ].join('\n'));
@@ -304,7 +304,7 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
   await plugin['experimental.chat.system.transform']({ sessionID: 'session-1' }, first);
   assert.equal(first.system.length, 1);
   assert.match(first.system[0], /Engineering profile: focused\.v1/u);
-  assert.match(first.system[0], /Vibe64 session context for session-1; kind=main/u);
+  assert.match(first.system[0], /Host session context for session-1; kind=main/u);
 
   const turn = {
     messages: [{
@@ -326,7 +326,7 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
     messageID: 'message-1',
     sessionID: 'session-1',
     synthetic: true,
-    text: 'Vibe64 turn context for session-1; kind=main',
+    text: 'Host turn context for session-1; kind=main',
     type: 'text',
   });
 
@@ -440,7 +440,7 @@ test('Codex session hook resolves host context from its native session id', asyn
   assert.equal(result.code, 0);
   assert.match(
     result.stdout,
-    /HOST CONTEXT\n\nVibe64 session context for codex-session-1; kind=temporary-task/u,
+    /HOST CONTEXT\n\nHost session context for codex-session-1; kind=temporary-task/u,
   );
 });
 
@@ -462,7 +462,7 @@ test('Codex turn hook resolves only host turn context from its native session id
   assert.equal(result.code, 0);
   assert.equal(
     result.stdout,
-    'Vibe64 turn context for codex-session-1; kind=main\n',
+    'Host turn context for codex-session-1; kind=main\n',
   );
   assert.equal(result.stderr, '');
 });
@@ -662,4 +662,52 @@ test('Claude skill links follow canonical edits and preserve native customizatio
   assert.equal(result.warnings[0].code, 'CLAUDE_SKILL_OVERRIDE');
   assert.equal(await readFile(path.join(override, 'SKILL.md'), 'utf8'), 'User-owned Claude skill.');
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
+});
+
+test('one unchanged project supports standalone and externally owned native conversations', async (t) => {
+  const root = await testProject(t);
+  await initialize({ projectRoot: root });
+  const executable = path.join(root, 'delivery-owner.mjs');
+  await writeFile(executable, `#!${process.execPath}
+let input = ''; for await (const chunk of process.stdin) input += chunk;
+const request = JSON.parse(input);
+if (request.providerSessionId === 'failed') throw new Error('Declared owner unavailable');
+const result = request.providerSessionId === 'managed' || request.parentSessionIds?.includes('managed')
+  ? { kind: 'delivery', text: 'Current complete application instructions' }
+  : request.providerSessionId === 'native' ? { kind: 'delivery', text: '' } : { kind: 'unclaimed' };
+process.stdout.write(JSON.stringify(result));
+`, { mode: 0o700 });
+  const environment = { ...process.env, GENESIS_HOST_CONTEXT_RESOLVER: executable };
+  const hooks = await readFile(path.join(root, '.codex/hooks.json'), 'utf8');
+  for (const [input, expected] of [
+    [{ session_id: 'standalone' }, /This is a Genesis-enriched project/u],
+    [{ session_id: 'managed' }, /^Current complete application instructions\n$/u],
+    [{ sessionId: 'child', parentSessionIds: ['managed'] }, /^Current complete application instructions\n$/u],
+    [{ session_id: 'native' }, /^$/u],
+  ]) {
+    const result = await runCliWithInput(root, ['hook', 'session'], { environment, input: JSON.stringify(input) });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, expected);
+  }
+  const failed = await runCliWithInput(root, ['hook', 'session'], { environment, input: '{"session_id":"failed"}' });
+  assert.notEqual(failed.code, 0);
+  assert.equal(failed.stdout, '');
+  assert.match(failed.stderr, /host context resolver failed/u);
+  assert.equal(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'), hooks);
+});
+
+test('host hand-off rejects malformed responses and delivery outside session scope', async (t) => {
+  const root = await testProject(t);
+  const resolver = path.join(root, 'invalid-owner');
+  const environment = { ...process.env, GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  for (const [response, scope] of [
+    ['plain text', 'session'], ['{}', 'session'], ['{"kind":"unclaimed","text":"unexpected"}', 'session'],
+    ['{"kind":"delivery","text":"owned"}', 'turn'], ['{"kind":"delivery","text":null}', 'session']
+  ]) {
+    await writeFile(resolver, `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(response)});\n`, { mode: 0o700 });
+    const result = await runCliWithInput(root, ['hook', scope], { environment, input: '{"session_id":"managed"}' });
+    assert.notEqual(result.code, 0);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /delivery result/u);
+  }
 });

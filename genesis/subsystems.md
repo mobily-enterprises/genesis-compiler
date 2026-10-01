@@ -101,6 +101,8 @@ Inspects project contracts and reports structural inconsistencies without claimi
 ## `prompts` Prompts
 
 Composes task and session instructions for the coding agent already in use.
+Owns standalone delivery and the explicit conversation-scoped hand-off to an
+optional external delivery owner, without depending on that host.
 
 ### Program
 - `genesis/program/prompts/compose-session-context.md`

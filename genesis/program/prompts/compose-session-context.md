@@ -61,8 +61,10 @@ resolver for a host whose driver cannot run inside the Genesis process. When
 `GENESIS_HOST_CONTEXT_RESOLVER` names one executable, `genesis hook session`
 or `genesis hook turn` sends it a bounded JSON object containing the requested
 scope, the native provider session id when available, and only the opaque JSON
-configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns the
-single host contribution for that lane. Codex and Claude Code supply their session IDs in hook
+configured in `GENESIS_HOST_CONTEXT_RESOLVER_DATA`. The executable returns strict JSON: `unclaimed` keeps standalone delivery,
+`contribution` supplies bounded host text, and session-only `delivery` supplies
+the complete host-owned text or an empty value when the host uses a native system
+field. A declared-owner failure must not be reported as unclaimed. Codex and Claude Code supply their session IDs in hook
 input; the OpenCode adapter forwards it from its system or message transform.
 Claude's four generated session hooks select `--claude-part <1-4>` to deliver
 the unchanged guide below Claude's per-hook output cap. A guide above 36,000
@@ -72,6 +74,8 @@ Claude opening a saved output file; ordinary CLI output is unchanged.
 For session hooks, the adapter also reads native parent ancestry and supplies
 `parentSessionIds` in its process input so a host command shim can recognize
 registered ancestors without replacing the child identity sent to its resolver.
+The same bounded ancestry is forwarded to the resolver; Genesis does not resolve
+host ownership or change project configuration for managed conversations.
 The OpenCode adapter caches session context and the latest user message's turn
 context, including empty results. Compaction and deletion invalidate both; a
 failed render can be retried. `GENESIS_TURN_CONTEXT_ENABLED=0` explicitly
@@ -91,7 +95,7 @@ fails that render instead of silently installing partial context.
 - `hostContextContribution()` — validates and invokes the one supplied driver for an exact lane.
 - `composedContext()` — gives normalized session or turn output a stable identity.
 - `resolveConfiguredHostContext()` — invokes one explicitly configured, bounded resolver across the process boundary for the requested lane.
-- `hookSessionId()` — extracts only the provider's native session id from bounded hook input.
+- `hookSessionInput()` — extracts the native session id and bounded parent ancestry without user-message text.
 - `stableSessionPromptParts()` — keeps standalone prompts complete and persistent-host tasks concise.
 
 The generated Codex session hook disables native context truncation so the full

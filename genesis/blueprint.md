@@ -161,7 +161,10 @@ small and contains none of the stable project guidance. When the installed
 session adapter and host driver are in different processes, one explicitly
 configured executable may resolve either contribution from the provider's
 native session id and requested lane. There is no driver discovery or general
-plugin system.
+plugin system. A host may instead claim complete instruction delivery for one
+native conversation. Independent command-line conversations keep standalone
+guidance in the same project without changing its hooks. An unavailable declared
+owner produces an error instead of silently switching delivery owners.
 
 Deslop is a separate explicit request. By default it cleans up the invoking
 agent's own changes for the current task across preceding turns, committed or

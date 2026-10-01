@@ -82,7 +82,25 @@ JSON on stdin:
 ```
 
 For `genesis hook turn`, the input has the same shape with `scope: "turn"`.
-The executable returns only the requested host contribution as text. Codex and Claude Code
+The executable returns exactly one JSON result:
+
+- `{"kind":"unclaimed"}`: this native conversation is not managed by the host;
+  Genesis delivers its standalone guide.
+- `{"kind":"contribution","text":"..."}`: Genesis composes this bounded host
+  contribution with its own session guide (or bounded turn contribution).
+- `{"kind":"delivery","text":"..."}`: the host owns the complete session
+  delivery; Genesis forwards it without adding its standalone copy. Empty text
+  means the host already delivers through a native system field. This result
+  is valid only for session scope.
+
+Malformed results and configured-resolver failures fail the hook. An unavailable
+claimed owner must fail rather than returning `unclaimed`. Ownership belongs to
+the native conversation: these results do not change project hook files, so
+independent CLI and managed conversations can use the same project. The host
+owns durable bindings, ancestry verification and restoration across reconnection.
+No host framework dependency is added to Genesis.
+
+Codex and Claude Code
 hook input and OpenCode's transform callbacks supply the native session id;
 Genesis extracts that id but does not understand the host registry or the
 provider's prompt-placement rules. The Codex and Claude prompt hooks and OpenCode message
@@ -104,8 +122,8 @@ Codex hook settings. A host can render these fields as an actionable failure
 instead of displaying the runtime stack.
 
 The OpenCode session adapter also includes verified native `parentSessionIds`
-in `GENESIS_HOST_CONTEXT_INPUT` for host command shims. The resolver still
-receives the actual child's `providerSessionId`; Genesis does not interpret a
+in `GENESIS_HOST_CONTEXT_INPUT` for host command shims and in the resolver
+request when present (at most 32 IDs). The resolver receives the actual child's `providerSessionId`; Genesis does not interpret a
 host's ownership rules.
 
 After updating Genesis, hosts can inspect all generated integrations with

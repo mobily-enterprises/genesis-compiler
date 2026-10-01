@@ -55,6 +55,7 @@ export async function resolveConfiguredHostContext({
   environment = process.env,
   projectRoot,
   providerSessionId = null,
+  parentSessionIds = [],
   scope = 'session',
 } = {}) {
   const command = configuredResolver(environment);
@@ -66,8 +67,20 @@ export async function resolveConfiguredHostContext({
     input: {
       scope,
       providerSessionId: providerSessionId || null,
+      ...(parentSessionIds.length ? { parentSessionIds } : {}),
       data: resolverData(environment),
     },
   });
-  return output;
+  let result;
+  try { result = JSON.parse(output); } catch {
+    throw resolverError('The host context resolver must return a JSON delivery result.');
+  }
+  if (!result || typeof result !== 'object' || Array.isArray(result) ||
+      !['unclaimed', 'contribution', 'delivery'].includes(result.kind) ||
+      Object.keys(result).some((key) => !['kind', 'text'].includes(key)) ||
+      (result.kind === 'unclaimed' ? Object.hasOwn(result, 'text') : typeof result.text !== 'string') ||
+      (result.kind === 'delivery' && scope !== 'session')) {
+    throw resolverError('Invalid host context delivery result.');
+  }
+  return result.kind === 'unclaimed' ? null : result;
 }
