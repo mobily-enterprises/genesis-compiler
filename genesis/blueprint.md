@@ -7,6 +7,9 @@ inspect and verify an ordinary local Git project.
 Opening inspection excludes installed dependency files before collecting source
 paths, while retaining ignored application content when deciding whether a
 project is empty.
+Connecting OpenCode to a blank project does not disqualify its generated,
+ignored plugin-install metadata from starter selection; authored files remain
+protected as existing content.
 An embedding host may explicitly authorize one shared worktree owned by another
 user; that authorization stays isolated from concurrent work and does not
 change filesystem permissions or machine-wide trust.

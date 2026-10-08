@@ -23,6 +23,9 @@ Opening inspection classifies existing application content without collecting
 dependency paths under `node_modules`. Git excludes those paths before returning
 its file lists; ignored application files elsewhere still prevent treating an
 existing project as empty or eligible for a starter.
+The exact ignored OpenCode plugin-install scaffolding remains bootstrap content
+only when its generated ignore file, plugin-only manifest and npm lockfile agree.
+Authored OpenCode files and customized manifests retain the existing-content gate.
 
 `check()` first returns a `projectFormat` projection containing the marker path,
 status, recorded project version, supported version, and corrective action a

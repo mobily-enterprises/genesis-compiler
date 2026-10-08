@@ -36,6 +36,11 @@ custom agent tool counts as existing content. Ignored files also count, except
 installed `node_modules` dependencies. Source recognition does not depend on a
 language detector or an AI model.
 
+OpenCode's ignored plugin-install metadata also leaves a blank project eligible:
+its exact generated `.opencode/.gitignore`, plugin-only package manifest and
+matching npm lockfile. These files are read, not deleted or repaired. Tracked or
+customized manifests and other OpenCode files still count as existing content.
+
 Opening a session does not run verification, rebuild the source index, install
 dependencies, prepare a database, or start the application. The inspection is
 repeated as a small read when opening/resuming a session and when a host refreshes

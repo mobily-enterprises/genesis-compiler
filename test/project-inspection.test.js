@@ -40,6 +40,32 @@ test('init on mature or unfamiliar source keeps the adoption decision', async (t
   assert.equal(await readFile(path.join(root, 'application.unfamiliar'), 'utf8'), 'existing implementation');
 });
 
+test('OpenCode generated plugin scaffolding keeps a blank project seedable without hiding authored files', async (t) => {
+  const root = await project(t);
+  await initialize({ projectRoot: root });
+  const directory = path.join(root, '.opencode');
+  const dependencies = { '@opencode-ai/plugin': '1.18.31' };
+  await writeFile(path.join(directory, '.gitignore'), 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore');
+  await writeFile(path.join(directory, 'package.json'), JSON.stringify({ dependencies }));
+  await writeFile(path.join(directory, 'package-lock.json'), JSON.stringify({
+    name: '.opencode', lockfileVersion: 3, packages: { '': { dependencies } },
+  }));
+  const before = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, true);
+  const after = await exec('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root });
+  assert.equal(before.stdout, after.stdout);
+
+  await writeFile(path.join(directory, 'plugins', 'custom.js'), 'export default () => ({});');
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
+  await rm(path.join(directory, 'plugins', 'custom.js'));
+  await writeFile(path.join(directory, 'package.json'), JSON.stringify({
+    dependencies, scripts: { start: 'node app.js' },
+  }));
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
+  await writeFile(path.join(directory, 'package.json'), 'null');
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, false);
+});
+
 test('custom content in a formerly excluded directory is never an empty project', async (t) => {
   const root = await project(t);
   await initialize({ projectRoot: root });

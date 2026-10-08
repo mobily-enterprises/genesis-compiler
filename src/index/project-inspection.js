@@ -46,7 +46,32 @@ export async function inspectProjectContent(projectRoot) {
   const paths = [...new Set([visible, ignored].flatMap(({ stdout }) => stdout.toString('utf8').split('\0').filter(Boolean)))]
     .filter((file) => !absent.has(file) && file !== '.git' && !file.startsWith('.git/'))
     .sort();
-  const existingPaths = paths.filter((file) => !bootstrapPaths.has(file) && !file.split('/').includes('node_modules'));
+  // OpenCode installs its plugin dependency beside the generated guidance plugin.
+  // Recognize only its exact ignored scaffolding, never an authored config tree.
+  const opencodePaths = ['.opencode/.gitignore', '.opencode/package.json', '.opencode/package-lock.json'];
+  const ignoredPaths = new Set(ignored.stdout.toString('utf8').split('\0').filter(Boolean));
+  let opencodeBootstrap = [];
+  if (opencodePaths.every((file) => ignoredPaths.has(file))) {
+    try {
+      const [ignoreSource, packageSource, lockSource] = await Promise.all(
+        opencodePaths.map((file) => readFile(path.join(projectRoot, file), 'utf8')),
+      );
+      const manifest = JSON.parse(packageSource);
+      const lock = JSON.parse(lockSource);
+      const dependencies = manifest?.dependencies;
+      if (manifest && Object.keys(manifest).length === 1 && dependencies && typeof dependencies === 'object' &&
+          Object.keys(dependencies).length === 1 && typeof dependencies['@opencode-ai/plugin'] === 'string' &&
+          ignoreSource === 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore' &&
+          lock?.name === '.opencode' && lock.lockfileVersion === 3 &&
+          JSON.stringify(lock.packages?.['']?.dependencies) === JSON.stringify(dependencies)) {
+        opencodeBootstrap = opencodePaths;
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+    }
+  }
+  const existingPaths = paths.filter((file) => !bootstrapPaths.has(file) &&
+    !opencodeBootstrap.includes(file) && !file.split('/').includes('node_modules'));
   return {
     kind: existingPaths.length ? 'existing' : paths.length ? 'bootstrap' : 'empty',
     existingPaths,
