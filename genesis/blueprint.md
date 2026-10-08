@@ -226,3 +226,7 @@ copying their content or replacing user-owned Claude skills.
 Starter import preserves these exact generated links and recreates them from
 canonical skills in a bare project. Arbitrary source or destination links remain
 rejected rather than followed.
+
+The official JSKIT starters are Basic app, Database app and Accounts app. They
+offer complete source with prepared test infrastructure; Database adds MySQL
+without requiring login, and Accounts adds authentication and persistence.

@@ -10,6 +10,15 @@ import { resolveTemplate } from '../src/index/template-catalog.js';
 
 const exec = promisify(execFile);
 const stackPackages = ['genesis-stack'];
+
+test('official JSKIT catalogue offers Basic, Database and Accounts complete starters', async () => {
+  const catalog = JSON.parse(await readFile(new URL('../packages/genesis-stack/genesis.templates.json', import.meta.url), 'utf8'));
+  assert.deepEqual(catalog.templates.map(({ id, branch, name }) => ({ id, branch, name })), [
+    { id: 'jskit/public', branch: 'public', name: 'JSKIT · Basic app' },
+    { id: 'jskit/database', branch: 'database', name: 'JSKIT · Database app' },
+    { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · Accounts app' }
+  ]);
+});
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-test-'));
   t.after(() => rm(root, { force: true, recursive: true }));

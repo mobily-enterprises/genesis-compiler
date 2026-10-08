@@ -4,16 +4,24 @@
     {
       "id": "jskit/public",
       "technology": "jskit",
-      "name": "JSKIT · Public app",
-      "description": "Fastify and Vue with an adaptive shell. No accounts or database.",
+      "name": "JSKIT · Basic app",
+      "description": "Adaptive shell and ready unit, client and browser tests. No accounts or database.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
       "branch": "public"
     },
     {
+      "id": "jskit/database",
+      "technology": "jskit",
+      "name": "JSKIT · Database app",
+      "description": "Adaptive shell, MySQL migrations and isolated database/browser tests. No accounts.",
+      "repository": "https://github.com/vibe64-dev/seed-jskit.git",
+      "branch": "database"
+    },
+    {
       "id": "jskit/accounts",
       "technology": "jskit",
-      "name": "JSKIT · Accounts and database",
-      "description": "Adaptive shell, sign-up and login, a private home, and MySQL persistence.",
+      "name": "JSKIT · Accounts app",
+      "description": "Sign-up, login, a private home, MySQL persistence and isolated database/browser tests.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
       "branch": "accounts"
     }

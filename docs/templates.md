@@ -1,5 +1,11 @@
 # Project opening and templates
 
+The official JSKIT choices are **Basic app**, **Database app**, and **Accounts
+app**. Basic keeps the existing `jskit/public` ID and `public` branch. Database
+uses `jskit/database` and the `database` branch, adding MySQL without login.
+Accounts keeps `jskit/accounts` and the `accounts` branch. These are complete
+starter projects with ready tests; importing source still runs no setup commands.
+
 `genesis init` installs the portable Genesis documents, workflow skills, and
 agent integration in an ordinary Git repository. It preserves existing source.
 Initialization is a decision to use Genesis; it is not evidence that an existing
