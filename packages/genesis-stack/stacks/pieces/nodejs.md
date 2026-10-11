@@ -34,6 +34,18 @@ Node.js package, command, module, dependency, and test conventions.
 - Identify the package manager from the lockfile and preserve the existing
   module system, supported Node.js version, package entrypoints, and executable
   commands.
+- For optional architecture package boundaries, propose a project-owned
+  `## Package discovery` section with `### Discovery \`npm\`: Direct dependencies`,
+  `- Adapter: \`npm\``, `- Manifest: \`package.json\`` and
+  `- Package root: \`node_modules\``. These are npm's usual project defaults,
+  not a scan of every manifest or dependency tree. Declare additional manifests
+  explicitly for independent packages, relative to the project; the package root
+  is relative to each manifest's directory. Preserve an existing declaration.
+  Only direct declarations and declared public entry files are inspected.
+  Project-owned `file:` dependencies remain inspectable source; installed
+  external packages are opaque. Linked or unavailable entries, runtime exports,
+  re-exports and unsupported parsers retain explicit partial coverage. Do not
+  install dependencies just to open an architecture view.
 - Record the source's real dependency installation, build, verification,
   development, and production commands. Do not assume `npm run develop`,
   `npm test`, or `npm start` exists merely because a current foundation uses it.

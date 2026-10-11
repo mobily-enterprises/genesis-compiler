@@ -82,6 +82,9 @@ Use this exact version-zero grammar:
 
 Owns reusable form rendering, validation, and submission capture.
 
+### Source
+- Directory `packages/forms`
+
 ### Program
 - `genesis/program/forms/render.md`
 
@@ -93,7 +96,16 @@ Owns reusable form rendering, validation, and submission capture.
 ```
 
 Use one stable lowercase hyphenated id and a human title per subsystem. Each
-entry needs responsibility prose and exactly the three sections shown. Empty
+entry needs responsibility prose and the Program, Data owned and Data used sections.
+The optional Source section contains exactly one `- Directory` entry with a backticked path: a
+canonical project-relative directory, with `.` allowed for the project root.
+Every subsystem has one directory root; never declare dispersed or multiple
+roots. Stack parent-directory rules discover default subsystem roots but are not
+exhaustive. An agent may recognise and declare another root elsewhere from
+actual responsibility and source evidence. The authored declaration persists
+through ordinary indexing. A root already discovered by Stack enriches that
+same subsystem rather than duplicating it. UI components and Engine code may
+share one root; UI projection does not change ownership. Empty
 sections say `- Nothing.`; a new empty map contains only `# Subsystems` and
 `- Nothing.`. Every Program module belongs to exactly one subsystem. No folder
 inference, globs, duplicated operations, or duplicated table owners.

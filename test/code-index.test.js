@@ -58,13 +58,13 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
     stack: STACK,
     files: {
       'src/catalog.js': [
-        'export function listItems() { return normalizeItem([]); }',
+        'export function listItems() { /* Preserve private application state. */ return normalizeItem([]); }',
         'export function withNested() { function nested() {} return nested; }',
         'function normalizeItem(value) { return value; }',
-        'export class Catalog { publicMethod() {} #hiddenMethod() {} }',
+        'export class Catalog { publicMethod() { const localState = 1; function methodHelper() {} const localCallback = () => localState; return localCallback; } #hiddenMethod() {} }',
         '',
       ].join('\n'),
-      'src/types.ts': 'export const mapValue = (value: string) => value;\nconst localValue = () => 1;\n',
+      'src/types.ts': 'export const mapValue = (value: string) => value;\nconst localValue = () => 1;\nexport class TypedCatalog { public open() {} private close() {} protected guard() {} }\n',
       'src/common.cjs': [
         'const listed = () => [];',
         'module.exports = { listed };',
@@ -83,15 +83,16 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
         '        return None',
         '',
       ].join('\n'),
-      'java/Catalog.java': 'public class Catalog { public void listItems() {} private void normalize() {} }\n',
-      'csharp/Catalog.cs': 'public class Catalog { public void ListItems() {} private void Normalize() {} }\n',
-      'native/catalog.c': 'int list_items(void) { return 1; } static int normalize(void) { return 1; }\n',
+      'python/exports.py': '__all__ = ["_load", "READY", "Visible"]\n__all__ += ("_more",)\ndef _load():\n    return READY\ndef _more():\n    return None\ndef hidden_public_name():\n    return None\nREADY = 1\nclass Visible:\n    def method(self):\n        return None\n',
+      'java/Catalog.java': 'public class Catalog { public void listItems() {} private void normalize() {} void packageOnly() { /* public implementation detail */ } }\n',
+      'csharp/Catalog.cs': 'public class Catalog { public void ListItems() {} private void Normalize() {} void AssemblyOnly() { /* public implementation detail */ } }\n',
+      'native/catalog.c': 'int list_items(void) { /* static implementation detail */ return 1; } static int normalize(void) { return 1; }\n',
       'native/catalog.cpp': 'class Catalog { public: void listItems() {} private: void normalize() {} };\n',
-      'php/Catalog.php': '<?php function list_items() {} class Catalog { public function listItems() {} private function normalize() {} }\n',
+      'php/Catalog.php': '<?php function list_items() { /* private application state */ } class Catalog { public function listItems() {} private function normalize() {} }\n',
       'go/catalog.go': 'package catalog\nfunc ListItems() {}\nfunc normalize() {}\n',
       'rust/catalog.rs': 'pub fn list_items() {}\nfn normalize() {}\n',
       'ruby/catalog.rb': 'def list_items\nend\n\nclass Catalog\n  def list_items\n  end\n  private\n  def normalize\n  end\nend\n',
-      'kotlin/Catalog.kt': 'fun listItems() {}\nprivate fun normalize() {}\n',
+      'kotlin/Catalog.kt': 'fun listItems() { /* internal application state */ }\nprivate fun normalize() {}\n',
       'shell/catalog.sh': 'list_items() { :; }\n_normalize() { :; }\n',
       'bin/release': '#!/usr/bin/env bash\nrelease_project() { :; }\n',
     },
@@ -122,16 +123,35 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.equal(findFunction(first.machine, 'javascript', 'listItems').visibility, 'public');
   assert.equal(findFunction(first.machine, 'javascript', 'normalizeItem').visibility, 'internal');
   assert.equal(findFunction(first.machine, 'javascript', 'nested').kind, 'function');
+  assert.equal(findFunction(first.machine, 'javascript', 'nested').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'javascript', 'publicMethod').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'javascript', 'methodHelper').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'javascript', 'localCallback').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'javascript', 'open', 'TypedCatalog').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'javascript', 'close', 'TypedCatalog').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'javascript', 'guard', 'TypedCatalog').visibility, 'internal');
+  assert.equal(first.machine.symbols.find(symbol => symbol.name === 'localState').visibility, 'internal');
   assert.equal(findFunction(first.machine, 'javascript', 'listed').visibility, 'public');
   assert.equal(findFunction(first.machine, 'javascript', 'created').visibility, 'public');
   assert.equal(findFunction(first.machine, 'python', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'python', 'list_items').kind, 'function');
+  assert.equal(findFunction(first.machine, 'python', 'list_items').container, null);
   assert.equal(findFunction(first.machine, 'python', '_normalize').visibility, 'internal');
   assert.equal(findFunction(first.machine, 'python', 'method', 'Catalog').kind, 'method');
+  assert.equal(findFunction(first.machine, 'python', '_load').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'python', '_more').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'python', 'hidden_public_name').visibility, 'internal');
+  assert.equal(first.machine.symbols.find(symbol => symbol.name === 'READY').visibility, 'public');
+  assert.equal(first.machine.symbols.find(symbol => symbol.name === 'Visible').visibility, 'public');
   assert.equal(findFunction(first.machine, 'java', 'listItems').visibility, 'public');
   assert.equal(findFunction(first.machine, 'java', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'java', 'packageOnly').visibility, 'internal');
   assert.equal(findFunction(first.machine, 'csharp', 'ListItems').visibility, 'public');
   assert.equal(findFunction(first.machine, 'csharp', 'Normalize').visibility, 'internal');
+  assert.equal(findFunction(first.machine, 'csharp', 'AssemblyOnly').visibility, 'internal');
   assert.equal(findFunction(first.machine, 'cpp', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first.machine, 'cpp', 'list_items').static, false);
+  assert.equal(findFunction(first.machine, 'cpp', 'normalize').static, true);
   assert.equal(findFunction(first.machine, 'cpp', 'normalize', 'Catalog').visibility, 'internal');
   assert.equal(findFunction(first.machine, 'php', 'list_items').visibility, 'public');
   assert.equal(findFunction(first.machine, 'php', 'normalize', 'Catalog').visibility, 'internal');
@@ -157,6 +177,20 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.deepEqual(second.changedFiles, []);
   assert.equal(second.machine.codeHash, first.machine.codeHash);
   assert.equal(second.program.programHash, first.program.programHash);
+});
+
+test('dynamic and conditional Python exports retain explicit partial coverage', async t => {
+  const root = await testProject(t, { stack: ['python'], files: {
+    'dynamic.py': '__all__ = make_exports()\ndef ordinary_name():\n    return None\n',
+    'conditional.py': 'if enabled:\n    __all__ = ["_conditional"]\ndef _conditional():\n    return None\n',
+    'empty.py': '__all__ = []\ndef not_exported():\n    return None\n',
+  } });
+  const result = await indexCodebase({ projectRoot: root });
+  assert.equal(result.status, 'completed-with-warning');
+  assert.deepEqual(result.diagnostics.filter(entry => entry.code === 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL').map(entry => entry.path).sort(), ['conditional.py', 'dynamic.py']);
+  assert.equal(findFunction(result.machine, 'python', 'ordinary_name').visibility, 'public');
+  assert.equal(findFunction(result.machine, 'python', '_conditional').visibility, 'internal');
+  assert.equal(findFunction(result.machine, 'python', 'not_exported').visibility, 'internal');
 });
 
 test('context exposes only indexed functions in the requested source path', async (t) => {

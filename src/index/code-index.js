@@ -1,13 +1,16 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { extractCodeIndexes } from './code-indexers/ast-grep.js';
-import { asDiagnostic } from './errors.js';
+import { inspectNpmPackages, recheckNpmInputs } from './code-indexers/npm-packages.js';
+import { asDiagnostic, GenesisError } from './errors.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { cityPathExcluded } from './stack-city-presentation.js';
 import { gitContext } from './git.js';
 import { isProjectContentPath } from './paths.js';
 import { inspectProgram } from './program.js';
+import { inspectSubsystems } from './subsystems.js';
+import { buildArchitectureFacts } from './architecture.js';
 import { gitVisibleFileStates } from './project-files.js';
 import { readStack } from './stack.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
@@ -83,6 +86,7 @@ function normalizedFunction(entry, file, extractor) {
     qualifiedName,
     kind: entry.kind,
     visibility: entry.visibility,
+    ...(entry.visibilityScope ? { visibilityScope: entry.visibilityScope } : {}),
     container: entry.container || null,
     path: file.path,
     fileId: fileId(file.path),
@@ -92,6 +96,7 @@ function normalizedFunction(entry, file, extractor) {
     async: entry.async === true,
     generator: entry.generator === true,
     static: entry.static === true,
+    ...(entry.start && entry.end ? { start: entry.start, end: entry.end } : {}),
     role: file.role,
     language: file.language,
     extractor,
@@ -101,6 +106,7 @@ function normalizedFunction(entry, file, extractor) {
 function mergeIndexedFiles(contributions) {
   const files = new Map();
   const functions = [];
+  const symbols = [];
   for (const contribution of contributions) {
     for (const file of contribution.files || []) {
       const existing = files.get(file.path);
@@ -115,6 +121,7 @@ function mergeIndexedFiles(contributions) {
         hash: file.hash,
         extractors: [],
         functionIds: [],
+        dependencies: file.dependencies || [],
       };
       if (!record.extractors.includes(contribution.extractor)) record.extractors.push(contribution.extractor);
       for (const entry of file.functions || []) {
@@ -122,11 +129,13 @@ function mergeIndexedFiles(contributions) {
         functions.push(normalized);
         record.functionIds.push(normalized.id);
       }
+      for (const entry of file.symbols || []) symbols.push({ ...entry, id: `symbol:${file.path}:${entry.qualifiedName}:${entry.kind}:${entry.line}:${entry.column}`, fileId: fileId(file.path), path: file.path, language: file.language, extractor: contribution.extractor });
       files.set(file.path, record);
     }
   }
   return {
     files: [...files.values()].sort((left, right) => left.path.localeCompare(right.path)),
+    symbols,
     functions: functions.sort((left, right) => (
       left.path.localeCompare(right.path) || left.line - right.line || left.qualifiedName.localeCompare(right.qualifiedName)
     )),
@@ -158,6 +167,7 @@ function machineCity({ cityRegions, components, contributions, diagnostics, inde
     indexers,
     diagnostics,
     functions: merged.functions,
+    symbols: merged.symbols,
     districts: structuralDistricts.map((district) => ({
       ...district,
       ...presentation.placementForPath(district.path),
@@ -246,10 +256,15 @@ export async function buildProjectIndex({
   queries = [],
   stackPackages = [],
   write = true,
+  observations = null,
+  signal,
 } = {}) {
+  signal?.throwIfAborted();
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root, { stackPackages });
-  const states = await gitVisibleFileStates(root, { includePath: isProjectContentPath });
+  const packageRoots = stack.packageDiscovery.discoveries.flatMap(discovery => discovery.manifests.map(manifest => path.posix.join(path.posix.dirname(manifest), discovery.packageRoot)));
+  const includePath = filePath => isProjectContentPath(filePath) && !packageRoots.some(directory => filePath === directory || filePath.startsWith(`${directory}/`));
+  const states = await gitVisibleFileStates(root, { includePath });
   const files = [...states]
     .filter(([filePath, state]) => (
       state.exists
@@ -260,7 +275,7 @@ export async function buildProjectIndex({
     ))
     .map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
   const indexers = [...new Set(stack.components.flatMap((component) => component.indexers || []))].sort();
-  const { contributions, diagnostics } = await extractCodeIndexes({ indexers, files, projectRoot: root });
+  const { contributions, diagnostics } = await extractCodeIndexes({ indexers, files, projectRoot: root, signal });
   const machine = machineCity({
     cityRegions: stack.cityRegions,
     components: stack.components.map(({ id }) => id),
@@ -269,13 +284,46 @@ export async function buildProjectIndex({
     indexers,
   });
   const program = await programCity(root);
+  let subsystemMap;
+  const architectureDiagnostics = [];
+  try {
+    subsystemMap = await inspectSubsystems({ projectRoot: root });
+    for (const entry of subsystemMap.subsystems.filter(value => value.sourceRoot)) {
+      try {
+        const parts = entry.sourceRoot === '.' ? [] : entry.sourceRoot.split('/');
+        for (let index = 0; index <= parts.length; index++) {
+          const info = await lstat(path.join(root, ...parts.slice(0, index)));
+          if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Source root must be a real project directory without symbolic links.');
+        }
+      } catch (error) { architectureDiagnostics.push({ code: 'SUBSYSTEM_SOURCE_UNAVAILABLE', path: entry.sourceRoot, message: error.message }); }
+    }
+  } catch (error) { architectureDiagnostics.push(asDiagnostic(error)); }
+  const packages = []; const packageInputs = [];
+  for (const discovery of stack.packageDiscovery.discoveries) {
+    signal?.throwIfAborted();
+    if (discovery.adapter !== 'npm') { architectureDiagnostics.push({ code: 'PACKAGE_ADAPTER_UNSUPPORTED', path: discovery.manifests[0], message: `Package adapter ${discovery.adapter} has no installed inspector; public boundaries are unavailable.` }); continue; }
+    const inspected = await inspectNpmPackages({ projectRoot: root, discovery, files, indexedFiles: contributions.flatMap(contribution => contribution.files), signal });
+    packages.push(...inspected.packages); packageInputs.push(...inspected.inputs); architectureDiagnostics.push(...inspected.diagnostics);
+  }
+  machine.architecture = buildArchitectureFacts({ machine, subsystemMap, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, inventory: files, cityRegions: stack.cityRegions });
+  // Do not publish a join from different revisions or destroy the previous
+  // valid artifact after an inspector/parser read racing a source change.
+  const finalStates = await gitVisibleFileStates(root, { includePath });
+  const finalFiles = [...finalStates].filter(([filePath, state]) => state.exists && !state.symlink && !state.special && state.hash && !cityPathExcluded(filePath, stack.cityExclusions)).map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
+  const finalStack = await readStack(root, { stackPackages });
+  const finalMap = await inspectSubsystems({ projectRoot: root }).catch(() => null);
+  if (stableJson(finalFiles) !== stableJson(files) || finalStack.identityHash !== stack.identityHash || (finalMap?.identity || null) !== (subsystemMap?.identity || null)) {
+    throw new GenesisError('ARCHITECTURE_SOURCE_CHANGED', 'Source or Stack changed during architecture analysis. The previous index is retained; refresh after the changes settle.');
+  }
+  signal?.throwIfAborted();
+  await recheckNpmInputs(root, packageInputs, signal);
   const changedFiles = [];
   if (write) {
     if (await writeIfChanged(root, MACHINE_CITY_PATH, machine)) changedFiles.push(MACHINE_CITY_PATH);
     if (await writeIfChanged(root, PROGRAM_CITY_PATH, program)) changedFiles.push(PROGRAM_CITY_PATH);
   }
   const allMatches = machine.functions.filter((entry) => functionMatches(entry, queries));
-  const allDiagnostics = [...diagnostics, ...program.diagnostics];
+  const allDiagnostics = [...diagnostics, ...program.diagnostics, ...architectureDiagnostics];
   return {
     status: allDiagnostics.length > 0 ? 'completed-with-warning' : 'ready',
     summary: [

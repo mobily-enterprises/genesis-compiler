@@ -111,6 +111,18 @@ https://mobily-enterprises.github.io/jskit-ai/
 
 - Dotenv `.env`
 
+## UI discovery
+
+### Discovery `vue-pages`: Application pages
+
+- Adapter: `jskit`
+- Surface: `app`
+- Mode: `filesystem`
+- Page root: `src/pages`
+- Registration: `vite.config.mjs`
+- Component root: `src/components`
+- Component root: `packages`
+
 ## City regions
 
 - Ignore `**/test/**`

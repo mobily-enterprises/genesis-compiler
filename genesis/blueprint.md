@@ -109,7 +109,14 @@ they reuse established behavior where appropriate. Program City is a simpler
 map of conceptual subsystems and their public Program operations. Both are
 replaceable navigation data, not authority, proof of duplication, or claims of
 complete runtime behavior. Vibe64 and other hosts may render the same JSON
-without owning a second private extraction system.
+without owning a second private extraction system. A stack-neutral architecture
+projection connects directory boundaries, available public symbols and evidenced
+source dependencies. Technology inspectors can supply actual UI pages, screens
+or scenes, component uses and scoped entry operations without requiring web
+routes or a particular language. Direct external dependencies can appear as opaque
+public package boundaries with import paths and available public symbols.
+Project-owned workspaces keep inspectable directory ownership. Missing evidence
+remains visible as uncertainty.
 
 People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,

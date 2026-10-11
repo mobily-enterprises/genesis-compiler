@@ -7,6 +7,7 @@ Records the technology guidance and checks that apply to the current project.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/stack.js`
+- `src/index/stack-ui-discovery.js`
 - `src/index/stack-project-contracts.js`
 - `src/index/stack-composition.js`
 - `src/index/stack-environment-defaults.js`
@@ -81,3 +82,21 @@ consistent backups; Laravel's SQLite integration declares the database filename
 separately from its driver selector. Genesis transports these declarations
 without provisioning files or executing migrations. No provider runtime or dependency is selected
 merely by composing this conditional prose.
+
+
+Optional `UI discovery` declarations identify opaque adapter and surface IDs,
+registered versus filesystem mode, and canonical page/component/registration
+inputs. Registered mode requires registration inputs; filesystem mode requires
+page roots. A directory is a search input, not proof of a page. Unknown adapter
+availability does not invalidate syntax. Composition uses the same project-owned
+contract precedence as other sections, including explicitly configured Nothing.
+Genesis neither imports the adapter nor assumes URLs, JavaScript or a router.
+The consumer-owned `Architecture inspection` section remains opaque.
+
+Optional `Package discovery` declarations identify generic adapter IDs, one or
+more explicit manifests, and a dependency directory relative to each manifest.
+`- Nothing.` declares no packages; absence remains unconfigured. Paths stay
+canonical and within the project, with a distinct dependency directory. npm's
+technology guidance proposes `package.json` and `node_modules`; these do not
+become implicit runtime discovery or a new required contract for older projects.
+Unknown adapter IDs retain unavailable coverage instead of assuming npm.

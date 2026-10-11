@@ -8,6 +8,8 @@ import {
   readStackCatalog,
 } from './stack-catalog.js';
 import { composeStackCityPresentation } from './stack-city-presentation.js';
+import { parseUiDiscovery } from './stack-ui-discovery.js';
+import { parsePackageDiscovery } from './stack-package-discovery.js';
 import { resolveStackPieces } from './stack-composition.js';
 import {
   parseStackEnvironmentDefaultLines,
@@ -358,6 +360,8 @@ async function readStackWithContractMode(projectRoot, {
     source: 'project',
     diagnostics: [],
   }));
+  const uiDiscovery = parseUiDiscovery(extensions.find(entry => entry.name === 'UI discovery')?.lines);
+  const packageDiscovery = parsePackageDiscovery(extensions.find(entry => entry.name === 'Package discovery')?.lines);
   return {
     path: STACK_PATH,
     identityHash: sha256(stableJson({
@@ -375,6 +379,8 @@ async function readStackWithContractMode(projectRoot, {
     stackPackages: declaredPackages,
     cityExclusions: cityPresentation.exclusions,
     cityRegions: cityPresentation.regions,
+    uiDiscovery,
+    packageDiscovery,
     verificationCommands,
     environmentDefaults,
     environmentFiles,

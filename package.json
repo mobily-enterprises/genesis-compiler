@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.7.8",
+  "version": "1.8.0-architecture.0",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with project agent guidance.",
   "repository": {
@@ -52,6 +52,7 @@
   "dependencies": {
     "@ast-grep/napi": "^0.45.1",
     "mdast-util-from-markdown": "^2.0.3",
+    "minimatch": "10.2.6",
     "yaml": "^2.9.0"
   },
   "devDependencies": {

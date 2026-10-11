@@ -31,6 +31,7 @@ import { projectSessionContext, projectTurnContext } from './index/session-conte
 import { withTrustedGitRepository } from './index/process.js';
 
 export { inspectProject };
+export { SOURCE_EXPLANATION_PROMPT_VERSION, sourceExplanationGuidance, sourceExplanationReviewGuidance } from './index/source-explanation.js';
 export { inspectClaudeHooks, installClaudeHooks as syncClaudeHooks } from './index/claude-hooks.js';
 export { inspectAgentIntegrations, syncAgentIntegrations } from './index/agent-integrations.js';
 export { listParsers, installParsers, verifyParsers, parserEnvironment } from './index/code-indexers/parsers.js';
@@ -188,8 +189,10 @@ export function indexCodebase({
   queries = [],
   stackPackages = [],
   write = true,
+  observations = null,
+  signal,
 } = {}) {
-  return buildProjectIndex({ projectRoot, queries, stackPackages, write });
+  return buildProjectIndex({ projectRoot, queries, stackPackages, write, observations, signal });
 }
 
 export function inspectDerivedArtifacts() {
@@ -229,3 +232,7 @@ export async function syncSkills(options) {
 
 export { inspectSubsystems } from './index/subsystems.js';
 export { inspectOpenCodePlugin, installOpenCodePlugin as syncOpenCodePlugin } from './index/opencode-plugin.js';
+
+export { ARCHITECTURE_OBSERVATIONS_SCHEMA, validateArchitectureObservations, connectArchitectureObservations, mergeArchitectureObservations } from './index/architecture-observations.js';
+
+export { validateArchitectureFacts } from './index/architecture.js';

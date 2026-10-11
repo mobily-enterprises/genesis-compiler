@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { readFile, symlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { indexCodebase } from '../src/index.js';
+import { validateArchitectureFacts } from '../src/index/architecture.js';
+import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
+import { recheckNpmInputs } from '../src/index/code-indexers/npm-packages.js';
+import { sha256 } from '../src/index/utils.js';
+import { testProject } from './helpers.js';
+
+const discovery = { name: 'Package discovery', lines: ['### Discovery `npm`: Direct dependencies', '- Adapter: `npm`', '- Manifest: `package.json`', '- Package root: `node_modules`'] };
+
+test('owned public barrels resolve named, aliased and wildcard exports to exact declarations without exposing unrelated exports', async t => {
+  const root = await testProject(t, { sections: [discovery], files: {
+    'package.json': '{"dependencies":{"voice":"file:packages/voice","external":"*"}}',
+    'packages/voice/package.json': '{"name":"voice","exports":{"./client":"./index.js"}}',
+    'packages/voice/index.js': 'export { useVoice } from "./voice.js"; export { createBinding as bind } from "./binding.js"; export { default as VoiceHost } from "./VoiceHost.vue"; export { default as load } from "./default.js"; export * from "./barrel.js"; export * as internals from "./voice.js";',
+    'packages/voice/voice.js': 'export const INTERNAL_KEY = "voice"; export function useVoice(runtime) { return runtime; }',
+    'packages/voice/binding.js': 'export function createBinding(runtime, view = {}) { return view; } export function helper() {}',
+    'packages/voice/VoiceHost.vue': '<template><button>Voice</button></template>',
+    'packages/voice/default.js': 'export default function implementation(value) { return value; }',
+    'packages/voice/barrel.js': 'export { ready } from "./ready.js"; export * from "./index.js";',
+    'packages/voice/ready.js': 'export const ready = true;',
+    'node_modules/external/package.json': '{"exports":"./index.js"}',
+    'node_modules/external/index.js': 'export { secret } from "./private.js";',
+    'node_modules/external/private.js': 'export function secret() {}',
+  } });
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  validateArchitectureFacts(facts);
+  const surface = facts.packages.find(entry => entry.name === 'voice').entryPoints[0].symbols;
+  assert.deepEqual(surface.map(symbol => symbol.name).sort(), ['VoiceHost', 'bind', 'load', 'ready', 'useVoice']);
+  const bind = surface.find(symbol => symbol.name === 'bind');
+  assert.deepEqual(bind.parameters, ['runtime', 'view = {}']);
+  assert.equal(bind.sourceFile, 'packages/voice/binding.js');
+  assert.equal(bind.sourceName, 'createBinding');
+  assert.equal(bind.sourceHash, facts.files.find(file => file.path === bind.sourceFile).hash);
+  assert.equal(surface.find(symbol => symbol.name === 'VoiceHost').kind, 'component');
+  assert.equal(surface.find(symbol => symbol.name === 'load').sourceName, 'implementation');
+  assert.deepEqual(facts.packages.find(entry => entry.name === 'external').entryPoints[0].symbols, []);
+  assert.ok(!facts.files.some(file => file.path.includes('node_modules/external')));
+});
+
+test('direct npm declarations expose import paths and public entry symbols without indexing internals or transitives', async t => {
+  const root = await testProject(t, { sections: [discovery], files: {
+    'package.json': JSON.stringify({ dependencies: { boundary: '^1.0', missing: '*' } }),
+    'app.js': 'import { open } from "boundary"; import { read } from "boundary/reader"; export function run() { return open(read()); }',
+    'node_modules/boundary/package.json': JSON.stringify({ name: 'boundary', version: '1.2.3', exports: { '.': { import: './index.js', require: './index.cjs' }, './reader': './reader.js', './features/*': './features/*.js' }, dependencies: { transitive: '*' } }),
+    'node_modules/boundary/index.js': 'import secret from "./private.js"; export function open(value) { return value; } function hidden() {} export const READY = true;',
+    'node_modules/boundary/index.cjs': 'module.exports = {}',
+    'node_modules/boundary/reader.js': 'export function read() { return 1; }',
+    'node_modules/boundary/private.js': 'export function mustNotAppear() {}',
+    'node_modules/transitive/package.json': '{"name":"transitive","main":"index.js"}',
+    'node_modules/transitive/index.js': 'export function mustNotAppearEither() {}',
+  } });
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  validateArchitectureFacts(facts);
+  assert.deepEqual(facts.packages.map(entry => entry.name), ['boundary', 'missing']);
+  const dependency = facts.packages[0];
+  assert.equal(dependency.version, '1.2.3');
+  assert.equal(dependency.opaque, true);
+  assert.deepEqual(dependency.entryPoints.map(entry => entry.importPath), ['.', '.', './reader', './features/*']);
+  assert.deepEqual(dependency.entryPoints[0].conditions, ['import']);
+  assert.ok(dependency.entryPoints[0].symbols.some(symbol => symbol.name === 'open'));
+  assert.ok(dependency.entryPoints[0].symbols.some(symbol => symbol.name === 'READY'));
+  assert.ok(!JSON.stringify(dependency).includes('mustNotAppear'));
+  assert.ok(!facts.files.some(file => file.path.startsWith('node_modules/')));
+  assert.deepEqual(facts.subsystems.find(entry => entry.id === dependency.subsystemId).fileIds, []);
+  assert.deepEqual(facts.relations.filter(entry => entry.fromFileId === 'file:app.js').map(entry => [entry.targetPackageId, entry.importPath]), [[dependency.id, '.'], [dependency.id, './reader']]);
+  assert.ok(facts.diagnostics.some(entry => entry.code === 'NPM_INTERFACE_UNAVAILABLE'));
+  const snapshot = facts.snapshotId;
+  await writeFile(path.join(root, 'node_modules/boundary/index.js'), 'export function changed() {}');
+  assert.notEqual((await indexCodebase({ projectRoot: root })).machine.architecture.snapshotId, snapshot);
+});
+
+test('project-owned file packages keep inspectable source ownership and exact entry-file dependencies', async t => {
+  const root = await testProject(t, { sections: [discovery], files: {
+    'package.json': '{"workspaces":["packages/*"],"dependencies":{"local":"file:packages/local","workspace":"0.1.0"}}',
+    'app.js': 'import { local } from "local"; export function run() { return local(); }',
+    'packages/local/package.json': '{"name":"local","exports":"./index.js"}',
+    'packages/local/index.js': 'export function local() { return 1; }',
+    'packages/workspace/package.json': '{"name":"workspace","version":"0.1.0","exports":"./index.js"}',
+    'packages/workspace/index.js': 'export const ready = true;',
+  } });
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  validateArchitectureFacts(facts);
+  const dependency = facts.packages[0];
+  assert.equal(dependency.opaque, false);
+  assert.equal(dependency.subsystemId, 'directory:packages/local');
+  assert.equal(facts.relations.find(entry => entry.fromFileId === 'file:app.js').targetFileId, 'file:packages/local/index.js');
+  assert.ok(facts.files.some(entry => entry.path === 'packages/local/index.js'));
+  assert.equal(facts.packages[1].opaque, false);
+  assert.equal(facts.packages[1].subsystemId, 'directory:packages/workspace');
+});
+
+test('workspace consumers share one local owner and one hoisted external boundary', async t => {
+  const root = await testProject(t, { sections: [{ ...discovery, lines: [...discovery.lines, '- Manifest: `packages/client/package.json`', '- Manifest: `packages/feature/package.json`'] }], files: {
+    'package.json': '{"workspaces":["packages/*"],"dependencies":{"boundary":"^1.0"}}',
+    'packages/nameless/package.json': '{}',
+    'packages/client/package.json': '{"name":"client","dependencies":{"feature":"0.1.0","boundary":"^1.0"}}',
+    'packages/client/index.js': 'import { feature } from "feature"; import { open } from "boundary"; export function run() { return open(feature()); }',
+    'packages/feature/package.json': '{"name":"feature","version":"0.1.0","exports":"./index.js","dependencies":{"boundary":"^1.0"}}',
+    'packages/feature/index.js': 'import { open } from "boundary"; export function feature() { return open(1); }',
+    'node_modules/boundary/package.json': '{"name":"boundary","version":"1.2.3","exports":"./index.js"}',
+    'node_modules/boundary/index.js': 'export function open(value) { return value; }',
+  } });
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  validateArchitectureFacts(facts);
+  const local = facts.packages.find(entry => entry.name === 'feature');
+  const boundary = facts.packages.find(entry => entry.name === 'boundary');
+  assert.equal(facts.packages.length, 2);
+  assert.equal(local.opaque, false);
+  assert.equal(local.subsystemId, 'directory:packages/feature');
+  assert.equal(boundary.root, 'node_modules/boundary');
+  assert.equal(boundary.declarations.length, 3);
+  assert.equal(facts.subsystems.filter(entry => entry.root === boundary.root).length, 1);
+  assert.equal(facts.relations.find(entry => entry.fromFileId === 'file:packages/client/index.js' && entry.specifier === 'feature').targetFileId, 'file:packages/feature/index.js');
+  assert.equal(facts.relations.filter(entry => entry.targetPackageId === boundary.id).length, 2);
+  const invalid = structuredClone(facts);
+  invalid.packages.find(entry => entry.id === boundary.id).declarations[1].manifest = 'invented.json';
+  assert.throws(() => validateArchitectureFacts(invalid), /project evidence/u);
+});
+
+test('workspace object declarations respect glob exclusions and subsequent inclusion', async t => {
+  const names = ['kept', 'excluded', 'restored', 'double'];
+  const files = {
+    'package.json': JSON.stringify({ workspaces: { packages: ['./packages/{kept,excluded,restored}/', '!packages/excluded', '!packages/restored', 'packages/restored', '!!packages/double'] }, dependencies: Object.fromEntries(names.map(name => [name, '0.1.0'])) }),
+  };
+  for (const name of names) {
+    files[`packages/${name}/package.json`] = JSON.stringify({ name, version: '0.1.0', exports: './index.js' });
+    files[`packages/${name}/index.js`] = 'export const ready = true;';
+  }
+  const root = await testProject(t, { sections: [discovery], files });
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  validateArchitectureFacts(facts);
+  assert.deepEqual(facts.packages.map(entry => [entry.name, entry.opaque, entry.root]), [
+    ['kept', false, 'packages/kept'], ['excluded', true, 'node_modules/excluded'],
+    ['restored', false, 'packages/restored'], ['double', false, 'packages/double'],
+  ]);
+  assert.ok(facts.diagnostics.some(entry => entry.code === 'NPM_INTERFACE_UNAVAILABLE' && entry.message.startsWith('excluded:')));
+});
+
+test('package inspection refuses linked public files and detects metadata races', async t => {
+  const root = await testProject(t, { sections: [discovery], files: {
+    'package.json': '{"dependencies":{"linked":"*"}}',
+    'node_modules/linked/package.json': '{"exports":"./entry.js"}',
+    'private.js': 'export function privateFile() {}',
+  } });
+  await symlink('../../private.js', path.join(root, 'node_modules/linked/entry.js'));
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  assert.deepEqual(facts.packages[0].entryPoints[0].symbols, []);
+  assert.equal(facts.packages[0].entryPoints[0].coverage, 'unsupported');
+  const metadata = 'node_modules/linked/package.json';
+  const hash = sha256(await readFile(path.join(root, metadata)));
+  await writeFile(path.join(root, metadata), '{}');
+  await assert.rejects(recheckNpmInputs(root, [{ path: metadata, hash }]), /changed during architecture analysis/u);
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(indexCodebase({ projectRoot: root, signal: controller.signal }), { name: 'AbortError' });
+});
+
+test('Stack package discovery is generic, explicit and validates declared paths', async t => {
+  assert.equal(parsePackageDiscovery(undefined).status, 'unconfigured');
+  assert.deepEqual(parsePackageDiscovery(['- Nothing.']).discoveries, []);
+  assert.throws(() => parsePackageDiscovery(discovery.lines.map(line => line.replace('node_modules', '../outside'))), { code: 'PACKAGE_DISCOVERY_INVALID' });
+  const root = await testProject(t, { stack: ['python'], sections: [{ ...discovery, lines: discovery.lines.map(line => line.replace('`npm`', '`python-environment`')) }] });
+  const facts = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  assert.equal(facts.packageDiscovery.discoveries[0].adapter, 'python-environment');
+  assert.deepEqual(facts.packages, []);
+  assert.ok(facts.diagnostics.some(entry => entry.code === 'PACKAGE_ADAPTER_UNSUPPORTED'));
+});

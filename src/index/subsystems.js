@@ -26,7 +26,8 @@ export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
   const sections = new Set();
   const finish = () => {
     if (!current) return;
-    if (!current.description.trim() || sections.size !== 3) invalid(`Subsystem ${current.id} needs a responsibility and Program, Data owned, Data used sections.`);
+    if (!current.description.trim() || !['program', 'dataOwned', 'dataUsed'].every(key => sections.has(key))) invalid(`Subsystem ${current.id} needs a responsibility and Program, Data owned, Data used sections.`);
+    if (sections.has('source') && current.sourceRoot === undefined) invalid(`Subsystem ${current.id} Source requires one Directory.`);
     current.description = current.description.trim();
     subsystems.push(current);
   };
@@ -46,15 +47,22 @@ export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
       continue;
     }
     if (!current) invalid('Expected a subsystem heading or - Nothing.');
-    const sectionHeading = line.match(/^### (Program|Data owned|Data used)$/u);
+    const sectionHeading = line.match(/^### (Source|Program|Data owned|Data used)$/u);
     if (sectionHeading) {
-      section = { Program: 'program', 'Data owned': 'dataOwned', 'Data used': 'dataUsed' }[sectionHeading[1]];
+      section = { Source: 'source', Program: 'program', 'Data owned': 'dataOwned', 'Data used': 'dataUsed' }[sectionHeading[1]];
       if (sections.has(section)) invalid(`Duplicate ${sectionHeading[1]} section.`);
       sections.add(section);
       continue;
     }
     if (line.startsWith('#')) invalid(`Unexpected heading: ${line}`);
     if (!section) { current.description += `${line}\n`; continue; }
+    if (section === 'source') {
+      const match = line.match(/^- Directory `([^`]+)`$/u);
+      const directory = match?.[1];
+      if (!directory || current.sourceRoot !== undefined || directory.includes('\0') || directory.includes('\\') || directory.startsWith('/') || (directory !== '.' && directory.split('/').some(part => !part || part === '.' || part === '..'))) invalid('Source requires exactly one canonical project-relative Directory.');
+      current.sourceRoot = directory;
+      continue;
+    }
     if (line === '- Nothing.') {
       if (current[section].length || current[`${section}Empty`]) invalid('Nothing must be the only section entry.');
       current[`${section}Empty`] = true;
@@ -75,9 +83,14 @@ export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
   const ids = new Set();
   const programs = new Set();
   const owners = new Map();
+  const roots = new Set();
   for (const subsystem of subsystems) {
     if (ids.has(subsystem.id)) invalid(`Duplicate subsystem ${subsystem.id}.`);
     ids.add(subsystem.id);
+    if (subsystem.sourceRoot !== undefined) {
+      if (roots.has(subsystem.sourceRoot)) invalid(`Directory has multiple subsystem owners: ${subsystem.sourceRoot}.`);
+      roots.add(subsystem.sourceRoot);
+    }
     for (const key of ['program', 'dataOwned', 'dataUsed']) {
       if (!subsystem[key].length && !subsystem[`${key}Empty`]) invalid(`${subsystem.id}: empty sections must say - Nothing.`);
       delete subsystem[`${key}Empty`];

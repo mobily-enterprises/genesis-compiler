@@ -6,6 +6,11 @@ and hosts share the same navigation data.
 ## Sources
 
 - `src/index/subsystems.js`
+- `src/index/architecture.js`
+- `src/index/architecture-observations.js`
+- `src/index/stack-ui-discovery.js`
+- `src/index/stack-package-discovery.js`
+- `src/index/code-indexers/npm-packages.js`
 
 - `src/index.js`
 - `src/cli.js`
@@ -19,7 +24,7 @@ and hosts share the same navigation data.
 ## Public contract
 
 `indexCodebase()` and `genesis index [function-or-path...]` inspect only
-Git-visible source supported by indexers selected through the current Stack.
+Git-visible source, using parsers selected through the current Stack for symbol and dependency observations. Architecture retains an inventory and directory ownership for files outside the selected parser coverage.
 They write deterministic `.genesis/machine-city.json` and
 `.genesis/program-city.json` projections and may return filtered function
 matches immediately.
@@ -67,3 +72,119 @@ Subsystem identities, responsibilities, Program membership, and table associatio
 come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
 Program directories never supply inferred ownership. Relevant context and
 maintenance prompts carry this authored map alongside Program.
+
+
+Machine's additive `architecture` field has schema `genesis.architecture.v1`.
+It retains complete callable declaration ranges in one-based UTF-16 editor
+columns (end exclusive), non-callable public declarations where supported,
+and syntax-based source dependency references. Same-line Vue script blocks keep
+distinct callable identities using their actual full-file column positions.
+Literal relative imports are
+resolved only against known files. A configured package inspector can resolve
+bare imports to declared package boundaries; alias and build-context references
+otherwise remain unresolved. Source dependencies are distinct from runtime call direction.
+Symbol and dependency coverage is partial and must be presented as such.
+Framework inspectors may supply optional `imports` observations with hashed source
+ranges, resolved target files and imported names. Genesis joins those names to
+public declarations in the resolved file, retaining `importedNames` and
+`importedSymbolIds` in neutral dependency facts. The inspector owns aliases and
+framework resolution; the renderer owns neither. A namespace import does not
+promote every file export into an individually observed interface. Type-only
+imports retain their classification. Existing inspectors without this optional
+collection remain valid and explicitly unconfigured for import observations.
+Explicit type-only dependencies carry a boolean `typeOnly` fact independently
+of import/re-export kind. TypeScript statement-level and all-type named clauses,
+plus import expressions in explicit type contexts, supply that fact from syntax;
+mixed value clauses and side-effect imports remain value dependencies. This does
+not infer erased imports from compiler settings or execution behavior. The
+validator accepts older facts without the optional classification.
+JavaScript exported class members retain their visibility; variables and helper
+functions nested inside a method or callable remain internal, including compiled
+public package entries. Access and static flags come from actual modifier nodes;
+words in comments or method bodies do not change those flags. Python's file-level
+module node is not a method container: top-level declarations remain functions,
+while class methods retain their container. Static module `__all__` lists and
+tuples, including literal `+=` extensions, govern public functions, classes and
+values. Dynamic or conditional exports produce a partial-coverage diagnostic
+and retain naming-based visibility without claiming the runtime export set.
+Named Ruby modules remain containers.
+Public declarations include language-owned fields/properties/constants as well
+as callables: Java/C# interface members retain implicit visibility, PHP constants
+and properties, Go grouped declarations, Kotlin properties and Ruby constants.
+Anonymous JavaScript default functions/classes and exported class fields retain
+their public identities; callable fields keep their complete field declaration.
+Nested declarations stay internal, including local values whose names are capitalized.
+C/C++ prototypes and variables retain their actual declarations; attributed
+static functions and anonymous namespaces remain internal. Go declaration spans
+include their keyword, Python class spans include decorators, and Rust item spans
+include attached attributes. Rust public scopes retain `visibilityScope` rather
+than treating `pub(crate)` as an unrestricted external API. Extraction does not
+evaluate build configuration, conditional compilation or macros.
+Package entry parsing reuses already indexed project files with the same hash;
+only finite external entries need additional parsing. JavaScript's syntax owner
+records named re-export identities/aliases and direct default declarations;
+Vue's implicit component records its default export identity. The npm owner
+follows relative named/default/wildcard re-exports only within the already
+indexed project inventory, retaining original source file/hash/name/range.
+Aliases preserve their exposed name, wildcard exports omit default, cycles are
+bounded and ambiguous names remain unresolved. Namespace and dynamic surfaces
+retain partial coverage. External package entries remain opaque: their imports
+and re-exports are never traversed into internals or transitive packages.
+
+Subsystems have one directory root. Existing Stack immediate-child grouping
+supplies defaults; optional authored Source roots enrich matching boundaries or
+add roots elsewhere. The longest authoritative root owns each file exactly once;
+fallback boundaries never duplicate that membership. Mixed UI/Engine directories
+remain one subsystem. Physical ownership never replaces authored Program or data
+associations.
+
+`validateArchitectureObservations(document, { files, packages })` validates the neutral
+`genesis.architecture-observations.v1` contract. `connectArchitectureObservations`
+adds exact file owners and controller connections; the compiler executes no
+framework inspector. `indexCodebase({ observations })` accepts a supplied finite
+observation document. Page/screen/scene definitions, their actual registrations,
+component definitions/uses, receiving operations and originating operation uses
+carry hashed input evidence, ranges and resolution. Protocol, scope and operation
+identity are mandatory; HTTP additionally requires its method. Duplicate receiving
+keys are ambiguous. A component import alone never supplies an operation use.
+
+Package-backed component definitions carry a known package ID, public import path
+and imported symbol instead of a project file. Their evidence is the actual
+project import/use. `packageIdentity` binds those observations to the same package
+snapshot; an interface change during inspection rejects the join. Shared external
+components keep their package owner and do not duplicate project source ownership.
+Containment cycles, duplicate IDs, dangling references, external paths, impossible
+ranges and mismatched input hashes fail validation. Unsupported/unconfigured
+capabilities stay explicit. `validateArchitectureFacts` validates the combined
+snapshot and recomputes controller joins before a host presents them.
+
+Indexing compares source hashes and Stack identity again before publication. A
+changed input or invalid observations retains the previous valid artifact and
+requires an explicit retry. Snapshot identity includes inventory, Stack, authored
+boundaries and supplied observations. Historical artifact filenames and original
+native function/Program fields remain intact; clients of older artifacts must
+show unavailable new capabilities until refresh.
+
+Optional Stack `Package discovery` declarations select opaque adapter IDs,
+explicit project manifests and dependency directories relative to those manifests.
+The npm language adapter reads direct dependencies, dev/peer/optional declarations
+and installed package metadata. It reads only targets declared by `exports`, or
+legacy `main`/`types`; it never follows their imports or scans transitive packages.
+Wildcard exports remain patterns. Existing JavaScript extraction supplies available
+public symbols for a finite list of public entries with a deliberate opt-in to
+its original dependency-directory exclusion. All other indexing keeps that exclusion.
+External entries are rechecked before publication; unsupported, linked, missing
+or runtime-only symbols retain explicit coverage. Public symbols are nested in
+package entry interfaces and never join the project file/symbol inventory.
+Project-owned `file:` packages and packages declared by a containing workspace
+manifest reuse one inspectable directory owner. Workspace declarations apply to
+consumers inside their scope.
+Workspace matching accepts array and `workspaces.packages` declarations, braces,
+exclusions and later explicit inclusion using npm's glob matcher. It uses the
+finite source inventory and works on the declared Node 22 minimum; dependency
+directories are never traversed to discover workspaces. npm installations resolve
+through project-bounded ancestor `node_modules` directories; multiple declarations of one physical
+installation share a single opaque directory boundary and retain each declaration
+as current project evidence. Custom Stack package roots keep their exact location.
+Vue single-file components expose their implicit default component as a public
+whole-declaration interface, including script-setup and template-only components.
