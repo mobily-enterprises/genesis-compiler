@@ -83,7 +83,10 @@ public operations while hiding incidental helpers and framework plumbing.
 A separate authored subsystem map explains responsibilities and connects each
 subsystem to its operations and the data it owns or uses. Returned responsibilities
 and operation contracts preserve their authored Markdown structure.
-The associations are explicit and independent of language or directory layout. A Program module may also record a short informational map of
+Each subsystem has one directory boundary. Program ownership is explicit and
+unique, independent of Program document folders. Referenced libraries can belong
+to another subsystem. Indexed views reuse these same boundaries and descriptions
+rather than deriving a competing owner list. A Program module may also record a short informational map of
 the important helpers needed to change its operation. Program is ordinary
 reviewable Markdown, not authority or a claim of semantic currency. Projects
 may add to or override a selected Stack component's Description, Guidance,

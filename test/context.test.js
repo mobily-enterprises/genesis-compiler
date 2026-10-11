@@ -16,15 +16,15 @@ test('context resolves only Program modules that cite the requested paths', asyn
   const root = await testProject(t, {
     stack: [],
     files: {
-      'src/notes.js': 'export function listNotes() { return []; }\n',
-      'src/shell.js': 'export function showShell() {}\n',
+      'src/notes/list.js': 'export function listNotes() { return []; }\n',
+      'src/shell/show.js': 'export function showShell() {}\n',
     },
   });
-  await programModule(root, 'notes', 'list-notes', 'src/notes.js', '`listNotes()` returns notes.');
-  await programModule(root, 'shell', 'show-shell', 'src/shell.js', '`showShell()` displays the shell.');
+  await programModule(root, 'notes', 'list-notes', 'src/notes/list.js', '`listNotes()` returns notes.');
+  await programModule(root, 'shell', 'show-shell', 'src/shell/show.js', '`showShell()` displays the shell.');
 
-  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']], ['shell', ['genesis/program/shell/show-shell.md']]]);
-  const result = await getContext({ paths: ['notes.js'], projectRoot: path.join(root, 'src') });
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md'], 'src/notes'], ['shell', ['genesis/program/shell/show-shell.md'], 'src/shell'], ['project', [], '.']]);
+  const result = await getContext({ paths: ['notes/list.js'], projectRoot: path.join(root, 'src') });
 
   assert.deepEqual(result.modules.map(({ path: modulePath }) => modulePath), [
     'genesis/program/notes/list-notes.md',
@@ -45,6 +45,7 @@ test('invalid optional Program material does not hide Stack context', async (t) 
   const root = await testProject(t, { stack: [], files: { 'src/value.js': 'export const value = 1;\n' } });
   await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/example/value.md'), '# Broken\n');
+  await writeSubsystemMap(root, [['project', ['genesis/program/example/value.md'], '.']]);
   const result = await getContext({ paths: ['src/value.js'], projectRoot: root });
   assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');
   assert.match(result.context, /Program could not be used: PROGRAM_INVALID/u);

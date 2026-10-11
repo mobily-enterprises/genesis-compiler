@@ -6,8 +6,8 @@ import { inspectSubsystems, getContext, indexCodebase, generatePrompt, initializ
 import { inspectProgram } from '../src/index/program.js';
 import { testProject } from './helpers.js';
 
-const entry = (id, program = '- Nothing.', owned = '- Nothing.', used = '- Nothing.') => `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Program\n${program}\n\n### Data owned\n${owned}\n\n### Data used\n${used}\n`;
-const map = (...entries) => `# Subsystems\n\n${entries.join('\n')}`;
+const entry = (id, program = '- Nothing.', owned = '- Nothing.', used = '- Nothing.') => `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Source\n- Directory \`${id === 'forms' ? 'src' : id}\`\n\n### Program\n${program}\n\n### Data owned\n${owned}\n\n### Data used\n${used}\n`;
+const map = (...entries) => `# Subsystems\n\n${entries.join('\n')}\n${entry('project').replace('- Directory `project`', '- Directory `.`')}`;
 const file = 'genesis/program/unrelated/render.md';
 async function fixture(t) {
   return testProject(t, { stack: ['jskit-mysql'], files: {
@@ -21,12 +21,12 @@ test('authored membership connects operations, context and City independently of
   const root = await fixture(t);
   const inspected = await inspectProgram(root);
   assert.equal(inspected.modules[0].subsystem, 'forms');
-  assert.deepEqual(inspected.subsystems, ['forms', 'accounts']);
+  assert.deepEqual(inspected.subsystems, ['forms', 'accounts', 'project']);
   const context = await getContext({ projectRoot: root, paths: ['src/forms.js'] });
   assert.deepEqual(context.subsystems.map(({ id }) => id), ['forms']);
   assert.equal(context.subsystems[0].dataOwned[0].table, 'forms');
   const city = await indexCodebase({ projectRoot: root });
-  assert.equal(city.program.districts.length, 2);
+  assert.equal(city.program.districts.length, 3);
   assert.equal(city.program.buildings[0].districtId, 'subsystem:forms');
   const before = city.program.programHash;
   await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``, '- Table `database` `default` `definitions`')));
@@ -56,19 +56,12 @@ test('preserving contract whitespace still rejects a blank public contract', asy
   await assert.rejects(inspectProgram(root), { code: 'PROGRAM_INVALID' });
 });
 
-test('missing and empty maps preserve Program without inventing folder ownership', async (t) => {
+test('Program requires a subsystem owner even when the map is missing or empty', async (t) => {
   const root = await fixture(t);
   await rm(path.join(root, 'genesis/subsystems.md'));
-  const missing = await inspectProgram(root);
-  assert.equal(missing.subsystemMap.status, 'missing');
-  assert.equal(missing.modules[0].subsystem, null);
-  assert.equal(missing.modules.length, 1);
-  assert.equal((await inspectProject({ projectRoot: root })).state, 'ready');
-  const context = await getContext({ projectRoot: root, paths: ['src/forms.js'] });
-  assert.match(context.context, /map needs authoring/);
-  assert.equal(context.modules.length, 1);
+  await assert.rejects(inspectProgram(root), { code: 'SUBSYSTEMS_REQUIRED' });
   await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n- Nothing.\n');
-  assert.equal((await inspectProgram(root)).modules[0].subsystem, null);
+  await assert.rejects(inspectProgram(root), { code: 'SUBSYSTEMS_REQUIRED' });
   await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('other')));
   await assert.rejects(inspectProgram(root), { code: 'SUBSYSTEMS_PROGRAM_UNASSIGNED' });
 });
@@ -77,6 +70,7 @@ test('invalid ownership, references, and grammar fail explicitly', async (t) => 
   const root = await fixture(t);
   const invalid = [
     '# Subsystems\n',
+    map(entry('a')).replace('### Source\n- Directory `a`\n\n', ''),
     map(entry('a', '- Nothing.', '- Table `unknown` `default` `forms`')),
     map(entry('forms'), entry('forms')),
     map(entry('a', `- \`${file}\``), entry('b', `- \`${file}\``)),
@@ -114,4 +108,15 @@ test('shared data use retains distinct resource and schema identities', async (t
   const result = await inspectSubsystems({ projectRoot: root });
   assert.equal(result.subsystems[0].dataOwned.length, 2);
   assert.deepEqual(result.subsystems[1].dataUsed, [{ resource: 'database', schema: 'first', table: 'records' }]);
+});
+
+
+test('a Program has one owner while its sources may cite another subsystem library', async t => {
+  const root = await fixture(t);
+  await writeFile(path.join(root, 'src/library.js'), 'export function support() {}\n');
+  await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- `src/forms.js`\n- `src/library.js`\n\n## Public contract\nReturns a form.\n');
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``).replace('- Directory `src`', '- Directory `.`'), entry('library').replace('- Directory `library`', '- Directory `src`')).replace(/\n## `project`[\s\S]*$/, ''));
+  const result = await inspectProgram(root);
+  assert.equal(result.modules[0].subsystem, 'forms');
+  assert.deepEqual(result.modules[0].sources, ['src/forms.js', 'src/library.js']);
 });

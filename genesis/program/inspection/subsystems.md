@@ -24,11 +24,12 @@ including paragraph breaks, list indentation, and code-block spacing, so hosts
 can render them without reconstructing their structure.
 
 
-An optional `### Source` section supplies one `- Directory` entry with a
+A required `### Source` section supplies one `- Directory` entry with a
 canonical backticked project-relative root, including `.`. Multiple roots,
-traversal, absolute paths and duplicate owners are invalid. Existing version-zero
-maps without Source retain their meaning. Stack discovery parents are defaults,
+traversal, absolute paths and duplicate owners are invalid. Maps without Source require authoring before they are valid. Stack discovery parents are defaults,
 not an allowlist: agents may author a responsibility boundary elsewhere from
 source evidence. The normal index preserves those declarations and verifies real
-directory roots without following links. Program/data ownership remains authored,
-never inferred from the physical root or the presence of UI components.
+directory roots without following links. Program/data ownership remains authored. Every Program module has one owner,
+even when a map was previously missing or empty. A module may cite another
+subsystem’s source without gaining another owner. A ready map supplies the exact
+indexed owner list; uncovered source is an actionable error, not a new owner.

@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase, inspectSubsystems } from '../src/index.js';
 import { parseUiDiscovery } from '../src/index/stack-ui-discovery.js';
-import { validateArchitectureFacts } from '../src/index/architecture.js';
+import { buildArchitectureFacts, validateArchitectureFacts } from '../src/index/architecture.js';
 import { testProject } from './helpers.js';
 
 const map = root => `# Subsystems\n\n## \`importer\` Importer\n\nImports customer data.\n\n### Source\n- Directory \`${root}\`\n\n### Program\n- Nothing.\n\n### Data owned\n- Nothing.\n\n### Data used\n- Nothing.\n`;
@@ -13,7 +13,7 @@ test('Stack roots and an authored root elsewhere share ownership and source depe
   const root = await testProject(t, { stack: ['jskit'], files: {
     'packages/payments/index.js': 'import { parse } from "../../tools/importer/parse.js";\nexport function pay() { return parse(); }\n',
     'tools/importer/parse.js': 'export function parse() { return 1; }\n',
-    'genesis/subsystems.md': map('tools/importer'),
+    'genesis/subsystems.md': map('tools/importer') + map('packages/payments').replace('# Subsystems\n\n', '').replace('`importer` Importer', '`payments` Payments') + map('.').replace('# Subsystems\n\n', '').replace('`importer` Importer', '`project` Project'),
   } });
   const indexed = await indexCodebase({ projectRoot: root });
   const graph = indexed.machine.architecture;
@@ -121,4 +121,41 @@ test('multiple same-line Vue scripts retain distinct callable identities and ful
   assert.deepEqual(symbols.map(symbol => symbol.column), [source.indexOf('function run() { return "😀"; }') + 1, source.indexOf('function run() { return 2; }') + 1]);
   for (const [index, symbol] of symbols.entries()) assert.equal(source.slice(symbol.start.column - 1, symbol.end.column - 1), index ? 'function run() { return 2; }' : 'function run() { return "😀"; }');
   assert.equal(validateArchitectureFacts(graph), graph);
+});
+
+
+test('an authored map is the only owner list and uncovered source is rejected', () => {
+  const machine = { codeHash: 'code', functions: [], symbols: [], buildings: [{ id: 'file:app/run.js', path: 'app/run.js', hash: 'hash' }, { id: 'file:app/nested/package.json', path: 'app/nested/package.json', hash: 'manifest' }], presentationRegions: [], presentationCampuses: [{ id: 'suggestion', path: 'app/nested' }] };
+  const subsystemMap = { status: 'valid', identity: 'map', subsystems: [{ id: 'app', title: 'Application', description: 'Runs work.', sourceRoot: 'app', program: ['genesis/program/run.md'] }] };
+  const program = { status: 'valid', programHash: 'program', diagnostics: [], buildings: [{ id: 'operation:run', subsystem: 'app', path: 'genesis/program/run.md', title: 'Run', description: 'Runs work.', publicContract: 'Returns work.', implementationMap: '', sources: ['app/run.js', 'shared/library.js'] }] };
+  const facts = buildArchitectureFacts({ machine, subsystemMap, program, stackHash: 'stack', packages: [{ id: 'package:owned', root: 'app/nested', name: 'owned', opaque: false, manager: 'npm', manifest: 'app/nested/package.json', evidence: [{ path: 'app/nested/package.json', hash: 'manifest' }], symbolCoverage: 'partial', entryPoints: [] }] });
+  assert.deepEqual(facts.subsystems.map(owner => owner.root), ['app']);
+  assert.equal(facts.packages[0].subsystemId, 'directory:app');
+  assert.equal(facts.program.modules[0].subsystemId, 'directory:app');
+  assert.equal(validateArchitectureFacts(facts), facts);
+  const duplicate = structuredClone(facts);
+  duplicate.program.modules.push(duplicate.program.modules[0]);
+  assert.throws(() => validateArchitectureFacts(duplicate), { code: 'ARCHITECTURE_INVALID' });
+  assert.throws(() => buildArchitectureFacts({ machine: { ...machine, buildings: [...machine.buildings, { id: 'file:other/run.js', path: 'other/run.js' }] }, subsystemMap, stackHash: 'stack' }), { code: 'SUBSYSTEM_SOURCE_UNOWNED' });
+});
+
+test('source-only indexing retains current UI observations and marks changed source for inspection', async t => {
+  const root = await testProject(t, { files: { 'index.js': 'export function run() { return 1; }\n' } });
+  const initial = (await indexCodebase({ projectRoot: root, write: false })).machine.architecture;
+  const file = initial.files.find(file => file.path === 'index.js');
+  const observations = { schema: 'genesis.architecture-observations.v1', adapter: 'fixture',
+    inputs: [{ path: file.path, hash: file.hash }],
+    capabilities: { pages: 'complete', components: 'unsupported', entryOperations: 'unconfigured', operationUses: 'unconfigured' },
+    diagnostics: [], pages: [{ id: 'screen:run', title: 'Run', surface: 'desktop', kind: 'screen', file: file.path, resolution: 'resolved',
+      evidence: [{ path: file.path, hash: file.hash, start: { line: 1, column: 1 }, end: { line: 2, column: 1 } }] }],
+    registrations: [], components: [], componentUses: [], entryOperations: [], operationUses: [] };
+  const inspected = (await indexCodebase({ projectRoot: root, observations })).machine.architecture;
+  const retained = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  assert.deepEqual(retained.ui, inspected.ui);
+  assert.equal(retained.snapshotId, inspected.snapshotId);
+  await writeFile(path.join(root, 'index.js'), 'export function run() { return 2; }\n');
+  const changed = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  assert.equal(changed.ui, null);
+  assert.ok(changed.diagnostics.some(diagnostic => diagnostic.code === 'ARCHITECTURE_UI_STALE'));
+  await assert.rejects(indexCodebase({ projectRoot: root, observations }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID' });
 });

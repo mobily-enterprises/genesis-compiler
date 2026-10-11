@@ -284,20 +284,17 @@ export async function buildProjectIndex({
     indexers,
   });
   const program = await programCity(root);
-  let subsystemMap;
+  const subsystemMap = await inspectSubsystems({ projectRoot: root });
   const architectureDiagnostics = [];
-  try {
-    subsystemMap = await inspectSubsystems({ projectRoot: root });
-    for (const entry of subsystemMap.subsystems.filter(value => value.sourceRoot)) {
-      try {
-        const parts = entry.sourceRoot === '.' ? [] : entry.sourceRoot.split('/');
-        for (let index = 0; index <= parts.length; index++) {
-          const info = await lstat(path.join(root, ...parts.slice(0, index)));
-          if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Source root must be a real project directory without symbolic links.');
-        }
-      } catch (error) { architectureDiagnostics.push({ code: 'SUBSYSTEM_SOURCE_UNAVAILABLE', path: entry.sourceRoot, message: error.message }); }
-    }
-  } catch (error) { architectureDiagnostics.push(asDiagnostic(error)); }
+  for (const entry of subsystemMap.subsystems) {
+    try {
+      const parts = entry.sourceRoot === '.' ? [] : entry.sourceRoot.split('/');
+      for (let index = 0; index <= parts.length; index++) {
+        const info = await lstat(path.join(root, ...parts.slice(0, index)));
+        if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Source root must be a real project directory without symbolic links.');
+      }
+    } catch (error) { architectureDiagnostics.push({ code: 'SUBSYSTEM_SOURCE_UNAVAILABLE', path: entry.sourceRoot, message: error.message }); }
+  }
   const packages = []; const packageInputs = [];
   for (const discovery of stack.packageDiscovery.discoveries) {
     signal?.throwIfAborted();
@@ -305,7 +302,12 @@ export async function buildProjectIndex({
     const inspected = await inspectNpmPackages({ projectRoot: root, discovery, files, indexedFiles: contributions.flatMap(contribution => contribution.files), signal });
     packages.push(...inspected.packages); packageInputs.push(...inspected.inputs); architectureDiagnostics.push(...inspected.diagnostics);
   }
-  machine.architecture = buildArchitectureFacts({ machine, subsystemMap, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, inventory: files, cityRegions: stack.cityRegions });
+  let previous;
+  if (!observations) {
+    try { previous = JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8')).architecture; }
+    catch (error) { if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+  }
+  machine.architecture = buildArchitectureFacts({ machine, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, previous, inventory: files, cityRegions: stack.cityRegions });
   // Do not publish a join from different revisions or destroy the previous
   // valid artifact after an inspector/parser read racing a source change.
   const finalStates = await gitVisibleFileStates(root, { includePath });

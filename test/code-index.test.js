@@ -10,7 +10,7 @@ import { testProject, writeSubsystemMap } from './helpers.js';
 const STACK = ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
 
 async function writeProgramModule(root) {
-  await writeSubsystemMap(root, [['catalog', ['genesis/program/catalog/list-items.md']]]);
+  await writeSubsystemMap(root, [['catalog', ['genesis/program/catalog/list-items.md'], '.']]);
   const directory = path.join(root, 'genesis/program/catalog');
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'list-items.md'), [

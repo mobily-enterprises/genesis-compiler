@@ -17,7 +17,7 @@ test('work prompt combines request, explanations, Stack, Agent Skills, and concr
     stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql', 'vue'],
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
   });
-  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']]]);
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md'], '.']]);
   await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
 
@@ -221,7 +221,7 @@ test('start prompt asks what to do with an existing explained project', async (t
     files: { 'src/notes.js': 'export function listNotes() { return []; }\n' },
     stack: ['nodejs'],
   });
-  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md']]]);
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md'], '.']]);
   await mkdir(path.join(root, 'genesis/program/notes'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/notes/list-notes.md'), `# List notes
 

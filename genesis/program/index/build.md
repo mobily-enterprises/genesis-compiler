@@ -23,6 +23,12 @@ and hosts share the same navigation data.
 
 ## Public contract
 
+Source-only indexing preserves previously inspected UI observations only when
+the complete source/Stack identity still matches and their source/package
+evidence validates. Changed or invalid observations require a fresh consumer
+inspection and yield an explicit stale diagnostic; they never silently join
+another revision. Explicit observations remain strict inputs.
+
 `indexCodebase()` and `genesis index [function-or-path...]` inspect only
 Git-visible source, using parsers selected through the current Stack for symbol and dependency observations. Architecture retains an inventory and directory ownership for files outside the selected parser coverage.
 They write deterministic `.genesis/machine-city.json` and
@@ -131,12 +137,16 @@ bounded and ambiguous names remain unresolved. Namespace and dynamic surfaces
 retain partial coverage. External package entries remain opaque: their imports
 and re-exports are never traversed into internals or transitive packages.
 
-Subsystems have one directory root. Existing Stack immediate-child grouping
-supplies defaults; optional authored Source roots enrich matching boundaries or
-add roots elsewhere. The longest authoritative root owns each file exactly once;
-fallback boundaries never duplicate that membership. Mixed UI/Engine directories
-remain one subsystem. Physical ownership never replaces authored Program or data
-associations.
+An authored subsystem has exactly one project-relative directory root. A valid
+`genesis/subsystems.md` is the canonical source-owner list; Stack and package
+roots never split it. The longest declared root owns each indexed source file
+exactly once, and uncovered source fails with `SUBSYSTEM_SOURCE_UNOWNED`.
+An unadopted project without a map can expose explicitly marked inventory groups;
+these do not replace the authored map after adoption. Mixed UI/Engine directories
+remain one owner. Every nonempty Program requires the map and exactly one owner
+per module. Sources may cite another owner's libraries without transferring
+ownership. Native architecture includes the Program status, diagnostics, identity
+and owned modules so viewers reuse authored descriptions and exact source links.
 
 `validateArchitectureObservations(document, { files, packages })` validates the neutral
 `genesis.architecture-observations.v1` contract. `connectArchitectureObservations`

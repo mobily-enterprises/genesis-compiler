@@ -144,6 +144,10 @@ export async function inspectProgram(projectRoot) {
     return { status: subsystemMap.status === 'valid' ? 'valid' : 'missing', files: [], modules: [], subsystems: subsystemMap.subsystems.map(({ id }) => id), subsystemMap };
   }
 
+  if (subsystemMap.status !== 'valid') {
+    throw new GenesisError('SUBSYSTEMS_REQUIRED', 'Program needs an authored directory-bound subsystem map. Assign every module once in genesis/subsystems.md.');
+  }
+
   const modules = [];
   for (const programPath of files) {
     const source = await readFile(path.join(projectRoot, programPath), 'utf8');
@@ -154,7 +158,7 @@ export async function inspectProgram(projectRoot) {
     }
     const identity = moduleIdentity(programPath);
     const contents = moduleContents(source, programPath);
-    if (subsystemMap.status === 'valid' && !assignments.has(programPath)) throw new GenesisError('SUBSYSTEMS_PROGRAM_UNASSIGNED', `Program module has no declared subsystem: ${programPath}.`);
+    if (!assignments.has(programPath)) throw new GenesisError('SUBSYSTEMS_PROGRAM_UNASSIGNED', `Program module has no declared subsystem: ${programPath}.`);
     const { sources } = contents;
     for (const sourcePath of sources) {
       if (!sourcePath || !isProjectContentPath(sourcePath) || !await sourceExists(projectRoot, sourcePath)) {

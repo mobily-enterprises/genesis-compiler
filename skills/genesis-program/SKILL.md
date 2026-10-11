@@ -97,18 +97,20 @@ Owns reusable form rendering, validation, and submission capture.
 
 Use one stable lowercase hyphenated id and a human title per subsystem. Each
 entry needs responsibility prose and the Program, Data owned and Data used sections.
-The optional Source section contains exactly one `- Directory` entry with a backticked path: a
+The required Source section contains exactly one `- Directory` entry with a backticked path: a
 canonical project-relative directory, with `.` allowed for the project root.
 Every subsystem has one directory root; never declare dispersed or multiple
 roots. Stack parent-directory rules discover default subsystem roots but are not
 exhaustive. An agent may recognise and declare another root elsewhere from
 actual responsibility and source evidence. The authored declaration persists
-through ordinary indexing. A root already discovered by Stack enriches that
-same subsystem rather than duplicating it. UI components and Engine code may
+through ordinary indexing. The authored map is the canonical owner list once ready; Stack roots are adoption
+hints and never create additional owners or split an authored boundary. Cover every
+indexed source, using a project-root owner for remaining support files if needed. UI components and Engine code may
 share one root; UI projection does not change ownership. Empty
 sections say `- Nothing.`; a new empty map contains only `# Subsystems` and
-`- Nothing.`. Every Program module belongs to exactly one subsystem. No folder
-inference, globs, duplicated operations, or duplicated table owners.
+`- Nothing.`. Every Program module belongs to exactly one subsystem. Program directory names do not assign ownership. Sources may cite another
+subsystem’s libraries without giving the operation or implementation two owners.
+Do not use globs, duplicate operations or duplicate table owners.
 
 A table identity is three separate exact backticked values: the declared Stack
 resource id, schema, and table. `default` means the resource's default schema;

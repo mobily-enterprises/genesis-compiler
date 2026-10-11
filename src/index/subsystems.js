@@ -26,8 +26,8 @@ export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
   const sections = new Set();
   const finish = () => {
     if (!current) return;
-    if (!current.description.trim() || !['program', 'dataOwned', 'dataUsed'].every(key => sections.has(key))) invalid(`Subsystem ${current.id} needs a responsibility and Program, Data owned, Data used sections.`);
-    if (sections.has('source') && current.sourceRoot === undefined) invalid(`Subsystem ${current.id} Source requires one Directory.`);
+    if (!current.description.trim() || !['source', 'program', 'dataOwned', 'dataUsed'].every(key => sections.has(key))) invalid(`Subsystem ${current.id} needs a responsibility and Source, Program, Data owned, Data used sections.`);
+    if (current.sourceRoot === undefined) invalid(`Subsystem ${current.id} Source requires one Directory.`);
     current.description = current.description.trim();
     subsystems.push(current);
   };

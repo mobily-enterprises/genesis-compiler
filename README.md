@@ -1008,6 +1008,9 @@ remain evidence; the map does not define application behavior or database DDL.
 
 Owns reusable form authoring, rendering, and answer validation.
 
+### Source
+- Directory `src/forms`
+
 ### Program
 - `genesis/program/forms/render.md`
 
@@ -1019,12 +1022,17 @@ Owns reusable form authoring, rendering, and answer validation.
 ```
 
 Each subsystem has a unique lowercase hyphenated id, title, responsibility
-prose, and exactly the three shown sections. Each Program module is assigned
+prose, and Source, Program, Data owned and Data used sections. Source declares
+exactly one canonical project-relative Directory (`.` is allowed); roots are
+unique. Nested owners take the files beneath their more specific root. Each Program module is assigned
 exactly once, by its complete project-relative path. Each table has at most one
 owner. Data used names a table owned by another declared subsystem. Empty
 sections explicitly say `- Nothing.`; an empty initialized map contains
 `# Subsystems` followed by `- Nothing.`. Data-only and code-only subsystems are
-valid. No subsystem hierarchy is inferred from paths.
+valid. The ready map is the canonical owner list for authored and indexed views. Stack
+directory suggestions never split it. Every indexed source needs an owner.
+Program Sources may include other subsystems’ libraries; that does not change
+the operation’s unique declared owner.
 
 Table references contain three distinct values: declared Stack resource **id**,
 schema, and table. `default` selects that resource's default schema; other schema
@@ -1045,7 +1053,7 @@ changes. Opening context stays concise; detailed associations load on demand.
 Adoption, Program refresh, work prompts, session guidance and installed workflow
 skills maintain the map alongside Program in the same turn. Review checks it
 read-only; Blueprint-only work leaves it alone. Ordinary private helper edits
-need no map change. Existing projects do not need a bulk update: missing or empty maps preserve
-Program access and instruct the agent to author the map from source before its
-next implementation task. Until then, operations have no declared subsystem;
-there is no folder-based compatibility reader or automatic ownership inference. Initialization creates an empty map without replacing one.
+need no map change. Existing maps must declare their source roots. Program modules require a ready
+map and one owner even when the old map was missing or empty. If the map is missing, empty or invalid, Program inspection reports the
+required authoring work instead of assigning operations from folder names.
+Initialization creates an empty map without replacing one.

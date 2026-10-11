@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { connectArchitectureObservations, validateArchitectureObservations } from './architecture-observations.js';
+import { connectArchitectureObservations } from './architecture-observations.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { GenesisError } from './errors.js';
 import { sha256, stableJson } from './utils.js';
@@ -34,30 +34,32 @@ function resolveReference(file, reference, filesByPath, packages) {
 }
 
 // Membership is one root per subsystem, regardless of language or UI role.
-// Reuse the existing Stack campus computation; authored roots enrich or extend it.
-export function buildArchitectureFacts({ machine, subsystemMap, uiDiscovery, packageDiscovery, packages: discoveredPackages = [], stackHash, diagnostics = [], observations = null, inventory = [], cityRegions = [] }) {
+// A ready authored map is the sole owner list. Stack campuses only aid an
+// unexplained project's initial inventory; they never split an authored owner.
+export function buildArchitectureFacts({ machine, subsystemMap, program = null, uiDiscovery, packageDiscovery, packages: discoveredPackages = [], stackHash, diagnostics = [], observations = null, previous = null, inventory = [], cityRegions = [] }) {
   const indexedPaths = new Set(machine.buildings.map(file => file.path));
   const sourceFiles = [...machine.buildings, ...inventory.filter(file => !indexedPaths.has(file.path)).map(file => ({ ...file, id: `file:${file.path}`, title: path.posix.basename(file.path), language: 'unknown', analysis: 'unsupported', functionIds: [], dependencies: [] }))].sort((a, b) => a.path.localeCompare(b.path));
   const presentation = inventory.length ? buildCityPresentation({ files: sourceFiles, districts: [], regions: cityRegions }) : { regions: machine.presentationRegions, campuses: machine.presentationCampuses };
   const authored = new Map((subsystemMap?.subsystems || []).filter(entry => entry.sourceRoot).map(entry => [entry.sourceRoot, entry]));
   const regions = new Map(presentation.regions.map(entry => [entry.id, entry]));
-  const roots = new Map(presentation.campuses.map(campus => {
+  const roots = new Map((subsystemMap?.status === 'valid' ? [] : presentation.campuses).map(campus => {
     const root = campus.path || '.';
     return [root, { root, provenance: regions.get(campus.regionId)?.fallback ? 'fallback' : 'stack' }];
   }));
   for (const [root, entry] of authored) roots.set(root, { root, provenance: 'authored', authored: entry });
   const packages = [...new Map(discoveredPackages.map(entry => [entry.id, { ...entry }])).values()];
-  for (const entry of packages.filter(entry => !entry.opaque)) if (!roots.has(entry.root)) roots.set(entry.root, { root: entry.root, provenance: 'package' });
+  for (const entry of packages.filter(entry => !entry.opaque)) if (subsystemMap?.status !== 'valid' && !roots.has(entry.root)) roots.set(entry.root, { root: entry.root, provenance: 'package' });
   if (!roots.size) roots.set('.', { root: '.', provenance: 'fallback' });
   const subsystems = [...roots.values()].map(entry => {
     const authoredEntry = authored.get(entry.root);
-    return { id: `directory:${entry.root}`, root: entry.root, title: authoredEntry?.title || (entry.root === '.' ? 'Project' : path.posix.basename(entry.root)), description: authoredEntry?.description || '', authoredId: authoredEntry?.id || null, provenance: entry.provenance, fileIds: [], parentId: null };
+    return { id: `directory:${entry.root}`, root: entry.root, title: authoredEntry?.title || (entry.root === '.' ? 'Project' : path.posix.basename(entry.root)), description: authoredEntry?.description || '', authoredId: authoredEntry?.id || null, program: authoredEntry?.program || [], dataOwned: authoredEntry?.dataOwned || [], dataUsed: authoredEntry?.dataUsed || [], provenance: entry.provenance, fileIds: [], parentId: null };
   }).sort((a, b) => b.root.length - a.root.length || a.root.localeCompare(b.root));
   const authoritative = subsystems.filter(entry => entry.provenance !== 'fallback');
   const fallback = subsystems.filter(entry => entry.provenance === 'fallback');
   const files = sourceFiles.map(file => {
     let owner = authoritative.find(entry => owns(entry.root, file.path)) || fallback.find(entry => owns(entry.root, file.path));
     if (!owner) {
+      if (subsystemMap?.status === 'valid') throw new GenesisError('SUBSYSTEM_SOURCE_UNOWNED', `No declared subsystem owns ${file.path}. Add its directory to genesis/subsystems.md or declare a project-root owner.`);
       owner = subsystems.find(entry => entry.root === '.');
       if (!owner) { owner = { id: 'directory:.', root: '.', title: 'Project', description: '', authoredId: null, provenance: 'fallback', fileIds: [], parentId: null }; subsystems.push(owner); }
     }
@@ -69,7 +71,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, uiDiscovery, pac
     if (entry.opaque) {
       entry.subsystemId = entry.id;
       visibleSubsystems.push({ id: entry.id, root: entry.root, title: entry.name, kind: 'package', packageId: entry.id, opaque: true, provenance: 'package', fileIds: [], parentId: null, description: 'External public boundary. Internal files and dependencies are not indexed.' });
-    } else entry.subsystemId = visibleSubsystems.find(owner => owner.root === entry.root)?.id;
+    } else entry.subsystemId = visibleSubsystems.find(owner => owner.root === entry.root || owns(owner.root, entry.root))?.id;
   }
   for (const entry of visibleSubsystems) entry.parentId = visibleSubsystems.find(candidate => candidate.provenance !== 'fallback' && candidate.id !== entry.id && owns(candidate.root, entry.root))?.id || null;
   const filesByPath = new Map(files.map(file => [file.path, file]));
@@ -77,13 +79,25 @@ export function buildArchitectureFacts({ machine, subsystemMap, uiDiscovery, pac
     id: `dependency:${file.id}:${index}`, fromFileId: file.id, ...resolveReference(file, reference, filesByPath, packages), evidence: { path: file.path, hash: file.hash, start: reference.start, end: reference.end },
   })));
   const symbols = [...machine.functions, ...(machine.symbols || [])].map(symbol => ({ ...symbol, start: symbol.start || { line: symbol.line, column: symbol.column }, rangeAvailable: Boolean(symbol.end) }));
-  const ui = observations ? connectArchitectureObservations(observations, files, packages) : null;
+  const sourceHash = sha256(stableJson(files.map(file => ({ path: file.path, hash: file.hash, mode: file.mode }))));
+  let ui = observations ? connectArchitectureObservations(observations, files, packages) : null;
+  if (!observations && previous?.ui) {
+    // Source-only indexing must not erase unchanged consumer observations.
+    // A changed snapshot requires its inspector; never carry guesses forward.
+    if (previous.sourceHash === sourceHash && previous.stackHash === stackHash) {
+      try { ui = connectArchitectureObservations(previous.ui, files, packages); }
+      catch (error) {
+        if (error.code !== 'ARCHITECTURE_OBSERVATIONS_INVALID') throw error;
+      }
+    }
+    if (!ui) diagnostics.push({ code: 'ARCHITECTURE_UI_STALE', message: 'UI observations need refresh against the current source and Stack.' });
+  }
   const symbolsByFile = new Map();
   for (const symbol of symbols) if (symbol.visibility === 'public') {
     if (!symbolsByFile.has(symbol.fileId)) symbolsByFile.set(symbol.fileId, []);
     symbolsByFile.get(symbol.fileId).push(symbol);
   }
-  for (const use of observations?.imports || []) {
+  for (const use of ui?.imports || []) {
     if (use.resolution !== 'resolved') continue;
     const from = filesByPath.get(use.fromFile);
     const target = filesByPath.get(use.targetFile);
@@ -98,12 +112,13 @@ export function buildArchitectureFacts({ machine, subsystemMap, uiDiscovery, pac
       start: evidence.start, end: evidence.end, evidence, ...resolved });
   }
   const packageIdentity = sha256(stableJson(packages));
-  const sourceHash = sha256(stableJson(files.map(file => ({ path: file.path, hash: file.hash, mode: file.mode }))));
-  const snapshotId = sha256(stableJson({ sourceHash, stackHash, subsystemIdentity: subsystemMap?.identity || null, packages, observations: ui }));
+  const programFacts = program ? { status: program.status, hash: program.programHash, diagnostics: program.diagnostics,
+    modules: program.buildings.map(module => ({ ...module, subsystemId: visibleSubsystems.find(owner => owner.authoredId === module.subsystem)?.id || null })) } : null;
+  const snapshotId = sha256(stableJson({ sourceHash, stackHash, subsystemIdentity: subsystemMap?.identity || null, programHash: program?.programHash, packages, observations: ui }));
   return {
     schema: 'genesis.architecture.v1', snapshotId, codeHash: machine.codeHash, sourceHash, stackHash,
     subsystems: visibleSubsystems.sort((a, b) => a.root.localeCompare(b.root)), files, symbols, relations,
-    ui, packages, packageIdentity,
+    ui, packages, packageIdentity, program: programFacts,
     uiDiscovery: uiDiscovery || { status: 'unconfigured', discoveries: [] },
     packageDiscovery: packageDiscovery || { status: 'unconfigured', discoveries: [] },
     capabilities: { symbols: 'partial', dependencies: 'partial', pages: ui?.capabilities.pages || (uiDiscovery?.status === 'configured' && !uiDiscovery.discoveries.length ? 'complete' : 'unconfigured'), runtimeCalls: 'unsupported' },
@@ -125,6 +140,18 @@ export function validateArchitectureFacts(snapshot) {
   };
   const subsystems = records('subsystems'); const files = records('files'); const symbols = records('symbols'); records('relations');
   const packages = snapshot.packages === undefined ? new Map() : records('packages');
+  if (snapshot.program) {
+    check(typeof snapshot.program.hash === 'string' && Array.isArray(snapshot.program.modules), 'Invalid Program facts.');
+    const moduleIds = new Set();
+    for (const module of snapshot.program.modules) {
+      const owner = subsystems.get(module.subsystemId);
+      check(typeof module.id === 'string' && !moduleIds.has(module.id), 'Invalid or duplicate Program operation.');
+      moduleIds.add(module.id);
+      check(owner && owner.authoredId === module.subsystem && owner.program?.includes(module.path), 'Program operation requires its one declared subsystem owner.');
+      for (const field of ['path', 'title', 'description', 'publicContract', 'implementationMap']) check(typeof module[field] === 'string', 'Invalid Program explanation.');
+      check(Array.isArray(module.sources) && module.sources.every(source => typeof source === 'string' && source !== '.' && path.posix.normalize(source) === source && !path.posix.isAbsolute(source) && !/[\\\0]/u.test(source) && !source.split('/').includes('..')), 'Invalid Program source references.');
+    }
+  }
   const roots = new Set();
   for (const subsystem of subsystems.values()) {
     check(typeof subsystem.root === 'string' && subsystem.root.length > 0 && path.posix.normalize(subsystem.root) === subsystem.root && !path.posix.isAbsolute(subsystem.root) && !/[\\\0]/u.test(subsystem.root) && !subsystem.root.split('/').includes('..') && !roots.has(subsystem.root), 'Subsystems require unique canonical directory roots.');
@@ -158,7 +185,7 @@ export function validateArchitectureFacts(snapshot) {
   }
   for (const dependency of packages.values()) {
     const owner = subsystems.get(dependency.subsystemId);
-    check(owner && owner.root === dependency.root && typeof dependency.opaque === 'boolean' && Boolean(owner.opaque) === dependency.opaque, 'Package requires its directory boundary owner.');
+    check(owner && (owner.root === dependency.root || (!dependency.opaque && owns(owner.root, dependency.root))) && typeof dependency.opaque === 'boolean' && Boolean(owner.opaque) === dependency.opaque, 'Package requires its directory boundary owner.');
     check(typeof dependency.name === 'string' && dependency.name.length > 0 && typeof dependency.manager === 'string' && files.has(`file:${dependency.manifest}`), 'Package requires a project declaration.');
     check(Array.isArray(dependency.evidence) && dependency.evidence.some(entry => files.get(`file:${entry.path}`)?.hash === entry.hash && entry.path === dependency.manifest), 'Package declaration evidence is stale.');
     if (dependency.declarations !== undefined) check(Array.isArray(dependency.declarations) && dependency.declarations.length > 0 && dependency.declarations.every(declaration => typeof declaration.requested === 'string' && Array.isArray(declaration.dependencyKinds) && dependency.evidence.some(entry => entry.path === declaration.manifest && files.get(`file:${entry.path}`)?.hash === entry.hash)), 'Package declarations require current project evidence.');
@@ -186,7 +213,6 @@ export function validateArchitectureFacts(snapshot) {
   check(snapshot.capabilities && typeof snapshot.capabilities === 'object' && Array.isArray(snapshot.diagnostics), 'Missing architecture coverage or diagnostics.');
   for (const name of ['symbols', 'dependencies', 'pages', 'runtimeCalls']) check(['complete', 'partial', 'unsupported', 'unconfigured'].includes(snapshot.capabilities[name]), 'Invalid architecture coverage.');
   if (snapshot.ui) {
-    validateArchitectureObservations(snapshot.ui, { files: snapshot.files, packages: snapshot.packages || [] });
     const recomputed = connectArchitectureObservations(snapshot.ui, snapshot.files, snapshot.packages || []);
     check(stableJson(recomputed.connections) === stableJson(snapshot.ui.connections), 'Controller connections disagree with their evidence.');
   }
