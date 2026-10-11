@@ -28,12 +28,20 @@ the complete source/Stack identity still matches and their source/package
 evidence validates. Changed or invalid observations require a fresh consumer
 inspection and yield an explicit stale diagnostic; they never silently join
 another revision. Explicit observations remain strict inputs.
+An embedding consumer may supply an async `observations(facts)` callback to
+inspect the freshly extracted architecture before publication. Source parsing
+runs once; the returned document is joined to that same scan. Source, Stack,
+subsystem and package identities are rechecked after inspection, and cancellation
+or invalid evidence retains the previous artifact. The callback owns its finite
+execution and emits no Genesis-specific UI rules.
 
 `indexCodebase()` and `genesis index [function-or-path...]` inspect only
 Git-visible source, using parsers selected through the current Stack for symbol and dependency observations. Architecture retains an inventory and directory ownership for files outside the selected parser coverage.
 They write deterministic `.genesis/machine-city.json` and
 `.genesis/program-city.json` projections and may return filtered function
 matches immediately.
+These replaceable JSON artifacts use compact serialization to reduce read and
+parse cost. Their schema, facts and default identity serialization are unchanged.
 
 Machine City contains physical directories and files, size weights, public and
 internal functions or methods, signatures, language, source/test role, and

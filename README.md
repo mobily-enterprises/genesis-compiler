@@ -948,6 +948,11 @@ text.
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the
 detailed Machine City and simple Program City projections.
+Its `observations` option accepts either a validated observation document or an
+async callback receiving the fresh architecture facts. A host can run its finite
+inspector inside that callback, avoiding a second source extraction. Genesis
+joins the result and rechecks source, Stack, subsystem and package inputs before
+writing compact derived JSON; failures and cancellation retain the prior index.
 `inspectEnvironment()` returns normalized Stack resource declarations,
 public non-secret defaults, value-free missing-input diagnostics, and dotenv
 projection paths without returning any supplied environment value.

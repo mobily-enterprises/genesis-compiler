@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase, inspectSubsystems } from '../src/index.js';
@@ -164,4 +164,41 @@ test('source-only indexing retains current UI observations and marks changed sou
   assert.equal(changed.ui, null);
   assert.ok(changed.diagnostics.some(diagnostic => diagnostic.code === 'ARCHITECTURE_UI_STALE'));
   await assert.rejects(indexCodebase({ projectRoot: root, observations }), { code: 'ARCHITECTURE_OBSERVATIONS_INVALID' });
+});
+
+test('an observation callback joins one scan and rejects inspection races before publication', async t => {
+  const source = 'export function run() { return 1; }\n';
+  const root = await testProject(t, { files: { 'index.js': source } });
+  const originalStack = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  const initial = await indexCodebase({ projectRoot: root });
+  const observation = facts => {
+    const file = facts.files.find(file => file.path === 'index.js');
+    assert.ok(facts.symbols.some(symbol => symbol.name === 'run'));
+    return { schema: 'genesis.architecture-observations.v1', adapter: 'fixture', inputs: [{ path: file.path, hash: file.hash }],
+      capabilities: { pages: 'complete', components: 'unsupported', entryOperations: 'unconfigured', operationUses: 'unconfigured' },
+      diagnostics: [], pages: [{ id: 'screen:run', title: 'Run', surface: 'desktop', kind: 'screen', file: file.path, resolution: 'resolved',
+        evidence: [{ path: file.path, hash: file.hash, start: { line: 1, column: 1 }, end: { line: 2, column: 1 } }] }],
+      registrations: [], components: [], componentUses: [], entryOperations: [], operationUses: [] };
+  };
+  let calls = 0;
+  const result = await indexCodebase({ projectRoot: root, observations: async facts => { calls++; return observation(facts); } });
+  assert.equal(calls, 1);
+  assert.equal(result.machine.architecture.ui.pages[0].fileId, 'file:index.js');
+  assert.deepEqual(result.machine.functions, initial.machine.functions);
+  validateArchitectureFacts(result.machine.architecture);
+  const artifact = path.join(root, '.genesis/machine-city.json');
+  const saved = await readFile(artifact, 'utf8');
+  assert.equal(saved.split('\n').length, 2, 'derived JSON stays compact without changing facts');
+  for (const failure of ['source', 'stack', 'invalid', 'cancel']) {
+    const controller = new AbortController();
+    await assert.rejects(indexCodebase({ projectRoot: root, signal: controller.signal, observations: async facts => {
+      if (failure === 'source') await writeFile(path.join(root, 'index.js'), source.replace('1', '2'));
+      if (failure === 'stack') await writeFile(path.join(root, 'genesis/stack.md'), `${originalStack}\n## Fixture inspection\n\nChanged inspection contract.\n`);
+      if (failure === 'cancel') controller.abort();
+      return failure === 'invalid' ? { ...observation(facts), inputs: [{ path: 'index.js', hash: 'stale' }] } : observation(facts);
+    } }), error => failure === 'cancel' ? error.name === 'AbortError' : error.code === (failure === 'invalid' ? 'ARCHITECTURE_OBSERVATIONS_INVALID' : 'ARCHITECTURE_SOURCE_CHANGED'));
+    assert.equal(await readFile(artifact, 'utf8'), saved, `${failure} retains the preceding valid snapshot`);
+    await writeFile(path.join(root, 'index.js'), source);
+    if (failure === 'stack') await writeFile(path.join(root, 'genesis/stack.md'), originalStack);
+  }
 });

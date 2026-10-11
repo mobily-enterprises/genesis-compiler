@@ -21,8 +21,8 @@ function stable(value) {
   return value;
 }
 
-export function stableJson(value) {
-  return `${JSON.stringify(stable(value), null, 2)}\n`;
+export function stableJson(value, { space = 2 } = {}) {
+  return `${JSON.stringify(stable(value), null, space)}\n`;
 }
 
 export function uniqueSorted(values = []) {

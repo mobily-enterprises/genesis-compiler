@@ -230,7 +230,7 @@ async function programCity(projectRoot) {
 
 async function writeIfChanged(projectRoot, relativePath, value) {
   const location = path.join(projectRoot, relativePath);
-  const source = stableJson(value);
+  const source = stableJson(value, { space: 0 });
   try {
     if (await readFile(location, 'utf8') === source) return false;
   } catch (error) {
@@ -261,6 +261,8 @@ export async function buildProjectIndex({
   signal,
 } = {}) {
   signal?.throwIfAborted();
+  const observationReader = typeof observations === 'function' ? observations : null;
+  if (observationReader) observations = null;
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root, { stackPackages });
   const packageRoots = stack.packageDiscovery.discoveries.flatMap(discovery => discovery.manifests.map(manifest => path.posix.join(path.posix.dirname(manifest), discovery.packageRoot)));
@@ -304,11 +306,18 @@ export async function buildProjectIndex({
     packages.push(...inspected.packages); packageInputs.push(...inspected.inputs); architectureDiagnostics.push(...inspected.diagnostics);
   }
   let previous;
-  if (!observations) {
+  if (!observations && !observationReader) {
     try { previous = JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8')).architecture; }
     catch (error) { if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
   }
   machine.architecture = buildArchitectureFacts({ machine, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, previous, inventory: files, cityRegions: stack.cityRegions });
+  if (observationReader) {
+    signal?.throwIfAborted();
+    observations = await observationReader(machine.architecture);
+    signal?.throwIfAborted();
+    if (!observations) throw new GenesisError('ARCHITECTURE_OBSERVATIONS_INVALID', 'An architecture inspector must return its observation document.');
+    machine.architecture = buildArchitectureFacts({ machine, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, inventory: files, cityRegions: stack.cityRegions });
+  }
   // Do not publish a join from different revisions or destroy the previous
   // valid artifact after an inspector/parser read racing a source change.
   const finalStates = await gitVisibleFileStates(root, { includePath });
