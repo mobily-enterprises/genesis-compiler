@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFile, rm } from 'node:fs/promises';
+import { mkdir, rename, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { inspectSubsystems, getContext, indexCodebase, generatePrompt, initialize, inspectProject } from '../src/index.js';
@@ -12,7 +12,7 @@ const file = 'genesis/program/unrelated/render.md';
 async function fixture(t) {
   return testProject(t, { stack: ['jskit-mysql'], files: {
     'src/forms.js': 'export function render() {}\n',
-    [file]: '# Render\n\nRenders forms.\n\n## Sources\n- `src/forms.js`\n\n## Public contract\nReturns a form.\n',
+    [file]: '# Render\n\nRenders forms.\n\n## Sources\n- Main: `src/forms.js`\n\n## Public contract\nReturns a form.\n',
     'genesis/subsystems.md': map(entry('forms', `- \`${file}\``, '- Table `database` `default` `forms`'), entry('accounts', '- Nothing.', '- Table `database` `default` `users`')),
   } });
 }
@@ -21,6 +21,7 @@ test('authored membership connects operations, context and City independently of
   const root = await fixture(t);
   const inspected = await inspectProgram(root);
   assert.equal(inspected.modules[0].subsystem, 'forms');
+  assert.equal(inspected.modules[0].mainSource, 'src/forms.js');
   assert.deepEqual(inspected.subsystems, ['forms', 'accounts', 'project']);
   const context = await getContext({ projectRoot: root, paths: ['src/forms.js'] });
   assert.deepEqual(context.subsystems.map(({ id }) => id), ['forms']);
@@ -28,6 +29,7 @@ test('authored membership connects operations, context and City independently of
   const city = await indexCodebase({ projectRoot: root });
   assert.equal(city.program.districts.length, 3);
   assert.equal(city.program.buildings[0].districtId, 'subsystem:forms');
+  assert.equal(city.program.buildings[0].mainSource, 'src/forms.js');
   const before = city.program.programHash;
   await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``, '- Table `database` `default` `definitions`')));
   assert.notEqual((await indexCodebase({ projectRoot: root })).program.programHash, before);
@@ -41,7 +43,7 @@ test('inspection and City preserve authored Markdown paragraphs and list spacing
   const publicContract = 'Submit a form.\n\nValidation errors stay beside their fields.\n\n- Keep the input.\n  Keep its order.\n\n```js\nconst first = 1;\n\nconst second = 2;\n```';
   const source = map(entry('forms', `- \`${file}\``)).replace('Owns forms.', description);
   await writeFile(path.join(root, 'genesis/subsystems.md'), source.replaceAll('\n', '\r\n'));
-  await writeFile(path.join(root, file), `# Render\n\nRenders forms.\n\n## Sources\n- \`src/forms.js\`\n\n## Public contract\n\n${publicContract}\n`);
+  await writeFile(path.join(root, file), `# Render\n\nRenders forms.\n\n## Sources\n- Main: \`src/forms.js\`\n\n## Public contract\n\n${publicContract}\n`);
   const inspected = await inspectProgram(root);
   assert.equal(inspected.subsystemMap.subsystems[0].description, description);
   assert.equal(inspected.modules[0].publicContract, publicContract);
@@ -52,7 +54,7 @@ test('inspection and City preserve authored Markdown paragraphs and list spacing
 
 test('preserving contract whitespace still rejects a blank public contract', async (t) => {
   const root = await fixture(t);
-  await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- `src/forms.js`\n\n## Public contract\n\n  \n\t\n');
+  await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- Main: `src/forms.js`\n\n## Public contract\n\n  \n\t\n');
   await assert.rejects(inspectProgram(root), { code: 'PROGRAM_INVALID' });
 });
 
@@ -113,10 +115,44 @@ test('shared data use retains distinct resource and schema identities', async (t
 
 test('a Program has one owner while its sources may cite another subsystem library', async t => {
   const root = await fixture(t);
-  await writeFile(path.join(root, 'src/library.js'), 'export function support() {}\n');
-  await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- `src/forms.js`\n- `src/library.js`\n\n## Public contract\nReturns a form.\n');
-  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``).replace('- Directory `src`', '- Directory `.`'), entry('library').replace('- Directory `library`', '- Directory `src`')).replace(/\n## `project`[\s\S]*$/, ''));
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``).replace('- Directory `src`', '- Directory `src/forms`'), entry('library').replace('- Directory `library`', '- Directory `src/library`')));
+  await mkdir(path.join(root, 'src/forms'));
+  await mkdir(path.join(root, 'src/library'));
+  await rename(path.join(root, 'src/forms.js'), path.join(root, 'src/forms/render.js'));
+  await writeFile(path.join(root, 'src/library/math.rs'), 'pub fn support() {}\n');
+  await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- `src/library/math.rs`\n- Main: `src/forms/render.js`\n\n## Public contract\nReturns a form.\n');
   const result = await inspectProgram(root);
   assert.equal(result.modules[0].subsystem, 'forms');
-  assert.deepEqual(result.modules[0].sources, ['src/forms.js', 'src/library.js']);
+  assert.deepEqual(result.modules[0].sources, ['src/library/math.rs', 'src/forms/render.js']);
+  assert.equal(result.modules[0].mainSource, 'src/forms/render.js');
+});
+
+test('Program requires exactly one explicit main source, never the first source by default', async t => {
+  const root = await fixture(t);
+  for (const sources of ['- `src/forms.js`', '- Main: `src/forms.js`\n- Main: `src/forms.js`']) {
+    await writeFile(path.join(root, file), `# Render\n\n## Sources\n${sources}\n\n## Public contract\nReturns a form.\n`);
+    await assert.rejects(inspectProgram(root), error => error.code === 'PROGRAM_MAIN_REQUIRED' && error.message.includes('- Main:'));
+  }
+});
+
+test('the main source belongs to the exact directory owner, including nested subsystems', async t => {
+  const root = await fixture(t);
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``), entry('library').replace('- Directory `library`', '- Directory `src/nested`')));
+  await mkdir(path.join(root, 'src/nested'));
+  await writeFile(path.join(root, 'src/nested/helper.py'), 'def helper(): pass\n');
+  await writeFile(path.join(root, file), '# Render\n\n## Sources\n- `src/forms.js`\n- Main: `src/nested/helper.py`\n\n## Public contract\nReturns a form.\n');
+  await assert.rejects(inspectProgram(root), { code: 'PROGRAM_MAIN_OWNER' });
+  await writeFile(path.join(root, file), '# Render\n\n## Sources\n- `src/nested/helper.py`\n- Main: `src/forms.js`\n\n## Public contract\nReturns a form.\n');
+  assert.equal((await inspectProgram(root)).modules[0].mainSource, 'src/forms.js');
+  await writeFile(path.join(root, file), '# Render\n\n## Sources\n- Main: `src/missing.go`\n\n## Public contract\nReturns a form.\n');
+  await assert.rejects(inspectProgram(root), { code: 'PROGRAM_SOURCE_MISSING' });
+});
+
+test('a project-root owner cannot take a one-letter subsystem anchor', async t => {
+  const root = await fixture(t);
+  await mkdir(path.join(root, 'a'));
+  await rename(path.join(root, 'src/forms.js'), path.join(root, 'a/forms.js'));
+  await writeFile(path.join(root, 'genesis/subsystems.md'), `# Subsystems\n\n${entry('project').replace('- Directory `project`', '- Directory `.`')}\n${entry('forms', `- \`${file}\``).replace('- Directory `src`', '- Directory `a`')}`);
+  await writeFile(path.join(root, file), '# Render\n\n## Sources\n- Main: `a/forms.js`\n\n## Public contract\nReturns a form.\n');
+  assert.equal((await inspectProgram(root)).modules[0].mainSource, 'a/forms.js');
 });

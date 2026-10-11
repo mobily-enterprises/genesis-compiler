@@ -9,7 +9,7 @@ technology material without guessing from the user's prose.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/context.js`
+- Main: `src/index/context.js`
 - `src/index/engineering.js`
 - `src/index/code-index.js`
 - `src/index/program.js`

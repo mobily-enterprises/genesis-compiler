@@ -43,12 +43,21 @@ One short explanation of why the boundary exists.
 
 ## Sources
 
-- `exact/authored/source/path`
+- Main: `exact/authored/main/source/path`
+- `exact/authored/supporting/source/path`
 
 ## Public contract
 
 Meaningful inputs, outputs, effects, failures, and guarantees.
 ```
+
+Every module requires exactly one `- Main:` source bullet. Choose the main
+source explicitly as the place to start reading the implementation; it need not
+be an executable entry point. It must belong to the module's owning subsystem,
+respecting more specific nested directory owners. Other Sources may cite shared
+libraries in other subsystems. Never infer the main file from source-list order,
+imports or file naming. When reconciling older modules, inspect the source and
+mark the anchor explicitly; indexing does not assign one for you.
 
 An optional `## Implementation map` may name only private helpers or seams that
 materially help a future agent change, trace, or debug the operation. It is

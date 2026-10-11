@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { check, verify } from '../src/index.js';
 import { GenesisError } from '../src/index/errors.js';
-import { testProject } from './helpers.js';
+import { testProject, writeSubsystemMap } from './helpers.js';
 
 test('verification records only exact successful code, Stack, and commands', async (t) => {
   const root = await testProject(t, {
@@ -109,7 +109,7 @@ Provides one public value.
 
 ## Sources
 
-- \`src/value.js\`
+- Main: \`src/value.js\`
 
 ## Public contract
 
@@ -119,6 +119,7 @@ Provides one public value.
 
 - \`value\` — stores the exported value.
 `);
+  await writeSubsystemMap(root, [['example', ['genesis/program/example/read-value.md'], '.']]);
   const result = await check({ projectRoot: root });
   assert.equal(result.program, 'valid');
   assert.equal(Object.hasOwn(result, 'programCurrent'), false);
@@ -139,7 +140,7 @@ Lists persistent notes.
 
 ## Sources
 
-- \`src/notes.js\`
+- Main: \`src/notes.js\`
 - \`src/storage.js\`
 
 ## Public contract
@@ -156,12 +157,14 @@ Finds one note.
 
 ## Sources
 
-- \`src/notes.js\`
+- Main: \`src/notes.js\`
 
 ## Public contract
 
 \`getNote()\` returns the selected note when it exists.
 `);
+
+  await writeSubsystemMap(root, [['notes', ['genesis/program/notes/list-notes.md', 'genesis/program/notes/get-note.md'], '.']]);
 
   const result = await check({ projectRoot: root });
   assert.equal(result.program, 'valid');
@@ -172,22 +175,23 @@ Finds one note.
   assert.deepEqual(result.subsystems, ['notes']);
 });
 
-test('Program modules require a subsystem directory and real cited source files', async (t) => {
+test('Program uses authored ownership rather than explanation folders and requires real source files', async (t) => {
   const root = await testProject(t, { files: { 'src/value.js': 'export const value = 1;\n' } });
   await mkdir(path.join(root, 'genesis/program'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/read-value.md'), `# Read value
 
 ## Sources
 
-- \`src/value.js\`
+- Main: \`src/value.js\`
 
 ## Public contract
 
 Returns the value.
   `);
+  await writeSubsystemMap(root, [['example', ['genesis/program/read-value.md'], '.']]);
   const rootLevel = await check({ projectRoot: root });
-  assert.equal(rootLevel.program, 'invalid');
-  assert.equal(rootLevel.diagnostics[0].code, 'PROGRAM_INVALID');
+  assert.equal(rootLevel.program, 'valid');
+  assert.deepEqual(rootLevel.subsystems, ['example']);
 
   await rm(path.join(root, 'genesis/program/read-value.md'));
   await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
@@ -195,12 +199,13 @@ Returns the value.
 
 ## Sources
 
-- \`src/value.js\`
+- Main: \`src/value.js\`
 
 ## Public contract
 
 Returns the value.
 `);
+  await writeSubsystemMap(root, [['example', [], '.']]);
   const languageNamed = await check({ projectRoot: root });
   assert.equal(languageNamed.program, 'invalid');
   assert.equal(languageNamed.diagnostics[0].code, 'PROGRAM_INVALID');
@@ -211,12 +216,13 @@ Returns the value.
 
 ## Sources
 
-- \`src/missing.js\`
+- Main: \`src/missing.js\`
 
 ## Public contract
 
   Returns the value.
 `);
+  await writeSubsystemMap(root, [['example', ['genesis/program/example/read-value.md'], '.']]);
   const missingSource = await check({ projectRoot: root });
   assert.equal(missingSource.program, 'invalid');
   assert.equal(missingSource.diagnostics[0].code, 'PROGRAM_SOURCE_MISSING');

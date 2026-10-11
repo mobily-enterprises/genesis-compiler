@@ -9,7 +9,9 @@ Delete stale or duplicate modules and do not edit code, tests, configuration,
 Blueprint, Stack, or `.genesis/`.
 
 When finished, summarize Program files created, updated, or removed and report
-genuine ambiguity.
+genuine ambiguity. Every module must designate exactly one main source with
+`- Main: \`path/to/source\`` in Sources. Inspect its implementation and choose a
+reading anchor in its owning subsystem; do not guess from source-list order.
 
 Maintain `genesis/subsystems.md` in the same implementation turn when a change
 adds, removes, or changes a subsystem responsibility, Program membership, or

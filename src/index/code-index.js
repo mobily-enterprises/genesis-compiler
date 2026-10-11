@@ -197,6 +197,7 @@ async function programCity(projectRoot) {
       subsystem: module.subsystem,
       districtId: module.subsystem === null ? null : subsystemId(module.subsystem),
       sources: module.sources,
+      mainSource: module.mainSource,
       sourceFileIds: module.sources.map(fileId),
     }));
     return {

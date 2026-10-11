@@ -7,7 +7,7 @@ embedding that preference in a host or technology Stack.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/engineering.js`
+- Main: `src/index/engineering.js`
 - `src/index/contracts.js`
 - `src/index/paths.js`
 - `profiles/engineering/baseline.md`

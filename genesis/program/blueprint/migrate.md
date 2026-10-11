@@ -7,7 +7,7 @@ running tool without confusing migration with new-project initialization.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/migration.js`
+- Main: `src/index/migration.js`
 - `src/index/project-format.js`
 - `src/index/init.js`
 - `src/index/check.js`

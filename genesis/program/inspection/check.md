@@ -7,7 +7,7 @@ software are semantically correct.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/check.js`
+- Main: `src/index/check.js`
 - `src/index/project-format.js`
 - `src/index/collaboration.js`
 - `src/index/engineering.js`

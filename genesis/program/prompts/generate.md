@@ -9,7 +9,7 @@ technology guidance for an agent the person already uses.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/prompt.js`
+- Main: `src/index/prompt.js`
 - `src/index/stack.js`
 - `src/index/engineering.js`
 - `src/index/collaboration.js`

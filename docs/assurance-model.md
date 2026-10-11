@@ -5,8 +5,10 @@ Genesis reports only facts it can establish mechanically:
 1. Blueprint, Engineering approach, Stack, and Program files satisfy their
    small structural formats, and the selected engineering profile exists in
    the installed versioned catalog.
-2. Program operations live in conceptual subsystem directories and cite real
-   source files. Optional helper maps are not mechanically certified.
+2. Each Program operation has one declared directory-bound subsystem owner and
+   cites real source files. It names exactly one main source in that subsystem;
+   supporting citations may cross subsystem boundaries. Optional helper maps
+   and the quality of the chosen reading anchor are not mechanically certified.
 3. Stack-declared environment inputs are present and non-placeholder. This does
    not prove that an external service is reachable; a verification command must
    establish that when it matters.

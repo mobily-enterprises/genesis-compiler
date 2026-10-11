@@ -6,7 +6,7 @@ People can select a configured starter for an empty or bootstrap-only Git projec
 
 - `src/index/template-catalog.js`
 - `src/index/template-source.js`
-- `src/index/template-project.js`
+- Main: `src/index/template-project.js`
 - `src/index/project-inspection.js`
 - `src/index/claude-hooks.js`
 - `test/templates.test.js`

@@ -8,7 +8,7 @@ the prompt for describing that code without importing, moving, or replacing it.
 - `src/index.js`
 - `src/cli.js`
 - `src/index/init.js`
-- `src/index/prompt.js`
+- Main: `src/index/prompt.js`
 - `prompts/describe.txt`
 
 ## Public contract

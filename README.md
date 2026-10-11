@@ -49,10 +49,16 @@ genesis/program/notes/list-notes.md
 genesis/program/notes/create-note.md
 ```
 
-The directory is a conceptual subsystem. Each file describes one public
+The directory organizes explanations; `genesis/subsystems.md` assigns each
+module to one directory-bound subsystem. Each file describes one public
 operation provided by that subsystem: an exported method, API action, route,
 command, UI operation, or equivalent entry point. Each module cites one or more
-real files under `## Sources`. There is no 1:1 source mapping: one operation may
+real files under `## Sources`. Every module requires exactly one
+`- Main: \`path/to/source\`` bullet naming its implementation's reading anchor.
+The main source belongs to the module's owning subsystem; other source bullets
+may cite shared libraries. It need not be an executable entry point. Existing
+modules need an explicitly chosen anchor before their Program can validate;
+indexing never guesses from source-list order. There is no 1:1 source mapping: one operation may
 span several files, helper files may be omitted, and one source may support
 multiple operations.
 

@@ -9,7 +9,7 @@ import { testProject, writeSubsystemMap } from './helpers.js';
 async function programModule(root, subsystem, operation, sourcePath, contract) {
   const directory = path.join(root, 'genesis/program', subsystem);
   await mkdir(directory, { recursive: true });
-  await writeFile(path.join(directory, `${operation}.md`), `# ${operation}\n\n## Sources\n\n- \`${sourcePath}\`\n\n## Public contract\n\n${contract}\n`);
+  await writeFile(path.join(directory, `${operation}.md`), `# ${operation}\n\n## Sources\n\n- Main: \`${sourcePath}\`\n\n## Public contract\n\n${contract}\n`);
 }
 
 test('context resolves only Program modules that cite the requested paths', async (t) => {

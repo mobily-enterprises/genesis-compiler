@@ -127,12 +127,18 @@ test('multiple same-line Vue scripts retain distinct callable identities and ful
 test('an authored map is the only owner list and uncovered source is rejected', () => {
   const machine = { codeHash: 'code', functions: [], symbols: [], buildings: [{ id: 'file:app/run.js', path: 'app/run.js', hash: 'hash' }, { id: 'file:app/nested/package.json', path: 'app/nested/package.json', hash: 'manifest' }], presentationRegions: [], presentationCampuses: [{ id: 'suggestion', path: 'app/nested' }] };
   const subsystemMap = { status: 'valid', identity: 'map', subsystems: [{ id: 'app', title: 'Application', description: 'Runs work.', sourceRoot: 'app', program: ['genesis/program/run.md'] }] };
-  const program = { status: 'valid', programHash: 'program', diagnostics: [], buildings: [{ id: 'operation:run', subsystem: 'app', path: 'genesis/program/run.md', title: 'Run', description: 'Runs work.', publicContract: 'Returns work.', implementationMap: '', sources: ['app/run.js', 'shared/library.js'] }] };
+  const program = { status: 'valid', programHash: 'program', diagnostics: [], buildings: [{ id: 'operation:run', subsystem: 'app', path: 'genesis/program/run.md', title: 'Run', description: 'Runs work.', publicContract: 'Returns work.', implementationMap: '', mainSource: 'app/run.js', sources: ['app/run.js', 'shared/library.js'] }] };
   const facts = buildArchitectureFacts({ machine, subsystemMap, program, stackHash: 'stack', packages: [{ id: 'package:owned', root: 'app/nested', name: 'owned', opaque: false, manager: 'npm', manifest: 'app/nested/package.json', evidence: [{ path: 'app/nested/package.json', hash: 'manifest' }], symbolCoverage: 'partial', entryPoints: [] }] });
   assert.deepEqual(facts.subsystems.map(owner => owner.root), ['app']);
   assert.equal(facts.packages[0].subsystemId, 'directory:app');
   assert.equal(facts.program.modules[0].subsystemId, 'directory:app');
   assert.equal(validateArchitectureFacts(facts), facts);
+  assert.equal(facts.program.modules[0].mainSource, 'app/run.js');
+  const invalidAnchor = structuredClone(facts);
+  invalidAnchor.program.modules[0].mainSource = 'shared/library.js';
+  assert.throws(() => validateArchitectureFacts(invalidAnchor), { code: 'ARCHITECTURE_INVALID' });
+  invalidAnchor.program.modules[0].mainSource = 'app/uncited.js';
+  assert.throws(() => validateArchitectureFacts(invalidAnchor), { code: 'ARCHITECTURE_INVALID' });
   const duplicate = structuredClone(facts);
   duplicate.program.modules.push(duplicate.program.modules[0]);
   assert.throws(() => validateArchitectureFacts(duplicate), { code: 'ARCHITECTURE_INVALID' });

@@ -7,7 +7,7 @@ returning supplied values or taking ownership of secrets.
 
 - `src/index.js`
 - `src/index/contracts.js`
-- `src/index/environment-files.js`
+- Main: `src/index/environment-files.js`
 - `src/index/stack.js`
 - `src/index/stack-environment-defaults.js`
 - `src/index/stack-environment-files.js`

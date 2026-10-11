@@ -10,7 +10,7 @@ data means.
 - `src/index/stack.js`
 - `src/index/stack-piece.js`
 - `src/index/stack-section.js`
-- `src/index/stack-section-inspection.js`
+- Main: `src/index/stack-section-inspection.js`
 
 ## Public contract
 

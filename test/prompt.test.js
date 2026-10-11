@@ -25,7 +25,7 @@ Lists notes.
 
 ## Sources
 
-- \`src/notes.js\`
+- Main: \`src/notes.js\`
 
 ## Public contract
 
@@ -229,7 +229,7 @@ Lists notes.
 
 ## Sources
 
-- \`src/notes.js\`
+- Main: \`src/notes.js\`
 
 ## Public contract
 
@@ -529,11 +529,13 @@ test('Program prompt repairs invalid explanation and includes Stack guidance', a
   });
   await mkdir(path.join(root, 'genesis/program/example'), { recursive: true });
   await writeFile(path.join(root, 'genesis/program/example/value.md'), '# Broken\n');
+  await writeSubsystemMap(root, [['example', ['genesis/program/example/value.md'], '.']]);
   const result = await generatePrompt({ projectRoot: root, task: 'program' });
   assert.equal(result.status, 'ready');
   assert.equal(result.warnings[0].code, 'PROGRAM_INVALID');
   assert.match(result.prompt, /Edit only `genesis\/subsystems\.md` and explanatory Markdown below\s+`genesis\/program\/`/u);
   assert.match(result.prompt, /do not edit code, tests/u);
+  assert.match(result.prompt, /Every module must designate exactly one main source/u);
   assert.match(result.prompt, /warm query cache/u);
 });
 

@@ -6,7 +6,7 @@ allowing a host to supply the one small piece of context it owns.
 ## Sources
 
 - `src/index.js`
-- `src/index/session-context.js`
+- Main: `src/index/session-context.js`
 - `src/index/host-context-resolver.js`
 - `src/cli.js`
 - `src/index/prompt.js`

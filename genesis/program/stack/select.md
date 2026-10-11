@@ -6,7 +6,7 @@ Records the technology guidance and checks that apply to the current project.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/stack.js`
+- Main: `src/index/stack.js`
 - `src/index/stack-ui-discovery.js`
 - `src/index/stack-project-contracts.js`
 - `src/index/stack-composition.js`

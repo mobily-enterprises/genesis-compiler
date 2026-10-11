@@ -150,6 +150,13 @@ export function validateArchitectureFacts(snapshot) {
       check(owner && owner.authoredId === module.subsystem && owner.program?.includes(module.path), 'Program operation requires its one declared subsystem owner.');
       for (const field of ['path', 'title', 'description', 'publicContract', 'implementationMap']) check(typeof module[field] === 'string', 'Invalid Program explanation.');
       check(Array.isArray(module.sources) && module.sources.every(source => typeof source === 'string' && source !== '.' && path.posix.normalize(source) === source && !path.posix.isAbsolute(source) && !/[\\\0]/u.test(source) && !source.split('/').includes('..')), 'Invalid Program source references.');
+      // Previously saved v1 indexes remain readable until an explicit re-scan.
+      // New authored modules must supply their anchor in inspectProgram.
+      if (module.mainSource !== undefined) {
+        check(typeof module.mainSource === 'string' && module.sources.includes(module.mainSource), 'Program main source must be a cited source.');
+        const mainOwner = [...subsystems.values()].filter(entry => owns(entry.root, module.mainSource)).sort((a, b) => (b.root === '.' ? 0 : b.root.length) - (a.root === '.' ? 0 : a.root.length))[0];
+        check(mainOwner?.id === owner.id, 'Program main source must belong to its declared subsystem.');
+      }
     }
   }
   const roots = new Set();

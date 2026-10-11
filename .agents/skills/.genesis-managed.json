@@ -6,11 +6,11 @@
       "source": "genesis:skills/genesis-deslop"
     },
     "genesis-program": {
-      "hash": "sha256:ceb357303c9c1a108e4eec411460699a9356f6b001f97b7928c309c1561e1d6e",
+      "hash": "sha256:a98d64ca36c4402eae1ed63ebb65d3b1c194bdcbea8e45191375a9b7a80ef753",
       "source": "genesis:skills/genesis-program"
     },
     "genesis-project": {
-      "hash": "sha256:afcc061453393f15370553237d7f0ea998fa97b9010a0c127d350fd2e7f6c3a9",
+      "hash": "sha256:a0160d94359ff3af79afe4e64e9e2b619de1c2f96c253aef3464c74eb5e29a76",
       "source": "genesis:skills/genesis-project"
     }
   }

@@ -7,7 +7,7 @@ those preferences in one host or repeating them in every user message.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/collaboration.js`
+- Main: `src/index/collaboration.js`
 - `src/index/contracts.js`
 - `src/index/paths.js`
 

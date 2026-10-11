@@ -5,7 +5,7 @@ making a host infer ownership from source directories or database names.
 
 ## Sources
 
-- `src/index/subsystems.js`
+- Main: `src/index/subsystems.js`
 - `src/index/program.js`
 - `src/index.js`
 - `src/cli.js`
@@ -33,3 +33,12 @@ directory roots without following links. Program/data ownership remains authored
 even when a map was previously missing or empty. A module may cite another
 subsystem’s source without gaining another owner. A ready map supplies the exact
 indexed owner list; uncovered source is an actionable error, not a new owner.
+
+Every Program module requires exactly one `- Main:` bullet in Sources. This
+explicit main source is the implementation's reading anchor, not necessarily
+an executable entry point. It must belong to the Program's owning subsystem;
+the longest matching directory root decides ownership, so a nested subsystem's
+file cannot anchor its parent. Missing or multiple anchors, missing source files
+and ownership mismatches report actionable diagnostics. Other cited files may
+belong to shared subsystems. Genesis never guesses an anchor from list order.
+Program inspection and City facts expose the authored `mainSource` path to hosts.

@@ -6,7 +6,7 @@ import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
 import { normalizeRelative } from './utils.js';
 
-const SOURCE_LINE = /^- `([^`]+)`$/u;
+const SOURCE_LINE = /^- (Main: )?`([^`]+)`$/u;
 const CONCEPT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 async function markdownFiles(projectRoot) {
@@ -90,7 +90,16 @@ function moduleContents(source, programPath) {
   const sourceLines = lines
     .slice(sourcesHeading[0].index + 1, contractHeading[0].index)
     .filter((line) => line.trim());
-  const sources = sourceLines.map((line) => line.match(SOURCE_LINE)?.[1]);
+  const sourceMatches = sourceLines.map((line) => line.match(SOURCE_LINE));
+  const sources = sourceMatches.map((match) => match?.[2]);
+  const mainSources = sourceMatches.filter((match) => match?.[1]).map((match) => match[2]);
+  if (mainSources.length !== 1) {
+    throw new GenesisError(
+      'PROGRAM_MAIN_REQUIRED',
+      `Program module needs exactly one Main source bullet (- Main: \`path/to/source\`): ${programPath}. Choose the reading anchor in its owning subsystem.`,
+      { path: programPath },
+    );
+  }
   const nextHeading = headings.find(({ index }) => index > contractHeading[0].index);
   const contractLines = lines
     .slice(contractHeading[0].index + 1, nextHeading?.index ?? lines.length);
@@ -128,6 +137,7 @@ function moduleContents(source, programPath) {
     title,
     description,
     sources: sources.map((sourcePath) => normalizeRelative(sourcePath)),
+    mainSource: normalizeRelative(mainSources[0]),
     publicContract: contractLines.join('\n').trim(),
     implementationMap,
   };
@@ -169,10 +179,21 @@ export async function inspectProgram(projectRoot) {
         );
       }
     }
+    const mainOwner = subsystemMap.subsystems
+      .filter((entry) => entry.sourceRoot === '.' || contents.mainSource.startsWith(`${entry.sourceRoot}/`))
+      .sort((left, right) => (right.sourceRoot === '.' ? 0 : right.sourceRoot.length) - (left.sourceRoot === '.' ? 0 : left.sourceRoot.length))[0];
+    if (mainOwner?.id !== assignments.get(programPath)) {
+      throw new GenesisError(
+        'PROGRAM_MAIN_OWNER',
+        `Program main source must belong to its owning subsystem: ${contents.mainSource} in ${programPath}. Choose an owned source or correct the Program assignment.`,
+        { path: programPath, mainSource: contents.mainSource, subsystem: assignments.get(programPath) },
+      );
+    }
     modules.push({
       path: programPath,
       name: identity.name,
       sources,
+      mainSource: contents.mainSource,
       subsystem: assignments.get(programPath) ?? null,
       title: contents.title,
       description: contents.description,

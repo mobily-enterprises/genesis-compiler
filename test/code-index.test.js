@@ -20,7 +20,7 @@ async function writeProgramModule(root) {
     '',
     '## Sources',
     '',
-    '- `src/catalog.js`',
+    '- Main: `src/catalog.js`',
     '',
     '## Public contract',
     '',
@@ -112,6 +112,7 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.equal(first.program.schema, 'genesis.program-city.v1');
   assert.equal(first.program.buildings.length, 1);
   assert.equal(first.program.buildings[0].title, 'List catalog items');
+  assert.equal(first.program.buildings[0].mainSource, 'src/catalog.js');
   assert.equal(first.program.buildings[0].implementationMap, '- `normalizeItem()` prepares one result.');
   assert.deepEqual(first.program.buildings[0].sourceFileIds, ['file:src/catalog.js']);
   assert.deepEqual(first.program.links, [{

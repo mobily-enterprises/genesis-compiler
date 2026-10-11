@@ -14,7 +14,7 @@ and hosts share the same navigation data.
 
 - `src/index.js`
 - `src/cli.js`
-- `src/index/code-index.js`
+- Main: `src/index/code-index.js`
 - `src/index/code-indexers/ast-grep.js`
 - `src/index/code-indexers/parsers.js`
 - `src/index/code-indexers/worker.js`

@@ -6,7 +6,7 @@ Unix identity without disabling Git's ownership check for unrelated work.
 ## Sources
 
 - `src/index.js`
-- `src/index/process.js`
+- Main: `src/index/process.js`
 - `src/index/git.js`
 
 ## Public contract
