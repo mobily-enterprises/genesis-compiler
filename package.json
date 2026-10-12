@@ -47,7 +47,7 @@
     "docs/parsers.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
     "@ast-grep/napi": "^0.45.1",
@@ -56,6 +56,7 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@ast-grep/lang-python": "0.0.6"
+    "@ast-grep/lang-python": "0.0.6",
+    "genesis-stack": "file:packages/genesis-stack"
   }
 }

@@ -65,6 +65,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
   assert.equal(Object.keys(manifest.dependencies).some((name) => name.startsWith('@ast-grep/lang-')), false);
   assert.equal(manifest.files.includes('docs/parsers.md'), true);
   assert.equal(Object.keys(manifest.dependencies).some((name) => name.startsWith('@jskit-ai/')), false);
+  assert.equal(Object.hasOwn(manifest.dependencies, 'genesis-stack'), false);
   assert.equal(Object.hasOwn(manifest, 'jskit'), false);
   assert.equal(manifest.files.includes('package.descriptor.mjs'), false);
   assert.equal(manifest.files.includes('.agents/plugins/marketplace.json'), true);

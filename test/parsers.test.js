@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 import { installParsers, listParsers, verifyParsers } from '../src/index.js';
+import { sha256 } from '../src/index/utils.js';
 
 const exec = promisify(execFile);
 const cli = path.resolve('bin/genesis.js');
@@ -88,14 +89,15 @@ test('failed installation preserves existing parsers and leaves no partial insta
 test('first-use indexing installs only a selected language with matching files and reports disabled installation', async (t) => {
   const f = await fixture(t);
   const loader = path.resolve('src/index/code-indexers/ast-grep.js');
-  await writeFile(path.join(f.root, 'example.py'), 'def hello():\n  return 1\n');
+  const source = 'def hello():\n  return 1\n';
+  await writeFile(path.join(f.root, 'example.py'), source);
   const { extractCodeIndexes } = await import('../src/index/code-indexers/ast-grep.js');
   await extractCodeIndexes({ indexers: ['python'], files: [], projectRoot: f.root });
   await extractCodeIndexes({ indexers: ['javascript'], files: [{ path: 'example.py' }], projectRoot: f.root });
   await assert.rejects(access(f.calls), { code: 'ENOENT' });
   const script = `
     const { extractCodeIndexes } = await import(${JSON.stringify(loader)});
-    const indexed = await extractCodeIndexes({ indexers: ['python'], files: [{ path: 'example.py' }], projectRoot: ${JSON.stringify(f.root)} });
+    const indexed = await extractCodeIndexes({ indexers: ['python'], files: [{ path: 'example.py', hash: ${JSON.stringify(sha256(source))} }], projectRoot: ${JSON.stringify(f.root)} });
     if (indexed.diagnostics.length) throw new Error(JSON.stringify(indexed.diagnostics));
     console.log(indexed.contributions[0].files[0].functions.length);
   `;

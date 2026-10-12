@@ -84,7 +84,7 @@ catalog as separate packages:
 npm install --global genesis-compiler genesis-stack
 ```
 
-`genesis-compiler` has no dependency on `genesis-stack` or on any framework.
+`genesis-compiler` has no runtime dependency on `genesis-stack` or on any framework.
 The catalog is static Markdown and contains the complete curated set of
 language, database, UI, and framework pieces. A host may supply another catalog
 through the same contract.
@@ -885,6 +885,13 @@ and hooks, regenerates derived indexes, and then returns a fresh `check`
 result. A newer project is never downgraded. Every project-scoped CLI
 invocation warns when the recorded format does not match the running CLI, and
 ordinary project operations stop until the migration is resolved.
+
+## Development
+
+Run `npm ci` in this source checkout, then `npm test`. The test command runs the
+original test files with file concurrency fixed at one. The local first-party
+catalogue is a development-only dependency so catalogue and starter tests work
+after a clean install; it is not required by the published compiler runtime.
 
 ## Public API
 
