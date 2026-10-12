@@ -10,6 +10,13 @@ SQLite file-backed persistence, migrations, and backup conventions.
 
 ## Guidance
 
+- For application integrations and payments, `integrations.json` remains the
+  configuration authority; SQLite stores app-owned connections, provider mappings,
+  event receipts, subscriptions and credit records only when the app needs them.
+  Keep provider secrets under the application's secret-storage policy.
+- Provider calls, signature verification and authorization belong to the app's
+  runtime. Database configuration alone does not implement a provider, and the
+  editor does not acquire ownership of application billing records.
 - Use the application's existing SQLite driver and migration owner. Declare a
   persistent database filename through the `database` resource semantic and
   the environment name the application actually reads. A driver selector such

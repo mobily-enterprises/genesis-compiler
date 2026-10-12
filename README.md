@@ -890,9 +890,12 @@ ordinary project operations stop until the migration is resolved.
 
 ```js
 import {
+  ARCHITECTURE_OBSERVATIONS_SCHEMA,
+  SOURCE_EXPLANATION_PROMPT_VERSION,
   adoptProject,
   addStack,
   check,
+  connectArchitectureObservations,
   generatePrompt,
   getContext,
   indexCodebase,
@@ -910,11 +913,16 @@ import {
   verifyParsers,
   parserEnvironment,
   migrate,
+  mergeArchitectureObservations,
   projectSessionContext,
   projectTurnContext,
   setCollaboration,
   setEngineeringProfile,
+  sourceExplanationGuidance,
+  sourceExplanationReviewGuidance,
   syncSkills,
+  validateArchitectureFacts,
+  validateArchitectureObservations,
   verify,
   withTrustedGitRepository,
 } from 'genesis-compiler';
@@ -953,6 +961,19 @@ async callback receiving the fresh architecture facts. A host can run its finite
 inspector inside that callback, avoiding a second source extraction. Genesis
 joins the result and rechecks source, Stack, subsystem and package inputs before
 writing compact derived JSON; failures and cancellation retain the prior index.
+`ARCHITECTURE_OBSERVATIONS_SCHEMA` identifies the neutral inspector document.
+`validateArchitectureObservations()` checks its evidence against supplied files
+and packages; `connectArchitectureObservations()` joins exact owners and
+controller operations. `mergeArchitectureObservations()` combines distinct
+inspectors while rejecting conflicting facts or package snapshots.
+`validateArchitectureFacts()` validates the combined architecture snapshot.
+These operations neither run a framework inspector nor claim complete runtime
+behavior.
+`sourceExplanationGuidance()` and `sourceExplanationReviewGuidance()` supply
+read-only informational interpretation and review prompts. The consumer owns
+bounded source selection, model execution and cache freshness, including
+`SOURCE_EXPLANATION_PROMPT_VERSION`. These explanations do not become Program
+contracts or coding-agent instructions.
 `inspectEnvironment()` returns normalized Stack resource declarations,
 public non-secret defaults, value-free missing-input diagnostics, and dotenv
 projection paths without returning any supplied environment value.
