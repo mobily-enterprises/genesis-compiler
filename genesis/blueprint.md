@@ -89,6 +89,10 @@ to another subsystem. Indexed views reuse these same boundaries and descriptions
 rather than deriving a competing owner list. A Program module may also record a short informational map of
 the important helpers needed to change its operation. Program is ordinary
 reviewable Markdown, not authority or a claim of semantic currency. Projects
+retain substantive responsibility explanations when regenerating a subsystem
+map. Changed boundaries reconcile their prose, Program membership and main-source
+anchors together; visual consumers shorten previews without changing the authored
+explanation or maintaining another subsystem list. Projects
 may add to or override a selected Stack component's Description, Guidance,
 Adoption, Post-change, and Deslop fields through a matching technology file
 below `genesis/stack/`. Post-change contributions from every selected component

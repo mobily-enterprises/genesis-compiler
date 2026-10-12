@@ -6,7 +6,7 @@
       "source": "genesis:skills/genesis-deslop"
     },
     "genesis-program": {
-      "hash": "sha256:a98d64ca36c4402eae1ed63ebb65d3b1c194bdcbea8e45191375a9b7a80ef753",
+      "hash": "sha256:b8fbca4e14ffef540b7062a9e8d84cd691dbbb82d938c67502b14681870c12cb",
       "source": "genesis:skills/genesis-program"
     },
     "genesis-project": {

@@ -15,6 +15,11 @@ result. Identify anything not inspected or genuinely uncertain.
 Edit only `genesis/blueprint.md`, `genesis/subsystems.md`, and explanatory Markdown below
 `genesis/program/`. Summarize every explanatory file created, updated, or
 removed.
+Write useful subsystem responsibility explanations covering purpose, scope,
+important parts and collaboration. Preserve substantive existing prose rather
+than replacing it with short visual captions. Reconcile changed directory owners,
+Program membership and required main-source anchors together; validate the map
+and Program after regeneration. Consumers reuse this canonical list.
 
 Maintain `genesis/subsystems.md` in the same implementation turn when a change
 adds, removes, or changes a subsystem responsibility, Program membership, or

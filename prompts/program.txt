@@ -12,6 +12,12 @@ When finished, summarize Program files created, updated, or removed and report
 genuine ambiguity. Every module must designate exactly one main source with
 `- Main: \`path/to/source\`` in Sources. Inspect its implementation and choose a
 reading anchor in its owning subsystem; do not guess from source-list order.
+Treat each subsystem responsibility as the full useful explanation, not a
+one-line map caption. Preserve substantive descriptions. If boundaries change,
+reconcile the prose, Program assignments and required main anchors with the new
+directory owners, including nested roots. Consumers read the current canonical
+map; there is no separate viewer-owned list to maintain. Validate both subsystem
+declarations and Program membership before reporting completion.
 
 Maintain `genesis/subsystems.md` in the same implementation turn when a change
 adds, removes, or changes a subsystem responsibility, Program membership, or

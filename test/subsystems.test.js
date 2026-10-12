@@ -52,6 +52,23 @@ test('inspection and City preserve authored Markdown paragraphs and list spacing
   assert.equal(city.program.buildings[0].publicContract, publicContract);
 });
 
+test('regenerated owners retain rich explanations and reconnect the same Program and main file', async t => {
+  const root = await fixture(t);
+  const before = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  const description = 'Builds and validates forms.\n\nOwns presentation and validation; account services supply identity.';
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(
+    entry('forms', `- \`${file}\``).replace('`forms` forms', '`form-editor` Form editor').replace('Owns forms.', description),
+    entry('accounts'),
+  ));
+  const after = (await indexCodebase({ projectRoot: root })).machine.architecture;
+  assert.equal(after.subsystems.find(owner => owner.root === 'src').authoredId, 'form-editor');
+  assert.equal(after.subsystems.find(owner => owner.root === 'src').description, description);
+  assert.equal(after.program.modules[0].id, before.program.modules[0].id);
+  assert.equal(after.program.modules[0].subsystemId, after.files.find(file => file.path === 'src/forms.js').subsystemId);
+  assert.equal(after.program.modules[0].mainSource, 'src/forms.js');
+  assert.deepEqual(after.program.modules[0].sources, ['src/forms.js']);
+});
+
 test('preserving contract whitespace still rejects a blank public contract', async (t) => {
   const root = await fixture(t);
   await writeFile(path.join(root, file), '# Render\n\nRenders forms.\n\n## Sources\n- Main: `src/forms.js`\n\n## Public contract\n\n  \n\t\n');
