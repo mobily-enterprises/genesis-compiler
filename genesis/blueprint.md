@@ -124,6 +124,8 @@ routes or a particular language. Direct external dependencies can appear as opaq
 public package boundaries with import paths and available public symbols.
 Project-owned workspaces keep inspectable directory ownership. Missing evidence
 remains visible as uncertainty.
+An excluded local package entry remains visible as an unavailable interface
+without preventing the rest of the architecture from loading.
 
 People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,

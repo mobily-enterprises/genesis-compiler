@@ -461,6 +461,11 @@ implementing source files.
 Both are derived JSON, not receipts, authority, or correctness claims. An
 extractor warning does not stop ordinary work.
 
+Local package exports whose entry files are excluded from indexing retain their
+declared import paths with unavailable symbol coverage and a diagnostic. They do
+not invalidate the rest of the architecture. After upgrading Genesis, run
+`genesis index` to regenerate an affected snapshot.
+
 The selected Stack decides which structural extractors run. Genesis uses the
 Tree-sitter-backed [ast-grep JavaScript API](https://ast-grep.github.io/guide/api-usage/js-api.html)
 through one shared engine. Built-in adapters cover JavaScript/TypeScript,

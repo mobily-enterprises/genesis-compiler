@@ -197,6 +197,11 @@ package entry interfaces and never join the project file/symbol inventory.
 Project-owned `file:` packages and packages declared by a containing workspace
 manifest reuse one inspectable directory owner. Workspace declarations apply to
 consumers inside their scope.
+Owned public entries outside the indexed source inventory (including Stack-excluded
+and Git-ignored files) retain their declared import paths with unsupported symbol
+coverage and an unavailable-interface diagnostic. Package inspection does not
+reintroduce their symbols or bypass source exclusions; indexed entries and opaque
+external interfaces retain their existing inspection rules.
 Workspace matching accepts array and `workspaces.packages` declarations, braces,
 exclusions and later explicit inclusion using npm's glob matcher. It uses the
 finite source inventory and works on the declared Node 22 minimum; dependency

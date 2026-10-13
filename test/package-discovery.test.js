@@ -93,6 +93,38 @@ test('project-owned file packages keep inspectable source ownership and exact en
   assert.equal(facts.packages[1].subsystemId, 'directory:packages/workspace');
 });
 
+test('owned package entries excluded from the source inventory retain unavailable coverage without invalidating architecture', async t => {
+  const root = await testProject(t, { stack: ['nodejs', 'jskit'], sections: [discovery], files: {
+    'package.json': '{"workspaces":["packages/*"],"dependencies":{"auth-web":"*","local":"file:packages/local"}}',
+    '.gitignore': 'packages/local/generated/\n',
+    'packages/auth-web/package.json': '{"name":"auth-web","exports":{".":"./src/index.js","./test/playwright":"./src/test/playwright.js"}}',
+    'packages/auth-web/src/index.js': 'export function login() {}',
+    'packages/auth-web/src/test/playwright.js': 'export function loginAsExistingUser() {}',
+    'packages/local/package.json': '{"name":"local","exports":"./generated/index.js"}',
+    'packages/local/generated/index.js': 'export function generated() {}',
+  } });
+  const result = await indexCodebase({ projectRoot: root });
+  const facts = result.machine.architecture;
+  validateArchitectureFacts(facts);
+  validateArchitectureFacts(JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).architecture);
+  const auth = facts.packages.find(entry => entry.name === 'auth-web');
+  assert.equal(auth.opaque, false);
+  assert.deepEqual(auth.entryPoints[0].symbols.map(symbol => symbol.name), ['login']);
+  const excluded = auth.entryPoints.find(entry => entry.importPath === './test/playwright');
+  const ignored = facts.packages.find(entry => entry.name === 'local').entryPoints[0];
+  for (const entry of [excluded, ignored]) {
+    assert.equal(facts.files.some(file => file.path === entry.file), false);
+    assert.deepEqual(entry.symbols, []);
+    assert.equal(entry.coverage, 'unsupported');
+    assert.ok(facts.diagnostics.some(diagnostic => diagnostic.code === 'NPM_INTERFACE_UNAVAILABLE' && diagnostic.path === entry.file));
+  }
+  assert.equal(facts.packages.find(entry => entry.name === 'local').symbolCoverage, 'unsupported');
+  assert.equal(result.status, 'completed-with-warning');
+  const invalid = structuredClone(facts);
+  invalid.packages.find(entry => entry.name === 'auth-web').entryPoints[0].symbols[0].sourceFile = excluded.file;
+  assert.throws(() => validateArchitectureFacts(invalid), /Public declaration source must match current indexed evidence/u);
+});
+
 test('workspace consumers share one local owner and one hoisted external boundary', async t => {
   const root = await testProject(t, { sections: [{ ...discovery, lines: [...discovery.lines, '- Manifest: `packages/client/package.json`', '- Manifest: `packages/feature/package.json`'] }], files: {
     'package.json': '{"workspaces":["packages/*"],"dependencies":{"boundary":"^1.0"}}',

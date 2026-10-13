@@ -134,6 +134,10 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
         const point = { importPath, target: entry.target, conditions: entry.conditions, file: canonical(relative) && canonical(publicPath) ? publicPath : null, symbols: [], coverage: 'unsupported' };
         record.entryPoints.push(point);
         if (entry.target.includes('*') || !point.file || !/\.(?:[cm]?js|jsx|tsx?|vue)$/u.test(point.file)) continue;
+        if (owned && !known.has(point.file)) {
+          diagnostics.push({ code: 'NPM_INTERFACE_UNAVAILABLE', path: point.file, message: `${name}: the project-owned public entry is outside the indexed source inventory.` });
+          continue;
+        }
         const file = await read(point.file, { indexed: Boolean(known.has(point.file)) });
         if (file) entries.push({ record, point, file });
       }
