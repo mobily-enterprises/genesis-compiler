@@ -26,6 +26,9 @@ in an isolated directory and checks the destination again before applying it.
 Only empty or known-bootstrap projects qualify. The operation preserves Git
 history and authored project preferences, applies source under a project lock,
 and rolls back files written by a failed copy. It runs no application commands.
+The empty bootstrap subsystem map does not replace the starter's authored map.
+A nonempty destination map is preserved; incompatibility with the imported Program
+rejects the import before any destination files change.
 
 Source snapshots reject unsafe paths, private environment files, installed
 dependencies and arbitrary links. Exact generated Claude discovery links to

@@ -32,6 +32,9 @@ async function fixture(t) {
   await addStack({ projectRoot: source, stackPackages, pieces: ['nodejs'] });
   await writeFile(path.join(source, 'genesis/blueprint.md'), '# Blueprint\n\nA small command-line application.\n');
   await writeFile(path.join(source, 'app.js'), 'console.log("starter");\n');
+  await mkdir(path.join(source, 'genesis/program'), { recursive: true });
+  await writeFile(path.join(source, 'genesis/program/run.md'), '# Run the application\n\nPrint the starter greeting.\n\n## Sources\n\n- Main: `app.js`\n\n## Public contract\n\nRunning the application prints a greeting.\n');
+  await writeFile(path.join(source, 'genesis/subsystems.md'), '# Subsystems\n\n## `application` Application\n\nOwns the greeting.\n\n### Source\n\n- Directory `.`\n\n### Program\n\n- `genesis/program/run.md`\n\n### Data owned\n\n- Nothing.\n\n### Data used\n\n- Nothing.\n');
   await commit(source);
   const catalog = { schemaVersion: 1, templates: [{ id: 'nodejs/public', technology: 'nodejs', name: 'Public', repository: source, branch: 'public' }] };
   return { source, target, catalog, options: { projectRoot: target, stackPackages, templateId: 'test:nodejs/public', templateSources: [{ namespace: 'test', catalog }] } };
@@ -64,6 +67,9 @@ test('applying a template preserves authored context and history and records the
   assert.equal(result.source.revision, (await exec('git', ['rev-parse', 'HEAD'], { cwd: source })).stdout.trim());
   assert.equal(await readFile(path.join(target, 'genesis/blueprint.md'), 'utf8'), intent);
   assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  assert.equal(await readFile(path.join(target, 'genesis/subsystems.md'), 'utf8'),
+    await readFile(path.join(source, 'genesis/subsystems.md'), 'utf8'),
+    'The empty destination bootstrap must not replace the starter map that owns its Program');
   assert.equal((await exec('git', ['rev-parse', 'HEAD'], { cwd: target })).stdout.trim(), before);
   assert.equal((await inspectProject({ projectRoot: target, stackPackages })).state, 'ready');
   for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop']) {
@@ -81,6 +87,17 @@ test('source repositories without Genesis cannot accidentally receive a template
   await writeFile(path.join(target, 'README.md'), 'Existing project');
   await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_NOT_EMPTY' });
   assert.equal(await readFile(path.join(target, 'README.md'), 'utf8'), 'Existing project');
+});
+
+test('an authored destination subsystem map is preserved when it conflicts with the starter', async (t) => {
+  const { source, target, options } = await fixture(t);
+  const authored = (await readFile(path.join(source, 'genesis/subsystems.md'), 'utf8'))
+    .replace('Owns the greeting.', 'Owns the planned project.')
+    .replace('- `genesis/program/run.md`', '- Nothing.');
+  await writeFile(path.join(target, 'genesis/subsystems.md'), authored);
+  await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_INVALID' });
+  assert.equal(await readFile(path.join(target, 'genesis/subsystems.md'), 'utf8'), authored);
+  await assert.rejects(readFile(path.join(target, 'app.js')), { code: 'ENOENT' });
 });
 
 test('templates containing links cannot write outside the destination', async (t) => {

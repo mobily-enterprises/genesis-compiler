@@ -84,6 +84,9 @@ Genesis never treats partial application code as an empty destination.
 
 The destination keeps its Git history, remotes, branch, meaningful Blueprint,
 collaboration/engineering choices, and authored Stack operation sections.
+An empty bootstrap subsystem map yields to the starter's authored map, keeping
+the imported Program connected to its source. A nonempty destination map remains
+authored project context; incompatible declarations fail validation before copying.
 Template Stack components/packages are combined with existing selections;
 existing complete operation sections take precedence. No dependency command,
 database command, agent, or Git commit runs during import. The result reports

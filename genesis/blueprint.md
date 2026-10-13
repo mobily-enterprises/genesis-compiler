@@ -4,6 +4,10 @@ Genesis is an agent-independent codebase companion. It turns a person's product
 intent and optional request into a complete prompt for the coding agent they
 already use. It also performs the small deterministic operations needed to
 inspect and verify an ordinary local Git project.
+Importing an application starter into an empty project retains the starter's
+explanatory subsystem map instead of replacing it with the empty bootstrap map.
+Authored destination context remains protected, and an invalid starter leaves
+the destination unchanged.
 Opening inspection excludes installed dependency files before collecting source
 paths, while retaining ignored application content when deciding whether a
 project is empty.
