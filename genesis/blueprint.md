@@ -260,3 +260,6 @@ without requiring login, and Accounts adds authentication and persistence.
 Maintainers publish the compiler and catalog independently from reviewed,
 committed source. The repository's release command accepts environment-supplied
 npm credentials on local computers, CI runners and hosted development projects.
+Publication skips identical releases already on npm and rejects changed content
+under an existing version. Interrupted releases can be retried from the same
+committed source using npm as their publication record.

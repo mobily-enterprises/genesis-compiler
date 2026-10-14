@@ -1119,7 +1119,8 @@ commands receive the saved value; credentials do not belong in source or chat.
 
 Update the selected package's version and lockfile, run the relevant checks,
 then commit and push the release source to `main`. Publish from a clean checkout
-whose `HEAD` matches `origin`'s actual `main`:
+whose `HEAD` matches `origin`'s actual `main`, with development dependencies
+installed through `npm ci`:
 
 ```bash
 npm run release:npm:publish -- compiler --dry-run
@@ -1129,10 +1130,17 @@ npm run release:npm:publish -- compiler
 ```
 
 Select `compiler` for `genesis-compiler` or `stack` for `genesis-stack`.
-Dry runs package the selected source without requiring a token or a clean
-published checkout. Real publishing checks npm authentication, uses a temporary
-private npm configuration, and removes that configuration on success or failure.
-It does not change versions or run tests. Published versions are immutable.
+Dry runs pack the selected source and check the registry without uploading,
+requiring a token, or requiring a clean published checkout. Real publishing
+checks npm authentication and the exact version before uploading. Matching
+releases are skipped; different contents under an existing version fail with
+the first differing file. Registry errors stop the operation. Tarball hashes
+are compared first; a different hash triggers a comparison of verified archive
+files and permissions, ignoring container timestamps and compression.
+The checked candidate tarball is the uploaded tarball. Temporary tarballs and
+private npm configuration are removed on success or failure. The command does
+not change versions or run tests. Published versions are immutable; after an
+interrupted upload, rerun the same committed release to skip matching versions.
 
 Hosted working sessions normally use a session branch. After saving or merging
 the work to `main`, publish from a separate clean clone of that published branch

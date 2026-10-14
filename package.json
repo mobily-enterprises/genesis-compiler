@@ -58,6 +58,7 @@
   },
   "devDependencies": {
     "@ast-grep/lang-python": "0.0.6",
-    "genesis-stack": "file:packages/genesis-stack"
+    "genesis-stack": "file:packages/genesis-stack",
+    "tar": "7.5.22"
   }
 }
