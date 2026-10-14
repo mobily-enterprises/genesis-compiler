@@ -19,6 +19,13 @@ software are semantically correct.
 
 ## Public contract
 
+`inspectProjectFormat({ projectRoot })` exposes the existing format reader through
+the library entry point. It discovers the Git repository using the ordinary trust
+boundary and reads its format marker, checking only for Genesis source existence
+when the marker is absent. It does not enumerate source, load a Stack catalog,
+parse guidance, write files, or cache the result. Its projection matches the
+`projectFormat` field from full inspection, including diagnostics and actions.
+
 Opening inspection classifies existing application content without collecting
 dependency paths under `node_modules`. Git excludes those paths before returning
 its file lists; ignored application files elsewhere still prevent treating an

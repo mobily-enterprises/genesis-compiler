@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+import { inspectProject, inspectProjectFormat } from '../src/index.js';
+import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
+
+const exec = promisify(execFile);
+
+async function project(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-format-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exec('git', ['init', '--quiet'], { cwd: root });
+  return root;
+}
+
+test('public format inspection matches opening inspection and reads changes immediately', async (t) => {
+  const root = await project(t);
+  const inspect = async (status, action) => {
+    const format = await inspectProjectFormat({ projectRoot: root });
+    assert.equal(format.status, status);
+    assert.equal(format.action, action);
+    assert.deepEqual(format, (await inspectProject({ projectRoot: root })).projectFormat);
+  };
+  await inspect('uninitialized', 'init');
+  await mkdir(path.join(root, 'genesis'));
+  await writeFile(path.join(root, 'genesis/blueprint.md'), '# Blueprint\n');
+  await inspect('unversioned', 'migrate');
+  for (const [source, status, action] of [
+    [`${CURRENT_PROJECT_FORMAT_VERSION}\n`, 'current', null],
+    [`${CURRENT_PROJECT_FORMAT_VERSION - 1}\n`, 'outdated', 'migrate'],
+    [`${CURRENT_PROJECT_FORMAT_VERSION + 1}\n`, 'newer', 'update-genesis'],
+    ['invalid\n', 'invalid', 'repair'],
+  ]) {
+    await writeFile(path.join(root, 'genesis/version'), source);
+    await inspect(status, action);
+  }
+  await rm(path.join(root, 'genesis/version'));
+  await inspect('unversioned', 'migrate');
+});
+
+test('format inspection discovers the repository without reading its index or Stack', async (t) => {
+  const root = await project(t);
+  const nested = path.join(root, 'src/nested');
+  await mkdir(nested, { recursive: true });
+  await mkdir(path.join(root, 'genesis'));
+  await writeFile(path.join(root, 'genesis/version'), `${CURRENT_PROJECT_FORMAT_VERSION}\n`);
+  await writeFile(path.join(root, 'genesis/stack.md'), 'not a valid Stack');
+  // Repository discovery works, but any source inventory using ls-files fails.
+  await writeFile(path.join(root, '.git/index'), 'unreadable index');
+  await assert.rejects(() => inspectProject({ projectRoot: root }));
+  assert.equal((await inspectProjectFormat({ projectRoot: nested })).status, 'current');
+});
+
+test('format inspection retains the Git repository requirement', async (t) => {
+  const root = await project(t);
+  await rm(path.join(root, '.git'), { recursive: true });
+  await assert.rejects(() => inspectProjectFormat({ projectRoot: root }), { code: 'GIT_REPOSITORY_REQUIRED' });
+});

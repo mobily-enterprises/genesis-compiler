@@ -915,6 +915,7 @@ import {
   inspectCollaboration,
   inspectEngineering,
   inspectEnvironment,
+  inspectProjectFormat,
   inspectSkills,
   inspectStackSection,
   installCodex,
@@ -947,6 +948,12 @@ The CLI can also prepare and verify parsers for an offline host; see
 [language parser management](docs/parsers.md).
 `migrate()` updates recognized older Genesis project-file formats and returns
 the resulting structural check for hosts such as Vibe64.
+`inspectProjectFormat({ projectRoot })` returns only the format marker's `path`,
+`status`, `projectVersion`, `supportedVersion`, `action`, and diagnostic when
+invalid. It retains Git repository discovery and trust checks, but does not
+enumerate application files, load Stack catalogs, or inspect project guidance.
+Missing markers distinguish uninitialized projects from unversioned Genesis
+material. Each call reads current state; it neither migrates nor writes files.
 `adoptProject()` also returns the initial `adopt` prompt for an existing
 codebase. `installCodex()` installs the optional global discovery plugin.
 `listEngineeringProfiles()`, `inspectEngineering()`, and

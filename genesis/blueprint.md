@@ -135,8 +135,11 @@ People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,
 and distinguish evidence from inference.
 
-Each initialized project records the format of its Genesis files. Genesis
-reports when that format differs from the format understood by the running
+Each initialized project records the format of its Genesis files. A narrow
+format inspection gives hosts compatibility information without inventorying
+application files or loading project guidance. It uses the same repository
+trust checks and format classifications as full inspection.
+Genesis reports when that format differs from the format understood by the running
 tool, including a concrete action that a host can follow. Recognized older or
 previously unversioned projects can be advanced deterministically; projects
 created by a newer Genesis are never downgraded. Initialization remains the
