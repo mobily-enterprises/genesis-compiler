@@ -47,6 +47,7 @@
     "docs/parsers.md"
   ],
   "scripts": {
+    "release:npm:publish": "node scripts/release-npm.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {

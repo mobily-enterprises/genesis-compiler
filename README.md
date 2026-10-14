@@ -1108,3 +1108,32 @@ need no map change. Existing maps must declare their source roots. Program modul
 map and one owner even when the old map was missing or empty. If the map is missing, empty or invalid, Program inspection reports the
 required authoring work instead of assigning operations from folder names.
 Initialization creates an empty map without replacing one.
+
+## Publishing this repository
+
+The release command uses `NPM_TOKEN` in the command's environment on a local
+computer, CI runner, or hosted development environment. Supply a token with
+publishing access to the selected package. In Vibe64, save it in the project's
+**Env → Development**, enable **Secret**, and choose **Add**. Managed shell
+commands receive the saved value; credentials do not belong in source or chat.
+
+Update the selected package's version and lockfile, run the relevant checks,
+then commit and push the release source to `main`. Publish from a clean checkout
+whose `HEAD` matches `origin`'s actual `main`:
+
+```bash
+npm run release:npm:publish -- compiler --dry-run
+# When the catalog also changed, publish it before the compiler:
+npm run release:npm:publish -- stack
+npm run release:npm:publish -- compiler
+```
+
+Select `compiler` for `genesis-compiler` or `stack` for `genesis-stack`.
+Dry runs package the selected source without requiring a token or a clean
+published checkout. Real publishing checks npm authentication, uses a temporary
+private npm configuration, and removes that configuration on success or failure.
+It does not change versions or run tests. Published versions are immutable.
+
+Hosted working sessions normally use a session branch. After saving or merging
+the work to `main`, publish from a separate clean clone of that published branch
+using the project's managed shell. Keep the working session on its own branch.

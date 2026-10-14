@@ -91,7 +91,7 @@ Owns root package configuration and development/support content not assigned to 
 - Directory `.`
 
 ### Program
-- Nothing.
+- `genesis/program/release/publish.md`
 
 ### Data owned
 - Nothing.

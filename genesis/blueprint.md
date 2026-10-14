@@ -256,3 +256,7 @@ rejected rather than followed.
 The official JSKIT starters are Basic app, Database app and Accounts app. They
 offer complete source with prepared test infrastructure; Database adds MySQL
 without requiring login, and Accounts adds authentication and persistence.
+
+Maintainers publish the compiler and catalog independently from reviewed,
+committed source. The repository's release command accepts environment-supplied
+npm credentials on local computers, CI runners and hosted development projects.
