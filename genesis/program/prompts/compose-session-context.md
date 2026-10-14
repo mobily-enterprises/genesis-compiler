@@ -27,7 +27,9 @@ Engineering and Collaboration approaches, concise Stack identity, the canonical 
 one explicitly supplied host-driver contribution. It returns normalized text
 and a stable identity. The driver receives only the host input explicitly
 provided for `scope: "session"`; Genesis validates the lane and bounded text
-result while treating host-specific fields as opaque.
+result while treating host-specific fields as opaque. The normalized session
+contribution accepts up to 24 KiB (24,576 UTF-8 bytes); larger contributions
+fail with `HOST_CONTEXT_INVALID` rather than losing instructions to truncation.
 For a current-format project, the session guide also reports selected-skill
 maintenance diagnostics, including outdated managed copies and their explicit
 synchronization command. Those diagnostics are returned as structured warnings.

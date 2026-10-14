@@ -10,7 +10,7 @@ import { listStackCatalogPieces } from './stack-catalog.js';
 import { normalizeSource, sha256, stableJson } from './utils.js';
 
 const HOST_CONTEXT_MAX_BYTES = Object.freeze({
-  session: 16 * 1024,
+  session: 24 * 1024,
   turn: 512,
 });
 

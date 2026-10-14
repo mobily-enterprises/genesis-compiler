@@ -61,6 +61,12 @@ native placement. The driver never receives or rewrites `userMessage`, and
 Genesis supports only the one explicitly supplied driver—there is no discovery
 or plugin registry.
 
+The normalized host-driver contribution may contain at most 24 KiB (24,576
+UTF-8 bytes) for a session and 512 bytes for a turn. Oversized contributions
+fail with `HOST_CONTEXT_INVALID`; Genesis does not truncate their instructions.
+These bounds apply to the host contribution, not the complete composed guide.
+Provider-specific delivery limits still apply to that complete guide.
+
 When the project-local Codex, Claude Code or OpenCode adapter runs in a separate process,
 the host can configure that same one-driver boundary without adding another
 prompt compositor:

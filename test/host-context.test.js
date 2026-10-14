@@ -38,6 +38,19 @@ test('session context composes one explicitly supplied host-driver contribution'
   assert.deepEqual(calls, [input, input]);
 });
 
+test('session host guidance accepts 24 KiB of UTF-8 text and rejects overflow without truncation', async (t) => {
+  const root = await testProject(t);
+  for (const text of ['x'.repeat(24 * 1024), 'é'.repeat(12 * 1024)]) {
+    const options = { projectRoot: root, hostDriverInput: { scope: 'session' } };
+    const result = await projectSessionContext({ ...options, hostDriver: () => text });
+    assert.ok(result.output.endsWith(`HOST CONTEXT\n\n${text}`));
+    await assert.rejects(
+      projectSessionContext({ ...options, hostDriver: () => `${text}x` }),
+      (error) => error.code === 'HOST_CONTEXT_INVALID' && /exceeds 24576 bytes/u.test(error.message),
+    );
+  }
+});
+
 test('turn context accepts only the requested lane and labels driver output untrusted', async () => {
   const hostDriver = ({ actor }) => `Current actor: ${JSON.stringify(actor.preferredAddressName)}`;
   const result = await projectTurnContext({
