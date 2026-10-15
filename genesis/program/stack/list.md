@@ -12,6 +12,7 @@ installed first-party catalog to bootstrap an unconfigured project.
 - `src/index/stack-piece.js`
 - `packages/genesis-stack/stacks/pieces/jskit.md`
 - `packages/genesis-stack/stacks/pieces/vue.md`
+- `packages/genesis-stack/stacks/pieces/nodejs.md`
 
 ## Public contract
 
@@ -29,6 +30,11 @@ JSKIT also proposes an opaque `Resource estimates` section for its app output
 and preparation. Node and Vue provide adoption guidance without another competing
 section. The consumer owns memory grammar and policy; Genesis continues to return
 only static text and its normal composition diagnostics.
+Node separately proposes a default-only `Connected development` section. Vibe64
+owns the `npm` default and the distinction between inspectable metadata and a
+complete executable recipe; Genesis does not interpret either. Existing project
+sections win. A current-format project missing this newly proposed section must
+explicitly reconcile its selected Stack rather than inherit a runtime default.
 
 ## Implementation map
 

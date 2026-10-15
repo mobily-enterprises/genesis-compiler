@@ -31,6 +31,13 @@ Node.js package, command, module, dependency, and test conventions.
 
 ## Adoption
 
+- The proposed `## Connected development` section declares Vibe64's default
+  connected package type, `npm`. It does not declare repositories or executable
+  preparation. When connected development is needed, preserve that default in
+  the complete project-owned section and declare the application's real source
+  map, preparation and verification commands. An explicit `custom` connection
+  uses its project-defined script instead of npm treatment. Do not invent a
+  working recipe from the component name.
 - Identify the package manager from the lockfile and preserve the existing
   module system, supported Node.js version, package entrypoints, and executable
   commands.
@@ -62,6 +69,10 @@ Node.js package, command, module, dependency, and test conventions.
   declaration. Never infer a command or add Node's estimate to a framework
   estimate for the same process tree. Host measurements and owner limits stay
   in runtime-local state, not in this source contract.
+
+## Connected development
+
+- Default package type: `npm`
 
 ## Deslop
 

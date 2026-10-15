@@ -68,3 +68,19 @@ project's complete reviewed section wins; a catalog upgrade never rewrites it.
 Projects with different output ids or commands must review the proposal during
 preparation. A project can omit estimates and use its host's generic starting
 policy. Neither the catalog nor the project stores host observations or limits.
+
+## Connected package default
+
+Node proposes Vibe64's opaque `Connected development` section containing only
+`- Default package type: \`npm\``. Vibe64 can inspect this default without treating
+it as a prepared development recipe. The project must add its real source-map,
+preparation and verification declarations before connected development can run;
+no repositories or commands are inferred from selecting Node. A project-owned
+section wins unchanged, including an explicit different default.
+
+For an existing current-format project whose selected Node catalog gains this
+proposal, Genesis reports `STACK_PROJECT_CONTRACTS_INCOMPLETE` if the project
+section is missing. Explicitly reconcile the already-selected Stack with
+`genesis stack add nodejs`, then review the materialized contract. Older project
+formats use the normal `genesis migrate` workflow. Catalog updates never install
+a hidden runtime default or rewrite an existing project section.

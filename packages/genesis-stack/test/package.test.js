@@ -79,6 +79,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
   const nodejs = await readFile(path.join(root, manifest.genesis.stackPieces, "nodejs.md"), "utf8");
   assert.doesNotMatch(nodejs, /^## Resource estimates$/mu);
   assert.match(nodejs, /Never infer a command/u);
+  assert.match(nodejs, /^## Connected development\n\n- Default package type: `npm`$/mu);
 
   const cpp = await readFile(path.join(root, manifest.genesis.stackPieces, "cpp.md"), "utf8");
   assert.match(cpp, /executable, a reusable library, or both/u);

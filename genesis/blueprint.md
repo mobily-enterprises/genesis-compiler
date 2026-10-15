@@ -246,6 +246,10 @@ They point to provider contracts without turning Genesis into an integration run
 SQLite guidance includes persistent filename declarations and consistent backups;
 its Laravel integration distinguishes the database filename from the driver
 selector. Applications own migrations and preservation of data during adoption.
+Node's catalog proposes a visible connected-package default without inventing
+repositories or executable preparation. The consuming editor owns its meaning;
+existing projects explicitly reconcile missing declarations, and their authored
+contracts remain authoritative.
 
 Claude Code discovers the same canonical project skills through relative links
 in `.claude/skills`; Genesis maintains those links alongside skills without

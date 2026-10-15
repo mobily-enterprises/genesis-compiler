@@ -9,3 +9,7 @@
 ## Verification
 
 - Verify `tests`: `npm` `test`
+
+## Connected development
+
+- Default package type: `npm`

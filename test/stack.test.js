@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { listStackPieces } from '../src/index.js';
+import { inspectStackSection, listStackPieces } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -179,7 +179,7 @@ test('an external Stack package exposes concrete host recipes without framework 
     pieces.find(({ id }) => id === 'jskit').extensions,
     ['Workspace setup', 'UI discovery', 'Outputs', 'Resource estimates', 'Deployment'],
   );
-  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').extensions, []);
+  assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').extensions, ['Connected development']);
   assert.deepEqual(pieces.find(({ id }) => id === 'php').extensions, []);
 });
 
@@ -243,6 +243,23 @@ test('current-format reads reject selected components whose contracts were not m
       && error.details.sections.includes('Outputs')
     ),
   );
+});
+
+test('Node connected default is materialized explicitly and preserves project-owned treatment', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'], materializeContracts: false, syncSkills: false });
+  await assert.rejects(readStack(root), error => error.code === 'STACK_PROJECT_CONTRACTS_INCOMPLETE'
+    && error.details.sections.includes('Connected development'));
+  await addStackPieces({ pieces: ['nodejs'], projectRoot: root });
+  const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(section.source, 'project');
+  assert.deepEqual(section.lines, ['- Default package type: `npm`']);
+
+  const stackPath = path.join(root, 'genesis/stack.md');
+  await writeFile(stackPath, (await readFile(stackPath, 'utf8')).replace('Default package type: `npm`', 'Default package type: `custom`'));
+  await addStackPieces({ pieces: ['vue'], projectRoot: root });
+  const retained = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(retained.source, 'project');
+  assert.deepEqual(retained.lines, ['- Default package type: `custom`']);
 });
 
 test('stack preparation is emitted once and preserves existing project contracts for review', async (t) => {
