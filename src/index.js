@@ -21,7 +21,7 @@ import { initializeProject } from './index/init.js';
 import { migrateProject } from './index/migration.js';
 import { installCodexPlugin } from './index/codex-plugin.js';
 import { inspectProjectEnvironment } from './index/environment-files.js';
-import { inspectProjectStackSection } from './index/stack-section-inspection.js';
+import { inspectProjectStackSection, inspectProjectStackSections } from './index/stack-section-inspection.js';
 import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
 import { uniqueSorted } from './index/utils.js';
@@ -159,6 +159,10 @@ export function inspectCollaboration(options) {
 
 export function inspectStackSection(options) {
   return inspectProjectStackSection(options);
+}
+
+export function inspectStackSections(options) {
+  return inspectProjectStackSections(options);
 }
 
 export function listEngineeringProfiles() {

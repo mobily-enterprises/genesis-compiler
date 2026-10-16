@@ -1005,6 +1005,13 @@ repository. It retains the same Stack validation and performs no writes or
 commands. Missing/invalid roots fail; this is never an automatic fallback from
 Git ownership or discovery errors.
 
+`inspectStackSections({ names, projectRoot, rootMode, stackPackages })` returns
+an array of those same section results in the requested order. Names must be
+distinct and the array must be nonempty. It discovers the root once and reads
+the Stack once, so related sections share one Stack identity. Each call reads
+current files; results are not cached across calls. Missing sections retain
+their ordinary `unconfigured` result and repository/directory rules are unchanged.
+
 Hosts that already validate access to a shared worktree may wrap an operation
 in `withTrustedGitRepository(absoluteWorktreeRoot, () => inspectEnvironment({
 projectRoot: absoluteWorktreeRoot }))`. This explicitly trusts that one

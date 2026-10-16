@@ -24,6 +24,9 @@ Hosts can also inspect an opaque Stack section from an explicitly selected
 source directory without Git metadata. This read-only mode uses that exact
 directory, never a containing repository; ordinary project inspection retains
 its repository discovery and trust checks.
+Hosts can read several named opaque sections together from one fresh Stack
+read, retaining each section's existing result and a shared Stack identity.
+Repeated calls observe current files rather than reusing a cached declaration.
 
 The person describes the product in a non-technical Blueprint and may select a
 project-wide engineering approach. Every approach keeps implementation easy to

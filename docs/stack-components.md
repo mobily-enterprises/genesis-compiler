@@ -184,6 +184,13 @@ discovery. Default library and CLI inspection continue to use the enclosing
 Git repository and its trust checks. Invalid modes or directory roots fail;
 there is no automatic fallback.
 
+When a consumer needs several related declarations, use
+`inspectStackSections({ names: ['First operation', 'Second operation'], projectRoot })`.
+It returns an array of the same `genesis.stack-section.v1` results in the requested
+order, using one repository discovery and one fresh Stack read. All results have
+the same Stack hash. The names array must be nonempty and contain no duplicates.
+The explicit directory mode is also supported; no cross-call cache is retained.
+
 ## Selection and identity
 
 `genesis stack add` records selected packages and component dependency closure,

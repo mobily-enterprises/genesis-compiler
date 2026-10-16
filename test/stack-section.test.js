@@ -1,13 +1,62 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectStackSection } from '../src/index.js';
+import { inspectStackSection, inspectStackSections } from '../src/index.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { parseStackPieceSource } from '../src/index/stack-piece.js';
 import { composeStackSections } from '../src/index/stack-section.js';
 import { testProject } from './helpers.js';
+
+test('batch inspection retains exact section results with one repository discovery and fresh reads', async (t) => {
+  const projectRoot = await testProject(t, {
+    sections: [
+      { name: 'First operation', lines: ['first value'] },
+      { name: 'Second operation', lines: ['second value'] },
+    ],
+  });
+  const names = ['Second operation', 'Missing operation', 'First operation'];
+  const expected = await Promise.all(names.map((name) => inspectStackSection({ projectRoot, name })));
+  const spawn = childProcess.spawn;
+  let discoveries = 0;
+  const mocked = t.mock.method(childProcess, 'spawn', function (command, args, ...rest) {
+    if (command === 'git' && args.includes('--show-toplevel')) discoveries++;
+    return spawn.call(this, command, args, ...rest);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { mocked.mock.restore(); syncBuiltinESMExports(); });
+  assert.deepEqual(await inspectStackSections({ projectRoot, names }), expected);
+  assert.equal(discoveries, 1);
+
+  const stackPath = path.join(projectRoot, 'genesis/stack.md');
+  await writeFile(stackPath, (await readFile(stackPath, 'utf8')).replace('first value', 'changed value'));
+  const changed = await inspectStackSections({ projectRoot, names });
+  assert.equal(discoveries, 2);
+  assert.equal(changed[2].content, 'changed value');
+  assert.notEqual(changed[0].stackHash, expected[0].stackHash);
+  assert.equal(changed[0].sectionHash, expected[0].sectionHash);
+  assert.equal(new Set(changed.map((section) => section.stackHash)).size, 1);
+});
+
+test('batch inspection preserves explicit directory scope and rejects invalid names', async (t) => {
+  const projectRoot = await testProject(t, {
+    sections: [{ name: 'Consumer operation', lines: ['snapshot content'] }],
+  });
+  const expected = await inspectStackSection({ name: 'Consumer operation', projectRoot });
+  await rm(path.join(projectRoot, '.git'), { recursive: true });
+  assert.deepEqual(await inspectStackSections({
+    names: ['Consumer operation'], projectRoot, rootMode: 'directory',
+  }), [expected]);
+  await assert.rejects(inspectStackSections({ names: ['Consumer operation'], projectRoot }), {
+    code: 'GIT_REPOSITORY_REQUIRED',
+  });
+  for (const names of [undefined, [], 'Consumer operation', ['Consumer operation', 'Consumer operation'], ['']]) {
+    await assert.rejects(inspectStackSections({ names, projectRoot, rootMode: 'directory' }));
+  }
+});
 
 test('explicit directory inspection reads a source snapshot without Git', async (t) => {
   const projectRoot = await testProject(t, {

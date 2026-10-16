@@ -20,6 +20,11 @@ Stack hash, and generic composition diagnostics. Genesis treats the body as an
 opaque value. The consumer that chose the section name owns its schema,
 validation, execution, and evidence of success.
 
+`inspectStackSections({ names, ...options })` returns an ordered array of the
+same section projections from one fresh Stack read and one root discovery.
+Names must be distinct and nonempty. Missing sections remain unconfigured,
+and every result shares the same Stack hash. A later call rereads current files.
+
 The library accepts `rootMode: "directory"` with an explicit absolute
 `projectRoot` for read-only source snapshots without Git metadata. It reads the
 exact directory through the same Stack parser, catalogue and projection; it
@@ -38,3 +43,4 @@ catalog, and an absent section is honestly unconfigured.
 - `opaqueStackSections()` — separates consumer sections from Genesis-owned Stack grammar without parsing their bodies.
 - `composeStackSections()` — applies project precedence and generic ambiguity diagnostics by exact section name.
 - `inspectProjectStackSection()` — emits the stable `genesis.stack-section.v1` projection.
+- `inspectProjectStackSections()` — reads related sections together through that same owner.
