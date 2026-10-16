@@ -44,6 +44,10 @@ and changed-file list. This creates newly required managed files and updates
 Genesis-owned skills and hooks while preserving authored or customized material.
 Repeating migration on a current project converges without another format
 change.
+It does not reconcile new catalog proposals for that current format. A missing
+project-owned contract still fails inspection; the explicit `genesis stack add`
+operation for an already-selected component materializes it while preserving
+authored sections and returning their preparation guidance.
 
 Before every non-help CLI invocation in a Git project, Genesis compares the
 project marker with the format supported by that CLI. A mismatch produces a

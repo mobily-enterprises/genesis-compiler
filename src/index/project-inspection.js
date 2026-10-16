@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { readBlueprint } from './blueprint.js';
 import { readCollaboration } from './collaboration.js';
@@ -125,6 +126,9 @@ export async function inspectProject({ projectRoot, stackPackages = [] } = {}) {
     try { await read(root); } catch (error) { result.diagnostics.push(asDiagnostic(error)); }
   }
   try { await inspectProgram(root); } catch (error) { result.diagnostics.push(asDiagnostic(error)); }
+  // Program resource validation can encounter the same Stack failure already reported above.
+  result.diagnostics = result.diagnostics.filter((diagnostic, index, diagnostics) =>
+    !diagnostics.slice(0, index).some((previous) => isDeepStrictEqual(previous, diagnostic)));
   if (result.diagnostics.length) return result;
   if (content.kind !== 'existing') {
     return { ...result, state: 'new', templateEligible: true, nextAction: 'create' };

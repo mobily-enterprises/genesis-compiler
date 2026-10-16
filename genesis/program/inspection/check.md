@@ -33,6 +33,8 @@ existing project as empty or eligible for a starter.
 The exact ignored OpenCode plugin-install scaffolding remains bootstrap content
 only when its generated ignore file, plugin-only manifest and npm lockfile agree.
 Authored OpenCode files and customized manifests retain the existing-content gate.
+Opening inspection reports identical diagnostics only once across its readers;
+diagnostics with different codes, messages or details remain separate.
 
 `check()` first returns a `projectFormat` projection containing the marker path,
 status, recorded project version, supported version, and corrective action a

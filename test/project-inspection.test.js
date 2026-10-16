@@ -7,6 +7,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { initialize, inspectProject } from '../src/index.js';
 import { inspectProjectContent } from '../src/index/project-inspection.js';
+import { testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 async function project(t) {
@@ -109,4 +110,23 @@ test('a missing Stack in a versioned project is a repair case', async (t) => {
   const result = await inspectProject({ projectRoot: root });
   assert.equal(result.state, 'attention');
   assert.equal(result.templateEligible, false);
+});
+
+test('opening reports a shared Stack failure once and retains independent diagnostics', async (t) => {
+  const root = await testProject(t, {
+    materializeContracts: false,
+    syncSkills: false,
+    files: {
+      'genesis/blueprint.md': '# Wrong title\n',
+      'genesis/subsystems.md': '# Subsystems\n\n## `app` Application\n\nOwns application data.\n\n'
+        + '### Source\n- Directory `.`\n\n### Program\n- Nothing.\n\n'
+        + '### Data owned\n- Table `database` `app` `people`\n\n### Data used\n- Nothing.\n',
+    },
+  });
+  const result = await inspectProject({ projectRoot: root });
+  assert.equal(result.state, 'attention');
+  assert.deepEqual(result.diagnostics.map(({ code }) => code), [
+    'BLUEPRINT_INVALID', 'STACK_PROJECT_CONTRACTS_INCOMPLETE',
+  ]);
+  assert.ok(result.diagnostics[1].details.sections.includes('Connected development'));
 });

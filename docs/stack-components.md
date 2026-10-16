@@ -265,3 +265,21 @@ previously effective declarations once and writing them into
 `genesis/stack.md`. Existing project sections win exactly as they did before.
 Current-format reads reject a selected component whose required contract was
 not materialized, so a tool upgrade cannot quietly substitute a new proposal.
+
+`genesis migrate` does not materialize newly added catalog proposals when the
+project already uses the current format. Reconcile those explicitly with the
+existing `genesis stack add` operation for an already-selected component. For
+example, if `nodejs` is selected and the missing heading is
+`## Connected development`, run `genesis stack add nodejs` and review its
+preparation prompt. This adds the Node `npm` default without choosing connected
+repositories or installing dependencies. Existing complete project sections
+remain authoritative; reconcile any proposed operation against the real source.
+Use the project's pinned compiler invocation when it declares `genesis-compiler`:
+`npm exec --no -- genesis stack add nodejs`.
+
+Before rolling out a catalog that adds operation proposals, operators should
+run read-only project inspection against representative existing projects with
+the candidate compiler and catalog. Arrange explicit reconciliation of affected
+projects before rollout. A format marker alone does not establish compatibility
+with new catalog proposals. Do not repair project contracts through opening,
+status reads or another lazy write path.

@@ -14,6 +14,9 @@ application has been described or that an application has been created.
 `genesis inspect project --json` is a read-only opening inspection shared by
 the CLI, session guidance, and hosts such as Vibe64:
 
+The diagnostics list reports each identical failure once, even when separate
+inspectors encounter it. Distinct failures remain available for repair.
+
 | State | Evidence | Next step |
 | --- | --- | --- |
 | `new` | No content beyond known bootstrap files | Choose a template or create through conversation |
