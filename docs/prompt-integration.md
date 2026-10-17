@@ -99,6 +99,10 @@ The executable returns exactly one JSON result:
   means the host already delivers through a native system field. This result
   is valid only for session scope.
 
+A validated complete host delivery is resolved before CLI project-format, Git
+root, or Stack inspection. Unclaimed conversations and host contributions retain
+the normal project diagnostics and composition. The resolver runs once per hook.
+
 Malformed results and configured-resolver failures fail the hook. An unavailable
 claimed owner must fail rather than returning `unclaimed`. Ownership belongs to
 the native conversation: these results do not change project hook files, so

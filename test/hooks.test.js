@@ -696,6 +696,59 @@ process.stdout.write(JSON.stringify(result));
   assert.equal(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'), hooks);
 });
 
+test('complete host delivery precedes project inspection and resolves ownership once', async (t) => {
+  const root = await testProject(t);
+  await initialize({ projectRoot: root });
+  await writeFile(path.join(root, 'genesis/version'), 'invalid-format');
+  const bin = path.join(root, 'bin');
+  await mkdir(bin);
+  await writeFile(path.join(bin, 'git'), `#!${process.execPath}
+process.stderr.write('Unexpected Git inspection'); process.exit(77);
+`, { mode: 0o700 });
+  const calls = path.join(root, 'resolver-calls');
+  const resolver = path.join(root, 'owner.mjs');
+  await writeFile(resolver, `#!${process.execPath}
+import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, 'called\\n');
+let input = ''; for await (const chunk of process.stdin) input += chunk;
+const { providerSessionId } = JSON.parse(input);
+process.stdout.write(JSON.stringify(providerSessionId === 'unclaimed' ? { kind: 'unclaimed' }
+  : providerSessionId === 'contribution' ? { kind: 'contribution', text: 'host addition' }
+  : { kind: 'delivery', text: providerSessionId === 'empty' ? '' : 'Complete guide' }));
+`, { mode: 0o700 });
+  const environment = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+    GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  let count = 0;
+  for (const [id, args, expected] of [
+    ['owned', [], 'Complete guide\n'],
+    ['empty', [], ''],
+    ['owned', ['--claude-part', '1'], 'Genesis session guidance, part 1 of 1 (read in numeric order):\nComplete guide'],
+    ['owned', ['--claude-part', '2'], ''],
+  ]) {
+    const result = await runCliWithInput(root, ['hook', 'session', ...args], {
+      environment, input: JSON.stringify({ session_id: id }),
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, expected);
+    assert.equal(result.stderr, '');
+    assert.equal(await readFile(calls, 'utf8'), 'called\n'.repeat(++count));
+  }
+  for (const id of ['unclaimed', 'contribution']) {
+    const result = await runCliWithInput(root, ['hook', 'session'], {
+      environment, input: JSON.stringify({ session_id: id }),
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /GIT_EXEC_FAILED: git failed: git exited with status 77/u);
+    assert.equal(await readFile(calls, 'utf8'), 'called\n'.repeat(++count));
+    const format = await runCliWithInput(root, ['hook', 'session'], {
+      environment: { ...environment, PATH: process.env.PATH }, input: JSON.stringify({ session_id: id }),
+    });
+    assert.equal(format.code, 0, format.stderr);
+    assert.match(format.stderr, /WARNING: genesis\/version must contain exactly one non-negative integer/u);
+    assert.equal(await readFile(calls, 'utf8'), 'called\n'.repeat(++count));
+  }
+});
+
 test('host hand-off rejects malformed responses and delivery outside session scope', async (t) => {
   const root = await testProject(t);
   const resolver = path.join(root, 'invalid-owner');

@@ -471,7 +471,7 @@ async function cliStackPackages(projectRoot, supplied) {
   return installedFirstPartyStackPackages({ projectRoot });
 }
 
-async function execute({ command, operands, options }, { signal } = {}) {
+async function execute({ command, operands, options }, { signal, hostContext = null } = {}) {
   if (command === 'parsers') {
     const parserOptions = {
       languages: operands.slice(1), all: options.all, directory: options.directory, signal,
@@ -576,23 +576,6 @@ async function execute({ command, operands, options }, { signal } = {}) {
       return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
     }
     const scope = operands[0];
-    if (scope === 'turn' && process.env.GENESIS_TURN_CONTEXT_ENABLED === '0') {
-      return { kind: 'turn', status: 'ready', output: '' };
-    }
-    if (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1') {
-      return { kind: 'session', status: 'ready', output: '' };
-    }
-    const nativeSession = await hookSessionInput();
-    const hostContext = await resolveConfiguredHostContext({
-      projectRoot,
-      ...nativeSession,
-      scope,
-    });
-    // Ownership is resolved for this native conversation, not for the project.
-    // A host-owned delivery already contains everything its runtime requires.
-    if (hostContext?.kind === 'delivery') {
-      return { kind: 'session', status: 'ready', output: hostContext.text };
-    }
     if (scope === 'turn') {
       return hostContext === null
         ? { kind: 'turn', status: 'ready', output: '' }
@@ -669,7 +652,25 @@ export async function runCli(argv = process.argv.slice(2)) {
       return 0;
     }
     options = parsed.options;
-    const projectFormat = parsed.command === 'parsers' ? null : await optionalProjectFormat(options.projectRoot || process.cwd());
+    const projectRoot = options.projectRoot || process.cwd();
+    let hookResult = null;
+    let hostContext = null;
+    if (parsed.command === 'hook' && parsed.operands[0] !== 'discover') {
+      const scope = parsed.operands[0];
+      if ((scope === 'turn' && process.env.GENESIS_TURN_CONTEXT_ENABLED === '0') ||
+          (scope === 'session' && process.env[SESSION_CONTEXT_INSTALLED_ENV] === '1')) {
+        hookResult = { kind: scope, status: 'ready', output: '' };
+      } else {
+        const nativeSession = await hookSessionInput();
+        hostContext = await resolveConfiguredHostContext({ projectRoot, ...nativeSession, scope });
+        // A validated owner supplies the complete delivery; project composition is unused.
+        if (hostContext?.kind === 'delivery') {
+          hookResult = { kind: 'session', status: 'ready', output: hostContext.text };
+        }
+      }
+    }
+    const projectFormat = hookResult || parsed.command === 'parsers'
+      ? null : await optionalProjectFormat(projectRoot);
     const formatDiagnostic = projectFormatDiagnostic(projectFormat);
     if (formatDiagnostic && !options.json) {
       line(process.stderr, `WARNING: ${formatDiagnostic.message}`);
@@ -680,7 +681,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     process.once('SIGINT', abort);
     process.once('SIGTERM', abort);
     const result = withProjectFormatWarning(
-      await withParserCancellation(controller.signal, () => execute(parsed, { signal: controller.signal })),
+      hookResult ?? await withParserCancellation(controller.signal, () => execute(parsed, { signal: controller.signal, hostContext })),
       projectFormat,
       formatDiagnostic,
     );

@@ -58,6 +58,10 @@ scope is the invoking agent's own current-task changes, committed or uncommitted
 explicit commits or ranges take precedence. Existing staging and unrelated work
 remain intact, and a dirty worktree is allowed.
 
+A validated complete host delivery is resolved before CLI project-format, Git
+root, or Stack inspection. Unclaimed conversations and host contributions retain
+the normal project diagnostics and composition. The resolver runs once per hook.
+
 The installed session adapters also support one explicit process-boundary
 resolver for a host whose driver cannot run inside the Genesis process. When
 `GENESIS_HOST_CONTEXT_RESOLVER` names one executable, `genesis hook session`

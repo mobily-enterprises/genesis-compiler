@@ -192,7 +192,8 @@ session adapter and host driver are in different processes, one explicitly
 configured executable may resolve either contribution from the provider's
 native session id and requested lane. There is no driver discovery or general
 plugin system. A host may instead claim complete instruction delivery for one
-native conversation. Independent command-line conversations keep standalone
+native conversation, without inspecting unused project metadata before forwarding
+that validated delivery. Independent command-line conversations keep standalone
 guidance in the same project without changing its hooks. An unavailable declared
 owner produces an error instead of silently switching delivery owners.
 
