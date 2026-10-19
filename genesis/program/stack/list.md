@@ -13,6 +13,7 @@ installed first-party catalog to bootstrap an unconfigured project.
 - `packages/genesis-stack/stacks/pieces/jskit.md`
 - `packages/genesis-stack/stacks/pieces/vue.md`
 - `packages/genesis-stack/stacks/pieces/nodejs.md`
+- `packages/genesis-stack/stacks/pieces/laravel.md`
 
 ## Public contract
 
@@ -30,8 +31,11 @@ JSKIT also proposes an opaque `Resource estimates` section for its app output
 and preparation. Node and Vue provide adoption guidance without another competing
 section. The consumer owns memory grammar and policy; Genesis continues to return
 only static text and its normal composition diagnostics.
-Node separately proposes a default-only `Connected development` section. Vibe64
-owns the `npm` default and the distinction between inspectable metadata and a
+Each package-ecosystem language piece, and Laravel, separately proposes a
+default-only `Connected development` section (Node `npm`, PHP and Laravel
+`composer`, Python `pip`, Ruby `bundler`, Go `gomod`, Rust `cargo`, Java
+`maven`, Kotlin `gradle`, C# `nuget`); C/C++ and shell propose none. Vibe64
+owns these defaults and the distinction between inspectable metadata and a
 complete executable recipe; Genesis does not interpret either. Existing project
 sections win. A current-format project missing this newly proposed section must
 explicitly reconcile its selected Stack rather than inherit a runtime default.

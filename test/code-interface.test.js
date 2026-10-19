@@ -27,7 +27,7 @@ test('public interfaces retain complete Unicode-safe declarations across every e
     { path: 'locals.go', source: 'package catalog\nfunc Load() int { var Local = 1; return Local }\n', declarations: [['Load', 'func Load() int { var Local = 1; return Local }']], internal: ['Local'] },
     { path: 'locals.kt', source: 'fun load(): Int { val Local = 1; return Local }\n', declarations: [['load', 'fun load(): Int { val Local = 1; return Local }']], internal: ['Local'] },
   ];
-  const root = await testProject(t, { stack: ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'], files: Object.fromEntries(cases.map(({ path, source }) => [path, source])) });
+  const root = await testProject(t, { stack: ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'], sections: [{ name: 'Connected development', lines: ['- Default package type: `npm`'] }], files: Object.fromEntries(cases.map(({ path, source }) => [path, source])) });
   const result = await indexCodebase({ projectRoot: root });
   for (const fixture of cases) await t.test(fixture.path, () => {
     const symbols = result.machine.architecture.symbols.filter(symbol => symbol.path === fixture.path);

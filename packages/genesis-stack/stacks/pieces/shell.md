@@ -28,6 +28,11 @@ Shell script function, process, environment, portability, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
+- This component has no package-ecosystem default and proposes no
+  `## Connected development` section. A connection it consumes should use an
+  explicit `custom` type with a project-defined script. When a project selects
+  several languages, its own complete `## Connected development` section
+  chooses the one default.
 
 ## Deslop
 

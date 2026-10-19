@@ -38,6 +38,12 @@ C and C++ translation-unit, header, callable, ownership, build, and test convent
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
+- This component has no package-ecosystem default and proposes no
+  `## Connected development` section. A connection it consumes should use an
+  explicit `custom` type with a project-defined script, for example a CMake
+  build that uses the connected source. When a project selects several
+  languages, its own complete `## Connected development` section chooses the
+  one default.
 
 ## Adoption
 

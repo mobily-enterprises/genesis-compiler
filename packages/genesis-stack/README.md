@@ -69,18 +69,42 @@ Projects with different output ids or commands must review the proposal during
 preparation. A project can omit estimates and use its host's generic starting
 policy. Neither the catalog nor the project stores host observations or limits.
 
-## Connected package default
+## Connected package defaults
 
-Node proposes Vibe64's opaque `Connected development` section containing only
-`- Default package type: \`npm\``. Vibe64 can inspect this default without treating
-it as a prepared development recipe. The project must add its real source-map,
-preparation and verification declarations before connected development can run;
-no repositories or commands are inferred from selecting Node. A project-owned
-section wins unchanged, including an explicit different default.
+Each package-ecosystem language piece proposes Vibe64's opaque
+`Connected development` section containing only
+`- Default package type: \`<type>\``:
 
-For an existing current-format project whose selected Node catalog gains this
+| Piece | Default |
+| --- | --- |
+| `nodejs` | `npm` |
+| `php` | `composer` |
+| `python` | `pip` |
+| `ruby` | `bundler` |
+| `go` | `gomod` |
+| `rust` | `cargo` |
+| `java` | `maven` |
+| `kotlin` | `gradle` |
+| `csharp` | `nuget` |
+| `laravel` | `composer` |
+
+Laravel requires `php` and `nodejs`, so its proposal supersedes theirs; npm
+front-end repositories can still declare an explicit `npm` type per connection.
+`cpp` and `shell` propose no default: their connections use an explicit
+`custom` type with a project script. Selecting several unrelated languages
+leaves the section as a project decision: `genesis stack add` succeeds, reports
+`STACK_SECTION_AMBIGUOUS` with each proposal, and the project authors one
+section choosing its default.
+
+Vibe64 can inspect this default without treating it as a prepared development
+recipe. The project must add its real source-map, preparation and verification
+declarations before connected development can run; no repositories or commands
+are inferred from selecting a language. A project-owned section wins unchanged,
+including an explicit different default.
+
+For an existing current-format project whose selected catalog gains this
 proposal, Genesis reports `STACK_PROJECT_CONTRACTS_INCOMPLETE` if the project
 section is missing. Explicitly reconcile the already-selected Stack with
-`genesis stack add nodejs`, then review the materialized contract. Older project
+`genesis stack add <component>`, then review the materialized contract. Older project
 formats use the normal `genesis migrate` workflow. Catalog updates never install
 a hidden runtime default or rewrite an existing project section.

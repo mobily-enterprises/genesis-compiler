@@ -180,7 +180,25 @@ test('an external Stack package exposes concrete host recipes without framework 
     ['Workspace setup', 'UI discovery', 'Outputs', 'Resource estimates', 'Deployment'],
   );
   assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').extensions, ['Connected development']);
-  assert.deepEqual(pieces.find(({ id }) => id === 'php').extensions, []);
+  for (const [id, type] of Object.entries({
+    php: 'composer',
+    python: 'pip',
+    ruby: 'bundler',
+    go: 'gomod',
+    rust: 'cargo',
+    java: 'maven',
+    kotlin: 'gradle',
+    csharp: 'nuget',
+    laravel: 'composer',
+  })) {
+    const piece = pieces.find((candidate) => candidate.id === id);
+    assert.ok(piece.extensions.includes('Connected development'), id);
+    const source = await readFile(path.join(root, `node_modules/genesis-stack/stacks/pieces/${id}.md`), 'utf8');
+    assert.match(source, new RegExp(`## Connected development\\n\\n- Default package type: \`${type}\`\\n`, 'u'), id);
+  }
+  for (const id of ['cpp', 'shell', 'vue', 'jskit', 'sqlite', 'mysql', 'postgresql']) {
+    assert.equal(pieces.find((candidate) => candidate.id === id).extensions.includes('Connected development'), false, id);
+  }
 });
 
 test('Laravel integrations materialize conventional database names and non-secret defaults', async (t) => {
@@ -262,6 +280,58 @@ test('Node connected default is materialized explicitly and preserves project-ow
   assert.deepEqual(retained.lines, ['- Default package type: `custom`']);
 });
 
+test('Laravel supersedes the PHP and Node connected defaults it requires', async (t) => {
+  const root = await testProject(t, { stack: ['laravel-sqlite'] });
+  const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(section.status, 'ready');
+  assert.equal(section.source, 'project');
+  assert.deepEqual(section.lines, ['- Default package type: `composer`']);
+});
+
+test('unrelated language defaults become a project decision instead of failing selection', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  const added = await addStackPieces({ pieces: ['jskit', 'python'], projectRoot: root });
+  const stackPath = path.join(root, 'genesis/stack.md');
+  const source = await readFile(stackPath, 'utf8');
+  assert.deepEqual(added.components, ['nodejs', 'jskit', 'python']);
+  assert.ok(added.changedFiles.includes('genesis/stack.md'));
+  assert.doesNotMatch(source, /## Connected development/u);
+  for (const name of ['Verification', 'Workspace setup', 'Outputs', 'Resource estimates', 'Deployment']) {
+    assert.match(source, new RegExp(`\\n## ${name}\\n`, 'u'), name);
+    assert.match(added.prompt, new RegExp(`### \`## ${name}\``, 'u'), name);
+  }
+  const [diagnostic] = added.diagnostics.filter(({ code }) => code === 'STACK_SECTION_AMBIGUOUS');
+  assert.deepEqual(diagnostic.details.sources, ['component:nodejs', 'component:python']);
+  assert.deepEqual(diagnostic.details.proposals, [
+    { source: 'component:nodejs', lines: ['- Default package type: `npm`'] },
+    { source: 'component:python', lines: ['- Default package type: `pip`'] },
+  ]);
+  assert.match(added.prompt, /Unresolved project decisions: `## Connected development`/u);
+  assert.match(added.prompt, /1\. Decide `## Connected development` first\./u);
+  assert.match(added.prompt, /Proposal from `component:nodejs`:\n\n~~~markdown\n- Default package type: `npm`\n~~~/u);
+  assert.match(added.prompt, /Proposal from `component:python`:\n\n~~~markdown\n- Default package type: `pip`\n~~~/u);
+
+  await assert.rejects(readStack(root), (error) => error.code === 'STACK_SECTION_AMBIGUOUS'
+    && error.details.name === 'Connected development'
+    && /Author one complete project `## Connected development` section/u.test(error.message)
+    && /- Default package type: `pip`/u.test(error.message));
+  await assert.rejects(
+    inspectStackSection({ name: 'Connected development', projectRoot: root }),
+    { code: 'STACK_SECTION_AMBIGUOUS' },
+  );
+  const repeated = await addStackPieces({ pieces: ['python'], projectRoot: root });
+  assert.equal(repeated.status, 'unchanged');
+  assert.match(repeated.prompt, /Decide `## Connected development` first/u);
+
+  await writeFile(stackPath, `${source.trimEnd()}\n\n## Connected development\n\n- Default package type: \`pip\`\n`);
+  const decided = await addStackPieces({ pieces: ['python'], projectRoot: root });
+  assert.equal(decided.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
+  assert.equal(decided.prompt, '');
+  const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(section.source, 'project');
+  assert.deepEqual(section.lines, ['- Default package type: `pip`']);
+});
+
 test('stack preparation is emitted once and preserves existing project contracts for review', async (t) => {
   const root = await testProject(t, {
     stack: [],
@@ -282,6 +352,7 @@ test('stack preparation is emitted once and preserves existing project contracts
 test('common language Stack pieces select shared structural indexers', async (t) => {
   const root = await testProject(t, {
     stack: ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'],
+    sections: [{ name: 'Connected development', lines: ['- Default package type: `npm`'] }],
   });
   const stack = await readStack(root);
   assert.deepEqual(stack.components.map(({ id }) => id), [

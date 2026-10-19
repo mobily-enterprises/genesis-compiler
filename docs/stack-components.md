@@ -157,9 +157,20 @@ validate a private schema, map runtimes, execute commands, or prove success.
 Proposal composition is intentionally small:
 
 1. An existing project section remains authoritative and is never overwritten.
-2. Without a project section, one component proposal is copied unchanged.
-3. Competing component proposals produce `STACK_SECTION_AMBIGUOUS`; Genesis
-   never merges their bodies or guesses a winner.
+2. A component's proposal supersedes the proposals of selected components it
+   requires, directly or transitively. Laravel's proposal therefore replaces
+   the PHP and Node proposals for the same heading.
+3. Without a project section, exactly one remaining proposal is copied
+   unchanged.
+4. Several remaining proposals from unrelated components are a project
+   decision. `genesis stack add` still succeeds, materializes every other
+   section, leaves that heading unwritten, and returns a
+   `STACK_SECTION_AMBIGUOUS` diagnostic whose details list each competing
+   source and its exact lines. Its preparation prompt quotes the proposals and
+   asks the agent to author one complete project section first. Current-format
+   reads, `genesis check`, inspection and context reject the Stack with the
+   same message until that section exists. Genesis never merges the bodies or
+   guesses a winner.
 
 After selection every effective opaque section is project-owned. The component
 catalog may improve later without silently changing the application's setup,
@@ -279,10 +290,16 @@ existing `genesis stack add` operation for an already-selected component. For
 example, if `nodejs` is selected and the missing heading is
 `## Connected development`, run `genesis stack add nodejs` and review its
 preparation prompt. This adds the Node `npm` default without choosing connected
-repositories or installing dependencies. Existing complete project sections
-remain authoritative; reconcile any proposed operation against the real source.
-Use the project's pinned compiler invocation when it declares `genesis-compiler`:
-`npm exec --no -- genesis stack add nodejs`.
+repositories or installing dependencies. Every package-ecosystem language piece
+proposes its own default the same way (PHP `composer`, Python `pip`, Ruby
+`bundler`, Go `gomod`, Rust `cargo`, Java `maven`, Kotlin `gradle`, C#
+`nuget`); Laravel proposes `composer`, superseding the PHP and Node proposals it
+requires. C/C++ and shell propose none. When several unrelated languages are
+selected, the add reports the competing defaults and the project authors one
+`## Connected development` section choosing its default. Existing complete
+project sections remain authoritative; reconcile any proposed operation against
+the real source. Use the project's pinned compiler invocation when it declares
+`genesis-compiler`: `npm exec --no -- genesis stack add nodejs`.
 
 Before rolling out a catalog that adds operation proposals, operators should
 run read-only project inspection against representative existing projects with

@@ -56,6 +56,7 @@ test('init reports when it only refreshes stale City indexes', async (t) => {
 test('Stack-selected indexers create detailed Machine City and simple Program City JSON', async (t) => {
   const root = await testProject(t, {
     stack: STACK,
+    sections: [{ name: 'Connected development', lines: ['- Default package type: `npm`'] }],
     files: {
       'src/catalog.js': [
         'export function listItems() { /* Preserve private application state. */ return normalizeItem([]); }',

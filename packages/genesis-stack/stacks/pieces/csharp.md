@@ -28,6 +28,17 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
+- The proposed `## Connected development` section declares Vibe64's default
+  connected package type, `nuget`. It does not declare repositories or
+  executable preparation. When connected development is needed, preserve that
+  default in the complete project-owned section and declare the application's
+  real Sources file and Prepare/Verify commands. An explicit `custom` connection
+  uses its project-defined script instead of `nuget` treatment. Do not invent a
+  working recipe from the component name.
+
+## Connected development
+
+- Default package type: `nuget`
 
 ## Deslop
 

@@ -46,6 +46,15 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   never accept an administrator flag from JSON. Keep commands usable from an
   ordinary CLI outside the editor. Verify with native tests and controlled
   provider fixtures; no Node or JSKIT runtime is required for integrations.
+- The proposed `## Connected development` section declares Vibe64's default
+  connected package type, `composer`; because Laravel requires `php` and
+  `nodejs`, it supersedes their proposals. It does not declare repositories or
+  executable preparation. When connected development is needed, preserve that
+  default in the complete project-owned section and declare the application's
+  real Sources file and Prepare/Verify commands. An npm front-end repository can
+  set an explicit `npm` type for its connection, and an explicit `custom`
+  connection uses its project-defined script. Do not invent a working recipe
+  from the component name.
 
 ## Adoption
 
@@ -87,6 +96,10 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 ## Verification
 
 - Verify `application`: `php` `artisan` `test`
+
+## Connected development
+
+- Default package type: `composer`
 
 ## Deslop
 

@@ -81,6 +81,26 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.match(nodejs, /Never infer a command/u);
   assert.match(nodejs, /^## Connected development\n\n- Default package type: `npm`$/mu);
 
+  for (const [id, type] of Object.entries({
+    php: "composer",
+    python: "pip",
+    ruby: "bundler",
+    go: "gomod",
+    rust: "cargo",
+    java: "maven",
+    kotlin: "gradle",
+    csharp: "nuget",
+    laravel: "composer"
+  })) {
+    const piece = await readFile(path.join(root, manifest.genesis.stackPieces, `${id}.md`), "utf8");
+    assert.match(piece, new RegExp(`^## Connected development\\n\\n- Default package type: \`${type}\`$`, "mu"), id);
+    assert.equal(piece.match(/^## Connected development$/gmu).length, 1, id);
+  }
+  for (const id of ["cpp", "shell", "vue", "jskit", "mysql", "postgresql", "sqlite"]) {
+    const piece = await readFile(path.join(root, manifest.genesis.stackPieces, `${id}.md`), "utf8");
+    assert.doesNotMatch(piece, /^## Connected development$/mu, id);
+  }
+
   const cpp = await readFile(path.join(root, manifest.genesis.stackPieces, "cpp.md"), "utf8");
   assert.match(cpp, /executable, a reusable library, or both/u);
   assert.match(cpp, /do not survey alternative\s+build systems, libraries, engines, or layouts/u);
