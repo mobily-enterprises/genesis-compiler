@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { publicationFixture as fixture } from "./npm-publication-fixture.js";
@@ -51,6 +51,20 @@ test("refuses missing credentials, wrong branch, dirty source, and unpushed sour
       assert.deepEqual(await f.calls(), []);
     });
   }
+});
+
+test("refuses a compiler release whose Codex plugin manifest has another version", async t => {
+  const f = await fixture(t);
+  const manifest = path.join(f.repo, "plugins/genesis/.codex-plugin/plugin.json");
+  await mkdir(path.dirname(manifest), { recursive: true });
+  await writeFile(manifest, JSON.stringify({ name: "genesis", version: "0.9.0" }) + "\n");
+  f.git("add", ".");
+  f.git("commit", "-m", "Stale plugin manifest");
+  f.git("push", "origin", "main");
+  const result = f.run(["compiler"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Codex plugin manifest version 0\.9\.0 must equal package version 1\.0\.0/);
+  assert.deepEqual(await f.calls(), []);
 });
 
 test("dry run uses selected package without credentials or publication", async t => {

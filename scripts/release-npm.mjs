@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -26,6 +27,15 @@ async function main() {
   }
   const cwd = target === "stack" ? path.join(root, "packages/genesis-stack") : root;
   const dryRun = flags.includes("--dry-run");
+  if (target === "compiler") {
+    // Codex compares an installed plugin with this manifest, so it must carry the released version.
+    const manifest = path.join(root, "plugins/genesis/.codex-plugin/plugin.json");
+    const { version } = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+    const pluginVersion = existsSync(manifest) ? JSON.parse(await readFile(manifest, "utf8")).version : version;
+    if (pluginVersion !== version) {
+      throw new Error(`Codex plugin manifest version ${pluginVersion} must equal package version ${version}.`);
+    }
+  }
   const token = String(process.env.NPM_TOKEN || "").trim();
   if (!dryRun && !token) throw new Error("NPM_TOKEN is required for publish.");
   const git = args => execFileSync("git", args, {
