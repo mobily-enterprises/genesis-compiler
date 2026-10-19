@@ -1120,39 +1120,21 @@ Initialization creates an empty map without replacing one.
 
 ## Publishing this repository
 
-The release command uses `NPM_TOKEN` in the command's environment on a local
-computer, CI runner, or hosted development environment. Supply a token with
-publishing access to the selected package. In Vibe64, save it in the project's
-**Env → Development**, enable **Secret**, and choose **Add**. Managed shell
-commands receive the saved value; credentials do not belong in source or chat.
+Genesis has no release command of its own. `genesis-compiler` and
+`genesis-stack` are released by the Vibe64 Online deploy, which runs the
+published JSKIT release tool against a clean clone of this repository's `main`.
+Genesis does not depend on that tool.
 
-Update the selected package's version and lockfile (for the compiler, also the
-packaged Codex plugin version in `plugins/genesis/.codex-plugin/plugin.json`,
-which must equal `package.json`), run the relevant checks,
-then commit and push the release source to `main`. Publish from a clean checkout
-whose `HEAD` matches `origin`'s actual `main`, with development dependencies
-installed through `npm ci`:
+The release covers both packages: the root `genesis-compiler` and
+`packages/genesis-stack`, which the root reaches through its `file:`
+development dependency. A package whose packed contents differ from its current
+npm version receives a patch version increment; unchanged packages keep their
+version and are not republished. The catalog is published before the compiler.
+The root `package.json` `jskitRelease.versionFiles` entry keeps the packaged
+Codex plugin version in `plugins/genesis/.codex-plugin/plugin.json` equal to
+the compiler version, because Codex compares an installed plugin with that
+manifest. The release commits the version changes to `main` as
+`Release <package@version, ...>` and pushes them.
 
-```bash
-npm run release:npm:publish -- compiler --dry-run
-# When the catalog also changed, publish it before the compiler:
-npm run release:npm:publish -- stack
-npm run release:npm:publish -- compiler
-```
-
-Select `compiler` for `genesis-compiler` or `stack` for `genesis-stack`.
-Dry runs pack the selected source and check the registry without uploading,
-requiring a token, or requiring a clean published checkout. Real publishing
-checks npm authentication and the exact version before uploading. Matching
-releases are skipped; different contents under an existing version fail with
-the first differing file. Registry errors stop the operation. Tarball hashes
-are compared first; a different hash triggers a comparison of verified archive
-files and permissions, ignoring container timestamps and compression.
-The checked candidate tarball is the uploaded tarball. Temporary tarballs and
-private npm configuration are removed on success or failure. The command does
-not change versions or run tests. Published versions are immutable; after an
-interrupted upload, rerun the same committed release to skip matching versions.
-
-Hosted working sessions normally use a session branch. After saving or merging
-the work to `main`, publish from a separate clean clone of that published branch
-using the project's managed shell. Keep the working session on its own branch.
+Changes reach npm only through that deploy. Commit and push them to `main` as
+usual; there is nothing to version or publish by hand.

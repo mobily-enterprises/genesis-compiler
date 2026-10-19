@@ -47,8 +47,12 @@
     "docs/parsers.md"
   ],
   "scripts": {
-    "release:npm:publish": "node scripts/release-npm.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "jskitRelease": {
+    "versionFiles": [
+      "plugins/genesis/.codex-plugin/plugin.json"
+    ]
   },
   "dependencies": {
     "@ast-grep/napi": "^0.45.1",
@@ -58,7 +62,6 @@
   },
   "devDependencies": {
     "@ast-grep/lang-python": "0.0.6",
-    "genesis-stack": "file:packages/genesis-stack",
-    "tar": "7.5.22"
+    "genesis-stack": "file:packages/genesis-stack"
   }
 }
