@@ -28,9 +28,6 @@ Node.js package, command, module, dependency, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-
-## Adoption
-
 - The proposed `## Connected development` section declares Vibe64's default
   connected package type, `npm`. It does not declare repositories or executable
   preparation. When connected development is needed, preserve that default in
@@ -38,6 +35,9 @@ Node.js package, command, module, dependency, and test conventions.
   map, preparation and verification commands. An explicit `custom` connection
   uses its project-defined script instead of npm treatment. Do not invent a
   working recipe from the component name.
+
+## Adoption
+
 - Identify the package manager from the lockfile and preserve the existing
   module system, supported Node.js version, package entrypoints, and executable
   commands.

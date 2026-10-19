@@ -124,12 +124,10 @@ export async function checkProject({
     projectRoot: root,
     stackPackages,
   });
-  const extensionDiagnostics = stack.extensions.flatMap(({ diagnostics }) => diagnostics);
   const diagnostics = [
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...skills.diagnostics,
     ...missingResources,
-    ...extensionDiagnostics,
     ...(verification.status === 'invalid' ? [{
       code: 'VERIFICATION_EVIDENCE_INVALID',
       message: 'Saved verification evidence is malformed.',
@@ -145,7 +143,6 @@ export async function checkProject({
   if (missingResources.length > 0) {
     guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
   }
-  if (extensionDiagnostics.length > 0) guidance.push('Resolve the competing consumer-owned Stack sections.');
   if (['missing', 'stale'].includes(verification.status)) guidance.push('Run genesis verify to refresh concrete evidence.');
   if (verification.status === 'unconfigured') guidance.push('Add project verification commands to genesis/stack.md.');
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
@@ -154,7 +151,6 @@ export async function checkProject({
     || engineering.status === 'defaulted'
     || ['missing', 'outdated'].includes(skills.status)
     || missingResources.length > 0
-    || extensionDiagnostics.length > 0
     || ['missing', 'stale', 'unconfigured'].includes(verification.status);
 
   return {
@@ -169,9 +165,7 @@ export async function checkProject({
     skills: skills.status,
     program: program.status,
     environment: projectEnvironment.status,
-    extensions: extensionDiagnostics.length > 0
-      ? 'blocked'
-      : stack.extensions.length > 0 ? 'ready' : 'unconfigured',
+    extensions: stack.extensions.length > 0 ? 'ready' : 'unconfigured',
     resources: missingResources.length > 0 ? 'missing' : 'inputs-present',
     verification: verification.status,
     programFiles: program.files,

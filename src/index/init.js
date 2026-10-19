@@ -21,7 +21,7 @@ import {
   inspectProjectFormatAtRoot,
   requireCurrentProjectFormat,
 } from './project-format.js';
-import { EMPTY_STACK_SOURCE, readStack } from './stack.js';
+import { EMPTY_STACK_SOURCE, readStack, stackDecisionResult } from './stack.js';
 
 async function createIfMissing(projectRoot, relativePath, source) {
   const location = path.join(projectRoot, relativePath);
@@ -35,7 +35,11 @@ async function createIfMissing(projectRoot, relativePath, source) {
   }
 }
 
-export async function initializeProject({ projectRoot, stackPackages = [] } = {}) {
+export async function initializeProject({
+  allowUnresolvedSections = false,
+  projectRoot,
+  stackPackages = [],
+} = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const projectFormat = await inspectProjectFormatAtRoot(root);
   requireCurrentProjectFormat(projectFormat, { allowUninitialized: true });
@@ -47,7 +51,8 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
     createIfMissing(root, STACK_PATH, EMPTY_STACK_SOURCE),
   ])).filter(Boolean);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
-  const stack = await readStack(root, { stackPackages });
+  const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
+  const decisions = stackDecisionResult(stack);
   const skills = await syncProjectSkills({ projectRoot: root, stack });
   const integrations = await syncAgentIntegrations({ projectRoot: root });
   const version = projectFormat.status === 'uninitialized'
@@ -67,7 +72,8 @@ export async function initializeProject({ projectRoot, stackPackages = [] } = {}
       ? 'Initialized Genesis, Agent Skills, and project guidance for Codex, Claude Code and OpenCode.'
       : 'Genesis, its Agent Skills, and project guidance for Codex, Claude Code and OpenCode are already initialized.',
     changedFiles,
-    diagnostics: skills.diagnostics,
+    diagnostics: [...decisions.diagnostics, ...skills.diagnostics],
+    ...(decisions.prompt ? { prompt: decisions.prompt } : {}),
     ...(integrations.warnings ? { warnings: integrations.warnings } : {}),
     guidance: [
       'Open Codex and use /hooks to review and trust the project guidance hook.',

@@ -281,6 +281,9 @@ Project format 2 removes runtime inheritance of operation declarations from
 the catalog. `genesis migrate` upgrades format 1 projects by composing the
 previously effective declarations once and writing them into
 `genesis/stack.md`. Existing project sections win exactly as they did before.
+Competing proposals that no requirement resolves do not fail the migration:
+it completes, leaves that heading unwritten, and returns the same
+`STACK_SECTION_AMBIGUOUS` diagnostic and decision prompt as `genesis stack add`.
 Current-format reads reject a selected component whose required contract was
 not materialized, so a tool upgrade cannot quietly substitute a new proposal.
 

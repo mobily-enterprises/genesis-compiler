@@ -253,6 +253,7 @@ function formatCount(value, singular) {
 }
 
 export async function buildProjectIndex({
+  allowUnresolvedSections = false,
   projectRoot,
   queries = [],
   stackPackages = [],
@@ -264,7 +265,7 @@ export async function buildProjectIndex({
   const observationReader = typeof observations === 'function' ? observations : null;
   if (observationReader) observations = null;
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const stack = await readStack(root, { stackPackages });
+  const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
   const packageRoots = stack.packageDiscovery.discoveries.flatMap(discovery => discovery.manifests.map(manifest => path.posix.join(path.posix.dirname(manifest), discovery.packageRoot)));
   const includePath = filePath => isProjectContentPath(filePath) && !packageRoots.some(directory => filePath === directory || filePath.startsWith(`${directory}/`));
   const states = await gitVisibleFileStates(root, { includePath });
@@ -322,7 +323,7 @@ export async function buildProjectIndex({
   // valid artifact after an inspector/parser read racing a source change.
   const finalStates = await gitVisibleFileStates(root, { includePath });
   const finalFiles = [...finalStates].filter(([filePath, state]) => state.exists && !state.symlink && !state.special && state.hash && !cityPathExcluded(filePath, stack.cityExclusions)).map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
-  const finalStack = await readStack(root, { stackPackages });
+  const finalStack = await readStack(root, { allowUnresolvedSections, stackPackages });
   const finalMap = await inspectSubsystems({ projectRoot: root }).catch(() => null);
   if (stableJson(finalFiles) !== stableJson(files) || finalStack.identityHash !== stack.identityHash || (finalMap?.identity || null) !== (subsystemMap?.identity || null)) {
     throw new GenesisError('ARCHITECTURE_SOURCE_CHANGED', 'Source or Stack changed during architecture analysis. The previous index is retained; refresh after the changes settle.');

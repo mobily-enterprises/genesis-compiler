@@ -230,12 +230,11 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   });
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
-  const stack = await readStackWithContractMode(projectRoot, {
-    allowComponentContracts: false,
+  const stack = await readStack(projectRoot, {
     allowUnresolvedSections: true,
     stackPackages: availablePackages,
   });
-  const unresolvedSections = projectContracts.unresolvedSections;
+  const { unresolvedSections } = stack;
   const skills = await syncProjectSkills({
     projectRoot,
     stack,
@@ -397,6 +396,7 @@ async function readStackWithContractMode(projectRoot, {
     environmentFiles,
     extensions,
     projectContracts: projectContracts.projectContracts,
+    ...(allowUnresolvedSections ? { unresolvedSections: projectContracts.unresolvedSections } : {}),
     resources,
     guidance: composedProse(components, 'guidance'),
     adoption: composedProse(components, 'adoption'),
@@ -405,11 +405,30 @@ async function readStackWithContractMode(projectRoot, {
   };
 }
 
-export function readStack(projectRoot, { stackPackages = [] } = {}) {
+/**
+ * Read the current-format Stack. Only operations that report pending project
+ * decisions themselves (selection and migration) may allow unresolved
+ * competing sections; the returned Stack then lists them.
+ */
+export function readStack(projectRoot, { allowUnresolvedSections = false, stackPackages = [] } = {}) {
   return readStackWithContractMode(projectRoot, {
     allowComponentContracts: false,
+    allowUnresolvedSections,
     stackPackages,
   });
+}
+
+/** Diagnostics and the preparation prompt for a Stack read with unresolved sections allowed. */
+export function stackDecisionResult(stack) {
+  const unresolvedSections = stack.unresolvedSections || [];
+  return {
+    diagnostics: unresolvedSections.map(({ diagnostic }) => diagnostic),
+    prompt: renderStackPreparationPrompt({
+      components: stack.components,
+      projectContracts: stack.projectContracts,
+      unresolvedSections,
+    }),
+  };
 }
 
 export function readLegacyStack(projectRoot, { stackPackages = [] } = {}) {

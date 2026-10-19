@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { checkProject } from './index/check.js';
 import { inspectProjectSkills, syncProjectSkills } from './index/agent-skills.js';
@@ -84,14 +85,16 @@ export async function initialize({ projectRoot = process.cwd(), stackPackages = 
 
 export async function migrate({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
   const migrated = await migrateProject({ projectRoot, stackPackages });
-  const index = await buildProjectIndex({ projectRoot, stackPackages });
+  const index = await buildProjectIndex({ allowUnresolvedSections: true, projectRoot, stackPackages });
   const result = withIndexResult(migrated, index);
   const checked = await checkProject({ projectRoot, stackPackages });
   return {
     ...result,
     projectFormat: checked.projectFormat,
     check: checked,
-    diagnostics: [...result.diagnostics, ...checked.diagnostics],
+    diagnostics: [...result.diagnostics, ...checked.diagnostics].filter((diagnostic, index, all) => (
+      !all.slice(0, index).some((previous) => isDeepStrictEqual(previous, diagnostic))
+    )),
     guidance: checked.guidance,
   };
 }
@@ -127,7 +130,11 @@ export function installCodex({ environment = process.env } = {}) {
 export async function addStack({ pieces, projectRoot = process.cwd(), stackPackages = [] } = {}) {
   const root = path.resolve(projectRoot);
   const selected = await addStackPieces({ pieces, projectRoot: root, stackPackages });
-  const index = await buildProjectIndex({ projectRoot: root, stackPackages });
+  const index = await buildProjectIndex({
+    allowUnresolvedSections: true,
+    projectRoot: root,
+    stackPackages,
+  });
   return withIndexResult(selected, index);
 }
 

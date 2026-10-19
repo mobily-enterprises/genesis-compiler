@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { inspectStackSection, listStackPieces } from '../src/index.js';
+import { addStack, inspectStackSection, listStackPieces } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -330,6 +330,15 @@ test('unrelated language defaults become a project decision instead of failing s
   const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
   assert.equal(section.source, 'project');
   assert.deepEqual(section.lines, ['- Default package type: `pip`']);
+});
+
+test('public selection and its City refresh complete while a section decision is pending', async (t) => {
+  const root = await testProject(t, { stack: [], syncSkills: false });
+  const added = await addStack({ pieces: ['nodejs', 'python'], projectRoot: root });
+  assert.ok(added.changedFiles.includes('genesis/stack.md'));
+  assert.equal(added.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
+  assert.match(added.prompt, /## Project decisions required/u);
+  await assert.rejects(readStack(root), { code: 'STACK_SECTION_AMBIGUOUS' });
 });
 
 test('stack preparation is emitted once and preserves existing project contracts for review', async (t) => {

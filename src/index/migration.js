@@ -79,7 +79,13 @@ export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {
     migratedFiles.push(PROJECT_VERSION_PATH);
   }
 
-  const initialized = await initializeProject({ projectRoot: root, stackPackages });
+  // Like selection, migration completes and reports competing Stack sections
+  // as project decisions; ordinary reads keep rejecting until they are authored.
+  const initialized = await initializeProject({
+    allowUnresolvedSections: true,
+    projectRoot: root,
+    stackPackages,
+  });
   const changedFiles = uniqueSorted([...migratedFiles, ...initialized.changedFiles]);
   const migrated = initial.status !== 'current';
   return {
@@ -92,5 +98,6 @@ export async function migrateProject({ projectRoot, stackPackages = [] } = {}) {
     projectFormat: await inspectProjectFormatAtRoot(root),
     changedFiles,
     diagnostics: initialized.diagnostics,
+    ...(initialized.prompt ? { prompt: initialized.prompt } : {}),
   };
 }

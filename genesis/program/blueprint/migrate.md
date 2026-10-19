@@ -31,6 +31,11 @@ Environment defaults, Environment files, Verification, and opaque consumer
 operations into `genesis/stack.md`. Existing project sections remain
 authoritative. After this one-time materialization, current project reads no
 longer inherit operational contracts from a changing component catalog.
+Competing proposals from unrelated components do not fail migration: as with
+`genesis stack add`, the heading stays unwritten and migration returns the
+`STACK_SECTION_AMBIGUOUS` diagnostic plus the preparation prompt's
+"Project decisions required" content. Ordinary reads keep rejecting the Stack
+until the project authors that section.
 
 The format 2 to format 3 step adds the default portable Collaboration
 declaration. Existing valid authored Collaboration source is preserved. A

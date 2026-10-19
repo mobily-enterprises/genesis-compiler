@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { check, initialize, migrate } from '../src/index.js';
+import { readStack } from '../src/index/stack.js';
 import { testProject } from './helpers.js';
 
 const exec = promisify(execFile);
@@ -232,4 +233,39 @@ test('CLI warns consistently and gives JSON hosts a migration signal', async (t)
     cli, 'engineering', 'list', '--project-root', root,
   ]);
   assert.equal(currentCatalog.stderr, '');
+});
+
+test('migration completes and reports competing Stack sections as a project decision', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs', 'python'],
+    projectFormatVersion: 1,
+    materializeContracts: false,
+    syncSkills: false,
+  });
+
+  const result = await migrate({ projectRoot: root });
+  const stackPath = path.join(root, 'genesis/stack.md');
+  const source = await readFile(stackPath, 'utf8');
+  assert.equal(result.toVersion, 3);
+  assert.equal(await readFile(path.join(root, 'genesis/version'), 'utf8'), '3\n');
+  assert.doesNotMatch(source, /## Connected development/u);
+  const ambiguities = result.diagnostics.filter(({ code }) => code === 'STACK_SECTION_AMBIGUOUS');
+  assert.equal(ambiguities.length, 1);
+  assert.deepEqual(ambiguities[0].details.sources, ['component:nodejs', 'component:python']);
+  assert.match(result.prompt, /1\. Decide `## Connected development` first\./u);
+  assert.match(result.prompt, /## Project decisions required[\s\S]*Proposal from `component:python`:\n\n~~~markdown\n- Default package type: `pip`\n~~~/u);
+  await assert.rejects(readStack(root), { code: 'STACK_SECTION_AMBIGUOUS' });
+  const checked = await check({ projectRoot: root });
+  assert.equal(checked.stack, 'invalid');
+  assert.equal(checked.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
+
+  const printed = await exec(process.execPath, [cli, 'migrate', '--project-root', root]);
+  assert.match(printed.stdout, /STACK_SECTION_AMBIGUOUS: Selected Stack components propose competing `## Connected development` sections/u);
+  assert.match(printed.stdout, /## Project decisions required/u);
+
+  await writeFile(stackPath, `${source.trimEnd()}\n\n## Connected development\n\n- Default package type: \`npm\`\n`);
+  const decided = await migrate({ projectRoot: root });
+  assert.equal(decided.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false);
+  assert.equal(decided.prompt, undefined);
+  assert.equal((await check({ projectRoot: root })).stack, 'valid');
 });

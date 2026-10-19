@@ -860,8 +860,10 @@ genesis check
 - Blueprint, engineering approach, and Stack validity;
 - selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
-- environment declarations and consumer-owned Stack extensions as `ready`,
-  `blocked`, or honestly `unconfigured`;
+- environment declarations as `ready`, `missing-inputs`, or honestly
+  `unconfigured`, and consumer-owned Stack extensions as `ready` or
+  `unconfigured` (an undecided competing section makes the Stack invalid with
+  `STACK_SECTION_AMBIGUOUS` until the project authors it);
 - missing Stack-declared environment inputs (without claiming the service is
   reachable);
 - verification evidence as `current`, `stale`, `missing`, `invalid`, or
