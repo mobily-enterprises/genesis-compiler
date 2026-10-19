@@ -29,19 +29,55 @@ export function opaqueStackSections(sections, knownNames) {
     }));
 }
 
+function requirementClosures(components) {
+  const byId = new Map(components.map((component) => [component.id, component]));
+  const closures = new Map();
+  const closure = (id) => {
+    if (closures.has(id)) return closures.get(id);
+    const required = new Set();
+    closures.set(id, required);
+    for (const dependency of byId.get(id)?.requires || []) {
+      if (!byId.has(dependency) || dependency === id) continue;
+      required.add(dependency);
+      for (const transitive of closure(dependency)) required.add(transitive);
+    }
+    return required;
+  };
+  for (const { id } of components) closure(id);
+  return closures;
+}
+
+function quotedProposal({ source, lines }) {
+  return [`- \`${source}\` proposes:`, '', '  ~~~markdown', ...lines.map((line) => (line ? `  ${line}` : '')), '  ~~~'];
+}
+
+/** Render the actionable decision message for one unresolved section. */
+export function unresolvedStackSectionMessage(name, proposals) {
+  return [
+    `Selected Stack components propose competing \`## ${name}\` sections and none supersedes the others: ${proposals.map(({ source }) => source).join(', ')}.`,
+    `Author one complete project \`## ${name}\` section in genesis/stack.md that chooses between these proposals; Genesis never merges them or picks one.`,
+    '',
+    ...proposals.flatMap(quotedProposal),
+  ].join('\n');
+}
+
 /**
  * Compose consumer-owned Stack sections without interpreting their contents.
- * An existing project declaration wins; otherwise exactly one selected
- * component may propose a section for materialization under a given name.
+ * An existing project declaration wins. Otherwise a component's proposal
+ * supersedes the proposals of selected components it transitively requires;
+ * exactly one remaining proposal is materialized, and several remaining
+ * proposals are an unresolved project decision.
  */
 export function composeStackSections(components = [], projectSections = []) {
   const projectByName = new Map(projectSections.map((section) => [section.name, section]));
+  const closures = requirementClosures(components);
   const componentByName = new Map();
   for (const component of components) {
     for (const section of component.extensions || []) {
       const declarations = componentByName.get(section.name) || [];
       declarations.push({
         ...section,
+        component: component.id,
         source: `component:${component.id}`,
       });
       componentByName.set(section.name, declarations);
@@ -59,23 +95,29 @@ export function composeStackSections(components = [], projectSections = []) {
       };
     }
     const declarations = componentByName.get(name) || [];
-    if (declarations.length === 1) {
+    const remaining = declarations.filter(({ component }) => !declarations.some((other) => (
+      other.component !== component && closures.get(other.component)?.has(component)
+    )));
+    if (remaining.length === 1) {
       return {
         name,
-        lines: [...declarations[0].lines],
-        source: declarations[0].source,
+        lines: [...remaining[0].lines],
+        source: remaining[0].source,
         diagnostics: [],
       };
     }
-    const sources = declarations.map(({ source }) => source).sort();
+    const proposals = remaining
+      .map(({ source, lines }) => ({ source, lines: trimStackSectionLines(lines) }))
+      .sort((left, right) => left.source.localeCompare(right.source));
+    const sources = proposals.map(({ source }) => source);
     return {
       name,
       lines: [],
       source: null,
       diagnostics: [{
         code: 'STACK_SECTION_AMBIGUOUS',
-        message: `Selected Stack components provide competing \`${name}\` sections: ${sources.join(', ')}. Add one project \`## ${name}\` section to select the exact declaration.`,
-        details: { name, sources },
+        message: unresolvedStackSectionMessage(name, proposals),
+        details: { name, sources, proposals },
       }],
     };
   });

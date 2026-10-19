@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { initialize, inspectProject } from '../src/index.js';
+import { checkProject } from '../src/index/check.js';
 import { inspectProjectContent } from '../src/index/project-inspection.js';
 import { testProject } from './helpers.js';
 
@@ -129,4 +130,17 @@ test('opening reports a shared Stack failure once and retains independent diagno
     'BLUEPRINT_INVALID', 'STACK_PROJECT_CONTRACTS_INCOMPLETE',
   ]);
   assert.ok(result.diagnostics[1].details.sections.includes('Connected development'));
+});
+
+test('opening and check surface an unresolved Stack section decision', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs', 'python'], syncSkills: false });
+  const opened = await inspectProject({ projectRoot: root });
+  assert.equal(opened.state, 'attention');
+  assert.deepEqual(opened.diagnostics.map(({ code }) => code), ['STACK_SECTION_AMBIGUOUS']);
+  assert.deepEqual(opened.diagnostics[0].details.sources, ['component:nodejs', 'component:python']);
+  const checked = await checkProject({ projectRoot: root });
+  assert.equal(checked.stack, 'invalid');
+  assert.equal(checked.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
+  assert.match(checked.guidance, /Author one complete project `## Connected development` section/u);
+  assert.match(checked.guidance, /`component:python` proposes:[\s\S]*Default package type: `pip`/u);
 });

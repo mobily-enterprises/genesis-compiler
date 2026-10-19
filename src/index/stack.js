@@ -230,7 +230,12 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   });
   const stackChanged = rendered !== source;
   if (stackChanged) await writeFileAtomic(location, rendered);
-  const stack = await readStack(projectRoot, { stackPackages: availablePackages });
+  const stack = await readStackWithContractMode(projectRoot, {
+    allowComponentContracts: false,
+    allowUnresolvedSections: true,
+    stackPackages: availablePackages,
+  });
+  const unresolvedSections = projectContracts.unresolvedSections;
   const skills = await syncProjectSkills({
     projectRoot,
     stack,
@@ -246,7 +251,10 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
       : 'Every requested Stack component and Agent Skill is already selected.',
     components: selected,
     changedFiles,
-    diagnostics: skills.diagnostics,
+    diagnostics: [
+      ...unresolvedSections.map(({ diagnostic }) => diagnostic),
+      ...skills.diagnostics,
+    ],
     prompt: renderStackPreparationPrompt({
       components: stack.components,
       materializedSections: projectContracts.materializedSections,
@@ -254,6 +262,7 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
       projectContracts: stack.projectContracts,
       reviewSections: [...new Set(newlySelectedPieces.flatMap(stackPieceContractNames))]
         .filter((name) => sections.has(name)),
+      unresolvedSections,
     }),
   };
 }
@@ -295,6 +304,7 @@ async function customizePiece(projectRoot, piece) {
 
 async function readStackWithContractMode(projectRoot, {
   allowComponentContracts,
+  allowUnresolvedSections = false,
   stackPackages = [],
 }) {
   const location = path.join(projectRoot, STACK_PATH);
@@ -324,6 +334,7 @@ async function readStackWithContractMode(projectRoot, {
   const projectContracts = (allowComponentContracts
     ? materializeStackProjectContracts
     : requireMaterializedStackProjectContracts)({
+    allowUnresolvedSections,
     components,
     knownSectionNames: STACK_SECTIONS,
     sections,

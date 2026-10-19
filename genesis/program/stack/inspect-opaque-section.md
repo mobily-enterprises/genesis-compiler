@@ -33,14 +33,17 @@ default `rootMode: "repository"` and CLI retain Git discovery and ownership
 checks. Unknown modes and missing, relative or non-directory snapshot roots
 fail explicitly; there is no fallback after repository discovery fails.
 
-During selection, an existing project section wins; otherwise exactly one
-component proposal may be materialized. Competing component proposals are
-blocked rather than merged. Ordinary inspection never falls back to the
+During selection, an existing project section wins; otherwise a proposal
+supersedes those of selected components it transitively requires, and exactly
+one remaining proposal may be materialized. Remaining competing proposals are
+never merged: selection leaves the section for the project to decide, and
+inspection rejects the Stack with `STACK_SECTION_AMBIGUOUS`, quoting each
+proposal, until it is authored. Ordinary inspection never falls back to the
 catalog, and an absent section is honestly unconfigured.
 
 ## Implementation map
 
 - `opaqueStackSections()` — separates consumer sections from Genesis-owned Stack grammar without parsing their bodies.
-- `composeStackSections()` — applies project precedence and generic ambiguity diagnostics by exact section name.
+- `composeStackSections()` — applies project precedence, requirement precedence, and generic ambiguity diagnostics by exact section name.
 - `inspectProjectStackSection()` — emits the stable `genesis.stack-section.v1` projection.
 - `inspectProjectStackSections()` — reads related sections together through that same owner.

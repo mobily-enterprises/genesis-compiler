@@ -25,7 +25,14 @@ matching customization files. Resources, Environment defaults, Environment
 files, Verification, and opaque consumer sections declared by components are
 catalog proposals: selection composes each missing proposal once and writes it
 into the project Stack. Existing project sections remain authoritative and are
-identified for review rather than overwritten.
+identified for review rather than overwritten. A component's opaque proposal
+supersedes those of selected components it transitively requires. Proposals
+from unrelated components that still compete are not a selection failure: the
+heading stays unwritten, the result carries a `STACK_SECTION_AMBIGUOUS`
+diagnostic listing each source and its exact lines, and the preparation prompt
+first asks the agent to author one complete project section choosing between
+the quoted proposals. Current-format reads reject the Stack with that message
+until the project decides.
 Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
 CLI exposes the operation as `genesis stack add`. A matching
 `genesis/stack/<component>.md` may add to or override only the selected
@@ -62,7 +69,7 @@ cannot silently substitute new operational behavior.
 - `renderStackPreparationPrompt()` — returns the one-time heading-by-heading continuation for a changed selection.
 - `parseStackVerificationLines()` — validates shell-free Genesis Verification data.
 - `composeStackEnvironmentDefaults()` — composes public integration constants and rejects conflicts.
-- `composeStackSections()` — transports arbitrary consumer sections with project replacement and generic ambiguity diagnostics.
+- `composeStackSections()` — transports arbitrary consumer sections with project replacement, requirement precedence, and generic ambiguity diagnostics.
 - `parseStackPieceCustomizationSource()` — reads the bounded Add and Override Markdown sections.
 - `readStack()` — resolves the stored selection and project-owned contracts plus effective prose without runtime fallback to catalog operations.
 - `syncProjectSkills()` — updates only the selected skill copies Genesis owns.

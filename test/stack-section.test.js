@@ -195,6 +195,68 @@ test('competing component sections block generically instead of being merged', (
   assert.equal(extensions[0].source, null);
   assert.deepEqual(extensions[0].lines, []);
   assert.equal(extensions[0].diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
+  assert.deepEqual(extensions[0].diagnostics[0].details, {
+    name: 'Host action',
+    sources: ['component:one', 'component:two'],
+    proposals: [
+      { source: 'component:one', lines: ['first'] },
+      { source: 'component:two', lines: ['second'] },
+    ],
+  });
+  assert.match(extensions[0].diagnostics[0].message, /Author one complete project `## Host action` section/u);
+});
+
+const requiringPiece = (id, requires, value) => parseStackPieceSource([
+  `# Stack piece: ${id}`, '', '## Description', '', id, '', '## Requires', '',
+  ...(requires.length > 0 ? requires.map((dependency) => `- \`${dependency}\``) : ['- Nothing.']),
+  ...(value === null ? [] : ['', '## Host action', '', value]),
+  '',
+].join('\n'));
+
+test('a requiring component supersedes the proposals of components it requires', () => {
+  const [direct] = composeStackSections([
+    requiringPiece('base', [], 'base value'),
+    requiringPiece('framework', ['base'], 'framework value'),
+  ]);
+  assert.deepEqual(direct, {
+    name: 'Host action',
+    lines: ['framework value'],
+    source: 'component:framework',
+    diagnostics: [],
+  });
+
+  const [transitive] = composeStackSections([
+    requiringPiece('base', [], 'base value'),
+    requiringPiece('middle', ['base'], null),
+    requiringPiece('other', [], 'other value'),
+    requiringPiece('integration', ['middle', 'other'], 'integration value'),
+  ]);
+  assert.equal(transitive.source, 'component:integration');
+  assert.deepEqual(transitive.lines, ['integration value']);
+  assert.deepEqual(transitive.diagnostics, []);
+});
+
+test('requirement precedence does not order unrelated components', () => {
+  const [section] = composeStackSections([
+    requiringPiece('base', [], 'base value'),
+    requiringPiece('framework', ['base'], 'framework value'),
+    requiringPiece('helper', [], 'helper value'),
+  ]);
+  assert.equal(section.source, null);
+  assert.deepEqual(section.lines, []);
+  assert.deepEqual(section.diagnostics[0].details.proposals, [
+    { source: 'component:framework', lines: ['framework value'] },
+    { source: 'component:helper', lines: ['helper value'] },
+  ]);
+});
+
+test('a project section wins over a superseding component proposal', () => {
+  const [section] = composeStackSections([
+    requiringPiece('base', [], 'base value'),
+    requiringPiece('framework', ['base'], 'framework value'),
+  ], [{ name: 'Host action', lines: ['project choice'] }]);
+  assert.equal(section.source, 'project');
+  assert.deepEqual(section.lines, ['project choice']);
 });
 
 test('a project section chooses between component proposals without inspecting content', () => {

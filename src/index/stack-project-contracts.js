@@ -112,10 +112,12 @@ function contractSections({ components, knownSectionNames, sections }) {
     components,
     opaqueStackSections(sections, knownSectionNames),
   );
+  const unresolvedSections = [];
   for (const extension of extensions) {
     const [diagnostic] = extension.diagnostics;
     if (diagnostic) {
-      throw new GenesisError(diagnostic.code, diagnostic.message, diagnostic.details);
+      unresolvedSections.push({ name: extension.name, diagnostic });
+      continue;
     }
     projectLines.set(extension.name, trimStackSectionLines(extension.lines));
     if (!sections.has(extension.name)) materializedSections.push(extension.name);
@@ -130,15 +132,36 @@ function contractSections({ components, knownSectionNames, sections }) {
     materializedSections,
     projectContracts: [...projectLines].map(([name, lines]) => ({ name, lines })),
     resourceLines: projectLines.get('Resources') ?? null,
+    unresolvedSections,
     verificationLines: projectLines.get('Verification') ?? null,
   };
+}
+
+function unresolvedSectionsError(unresolvedSections) {
+  if (unresolvedSections.length === 1) {
+    const [{ diagnostic }] = unresolvedSections;
+    return new GenesisError(diagnostic.code, diagnostic.message, diagnostic.details);
+  }
+  return new GenesisError(
+    'STACK_SECTION_AMBIGUOUS',
+    unresolvedSections.map(({ diagnostic }) => diagnostic.message).join('\n\n'),
+    { sections: unresolvedSections.map(({ diagnostic }) => diagnostic.details) },
+  );
 }
 
 export function materializeStackProjectContracts(options) {
   return contractSections(options);
 }
 
-export function requireMaterializedStackProjectContracts(options) {
+/**
+ * Require every selected proposal to be project-owned. A competing proposal
+ * is a project decision; only the add operation that reports it may continue
+ * without it.
+ */
+export function requireMaterializedStackProjectContracts({
+  allowUnresolvedSections = false,
+  ...options
+}) {
   const result = contractSections(options);
   if (result.materializedSections.length > 0) {
     const headings = result.materializedSections.map((name) => `\`## ${name}\``);
@@ -148,11 +171,15 @@ export function requireMaterializedStackProjectContracts(options) {
       { sections: result.materializedSections },
     );
   }
+  if (!allowUnresolvedSections && result.unresolvedSections.length > 0) {
+    throw unresolvedSectionsError(result.unresolvedSections);
+  }
   return result;
 }
 
-function contractBlocks(projectContracts) {
+function contractBlocks(projectContracts, hasDecisions) {
   if (projectContracts.length === 0) {
+    if (hasDecisions) return ['No other operation contract was proposed by these components.'];
     return [
       'No operation contract was proposed by these components. Inspect the application you are creating and declare only its real setup, verification, output, and other consumer operations before calling it ready.',
     ];
@@ -167,14 +194,43 @@ function contractBlocks(projectContracts) {
   ]);
 }
 
+function decisionBlocks(unresolvedSections) {
+  return unresolvedSections.flatMap(({ name, diagnostic }) => [
+    `### \`## ${name}\``,
+    '',
+    ...diagnostic.details.proposals.flatMap(({ source, lines }) => [
+      `Proposal from \`${source}\`:`,
+      '',
+      '~~~markdown',
+      ...lines,
+      '~~~',
+      '',
+    ]),
+  ]);
+}
+
 export function renderStackPreparationPrompt({
   components,
   materializedSections = [],
   newlySelected = [],
   projectContracts = [],
   reviewSections = [],
+  unresolvedSections = [],
 } = {}) {
-  if (newlySelected.length === 0 && materializedSections.length === 0) return '';
+  if (newlySelected.length === 0 && materializedSections.length === 0
+    && unresolvedSections.length === 0) return '';
+  const decisionHeadings = unresolvedSections.map(({ name }) => `\`## ${name}\``).join(', ');
+  const steps = [
+    ...(unresolvedSections.length > 0 ? [
+      `Decide ${decisionHeadings} first. Selected components propose competing bodies and none requires the other, so Genesis left ${unresolvedSections.length === 1 ? 'that heading' : 'those headings'} unwritten. Author one complete project-owned section per heading in \`genesis/stack.md\`, choosing between the proposals quoted under “Project decisions required” for this application. Until then current-format Genesis reads, including \`genesis check\` and \`genesis context\`, reject the Stack with \`STACK_SECTION_AMBIGUOUS\`.`,
+    ] : []),
+    'Read `genesis/blueprint.md`, `genesis/engineering.md`, and the complete `genesis/stack.md`, then run `genesis context .` (or the relevant source paths).',
+    'Load every applicable installed Agent Skill and follow the selected technology’s authoritative guidance before creating dependencies or source.',
+    'For a new project, implement the source and commands so every project contract below is true. For existing source, inspect reality first and change a complete project section when the inherited proposal is not already true; do not add compatibility code merely to imitate a proposal.',
+    'Keep each consumer-owned section opaque to Genesis. Validate it with the consumer or framework that owns its grammar and behavior.',
+    'Establish or update the non-technical Blueprint and affected Program explanations as the product becomes concrete.',
+    'Run `genesis check`, resolve structural or incomplete-contract diagnostics, and run `genesis verify` only after the declared verification commands exist. Passing verification is evidence for those commands, not proof of every consumer operation.',
+  ];
   const selected = components.map(({ id }) => `\`${id}\``).join(', ');
   return [
     '# Prepare the selected Stack',
@@ -188,18 +244,23 @@ export function renderStackPreparationPrompt({
       '',
       `These existing project contracts remained authoritative while the new components were added: ${reviewSections.map((name) => `\`## ${name}\``).join(', ')}. Reconcile them against the newly selected technology using source evidence; Genesis deliberately did not overwrite them.`,
     ] : []),
+    ...(unresolvedSections.length > 0 ? [
+      '',
+      `Unresolved project decisions: ${decisionHeadings}.`,
+    ] : []),
     '',
     'Continue this same task now:',
     '',
-    '1. Read `genesis/blueprint.md`, `genesis/engineering.md`, and the complete `genesis/stack.md`, then run `genesis context .` (or the relevant source paths).',
-    '2. Load every applicable installed Agent Skill and follow the selected technology’s authoritative guidance before creating dependencies or source.',
-    '3. For a new project, implement the source and commands so every project contract below is true. For existing source, inspect reality first and change a complete project section when the inherited proposal is not already true; do not add compatibility code merely to imitate a proposal.',
-    '4. Keep each consumer-owned section opaque to Genesis. Validate it with the consumer or framework that owns its grammar and behavior.',
-    '5. Establish or update the non-technical Blueprint and affected Program explanations as the product becomes concrete.',
-    '6. Run `genesis check`, resolve structural or incomplete-contract diagnostics, and run `genesis verify` only after the declared verification commands exist. Passing verification is evidence for those commands, not proof of every consumer operation.',
+    ...steps.map((step, index) => `${index + 1}. ${step}`),
+    ...(unresolvedSections.length > 0 ? [
+      '',
+      '## Project decisions required',
+      '',
+      ...trimStackSectionLines(decisionBlocks(unresolvedSections)),
+    ] : []),
     '',
     '## Project contracts to satisfy',
     '',
-    ...contractBlocks(projectContracts),
+    ...contractBlocks(projectContracts, unresolvedSections.length > 0),
   ].join('\n').trimEnd();
 }

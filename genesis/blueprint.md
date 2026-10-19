@@ -63,8 +63,11 @@ application's evidenced reality. The contracts remain stable when the catalog
 later improves instead of silently changing how an existing application is
 set up, checked, run, or delivered. Arbitrarily named operations remain opaque
 to Genesis: the consumer that names one owns its schema, validation, runtime
-mapping, action, and proof. Competing proposals are reported rather than
-guessed or merged. External-resource requirements remain declarations rather
+mapping, action, and proof. A technology's proposal replaces the proposals of
+the technologies it builds on. Proposals from unrelated technologies that still
+compete are reported as a decision for the project to make: selection still
+succeeds, and the agent writes the one section the application chooses rather
+than Genesis guessing or merging. External-resource requirements remain declarations rather
 than provisioning instructions. A Stack may also declare project-relative
 environment files that a host can materialize from its own resolved values.
 Genesis returns only their formats and paths; it never reads values, writes
