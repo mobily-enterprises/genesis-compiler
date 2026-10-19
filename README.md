@@ -1126,7 +1126,9 @@ publishing access to the selected package. In Vibe64, save it in the project's
 **Env → Development**, enable **Secret**, and choose **Add**. Managed shell
 commands receive the saved value; credentials do not belong in source or chat.
 
-Update the selected package's version and lockfile, run the relevant checks,
+Update the selected package's version and lockfile (for the compiler, also the
+packaged Codex plugin version in `plugins/genesis/.codex-plugin/plugin.json`,
+which must equal `package.json`), run the relevant checks,
 then commit and push the release source to `main`. Publish from a clean checkout
 whose `HEAD` matches `origin`'s actual `main`, with development dependencies
 installed through `npm ci`:

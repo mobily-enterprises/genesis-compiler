@@ -253,10 +253,18 @@ test('missing generic Stack resources are reported but are not model failures', 
 });
 
 test('check reports every core declaration and opaque consumer extension', async (t) => {
-  const libraryRoot = await testProject(t, { stack: ['nodejs'] });
+  // Shell proposes no consumer-owned section (ecfb52d), so it has no extensions.
+  const libraryRoot = await testProject(t, { stack: ['shell'] });
   const library = await check({ projectRoot: libraryRoot, environment: {} });
   assert.equal(library.environment, 'unconfigured');
   assert.equal(library.extensions, 'unconfigured');
+
+  // Node proposes the opaque `Connected development` default (b023add), which
+  // materializes as a project-owned consumer extension.
+  const nodeRoot = await testProject(t, { stack: ['nodejs'] });
+  const node = await check({ projectRoot: nodeRoot, environment: {} });
+  assert.equal(node.environment, 'unconfigured');
+  assert.equal(node.extensions, 'ready');
 
   const serviceRoot = await testProject(t, {
     environmentDefaults: ['- Default `APP_MODE`: `development`'],
