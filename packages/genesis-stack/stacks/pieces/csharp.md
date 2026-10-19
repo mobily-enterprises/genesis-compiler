@@ -35,6 +35,14 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `nuget` treatment. Do not invent a
   working recipe from the component name.
+- A proven NuGet treatment: Prepare writes an untracked, Git-excluded
+  `Directory.Build.targets` beside each consuming project that replaces the
+  connected `PackageReference` with a `ProjectReference` to the checkout's
+  project and moves the restore lock under `obj/`, so project files,
+  `nuget.config` and `packages.lock.json` stay unchanged and no shadow package
+  enters a NuGet cache. Do not restore in locked mode while connected. Verify
+  that `obj/project.assets.json` resolves each package as a project at its
+  source root.
 
 ## Connected development
 

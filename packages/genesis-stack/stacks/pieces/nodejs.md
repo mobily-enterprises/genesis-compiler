@@ -35,6 +35,12 @@ Node.js package, command, module, dependency, and test conventions.
   map, preparation and verification commands. An explicit `custom` connection
   uses its project-defined script instead of npm treatment. Do not invent a
   working recipe from the component name.
+- A proven npm treatment: Prepare runs
+  `npm install --no-save --install-links=false <source root>...` for the
+  connected dependencies, which links each checkout into `node_modules` while
+  `package.json` and `package-lock.json` stay unchanged; Verify resolves each
+  package from the application root and fails unless it resolves to its
+  connected source root. An ordinary `npm ci` restores the published packages.
 
 ## Adoption
 

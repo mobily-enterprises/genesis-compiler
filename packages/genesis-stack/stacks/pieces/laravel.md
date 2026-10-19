@@ -55,6 +55,13 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   set an explicit `npm` type for its connection, and an explicit `custom`
   connection uses its project-defined script. Do not invent a working recipe
   from the component name.
+- A proven Composer treatment: Prepare writes an untracked derived manifest,
+  such as `composer.connected.json`, that adds a first `path` repository
+  (`symlink: true`, locked version pinned) for each connected source, copies
+  `composer.lock` to the matching derived lock and runs
+  `COMPOSER=<derived manifest> composer update <connected packages>`. The
+  tracked `composer.json` and `composer.lock` stay unchanged. Verify checks
+  `InstalledVersions::getInstallPath()` against each source root.
 
 ## Adoption
 

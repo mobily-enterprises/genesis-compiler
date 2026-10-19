@@ -35,6 +35,13 @@ Python package, module, callable, dependency, and test conventions.
   file and Prepare/Verify commands. An explicit `custom` connection uses its
   project-defined script instead of `pip` treatment. Do not invent a working
   recipe from the component name.
+- A proven pip treatment: install into an untracked virtual environment in one
+  resolution, `pip install -r <requirements> -e <source root>...` (or uv's
+  `uv pip install --python .venv/bin/python ...`), so each editable checkout
+  satisfies the application's own requirement. Verify that each package's
+  PEP 610 `direct_url.json` is editable with the source root's `file:` URL and
+  that its modules import from there. Do not use `uv sync`, which needs tracked
+  `[tool.uv.sources]` and lockfile changes.
 
 ## Connected development
 

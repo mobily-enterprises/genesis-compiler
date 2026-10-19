@@ -35,6 +35,12 @@ Go package, exported callable, interface, concurrency, resource, and test conven
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `gomod` treatment. Do not invent a
   working recipe from the component name.
+- A proven Go modules treatment: Prepare writes an untracked, ignored `go.work`
+  at the module root with `use . <source root>...` (also ignore
+  `go.work.sum`). Workspace modules replace the required versions, so `go.mod`
+  and `go.sum` stay unchanged. Verify `go env GOWORK` and that
+  `go list -deps ./...` loads each connected module from its source root, then
+  `go build ./...`. Do not set `-mod=mod` or run `go work sync` while connected.
 
 ## Connected development
 

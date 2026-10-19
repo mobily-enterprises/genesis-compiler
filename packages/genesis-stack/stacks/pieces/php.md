@@ -35,6 +35,13 @@ PHP package, namespace, callable, dependency, and test conventions.
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `composer` treatment. Do not invent
   a working recipe from the component name.
+- A proven Composer treatment: Prepare writes an untracked derived manifest,
+  such as `composer.connected.json`, that adds a first `path` repository
+  (`symlink: true`, locked version pinned) for each connected source, copies
+  `composer.lock` to the matching derived lock and runs
+  `COMPOSER=<derived manifest> composer update <connected packages>`. The
+  tracked `composer.json` and `composer.lock` stay unchanged. Verify checks
+  `InstalledVersions::getInstallPath()` against each source root.
 
 ## Connected development
 

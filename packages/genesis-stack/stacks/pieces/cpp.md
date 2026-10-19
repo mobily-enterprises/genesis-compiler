@@ -44,6 +44,13 @@ C and C++ translation-unit, header, callable, ownership, build, and test convent
   build that uses the connected source. When a project selects several
   languages, its own complete `## Connected development` section chooses the
   one default.
+- A proven custom treatment for CMake FetchContent: the project script
+  configures an untracked build tree with
+  `-DFETCHCONTENT_SOURCE_DIR_<UPPERNAME>=<source root>`, so `CMakeLists.txt`
+  stays unchanged, and verifies from `compile_commands.json` that the
+  dependency's sources come from the connected checkout rather than a
+  `_deps/*-src` download. The project owns the repository-to-dependency name
+  mapping.
 
 ## Adoption
 

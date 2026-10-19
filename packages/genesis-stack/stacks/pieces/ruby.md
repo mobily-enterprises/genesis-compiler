@@ -35,6 +35,14 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `bundler` treatment. Do not invent
   a working recipe from the component name.
+- A proven Bundler treatment: Prepare writes an untracked `Gemfile.connected`
+  that switches each connected gem to `path: <source root>` and then
+  `eval_gemfile`s the tracked Gemfile, seeds `Gemfile.connected.lock` from
+  `Gemfile.lock`, and selects it with `bundle config set --local gemfile
+  Gemfile.connected`. The tracked `Gemfile` and `Gemfile.lock` stay unchanged.
+  Launch through `bundle exec` or export `BUNDLE_GEMFILE`: a plain
+  `require "bundler/setup"` launch ignores that setting. `local.<gem>` covers
+  only git sources. Verify that each spec loads from its source root.
 
 ## Connected development
 

@@ -35,6 +35,13 @@ Rust module, public item, ownership, error, async, Cargo, and test conventions.
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `cargo` treatment. Do not invent a
   working recipe from the component name.
+- A proven Cargo treatment: Prepare writes an untracked, ignored
+  `.cargo/config.toml` with `[patch.crates-io]` (or `[patch."<git url>"]`)
+  `<crate> = { path = "<source root>" }` and `resolver.lockfile-path` pointing
+  at an untracked copy of `Cargo.lock`; a patch otherwise rewrites the tracked
+  lockfile. This requires Cargo 1.97 or later. Verify with
+  `cargo metadata --locked` that each crate resolves from its source root with
+  no registry source, then `cargo build --locked`.
 
 ## Connected development
 
