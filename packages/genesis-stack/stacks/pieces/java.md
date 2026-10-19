@@ -35,6 +35,15 @@ Java package, public type, dependency, lifecycle, and test conventions.
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `maven` treatment. Do not invent a
   working recipe from the component name.
+- A proven Maven treatment (Maven 3.9.3+): Prepare installs each connected
+  checkout into an untracked project-local repository chained in front of the
+  user's, `mvn -f <source root> install -Dmaven.repo.local=<project
+  repository> -Dmaven.repo.local.tail=<user repository>`, and writes the same
+  two arguments to an ignored `.mvn/maven.config`, so ordinary `mvn` commands
+  resolve the connected build under unchanged coordinates and `pom.xml` stays
+  unchanged. Verify resolves the classpath through Maven and requires the jar
+  to match the checkout's freshly built one. Run Prepare again after editing
+  connected source.
 
 ## Connected development
 

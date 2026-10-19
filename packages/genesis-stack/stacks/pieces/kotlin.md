@@ -35,6 +35,13 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
   uses its project-defined script instead of `gradle` treatment. Do not invent a
   working recipe from the component name.
+- A proven Gradle treatment: Prepare writes an ignored init script, such as
+  `.development/connected.init.gradle.kts`, containing
+  `settingsEvaluated { includeBuild("<source root>") }`, and connected launches
+  pass `-I <init script>`; Gradle substitutes the matching `group:name` with
+  the included build from source, so no tracked settings or lockfiles change.
+  Verify resolves `runtimeClasspath` and requires each connected artifact to
+  come from an included build inside its source root.
 
 ## Connected development
 
