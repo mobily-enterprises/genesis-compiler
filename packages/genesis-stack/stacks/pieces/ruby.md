@@ -45,10 +45,7 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   only git sources. Verify that each spec loads from its source root.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
-  Rails: allow the served host and the proxy's loopback host in `config.hosts`
-  (Rails honours `X-Forwarded-Host`), read `SECRET_KEY_BASE` from the
-  environment (generate it with `bin/rails secret`), and use
-  `bin/rails db:prepare` for setup.
+  For Rails select `rails`; its piece owns the framework traps.
 
 ## Connected development
 

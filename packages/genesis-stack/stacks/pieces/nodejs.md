@@ -43,7 +43,8 @@ Node.js package, command, module, dependency, and test conventions.
   connected source root. An ordinary `npm ci` restores the published packages.
 - Long-running web processes accept their listen host and port from arguments
   or the environment rather than hard-coding them, and fail if the port is
-  taken instead of silently choosing another.
+  taken instead of silently choosing another. For Express or Next.js select
+  `express` or `nextjs`; that piece owns the framework traps.
 
 ## Adoption
 

@@ -46,8 +46,7 @@ Java package, public type, dependency, lifecycle, and test conventions.
   connected source.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
-  Spring Boot: set `server.address`/`server.port` from the supplied values and
-  `server.forward-headers-strategy=framework`.
+  For Spring Boot select `spring-boot`; its piece owns the framework traps.
 
 ## Connected development
 
