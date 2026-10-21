@@ -54,6 +54,7 @@ test("express prose is host-neutral and names the framework traps", () => {
   assert.doesNotMatch(prose, /vibe64|preview|managed|vibe64-helper/iu);
   for (const token of [
     "trust proxy",
+    "trust proxy fn",
     "'loopback'",
     "X-Forwarded-Host",
     "SESSION_SECRET",

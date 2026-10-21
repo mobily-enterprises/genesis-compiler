@@ -40,7 +40,10 @@ documentation: https://expressjs.com/
   ignores `X-Forwarded-Port`, and Express 4 `req.hostname` drops the port.
   Prefer relative redirects (`res.redirect('/login')`) and root-relative asset
   URLs; build an absolute URL from `req.protocol` and Express 5 `req.host`, or
-  from a configured public origin, never from the raw `Host` header.
+  from a configured public origin, never from the raw `Host` header. On
+  Express 4 take the host from `X-Forwarded-Host` only when
+  `req.app.get('trust proxy fn')(req.socket.remoteAddress, 0)` accepts the
+  peer, and from `Host` otherwise.
 - Express has no host allow-list or CSRF protection of its own. When the app
   adds them, keep a session-bound CSRF token (or a maintained token library)
   for form posts; an `Origin` check must accept the origin built from the
@@ -50,7 +53,8 @@ documentation: https://expressjs.com/
 - Sessions use `express-session` with `secret: process.env.SESSION_SECRET`,
   generated with `openssl rand -base64 32`, supplied through the environment,
   never committed and never written into a generated dotenv file; refuse to
-  start in production without it. Use
+  start in production without it. Development may fall back to a random
+  per-process secret, which ends sessions on restart. Use
   `cookie: { secure: 'auto', httpOnly: true, sameSite: 'lax' }`; `'auto'`
   depends on the proxy trust above. The default MemoryStore leaks and loses
   sessions on restart: production uses a persistent store backed by the app's
@@ -74,7 +78,9 @@ documentation: https://expressjs.com/
   environment. Set `NODE_ENV=production` in the production environment, not
   as a project-wide default: it enables view caching and stops the error
   handler exposing stack traces. Exclude `/health` from any HTTPS redirect or
-  host check, and close the server on `SIGTERM`.
+  host check, and close the server on `SIGTERM`. `npm start` runs the server
+  under npm and a shell that do not pass `SIGTERM` on, so the supervisor must
+  signal the whole process group or serve `node <entry>` directly.
 - When the app has login, hash passwords with bcrypt or argon2 and store a
   role. Seed one development administrator and one ordinary user through an
   idempotent script that reads their passwords from the environment; never
