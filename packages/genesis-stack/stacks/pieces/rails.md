@@ -1,0 +1,161 @@
+# Stack piece: rails
+
+## Description
+
+Ruby on Rails application, Bundler, Active Record, Action Pack, assets, and
+framework lifecycle conventions. Identified by `Gemfile.lock` listing `rails`,
+`bin/rails`, `config/application.rb`, and `config/database.yml`.
+Authoritative framework documentation: https://guides.rubyonrails.org/
+
+## Requires
+
+- `ruby`
+
+## Guidance
+
+- Use the Rails version locked in `Gemfile.lock` and its matching guides and
+  API documentation. Preserve Rails conventions (MVC, Active Record, concerns,
+  jobs, mailers, generators, `bin/rails` tasks) instead of adding parallel
+  framework plumbing.
+- The development server binds the supplied host and port:
+  `bin/rails server -b <host> -p <port>`. Without `-p` Rails reads `PORT`;
+  it never reads `HOST` (only `BINDING`, and production defaults to
+  `0.0.0.0`), so pass `-b` explicitly. A server reachable only on loopback
+  is what makes trusting proxy headers safe.
+- Behind a loopback development reverse proxy that rewrites `Host` and sends
+  `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-Port`, Rails derives
+  `request.host`, `request.base_url` and generated URLs from those headers
+  natively (loopback is a trusted proxy by default). Do not hard-code
+  `default_url_options` hosts for development.
+- Host authorization then sees the browser-facing host and answers "Blocked
+  hosts". In development, list that host (or `.parent.domain`) in
+  `RAILS_DEVELOPMENT_HOSTS`, or, when the server binds only loopback, add
+  `config.hosts.clear` to `config/environments/development.rb` only. In
+  production set `config.hosts` explicitly from the environment and exclude the
+  health route:
+  `config.host_authorization = { exclude: ->(request) { request.path == "/up" } }`.
+- CSRF compares the `Origin` header with `request.base_url`. Some development
+  proxies rewrite a same-origin `Origin` to the upstream loopback address while
+  forwarding the browser host; form posts then fail with "HTTP Origin header
+  ... didn't match request.base_url". Only in that case, and only in
+  `development.rb`, set
+  `config.action_controller.forgery_protection_origin_check = false`; the
+  authenticity token still protects forms. Action Cable compares origins the
+  same way: allow the observed development origin in
+  `config.action_cable.allowed_request_origins` rather than disabling its
+  forgery protection.
+- Secrets: development uses `tmp/local_secret.txt`. Production needs
+  `SECRET_KEY_BASE` (generate with `bin/rails secret`) or `RAILS_MASTER_KEY`
+  for `config/credentials.yml.enc`, supplied through the deployment
+  environment, never committed. `assets:precompile` in production also aborts
+  without it; a build that must not see the real secret can use
+  `SECRET_KEY_BASE_DUMMY=1`. When an
+  imported app lacks `config/master.key`, never run `bin/rails credentials:edit`
+  or delete the encrypted file to "fix" it: that destroys the existing values.
+  Ask for the key or move the needed values to environment variables.
+- `bin/rails db:prepare` creates the database, loads the schema and runs
+  `db/seeds.rb` when it is new, and migrates it otherwise, so repeated setup is
+  safe. Seeds must be idempotent (`find_or_create_by!`). Commit generated
+  migrations and `db/schema.rb`; never run `db:reset`, `db:setup`,
+  `db:schema:load`, `db:drop` or edit an applied migration as routine setup.
+- `DATABASE_URL` overrides the connection of every environment, including
+  `test`. Keep it unset where tests run, and point `test` in
+  `config/database.yml` at its own disposable database (a supplied disposable
+  test database name when the environment declares one), never at the
+  development or production database. `bin/rails test` recreates the test
+  schema.
+- Mode is set per environment: `RAILS_ENV=production` belongs in the
+  production environment and its commands, never in a project-wide default.
+- Assets: never commit `public/assets`; a stale local `public/assets` shadows
+  development changes. Propshaft/Sprockets serve sources in development;
+  `tailwindcss-rails`, `cssbundling-rails` and `jsbundling-rails` need their
+  build or watcher (`bin/dev` runs them from `Procfile.dev`). When the Develop
+  command becomes `bin/dev`, confirm its web process still binds loopback and
+  the supplied `PORT`. Rails before 7.1 needs `RAILS_SERVE_STATIC_FILES=1` in
+  production without a front web server.
+- Native gems need a C toolchain and headers: `psych` needs libyaml, `pg`
+  needs libpq, `mysql2` needs the MySQL client library, `sqlite3` usually ships
+  a precompiled gem. Dependency installation therefore also uses `cpp`.
+  `trilogy` avoids the MySQL client library. A `Gemfile.lock` resolved only on
+  another platform needs `bundle lock --add-platform x86_64-linux` (or the
+  deployment platform) before frozen deployment installs.
+- Production: `bin/rails server -e production` reads `PORT`; bind loopback
+  with `-b`. Rails 8 enables `assume_ssl`/`force_ssl`; with `force_ssl` but no
+  `assume_ssl`, exclude `/up` from the redirect:
+  `config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }`.
+  Rails 8 runs Solid Queue jobs inside Puma only with `SOLID_QUEUE_IN_PUMA=1`
+  in the production environment; otherwise run `bin/jobs` as its own process.
+- Keep the `/up` health route (`rails/health#show`, Rails 7.1+) unauthenticated.
+  Older apps add an equivalent route and update the Outputs and Deployment
+  readiness.
+- Login: Rails 8 `bin/rails generate authentication`, Devise or the app's own
+  `has_secure_password`. Seed one administrator (an `admin` boolean or role)
+  and one ordinary user idempotently in `db/seeds.rb` for development only,
+  with passwords from the environment; never seed production credentials.
+- The JavaScript dependency step assumes npm. A `yarn.lock` or `bun.lockb`
+  means that line uses the matching tool; importmap apps have no
+  `package.json` and skip it.
+
+## Adoption
+
+- Read `Gemfile`, `Gemfile.lock` (Rails and Ruby versions, database adapter
+  gem, asset and JavaScript tooling), `config/database.yml`,
+  `config/environments/*.rb`, `config/puma.rb`, `Procfile.dev`/`bin/dev`,
+  `config/routes.rb` (health route) and whether `config/master.key` or
+  `config/credentials/*.key` exist before changing project contracts.
+- Replace each proposed setup, Outputs, Verification and Deployment line that
+  does not match the app: RSpec apps verify with `bundle` `exec` `rspec`;
+  API-only apps have no `assets:precompile`; a different health route changes
+  both readiness lines; a different JavaScript package manager changes the
+  install step.
+- Select the matching database integration (`rails-postgresql`,
+  `rails-mysql` or `rails-sqlite`) and align `config/database.yml` with its
+  environment names. Preserve existing data and the credentials file.
+
+## Workspace setup
+
+- Prepare `Install Ruby dependencies` with `ruby` `cpp` when `Gemfile` exists: `bundle` `install`
+- Prepare `Install JavaScript dependencies` with `nodejs` if `package.json` exists: `npm` `install`
+- Prepare `Prepare database` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`
+
+## Outputs
+
+### Target `app`: Run Rails app
+
+- Default.
+- Mode: `interactive`
+- Runtimes: `ruby`
+- Run `Develop`: `bin/rails` `server` `-b` `{host}` `-p` `{port}`
+
+#### Presentation
+
+- Kind: `web`
+- Preferred port: `3000`
+- URL path: `/`
+- Ready when: `GET` `/up` returns `200`
+
+## Verification
+
+- Verify `application`: `bin/rails` `test`
+
+## Deployment
+
+- Runtimes: `ruby` `cpp`
+- Recreate on restore: `vendor/bundle` `node_modules` `tmp` `log`
+- Ready when: `GET` `/up` returns `200`
+- Prepare `Use deployment bundle`: `bundle` `config` `set` `--local` `deployment` `true`
+- Prepare `Exclude development gems`: `bundle` `config` `set` `--local` `without` `development test`
+- Prepare `Install Ruby dependencies`: `bundle` `install`
+- Build `Precompile assets`: `bin/rails` `assets:precompile` `RAILS_ENV=production`
+- Migrate `Prepare database`: `bin/rails` `db:prepare` `RAILS_ENV=production`
+- Serve `Start`: `bin/rails` `server` `-e` `production` `-b` `127.0.0.1`
+
+## Deslop
+
+- Preserve Rails conventions: models, concerns, controllers, callbacks,
+  validations, strong parameters, jobs, mailers and routes stay where Rails
+  expects them.
+- Remove service objects, decorators or wrappers that only forward to Active
+  Record or Action Pack without protecting a real application seam.
+- Preserve migration history, `db/schema.rb`, credentials and seed
+  idempotence; cleanup is not permission for destructive schema changes.
