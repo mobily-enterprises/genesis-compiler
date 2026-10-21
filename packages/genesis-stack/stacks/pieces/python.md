@@ -44,7 +44,8 @@ Python package, module, callable, dependency, and test conventions.
   `[tool.uv.sources]` and lockfile changes.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
-  Django: set `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for the served origin,
+  Django: set `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for the served origin
+  (`ALLOWED_HOSTS` also lists the loopback host the proxy connects to),
   `SECURE_PROXY_SSL_HEADER` and `USE_X_FORWARDED_HOST` only behind that trusted
   proxy, and read `SECRET_KEY` from the environment. Flask uses Werkzeug's
   `ProxyFix`; Uvicorn uses `--proxy-headers --forwarded-allow-ips 127.0.0.1`.

@@ -51,9 +51,7 @@ https://mobily-enterprises.github.io/jskit-ai/
   Routine browser-test startup reuses the isolated test schema, applies only
   pending migrations and resets fixtures deterministically; it does not drop or
   rebuild the database or run a production frontend build per check. Keep
-  fresh-schema migration checks separate. Before a destructive suite, the
-  application verifies the server's actual test database and suppresses real
-  email, payments and other external effects.
+  fresh-schema migration checks separate.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor

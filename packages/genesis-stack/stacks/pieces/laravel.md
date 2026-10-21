@@ -30,10 +30,10 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   `APP_ENV=local`.
 - A production deployment runs, in order:
   `composer install --no-dev --optimize-autoloader --no-interaction`,
-  `npm ci` and `npm run build`, `php artisan migrate --force`, optionally
-  `php artisan config:cache` and `php artisan route:cache`, then serves the
-  application. Readiness is `/up`; `vendor` and `node_modules` are recreated
-  rather than restored.
+  `npm ci` and `npm run build`, optionally `php artisan config:cache` and
+  `php artisan route:cache`, then `php artisan migrate --force`, then serves the
+  application on the listen address the host supplies. Readiness is `/up`;
+  `vendor` and `node_modules` are recreated rather than restored.
 - Behind a local reverse proxy, trust only its loopback address (Laravel 11+:
   `$middleware->trustProxies(at: ['127.0.0.1', '::1'])` in
   `bootstrap/app.php`; older versions: `TrustProxies::$proxies`) so `url()`,
