@@ -28,8 +28,8 @@ Python package, module, callable, dependency, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `pip`. It does not declare repositories or executable
+- The proposed host-owned `## Connected development` section names `pip` as
+  the default package type. It does not declare repositories or executable
   preparation. When connected development is needed, preserve that default in
   the complete project-owned section and declare the application's real Sources
   file and Prepare/Verify commands. An explicit `custom` connection uses its
@@ -42,6 +42,12 @@ Python package, module, callable, dependency, and test conventions.
   PEP 610 `direct_url.json` is editable with the source root's `file:` URL and
   that its modules import from there. Do not use `uv sync`, which needs tracked
   `[tool.uv.sources]` and lockfile changes.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  Django: set `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for the served origin,
+  `SECURE_PROXY_SSL_HEADER` and `USE_X_FORWARDED_HOST` only behind that trusted
+  proxy, and read `SECRET_KEY` from the environment. Flask uses Werkzeug's
+  `ProxyFix`; Uvicorn uses `--proxy-headers --forwarded-allow-ips 127.0.0.1`.
 
 ## Connected development
 

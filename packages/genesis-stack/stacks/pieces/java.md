@@ -28,8 +28,8 @@ Java package, public type, dependency, lifecycle, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `maven`. It does not declare repositories or
+- The proposed host-owned `## Connected development` section names `maven` as
+  the default package type. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
@@ -44,6 +44,10 @@ Java package, public type, dependency, lifecycle, and test conventions.
   unchanged. Verify resolves the classpath through Maven and requires the jar
   to match the checkout's freshly built one. Run Prepare again after editing
   connected source.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  Spring Boot: set `server.address`/`server.port` from the supplied values and
+  `server.forward-headers-strategy=framework`.
 
 ## Connected development
 

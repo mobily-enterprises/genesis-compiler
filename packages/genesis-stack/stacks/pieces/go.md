@@ -28,8 +28,8 @@ Go package, exported callable, interface, concurrency, resource, and test conven
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `gomod`. It does not declare repositories or
+- The proposed host-owned `## Connected development` section names `gomod` as
+  the default package type. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
@@ -41,6 +41,10 @@ Go package, exported callable, interface, concurrency, resource, and test conven
   and `go.sum` stay unchanged. Verify `go env GOWORK` and that
   `go list -deps ./...` loads each connected module from its source root, then
   `go build ./...`. Do not set `-mod=mod` or run `go work sync` while connected.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  Take the listen address from an argument or environment variable rather than
+  hard-coding it.
 
 ## Connected development
 

@@ -42,11 +42,14 @@ Laravel SQLite connection, migration, and database filename conventions.
   with any application-specific names. Laravel expects an absolute filename;
   preserve a host-supplied value. For standalone setup, create the selected file
   only if absent and configure its absolute path before migration.
-- Verify the selected PHP runtime includes `pdo_sqlite`. Use the application's
-  migrations and seeders, and declare their exact commands in the project setup
-  and deployment contracts. Repeated setup must preserve records, the migration
-  ledger, and the existing application key; do not use `migrate:fresh` or
-  regenerate keys as routine preparation.
+- Verify the selected PHP runtime includes `pdo_sqlite`. Use Laravel's
+  application-owned migrations and seeders. The laravel piece's proposed setup
+  runs `php artisan migrate`; production deployment runs
+  `php artisan migrate --force` in its migration step. Never use routine
+  `migrate:fresh`. `migrate --no-interaction` creates a missing SQLite file at
+  the configured absolute path. Repeated setup must preserve records, the
+  migration ledger, and the application key supplied through the environment
+  (see laravel); do not regenerate keys as routine preparation.
 - Consult the installed Laravel version's SQLite configuration documentation at
   `https://laravel.com/docs/database#sqlite-configuration`.
 

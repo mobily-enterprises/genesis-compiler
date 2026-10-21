@@ -44,6 +44,16 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Keep resource-load and field errors in context, but route transient
   user-command failures through JSKIT's shared non-layout-shifting action
   feedback/snackbar path.
+- When declared, `TEST_DB_NAME` is the exact disposable integration database and
+  `BROWSER_TEST_DB_NAME` is a separate reusable browser-fixture database whose
+  migration ledger survives routine runs. Never reset `DB_NAME`, share these
+  identities, or point a test runner's `DB_NAME` elsewhere to pass safety checks.
+  Routine browser-test startup reuses the isolated test schema, applies only
+  pending migrations and resets fixtures deterministically; it does not drop or
+  rebuild the database or run a production frontend build per check. Keep
+  fresh-schema migration checks separate. Before a destructive suite, the
+  application verifies the server's actual test database and suppresses real
+  email, payments and other external effects.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor
@@ -86,15 +96,17 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Inspect existing setup and database preparation for both migration discovery
   and an app-owned idempotent seed. Never infer `db:prepare` from the selected
   component when the script or preparation file does not exist.
-- When authenticated Preview exists, preserve the app-owned Preview identity
-  command, selectors, protocol, environment names, runtime, and timeout in the
-  project's Outputs declaration. A host-saved identity name/value is not a
-  substitute for this application contract.
+- When the project declares an application-owned identity exchange for a host's
+  browser preview, preserve its command, selectors, protocol, environment names,
+  runtime and timeout in the project's existing section.
+  A host-saved identity name/value is not a substitute for this application
+  contract.
 - Treat generator descriptors, receipts, sync commands, legacy service
   locators, and retired tool manifests as migration evidence only. Translate
   live facts into current source/Stack and report remaining port work; do not
   add compatibility readers or claim adoption performed the port.
-- Review the Vibe64-owned Resource estimates proposal against the application's
+- Review the proposed `## Resource estimates` section (a host-owned opaque
+  section whose grammar belongs to the consuming host) against the application's
   actual Outputs target ids and Workspace setup. Its initial Node development
   estimates are planning hints, not measured requirements, hard memory limits,
   or a promise of available capacity. Keep startup/build and ready runtime

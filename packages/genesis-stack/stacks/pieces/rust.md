@@ -28,8 +28,8 @@ Rust module, public item, ownership, error, async, Cargo, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `cargo`. It does not declare repositories or
+- The proposed host-owned `## Connected development` section names `cargo` as
+  the default package type. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
@@ -42,6 +42,10 @@ Rust module, public item, ownership, error, async, Cargo, and test conventions.
   lockfile. This requires Cargo 1.97 or later. Verify with
   `cargo metadata --locked` that each crate resolves from its source root with
   no registry source, then `cargo build --locked`.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  Take the listen address from an argument or environment variable rather than
+  hard-coding it.
 
 ## Connected development
 

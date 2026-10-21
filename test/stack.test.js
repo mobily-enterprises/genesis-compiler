@@ -27,6 +27,12 @@ const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`http
   the subject and verifies webhooks. A successful browser redirect is not proof
   of payment. Preserve drafts, focus, pending/error states and selected accounts
   across responsive changes; use the project's established resource composables.
+- Start the Vite development server on the supplied address with
+  \`--host <host> --port <port> --strictPort\`. Behind a proxy that rewrites Host
+  to loopback, keep Vite's default \`allowedHosts\` and HMR client settings; the
+  HMR client connects through the page's own origin. Do not set
+  \`allowedHosts: true\` or hard-code \`server.hmr.host\`, \`clientPort\` or \`origin\`
+  unless that proxy requires it.
 
 ### Reactive state hydration
 
@@ -123,7 +129,7 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.guidance, /Actions use stable disabled\/pending labels/u);
   assert.match(jskit.adoption, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(jskit.adoption, /Never infer `db:prepare`/u);
-  assert.match(jskit.adoption, /Preview identity\s+command/u);
+  assert.match(jskit.adoption, /identity exchange for a host's\s+browser preview/u);
   assert.match(jskit.adoption, /host-saved identity name\/value is not a\s+substitute/u);
   assert.match(stack.adoption, /package scripts with JSKIT's current Workspace setup/u);
   assert.match(jskit.deslop, /\/guide\/framework\/material-3/u);

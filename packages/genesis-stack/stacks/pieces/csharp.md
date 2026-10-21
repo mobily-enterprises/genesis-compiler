@@ -28,8 +28,8 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `nuget`. It does not declare repositories or
+- The proposed host-owned `## Connected development` section names `nuget` as
+  the default package type. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
@@ -43,6 +43,10 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   enters a NuGet cache. Do not restore in locked mode while connected. Verify
   that `obj/project.assets.json` resolves each package as a project at its
   source root.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  ASP.NET Core: call `UseForwardedHeaders` with the loopback addresses in
+  `KnownProxies`, and take the listen URL from `ASPNETCORE_URLS` or `--urls`.
 
 ## Connected development
 

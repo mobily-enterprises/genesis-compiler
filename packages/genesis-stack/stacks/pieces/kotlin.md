@@ -28,8 +28,8 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `gradle`. It does not declare repositories or
+- The proposed host-owned `## Connected development` section names `gradle` as
+  the default package type. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
@@ -42,6 +42,10 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   the included build from source, so no tracked settings or lockfiles change.
   Verify resolves `runtimeClasspath` and requires each connected artifact to
   come from an included build inside its source root.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  Spring Boot: set `server.address`/`server.port` from the supplied values and
+  `server.forward-headers-strategy=framework`.
 
 ## Connected development
 

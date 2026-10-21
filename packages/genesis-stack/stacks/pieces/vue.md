@@ -29,6 +29,12 @@ conventions. Authoritative framework documentation: https://vuejs.org/
   the subject and verifies webhooks. A successful browser redirect is not proof
   of payment. Preserve drafts, focus, pending/error states and selected accounts
   across responsive changes; use the project's established resource composables.
+- Start the Vite development server on the supplied address with
+  `--host <host> --port <port> --strictPort`. Behind a proxy that rewrites Host
+  to loopback, keep Vite's default `allowedHosts` and HMR client settings; the
+  HMR client connects through the page's own origin. Do not set
+  `allowedHosts: true` or hard-code `server.hmr.host`, `clientPort` or `origin`
+  unless that proxy requires it.
 
 ### Reactive state hydration
 
@@ -48,5 +54,5 @@ conventions. Authoritative framework documentation: https://vuejs.org/
   working host-managed browser contract during adoption.
 - Attribute a Vue build/dev server's memory to its actual Node output target.
   Vue selection does not create a second service or another memory charge.
-  Review any Vibe64 Resource estimates in the project's existing complete
+  Review any host-owned Resource estimates in the project's existing complete
   section; this piece does not propose a competing section alongside a framework.

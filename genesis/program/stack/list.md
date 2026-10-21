@@ -34,11 +34,20 @@ only static text and its normal composition diagnostics.
 Each package-ecosystem language piece, and Laravel, separately proposes a
 default-only `Connected development` section (Node `npm`, PHP and Laravel
 `composer`, Python `pip`, Ruby `bundler`, Go `gomod`, Rust `cargo`, Java
-`maven`, Kotlin `gradle`, C# `nuget`); C/C++ and shell propose none. Vibe64
-owns these defaults and the distinction between inspectable metadata and a
-complete executable recipe; Genesis does not interpret either. Existing project
-sections win. A current-format project missing this newly proposed section must
-explicitly reconcile its selected Stack rather than inherit a runtime default.
+`maven`, Kotlin `gradle`, C# `nuget`); C/C++ and shell propose none. The
+consuming host owns these defaults and the distinction between inspectable
+metadata and a complete executable recipe; Genesis does not interpret either.
+Existing project sections win. A current-format project missing this newly
+proposed section must explicitly reconcile its selected Stack rather than
+inherit a runtime default.
+Piece prose stays host-neutral: it names opaque sections as host-owned without
+explaining any host's grammar. Technology run conventions live in ordinary
+Guidance: JSKIT's test-database identities and incremental browser-test
+startup; Laravel's environment-supplied `APP_KEY`, migration in its proposed
+Workspace setup, production deployment order and loopback-proxy trust; Node
+and Vite binding to a supplied host and port behind a proxy; and a short
+web-process rule for each package-ecosystem language. Changed proposal bodies
+reach only new selections, and no piece gains a new section proposal.
 
 ## Implementation map
 

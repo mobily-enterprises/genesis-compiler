@@ -56,10 +56,10 @@ own schema changes and preservation of existing data during adoption.
 
 ## Resource-estimate proposals
 
-JSKIT proposes Vibe64's optional `Resource estimates` section for its concrete
+JSKIT proposes a host's optional `Resource estimates` section for its concrete
 `app` output and Workspace setup. The startup, running and preparation values
 are initial planning estimates, not measured minima, reservations or memory
-limits. Vibe64 owns the grammar and a host owns admission, learned consumption
+limits. The consuming host owns the grammar, admission, learned consumption
 and owner settings; Genesis only materializes and transports the exact text.
 
 Node and Vue contribute adoption guidance without competing section proposals.
@@ -71,7 +71,7 @@ policy. Neither the catalog nor the project stores host observations or limits.
 
 ## Connected package defaults
 
-Each package-ecosystem language piece proposes Vibe64's opaque
+Each package-ecosystem language piece proposes a host's opaque
 `Connected development` section containing only
 `- Default package type: \`<type>\``:
 
@@ -96,8 +96,8 @@ leaves the section as a project decision: `genesis stack add` succeeds, reports
 `STACK_SECTION_AMBIGUOUS` with each proposal, and the project authors one
 section choosing its default.
 
-Vibe64 can inspect this default without treating it as a prepared development
-recipe. The project must add its real source-map, preparation and verification
+A host can inspect this default without treating it as a prepared development
+recipe; the consuming host owns the grammar. The project must add its real source-map, preparation and verification
 declarations before connected development can run; no repositories or commands
 are inferred from selecting a language. A project-owned section wins unchanged,
 including an explicit different default.

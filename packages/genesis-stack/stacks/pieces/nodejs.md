@@ -28,8 +28,8 @@ Node.js package, command, module, dependency, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `npm`. It does not declare repositories or executable
+- The proposed host-owned `## Connected development` section names `npm` as
+  the default package type. It does not declare repositories or executable
   preparation. When connected development is needed, preserve that default in
   the complete project-owned section and declare the application's real source
   map, preparation and verification commands. An explicit `custom` connection
@@ -41,6 +41,9 @@ Node.js package, command, module, dependency, and test conventions.
   `package.json` and `package-lock.json` stay unchanged; Verify resolves each
   package from the application root and fails unless it resolves to its
   connected source root. An ordinary `npm ci` restores the published packages.
+- Long-running web processes accept their listen host and port from arguments
+  or the environment rather than hard-coding them, and fail if the port is
+  taken instead of silently choosing another.
 
 ## Adoption
 
@@ -64,7 +67,8 @@ Node.js package, command, module, dependency, and test conventions.
   `npm test`, or `npm start` exists merely because a current foundation uses it.
 - Identify every long-running process, its workdir, host/port handling,
   readiness signal, and shutdown ownership before declaring Outputs.
-- For Vibe64's optional Resource estimates, distinguish dependency preparation,
+- For a host's optional `## Resource estimates` section (an opaque section
+  whose grammar belongs to that host), distinguish dependency preparation,
   startup/build, and the ready runtime of each real declared output. For an
   unmeasured Node web development target, initial planning candidates are
   startup 1024 MiB typical / 1536 MiB high and running 768 MiB typical / 1536 MiB

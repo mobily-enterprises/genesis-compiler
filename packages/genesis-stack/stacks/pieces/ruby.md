@@ -28,8 +28,8 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `bundler`. It does not declare repositories or
+- The proposed host-owned `## Connected development` section names `bundler` as
+  the default package type. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
   real Sources file and Prepare/Verify commands. An explicit `custom` connection
@@ -43,6 +43,11 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   Launch through `bundle exec` or export `BUNDLE_GEMFILE`: a plain
   `require "bundler/setup"` launch ignores that setting. `local.<gem>` covers
   only git sources. Verify that each spec loads from its source root.
+- Running a web process: bind the supplied listen host and port, trust forwarded
+  headers only from a loopback proxy, and read secrets from the environment.
+  Rails: allow the served host in `config.hosts` (Rails honours
+  `X-Forwarded-Host`), read `SECRET_KEY_BASE` from the environment (generate it
+  with `bin/rails secret`), and use `bin/rails db:prepare` for setup.
 
 ## Connected development
 

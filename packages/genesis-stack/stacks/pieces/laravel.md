@@ -20,6 +20,27 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   values and secrets outside Git.
 - Use Laravel's built-in `/up` health route unless the application deliberately
   changes it and updates its project Outputs contract.
+- `APP_KEY` is required. Generate it once with
+  `php artisan key:generate --show` and supply it through the environment
+  facility as a secret. Never commit it, and never run `key:generate` without
+  `--show` against a generated or shared environment file. Rotating it
+  invalidates sessions and encrypted data.
+- The proposed Workspace setup runs `php artisan migrate --force` after Composer
+  installation. Setup never uses `migrate:fresh`; development sets
+  `APP_ENV=local`.
+- A production deployment runs, in order:
+  `composer install --no-dev --optimize-autoloader --no-interaction`,
+  `npm ci` and `npm run build`, `php artisan migrate --force`, optionally
+  `php artisan config:cache` and `php artisan route:cache`, then serves the
+  application. Readiness is `/up`; `vendor` and `node_modules` are recreated
+  rather than restored.
+- Behind a local reverse proxy, trust only its loopback address (Laravel 11+:
+  `$middleware->trustProxies(at: ['127.0.0.1', '::1'])` in
+  `bootstrap/app.php`; older versions: `TrustProxies::$proxies`) so `url()`,
+  `asset()` and redirects use the forwarded scheme, host and port. Set
+  `APP_URL` for console-generated URLs. A stale `public/hot` makes `@vite`
+  point at a stopped development server: delete it when `npm run dev` is not
+  running.
 
 - When application integrations are requested or `integrations.json` exists,
   read the application-owned file and the selected provider's supplied static
@@ -46,8 +67,8 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   never accept an administrator flag from JSON. Keep commands usable from an
   ordinary CLI outside the editor. Verify with native tests and controlled
   provider fixtures; no Node or JSKIT runtime is required for integrations.
-- The proposed `## Connected development` section declares Vibe64's default
-  connected package type, `composer`; because Laravel requires `php` and
+- The proposed host-owned `## Connected development` section names `composer` as
+  the default package type; because Laravel requires `php` and
   `nodejs`, it supersedes their proposals. It does not declare repositories or
   executable preparation. When connected development is needed, preserve that
   default in the complete project-owned section and declare the application's
@@ -81,6 +102,7 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 ## Workspace setup
 
 - Prepare `Install PHP dependencies` with `php` when `composer.json` exists: `composer` `install` `--no-interaction`
+- Prepare `Migrate database` with `php` when `artisan` exists: `php` `artisan` `migrate` `--force` `--no-interaction`
 - Prepare `Install frontend dependencies` with `nodejs` when `package.json` exists: `npm` `install`
 - Prepare `Build frontend assets` with `nodejs` when `package.json` exists: `npm` `run` `build`
 
