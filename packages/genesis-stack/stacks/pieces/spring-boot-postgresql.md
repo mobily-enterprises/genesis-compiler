@@ -39,7 +39,10 @@ environment conventions.
       "allowEmpty": ["password"],
       "preferred": true
     }
-  ]
+  ],
+  "optionalBindings": {
+    "testDatabase": "TEST_DB_NAME"
+  }
 }
 ```
 
@@ -52,8 +55,11 @@ environment conventions.
   is not a JDBC URL; do not feed one to `spring.datasource.url`.
 - Use the `org.postgresql:postgresql` runtime driver. Flyway 10 and later also
   need `org.flywaydb:flyway-database-postgresql` next to the Flyway starter.
-- Point the `test` profile at the disposable test database name the
-  environment supplies, never at `DB_NAME`.
+- When `TEST_DB_NAME` is supplied, the `test` profile's
+  `src/test/resources/application-test.properties` sets
+  `spring.datasource.url` to the same JDBC URL with `${TEST_DB_NAME}` in place
+  of `${DB_NAME}`. Flyway migrates that existing database; the database role
+  may lack permission to create databases. Never point tests at `DB_NAME`.
 
 ## Adoption
 

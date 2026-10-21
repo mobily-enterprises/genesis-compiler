@@ -39,6 +39,11 @@ https://docs.spring.io/spring-boot/
   cookie use the browser-facing origin. Without it, Spring Security redirects
   to the loopback address. Use `framework` only for a non-Tomcat server, and
   only while the server is reachable solely through that proxy.
+- Also set `server.tomcat.use-relative-redirects=true`. A proxy may send a
+  same-origin form post with the forwarded host and port removed and `Origin`
+  rewritten to the loopback address, so Tomcat would turn the redirect after
+  login or after any POST into `https://127.0.0.1/...`; a relative `Location`
+  lets the browser resolve it against its own origin.
 - Spring Security's CSRF protection is token based (`_csrf`) and works behind
   such a proxy. A proxy may present same-origin requests with an `Origin`
   rewritten to the loopback address; keep CORS configuration for genuine
@@ -68,7 +73,8 @@ https://docs.spring.io/spring-boot/
 - Keep tests off development data: a `test` profile
   (`src/test/resources/application-test.properties`, activated with
   `@ActiveProfiles("test")` or Surefire's `spring.profiles.active`) points the
-  datasource at a disposable test database supplied by the environment. Do not
+  datasource at a disposable test database supplied by the environment
+  (`TEST_DB_NAME` with the database integrations below). Do not
   add `src/test/resources/application.properties`, which replaces the main file
   on the test classpath. Testcontainers needs a container runtime the
   environment may not provide.

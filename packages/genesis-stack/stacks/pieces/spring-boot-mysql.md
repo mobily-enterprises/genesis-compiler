@@ -39,7 +39,10 @@ environment conventions.
       "allowEmpty": ["password"],
       "preferred": true
     }
-  ]
+  ],
+  "optionalBindings": {
+    "testDatabase": "TEST_DB_NAME"
+  }
 }
 ```
 
@@ -56,8 +59,12 @@ environment conventions.
   `mysql-connector-j` can fail against current MariaDB while Hibernate reads
   connection metadata ("Unable to determine Dialect"). Flyway 10 and later
   also need `org.flywaydb:flyway-mysql`, which covers both servers.
-- Create databases with `utf8mb4`. Point the `test` profile at the disposable
-  test database name the environment supplies, never at `DB_NAME`.
+- Create databases with `utf8mb4`.
+- When `TEST_DB_NAME` is supplied, the `test` profile's
+  `src/test/resources/application-test.properties` sets
+  `spring.datasource.url` to the same JDBC URL with `${TEST_DB_NAME}` in place
+  of `${DB_NAME}`. Flyway migrates that existing database; the database user
+  may lack permission to create databases. Never point tests at `DB_NAME`.
 
 ## Adoption
 

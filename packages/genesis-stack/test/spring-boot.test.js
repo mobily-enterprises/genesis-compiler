@@ -68,6 +68,7 @@ test("spring-boot proposes the proven Maven wrapper operations", async () => {
     "server.forward-headers-strategy=native",
     "server.tomcat.remoteip.host-header=X-Forwarded-Host",
     "server.tomcat.remoteip.port-header=X-Forwarded-Port",
+    "server.tomcat.use-relative-redirects=true",
     "server.address=${HOST:127.0.0.1}",
     "server.port=${PORT:8080}",
     "<finalName>app</finalName>",
@@ -111,8 +112,10 @@ for (const [id, kind, port, username, other, driver] of [
         },
         allowEmpty: ["password"],
         preferred: true
-      }]
+      }],
+      optionalBindings: { testDatabase: "TEST_DB_NAME" }
     });
+    assert.ok(section(source, "Guidance").includes("${TEST_DB_NAME}"));
     assert.match(section(source, "Guidance"), /jdbc:/u);
     assert.ok(section(source, "Guidance").includes(driver), driver);
     assert.doesNotMatch(source, /^## (?:Workspace setup|Outputs|Deployment|Verification)$/mu);
