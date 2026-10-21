@@ -54,6 +54,17 @@ consistent backups. `laravel-sqlite` adds Laravel's `DB_DATABASE` filename
 binding and `DB_CONNECTION=sqlite` default. Hosts own provisioning; applications
 own schema changes and preservation of existing data during adoption.
 
+The `django`, `rails`, `spring-boot`, `express` and `nextjs` pieces require
+their language piece, link the framework's official documentation, and propose
+its conventional Workspace setup, Outputs, Verification and Deployment for
+review during adoption. Their database integrations (`django-*` and `rails-*`
+for PostgreSQL, MySQL and SQLite; `spring-boot-*` for PostgreSQL and MySQL)
+bind the framework's own configuration names without a password default.
+Express and Next.js have no framework ORM, so their applications declare
+database Resources in the project Stack. `express` and `nextjs` conflict because
+both propose how to run the same Node.js process. No starter templates exist for
+these frameworks yet.
+
 ## Resource-estimate proposals
 
 JSKIT proposes a host's optional `Resource estimates` section for its concrete

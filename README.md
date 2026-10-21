@@ -706,8 +706,8 @@ selection, ordinary commands resolve the recorded package without another
 flag, but later catalog releases never silently rewrite those contracts.
 Selecting no components is valid. `genesis-stack` currently contains C/C++,
 C#, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, and Shell, plus Vue,
-MySQL, PostgreSQL, JSKIT, JSKIT database integrations, Laravel, and Laravel
-database integrations.
+MySQL, PostgreSQL, SQLite, the JSKIT, Laravel, Django, Rails, and Spring Boot
+frameworks with their database integrations, Express, and Next.js.
 
 ### Why `genesis/stack.md` is deliberately small
 

@@ -123,7 +123,7 @@ test('CLI lists a project-recorded Stack catalog without host flags', async (t) 
   const result = JSON.parse(stdout);
 
   assert.equal(result.status, 'ok');
-  assert.equal(result.pieces.length, 22);
+  assert.equal(result.pieces.length, 35);
   assert.equal(result.pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(result.pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(result.pieces.some(({ id }) => id === 'java'), true);
@@ -136,7 +136,7 @@ test('naked CLI bootstraps an installed first-party catalog without exposing pac
   ]);
   const pieces = JSON.parse(listed.stdout).pieces;
 
-  assert.equal(pieces.length, 22);
+  assert.equal(pieces.length, 35);
   assert.equal(pieces.some(({ id }) => id === 'laravel'), true);
   assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(pieces.some(({ id }) => id === 'python'), true);

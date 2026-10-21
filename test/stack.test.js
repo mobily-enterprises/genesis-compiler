@@ -71,7 +71,7 @@ test('a recorded Stack package is sufficient for standalone catalog discovery', 
   const root = await testProject(t, { stack: ['nodejs'] });
   const pieces = await listStackPieces({ projectRoot: root });
 
-  assert.equal(pieces.length, 22);
+  assert.equal(pieces.length, 35);
   assert.equal(pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(pieces.some(({ id }) => id === 'java'), true);
@@ -250,6 +250,37 @@ test('Laravel SQLite declares a filename resource independently of its driver se
   assert.deepEqual(stack.resources[0].resource.environmentAlternatives[0].bindings, { database: 'DB_DATABASE' });
   assert.match(stack.adoption, /Do not silently switch/u);
   await assert.rejects(addStackPieces({ pieces: ['laravel-mysql'], projectRoot: root }), /conflict/iu);
+});
+
+test('web framework pieces compose with their language and database variants', async (t) => {
+  const frameworks = [
+    { pieces: ['django-postgresql'], components: ['python', 'django', 'postgresql', 'django-postgresql'], target: 'Run Django app', type: 'pip', siblings: ['django-mysql', 'django-sqlite'] },
+    { pieces: ['rails-mysql'], components: ['ruby', 'rails', 'mysql', 'rails-mysql'], target: 'Run Rails app', type: 'bundler', siblings: ['rails-postgresql', 'rails-sqlite'] },
+    { pieces: ['spring-boot-postgresql'], components: ['java', 'spring-boot', 'postgresql', 'spring-boot-postgresql'], target: 'Run Spring Boot app', type: 'maven', siblings: ['spring-boot-mysql'] },
+    { pieces: ['express'], components: ['nodejs', 'express'], target: 'Run Express app', type: 'npm', siblings: ['nextjs'] },
+    { pieces: ['nextjs'], components: ['nodejs', 'nextjs'], target: 'Run Next.js app', type: 'npm', siblings: ['express'] },
+  ];
+  for (const { pieces, components, target, type, siblings } of frameworks) {
+    const root = await testProject(t, { stack: [], syncSkills: false });
+    const added = await addStackPieces({ pieces, projectRoot: root });
+    assert.deepEqual(added.components, components, pieces[0]);
+    assert.equal(added.diagnostics.some(({ code }) => code === 'STACK_SECTION_AMBIGUOUS'), false, pieces[0]);
+    const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+    for (const name of ['Verification', 'Workspace setup', 'Outputs', 'Deployment']) {
+      assert.match(source, new RegExp(`\\n## ${name}\\n`, 'u'), `${pieces[0]} ${name}`);
+    }
+    assert.match(source, new RegExp(`### Target \`app\`: ${target}\\n`, 'u'), pieces[0]);
+    const connected = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+    assert.deepEqual(connected.lines, [`- Default package type: \`${type}\``], pieces[0]);
+    await readStack(root);
+    for (const sibling of siblings) {
+      await assert.rejects(
+        () => addStackPieces({ pieces: [sibling], projectRoot: root }),
+        { code: 'STACK_PIECE_CONFLICT' },
+        `${pieces[0]} ${sibling}`,
+      );
+    }
+  }
 });
 
 test('current-format reads offer unadopted component contracts as pending proposals', async (t) => {
