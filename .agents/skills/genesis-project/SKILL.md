@@ -95,7 +95,7 @@ build, and output commands before accepting materialized component proposals.
 A selected component describes its current foundation; it does not silently
 port older source. When the existing commands differ, keep the implementation
 unchanged and replace the complete project-owned consumer operation (for
-Vibe64, `## Workspace setup` or `## Outputs`). Genesis treats those sections as
+example, a host's `## Workspace setup` or `## Outputs`). Genesis treats those sections as
 opaque text; the named consumer alone owns their meaning and execution. Do not
 claim a proposed recipe is usable until it matches the source.
 
@@ -126,7 +126,7 @@ Neither is authority or proof; both may be regenerated with the Genesis
   when implementation intentionally changes observable product behavior.
   Private restructuring may require only corrected Sources or an informational
   Implementation map, and may require no explanatory edit. Keep exact
-  consumer-owned operation declarations, such as Vibe64 `## Outputs`, aligned
+  consumer-owned operation declarations, such as a host's `## Outputs`, aligned
   when implementation intentionally changes the corresponding commands or
   capabilities. Record only capability metadata and environment-variable names
   there, never values or secrets; do not infer or execute the section as

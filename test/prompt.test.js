@@ -344,11 +344,11 @@ test('adoption prompt composes selected technology import requirements without e
       'package.json': JSON.stringify({
         scripts: { start: 'node server.js', migrate: 'node migrate.js' },
       }),
-      'vibe64.project.json': JSON.stringify({
+      'host.project.json': JSON.stringify({
         capabilities: {
           previewIdentity: {
             command: ['tools/preview-identity'],
-            protocol: 'vibe64.preview-identity.command.v1',
+            protocol: 'example.identity-command.v1',
           },
         },
       }),
@@ -429,7 +429,7 @@ test('work prompt carries preview identity declarations but no environment value
         '',
         '#### Preview identity',
         '- Command: `tools/preview-identity`',
-        '- Protocol: `vibe64.preview-identity.command.v1`',
+        '- Protocol: `example.identity-command.v1`',
         '- Identity types: `email`',
         '- Secret environment: `APP_PREVIEW_IDENTITY_SECRET`',
       ],
@@ -440,7 +440,7 @@ test('work prompt carries preview identity declarations but no environment value
     projectRoot: root,
   });
 
-  assert.match(result.prompt, /vibe64\.preview-identity\.command\.v1/u);
+  assert.match(result.prompt, /example\.identity-command\.v1/u);
   assert.match(result.prompt, /APP_PREVIEW_IDENTITY_SECRET/u);
   assert.doesNotMatch(result.prompt, /do-not-return-this/u);
 });
