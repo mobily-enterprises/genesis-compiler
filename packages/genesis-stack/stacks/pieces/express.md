@@ -1,0 +1,137 @@
+# Stack piece: express
+
+## Description
+
+Express HTTP server, routing, middleware, session, proxy trust, and production
+serving conventions. An Express application declares `express` in
+`package.json` and starts from an entry such as `app.js`, `server.js`,
+`src/index.*` or express-generator's `bin/www`. Authoritative framework
+documentation: https://expressjs.com/
+
+## Requires
+
+- `nodejs`
+
+## Conflicts
+
+- `nextjs`
+
+## Guidance
+
+- Read the authoritative documentation at `https://expressjs.com/` and match
+  the installed Express major. Express 5 changes route path syntax, rejected
+  promise handling and `req.host`; follow
+  `https://expressjs.com/en/guide/migrating-5.html` only for an intended
+  upgrade. Preserve the existing module system, router layout, template
+  engine and lockfile manager; a pnpm or Yarn lockfile replaces the proposed
+  npm lines with that manager's equivalents.
+- Listen on the host and port supplied through the environment:
+  `server.listen(Number(process.env.PORT ?? 3000), process.env.HOST ?? '127.0.0.1')`.
+  express-generator's `bin/www` reads `PORT` but listens on every interface;
+  pass the host. Let a taken port fail instead of choosing another one. The
+  proposed development Run is `npm start`; when the project develops through
+  a watch script (`node --watch`, nodemon, tsx), point Run at that script.
+- Behind a loopback development reverse proxy that rewrites `Host` to the
+  loopback address and sends `X-Forwarded-Host`, `X-Forwarded-Proto` and
+  `X-Forwarded-Port`, set `app.set('trust proxy', 'loopback')` before any
+  middleware so `req.protocol`, `req.secure`, `req.hostname`, Express 5
+  `req.host` and `req.ip` describe the browser-facing request. Never use
+  `trust proxy` `true` for a server reachable without that proxy. Express
+  ignores `X-Forwarded-Port`, and Express 4 `req.hostname` drops the port.
+  Prefer relative redirects (`res.redirect('/login')`) and root-relative asset
+  URLs; build an absolute URL from `req.protocol` and Express 5 `req.host`, or
+  from a configured public origin, never from the raw `Host` header.
+- Express has no host allow-list or CSRF protection of its own. When the app
+  adds them, keep a session-bound CSRF token (or a maintained token library)
+  for form posts; an `Origin` check must accept the origin built from the
+  trusted forwarded host as well as the raw `Host`, because a development
+  proxy may present same-origin requests with a loopback `Origin`. A host or
+  CORS allow-list must also admit loopback for the health probe.
+- Sessions use `express-session` with `secret: process.env.SESSION_SECRET`,
+  generated with `openssl rand -base64 32`, supplied through the environment,
+  never committed and never written into a generated dotenv file; refuse to
+  start in production without it. Use
+  `cookie: { secure: 'auto', httpOnly: true, sameSite: 'lax' }`; `'auto'`
+  depends on the proxy trust above. The default MemoryStore leaks and loses
+  sessions on restart: production uses a persistent store backed by the app's
+  database or cache.
+- Register an unauthenticated `GET /health` returning `200` before session,
+  authentication, CSRF and HTTPS-redirect middleware. Keep it cheap and free
+  of writes. The proposed Outputs and Deployment readiness use it; an app
+  with another health path changes both.
+- Serve static files with `express.static(path.join(__dirname, 'public'))`
+  or the ESM equivalent. A bundler or TypeScript build adds a Workspace setup
+  step and a Deployment Build step and serves the compiled output.
+- Express has no ORM. Select the database component and record the app's own
+  migration tool (Prisma, Drizzle, Knex, Sequelize, TypeORM) as Workspace
+  setup and Deployment Migrate steps, for example `prisma migrate deploy` or
+  `knex migrate:latest`. Never run `prisma migrate dev`, `prisma db push` or
+  `sync({ force: true })` against supplied data. Seeds are idempotent
+  upserts. Tests use a separate disposable database, never the development
+  one.
+- Deployment installs with `npm ci --omit=dev` (a lockfile is required) and
+  serves `npm start`, which receives `HOST` and `PORT` only through the
+  environment. Set `NODE_ENV=production` in the production environment, not
+  as a project-wide default: it enables view caching and stops the error
+  handler exposing stack traces. Exclude `/health` from any HTTPS redirect or
+  host check, and close the server on `SIGTERM`.
+- When the app has login, hash passwords with bcrypt or argon2 and store a
+  role. Seed one development administrator and one ordinary user through an
+  idempotent script that reads their passwords from the environment; never
+  hard-code production credentials.
+
+## Adoption
+
+- Inventory `package.json` (Express major, `type`, `main`, `start`/`dev`/`test`
+  scripts), the lockfile, the entry file and its `listen` call, middleware
+  order, session store, template engine, authentication library, database
+  and migration tool, and any TypeScript or bundler build.
+- Replace every proposal line that does not match before claiming readiness.
+  Many Express apps (express-generator included) have no `test` script: record
+  the real check instead of inventing `npm test`.
+- Make the server honour `HOST`/`PORT`, trust only the loopback proxy, and
+  expose `/health`. Select the matching database component.
+- An Express server that hosts Next.js through a custom server is a Next.js
+  project; select `nextjs` instead and keep the custom server project-owned.
+
+## Workspace setup
+
+- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
+
+## Outputs
+
+### Target `app`: Run Express app
+
+- Default.
+- Mode: `interactive`
+- Runtimes: `nodejs`
+- Run `Develop`: `npm` `start`
+
+#### Presentation
+
+- Kind: `web`
+- Preferred port: `3000`
+- URL path: `/`
+- Ready when: `GET` `/health` returns `200`
+
+## Verification
+
+- Verify `application`: `npm` `test`
+
+## Deployment
+
+- Runtimes: `nodejs`
+- Recreate on restore: `node_modules`
+- Ready when: `GET` `/health` returns `200`
+- Prepare `Install dependencies`: `npm` `ci` `--omit=dev`
+- Serve `Start`: `npm` `start`
+
+## Deslop
+
+- Keep middleware order meaningful: proxy trust, health, static files, body
+  parsing, session, authentication, routers, 404, then one error handler.
+- Use `express.Router` modules over wrapper frameworks that rename Express
+  routing. On Express 5 let rejected promises reach the error handler instead
+  of repeating try/catch blocks; on Express 4 keep the app's existing pattern.
+- Preserve routes, response shapes, cookies, the module system and the
+  lockfile manager.

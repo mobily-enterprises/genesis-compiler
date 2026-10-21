@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const source = await readFile(new URL("../stacks/pieces/express.md", import.meta.url), "utf8");
+
+function section(name) {
+  const match = source.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "mu"));
+  assert.ok(match, `express.md declares ## ${name}`);
+  return match[1];
+}
+
+test("express requires nodejs and conflicts with nextjs", () => {
+  assert.match(section("Requires"), /^- `nodejs`$/mu);
+  assert.match(section("Conflicts"), /^- `nextjs`$/mu);
+  assert.match(section("Description"), /https:\/\/expressjs\.com\//u);
+});
+
+test("express proposes its consumer sections verbatim", () => {
+  const lines = (name) => section(name).split("\n").filter((line) => line.trim());
+  assert.deepEqual(lines("Workspace setup"), [
+    "- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`"
+  ]);
+  assert.deepEqual(lines("Outputs"), [
+    "### Target `app`: Run Express app",
+    "- Default.",
+    "- Mode: `interactive`",
+    "- Runtimes: `nodejs`",
+    "- Run `Develop`: `npm` `start`",
+    "#### Presentation",
+    "- Kind: `web`",
+    "- Preferred port: `3000`",
+    "- URL path: `/`",
+    "- Ready when: `GET` `/health` returns `200`"
+  ]);
+  assert.deepEqual(lines("Verification"), ["- Verify `application`: `npm` `test`"]);
+  assert.deepEqual(lines("Deployment"), [
+    "- Runtimes: `nodejs`",
+    "- Recreate on restore: `node_modules`",
+    "- Ready when: `GET` `/health` returns `200`",
+    "- Prepare `Install dependencies`: `npm` `ci` `--omit=dev`",
+    "- Serve `Start`: `npm` `start`"
+  ]);
+});
+
+test("express declares no skill, connected development, dotenv file or defaults", () => {
+  for (const name of ["Skill", "Connected development", "Environment files", "Environment defaults", "Resources"]) {
+    assert.doesNotMatch(source, new RegExp(`^## ${name}$`, "mu"));
+  }
+});
+
+test("express prose is host-neutral and names the framework traps", () => {
+  const prose = ["Description", "Guidance", "Adoption", "Deslop"].map(section).join("\n");
+  assert.doesNotMatch(prose, /vibe64|preview|managed|vibe64-helper/iu);
+  for (const token of [
+    "trust proxy",
+    "'loopback'",
+    "X-Forwarded-Host",
+    "SESSION_SECRET",
+    "openssl rand -base64 32",
+    "secure: 'auto'",
+    "MemoryStore",
+    "/health",
+    "process.env.HOST",
+    "NODE_ENV=production",
+    "--omit=dev"
+  ]) {
+    assert.ok(prose.includes(token), `express guidance names ${token}`);
+  }
+});
