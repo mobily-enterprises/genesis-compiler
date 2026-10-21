@@ -35,11 +35,11 @@ https://docs.djangoproject.com/
   `["127.0.0.1", "localhost"]`. Production lists its public host names and
   keeps `127.0.0.1` so a loopback readiness probe is admitted.
 - Read `CSRF_TRUSTED_ORIGINS` from a comma-separated
-  `DJANGO_CSRF_TRUSTED_ORIGINS`. Some development proxies rewrite a
-  same-origin `Origin` header to the loopback address the server sees, which
-  no longer matches the forwarded host. While `DEBUG` is on and `PORT` is
-  set, also trust `http://127.0.0.1:<PORT>` and `https://127.0.0.1:<PORT>`.
-  Never add the loopback origins in production.
+  `DJANGO_CSRF_TRUSTED_ORIGINS`. It is usually unnecessary once the
+  forwarded host and protocol are trusted, because Django then compares the
+  `Origin` header with the browser-facing origin. Never trust loopback or
+  wildcard origins to make a failing form POST pass; fix the proxy trust
+  instead.
 - Read `DEBUG` from `DJANGO_DEBUG` (`1` enables it) and default it off. Set
   it in the development environment only.
 - Read `SECRET_KEY` from `DJANGO_SECRET_KEY` and fail when it is missing.
@@ -68,8 +68,10 @@ https://docs.djangoproject.com/
   database instead, set `DATABASES["default"]["TEST"]["NAME"]` from it and keep
   `--keepdb`, which reuses an existing database rather than creating or
   dropping one. Never point tests at the development or production database.
-  A test-only `PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]`
-  keeps suites that create users fast; never use it outside tests.
+  Suites that create users spend most of their time hashing passwords: set
+  `PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]` only
+  in a test settings module or under `if sys.argv[1:2] == ["test"]:`; never
+  outside tests.
 - Production serves with Gunicorn through an app-owned `gunicorn.conf.py`
   (read from the working directory by default) containing
   `wsgi_app = "<project>.wsgi"` and

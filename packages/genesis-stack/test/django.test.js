@@ -83,7 +83,7 @@ test("django guidance names the proxy, host, secret, static and test-database tr
     "ALLOWED_HOSTS",
     "DJANGO_ALLOWED_HOSTS",
     "CSRF_TRUSTED_ORIGINS",
-    "http://127.0.0.1:<PORT>",
+    "MD5PasswordHasher",
     "DJANGO_DEBUG",
     "DJANGO_SECRET_KEY",
     "get_random_secret_key",
