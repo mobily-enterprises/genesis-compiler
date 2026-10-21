@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const pieces = path.resolve(fileURLToPath(new URL("../stacks/pieces/", import.meta.url)));
+const read = (id) => readFile(path.join(pieces, `${id}.md`), "utf8");
+
+function section(source, name) {
+  const match = source.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "mu"));
+  assert.ok(match, `missing ## ${name}`);
+  return match[1];
+}
+
+function listed(source, name) {
+  return [...section(source, name).matchAll(/^- `([^`]+)`$/gmu)].map((entry) => entry[1]);
+}
+
+function resource(source) {
+  return JSON.parse(source.match(/```json genesis-resource\n([\s\S]*?)```/u)[1]);
+}
+
+function assertHostNeutralProse(source) {
+  for (const name of ["Description", "Guidance", "Adoption", "Deslop"]) {
+    if (!new RegExp(`^## ${name}$`, "mu").test(source)) continue;
+    assert.doesNotMatch(section(source, name), /vibe64|preview|managed|vibe64-helper/iu, name);
+  }
+}
+
+function assertNoInheritedSections(source) {
+  assert.doesNotMatch(source, /^## Skill$/mu);
+  assert.doesNotMatch(source, /^## Connected development$/mu);
+  assert.doesNotMatch(source, /^## Environment files$/mu);
+}
+
+test("django proposes exact setup, run, verification and deployment lines", async () => {
+  const django = await read("django");
+  assert.deepEqual(listed(django, "Requires"), ["python"]);
+  assert.doesNotMatch(django, /^## Conflicts$/mu);
+  assert.match(section(django, "Description"), /https:\/\/docs\.djangoproject\.com\//u);
+  assert.match(section(django, "Description"), /`manage\.py`/u);
+  assertNoInheritedSections(django);
+  assertHostNeutralProse(django);
+  assert.doesNotMatch(django, /^## Resource estimates$/mu);
+  assert.doesNotMatch(django, /^## Environment defaults$/mu);
+
+  for (const line of [
+    "- Prepare `Create virtual environment` with `python` when `manage.py` exists: `python3` `-m` `venv` `.venv`",
+    "- Prepare `Install Python dependencies` with `python` if `requirements.txt` exists: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`",
+    "- Prepare `Apply migrations` with `python` when `manage.py` exists: `.venv/bin/python` `manage.py` `migrate` `--noinput`",
+    "### Target `app`: Run Django app",
+    "- Mode: `interactive`",
+    "- Runtimes: `python`",
+    "- Run `Develop`: `.venv/bin/python` `manage.py` `runserver` `{host}:{port}`",
+    "- Kind: `web`",
+    "- Preferred port: `8000`",
+    "- URL path: `/`",
+    "- Ready when: `GET` `/admin/login/` returns `200`",
+    "- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb`",
+    "- Recreate on restore: `.venv`",
+    "- Prepare `Create virtual environment`: `python3` `-m` `venv` `.venv`",
+    "- Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`",
+    "- Build `Collect static files`: `.venv/bin/python` `manage.py` `collectstatic` `--noinput`",
+    "- Migrate `Apply migrations`: `.venv/bin/python` `manage.py` `migrate` `--noinput`",
+    "- Serve `Start`: `.venv/bin/gunicorn`",
+  ]) {
+    assert.ok(django.split("\n").includes(line), line);
+  }
+  const deployment = section(django, "Deployment").split("\n").filter((line) => line.startsWith("- "));
+  assert.deepEqual(
+    deployment.filter((line) => /^- (?:Prepare|Build|Migrate|Serve) /u.test(line)).map((line) => line.split(" ")[1]),
+    ["Prepare", "Prepare", "Build", "Migrate", "Serve"],
+  );
+  assert.doesNotMatch(django, /DJANGO_DEBUG`: /u);
+});
+
+test("django guidance names the proxy, host, secret, static and test-database traps", async () => {
+  const guidance = section(await read("django"), "Guidance");
+  for (const token of [
+    "USE_X_FORWARDED_HOST",
+    "SECURE_PROXY_SSL_HEADER",
+    "ALLOWED_HOSTS",
+    "DJANGO_ALLOWED_HOSTS",
+    "CSRF_TRUSTED_ORIGINS",
+    "http://127.0.0.1:<PORT>",
+    "DJANGO_DEBUG",
+    "DJANGO_SECRET_KEY",
+    "get_random_secret_key",
+    "makemigrations",
+    "createsuperuser --noinput",
+    "collectstatic --noinput",
+    "WhiteNoiseMiddleware",
+    "--keepdb",
+    "gunicorn.conf.py",
+    "SECURE_REDIRECT_EXEMPT",
+  ]) {
+    assert.ok(guidance.includes(token), token);
+  }
+});
+
+const databasePieces = {
+  "django-postgresql": { kind: "postgresql", port: "5432", user: "postgres", url: true },
+  "django-mysql": { kind: "mysql", port: "3306", user: "root", url: true },
+  "django-sqlite": { kind: "sqlite", url: false },
+};
+
+test("django database pieces declare framework names without password defaults", async () => {
+  for (const [id, expected] of Object.entries(databasePieces)) {
+    const source = await read(id);
+    assert.deepEqual(listed(source, "Requires"), ["django", expected.kind], id);
+    assert.deepEqual(
+      listed(source, "Conflicts").sort(),
+      Object.keys(databasePieces).filter((other) => other !== id).sort(),
+      id,
+    );
+    assertNoInheritedSections(source);
+    assertHostNeutralProse(source);
+    assert.doesNotMatch(source, /Default `DB_PASSWORD`/u, id);
+    assert.doesNotMatch(source, /^## (?:Workspace setup|Outputs|Deployment|Verification)$/mu, id);
+
+    const declared = resource(source);
+    assert.equal(declared.id, "database", id);
+    assert.equal(declared.kind, expected.kind, id);
+    const [preferred, ...alternatives] = declared.environmentAlternatives;
+    assert.equal(preferred.preferred, true, id);
+    if (expected.kind === "sqlite") {
+      assert.deepEqual(preferred.bindings, { database: "DB_NAME" });
+      assert.doesNotMatch(source, /^## Environment defaults$/mu);
+      assert.deepEqual(alternatives, []);
+      continue;
+    }
+    assert.deepEqual(preferred.bindings, {
+      database: "DB_NAME",
+      host: "DB_HOST",
+      password: "DB_PASSWORD",
+      port: "DB_PORT",
+      username: "DB_USER",
+    }, id);
+    assert.deepEqual(preferred.allowEmpty, ["password"], id);
+    assert.deepEqual(alternatives, [{ bindings: { url: "DATABASE_URL" } }], id);
+    assert.deepEqual(declared.optionalBindings, { testDatabase: "TEST_DB_NAME" }, id);
+    assert.deepEqual(section(source, "Environment defaults").trim().split("\n"), [
+      "- Default `DB_HOST`: `127.0.0.1`",
+      `- Default \`DB_PORT\`: \`${expected.port}\``,
+      "- Default `DB_NAME`: `django`",
+      `- Default \`DB_USER\`: \`${expected.user}\``,
+    ], id);
+  }
+});

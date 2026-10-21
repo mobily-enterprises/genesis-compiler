@@ -1,0 +1,79 @@
+# Stack piece: django-mysql
+
+## Description
+
+Django MySQL database engine, driver, connection settings, migration, and test
+database conventions. Database documentation:
+https://docs.djangoproject.com/en/stable/ref/databases/
+
+## Requires
+
+- `django`
+- `mysql`
+
+## Conflicts
+
+- `django-postgresql`
+- `django-sqlite`
+
+## Environment defaults
+
+- Default `DB_HOST`: `127.0.0.1`
+- Default `DB_PORT`: `3306`
+- Default `DB_NAME`: `django`
+- Default `DB_USER`: `root`
+
+## Resources
+
+```json genesis-resource
+{
+  "id": "database",
+  "kind": "mysql",
+  "environmentAlternatives": [
+    {
+      "bindings": {
+        "database": "DB_NAME",
+        "host": "DB_HOST",
+        "password": "DB_PASSWORD",
+        "port": "DB_PORT",
+        "username": "DB_USER"
+      },
+      "allowEmpty": ["password"],
+      "preferred": true
+    },
+    {
+      "bindings": {
+        "url": "DATABASE_URL"
+      }
+    }
+  ],
+  "optionalBindings": {
+    "testDatabase": "TEST_DB_NAME"
+  }
+}
+```
+
+## Guidance
+
+- Use `ENGINE: "django.db.backends.mysql"` with the `mysqlclient` driver.
+  It compiles against the MySQL or MariaDB client library and needs its
+  headers, `pkg-config` and a C compiler when no binary wheel matches; the
+  database server itself is not enough.
+- Build `DATABASES["default"]` from `DB_NAME`, `DB_USER`, `DB_PASSWORD`,
+  `DB_HOST` and `DB_PORT`, or parse `DATABASE_URL` with the app's existing
+  parser (for example `dj-database-url`) when it is set. Keep one source of
+  truth; do not merge partial values from both.
+- Set `OPTIONS: {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"}`
+  so text is stored losslessly and invalid values fail instead of being
+  truncated.
+- When `TEST_DB_NAME` is supplied, set `DATABASES["default"]["TEST"]["NAME"]`
+  to it and run tests with `--keepdb`; Django reuses the existing database.
+  Without it, the user needs permission to create `test_<NAME>`.
+
+## Adoption
+
+- Confirm the driver, the settings source of each connection value, any
+  `DATABASE_URL` parser, `OPTIONS` and the test database name from the
+  settings module before declaring readiness or connecting. Keep the project
+  Resource contract aligned with names the application deliberately uses
+  instead.

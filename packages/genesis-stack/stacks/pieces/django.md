@@ -1,0 +1,155 @@
+# Stack piece: django
+
+## Description
+
+Django web application, settings, migrations, management commands, static
+files, test runner, and production serving conventions. Identified by
+`manage.py` beside a settings module, with `django` in `requirements.txt` or
+`pyproject.toml`. Authoritative framework documentation:
+https://docs.djangoproject.com/
+
+## Requires
+
+- `python`
+
+## Guidance
+
+- Use the Django version the application pins and follow the matching
+  official documentation. Preserve Django's apps, models, forms, class-based
+  or function views, middleware, signals, admin and management commands
+  instead of adding parallel framework plumbing.
+- The development server binds the supplied loopback host and port:
+  `manage.py runserver {host}:{port}`. Never bind `0.0.0.0` to make a proxy
+  work.
+- Behind a loopback development reverse proxy that rewrites `Host` and sends
+  `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-Port`, set
+  `USE_X_FORWARDED_HOST = True`, `USE_X_FORWARDED_PORT = True` and
+  `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")`. This is
+  safe only because the server is reachable solely through that proxy; keep
+  the bind on loopback. Absolute URLs, redirects and `request.is_secure()`
+  then use the browser-facing origin. Without `SECURE_PROXY_SSL_HEADER`, an
+  HTTPS browser origin makes every form POST fail Django's CSRF origin check.
+- Read `ALLOWED_HOSTS` from a comma-separated `DJANGO_ALLOWED_HOSTS`. When it
+  is unset, allow `["*"]` only while `DEBUG` is on, because the browser-facing
+  development host is not known in advance; otherwise default to
+  `["127.0.0.1", "localhost"]`. Production lists its public host names and
+  keeps `127.0.0.1` so a loopback readiness probe is admitted.
+- Read `CSRF_TRUSTED_ORIGINS` from a comma-separated
+  `DJANGO_CSRF_TRUSTED_ORIGINS`. Some development proxies rewrite a
+  same-origin `Origin` header to the loopback address the server sees, which
+  no longer matches the forwarded host. While `DEBUG` is on and `PORT` is
+  set, also trust `http://127.0.0.1:<PORT>` and `https://127.0.0.1:<PORT>`.
+  Never add the loopback origins in production.
+- Read `DEBUG` from `DJANGO_DEBUG` (`1` enables it) and default it off. Set
+  it in the development environment only.
+- Read `SECRET_KEY` from `DJANGO_SECRET_KEY` and fail when it is missing.
+  Replace the insecure key `startproject` writes into settings. Generate each
+  environment's value with
+  `python -c 'from django.core.management.utils import get_random_secret_key as k; print(k())'`
+  and supply it through that environment's secret facility; never commit it
+  or write it into a generated dotenv file. Development and production use
+  different keys.
+- Setup and deployment run `manage.py migrate --noinput`. `makemigrations` is
+  authoring: run it after model changes and commit the generated files. Never
+  use `flush`, `migrate --fake`, `reset_db`, or delete or rewrite applied
+  migrations as routine preparation.
+- Seed reference data and development users through idempotent management
+  commands (`get_or_create`/`update_or_create`) or data migrations. Create
+  the development administrator with `createsuperuser --noinput` and
+  `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` and
+  `DJANGO_SUPERUSER_PASSWORD` from the environment, and a non-administrator
+  through an app-owned seed command. Never hard-code production credentials.
+- Static files: set `STATIC_ROOT`, run `collectstatic --noinput` in
+  deployment, and add `whitenoise.middleware.WhiteNoiseMiddleware` directly
+  after `SecurityMiddleware`; `runserver` serves static files only while
+  `DEBUG` is on. Keep `STATIC_ROOT` and media uploads out of Git.
+- Tests: `manage.py test` creates `test_<NAME>` and needs permission to
+  create databases. When the environment supplies a separate disposable test
+  database instead, set `DATABASES["default"]["TEST"]["NAME"]` from it and keep
+  `--keepdb`, which reuses an existing database rather than creating or
+  dropping one. Never point tests at the development or production database.
+  A test-only `PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]`
+  keeps suites that create users fast; never use it outside tests.
+- Production serves with Gunicorn through an app-owned `gunicorn.conf.py`
+  (read from the working directory by default) containing
+  `wsgi_app = "<project>.wsgi"` and
+  `bind = f"{os.environ.get('HOST', '127.0.0.1')}:{os.environ.get('PORT', '8000')}"`.
+  Add `gunicorn` and `whitenoise` to the requirements. Keep `DEBUG` off,
+  enable `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` behind HTTPS, and
+  review `manage.py check --deploy`. When `SECURE_SSL_REDIRECT` is on, add the
+  readiness path to `SECURE_REDIRECT_EXEMPT` so a plain loopback probe is not
+  redirected.
+- The proposed readiness path is the admin login page `/admin/login/`. An
+  application without `django.contrib.admin` adds a small unauthenticated
+  health view and updates its Outputs and Deployment readiness to it.
+- The proposals install from `requirements.txt` into `.venv`. Poetry, uv or
+  other `pyproject.toml` workflows replace the install lines in the project's
+  sections with that tool's equivalent.
+- Select `django-postgresql`, `django-mysql` or `django-sqlite` for the
+  database settings; it owns the engine and environment names.
+
+## Adoption
+
+- Inspect `manage.py`, the settings module (single file or split
+  base/development/production modules), `DJANGO_SETTINGS_MODULE`,
+  `requirements*.txt` or `pyproject.toml` and its lock file, `wsgi.py`/`asgi.py`,
+  `INSTALLED_APPS`, `MIDDLEWARE`, `DATABASES`, and existing environment names
+  before changing project contracts. Preserve the pinned Django major.
+- Record the real install, migrate, seed, test, static and serving commands.
+  Replace any proposed line that does not match (ASGI servers such as
+  Uvicorn or Daphne, a different settings module, a non-admin readiness path)
+  before claiming readiness.
+- Confirm how settings read the secret key, debug flag, allowed hosts, CSRF
+  origins and proxy headers; move committed values into the environment
+  without changing their meaning.
+- Select the matching Django database piece when the app uses PostgreSQL,
+  MySQL or SQLite.
+
+## Workspace setup
+
+- Prepare `Create virtual environment` with `python` when `manage.py` exists: `python3` `-m` `venv` `.venv`
+- Prepare `Install Python dependencies` with `python` if `requirements.txt` exists: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`
+- Prepare `Apply migrations` with `python` when `manage.py` exists: `.venv/bin/python` `manage.py` `migrate` `--noinput`
+
+## Outputs
+
+### Target `app`: Run Django app
+
+- Default.
+- Mode: `interactive`
+- Runtimes: `python`
+- Run `Develop`: `.venv/bin/python` `manage.py` `runserver` `{host}:{port}`
+
+#### Presentation
+
+- Kind: `web`
+- Preferred port: `8000`
+- URL path: `/`
+- Ready when: `GET` `/admin/login/` returns `200`
+
+## Verification
+
+- Verify `application`: `.venv/bin/python` `manage.py` `test` `--noinput` `--keepdb`
+
+## Deployment
+
+- Runtimes: `python`
+- Recreate on restore: `.venv`
+- Ready when: `GET` `/admin/login/` returns `200`
+- Prepare `Create virtual environment`: `python3` `-m` `venv` `.venv`
+- Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`
+- Build `Collect static files`: `.venv/bin/python` `manage.py` `collectstatic` `--noinput`
+- Migrate `Apply migrations`: `.venv/bin/python` `manage.py` `migrate` `--noinput`
+- Serve `Start`: `.venv/bin/gunicorn`
+
+## Deslop
+
+- Preserve Django's apps, models, managers, querysets, forms, views,
+  middleware, signals, admin registrations and management commands as the
+  owners of their behavior.
+- Keep validation in forms, serializers or model `clean` methods and
+  authorization in views, permissions or decorators. Remove service layers,
+  repositories or helper modules only when they merely rename ORM or framework
+  operations.
+- Preserve migration history; cleanup is not permission to squash, rewrite or
+  delete applied migrations or change model behavior.
