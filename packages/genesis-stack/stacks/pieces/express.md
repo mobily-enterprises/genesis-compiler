@@ -77,7 +77,9 @@ documentation: https://expressjs.com/
   step and a Deployment Build step and serves the compiled output; build tools
   are usually devDependencies, so Deployment then installs with plain `npm ci`,
   builds, and may prune with `npm prune --omit=dev` before Serve.
-- Express has no ORM. Select the database component and record the app's own
+- Express has no ORM. Select the database component, declare its database
+  Resource in the project Stack with the environment names the app reads (no
+  Express database component declares it for you), and record the app's own
   migration tool (Prisma, Drizzle, Knex, Sequelize, TypeORM) as Workspace
   setup and Deployment Migrate steps, for example `prisma migrate deploy` or
   `knex migrate:latest`. Never run `prisma migrate dev`, `prisma db push` or

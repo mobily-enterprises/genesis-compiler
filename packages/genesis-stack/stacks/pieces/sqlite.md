@@ -21,6 +21,12 @@ SQLite file-backed persistence, migrations, and backup conventions.
   persistent database filename through the `database` resource semantic and
   the environment name the application actually reads. A driver selector such
   as `DB_CONNECTION=sqlite` is configuration, not a database filename.
+- When no framework database component declares that resource (an Express,
+  Next.js or plain Node.js app, for example), the project Stack declares it
+  under `## Resources` as one fenced `json genesis-resource` block, such as
+  `{"id": "database", "kind": "sqlite", "environmentAlternatives": [{"bindings": {"database": "DB_DATABASE"}, "preferred": true}]}`.
+  The application opens the filename in that variable; a gitignored
+  repository-relative file is only a fallback for a checkout without it.
 - Keep durable database files outside disposable build and release directories.
   A host may supply a persistent filename; do not replace that value with a
   repository-relative default or recreate an existing database during setup.
