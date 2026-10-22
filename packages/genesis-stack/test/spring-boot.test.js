@@ -76,6 +76,7 @@ test("spring-boot proposes the proven Maven wrapper operations", async () => {
     "SPRING_PROFILES_ACTIVE",
     "ddl-auto=validate",
     "open-in-view=false",
+    "X-Frame-Options: DENY",
     "spring-boot-starter-flyway",
     "application-test.properties",
     "{noop}",

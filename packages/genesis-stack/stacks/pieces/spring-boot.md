@@ -48,6 +48,12 @@ https://docs.spring.io/spring-boot/
   such a proxy. A proxy may present same-origin requests with an `Origin`
   rewritten to the loopback address; keep CORS configuration for genuine
   cross-origin clients rather than comparing `Origin` with the request host.
+- Spring Security answers `X-Frame-Options: DENY`, so a development tool that
+  shows the application inside a frame stays blank. When that is needed,
+  disable frame options only through a property set in the `dev` profile
+  (for example `app.allow-framing=true`, read by the security configuration
+  before `http.headers(h -> h.frameOptions(f -> f.disable()))`); production
+  keeps `DENY`.
 - Add `spring-boot-starter-actuator`, expose
   `management.endpoints.web.exposure.include=health`, and let Spring Security
   `permitAll` `/actuator/health`; the proposed readiness checks use it. Its
