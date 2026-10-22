@@ -73,6 +73,9 @@ test("nextjs guidance covers the framework traps without naming a host product",
     "--hostname",
     "NODE_ENV=production",
     "migrate deploy",
+    "redirect: false",
+    "authorized",
+    "await connection()",
   ]) assert.ok(guidance.includes(token), token);
   for (const name of ["Description", "Guidance", "Adoption", "Deslop"]) {
     assert.doesNotMatch(section(source, name), /vibe64|preview|managed|vibe64-helper/iu, name);

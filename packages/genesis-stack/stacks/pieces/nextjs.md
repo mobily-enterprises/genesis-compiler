@@ -42,12 +42,19 @@ framework documentation: https://nextjs.org/docs
   WebSocket host for the proxy.
 - Server Actions reject a POST whose `Origin` host differs from
   `X-Forwarded-Host` (or `Host` without it) with "Invalid Server Actions
-  request". When a development proxy rewrites `Origin` to the loopback address
-  while forwarding the browser host, admit exactly that loopback host in
-  `experimental.serverActions.allowedOrigins` in development only, for example
-  `` process.env.NODE_ENV === "development" && process.env.PORT ? [`127.0.0.1:${process.env.PORT}`] : [] ``
-  (ports cannot be wildcarded). The list also applies in production; never
-  admit arbitrary origins there.
+  request". A proxy that forwards both unchanged, or presents a same-origin
+  request entirely on the loopback origin (loopback `Origin` and `Host`, no
+  forwarded host), needs no setting. Add an exact host to
+  `experimental.serverActions.allowedOrigins` only for a real reported
+  mismatch, in development only (ports cannot be wildcarded); the list also
+  applies in production, so never admit arbitrary origins.
+- Redirect with relative paths. A Server Action's redirect travels in a
+  framework response header, not `Location`, so a proxy does not rewrite it,
+  and Auth.js `signIn`/`signOut` with `redirectTo` build an absolute URL from
+  the request's host headers, which a proxy may present as the loopback
+  address. Call them with `redirect: false`, then `redirect("/path")`.
+  `request.nextUrl` in `proxy`/middleware names the server's own host, so an
+  Auth.js `callbackUrl` may be a loopback URL: use only its path.
 - `NEXT_PUBLIC_*` variables are inlined into client bundles at build time:
   never put secrets in them, and their production values must exist when
   `next build` runs, not only at start. Server-only values are read from
@@ -58,6 +65,13 @@ framework documentation: https://nextjs.org/docs
   file instead) and set `AUTH_TRUST_HOST=true` when the app is served behind a
   trusted reverse proxy, so callback and redirect URLs use the forwarded
   origin. Other auth libraries need their equivalent trusted-host setting.
+- With `cacheComponents` enabled (the recent `create-next-app` default),
+  pages that read the session must render at request time: call
+  `await connection()` before `auth()`, wrap the read in `<Suspense>`, or
+  export `instant = false`; otherwise `next build` fails. Gate protected
+  routes in `proxy`/middleware (Auth.js `authorized` callback), not only with
+  `redirect()` during render: the client router can replay a cached
+  render-time redirect to the login page after sign-in.
 - Readiness and health probes must reach a public route: middleware (or
   `proxy`) that redirects `/` to a login page makes a `GET /` probe fail.
   Exclude the probe path from the auth matcher, or add a small public route
