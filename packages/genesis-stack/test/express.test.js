@@ -64,7 +64,12 @@ test("express prose is host-neutral and names the framework traps", () => {
     "/health",
     "process.env.HOST",
     "NODE_ENV=production",
-    "--omit=dev"
+    "--omit=dev",
+    "Origin: null",
+    "no-referrer",
+    "frameguard: false",
+    "frameAncestors: null",
+    "process.loadEnvFile()"
   ]) {
     assert.ok(prose.includes(token), `express guidance names ${token}`);
   }

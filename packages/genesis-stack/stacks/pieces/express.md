@@ -49,10 +49,19 @@ documentation: https://expressjs.com/
   for form posts; an `Origin` check must accept the origin built from the
   trusted forwarded host as well as the raw `Host`, because a development
   proxy may present same-origin requests with a loopback `Origin`. A host or
-  CORS allow-list must also admit loopback for the health probe.
+  CORS allow-list must also admit loopback for the health probe. helmet's
+  default `Referrer-Policy: no-referrer` makes browsers send `Origin: null` on
+  same-origin form posts, so an `Origin` check refuses every form: set
+  `referrerPolicy: { policy: 'same-origin' }` when the app checks `Origin`.
+- helmet sends `X-Frame-Options: SAMEORIGIN` and a Content-Security-Policy with
+  `frame-ancestors 'self'`, so a development tool that shows the application
+  inside a frame on another origin stays blank. Only when `NODE_ENV` is not
+  `production`, pass `frameguard: false` and
+  `contentSecurityPolicy: { directives: { frameAncestors: null } }`; production
+  keeps both.
 - Sessions use `express-session` with `secret: process.env.SESSION_SECRET`,
-  generated with `openssl rand -base64 32`, supplied through the environment,
-  never committed and never written into a generated dotenv file; refuse to
+  generated with `openssl rand -base64 32`, supplied through the environment
+  and never committed (a dotenv file holding it stays ignored); refuse to
   start in production without it. Development may fall back to a random
   per-process secret, which ends sessions on restart. Use
   `cookie: { secure: 'auto', httpOnly: true, sameSite: 'lax' }`; `'auto'`
@@ -85,6 +94,11 @@ documentation: https://expressjs.com/
   role. Seed one development administrator and one ordinary user through an
   idempotent script that reads their passwords from the environment; never
   hard-code production credentials.
+- Commands that run outside the server (migrations, seeds, administrative or
+  development sign-in helpers) use the server's database and secrets from the
+  same environment variables. A command started without that environment loads
+  the ignored dotenv the host generates with `process.loadEnvFile()` rather than
+  falling back to a different database file or connection.
 
 ## Adoption
 
