@@ -42,23 +42,29 @@ https://docs.djangoproject.com/
   instead.
 - Read `DEBUG` from `DJANGO_DEBUG` (`1` enables it) and default it off. Set
   it in the development environment only.
+- `XFrameOptionsMiddleware` answers `X-Frame-Options: DENY`, so a development
+  tool that shows the application inside a frame stays blank. When that is
+  needed, remove the middleware only while `DEBUG` is on; production keeps it.
 - Read `SECRET_KEY` from `DJANGO_SECRET_KEY` and fail when it is missing.
   Replace the insecure key `startproject` writes into settings. Generate each
   environment's value with
   `python -c 'from django.core.management.utils import get_random_secret_key as k; print(k())'`
   and supply it through that environment's secret facility; never commit it
   or write it into a generated dotenv file. Development and production use
-  different keys.
+  different keys. Every `manage.py` command imports settings, so supply the
+  development key before workspace setup runs `migrate`.
 - Setup and deployment run `manage.py migrate --noinput`. `makemigrations` is
   authoring: run it after model changes and commit the generated files. Never
   use `flush`, `migrate --fake`, `reset_db`, or delete or rewrite applied
   migrations as routine preparation.
 - Seed reference data and development users through idempotent management
-  commands (`get_or_create`/`update_or_create`) or data migrations. Create
-  the development administrator with `createsuperuser --noinput` and
-  `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` and
-  `DJANGO_SUPERUSER_PASSWORD` from the environment, and a non-administrator
-  through an app-owned seed command. Never hard-code production credentials.
+  commands (`get_or_create`/`update_or_create`, `set_password`) or data
+  migrations. `createsuperuser --noinput` fails once the user exists, so it
+  is a one-off command, never a repeated setup step: seed the development
+  administrator and a non-administrator in one app-owned command that reads
+  their passwords from the environment (for example
+  `DJANGO_SUPERUSER_PASSWORD`) and run it after `migrate` in the project's
+  setup. Never hard-code production credentials.
 - Static files: set `STATIC_ROOT`, run `collectstatic --noinput` in
   deployment, and add `whitenoise.middleware.WhiteNoiseMiddleware` directly
   after `SecurityMiddleware`; `runserver` serves static files only while

@@ -91,6 +91,7 @@ test("django guidance names the proxy, host, secret, static and test-database tr
     "createsuperuser --noinput",
     "collectstatic --noinput",
     "WhiteNoiseMiddleware",
+    "XFrameOptionsMiddleware",
     "--keepdb",
     "gunicorn.conf.py",
     "SECURE_REDIRECT_EXEMPT",
