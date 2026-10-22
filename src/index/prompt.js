@@ -311,11 +311,20 @@ async function generateStartPrompt({
     };
   }
   let blueprint;
+  let uninitializedNew = false;
   try {
     blueprint = await readBlueprint(root, { required: true });
   } catch (error) {
     if (error?.code !== 'BLUEPRINT_REQUIRED') throw error;
-    if (await classifyProjectKind({ projectRoot: root }) === 'new') throw error;
+    if (await classifyProjectKind({ projectRoot: root }) === 'new') {
+      // An empty repository that was never initialized still opens a new-project
+      // conversation; the agent initializes Genesis before writing intent.
+      if (inspection.projectFormat?.status !== 'uninitialized') throw error;
+      uninitializedNew = true;
+      blueprint = { path: 'genesis/blueprint.md', description: null };
+    }
+  }
+  if (!blueprint) {
     return {
       status: 'ready',
       task: 'start',
@@ -336,7 +345,10 @@ async function generateStartPrompt({
       verificationCommands: [],
     };
   }
-  const stack = await readStack(root, { stackPackages });
+  // Initialization writes the Stack; until then the selection is empty.
+  const stack = uninitializedNew
+    ? { components: [], stackPackages: [], guidance: '' }
+    : await readStack(root, { stackPackages });
   const projectKind = await classifyProjectKind({
     projectRoot: root,
     stackComponents: stack.components,
@@ -351,7 +363,9 @@ async function generateStartPrompt({
         .then((profiles) => profiles.map(({ id, name, description }) => ({ id, name, description })))
       : Promise.resolve([]),
     inspectProjectSkills({ projectRoot: root, stack }),
-    startInstructions(instructions, projectKind),
+    startInstructions(instructions, projectKind).then((text) => (uninitializedNew
+      ? `${text}\n\nGenesis is not initialized in this repository yet. Before writing the Blueprint\nor selecting Stack components, run the Genesis \`init\` operation. Applying a\nready-made template initializes the project itself.`
+      : text)),
   ]);
   return {
     status: 'ready',
@@ -367,6 +381,7 @@ async function generateStartPrompt({
           path: blueprint.path,
           description: blueprint.description,
         },
+        ...(uninitializedNew ? { genesis: { initialized: false } } : {}),
         ...sessionPrompt.context,
         stack: startStackContext(stack),
         ...(projectKind === 'new'

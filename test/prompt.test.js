@@ -595,3 +595,18 @@ test('review prompt compares intent, implementation, explanation, and tests with
   assert.match(result.prompt, /warm query cache/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });
+
+test('start opens a new-project conversation in an empty repository that was never initialized', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-uninitialized-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await execFileAsync('git', ['init', '--quiet', '--initial-branch=main', root]);
+
+  const result = await generatePrompt({ projectRoot: root, task: 'start', request: 'A notes page' });
+
+  assert.equal(result.task, 'start');
+  assert.match(result.prompt, /"projectKind": "new"/u);
+  assert.match(result.prompt, /"initialized": false/u);
+  assert.match(result.prompt, /run the Genesis `init` operation/u);
+  assert.match(result.prompt, /"availableStackPieces"/u);
+  await assert.rejects(access(path.join(root, 'genesis')), { code: 'ENOENT' });
+});
