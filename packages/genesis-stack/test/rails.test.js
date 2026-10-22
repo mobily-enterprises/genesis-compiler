@@ -50,7 +50,8 @@ test("rails proposes exact setup, Outputs, Verification and Deployment", async (
   assert.equal(section(rails, "Workspace setup"), [
     "- Prepare `Install Ruby dependencies` with `ruby` `cpp` when `Gemfile` exists: `bundle` `install`",
     "- Prepare `Install JavaScript dependencies` with `nodejs` if `package.json` exists: `npm` `install`",
-    "- Prepare `Prepare database` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`"
+    "- Prepare `Prepare database` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`",
+    "- Prepare `Seed development data` with `ruby` when `bin/rails` exists: `bin/rails` `db:seed`"
   ].join("\n"));
   assert.equal(section(rails, "Outputs"), [
     "### Target `app`: Run Rails app",
@@ -94,6 +95,9 @@ test("rails proposes exact setup, Outputs, Verification and Deployment", async (
     "db:prepare",
     "DATABASE_URL",
     "find_or_create_by!",
+    "schema_migrations",
+    "X-Frame-Options",
+    "sign_in_as",
     "public/assets",
     "SOLID_QUEUE_IN_PUMA",
     "/up"

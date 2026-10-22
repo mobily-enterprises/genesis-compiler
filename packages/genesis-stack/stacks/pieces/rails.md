@@ -44,6 +44,11 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   same way: allow the observed development origin in
   `config.action_cable.allowed_request_origins` rather than disabling its
   forgery protection.
+- Rails sends `X-Frame-Options: SAMEORIGIN`, so a host that shows development
+  pages inside a frame on another origin gets a blank frame. Only in
+  `development.rb`, drop it with
+  `config.action_dispatch.default_headers.delete("X-Frame-Options")`;
+  production keeps the header.
 - Secrets: development uses `tmp/local_secret.txt`. Production needs
   `SECRET_KEY_BASE` (generate with `bin/rails secret`) or `RAILS_MASTER_KEY`
   for `config/credentials.yml.enc`, supplied through the deployment
@@ -55,7 +60,13 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   Ask for the key or move the needed values to environment variables.
 - `bin/rails db:prepare` creates the database, loads the schema and runs
   `db/seeds.rb` when it is new, and migrates it otherwise, so repeated setup is
-  safe. Seeds must be idempotent (`find_or_create_by!`). Commit generated
+  safe. It seeds only a database without a `schema_migrations` table: one that
+  already has it (a development server's pending-migration check creates it on
+  the first request) is only migrated, so setup also runs `bin/rails db:seed`.
+  Seeds must therefore be idempotent (`find_or_create_by!`) and guard
+  development-only records with `Rails.env.development?`. In development every
+  request, including `/up`, fails with a pending-migration error until
+  `db:prepare` has run against the supplied database. Commit generated
   migrations and `db/schema.rb`; never run `db:reset`, `db:setup`,
   `db:schema:load`, `db:drop` or edit an applied migration as routine setup.
 - `DATABASE_URL` overrides the connection of every environment, including
@@ -78,7 +89,9 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   a precompiled gem. Dependency installation therefore also uses `cpp`.
   `trilogy` avoids the MySQL client library. A `Gemfile.lock` resolved only on
   another platform needs `bundle lock --add-platform x86_64-linux` (or the
-  deployment platform) before frozen deployment installs.
+  deployment platform) before frozen deployment installs. `rails new` also
+  adds `image_processing`, which needs the libvips library for Active Storage
+  variants: provide libvips where variants are used, or remove the gem.
 - Production: `bin/rails server -e production` reads `PORT`; bind loopback
   with `-b`. Rails 8 enables `assume_ssl`/`force_ssl`; with `force_ssl` but no
   `assume_ssl`, exclude `/up` from the redirect:
@@ -89,7 +102,9 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   Older apps add an equivalent route and update the Outputs and Deployment
   readiness.
 - Login: Rails 8 `bin/rails generate authentication`, Devise or the app's own
-  `has_secure_password`. Seed one administrator (an `admin` boolean or role)
+  `has_secure_password`. Controllers generated after authentication require a
+  signed-in user, so their tests sign in first (`sign_in_as(users(:one))` from
+  the generated session test helper). Seed one administrator (an `admin` boolean or role)
   and one ordinary user idempotently in `db/seeds.rb` for development only,
   with passwords from the environment; never seed production credentials.
 - The JavaScript dependency step assumes npm. A `yarn.lock` or `bun.lockb`
@@ -117,6 +132,7 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
 - Prepare `Install Ruby dependencies` with `ruby` `cpp` when `Gemfile` exists: `bundle` `install`
 - Prepare `Install JavaScript dependencies` with `nodejs` if `package.json` exists: `npm` `install`
 - Prepare `Prepare database` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`
+- Prepare `Seed development data` with `ruby` when `bin/rails` exists: `bin/rails` `db:seed`
 
 ## Outputs
 
