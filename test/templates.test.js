@@ -11,13 +11,21 @@ import { resolveTemplate } from '../src/index/template-catalog.js';
 const exec = promisify(execFile);
 const stackPackages = ['genesis-stack'];
 
-test('official JSKIT catalogue offers Basic, Database and Accounts complete starters', async () => {
+test('official catalogue offers the JSKIT starters first, then one basic starter per framework', async () => {
   const catalog = JSON.parse(await readFile(new URL('../packages/genesis-stack/genesis.templates.json', import.meta.url), 'utf8'));
   assert.deepEqual(catalog.templates.map(({ id, branch, name }) => ({ id, branch, name })), [
     { id: 'jskit/public', branch: 'public', name: 'JSKIT · Basic app' },
     { id: 'jskit/database', branch: 'database', name: 'JSKIT · Database app' },
-    { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · Accounts app' }
+    { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · Accounts app' },
+    { id: 'django/basic', branch: 'basic', name: 'Django · Basic app' },
+    { id: 'rails/basic', branch: 'basic', name: 'Rails · Basic app' },
+    { id: 'spring-boot/basic', branch: 'basic', name: 'Spring Boot · Basic app' },
+    { id: 'express/basic', branch: 'basic', name: 'Express · Basic app' },
+    { id: 'nextjs/basic', branch: 'basic', name: 'Next.js · Basic app' }
   ]);
+  for (const { technology, repository } of catalog.templates) {
+    assert.equal(repository, `https://github.com/vibe64-dev/seed-${technology}.git`);
+  }
 });
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-test-'));

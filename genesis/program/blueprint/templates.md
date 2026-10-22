@@ -19,6 +19,9 @@ The official JSKIT catalogue offers Basic app, Database app, and Accounts app.
 Basic retains the `jskit/public` identity and `public` branch. Database selects
 the `database` branch without authentication; Accounts retains `accounts`.
 Each is a complete application source with ready tests, rather than a pack.
+After them, Django, Rails, Spring Boot, Express and Next.js each offer one
+Basic app from the `basic` branch of their `vibe64-dev/seed-<technology>`
+repository.
 
 `listTemplates` retains namespace-qualified choices from explicitly configured
 catalogues. `applyTemplate` resolves one choice to a branch commit, prepares it

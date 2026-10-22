@@ -24,6 +24,46 @@
       "description": "Sign-up, login, a private home, MySQL persistence and isolated database/browser tests.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
       "branch": "accounts"
+    },
+    {
+      "id": "django/basic",
+      "technology": "django",
+      "name": "Django · Basic app",
+      "description": "Notes form persisted to SQLite, admin site, unit and HTTP tests. No accounts.",
+      "repository": "https://github.com/vibe64-dev/seed-django.git",
+      "branch": "basic"
+    },
+    {
+      "id": "rails/basic",
+      "technology": "rails",
+      "name": "Rails · Basic app",
+      "description": "Notes form saved to SQLite, sign-in with a seeded development account, ready model and HTTP tests.",
+      "repository": "https://github.com/vibe64-dev/seed-rails.git",
+      "branch": "basic"
+    },
+    {
+      "id": "spring-boot/basic",
+      "technology": "spring-boot",
+      "name": "Spring Boot · Basic app",
+      "description": "Notes page with a CSRF-protected form, MySQL/MariaDB via JPA and Flyway, and ready unit and HTTP tests. No accounts.",
+      "repository": "https://github.com/vibe64-dev/seed-spring-boot.git",
+      "branch": "basic"
+    },
+    {
+      "id": "express/basic",
+      "technology": "express",
+      "name": "Express · Basic app",
+      "description": "A small Express notes app that saves a form to SQLite, with unit and HTTP tests. No accounts.",
+      "repository": "https://github.com/vibe64-dev/seed-express.git",
+      "branch": "basic"
+    },
+    {
+      "id": "nextjs/basic",
+      "technology": "nextjs",
+      "name": "Next.js · Basic app",
+      "description": "A Next.js app with one form that saves notes to SQLite through a Server Action. No accounts.",
+      "repository": "https://github.com/vibe64-dev/seed-nextjs.git",
+      "branch": "basic"
     }
   ]
 }

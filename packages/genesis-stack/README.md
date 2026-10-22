@@ -37,10 +37,14 @@ any resolvable package may declare one when selecting that piece should install
 that skill. Documentation alone does not require a skill declaration or a
 catalog dependency.
 
-With Genesis 1.4 or newer, `genesis templates list` also lists the JSKIT starters
-in `genesis.templates.json`. Both variants come from
+With Genesis 1.4 or newer, `genesis templates list` also lists the starters
+in `genesis.templates.json`. The JSKIT ones come first, from
 the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit):
-`official:jskit/public` and `official:jskit/accounts`. Apply one to an empty
+`official:jskit/public`, `official:jskit/database` and `official:jskit/accounts`.
+Then each framework component has one Basic app, from the `basic` branch of its
+`vibe64-dev/seed-<technology>` repository: `official:django/basic`,
+`official:rails/basic`, `official:spring-boot/basic`, `official:express/basic`
+and `official:nextjs/basic`. Apply one to an empty
 Git/Genesis bootstrap project with `genesis templates apply <id>`. Template IDs
 name complete applications; selecting a Skill never silently chooses a starter.
 

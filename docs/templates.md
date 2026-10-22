@@ -6,6 +6,13 @@ uses `jskit/database` and the `database` branch, adding MySQL without login.
 Accounts keeps `jskit/accounts` and the `accounts` branch. These are complete
 starter projects with ready tests; importing source still runs no setup commands.
 
+Each framework component also has one official **Basic app**: `django/basic`,
+`rails/basic`, `spring-boot/basic`, `express/basic` and `nextjs/basic`. Each is
+the `basic` branch of its `vibe64-dev/seed-<technology>` repository and stores
+notes from one form: SQLite for Django, Rails, Express and Next.js, and
+MySQL/MariaDB for Spring Boot. Only the Rails starter has sign-in, with a seeded
+development account. The catalogue lists JSKIT first, then the frameworks.
+
 `genesis init` installs the portable Genesis documents, workflow skills, and
 agent integration in an ordinary Git repository. It preserves existing source.
 Initialization is a decision to use Genesis; it is not evidence that an existing
@@ -67,7 +74,8 @@ genesis templates apply official:jskit/public
 The first-party JSKIT repository is
 the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit). `public` supplies
 an adaptive public app; `accounts` adds local accounts, private Home and MySQL.
-Each branch is a complete, current Genesis project with actual application
+The framework starters live in `seed-django`, `seed-rails`, `seed-spring-boot`,
+`seed-express` and `seed-nextjs`, each on its `basic` branch. Each branch is a complete, current Genesis project with actual application
 source, dependency lockfile, setup/run contracts and focused checks.
 
 Applying fetches the explicitly named branch once, resolves its commit and reads
