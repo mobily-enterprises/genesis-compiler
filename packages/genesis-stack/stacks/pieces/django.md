@@ -84,7 +84,10 @@ https://docs.djangoproject.com/
   `bind = f"{os.environ.get('HOST', '127.0.0.1')}:{os.environ.get('PORT', '8000')}"`.
   Add `gunicorn` and `whitenoise` to the requirements. Keep `DEBUG` off,
   enable `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` behind HTTPS, and
-  review `manage.py check --deploy`. When `SECURE_SSL_REDIRECT` is on, add the
+  review `manage.py check --deploy`. It rejects the console email backend that
+  recent `startproject` templates configure (`MAILERS` or `EMAIL_BACKEND`), so
+  select the production email backend and its credentials from the
+  environment. When `SECURE_SSL_REDIRECT` is on, add the
   readiness path to `SECURE_REDIRECT_EXEMPT` so a plain loopback probe is not
   redirected.
 - The proposed readiness path is the admin login page `/admin/login/`. An
