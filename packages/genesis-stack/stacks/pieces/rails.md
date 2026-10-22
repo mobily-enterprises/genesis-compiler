@@ -92,6 +92,12 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   deployment platform) before frozen deployment installs. `rails new` also
   adds `image_processing`, which needs the libvips library for Active Storage
   variants: provide libvips where variants are used, or remove the gem.
+- Install gems into the project's `vendor/bundle` (the proposed Prepare sets
+  `bundle config set --local path vendor/bundle`), as deployment does: the
+  Ruby installation's own gem directory is often read-only (a system or
+  packaged Ruby), and `bundle install` then fails with
+  `Bundler::PermissionError`. Keep `/vendor/bundle` and `/.bundle` in
+  `.gitignore`.
 - Production: `bin/rails server -e production` reads `PORT` but not `HOST`;
   pass the supplied host with `-b`, as the proposed Serve does. Rails 7.1+
   generates `force_ssl` and Rails 8 also `assume_ssl`; with `force_ssl` but no
@@ -133,6 +139,7 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
 
 ## Workspace setup
 
+- Prepare `Keep gems inside the project` with `ruby` when `Gemfile` exists: `bundle` `config` `set` `--local` `path` `vendor/bundle`
 - Prepare `Install Ruby dependencies` with `ruby` `cpp` when `Gemfile` exists: `bundle` `install`
 - Prepare `Install JavaScript dependencies` with `nodejs` if `package.json` exists: `npm` `install`
 - Prepare `Prepare database` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`
