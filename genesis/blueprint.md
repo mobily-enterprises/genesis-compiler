@@ -125,7 +125,7 @@ indexers. Agents can query it before creating another helper or operation so
 they reuse established behavior where appropriate. Program City is a simpler
 map of conceptual subsystems and their public Program operations. Both are
 replaceable navigation data, not authority, proof of duplication, or claims of
-complete runtime behavior. Vibe64 and other hosts may render the same JSON
+complete runtime behavior. Hosts may render the same JSON
 without owning a second private extraction system. A stack-neutral architecture
 projection connects directory boundaries, available public symbols and evidenced
 source dependencies. Technology inspectors can supply actual UI pages, screens

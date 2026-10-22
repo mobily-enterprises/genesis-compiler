@@ -12,7 +12,7 @@ test('session context composes one explicitly supplied host-driver contribution'
   const calls = [];
   const hostDriver = async (input) => {
     calls.push(input);
-    return 'Vibe64 session rules.';
+    return 'Host session rules.';
   };
   const input = {
     scope: 'session',
@@ -34,7 +34,7 @@ test('session context composes one explicitly supplied host-driver contribution'
   assert.equal(first.identity, second.identity);
   assert.match(first.output, /COLLABORATION APPROACH/u);
   assert.match(first.output, /Be warm, encouraging/u);
-  assert.match(first.output, /HOST CONTEXT\n\nVibe64 session rules\./u);
+  assert.match(first.output, /HOST CONTEXT\n\nHost session rules\./u);
   assert.deepEqual(calls, [input, input]);
 });
 

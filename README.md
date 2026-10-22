@@ -36,7 +36,7 @@ genesis/
 .codex/hooks.json    project-local Codex lifecycle integration
 .claude/settings.json project-local Claude Code lifecycle integration
 .opencode/plugins/   project-local OpenCode lifecycle integration
-.genesis/
+.genesis/            local, git-ignored (`genesis init` adds the ignore lines)
   machine-city.json  derived detailed source and function map
   program-city.json  derived simple subsystem and operation map
 ```
@@ -73,7 +73,7 @@ completely or correctly explains the implementation.
 
 For ready-made applications and the shared new/existing-project workflow, see
 [Project opening and templates](docs/templates.md). Templates belong to Genesis
-and work through the CLI or Vibe64's Preview pane.
+and work through the CLI or any host that integrates Genesis.
 
 Genesis requires Node.js 22 or newer and Git.
 
@@ -459,7 +459,9 @@ extractor provenance. Program City is intentionally smaller: conceptual
 subsystems, Program operations, informational helper maps, and links to their
 implementing source files.
 Both are derived JSON, not receipts, authority, or correctness claims. An
-extractor warning does not stop ordinary work.
+extractor warning does not stop ordinary work. They are rebuilt from the
+working tree, so they are not committed: `genesis init` adds both paths to the
+project's `.gitignore`.
 
 Local package exports whose entry files are excluded from indexing retain their
 declared import paths with unavailable symbol coverage and a diagnostic. They do
@@ -590,8 +592,7 @@ Prompt generation remains available for other agents and explicit tasks:
 genesis prompt
 ```
 
-Give the printed prompt to Vibe64 or another coding agent with access to the
-project. Review ordinary edits through Git.
+Give the printed prompt to any coding agent with access to the project. Review ordinary edits through Git.
 
 An immediate improvement request can be included directly:
 
@@ -729,7 +730,9 @@ source remains the authority for what actually exists.
 Selection copies operation proposals once. From that point onward, the complete
 project sections in `genesis/stack.md` win: upgrading `genesis-stack` can improve
 guidance for future work but cannot silently change how this application is
-installed, checked, run, or deployed.
+installed, checked, run, or deployed. A section a newer component release
+proposes stays a pending proposal, reported by `genesis check`, until the
+project adopts it with `genesis stack add` or writes its own.
 
 Components may contribute:
 
@@ -771,7 +774,7 @@ add or replace complete project sections when its real scripts differ.
 
 | Project contract | Command or probe | Purpose | Executor |
 | --- | --- | --- | --- |
-| `Workspace setup` | `npm install` | Install development dependencies when `package.json` exists. | The operator or host preparing a workspace, such as Vibe64. |
+| `Workspace setup` | `npm install` | Install development dependencies when `package.json` exists. | The operator or host preparing a workspace. |
 | `Outputs` | `npm run develop` | Start the interactive development web application. | The operator or output host. |
 | `Outputs` readiness | `GET /api/health` → `200` | Decide when the development output is ready; preferred port is `3000`. | The output host. |
 | `Verification` | `npm run verify` | Run the application's finite declared checks. | `genesis verify` executes this one directly. |
@@ -949,7 +952,7 @@ Extra language parsers install on first use, outside the project's dependencies.
 The CLI can also prepare and verify parsers for an offline host; see
 [language parser management](docs/parsers.md).
 `migrate()` updates recognized older Genesis project-file formats and returns
-the resulting structural check for hosts such as Vibe64.
+the resulting structural check for hosts.
 `inspectProjectFormat({ projectRoot })` returns only the format marker's `path`,
 `status`, `projectVersion`, `supportedVersion`, `action`, and diagnostic when
 invalid. It retains Git repository discovery and trust checks, but does not
@@ -1030,7 +1033,7 @@ field: `genesis.collaboration.v1`, `genesis.engineering.v1`,
 `genesis.verification.v1`. A consumer defines any schema embedded inside the
 opaque section body.
 
-A host such as Vibe64 can send the generated prompt to its existing agent:
+A host can send the generated prompt to its existing agent:
 
 ```js
 const work = await generatePrompt({
@@ -1121,7 +1124,7 @@ Initialization creates an empty map without replacing one.
 ## Publishing this repository
 
 Genesis has no release command of its own. `genesis-compiler` and
-`genesis-stack` are released by the Vibe64 Online deploy, which runs the
+`genesis-stack` are released by an external operator workflow, which runs the
 published JSKIT release tool against a clean clone of this repository's `main`.
 Genesis does not depend on that tool.
 

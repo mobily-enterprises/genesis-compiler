@@ -31,6 +31,23 @@ test('an initialized blank project remains seedable, and inspection writes nothi
   assert.equal(before.stdout, after.stdout);
 });
 
+test('init ignores the derived Cities without claiming an authored .gitignore', async (t) => {
+  const root = await project(t);
+  await initialize({ projectRoot: root });
+  const lines = '/.genesis/machine-city.json\n/.genesis/program-city.json\n';
+  assert.equal(await readFile(path.join(root, '.gitignore'), 'utf8'), lines);
+  await initialize({ projectRoot: root });
+  assert.equal(await readFile(path.join(root, '.gitignore'), 'utf8'), lines);
+  assert.equal((await inspectProject({ projectRoot: root })).templateEligible, true);
+
+  const authored = await project(t);
+  await writeFile(path.join(authored, '.gitignore'), 'dist\n.genesis/program-city.json');
+  await initialize({ projectRoot: authored });
+  assert.equal(await readFile(path.join(authored, '.gitignore'), 'utf8'),
+    'dist\n.genesis/program-city.json\n/.genesis/machine-city.json\n');
+  assert.equal((await inspectProject({ projectRoot: authored })).state, 'adoption');
+});
+
 test('init on mature or unfamiliar source keeps the adoption decision', async (t) => {
   const root = await project(t);
   await writeFile(path.join(root, 'application.unfamiliar'), 'existing implementation');
@@ -113,7 +130,7 @@ test('a missing Stack in a versioned project is a repair case', async (t) => {
   assert.equal(result.templateEligible, false);
 });
 
-test('opening reports a shared Stack failure once and retains independent diagnostics', async (t) => {
+test('opening offers pending Stack proposals as warnings beside independent diagnostics', async (t) => {
   const root = await testProject(t, {
     materializeContracts: false,
     syncSkills: false,
@@ -126,10 +143,10 @@ test('opening reports a shared Stack failure once and retains independent diagno
   });
   const result = await inspectProject({ projectRoot: root });
   assert.equal(result.state, 'attention');
-  assert.deepEqual(result.diagnostics.map(({ code }) => code), [
-    'BLUEPRINT_INVALID', 'STACK_PROJECT_CONTRACTS_INCOMPLETE',
-  ]);
-  assert.ok(result.diagnostics[1].details.sections.includes('Connected development'));
+  // The unadopted Resources proposal leaves the Program's database undeclared.
+  assert.deepEqual(result.diagnostics.map(({ code }) => code), ['BLUEPRINT_INVALID', 'SUBSYSTEMS_INVALID']);
+  assert.equal(result.warnings[0].code, 'STACK_SECTION_PROPOSALS_PENDING');
+  assert.ok(result.warnings[0].details.sections.some(({ name }) => name === 'Connected development'));
 });
 
 test('opening and check surface an unresolved Stack section decision', async (t) => {

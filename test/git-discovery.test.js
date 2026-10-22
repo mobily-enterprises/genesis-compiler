@@ -45,7 +45,7 @@ test('discovery preserves executable launch failures and the failing stage', asy
 
 test('discovery preserves a managed-wrapper deadline and arbitrary Git failures', async (t) => {
   for (const [status, stderr] of [
-    [1, 'vibe64_agent_control_unavailable: managed Git request timed out\n'],
+    [1, 'host_agent_control_unavailable: managed Git request timed out\n'],
     [128, 'fatal: bad config line 1 in file .git/config\n'],
   ]) {
     const { result } = await discoverWithGit(t, `process.stdout.write('partial output'); process.stderr.write(${JSON.stringify(stderr)}); process.exitCode = ${status};`);

@@ -1,7 +1,7 @@
 import { readBlueprint } from './blueprint.js';
 import { readCollaboration } from './collaboration.js';
 import { inspectProjectSkills } from './agent-skills.js';
-import { readStack } from './stack.js';
+import { readStack, stackPendingDiagnostics } from './stack.js';
 import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
@@ -124,7 +124,9 @@ export async function checkProject({
     projectRoot: root,
     stackPackages,
   });
+  const pendingStack = stackPendingDiagnostics(stack);
   const diagnostics = [
+    ...pendingStack,
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...skills.diagnostics,
     ...missingResources,
@@ -134,7 +136,7 @@ export async function checkProject({
     }] : []),
   ];
 
-  const guidance = [];
+  const guidance = pendingStack.map(({ message }) => message);
   if (program.status === 'missing') guidance.push('Generate an explanatory Program prompt with genesis prompt --task program.');
   if (engineering.status === 'defaulted') guidance.push('Run genesis init or genesis engineering set focused.v1 to record the default engineering approach.');
   if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
@@ -147,7 +149,8 @@ export async function checkProject({
   if (verification.status === 'unconfigured') guidance.push('Add project verification commands to genesis/stack.md.');
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
 
-  const needsAttention = program.status === 'missing'
+  const needsAttention = pendingStack.length > 0
+    || program.status === 'missing'
     || engineering.status === 'defaulted'
     || ['missing', 'outdated'].includes(skills.status)
     || missingResources.length > 0

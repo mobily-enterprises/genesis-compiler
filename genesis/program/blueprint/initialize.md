@@ -46,9 +46,11 @@ one preparation prompt for the current task. The agent then loads the resulting
 Stack context plus any component-declared skill before technology-owned
 guidance prepares project dependencies and operations; a declined or unmatched
 choice continues without a fabricated component or repeated prompt.
-It also creates the derived Machine and Program City files; with no selected
-technology, Machine City is explicitly unconfigured while Program City remains
-usable. It selects no technology.
+It also creates the derived Machine and Program City files and appends their
+paths to the project's `.gitignore`, keeping any existing ignore rules; the
+Cities are rebuilt from the working tree and are never committed. With no
+selected technology, Machine City is explicitly unconfigured while Program City
+remains usable. It selects no technology.
 Repeating it is idempotent. It is the direct starting operation for a new
 project and the initialization step reused by existing-project adoption.
 

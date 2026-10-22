@@ -12,7 +12,7 @@ Initialization is a decision to use Genesis; it is not evidence that an existing
 application has been described or that an application has been created.
 
 `genesis inspect project --json` is a read-only opening inspection shared by
-the CLI, session guidance, and hosts such as Vibe64:
+the CLI, session guidance, and hosts:
 
 The diagnostics list reports each identical failure once, even when separate
 inspectors encounter it. Distinct failures remain available for repair.
@@ -35,7 +35,8 @@ the two derived Cities, Genesis's Codex/OpenCode integration files, its managed
 skills manifest, the relative Claude discovery link, and the SKILL.md/openai.yaml
 pair for each of the three Genesis workflow skills. Whole `.agents/`, `.codex/`, or `genesis/` directories are not
 exempt. A README, `.gitignore`, application manifest, unfamiliar source file, or
-custom agent tool counts as existing content. Ignored files also count, except
+custom agent tool counts as existing content, except a `.gitignore` containing
+only the two City lines `genesis init` writes. Ignored files also count, except
 installed `node_modules` dependencies. Source recognition does not depend on a
 language detector or an AI model.
 
@@ -64,7 +65,7 @@ genesis templates apply official:jskit/public
 ```
 
 The first-party JSKIT repository is
-[vibe64-dev/seed-jskit](https://github.com/vibe64-dev/seed-jskit). `public` supplies
+the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit). `public` supplies
 an adaptive public app; `accounts` adds local accounts, private Home and MySQL.
 Each branch is a complete, current Genesis project with actual application
 source, dependency lockfile, setup/run contracts and focused checks.
@@ -94,12 +95,12 @@ Template Stack components/packages are combined with existing selections;
 existing complete operation sections take precedence. No dependency command,
 database command, agent, or Git commit runs during import. The result reports
 the resolved source repository, branch and commit; no provenance ledger is
-written to the project. Review the ordinary diff and commit or use Vibe64 Save.
+written to the project. Review the ordinary diff and commit it, or save it through the host.
 
 The application declares its actual operations in `genesis/stack.md`. CLI users
 provide the declared runtimes and resources and execute those commands themselves
-or with their agent. Vibe64 can provide runtimes, resource bindings, workspace
-preparation and preview routing through its existing host facilities.
+or with their agent. A host can provide runtimes, resource bindings, workspace
+preparation and preview routing through its own facilities.
 
 ## Supply catalogues
 

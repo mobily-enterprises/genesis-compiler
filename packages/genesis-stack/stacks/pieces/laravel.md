@@ -33,7 +33,11 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   `npm ci` and `npm run build`, optionally `php artisan config:cache` and
   `php artisan route:cache`, then `php artisan migrate --force`, then serves the
   application on the listen address the host supplies. Readiness is `/up`;
-  `vendor` and `node_modules` are recreated rather than restored.
+  `vendor` and `node_modules` are recreated rather than restored. The proposed
+  host-owned `## Deployment` section follows that order and serves through
+  `php artisan serve` on the supplied `HOST` and `PORT`, PHP's single-process
+  built-in server. Replace its Serve step with the application's production
+  server (for example Octane or FrankenPHP) when real traffic needs one.
 - Behind a local reverse proxy, trust only its loopback address (Laravel 11+:
   `$middleware->trustProxies(at: ['127.0.0.1', '::1'])` in
   `bootstrap/app.php`; older versions: `TrustProxies::$proxies`) so `url()`,
@@ -125,6 +129,17 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 ## Verification
 
 - Verify `application`: `php` `artisan` `test`
+
+## Deployment
+
+- Runtimes: `php` `nodejs`
+- Recreate on restore: `vendor` `node_modules`
+- Ready when: `GET` `/up` returns `200`
+- Prepare `Install PHP dependencies`: `composer` `install` `--no-dev` `--optimize-autoloader` `--no-interaction`
+- Prepare `Install frontend dependencies`: `npm` `ci`
+- Build `Build frontend assets`: `npm` `run` `build`
+- Migrate `Migrate database`: `php` `artisan` `migrate` `--force` `--no-interaction`
+- Serve `Serve`: `sh` `-c` `exec php artisan serve --host="$HOST" --port="$PORT"`
 
 ## Connected development
 

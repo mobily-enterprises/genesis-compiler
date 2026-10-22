@@ -8,7 +8,7 @@ another agent turn finished.
 
 Genesis owns the portable definition of Deslop, the Git scope it receives, and
 the prompt and skill material that make the operation available in any
-Genesis-enriched repository. A host such as Vibe64 may offer the operation at a
+Genesis-enriched repository. A host may offer the operation at a
 useful moment. A bare request uses the existing agent's task context; an offer
 for a saved commit passes that exact scope. The host does not reimplement
 Deslop semantics, and Genesis does not infer edit ownership from Git authors.
@@ -59,7 +59,7 @@ normally; Deslop never amends or silently rewrites the selected commits.
 
 ## Host integration
 
-After a successful Save, Vibe64 may offer Deslop for the exact commit it just
+After a successful save, a host may offer Deslop for the exact commit it just
 created. Accepting the offer starts a visible ordinary agent turn with the
 Genesis Deslop prompt for that commit. Declining has no persistent state and
 does not affect future explicit Deslop requests.
@@ -78,12 +78,12 @@ works outward through the hosted flow.
 - [x] Make migration remove obsolete Genesis-owned hooks while preserving
       unrelated user hooks.
 - [x] Expose exact-scope Deslop prompting through the public Genesis package.
-- [x] Make ordinary Vibe64 follow-ups remain ordinary user prompts.
-- [x] Offer exact-commit Deslop after a successful Vibe64 Save.
+- [x] Make ordinary host follow-ups remain ordinary user prompts.
+- [x] Offer exact-commit Deslop after a successful host save.
 - [x] Replace obsolete tests and explanatory material in both repositories.
 - [x] Give Codex and OpenCode the same Genesis operating guide for new sessions
       and after compaction, without a transcript message or synthetic turn.
-- [x] Let standalone and Vibe64 OpenCode load the same ordinary project plugin.
+- [x] Let standalone and host-launched OpenCode load the same ordinary project plugin.
 - [x] Materialize Stack operation proposals into durable project-owned
       contracts and return one heading-by-heading preparation prompt.
 - [x] Migrate format 1 projects by snapshotting their previously effective
@@ -91,7 +91,7 @@ works outward through the hosted flow.
 - [x] Add conventional Laravel database contracts without invented secrets and
       remove nonexistent database preparation from database-free JSKIT
       foundations.
-- [ ] Run automated Genesis and Vibe64 verification and review final diffs.
+- [ ] Run automated Genesis and host verification and review final diffs.
 - [x] Stop and call the user before joint Codex and GLM 4.7 flow validation.
 
 ## Manual validation findings

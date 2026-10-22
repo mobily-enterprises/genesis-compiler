@@ -38,16 +38,21 @@ default-only `Connected development` section (Node `npm`, PHP and Laravel
 consuming host owns these defaults and the distinction between inspectable
 metadata and a complete executable recipe; Genesis does not interpret either.
 Existing project sections win. A current-format project missing this newly
-proposed section must explicitly reconcile its selected Stack rather than
-inherit a runtime default.
+proposed section keeps reading its Stack; the proposal stays pending until the
+project explicitly reconciles its selected Stack, never a runtime default.
 Piece prose stays host-neutral: it names opaque sections as host-owned without
 explaining any host's grammar. Technology run conventions live in ordinary
 Guidance: JSKIT's test-database identities and incremental browser-test
 startup; Laravel's environment-supplied `APP_KEY`, migration in its proposed
 Workspace setup, production deployment order and loopback-proxy trust; Node
 and Vite binding to a supplied host and port behind a proxy; and a short
-web-process rule for each package-ecosystem language. Changed proposal bodies
-reach only new selections, and no piece gains a new section proposal.
+web-process rule for each package-ecosystem language. Laravel also proposes an
+opaque `Deployment` section in that order, serving through `php artisan serve`
+on the host-supplied `HOST` and `PORT`; existing Laravel projects receive it as
+a pending proposal. Node and Vue propose no run section: a generic Node project
+has no reliable development command, and a Vue proposal would compete with the
+framework that owns the process. Changed proposal bodies reach only new
+selections.
 
 ## Implementation map
 

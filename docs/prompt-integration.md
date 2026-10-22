@@ -158,7 +158,7 @@ component headings. Exact Program modules, sources, project contracts, indexed
 functions, verification commands, and skills are deferred to `genesis context
 <relevant-path...>`. A new technology request goes through `genesis stack list`
 before selection. For an existing uninitialized codebase it owns
-the adoption recommendation as part of the same portable prompt. A host such as Vibe64 sends this prompt on the
+the adoption recommendation as part of the same portable prompt. A host sends this prompt on the
 first chat turn; it does not recreate the questions or Stack catalog.
 `describe` creates or refreshes the complete Blueprint and useful Program in one
 agent task. The host owns the agent and its interaction. Genesis owns only

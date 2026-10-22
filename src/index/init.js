@@ -1,10 +1,11 @@
 import { SUBSYSTEMS_PATH, EMPTY_SUBSYSTEMS_SOURCE } from './subsystems.js';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { syncProjectSkills } from './agent-skills.js';
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { syncAgentIntegrations } from './agent-integrations.js';
+import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
 import { COLLABORATION_SKELETON_SOURCE } from './collaboration.js';
 import { ENGINEERING_SKELETON_SOURCE } from './engineering.js';
 import { gitContext } from './git.js';
@@ -35,6 +36,24 @@ async function createIfMissing(projectRoot, relativePath, source) {
   }
 }
 
+/** Append the derived City ignore lines a project's .gitignore lacks. */
+async function ignoreDerivedArtifacts(projectRoot) {
+  const location = path.join(projectRoot, '.gitignore');
+  let source = '';
+  try {
+    source = await readFile(location, 'utf8');
+  } catch (error) {
+    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+  }
+  const present = new Set(source.split(/\r?\n/u).map((line) => line.trim().replace(/^\//u, '')));
+  const missing = GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES
+    .filter((line) => !present.has(line.replace(/^\//u, '')));
+  if (missing.length === 0) return null;
+  const separator = source && !source.endsWith('\n') ? '\n' : '';
+  await writeFile(location, `${source}${separator}${missing.join('\n')}\n`, { mode: 0o666 });
+  return '.gitignore';
+}
+
 export async function initializeProject({
   allowUnresolvedSections = false,
   projectRoot,
@@ -49,6 +68,7 @@ export async function initializeProject({
     createIfMissing(root, COLLABORATION_PATH, COLLABORATION_SKELETON_SOURCE),
     createIfMissing(root, ENGINEERING_PATH, ENGINEERING_SKELETON_SOURCE),
     createIfMissing(root, STACK_PATH, EMPTY_STACK_SOURCE),
+    ignoreDerivedArtifacts(root),
   ])).filter(Boolean);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
   const stack = await readStack(root, { allowUnresolvedSections, stackPackages });

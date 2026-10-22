@@ -41,7 +41,8 @@ They write deterministic `.genesis/machine-city.json` and
 `.genesis/program-city.json` projections and may return filtered function
 matches immediately.
 These replaceable JSON artifacts use compact serialization to reduce read and
-parse cost. Their schema, facts and default identity serialization are unchanged.
+parse cost. They are local working-tree projections, ignored by Git rather than
+committed. Their schema, facts and default identity serialization are unchanged.
 
 Machine City contains physical directories and files, size weights, public and
 internal functions or methods, signatures, language, source/test role, and

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { readBlueprint } from './blueprint.js';
 import { readCollaboration } from './collaboration.js';
+import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering } from './engineering.js';
 import { asDiagnostic } from './errors.js';
@@ -11,7 +12,7 @@ import { gitContext } from './git.js';
 import { inspectProjectFormatAtRoot, projectFormatDiagnostic } from './project-format.js';
 import { inspectProgram } from './program.js';
 import { runGit } from './process.js';
-import { readStack } from './stack.js';
+import { readStack, stackPendingDiagnostics } from './stack.js';
 
 // These are initialization outputs, not whole directories that may contain user code.
 export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
@@ -34,6 +35,17 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
   ]),
 ]);
 const bootstrapPaths = new Set(GENESIS_BOOTSTRAP_PATHS);
+// Genesis creates .gitignore only to ignore its Cities; any other content is the project's.
+async function isBootstrapGitignore(projectRoot, paths) {
+  if (!paths.includes('.gitignore')) return false;
+  try {
+    return await readFile(path.join(projectRoot, '.gitignore'), 'utf8')
+      === `${GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES.join('\n')}\n`;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error?.code)) return false;
+    throw error;
+  }
+}
 
 export async function inspectProjectContent(projectRoot) {
   // Exclude dependency paths in Git before collecting and sorting its output.
@@ -71,7 +83,9 @@ export async function inspectProjectContent(projectRoot) {
       if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
     }
   }
+  const gitignoreBootstrap = await isBootstrapGitignore(projectRoot, paths);
   const existingPaths = paths.filter((file) => !bootstrapPaths.has(file) &&
+    !(gitignoreBootstrap && file === '.gitignore') &&
     !opencodeBootstrap.includes(file) && !file.split('/').includes('node_modules'));
   return {
     kind: existingPaths.length ? 'existing' : paths.length ? 'bootstrap' : 'empty',
@@ -121,6 +135,9 @@ export async function inspectProject({ projectRoot, stackPackages = [] } = {}) {
     await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
     stack = await readStack(root, { stackPackages });
     result.stackComponents = stack.components.map(({ id }) => id);
+    // Unadopted component proposals are offered, never a reason to repair.
+    const pending = stackPendingDiagnostics(stack);
+    if (pending.length) result.warnings = pending;
   } catch (error) { result.diagnostics.push(asDiagnostic(error)); }
   for (const read of [readCollaboration, readEngineering]) {
     try { await read(root); } catch (error) { result.diagnostics.push(asDiagnostic(error)); }

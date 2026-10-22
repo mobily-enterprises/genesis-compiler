@@ -105,8 +105,8 @@ tests, and runtime behavior.
 
 `.genesis/machine-city.json` is a derived detailed file/function map.
 `.genesis/program-city.json` is a derived simpler subsystem/operation map.
-Neither is authority or proof; both may be regenerated with the Genesis
-`index` operation.
+Neither is authority or proof; both are git-ignored and may be regenerated
+with the Genesis `index` operation.
 
 ## Implement ordinary local work
 

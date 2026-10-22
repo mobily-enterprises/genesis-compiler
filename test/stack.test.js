@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { addStack, inspectStackSection, listStackPieces } from '../src/index.js';
+import { addStack, check, inspectStackSection, listStackPieces } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -252,28 +252,31 @@ test('Laravel SQLite declares a filename resource independently of its driver se
   await assert.rejects(addStackPieces({ pieces: ['laravel-mysql'], projectRoot: root }), /conflict/iu);
 });
 
-test('current-format reads reject selected components whose contracts were not materialized', async (t) => {
+test('current-format reads offer unadopted component contracts as pending proposals', async (t) => {
   const root = await testProject(t, {
     stack: ['jskit'],
     materializeContracts: false,
     syncSkills: false,
   });
 
-  await assert.rejects(
-    readStack(root),
-    (error) => (
-      error.code === 'STACK_PROJECT_CONTRACTS_INCOMPLETE'
-      && error.details.sections.includes('Verification')
-      && error.details.sections.includes('Outputs')
-    ),
-  );
+  const stack = await readStack(root);
+  const pending = stack.pendingSections.map(({ name }) => name);
+  assert.ok(pending.includes('Verification') && pending.includes('Outputs'));
+  assert.deepEqual(stack.verificationCommands, []);
+  assert.equal(stack.extensions.some(({ name }) => name === 'Outputs'), false);
+  const checked = await check({ projectRoot: root });
+  assert.equal(checked.status, 'attention');
+  const [diagnostic] = checked.diagnostics.filter(({ code }) => code === 'STACK_SECTION_PROPOSALS_PENDING');
+  assert.match(diagnostic.message, /`## Outputs`[\s\S]*genesis stack add/u);
 });
 
-test('Node connected default is materialized explicitly and preserves project-owned treatment', async (t) => {
+test('Node connected default stays a pending proposal until adopted and preserves project-owned treatment', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'], materializeContracts: false, syncSkills: false });
-  await assert.rejects(readStack(root), error => error.code === 'STACK_PROJECT_CONTRACTS_INCOMPLETE'
-    && error.details.sections.includes('Connected development'));
+  const pending = await inspectStackSection({ name: 'Connected development', projectRoot: root });
+  assert.equal(pending.status, 'unconfigured');
+  assert.deepEqual((await readStack(root)).pendingSections.map(({ name }) => name), ['Connected development']);
   await addStackPieces({ pieces: ['nodejs'], projectRoot: root });
+  assert.deepEqual((await readStack(root)).pendingSections, []);
   const section = await inspectStackSection({ name: 'Connected development', projectRoot: root });
   assert.equal(section.source, 'project');
   assert.deepEqual(section.lines, ['- Default package type: `npm`']);

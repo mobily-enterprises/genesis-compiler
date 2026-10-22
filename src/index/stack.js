@@ -24,7 +24,8 @@ import {
 import {
   materializeStackProjectContracts,
   renderStackPreparationPrompt,
-  requireMaterializedStackProjectContracts,
+  pendingStackSectionsDiagnostic,
+  projectOwnedStackContracts,
   stackPieceContractNames,
 } from './stack-project-contracts.js';
 import { parseStackVerificationLines } from './stack-verification.js';
@@ -332,7 +333,7 @@ async function readStackWithContractMode(projectRoot, {
   })).map((piece) => customizePiece(projectRoot, piece)));
   const projectContracts = (allowComponentContracts
     ? materializeStackProjectContracts
-    : requireMaterializedStackProjectContracts)({
+    : projectOwnedStackContracts)({
     allowUnresolvedSections,
     components,
     knownSectionNames: STACK_SECTIONS,
@@ -396,6 +397,7 @@ async function readStackWithContractMode(projectRoot, {
     environmentFiles,
     extensions,
     projectContracts: projectContracts.projectContracts,
+    pendingSections: projectContracts.pendingSections,
     ...(allowUnresolvedSections ? { unresolvedSections: projectContracts.unresolvedSections } : {}),
     resources,
     guidance: composedProse(components, 'guidance'),
@@ -422,13 +424,22 @@ export function readStack(projectRoot, { allowUnresolvedSections = false, stackP
 export function stackDecisionResult(stack) {
   const unresolvedSections = stack.unresolvedSections || [];
   return {
-    diagnostics: unresolvedSections.map(({ diagnostic }) => diagnostic),
+    diagnostics: [
+      ...unresolvedSections.map(({ diagnostic }) => diagnostic),
+      ...stackPendingDiagnostics(stack),
+    ],
     prompt: renderStackPreparationPrompt({
       components: stack.components,
       projectContracts: stack.projectContracts,
       unresolvedSections,
     }),
   };
+}
+
+/** Warnings for component proposals the project has not adopted. */
+export function stackPendingDiagnostics(stack) {
+  const diagnostic = pendingStackSectionsDiagnostic(stack.pendingSections || [], stack.components);
+  return diagnostic ? [diagnostic] : [];
 }
 
 export function readLegacyStack(projectRoot, { stackPackages = [] } = {}) {

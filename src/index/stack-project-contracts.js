@@ -94,17 +94,25 @@ export function stackPieceContractNames(piece) {
   ];
 }
 
-function contractSections({ components, knownSectionNames, sections }) {
+function contractSections({ adoptProposals, components, knownSectionNames, sections }) {
   const genesisContracts = componentGenesisContracts(components, sections);
   const materializedSections = [];
+  const pendingSections = [];
   const projectLines = new Map();
+  const propose = (name, lines) => {
+    if (!adoptProposals) {
+      pendingSections.push({ name, lines });
+      return;
+    }
+    projectLines.set(name, lines);
+    materializedSections.push(name);
+  };
 
   for (const name of PROJECT_CONTRACT_NAMES) {
     if (sections.has(name)) {
       projectLines.set(name, trimStackSectionLines(sections.get(name)));
     } else if (genesisContracts.has(name)) {
-      projectLines.set(name, genesisContracts.get(name));
-      materializedSections.push(name);
+      propose(name, genesisContracts.get(name));
     }
   }
 
@@ -119,8 +127,9 @@ function contractSections({ components, knownSectionNames, sections }) {
       unresolvedSections.push({ name: extension.name, diagnostic });
       continue;
     }
-    projectLines.set(extension.name, trimStackSectionLines(extension.lines));
-    if (!sections.has(extension.name)) materializedSections.push(extension.name);
+    const lines = trimStackSectionLines(extension.lines);
+    if (sections.has(extension.name)) projectLines.set(extension.name, lines);
+    else propose(extension.name, lines);
   }
 
   return {
@@ -130,6 +139,7 @@ function contractSections({ components, knownSectionNames, sections }) {
       .filter(([name]) => !PROJECT_CONTRACT_NAMES.includes(name))
       .map(([name, lines]) => ({ name, lines })),
     materializedSections,
+    pendingSections,
     projectContracts: [...projectLines].map(([name, lines]) => ({ name, lines })),
     resourceLines: projectLines.get('Resources') ?? null,
     unresolvedSections,
@@ -149,32 +159,38 @@ function unresolvedSectionsError(unresolvedSections) {
   );
 }
 
+/** Adopt every selected proposal missing from the project (add and migration). */
 export function materializeStackProjectContracts(options) {
-  return contractSections(options);
+  return contractSections({ ...options, adoptProposals: true });
 }
 
 /**
- * Require every selected proposal to be project-owned. A competing proposal
- * is a project decision; only the add operation that reports it may continue
- * without it.
+ * Read only project-owned contracts. A proposal the project has not adopted,
+ * such as a section a newer component release introduced, stays pending and
+ * outside the effective Stack. A competing proposal is a project decision; only
+ * the operations that report it may continue without it.
  */
-export function requireMaterializedStackProjectContracts({
+export function projectOwnedStackContracts({
   allowUnresolvedSections = false,
   ...options
 }) {
-  const result = contractSections(options);
-  if (result.materializedSections.length > 0) {
-    const headings = result.materializedSections.map((name) => `\`## ${name}\``);
-    throw new GenesisError(
-      'STACK_PROJECT_CONTRACTS_INCOMPLETE',
-      `Selected Stack components require project-owned contracts missing from genesis/stack.md: ${headings.join(', ')}. Run \`genesis migrate\` for an older project or re-run the confirmed \`genesis stack add\` operation for a current project.`,
-      { sections: result.materializedSections },
-    );
-  }
+  const result = contractSections({ ...options, adoptProposals: false });
   if (!allowUnresolvedSections && result.unresolvedSections.length > 0) {
     throw unresolvedSectionsError(result.unresolvedSections);
   }
   return result;
+}
+
+/** One warning naming the proposals a project has not adopted yet. */
+export function pendingStackSectionsDiagnostic(pendingSections, components) {
+  if (pendingSections.length === 0) return null;
+  const headings = pendingSections.map(({ name }) => `\`## ${name}\``).join(', ');
+  const ids = components.map(({ id }) => id).join(' ');
+  return {
+    code: 'STACK_SECTION_PROPOSALS_PENDING',
+    message: `Selected Stack components propose sections missing from genesis/stack.md: ${headings}. They are not part of the project Stack until adopted. Review them against the application, then adopt them with \`genesis stack add ${ids}\` or author the sections yourself.`,
+    details: { sections: pendingSections.map(({ name, lines }) => ({ name, lines })) },
+  };
 }
 
 function contractBlocks(projectContracts, hasDecisions) {

@@ -304,9 +304,10 @@ project sections remain authoritative; reconcile any proposed operation against
 the real source. Use the project's pinned compiler invocation when it declares
 `genesis-compiler`: `npm exec --no -- genesis stack add nodejs`.
 
-Before rolling out a catalog that adds operation proposals, operators should
-run read-only project inspection against representative existing projects with
-the candidate compiler and catalog. Arrange explicit reconciliation of affected
-projects before rollout. A format marker alone does not establish compatibility
-with new catalog proposals. Do not repair project contracts through opening,
-status reads or another lazy write path.
+A catalog release that adds an operation proposal does not break existing
+projects. Current-format reads leave a proposed section the project lacks
+pending and outside the effective Stack; `genesis check` and read-only project
+inspection report it as `STACK_SECTION_PROPOSALS_PENDING` with the adoption
+command. The project adopts it explicitly by re-running `genesis stack add` for
+a selected component, or authors its own section. Do not repair project
+contracts through opening, status reads or another lazy write path.

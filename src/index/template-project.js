@@ -91,7 +91,8 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
     const { templates } = await listTemplates({ projectRoot: root, stackPackages, templateSources });
     const template = resolveTemplate(templates, String(templateId || ''));
     const preserved = new Map();
-    for (const name of GENESIS_BOOTSTRAP_PATHS) preserved.set(name, await existingFile(root, name));
+    // A seedable project's .gitignore can only be the one init wrote for the Cities.
+    for (const name of [...GENESIS_BOOTSTRAP_PATHS, '.gitignore']) preserved.set(name, await existingFile(root, name));
     const snapshot = await readGitSnapshot(template);
     stagingRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-template-project-'));
     await runGit(stagingRoot, ['init', '--quiet']);
@@ -109,7 +110,8 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
       throw new GenesisError('TEMPLATE_STACK_MISMATCH', 'The template Stack does not contain its advertised technology.');
     }
     for (const [name, previous] of preserved) {
-      if (previous === null || name.startsWith('.genesis/')) continue;
+      // Initialization below re-adds the City ignore lines to the template's own .gitignore.
+      if (previous === null || name.startsWith('.genesis/') || name === '.gitignore') continue;
       const { contents, linkTarget } = previous;
       if (name === 'genesis/blueprint.md' && !parseBlueprintSource(contents.toString('utf8')).description) continue;
       if (name === 'genesis/subsystems.md' && (await inspectSubsystems({ projectRoot: root })).status === 'empty') continue;

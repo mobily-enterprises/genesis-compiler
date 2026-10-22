@@ -38,7 +38,7 @@ diagnostics with different codes, messages or details remain separate.
 
 `check()` first returns a `projectFormat` projection containing the marker path,
 status, recorded project version, supported version, and corrective action a
-host such as Vibe64 should take. Current and genuinely uninitialized projects
+host should take. Current and genuinely uninitialized projects
 continue through the ordinary structural inspection. Unversioned and older
 projects require attention and name migration as their action; a newer project
 is blocked and names a Genesis update; a malformed marker is invalid and names
@@ -50,9 +50,10 @@ Engineering, and Stack validity, Program structural state, selected Agent Skill
 state, declared environment-input presence, and verification evidence as
 current, stale, missing, invalid, or unconfigured.
 It also reports whether consumer-owned Stack sections compose unambiguously,
-without validating their private schemas. A current-format Stack whose selected
-components still lack materialized project contracts is invalid rather than
-silently inheriting changed catalog operations.
+without validating their private schemas. Proposals that selected
+components make but the project has not adopted require attention as
+`STACK_SECTION_PROPOSALS_PENDING`; they are neither inherited silently nor a
+reason to treat the Stack as invalid.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
 Outdated unmodified Agent Skills require attention and name `genesis skills

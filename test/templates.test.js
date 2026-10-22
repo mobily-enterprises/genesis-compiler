@@ -32,6 +32,7 @@ async function fixture(t) {
   await addStack({ projectRoot: source, stackPackages, pieces: ['nodejs'] });
   await writeFile(path.join(source, 'genesis/blueprint.md'), '# Blueprint\n\nA small command-line application.\n');
   await writeFile(path.join(source, 'app.js'), 'console.log("starter");\n');
+  await writeFile(path.join(source, '.gitignore'), 'node_modules\n');
   await mkdir(path.join(source, 'genesis/program'), { recursive: true });
   await writeFile(path.join(source, 'genesis/program/run.md'), '# Run the application\n\nPrint the starter greeting.\n\n## Sources\n\n- Main: `app.js`\n\n## Public contract\n\nRunning the application prints a greeting.\n');
   await writeFile(path.join(source, 'genesis/subsystems.md'), '# Subsystems\n\n## `application` Application\n\nOwns the greeting.\n\n### Source\n\n- Directory `.`\n\n### Program\n\n- `genesis/program/run.md`\n\n### Data owned\n\n- Nothing.\n\n### Data used\n\n- Nothing.\n');
@@ -67,6 +68,9 @@ test('applying a template preserves authored context and history and records the
   assert.equal(result.source.revision, (await exec('git', ['rev-parse', 'HEAD'], { cwd: source })).stdout.trim());
   assert.equal(await readFile(path.join(target, 'genesis/blueprint.md'), 'utf8'), intent);
   assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  assert.equal(await readFile(path.join(target, '.gitignore'), 'utf8'),
+    'node_modules\n/.genesis/machine-city.json\n/.genesis/program-city.json\n',
+    'The starter keeps its ignores and initialization re-adds the City lines');
   assert.equal(await readFile(path.join(target, 'genesis/subsystems.md'), 'utf8'),
     await readFile(path.join(source, 'genesis/subsystems.md'), 'utf8'),
     'The empty destination bootstrap must not replace the starter map that owns its Program');

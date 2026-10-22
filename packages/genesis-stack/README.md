@@ -39,7 +39,7 @@ catalog dependency.
 
 With Genesis 1.4 or newer, `genesis templates list` also lists the JSKIT starters
 in `genesis.templates.json`. Both variants come from
-[vibe64-dev/seed-jskit](https://github.com/vibe64-dev/seed-jskit):
+the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit):
 `official:jskit/public` and `official:jskit/accounts`. Apply one to an empty
 Git/Genesis bootstrap project with `genesis templates apply <id>`. Template IDs
 name complete applications; selecting a Skill never silently chooses a starter.
@@ -103,8 +103,9 @@ are inferred from selecting a language. A project-owned section wins unchanged,
 including an explicit different default.
 
 For an existing current-format project whose selected catalog gains this
-proposal, Genesis reports `STACK_PROJECT_CONTRACTS_INCOMPLETE` if the project
-section is missing. Explicitly reconcile the already-selected Stack with
+proposal, the Stack still reads normally and Genesis reports the missing
+section as a pending proposal (`STACK_SECTION_PROPOSALS_PENDING`) until it is
+adopted. Explicitly reconcile the already-selected Stack with
 `genesis stack add <component>`, then review the materialized contract. Older project
 formats use the normal `genesis migrate` workflow. Catalog updates never install
 a hidden runtime default or rewrite an existing project section.

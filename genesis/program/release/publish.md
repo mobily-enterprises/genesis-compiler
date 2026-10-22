@@ -2,7 +2,7 @@
 
 Declares what the external release of `genesis-compiler` and `genesis-stack`
 needs from this repository. Genesis owns no release command or release tool
-dependency; the Vibe64 Online deploy releases this repository's `main`.
+dependency; an external operator workflow releases this repository's `main`.
 
 ## Sources
 

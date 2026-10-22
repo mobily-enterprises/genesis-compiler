@@ -10,7 +10,7 @@
       "source": "genesis:skills/genesis-program"
     },
     "genesis-project": {
-      "hash": "sha256:f14d3ad0dbd3f7e452948484768fe73bb9f42ec2af69079dba2945990835874e",
+      "hash": "sha256:30588ff3dccf18eaa9d06c6cca55b9af5b6093f79c16168c75ee41e91d1739d5",
       "source": "genesis:skills/genesis-project"
     }
   }

@@ -59,13 +59,18 @@ project mutation: agent guidance asks for confirmation before applying a
 technology named in conversation. Once confirmed, the selected context, the
 materialized project contracts, and any component-declared skill—not the
 component id alone—govern dependency setup and project operations.
-Current-format reads reject missing materialized contracts so a catalog update
-cannot silently substitute new operational behavior.
+A section a later catalog release proposes is never adopted by an ordinary
+read: current-format reads leave it pending and outside the effective Stack, and
+`check()` and project inspection report it as `STACK_SECTION_PROPOSALS_PENDING`
+until the project re-runs `genesis stack add` or authors the section. A catalog
+update therefore neither breaks reading the Stack nor silently substitutes new
+operational behavior.
 
 ## Implementation map
 
 - `resolveStackPieces()` — computes dependency closure and detects conflicts.
 - `materializeStackProjectContracts()` — composes missing catalog proposals beneath existing project decisions.
+- `projectOwnedStackContracts()` — reads only project-owned contracts and lists unadopted proposals as pending.
 - `renderStackPreparationPrompt()` — returns the one-time heading-by-heading continuation for a changed selection.
 - `parseStackVerificationLines()` — validates shell-free Genesis Verification data.
 - `composeStackEnvironmentDefaults()` — composes public integration constants and rejects conflicts.
