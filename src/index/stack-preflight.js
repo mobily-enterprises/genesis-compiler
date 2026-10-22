@@ -11,19 +11,25 @@ export function missingStackResources({ environment = process.env, resources = [
     throw new TypeError('Stack resource inspection requires an environment object and resource declarations.');
   }
   return resources.flatMap(({ component, resource }) => {
-    const satisfied = resource.environmentAlternatives.some(({ bindings, allowEmpty }) => (
-      Object.entries(bindings).every(([semantic, name]) => (
-        present(environment, name, allowEmpty.includes(semantic))
-      ))
+    const missing = resource.environmentAlternatives.map(({ bindings, allowEmpty }) => (
+      Object.entries(bindings)
+        .filter(([semantic, name]) => !present(environment, name, allowEmpty.includes(semantic)))
+        .map(([, name]) => name)
     ));
-    if (satisfied) return [];
+    if (missing.some((names) => names.length === 0)) return [];
     const alternatives = resource.environmentAlternatives.map(({ bindings }) => (
       Object.values(bindings).join(' + ')
     ));
+    // Name what is still absent: defaults may already supply most bindings.
+    const described = alternatives.map((alternative, index) => (
+      missing[index].length < alternative.split(' + ').length
+        ? `${alternative} (missing ${missing[index].join(', ')})`
+        : alternative
+    ));
     return [{
       code: 'STACK_RESOURCE_MISSING',
-      message: `Stack component ${component} requires ${resource.id}: ${alternatives.join(' OR ')}.`,
-      details: { component, resource: resource.id, alternatives },
+      message: `Stack component ${component} requires ${resource.id}: ${described.join(' OR ')}.`,
+      details: { component, resource: resource.id, alternatives, missing },
     }];
   });
 }

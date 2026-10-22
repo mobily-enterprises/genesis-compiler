@@ -437,6 +437,13 @@ test('generic preflight evaluates component-declared alternatives without databa
     'DB_NAME + DB_HOST + DB_PASSWORD + DB_PORT + DB_USER',
     'DATABASE_URL',
   ]);
+  const [partial] = missingStackResources({
+    environment: { DB_NAME: 'app', DB_HOST: '127.0.0.1', DB_PORT: '3306', DB_USER: 'root' },
+    resources: stack.resources,
+  });
+  assert.equal(partial.message, 'Stack component project requires database: '
+    + 'DB_NAME + DB_HOST + DB_PASSWORD + DB_PORT + DB_USER (missing DB_PASSWORD) OR DATABASE_URL.');
+  assert.deepEqual(partial.details.missing, [['DB_PASSWORD'], ['DATABASE_URL']]);
   assert.deepEqual(missingStackResources({
     environment: { DATABASE_URL: 'mysql://example.invalid/db' },
     resources: stack.resources,
