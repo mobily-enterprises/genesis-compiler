@@ -74,7 +74,9 @@ documentation: https://expressjs.com/
   with another health path changes both.
 - Serve static files with `express.static(path.join(__dirname, 'public'))`
   or the ESM equivalent. A bundler or TypeScript build adds a Workspace setup
-  step and a Deployment Build step and serves the compiled output.
+  step and a Deployment Build step and serves the compiled output; build tools
+  are usually devDependencies, so Deployment then installs with plain `npm ci`,
+  builds, and may prune with `npm prune --omit=dev` before Serve.
 - Express has no ORM. Select the database component and record the app's own
   migration tool (Prisma, Drizzle, Knex, Sequelize, TypeORM) as Workspace
   setup and Deployment Migrate steps, for example `prisma migrate deploy` or

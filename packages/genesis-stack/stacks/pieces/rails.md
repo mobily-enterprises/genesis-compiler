@@ -71,8 +71,8 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   `db:schema:load`, `db:drop` or edit an applied migration as routine setup.
 - `DATABASE_URL` overrides the connection of every environment, including
   `test`. Keep it unset where tests run, and point `test` in
-  `config/database.yml` at its own disposable database (a supplied disposable
-  test database name when the environment declares one), never at the
+  `config/database.yml` at its own disposable database (the database
+  integration's test database binding when it is supplied), never at the
   development or production database. `bin/rails test` recreates the test
   schema.
 - Mode is set per environment: `RAILS_ENV=production` belongs in the
@@ -92,8 +92,9 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   deployment platform) before frozen deployment installs. `rails new` also
   adds `image_processing`, which needs the libvips library for Active Storage
   variants: provide libvips where variants are used, or remove the gem.
-- Production: `bin/rails server -e production` reads `PORT`; bind loopback
-  with `-b`. Rails 8 enables `assume_ssl`/`force_ssl`; with `force_ssl` but no
+- Production: `bin/rails server -e production` reads `PORT` but not `HOST`;
+  pass the supplied host with `-b`, as the proposed Serve does. Rails 7.1+
+  generates `force_ssl` and Rails 8 also `assume_ssl`; with `force_ssl` but no
   `assume_ssl`, exclude `/up` from the redirect:
   `config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }`.
   Rails 8 runs Solid Queue jobs inside Puma only with `SOLID_QUEUE_IN_PUMA=1`
@@ -109,7 +110,10 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   with passwords from the environment; never seed production credentials.
 - The JavaScript dependency step assumes npm. A `yarn.lock` or `bun.lockb`
   means that line uses the matching tool; importmap apps have no
-  `package.json` and skip it.
+  `package.json` and skip it. The proposed Deployment assumes importmap: with
+  `jsbundling-rails`, `cssbundling-rails` or another `package.json` build, add
+  `nodejs` to its Runtimes and a Prepare `npm ci` step before
+  `assets:precompile`.
 
 ## Adoption
 
@@ -164,7 +168,7 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
 - Prepare `Install Ruby dependencies`: `bundle` `install`
 - Build `Precompile assets`: `bin/rails` `assets:precompile` `RAILS_ENV=production`
 - Migrate `Prepare database`: `bin/rails` `db:prepare` `RAILS_ENV=production`
-- Serve `Start`: `bin/rails` `server` `-e` `production` `-b` `127.0.0.1`
+- Serve `Start`: `sh` `-c` `exec bin/rails server -e production -b "$HOST" -p "$PORT"`
 
 ## Deslop
 

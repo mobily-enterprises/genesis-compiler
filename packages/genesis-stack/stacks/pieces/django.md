@@ -70,10 +70,9 @@ https://docs.djangoproject.com/
   after `SecurityMiddleware`; `runserver` serves static files only while
   `DEBUG` is on. Keep `STATIC_ROOT` and media uploads out of Git.
 - Tests: `manage.py test` creates `test_<NAME>` and needs permission to
-  create databases. When the environment supplies a separate disposable test
-  database instead, set `DATABASES["default"]["TEST"]["NAME"]` from it and keep
-  `--keepdb`, which reuses an existing database rather than creating or
-  dropping one. Never point tests at the development or production database.
+  create databases; the database integration says how a supplied test
+  database replaces it. Never point tests at the development or production
+  database.
   Suites that create users spend most of their time hashing passwords: set
   `PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]` only
   in a test settings module or under `if sys.argv[1:2] == ["test"]:`; never
@@ -87,9 +86,10 @@ https://docs.djangoproject.com/
   review `manage.py check --deploy`. It rejects the console email backend that
   recent `startproject` templates configure (`MAILERS` or `EMAIL_BACKEND`), so
   select the production email backend and its credentials from the
-  environment. When `SECURE_SSL_REDIRECT` is on, add the
-  readiness path to `SECURE_REDIRECT_EXEMPT` so a plain loopback probe is not
-  redirected.
+  environment. When `SECURE_SSL_REDIRECT` is on, exempt the
+  readiness path so a plain loopback probe is not redirected; entries are
+  regexes matched against the path without its leading slash, so use
+  `SECURE_REDIRECT_EXEMPT = [r"^admin/login/$"]`.
 - The proposed readiness path is the admin login page `/admin/login/`. An
   application without `django.contrib.admin` adds a small unauthenticated
   health view and updates its Outputs and Deployment readiness to it.

@@ -39,7 +39,10 @@ Rails PostgreSQL connection, Active Record migration, and database environment c
       "allowEmpty": ["password"],
       "preferred": true
     }
-  ]
+  ],
+  "optionalBindings": {
+    "testDatabase": "TEST_DB_NAME"
+  }
 }
 ```
 
@@ -51,9 +54,12 @@ Rails PostgreSQL connection, Active Record migration, and database environment c
   `port: <%= ENV.fetch("DB_PORT", 5432) %>`,
   `username: <%= ENV["DB_USERNAME"] %>`, `password: <%= ENV["DB_PASSWORD"] %>`;
   and `database: <%= ENV["DB_DATABASE"] %>` for development and the
-  production primary. Keep `test` on its own disposable database name.
-- `bin/rails test` purges and recreates the test database, which needs the
-  `CREATEDB` privilege unless the test database is supplied and disposable.
+  production primary. Point `test` at
+  `<%= ENV.fetch("TEST_DB_NAME", "<app>_test") %>`, never at the development
+  or production database.
+- `bin/rails test` purges the test database whenever its schema is out of
+  date by dropping and recreating it, so the role needs `CREATEDB` (and must
+  own the database) even when `TEST_DB_NAME` names it.
 - Rails 8 production declares separate `cache`, `queue` and `cable`
   databases. When only one database is supplied, follow the Solid Cache, Solid
   Queue and Solid Cable single-database instructions (their schemas become

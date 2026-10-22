@@ -39,7 +39,10 @@ Rails MySQL connection, Active Record migration, and database environment conven
       "allowEmpty": ["password"],
       "preferred": true
     }
-  ]
+  ],
+  "optionalBindings": {
+    "testDatabase": "TEST_DB_NAME"
+  }
 }
 ```
 
@@ -51,13 +54,15 @@ Rails MySQL connection, Active Record migration, and database environment conven
   `port: <%= ENV.fetch("DB_PORT", 3306) %>`,
   `username: <%= ENV["DB_USERNAME"] %>`, `password: <%= ENV["DB_PASSWORD"] %>`;
   and `database: <%= ENV["DB_DATABASE"] %>` for development and the
-  production primary. Keep `test` on its own disposable database name.
+  production primary. Point `test` at
+  `<%= ENV.fetch("TEST_DB_NAME", "<app>_test") %>`, never at the development
+  or production database.
 - Keep `encoding: utf8mb4`. `mysql2` compiles against the MySQL client
   library; `trilogy` (Rails 7.1+) is pure Ruby and avoids it. Do not switch an
   existing app's adapter without testing it.
-- `bin/rails test` purges and recreates the test database, which needs
-  `CREATE`/`DROP` privileges unless the test database is supplied and
-  disposable.
+- `bin/rails test` purges the test database whenever its schema is out of
+  date by dropping and recreating it, so the user needs `CREATE` and `DROP`
+  on that database name even when `TEST_DB_NAME` names it.
 - Rails 8 production declares separate `cache`, `queue` and `cable`
   databases. When only one database is supplied, follow the Solid Cache, Solid
   Queue and Solid Cable single-database instructions (their schemas become

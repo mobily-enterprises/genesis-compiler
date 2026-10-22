@@ -78,7 +78,7 @@ test("rails proposes exact setup, Outputs, Verification and Deployment", async (
     "- Prepare `Install Ruby dependencies`: `bundle` `install`",
     "- Build `Precompile assets`: `bin/rails` `assets:precompile` `RAILS_ENV=production`",
     "- Migrate `Prepare database`: `bin/rails` `db:prepare` `RAILS_ENV=production`",
-    "- Serve `Start`: `bin/rails` `server` `-e` `production` `-b` `127.0.0.1`"
+    "- Serve `Start`: `sh` `-c` `exec bin/rails server -e production -b \"$HOST\" -p \"$PORT\"`"
   ].join("\n"));
   assert.equal(section(rails, "Resource estimates"), null);
   assert.equal(section(rails, "Environment defaults"), null);
@@ -135,8 +135,10 @@ test("rails database pieces bind the framework's own names without a password de
         },
         allowEmpty: ["password"],
         preferred: true
-      }]
+      }],
+      optionalBindings: { testDatabase: "TEST_DB_NAME" }
     }, id);
+    assert.ok(section(source, "Guidance").includes('ENV.fetch("TEST_DB_NAME"'), id);
     assert.ok(section(source, "Adoption").includes("DATABASE_URL"), id);
   }
 

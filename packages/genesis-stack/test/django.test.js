@@ -92,8 +92,8 @@ test("django guidance names the proxy, host, secret, static and test-database tr
     "collectstatic --noinput",
     "WhiteNoiseMiddleware",
     "XFrameOptionsMiddleware",
-    "--keepdb",
     "gunicorn.conf.py",
+    'r"^admin/login/$"',
     "SECURE_REDIRECT_EXEMPT",
   ]) {
     assert.ok(guidance.includes(token), token);
@@ -141,6 +141,7 @@ test("django database pieces declare framework names without password defaults",
     assert.deepEqual(preferred.allowEmpty, ["password"], id);
     assert.deepEqual(alternatives, [{ bindings: { url: "DATABASE_URL" } }], id);
     assert.deepEqual(declared.optionalBindings, { testDatabase: "TEST_DB_NAME" }, id);
+    assert.ok(section(source, "Guidance").includes("--keepdb"), id);
     assert.deepEqual(section(source, "Environment defaults").trim().split("\n"), [
       "- Default `DB_HOST`: `127.0.0.1`",
       `- Default \`DB_PORT\`: \`${expected.port}\``,

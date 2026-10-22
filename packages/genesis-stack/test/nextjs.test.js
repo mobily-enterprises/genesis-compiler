@@ -55,7 +55,7 @@ test("nextjs proposes the exact setup, run, verification and deployment lines", 
     "- Ready when: `GET` `/` returns `200`",
     "- Prepare `Install dependencies`: `npm` `ci`",
     "- Build `Build`: `npm` `run` `build`",
-    "- Serve `Start`: `npm` `start` `--` `--hostname` `127.0.0.1`",
+    "- Serve `Start`: `sh` `-c` `exec npm start -- --hostname \"$HOST\"`",
   ]);
 });
 
