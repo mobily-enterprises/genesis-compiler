@@ -92,7 +92,11 @@ An empty bootstrap subsystem map yields to the starter's authored map, keeping
 the imported Program connected to its source. A nonempty destination map remains
 authored project context; incompatible declarations fail validation before copying.
 Template Stack components/packages are combined with existing selections;
-existing complete operation sections take precedence. No dependency command,
+existing complete operation sections take precedence. When the starter's Stack
+predates a section its selected components now propose, Genesis adopts the
+current proposal, as `genesis migrate` would, so a new project never starts with
+pending proposals. A section whose proposals compete still fails validation
+before copying. No dependency command,
 database command, agent, or Git commit runs during import. The result reports
 the resolved source repository, branch and commit; no provenance ledger is
 written to the project. Review the ordinary diff and commit it, or save it through the host.

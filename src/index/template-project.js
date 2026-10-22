@@ -11,7 +11,7 @@ import { GENESIS_BOOTSTRAP_PATHS, inspectProject } from './project-inspection.js
 import { runGit, runGitText } from './process.js';
 import { listTemplates, resolveTemplate } from './template-catalog.js';
 import { readGitSnapshot } from './template-source.js';
-import { readStack } from './stack.js';
+import { materializeProjectStackContracts, readStack } from './stack.js';
 import { inspectSubsystems } from './subsystems.js';
 import { writeFileAtomic } from './utils.js';
 import { claudeSkillLinkTarget } from './claude-hooks.js';
@@ -124,6 +124,10 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
         await symlink(linkTarget, location, 'dir');
       } else await writeFile(location, value);
     }
+    // A new project starts complete: adopt the current proposals of the starter's
+    // components for any section its Stack predates, as `genesis migrate` would.
+    const { pendingSections } = await readStack(stagingRoot, { allowUnresolvedSections: true, stackPackages });
+    if (pendingSections.length > 0) await materializeProjectStackContracts({ projectRoot: stagingRoot, stackPackages });
     await initializeProject({ projectRoot: stagingRoot, stackPackages });
     await buildProjectIndex({ projectRoot: stagingRoot, stackPackages });
     const prepared = await inspectProject({ projectRoot: stagingRoot, stackPackages });

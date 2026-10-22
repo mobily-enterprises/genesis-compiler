@@ -29,6 +29,9 @@ and rolls back files written by a failed copy. It runs no application commands.
 The empty bootstrap subsystem map does not replace the starter's authored map.
 A nonempty destination map is preserved; incompatibility with the imported Program
 rejects the import before any destination files change.
+A starter Stack that predates a section its components now propose receives
+that current proposal, as migration would, so the new project starts complete
+rather than with pending proposals.
 
 Source snapshots reject unsafe paths, private environment files, installed
 dependencies and arbitrary links. Exact generated Claude discovery links to

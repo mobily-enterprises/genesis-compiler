@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { addStack, applyTemplate, initialize, inspectProject, listTemplates } from '../src/index.js';
+import { addStack, applyTemplate, check, initialize, inspectProject, listTemplates } from '../src/index.js';
 import { resolveTemplate } from '../src/index/template-catalog.js';
 
 const exec = promisify(execFile);
@@ -83,6 +83,23 @@ test('applying a template preserves authored context and history and records the
     assert.match(await readFile(path.join(link, 'SKILL.md'), 'utf8'), /Genesis/);
   }
   await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_NOT_EMPTY' });
+});
+
+test('a starter Stack that predates a component proposal applies complete, never pending', async (t) => {
+  const { source, target, options } = await fixture(t);
+  const stackPath = path.join(source, 'genesis/stack.md');
+  const starterStack = await readFile(stackPath, 'utf8');
+  const proposed = '## Connected development\n\n- Default package type: `npm`\n';
+  assert.ok(starterStack.includes(proposed), 'The fixture component proposes the section this test removes');
+  await writeFile(stackPath, starterStack.replace(proposed, ''));
+  await commit(source);
+  const before = await check({ projectRoot: source, stackPackages });
+  assert.ok(before.diagnostics.some(({ code }) => code === 'STACK_SECTION_PROPOSALS_PENDING'), 'The starter alone leaves the proposal pending');
+  assert.equal((await applyTemplate(options)).status, 'applied');
+  assert.ok((await readFile(path.join(target, 'genesis/stack.md'), 'utf8')).includes(proposed));
+  const after = await check({ projectRoot: target, stackPackages });
+  assert.equal(after.diagnostics.some(({ code }) => code === 'STACK_SECTION_PROPOSALS_PENDING'), false);
+  assert.equal((await inspectProject({ projectRoot: target, stackPackages })).state, 'ready');
 });
 
 test('source repositories without Genesis cannot accidentally receive a template', async (t) => {
