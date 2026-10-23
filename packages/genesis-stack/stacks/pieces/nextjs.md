@@ -100,6 +100,20 @@ framework documentation: https://nextjs.org/docs
   for development through an idempotent seed script with credentials from the
   environment, and keep role checks on the server (Server Components, route
   handlers, Server Actions), not only in client components.
+- Shipping the app to phones ("install on my phone") needs a static client:
+  `output: "export"` (no Server Actions, route handlers, middleware or
+  request-time rendering in that build), with API calls going to an absolute
+  HTTPS base read from a `NEXT_PUBLIC_*` variable. The host-owned
+  `## Packaging` section, written only when the person adds a mobile target,
+  declares a `web-bundle` package (Build `npm` `run` `build`, Output `out`)
+  and a `capacitor` package with `Content: package <that id>`,
+  `Platforms: android`, a permanent reverse-DNS `Id`, `Name`, a committed
+  1024x1024 PNG `Icon` without transparency, `Version from: package.json` and
+  one `Permission` line per native capability. Native plugins are ordinary
+  dependencies at exact `package-lock.json` versions on Capacitor 8; the host
+  generates and discards the native project, so never commit `android/`,
+  `capacitor.config.*` or signing keys. A server-rendered app is not yet
+  supported as a phone app: it needs a separate static client first.
 
 ## Adoption
 

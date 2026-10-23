@@ -77,6 +77,25 @@ https://mobily-enterprises.github.io/jskit-ai/
   input fields never grant administrator access. Verify the requested provider
   outcomes and denied access with controlled fixtures. Genesis transports
   guidance and opaque declarations; it does not execute integrations or payments.
+- Shipping the app to phones ("install on my phone"): the host-owned
+  `## Packaging` section is written only when the person adds a mobile target.
+  It declares a separate `web-bundle` package whose Build produces the bundled
+  client (Output its build folder) with the absolute HTTPS API base the client
+  calls, then a `capacitor` package with `Content: package <that id>`,
+  `Platforms: android`, a permanent reverse-DNS `Id`, `Name`, a committed
+  1024x1024 PNG `Icon` without transparency, `Version from: package.json` and
+  one `Permission` line, with a plain reason, per native capability. The host
+  generates and discards the native project on every build: never commit
+  `android/`, `ios/`, `capacitor.config.*`, Gradle files, build numbers or
+  signing keys. Native plugins are ordinary client dependencies at the exact
+  versions in `package-lock.json`, and the host's shell is Capacitor 8; it
+  blocks a lockfile mismatch or another major. `@jskit-ai/mobile-capacitor` is
+  still on Capacitor 7, so propose mobile packaging for a JSKIT client only
+  once its Capacitor dependencies are 8.x. A deep-link scheme and app-link
+  domains live once in `## Environment defaults` (for example `APP_URL_SCHEME`,
+  `APP_LINK_DOMAINS`) and Packaging names them with `Deep link scheme from` and
+  `App link domains from`; the server's CORS and OAuth callbacks must accept
+  the app's origin and scheme.
 
 ## Adoption
 
