@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { access, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -137,6 +137,10 @@ async function installParser(definition, root, { signal, onProgress, environment
       }
     }
     await verifyParser(definition, installation, signal);
+    // mkdtemp stages privately (0700); a shared parser root (for example one
+    // prepared by root for service users) needs the mode an ordinary directory
+    // beside it would have, or other users cannot load the parser.
+    await chmod(staging, (await stat(path.dirname(destination))).mode & 0o7777);
     try {
       await rename(staging, destination);
     } catch (error) {

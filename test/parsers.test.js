@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -69,6 +69,11 @@ test('install verifies the pinned parser, trims it to this platform, and reuses 
   assert.ok(calls[0].includes('--ignore-scripts'));
   const packageRoot = path.join(f.directory, 'python/0.0.6', `${process.platform}-${process.arch}`, 'node_modules/@ast-grep/lang-python');
   assert.equal((await readdir(path.join(packageRoot, 'prebuilds'))).length, 1);
+  const installed = path.join(f.directory, 'python/0.0.6', `${process.platform}-${process.arch}`);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(installed)).mode & 0o777, (await stat(path.dirname(installed))).mode & 0o777,
+      'the installed parser is as readable as its version directory, not private to the installer');
+  }
   await assert.rejects(access(path.join(packageRoot, 'src')), { code: 'ENOENT' });
   await installParsers({ ...options, environment: { ...f.environment, PARSER_TEST_FAIL: '1' } });
   await verifyParsers(options);
