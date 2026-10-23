@@ -43,10 +43,15 @@ Python package, module, callable, dependency, and test conventions.
   that its modules import from there. Do not use `uv sync`, which needs tracked
   `[tool.uv.sources]` and lockfile changes.
 - Publishing a library to PyPI: the host-owned `## Packaging` section declares
-  the package (`python-dist` packer, a Build command such as
-  `python -m build`, its `dist` Output, `Version from: pyproject.toml`) only
-  when a publishing target is added; the host builds the sdist and wheel from
-  the saved commit and owns tags, credentials and uploads. Keep a PEP 621
+  the package (`python-dist` packer, `Runtimes: python`, its `dist` Output,
+  `Version from: pyproject.toml`) only when a publishing target is added; the
+  host builds the sdist and wheel from the saved commit and owns tags,
+  credentials and uploads. The build runs in a clean copy where `build` is
+  not installed, and managed Pythons refuse a bare `pip install` (PEP 668), so
+  a plain `python3 -m build` fails. The package installs its own throwaway
+  tools: Prepare `python3 -m venv .build-tools`, Prepare
+  `.build-tools/bin/python -m pip install --quiet build`, Build
+  `.build-tools/bin/python -m build`; add `.build-tools/` to `.gitignore`. Keep a PEP 621
   `[project]` table with a static `version`, `readme`, `license` and
   `requires-python` so `twine check --strict` passes; versions use PEP 440
   (`1.5.0rc1`). Never commit `dist/`, tokens or `.pypirc`. A project with a
