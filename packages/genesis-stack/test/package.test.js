@@ -63,6 +63,10 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.match(jskit, /login-required records use the shell, authentication/u);
   assert.match(jskit, /Do not compare every\s+foundation/u);
   assert.match(jskit, /AUTH_LOCAL_SESSION_SECRET/u);
+  assert.match(jskit, /An application with accounts always has the host's browser-preview login/u);
+  assert.match(jskit, /`tools\/preview-identity`/u);
+  // The block belongs only to apps with accounts, so the shared Outputs proposal stays without it.
+  assert.doesNotMatch(jskit, /^#### Preview identity$/mu);
   assert.match(jskit, /\/guide\/framework\/material-3/u);
   assert.match(jskit, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(jskit, /## Outputs/u);

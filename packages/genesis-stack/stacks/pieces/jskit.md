@@ -32,6 +32,15 @@ https://mobily-enterprises.github.io/jskit-ai/
   `AUTH_LOCAL_SESSION_SECRET` as a required environment name in the project's
   established environment contract and committed environment example. Never
   commit or invent its value.
+- An application with accounts always has the host's browser-preview login,
+  without waiting to be asked: when adding authentication, add the
+  `auth/auth-surface` pattern's executable `tools/preview-identity` and copy its
+  exact `#### Preview identity` block (Command `tools/preview-identity`,
+  Protocol `vibe64.preview-identity.command.v1`, Identity types `email`
+  `user-id`, Enabled environment `AUTH_DEV_BYPASS_ENABLED`, Secret environment
+  `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under the web `Outputs` target.
+  Which existing accounts the preview uses stays the person's choice; never
+  create users for it.
 - Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
   contract at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
@@ -115,7 +124,9 @@ https://mobily-enterprises.github.io/jskit-ai/
   component when the script or preparation file does not exist.
 - When the project declares an application-owned identity exchange for a host's
   browser preview, preserve its command, selectors, protocol, environment names,
-  runtime and timeout in the project's existing section.
+  runtime and timeout in the project's existing section. When an application
+  with JSKIT accounts lacks it, add it from the `auth/auth-surface` pattern as
+  in Guidance.
   A host-saved identity name/value is not a substitute for this application
   contract.
 - Treat generator descriptors, receipts, sync commands, legacy service
