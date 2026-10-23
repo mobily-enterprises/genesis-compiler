@@ -41,6 +41,17 @@ Node.js package, command, module, dependency, and test conventions.
   `package.json` and `package-lock.json` stay unchanged; Verify resolves each
   package from the application root and fails unless it resolves to its
   connected source root. An ordinary `npm ci` restores the published packages.
+- Publishing a library to npm: the host-owned `## Packaging` section declares
+  the package (`npm` packer, its Workdir, `Version from: package.json`) only
+  when a publishing target is added; the host builds with `npm pack` from the
+  saved commit and owns tags, credentials and uploads. Keep `name`, `version`,
+  `license`, `files` (or `.npmignore`) and an `exports`/`main` entry correct in
+  `package.json`; never commit tarballs, tokens or `.npmrc` credentials, and
+  remove `"private": true` only for a package that is really published. A
+  build step before packing (TypeScript, bundling) is a declared Build command
+  such as `npm run build`, not a `prepublishOnly` script. A project using
+  Changesets or release-please keeps that tool and declares
+  `Version from: external`.
 - Long-running web processes accept their listen host and port from arguments
   or the environment rather than hard-coding them, and fail if the port is
   taken instead of silently choosing another. For Express or Next.js select

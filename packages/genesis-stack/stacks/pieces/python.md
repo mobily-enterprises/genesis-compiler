@@ -42,6 +42,16 @@ Python package, module, callable, dependency, and test conventions.
   PEP 610 `direct_url.json` is editable with the source root's `file:` URL and
   that its modules import from there. Do not use `uv sync`, which needs tracked
   `[tool.uv.sources]` and lockfile changes.
+- Publishing a library to PyPI: the host-owned `## Packaging` section declares
+  the package (`python-dist` packer, a Build command such as
+  `python -m build`, its `dist` Output, `Version from: pyproject.toml`) only
+  when a publishing target is added; the host builds the sdist and wheel from
+  the saved commit and owns tags, credentials and uploads. Keep a PEP 621
+  `[project]` table with a static `version`, `readme`, `license` and
+  `requires-python` so `twine check --strict` passes; versions use PEP 440
+  (`1.5.0rc1`). Never commit `dist/`, tokens or `.pypirc`. A project with a
+  dynamic version (setuptools-scm, hatch-vcs) declares
+  `Version from: external`.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   For Django select `django`; its piece owns the framework traps. Flask uses
