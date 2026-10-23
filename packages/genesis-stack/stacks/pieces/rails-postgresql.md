@@ -60,6 +60,12 @@ Rails PostgreSQL connection, Active Record migration, and database environment c
 - `bin/rails test` purges the test database whenever its schema is out of
   date by dropping and recreating it, so the role needs `CREATEDB` (and must
   own the database) even when `TEST_DB_NAME` names it.
+- After loading fixtures, Rails checks their foreign keys
+  (`verify_foreign_keys_for_fixtures`, on by default) by updating
+  `pg_catalog.pg_constraint`, which only a superuser may do. With an ordinary
+  `CREATEDB` role every fixture test fails with `permission denied for table
+  pg_constraint`; set `config.active_record.verify_foreign_keys_for_fixtures =
+  false` in `config/environments/test.rb` rather than granting superuser.
 - Rails 8 production declares separate `cache`, `queue` and `cable`
   databases. When only one database is supplied, follow the Solid Cache, Solid
   Queue and Solid Cable single-database instructions (their schemas become
