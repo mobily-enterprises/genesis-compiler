@@ -29,7 +29,7 @@
       "id": "jskit/accounts-hub",
       "technology": "jskit",
       "name": "JSKIT · Accounts hub",
-      "description": "One sign-in for all your apps: an OpenID Connect hub with email, Google, and an Apps page you approve.",
+      "description": "One sign-in for all your apps: your own accounts service with email sign-in, optional Google, and an Apps page where you approve each app.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
       "branch": "accounts-hub"
     },
