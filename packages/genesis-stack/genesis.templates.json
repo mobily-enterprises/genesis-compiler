@@ -26,6 +26,14 @@
       "branch": "accounts"
     },
     {
+      "id": "jskit/accounts-hub",
+      "technology": "jskit",
+      "name": "JSKIT · Accounts hub",
+      "description": "One sign-in for all your apps: an OpenID Connect hub with email, Google, and an Apps page you approve.",
+      "repository": "https://github.com/vibe64-dev/seed-jskit.git",
+      "branch": "accounts-hub"
+    },
+    {
       "id": "django/basic",
       "technology": "django",
       "name": "Django · Basic app",

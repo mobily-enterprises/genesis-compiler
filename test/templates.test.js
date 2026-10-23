@@ -17,6 +17,7 @@ test('official catalogue offers the JSKIT starters first, then one basic starter
     { id: 'jskit/public', branch: 'public', name: 'JSKIT · Basic app' },
     { id: 'jskit/database', branch: 'database', name: 'JSKIT · Database app' },
     { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · Accounts app' },
+    { id: 'jskit/accounts-hub', branch: 'accounts-hub', name: 'JSKIT · Accounts hub' },
     { id: 'django/basic', branch: 'basic', name: 'Django · Basic app' },
     { id: 'rails/basic', branch: 'basic', name: 'Rails · Basic app' },
     { id: 'spring-boot/basic', branch: 'basic', name: 'Spring Boot · Basic app' },

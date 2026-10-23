@@ -1,10 +1,13 @@
 # Project opening and templates
 
-The official JSKIT choices are **Basic app**, **Database app**, and **Accounts
-app**. Basic keeps the existing `jskit/public` ID and `public` branch. Database
-uses `jskit/database` and the `database` branch, adding MySQL without login.
-Accounts keeps `jskit/accounts` and the `accounts` branch. These are complete
-starter projects with ready tests; importing source still runs no setup commands.
+The official JSKIT choices are **Basic app**, **Database app**, **Accounts
+app** and **Accounts hub**. Basic keeps the existing `jskit/public` ID and
+`public` branch. Database uses `jskit/database` and the `database` branch,
+adding MySQL without login. Accounts keeps `jskit/accounts` and the `accounts`
+branch. Accounts hub uses `jskit/accounts-hub` and the `accounts-hub` branch:
+an OpenID Connect hub that gives an owner's other apps one sign-in. These are
+complete starter projects with ready tests; importing source still runs no
+setup commands.
 
 Each framework component also has one official **Basic app**: `django/basic`,
 `rails/basic`, `spring-boot/basic`, `express/basic` and `nextjs/basic`. Each is
@@ -73,7 +76,8 @@ genesis templates apply official:jskit/public
 
 The first-party JSKIT repository is
 the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit). `public` supplies
-an adaptive public app; `accounts` adds local accounts, private Home and MySQL.
+an adaptive public app; `accounts` adds local accounts, private Home and MySQL;
+`accounts-hub` is an OpenID Connect hub for one sign-in across apps.
 The framework starters live in `seed-django`, `seed-rails`, `seed-spring-boot`,
 `seed-express` and `seed-nextjs`, each on its `basic` branch. Each branch is a complete, current Genesis project with actual application
 source, dependency lockfile, setup/run contracts and focused checks.

@@ -40,7 +40,8 @@ catalog dependency.
 With Genesis 1.4 or newer, `genesis templates list` also lists the starters
 in `genesis.templates.json`. The JSKIT ones come first, from
 the [JSKIT seed repository](https://github.com/vibe64-dev/seed-jskit):
-`official:jskit/public`, `official:jskit/database` and `official:jskit/accounts`.
+`official:jskit/public`, `official:jskit/database`, `official:jskit/accounts`
+and `official:jskit/accounts-hub`.
 Then each framework component has one Basic app, from the `basic` branch of its
 `vibe64-dev/seed-<technology>` repository: `official:django/basic`,
 `official:rails/basic`, `official:spring-boot/basic`, `official:express/basic`
