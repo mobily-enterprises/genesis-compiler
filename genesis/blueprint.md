@@ -265,8 +265,8 @@ Starter import preserves these exact generated links and recreates them from
 canonical skills in a bare project. Arbitrary source or destination links remain
 rejected rather than followed.
 
-The official JSKIT starters are Basic app, Database app, Accounts app and
-Accounts hub. They offer complete source with prepared test infrastructure;
+The official JSKIT starters are Basic app, App with no users, but a database, App with users
+and Accounts hub. They offer complete source with prepared test infrastructure;
 Database adds MySQL without requiring login, Accounts adds authentication and
 persistence, and Accounts hub is an OpenID Connect hub that gives an owner's
 other apps one sign-in.

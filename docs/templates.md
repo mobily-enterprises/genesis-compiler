@@ -1,7 +1,7 @@
 # Project opening and templates
 
-The official JSKIT choices are **Basic app**, **Database app**, **Accounts
-app** and **Accounts hub**. Basic keeps the existing `jskit/public` ID and
+The official JSKIT choices are **Basic app**, **App with no users, but a database**,
+**App with users** and **Accounts hub**. Basic keeps the existing `jskit/public` ID and
 `public` branch. Database uses `jskit/database` and the `database` branch,
 adding MySQL without login. Accounts keeps `jskit/accounts` and the `accounts`
 branch. Accounts hub uses `jskit/accounts-hub` and the `accounts-hub` branch:

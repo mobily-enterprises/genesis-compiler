@@ -12,7 +12,7 @@
     {
       "id": "jskit/database",
       "technology": "jskit",
-      "name": "JSKIT · Database app",
+      "name": "JSKIT · App with no users, but a database",
       "description": "Adaptive shell, MySQL migrations and isolated database/browser tests. No accounts.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
       "branch": "database"
@@ -20,7 +20,7 @@
     {
       "id": "jskit/accounts",
       "technology": "jskit",
-      "name": "JSKIT · Accounts app",
+      "name": "JSKIT · App with users",
       "description": "Sign-up, login, a private home, MySQL persistence and isolated database/browser tests.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
       "branch": "accounts"

@@ -15,8 +15,8 @@ People can select a configured starter for an empty or bootstrap-only Git projec
 
 ## Public contract
 
-The official JSKIT catalogue offers Basic app, Database app, Accounts app, and
-Accounts hub. Basic retains the `jskit/public` identity and `public` branch.
+The official JSKIT catalogue offers Basic app, App with no users, but a database, App with users,
+and Accounts hub. Basic retains the `jskit/public` identity and `public` branch.
 Database selects the `database` branch without authentication; Accounts retains
 `accounts`; Accounts hub selects `accounts-hub`.
 Each is a complete application source with ready tests, rather than a pack.

@@ -15,8 +15,8 @@ test('official catalogue offers the JSKIT starters first, then one basic starter
   const catalog = JSON.parse(await readFile(new URL('../packages/genesis-stack/genesis.templates.json', import.meta.url), 'utf8'));
   assert.deepEqual(catalog.templates.map(({ id, branch, name }) => ({ id, branch, name })), [
     { id: 'jskit/public', branch: 'public', name: 'JSKIT · Basic app' },
-    { id: 'jskit/database', branch: 'database', name: 'JSKIT · Database app' },
-    { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · Accounts app' },
+    { id: 'jskit/database', branch: 'database', name: 'JSKIT · App with no users, but a database' },
+    { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · App with users' },
     { id: 'jskit/accounts-hub', branch: 'accounts-hub', name: 'JSKIT · Accounts hub' },
     { id: 'django/basic', branch: 'basic', name: 'Django · Basic app' },
     { id: 'rails/basic', branch: 'basic', name: 'Rails · Basic app' },
