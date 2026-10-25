@@ -941,6 +941,7 @@ import {
   syncSkills,
   validateArchitectureFacts,
   validateArchitectureObservations,
+  validateCityDocument,
   verify,
   withTrustedGitRepository,
 } from 'genesis-compiler';
@@ -991,6 +992,12 @@ and packages; `connectArchitectureObservations()` joins exact owners and
 controller operations. `mergeArchitectureObservations()` combines distinct
 inspectors while rejecting conflicting facts or package snapshots.
 `validateArchitectureFacts()` validates the combined architecture snapshot.
+`validateCityDocument(city, kind)` validates a saved or freshly built Machine
+(`'machine'`) or Program (`'program'`) City document against the format Genesis
+writes, including embedded architecture facts, and returns it unchanged; hosts
+reading `.genesis/*-city.json` call it rather than keeping their own copy.
+`MACHINE_CITY_SCHEMA`, `PROGRAM_CITY_SCHEMA` and `CITY_SCHEMA_VERSION` name
+those formats.
 These operations neither run a framework inspector nor claim complete runtime
 behavior.
 `sourceExplanationGuidance()` and `sourceExplanationReviewGuidance()` supply

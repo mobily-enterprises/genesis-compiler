@@ -7,9 +7,12 @@ import * as api from '../src/index.js';
 test('public surface is prompt generation plus deterministic project operations', () => {
   assert.deepEqual(Object.keys(api).sort(), [
     'ARCHITECTURE_OBSERVATIONS_SCHEMA',
+    'CITY_SCHEMA_VERSION',
     'GENESIS_CONTRACTS',
     'HOST_CONTEXT_RESOLVER_DATA_ENV',
     'HOST_CONTEXT_RESOLVER_ENV',
+    'MACHINE_CITY_SCHEMA',
+    'PROGRAM_CITY_SCHEMA',
     'SESSION_CONTEXT_INSTALLED_ENV',
     'SOURCE_EXPLANATION_PROMPT_VERSION',
     'addStack',
@@ -55,6 +58,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'syncSkills',
     'validateArchitectureFacts',
     'validateArchitectureObservations',
+    'validateCityDocument',
     'verify',
     'verifyParsers',
     'withTrustedGitRepository',

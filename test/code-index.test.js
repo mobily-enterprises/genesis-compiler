@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { getContext, indexCodebase, initialize } from '../src/index.js';
+import { getContext, indexCodebase, initialize, validateCityDocument } from '../src/index.js';
 import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
@@ -111,6 +111,9 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.deepEqual(first.machine.indexers, [...STACK.map((id) => (id === 'nodejs' ? 'javascript' : id))].sort());
   assert.equal(first.machine.schema, 'genesis.machine-city.v1');
   assert.equal(first.program.schema, 'genesis.program-city.v1');
+  // The producer and the exported validator agree on both document shapes.
+  assert.equal(validateCityDocument(first.machine, 'machine'), first.machine);
+  assert.equal(validateCityDocument(first.program, 'program'), first.program);
   assert.equal(first.program.buildings.length, 1);
   assert.equal(first.program.buildings[0].title, 'List catalog items');
   assert.equal(first.program.buildings[0].mainSource, 'src/catalog.js');

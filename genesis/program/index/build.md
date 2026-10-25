@@ -15,6 +15,7 @@ and hosts share the same navigation data.
 - `src/index.js`
 - `src/cli.js`
 - Main: `src/index/code-index.js`
+- `src/index/city-documents.js`
 - `src/index/code-indexers/ast-grep.js`
 - `src/index/code-indexers/parsers.js`
 - `src/index/code-indexers/worker.js`
@@ -43,6 +44,10 @@ matches immediately.
 These replaceable JSON artifacts use compact serialization to reduce read and
 parse cost. They are local working-tree projections, ignored by Git rather than
 committed. Their schema, facts and default identity serialization are unchanged.
+
+`validateCityDocument(city, kind)` is the single validator for both document
+formats, next to the code that writes them. Hosts reading a saved City use it,
+so a field change here and its validation change together.
 
 Machine City contains physical directories and files, size weights, public and
 internal functions or methods, signatures, language, source/test role, and
@@ -81,6 +86,7 @@ management nor indexing edits project package manifests or lockfiles.
 - `astGrepCodeIndexers` — supplies one shared Tree-sitter-backed engine with small language definitions.
 - `machineCity()` — combines selected extractor contributions into the detailed physical projection.
 - `programCity()` — projects validated explanatory modules without re-extracting functions.
+- `validateCityDocument()` — checks a Machine or Program City document's schema, fields and internal references.
 - `functionMatches()` — searches the canonical Machine City function inventory.
 
 Subsystem identities, responsibilities, Program membership, and table associations

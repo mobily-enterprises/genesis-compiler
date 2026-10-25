@@ -11,6 +11,7 @@ import { isProjectContentPath } from './paths.js';
 import { inspectProgram } from './program.js';
 import { inspectSubsystems } from './subsystems.js';
 import { buildArchitectureFacts } from './architecture.js';
+import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from './city-documents.js';
 import { gitVisibleFileStates } from './project-files.js';
 import { readStack } from './stack.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
@@ -162,8 +163,8 @@ function machineCity({ cityRegions, components, contributions, diagnostics, inde
     mode,
   }))));
   return {
-    schema: 'genesis.machine-city.v1',
-    schemaVersion: 1,
+    schema: MACHINE_CITY_SCHEMA,
+    schemaVersion: CITY_SCHEMA_VERSION,
     status: indexers.length === 0 ? 'unconfigured' : diagnostics.length > 0 ? 'completed-with-warning' : 'current',
     codeHash,
     presentationRegions: presentation.regions,
@@ -206,8 +207,8 @@ async function programCity(projectRoot) {
       sourceFileIds: module.sources.map(fileId),
     }));
     return {
-      schema: 'genesis.program-city.v1',
-      schemaVersion: 1,
+      schema: PROGRAM_CITY_SCHEMA,
+      schemaVersion: CITY_SCHEMA_VERSION,
       status: program.status,
       programHash: sha256(stableJson({ operations, subsystems: program.subsystemMap })),
       diagnostics: [],
@@ -221,8 +222,8 @@ async function programCity(projectRoot) {
     };
   } catch (error) {
     return {
-      schema: 'genesis.program-city.v1',
-      schemaVersion: 1,
+      schema: PROGRAM_CITY_SCHEMA,
+      schemaVersion: CITY_SCHEMA_VERSION,
       status: 'invalid',
       programHash: sha256('invalid'),
       diagnostics: [asDiagnostic(error)],
