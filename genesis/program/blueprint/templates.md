@@ -27,6 +27,9 @@ repository.
 `listTemplates` retains namespace-qualified choices from explicitly configured
 catalogues. `applyTemplate` resolves one choice to a branch commit, prepares it
 in an isolated directory and checks the destination again before applying it.
+Its scratch repositories live inside the destination's Git-local template lock
+directory, so every Git command runs inside the destination repository (hosts
+may refuse Git elsewhere) and the scratch is removed with the lock.
 Only empty or known-bootstrap projects qualify. The operation preserves Git
 history and authored project preferences, applies source under a project lock,
 and rolls back files written by a failed copy. It runs no application commands.

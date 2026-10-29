@@ -17,13 +17,16 @@ function validateRepository(repository) {
   }
 }
 
-/** Fetch a branch once and read ordinary blobs; never execute or check out remote hooks/filters. */
-export async function readGitSnapshot({ repository, branch }) {
+/**
+ * Fetch a branch once and read ordinary blobs; never execute or check out remote hooks/filters.
+ * The scratch repository is created below scratchRoot (the system temporary directory by default).
+ */
+export async function readGitSnapshot({ repository, branch, scratchRoot = os.tmpdir() }) {
   validateRepository(repository);
   if (typeof branch !== 'string' || !branch || branch.startsWith('-')) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template branch is required.');
   }
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-template-source-'));
+  const temporaryRoot = await mkdtemp(path.join(scratchRoot, 'genesis-template-source-'));
   try {
     await runGit(temporaryRoot, ['init', '--bare', '--quiet']);
     await runGit(temporaryRoot, ['check-ref-format', `refs/heads/${branch}`]);

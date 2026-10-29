@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -135,6 +135,59 @@ test('templates containing links cannot write outside the destination', async (t
   await symlink('/tmp', path.join(source, 'escape'));
   await commit(source);
   await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_TREE_INVALID' });
+});
+
+// Hosts may confine Git to the project, as hosted Vibe64 sessions do for their
+// agents; a scratch repository under the system temporary directory was refused.
+test('applying a template runs every Git command inside the destination and leaves no scratch', async (t) => {
+  const { target, options } = await fixture(t);
+  const projectRoot = await realpath(target);
+  const realGit = (await exec('sh', ['-c', 'command -v git'])).stdout.trim();
+  const shim = await mkdtemp(path.join(os.tmpdir(), 'genesis-confined-git-'));
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'genesis-confined-tmp-'));
+  t.after(() => Promise.all([shim, temporary].map((location) => rm(location, { force: true, recursive: true }))));
+  await writeFile(path.join(shim, 'git'), `#!/bin/sh
+case "$(pwd -P)/" in "${projectRoot}"/*) exec "${realGit}" "$@" ;; esac
+echo "git refused outside the project: $(pwd -P)" >&2
+exit 1
+`);
+  await chmod(path.join(shim, 'git'), 0o755);
+  const environment = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR };
+  t.after(() => {
+    for (const [name, value] of Object.entries(environment)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  process.env.PATH = `${shim}${path.delimiter}${process.env.PATH}`;
+  process.env.TMPDIR = temporary;
+
+  assert.equal((await applyTemplate(options)).status, 'applied');
+  assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  assert.deepEqual(await readdir(temporary), []);
+  await assert.rejects(lstat(path.join(target, '.git/genesis-template.lock')), { code: 'ENOENT' });
+});
+
+test('a linked worktree destination keeps its scratch in its own Git directory and removes it', async (t) => {
+  const { target, options } = await fixture(t);
+  await commit(target);
+  const linked = `${target}-linked`;
+  t.after(() => rm(linked, { force: true, recursive: true }));
+  await exec('git', ['worktree', 'add', '--quiet', '-b', 'linked', linked], { cwd: target });
+  const lockPath = path.resolve(linked, (await exec('git', ['rev-parse', '--git-path', 'genesis-template.lock'], { cwd: linked })).stdout.trim());
+  assert.ok(lockPath.startsWith(path.join(await realpath(target), '.git', 'worktrees') + path.sep), lockPath);
+
+  assert.equal((await applyTemplate({ ...options, projectRoot: linked })).status, 'applied');
+  assert.equal(await readFile(path.join(linked, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  await assert.rejects(lstat(lockPath), { code: 'ENOENT' });
+});
+
+test('a failed template application removes its scratch with its lock', async (t) => {
+  const { source, target, options } = await fixture(t);
+  await writeFile(path.join(source, '.env'), 'SECRET=1\n');
+  await commit(source);
+  await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_TREE_INVALID' });
+  await assert.rejects(lstat(path.join(target, '.git/genesis-template.lock')), { code: 'ENOENT' });
 });
 
 test('two template requests never both apply', async (t) => {

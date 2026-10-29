@@ -64,7 +64,7 @@ async function installedCatalogs(stackPackages, projectRoot) {
 }
 
 /** Catalogues are explicit data sources. A Stack or Skill never implicitly installs a template. */
-export async function listTemplates({ projectRoot = process.cwd(), stackPackages = [], templateSources = [] } = {}) {
+export async function listTemplates({ projectRoot = process.cwd(), stackPackages = [], templateSources = [], scratchRoot } = {}) {
   let recorded = [];
   try { recorded = (await readStack(projectRoot, { stackPackages })).stackPackages; } catch { /* Explicit sources also work before init. */ }
   stackPackages = [...new Set([...recorded, ...stackPackages])];
@@ -78,7 +78,7 @@ export async function listTemplates({ projectRoot = process.cwd(), stackPackages
     namespaces.add(source.namespace);
     let catalog = source.catalog;
     if (!catalog) {
-      const snapshot = await readGitSnapshot({ repository: source.repository, branch: source.branch || 'main' });
+      const snapshot = await readGitSnapshot({ repository: source.repository, branch: source.branch || 'main', scratchRoot });
       const file = snapshot.files.find(({ path: name }) => name === 'genesis.templates.json');
       if (!file) throw templateCatalogError(`${source.namespace} does not contain genesis.templates.json.`);
       try { catalog = JSON.parse(file.contents.toString('utf8')); }

@@ -83,7 +83,14 @@ The framework starters live in `seed-django`, `seed-rails`, `seed-spring-boot`,
 source, dependency lockfile, setup/run contracts and focused checks.
 
 Applying fetches the explicitly named branch once, resolves its commit and reads
-its ordinary Git blobs into a temporary project. Genesis rejects arbitrary links,
+its ordinary Git blobs into a temporary project. Both scratch repositories, the
+fetched source and the prepared project, live inside the destination's Git-local
+`genesis-template.lock` directory (`git rev-parse --git-path genesis-template.lock`),
+never in the system temporary directory or the work tree. Every Git command
+therefore runs inside the destination repository, which hosts that confine Git
+to the project accept, and the scratch is removed with the lock when the
+operation succeeds or fails. A linked worktree keeps its lock and scratch in its
+own private Git directory. Genesis rejects arbitrary links,
 submodules, unsafe paths, dependencies and private dotenv files in the template.
 The only link exception is the exact generated Claude skill discovery link
 `.claude/skills/<name>` → `../../.agents/skills/<name>`. Incoming discovery links
@@ -94,9 +101,11 @@ generated links without following links supplied by a template.
 It validates the prepared project before changing the destination. A project
 lock serializes competing imports; the source and authored bootstrap files are
 checked again immediately before the copy. An ordinary copy failure rolls back
-written files. If a process is forcibly killed, inspect any partial work and the
-Git-local `genesis-template.lock` before removing the abandoned lock and retrying;
-Genesis never treats partial application code as an empty destination.
+written files. `SIGINT` and `SIGTERM` let the CLI finish that cleanup. If a process
+is forcibly killed, inspect any partial work and the Git-local
+`genesis-template.lock` before removing the abandoned lock, and the scratch inside
+it, and retrying; Genesis never treats partial application code as an empty
+destination.
 
 The destination keeps its Git history, remotes, branch, meaningful Blueprint,
 collaboration/engineering choices, and authored Stack operation sections.

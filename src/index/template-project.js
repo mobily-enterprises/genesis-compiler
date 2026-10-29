@@ -1,5 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseBlueprintSource } from './blueprint.js';
 import { buildProjectIndex } from './code-index.js';
@@ -79,22 +78,23 @@ async function assertSeedable(root, stackPackages) {
 /** Apply one complete source tree without changing Git history or running application commands. */
 export async function applyTemplate({ projectRoot, templateId, stackPackages = [], templateSources = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
+  // The lock directory also holds the scratch repositories, so a host that
+  // confines Git to the project accepts them and they never outlive the lock.
   const lockPath = path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', 'genesis-template.lock']));
   try { await mkdir(lockPath); }
   catch (error) {
     if (error.code === 'EEXIST') throw new GenesisError('TEMPLATE_PROJECT_BUSY', 'Another template operation holds this project lock.');
     throw error;
   }
-  let stagingRoot;
   try {
     await assertSeedable(root, stackPackages);
-    const { templates } = await listTemplates({ projectRoot: root, stackPackages, templateSources });
+    const { templates } = await listTemplates({ projectRoot: root, stackPackages, templateSources, scratchRoot: lockPath });
     const template = resolveTemplate(templates, String(templateId || ''));
     const preserved = new Map();
     // A seedable project's .gitignore can only be the one init wrote for the Cities.
     for (const name of [...GENESIS_BOOTSTRAP_PATHS, '.gitignore']) preserved.set(name, await existingFile(root, name));
-    const snapshot = await readGitSnapshot(template);
-    stagingRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-template-project-'));
+    const snapshot = await readGitSnapshot({ ...template, scratchRoot: lockPath });
+    const stagingRoot = await mkdtemp(path.join(lockPath, 'genesis-template-project-'));
     await runGit(stagingRoot, ['init', '--quiet']);
     for (const file of snapshot.files) {
       if (file.path.split('/').includes('node_modules') || file.path.split('/').some((part) => part === '.env' || part.startsWith('.env.') && part !== '.env.example')) {
@@ -168,7 +168,6 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
       guidance: 'The starting application is ready for its declared workspace setup. No application commands or Git commits were run.',
     };
   } finally {
-    if (stagingRoot) await rm(stagingRoot, { recursive: true, force: true });
-    await rmdir(lockPath);
+    await rm(lockPath, { recursive: true, force: true });
   }
 }
