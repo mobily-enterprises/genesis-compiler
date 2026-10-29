@@ -248,3 +248,16 @@ test('CLI exposes the subsystem declaration and an explicit missing state', asyn
   assert.equal(JSON.parse(empty.stdout).contract, 'genesis.subsystems.v0');
   assert.equal(JSON.parse(empty.stdout).status, 'empty');
 });
+
+test('CLI failures show the bounded command output that explains them', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const missing = path.join(root, 'missing-catalogue');
+  await assert.rejects(
+    exec(process.execPath, [cli, 'templates', 'list', '--project-root', root, '--template-source', `test=${missing}`]),
+    (error) => {
+      assert.match(error.stderr, /^GIT_EXEC_FAILED: git failed: git exited with status 128\.$/mu);
+      assert.match(error.stderr, /does not appear to be a git repository/u);
+      return true;
+    },
+  );
+});

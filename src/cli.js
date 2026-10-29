@@ -233,6 +233,14 @@ function line(stream, value = '') {
   stream.write(`${String(value).replace(/\n$/u, '')}\n`);
 }
 
+// A failed command's bounded output usually carries its actual reason.
+function diagnosticOutput(stream, item) {
+  for (const field of ['stdout', 'stderr']) {
+    const output = item.details?.[field];
+    if (typeof output === 'string' && output.trim()) line(stream, output.trim());
+  }
+}
+
 function namedItems(label, values) {
   if (!Array.isArray(values) || values.length === 0) return;
   line(process.stdout, `${label}:`);
@@ -413,10 +421,7 @@ function writeResult(command, result) {
   namedItems('Verification commands', result.commands?.map(({ label, argv }) => `${label}: ${argv.join(' ')}`));
   for (const item of result.diagnostics || []) {
     line(process.stdout, `${item.code}: ${item.message}`);
-    for (const field of ['stdout', 'stderr']) {
-      const output = item.details?.[field]?.trim();
-      if (output) line(process.stdout, output);
-    }
+    diagnosticOutput(process.stdout, item);
   }
   if (result.guidance) line(process.stdout, result.guidance);
   if (result.prompt) {
@@ -711,7 +716,10 @@ export async function runCli(argv = process.argv.slice(2)) {
   } catch (error) {
     const diagnostic = asDiagnostic(error);
     if (options.json) line(process.stderr, JSON.stringify(diagnostic));
-    else line(process.stderr, `${diagnostic.code}: ${diagnostic.message}`);
+    else {
+      line(process.stderr, `${diagnostic.code}: ${diagnostic.message}`);
+      diagnosticOutput(process.stderr, diagnostic);
+    }
     return 1;
   } finally {
     process.removeListener('SIGINT', abort);

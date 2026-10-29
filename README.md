@@ -264,8 +264,10 @@ files alone does not refresh its existing context.
 
 Project-scoped options follow the command, for example
 `genesis check --project-root /path/to/project`. Commands support `--json` when
-a host or script needs the normalized result. Run `genesis --help` for the
-compact CLI synopsis.
+a host or script needs the normalized result. A failed command prints its
+diagnostic code and message on standard error; when the failure came from a
+child process such as Git, its bounded output follows, so the actual reason is
+visible without `--json`. Run `genesis --help` for the compact CLI synopsis.
 
 ## Collaboration approach
 
