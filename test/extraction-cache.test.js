@@ -30,6 +30,28 @@ test('call sites are extracted once per content and extractor identity', async t
   assert.equal((await indexCodebase({ projectRoot: root })).callSites, undefined);
 });
 
+test('call sites are read after the observation reader, and an entry spoiled meanwhile is extracted again', async t => {
+  const root = await usageWebProject(t, 'python');
+  const observation = () => ({ schema: 'genesis.architecture-observations.v1', adapter: 'fixture', inputs: [],
+    capabilities: { pages: 'unconfigured', components: 'unconfigured', entryOperations: 'unconfigured', operationUses: 'unconfigured' },
+    diagnostics: [], pages: [], registrations: [], components: [], componentUses: [], entryOperations: [], operationUses: [] });
+  const first = await indexCodebase({ projectRoot: root, callWeb: true, observations: async () => observation() });
+  assert.deepEqual(first.callSites, { extracted: 5, cached: 0 });
+
+  // Every cached entry is spoiled while the reader runs. Values read before it
+  // would hide that; read after it, each entry is extracted again.
+  const cache = path.join(await extractionCacheRoot(root, 'call-sites'), await extractorIdentity());
+  const spoiled = await indexCodebase({ projectRoot: root, callWeb: true, observations: async () => {
+    for (const entry of await readdir(cache, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) await writeFile(path.join(entry.parentPath, entry.name), '{"functions":');
+    }
+    return observation();
+  } });
+  assert.deepEqual(spoiled.callSites, { extracted: 5, cached: 0 });
+  assert.deepEqual(spoiled.callWeb, first.callWeb);
+  assert.deepEqual((await indexCodebase({ projectRoot: root, callWeb: true })).callSites, { extracted: 0, cached: 5 }, 'the re-extracted entries are stored again');
+});
+
 test('source extraction is reused per content, grammar and extractor identity', async t => {
   const broken = 'function broken( {\n';
   const root = await usageWebProject(t, 'javascript', { files: { 'broken.js': broken, 'copy/broken.js': broken, 'broken.ts': broken } });

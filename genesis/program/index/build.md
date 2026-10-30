@@ -81,7 +81,10 @@ unresolved. Each file keeps at most 2,000 calls (`CALLS_TRUNCATED`, `calls`
 `partial`).
 
 Call sites are cached like the rest of per-file extraction (below), under
-`<git-common-dir>/genesis-cache/call-sites/`.
+`<git-common-dir>/genesis-cache/call-sites/`. Before an `observations`
+callback only their presence is checked; they are read afterwards, when the
+call web is built, so a host's inspector never runs beside them. An entry that
+became unreadable in between is extracted again.
 
 Inspector documents may add optional `functions`, `calls` and `entryPoints`
 collections with matching capability keys, plus `operationUses[].fromFunctionId`,
