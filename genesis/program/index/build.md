@@ -228,7 +228,9 @@ include attached attributes. Rust public scopes retain `visibilityScope` rather
 than treating `pub(crate)` as an unrestricted external API. Extraction does not
 evaluate build configuration, conditional compilation or macros.
 Package entry parsing reuses already indexed project files with the same hash;
-only finite external entries need additional parsing. JavaScript's syntax owner
+only finite external entries need additional parsing, and their extractions
+share the project's extraction cache, so an unchanged installation is not
+parsed again and its entries are kept by the same pruning. JavaScript's syntax owner
 records named re-export identities/aliases and direct default declarations;
 Vue's implicit component records its default export identity. The npm owner
 follows relative named/default/wildcard re-exports only within the already

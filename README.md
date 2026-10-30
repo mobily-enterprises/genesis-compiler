@@ -475,8 +475,8 @@ every function site and call site with its `probable`, `exact` or `unresolved`
 targets. The generic baseline is syntax and import scope only, so it is never
 `exact`; an inspector may supply exact facts for its files. The call web is
 written only when Git ignores its path (`genesis init` adds the line). Per-file
-extraction is cached inside the Git directory, so unchanged files are not
-parsed again.
+extraction, including installed packages' public entry files, is cached inside
+the Git directory, so unchanged files are not parsed again.
 
 Local package exports whose entry files are excluded from indexing retain their
 declared import paths with unavailable symbol coverage and a diagnostic. They do

@@ -9,7 +9,7 @@ const packageName = value => typeof value === 'string' && /^(?:@[a-zA-Z0-9._-]+\
 
 // npm owns manifest and export semantics. Read direct declarations and their
 // public entry files only; never walk dependency trees or enumerate internals.
-export async function inspectNpmPackages({ projectRoot, discovery, files, indexedFiles = [], signal }) {
+export async function inspectNpmPackages({ projectRoot, discovery, files, indexedFiles = [], cacheRoot = null, signal }) {
   const known = new Map(files.map(file => [file.path, file]));
   const packages = []; const inputs = []; const diagnostics = [];
   const manifests = new Map(); const workspaceScopes = []; const byRoot = new Map();
@@ -145,7 +145,8 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
   }
   const projectIndexes = new Map(indexedFiles.map(file => [file.path, file]));
   const candidates = [...new Map(entries.filter(entry => projectIndexes.get(entry.file.path)?.hash !== entry.file.hash).map(entry => [entry.file.path, { path: entry.file.path, hash: entry.file.hash, mode: 0o100644, publicEntry: true }])).values()];
-  const result = candidates.length ? await extractCodeIndexes({ indexers: ['javascript'], files: candidates, projectRoot, signal }) : { contributions: [], diagnostics: [] };
+  // Entry files share the project's extraction cache, so unchanged packages are not parsed again.
+  const result = candidates.length ? await extractCodeIndexes({ indexers: ['javascript'], files: candidates, projectRoot, signal, cacheRoot }) : { contributions: [], diagnostics: [], cacheLocations: [] };
   diagnostics.push(...result.diagnostics);
   const indexed = new Map([...projectIndexes, ...result.contributions.flatMap(contribution => contribution.files.map(file => [file.path, file]))]);
   function publicSurface(filePath, visited = new Set()) {
@@ -184,7 +185,7 @@ export async function inspectNpmPackages({ projectRoot, discovery, files, indexe
     point.hash = file.hash; point.coverage = 'partial'; record.symbolCoverage = 'partial';
     point.symbols = publicSurface(file.path);
   }
-  return { packages, inputs: [...new Map(inputs.map(input => [input.path, input])).values()], diagnostics };
+  return { packages, inputs: [...new Map(inputs.map(input => [input.path, input])).values()], diagnostics, cacheLocations: result.cacheLocations };
 }
 
 // Metadata and entry files live outside Git's inventory. Recheck those exact

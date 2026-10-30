@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFile, symlink, writeFile } from 'node:fs/promises';
+import { readFile, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { indexCodebase } from '../src/index.js';
 import { validateArchitectureFacts } from '../src/index/architecture.js';
 import { parsePackageDiscovery } from '../src/index/stack-package-discovery.js';
+import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
 import { recheckNpmInputs } from '../src/index/code-indexers/npm-packages.js';
+import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot } from '../src/index/extraction-cache.js';
 import { sha256 } from '../src/index/utils.js';
 import { testProject } from './helpers.js';
 
@@ -71,6 +73,29 @@ test('direct npm declarations expose import paths and public entry symbols witho
   const snapshot = facts.snapshotId;
   await writeFile(path.join(root, 'node_modules/boundary/index.js'), 'export function changed() {}');
   assert.notEqual((await indexCodebase({ projectRoot: root })).machine.architecture.snapshotId, snapshot);
+});
+
+test('installed package entry files are read from the extraction cache on the next run and kept by its pruning', async t => {
+  const entry = 'export function open(value) { return value; }';
+  const root = await testProject(t, { sections: [discovery], files: {
+    'package.json': JSON.stringify({ dependencies: { boundary: '^1.0' } }),
+    'node_modules/boundary/package.json': JSON.stringify({ name: 'boundary', exports: './index.js' }),
+    'node_modules/boundary/index.js': entry,
+  } });
+  const names = async () => (await indexCodebase({ projectRoot: root })).machine.architecture.packages[0].entryPoints[0].symbols.map(symbol => symbol.name);
+  assert.deepEqual(await names(), ['open']);
+
+  // The second run takes the stored entry instead of parsing the file again.
+  const location = extractionCachePath(await extractionCacheRoot(root, 'extractions'), { version: await extractorIdentity(), language: 'javascript', variant: 'JavaScript', hash: sha256(entry) });
+  const stored = JSON.parse(await readFile(location, 'utf8'));
+  assert.deepEqual(stored.record.functions.map(symbol => symbol.name), ['open']);
+  stored.record.functions[0].name = 'cachedOpen';
+  await writeFile(location, JSON.stringify(stored));
+  const past = new Date(Date.now() - EXTRACTION_CACHE_RETENTION_MS - 60_000);
+  await utimes(location, past, past);
+  assert.deepEqual(await names(), ['cachedOpen']);
+  // The run that used the old entry did not prune it.
+  assert.deepEqual(JSON.parse(await readFile(location, 'utf8')), stored);
 });
 
 test('project-owned file packages keep inspectable source ownership and exact entry-file dependencies', async t => {
