@@ -41,6 +41,15 @@ https://mobily-enterprises.github.io/jskit-ai/
   `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under the web `Outputs` target.
   Which existing accounts the preview uses stays the person's choice; never
   create users for it.
+- Production mode is `NODE_ENV=production`. JSKIT and application code read
+  it; JSKIT never sets it. The proposed Deployment sets it on the Serve step
+  only. Never make it a project-wide default or set
+  it for dependency installation: `npm ci` would then omit the
+  devDependencies the Build step needs, such as Vite. `vite build` sets it for
+  its own process only. In production JSKIT's local authentication requires
+  `AUTH_LOCAL_SESSION_SECRET`, refuses `AUTH_DEV_BYPASS_ENABLED`, and issues
+  `Secure` session and CSRF cookies with the `__Host-` prefix, so the first
+  production-mode start signs everyone out once.
 - Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
   contract at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
@@ -119,6 +128,13 @@ https://mobily-enterprises.github.io/jskit-ai/
   that extra section opaque; the deployment consumer validates it. Older source
   needs a complete project-owned override until a separately approved port
   supplies the current commands.
+- When an established Deployment's Serve step lacks `NODE_ENV=production`, the
+  application has been running in development mode. Add it only when the
+  production environment already holds every value the application's source
+  requires in production mode (for example real email, payment or storage
+  providers instead of simulated ones, and `AUTH_LOCAL_SESSION_SECRET`); the
+  next deployment then starts in production mode, and a missing value stops
+  it from starting.
 - Inspect existing setup and database preparation for both migration discovery
   and an app-owned idempotent seed. Never infer `db:prepare` from the selected
   component when the script or preparation file does not exist.
@@ -211,7 +227,7 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Ready when: `GET` `/api/health` returns `200`
 - Prepare `Install dependencies`: `npm` `ci`
 - Build `Build`: `npm` `run` `build`
-- Serve `Start`: `npm` `start`
+- Serve `Start`: `env` `NODE_ENV=production` `npm` `start`
 
 ## Deslop
 

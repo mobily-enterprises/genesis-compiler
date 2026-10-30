@@ -43,7 +43,9 @@ project explicitly reconciles its selected Stack, never a runtime default.
 Piece prose stays host-neutral: it names opaque sections as host-owned without
 explaining any host's grammar. Technology run conventions live in ordinary
 Guidance: JSKIT's test-database identities and incremental browser-test
-startup; Laravel's environment-supplied `APP_KEY`, migration in its proposed
+startup, and its production mode (`NODE_ENV=production`), which its proposed
+`Deployment` sets on the Serve step only because JSKIT never sets it and
+installation must keep build tools; Laravel's environment-supplied `APP_KEY`, migration in its proposed
 Workspace setup, production deployment order and loopback-proxy trust; Node
 and Vite binding to a supplied host and port behind a proxy; and a short
 web-process rule for each package-ecosystem language. Laravel also proposes an
@@ -52,7 +54,8 @@ on the host-supplied `HOST` and `PORT`; existing Laravel projects receive it as
 a pending proposal. Node and Vue propose no run section: a generic Node project
 has no reliable development command, and a Vue proposal would compete with the
 framework that owns the process. Changed proposal bodies reach only new
-selections.
+selections: an established JSKIT project keeps its own `Deployment` until it
+adds production mode itself.
 
 ## Implementation map
 
