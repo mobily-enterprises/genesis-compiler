@@ -468,7 +468,9 @@ project's `.gitignore`.
 
 Machine City also lists entry points: commands, library exports, Program
 operations, tests and inspector-derived pages, components, routes, actions and
-jobs. `genesis index --call-web` additionally writes `.genesis/call-web.json`,
+jobs. A page entry is titled by its first registration, such as the URL path
+`/app/project/:slug`, else by the page's title. `genesis index --call-web`
+additionally writes `.genesis/call-web.json`,
 every function site and call site with its `probable`, `exact` or `unresolved`
 targets. The generic baseline is syntax and import scope only, so it is never
 `exact`; an inspector may supply exact facts for its files. The call web is

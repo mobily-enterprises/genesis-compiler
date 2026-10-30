@@ -89,6 +89,29 @@ test('pages, components, routes, actions and jobs come from adapter observations
   validateArchitectureFacts(architecture);
 });
 
+test('page entries are titled by their first registration, else by the page title', async () => {
+  const file = filePath => ({ path: filePath, hash: `sha256:${filePath}`, language: 'vue', mode: 0o100644 });
+  const page = (id, title, filePath) => ({ id, title, kind: 'page', surface: 'app', file: filePath, parentId: null, resolution: 'resolved', evidence: [] });
+  const registration = (pageId, identity) => ({ id: `registration:${identity}`, pageId, surface: 'app', identity, resolution: 'resolved', evidence: [] });
+  const architecture = {
+    files: ['src/pages/app/project/[slug].vue', 'src/pages/app/project/[slug]/env.vue', 'src/pages/Orphan.vue'].map(file),
+    packages: [],
+    ui: {
+      pages: [page('page:app:slug', '[slug]', 'src/pages/app/project/[slug].vue'), page('page:app:env', 'env', 'src/pages/app/project/[slug]/env.vue'),
+        page('page:app:orphan', 'Orphan', 'src/pages/Orphan.vue')],
+      registrations: [registration('page:app:slug', '/app/project/:slug'), registration('page:app:env', '/app/project/:slug/env'),
+        registration('page:app:env', '/app/project/:slug/environment')],
+      components: [], entryOperations: [], entryPoints: [],
+    },
+  };
+  const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture });
+  assert.deepEqual(discovered.entries.map(entry => [entry.id, entry.title]), [
+    ['entry:page:page:app:slug', '/app/project/:slug'],
+    ['entry:page:page:app:env', '/app/project/:slug/env'],
+    ['entry:page:page:app:orphan', 'Orphan'],
+  ]);
+});
+
 test('declared package APIs, C# top-level programs and module targets', async () => {
   const file = (filePath, language) => ({ path: filePath, hash: `sha256:${filePath}`, language, mode: 0o100644 });
   const range = { start: { line: 1, column: 8 }, end: { line: 1, column: 30 } };

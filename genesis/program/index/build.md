@@ -107,7 +107,9 @@ executables, composer `bin`), language `main` functions, C# top-level
 exports, a pyproject package's `__init__.py`, Rust `src/lib.rs`, exported Go
 functions outside `main`; otherwise public functions outside commands and tests),
 Program operations, test files by language convention, and pages, components,
-routes, actions and jobs derived from inspector observations. Each list stops at
+routes, actions and jobs derived from inspector observations. A page entry is
+titled by its first registration identity (a web page's URL path), else by the
+page title. Each list stops at
 20,000 entries, 5,000 of them tests (`ENTRY_POINTS_TRUNCATED`, `partial`).
 `functionIds` are filled only from a call web.
 
