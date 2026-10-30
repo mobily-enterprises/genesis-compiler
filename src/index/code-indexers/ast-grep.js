@@ -480,6 +480,259 @@ function functionsInTree(root, definition, { language, lineOffset, columnOffset,
     }).filter(Boolean);
 }
 
+// Call-web syntax: every callable site (including anonymous ones), its call
+// sites and its import bindings. These are cached per file content; the
+// call-web owner resolves them against the whole snapshot.
+export const CALL_SITE_EXTRACTOR_VERSION = 1;
+const CALL_SITES = Object.freeze({
+  javascript: {
+    functions: { function_declaration: 'function', generator_function_declaration: 'function', function_expression: 'closure', function: 'closure', generator_function: 'closure', arrow_function: 'arrow', method_definition: 'method' },
+    calls: ['call_expression'], containers: ['class_declaration', 'class', 'abstract_class_declaration'],
+  },
+  python: { functions: { function_definition: 'function', lambda: 'closure' }, calls: ['call'], containers: ['class_definition'] },
+  go: { functions: { function_declaration: 'function', method_declaration: 'method', func_literal: 'closure' }, calls: ['call_expression'], containers: [] },
+  rust: { functions: { function_item: 'function', closure_expression: 'closure' }, calls: ['call_expression'], containers: ['impl_item', 'trait_item'] },
+  java: { functions: { method_declaration: 'method', constructor_declaration: 'constructor', compact_constructor_declaration: 'constructor', lambda_expression: 'closure' }, calls: ['method_invocation'], containers: ['class_declaration', 'interface_declaration', 'enum_declaration', 'record_declaration'] },
+  kotlin: { functions: { function_declaration: 'function', secondary_constructor: 'constructor', anonymous_function: 'closure', lambda_literal: 'closure' }, calls: ['call_expression'], containers: ['class_declaration', 'object_declaration'] },
+  csharp: { functions: { method_declaration: 'method', constructor_declaration: 'constructor', local_function_statement: 'function', lambda_expression: 'closure', anonymous_method_expression: 'closure' }, calls: ['invocation_expression'], containers: ['class_declaration', 'struct_declaration', 'interface_declaration', 'record_declaration'] },
+  php: { functions: { function_definition: 'function', method_declaration: 'method', anonymous_function: 'closure', anonymous_function_creation_expression: 'closure', arrow_function: 'arrow' }, calls: ['function_call_expression', 'member_call_expression', 'nullsafe_member_call_expression', 'scoped_call_expression'], containers: ['class_declaration', 'interface_declaration', 'trait_declaration', 'enum_declaration'] },
+  ruby: { functions: { method: 'function', singleton_method: 'method', lambda: 'closure', block: 'closure', do_block: 'closure' }, calls: ['call'], containers: ['class', 'module'] },
+  cpp: { functions: { function_definition: 'function', lambda_expression: 'closure' }, calls: ['call_expression'], containers: ['class_specifier', 'struct_specifier'] },
+  shell: { functions: { function_definition: 'function' }, calls: ['command'], containers: [] },
+});
+const CALL_IMPORT_KINDS = { javascript: ['import_statement'], python: ['import_statement', 'import_from_statement'], go: ['import_spec'], rust: ['use_declaration'], java: ['import_declaration'], kotlin: ['import_header'], php: ['namespace_use_declaration'] };
+const CONSTRUCTOR_NAMES = new Set(['constructor', '__init__', '__construct', 'initialize']);
+// Leading decorators, attributes and comments are not the canonical start.
+const LEADING_SYNTAX = new Set(['decorator', 'comment', 'line_comment', 'block_comment', 'attribute_list', 'attribute_item', 'attribute', 'annotation', 'marker_annotation']);
+const LITERAL_RECEIVER = /string|array|list|dictionary|tuple|regex|number|integer|float|literal|comprehension/u;
+const PROJECT_LITERAL = new Set(['composite_literal', 'func_literal', 'lambda_literal']);
+const validKinds = new Map();
+
+// ast-grep rejects unknown kinds; grammars differ (JavaScript/TypeScript/Tsx).
+function knownKinds(root, parser, kinds) {
+  const key = `${parser}\0${kinds.join(',')}`;
+  if (!validKinds.has(key)) validKinds.set(key, kinds.filter(kind => { try { root.find({ rule: { kind } }); return true; } catch { return false; } }));
+  return validKinds.get(key);
+}
+
+function findKinds(root, parser, kinds) {
+  const known = knownKinds(root, parser, kinds);
+  return known.length ? root.findAll({ rule: { any: known.map(kind => ({ kind })) } }) : [];
+}
+
+function canonicalStart(node) {
+  const first = node.child(0);
+  if (!first || (!LEADING_SYNTAX.has(first.kind()) && first.kind() !== 'modifiers')) return node.range().start;
+  for (const child of node.children()) {
+    if (LEADING_SYNTAX.has(child.kind())) continue;
+    if (child.kind() === 'modifiers') {
+      const inner = child.children().find(entry => !LEADING_SYNTAX.has(entry.kind()));
+      if (inner) return inner.range().start;
+      continue;
+    }
+    return child.range().start;
+  }
+  return node.range().start;
+}
+
+function objectOwnerName(node) {
+  // `const api = { list() {} }` and `{ list: () => {} }` belong to `api`.
+  const object = node.parent()?.kind() === 'object' ? node.parent() : node.parent()?.kind() === 'pair' && node.parent().parent()?.kind() === 'object' ? node.parent().parent() : null;
+  const owner = object?.parent();
+  if (!owner) return null;
+  if (owner.kind() === 'variable_declarator') return safeField(owner, 'name')?.text() || null;
+  if (owner.kind() === 'pair') return safeField(owner, 'key')?.text() || null;
+  if (owner.kind() === 'assignment_expression') return safeField(owner, 'left')?.text().match(/[A-Za-z_$][\w$]*$/u)?.[0] || null;
+  return null;
+}
+
+function callContainerName(node, language) {
+  if (node.kind() === 'impl_item') return safeField(node, 'type')?.text().trim() || null;
+  return safeField(node, 'name')?.text().trim()
+    || node.children().find(child => ['constant', 'identifier', 'name', 'simple_identifier', 'type_identifier'].includes(child.kind()))?.text().trim()
+    || (language === 'javascript' && node.parent()?.kind() === 'variable_declarator' ? safeField(node.parent(), 'name')?.text() : null)
+    || null;
+}
+
+function calleeParts(node, language) {
+  const field = name => safeField(node, name);
+  let callee = null; let nameNode = null; let receiver = null;
+  if (['javascript', 'python', 'go', 'rust', 'csharp', 'cpp'].includes(language)) {
+    callee = field('function');
+    const kind = callee?.kind();
+    if (['identifier', 'field_identifier'].includes(kind)) nameNode = callee;
+    else if (['member_expression', 'attribute', 'selector_expression', 'field_expression', 'member_access_expression'].includes(kind)) {
+      nameNode = safeField(callee, { javascript: 'property', python: 'attribute', go: 'field', rust: 'field', csharp: 'name', cpp: 'field' }[language]);
+      receiver = safeField(callee, { javascript: 'object', python: 'object', go: 'operand', rust: 'value', csharp: 'expression', cpp: 'argument' }[language]);
+    } else if (['scoped_identifier', 'qualified_identifier'].includes(kind)) {
+      nameNode = safeField(callee, 'name'); receiver = safeField(callee, kind === 'scoped_identifier' ? 'path' : 'scope');
+    } else if (kind === 'generic_name' || kind === 'template_function') nameNode = safeField(callee, 'name') || callee.child(0);
+  } else if (language === 'java') {
+    nameNode = field('name'); receiver = field('object');
+  } else if (language === 'kotlin') {
+    callee = node.child(0);
+    if (callee?.kind() === 'simple_identifier') nameNode = callee;
+    else if (callee?.kind() === 'navigation_expression') {
+      const suffix = callee.children().at(-1);
+      nameNode = suffix?.kind() === 'navigation_suffix' ? suffix.children().find(child => child.kind() === 'simple_identifier') : null;
+      receiver = callee.child(0);
+    }
+  } else if (language === 'php') {
+    if (node.kind() === 'function_call_expression') {
+      callee = field('function');
+      nameNode = callee?.kind() === 'qualified_name' ? callee.children().at(-1) : callee?.kind() === 'name' ? callee : null;
+    } else {
+      nameNode = field('name'); receiver = field(node.kind() === 'scoped_call_expression' ? 'scope' : 'object');
+    }
+  } else if (language === 'ruby') {
+    nameNode = field('method'); receiver = field('receiver');
+  } else if (language === 'shell') {
+    nameNode = field('name');
+  }
+  return { callee, nameNode, receiver };
+}
+
+function bindingsInTree(root, parser, language, point) {
+  const bindings = [];
+  for (const node of findKinds(root, parser, CALL_IMPORT_KINDS[language] || [])) {
+    const at = point(node.range().start);
+    const add = (local, imported = local, extra = {}) => { if (local) bindings.push({ at, local, imported, ...extra }); };
+    if (language === 'javascript') {
+      if (node.children().some(child => child.kind() === 'type')) continue;
+      const clause = node.children().find(child => child.kind() === 'import_clause');
+      for (const child of clause?.children() || []) {
+        if (child.kind() === 'identifier') add(child.text(), 'default');
+        else if (child.kind() === 'namespace_import') add(child.children().find(entry => entry.kind() === 'identifier')?.text(), '*', { namespace: true });
+        else if (child.kind() === 'named_imports') {
+          for (const specifier of child.children().filter(entry => entry.kind() === 'import_specifier')) {
+            if (specifier.children().some(entry => entry.kind() === 'type')) continue;
+            const name = safeField(specifier, 'name')?.text();
+            add(safeField(specifier, 'alias')?.text() || name, name);
+          }
+        }
+      }
+    } else if (language === 'python') {
+      if (node.kind() === 'import_statement') {
+        for (const child of node.children()) {
+          if (child.kind() === 'dotted_name') add(child.text(), '*', { namespace: true });
+          else if (child.kind() === 'aliased_import') add(safeField(child, 'alias')?.text(), '*', { namespace: true });
+        }
+      } else {
+        const module = safeField(node, 'module_name');
+        for (const child of node.children()) {
+          if (child.id() === module?.id()) continue;
+          if (child.kind() === 'wildcard_import') bindings.push({ at, local: '*', imported: '*', wildcard: true });
+          else if (child.kind() === 'dotted_name') add(child.text());
+          else if (child.kind() === 'aliased_import') add(safeField(child, 'alias')?.text(), safeField(child, 'name')?.text());
+        }
+      }
+    } else if (language === 'go') {
+      const target = node.text().match(/["`]([^"`]+)["`]/u)?.[1];
+      const alias = safeField(node, 'name')?.text();
+      if (target && alias !== '_' && alias !== '.') add(alias || target.split('/').at(-1), '*', { namespace: true });
+    } else {
+      // Java/Kotlin/Rust/PHP name the imported type or function last.
+      const text = node.text().replace(/\s+/gu, ' ');
+      const alias = text.match(/\bas\s+([A-Za-z_][\w]*)/u)?.[1];
+      for (const group of text.match(/\{([^}]*)\}/u)?.[1].split(',') || [text.replace(/\bas\s+[A-Za-z_]\w*/u, '')]) {
+        const name = group.trim().replace(/[;{}]/gu, '').split(/::|\\|\./u).at(-1)?.trim().split(/\s+/u).at(-1);
+        if (name && name !== '*' && /^[A-Za-z_]\w*$/u.test(name)) add(alias && !group.includes('{') ? alias : name, name);
+      }
+    }
+  }
+  if (language === 'javascript') {
+    for (const node of findKinds(root, parser, ['call_expression'])) {
+      if (safeField(node, 'function')?.text() !== 'require' || node.parent()?.kind() !== 'variable_declarator') continue;
+      const at = point(node.range().start);
+      const name = safeField(node.parent(), 'name');
+      if (name?.kind() === 'identifier') bindings.push({ at, local: name.text(), imported: '*', namespace: true });
+      else if (name?.kind() === 'object_pattern') {
+        for (const entry of name.children()) {
+          if (entry.kind() === 'shorthand_property_identifier_pattern') bindings.push({ at, local: entry.text(), imported: entry.text() });
+          else if (entry.kind() === 'pair_pattern') bindings.push({ at, local: safeField(entry, 'value')?.text(), imported: safeField(entry, 'key')?.text() });
+        }
+      }
+    }
+  }
+  return bindings.filter(entry => entry.local && entry.imported);
+}
+
+export function callSitesInTree(root, { language, parser, lineOffset = 0, columnOffset = 0, source }) {
+  const definition = CALL_SITES[language];
+  const point = value => ({ line: value.line + lineOffset + 1, column: value.column + 1 + (value.line === 0 ? columnOffset : 0) });
+  const functions = findKinds(root, parser, Object.keys(definition.functions)).map(node => {
+    const range = node.range();
+    return { node, startIndex: range.start.index, endIndex: range.end.index, start: point(canonicalStart(node)), end: point(range.end) };
+  }).sort((left, right) => left.startIndex - right.startIndex || right.endIndex - left.endIndex);
+  const containers = findKinds(root, parser, definition.containers).map(node => {
+    const range = node.range();
+    return { name: callContainerName(node, language), startIndex: range.start.index, endIndex: range.end.index };
+  }).sort((left, right) => left.startIndex - right.startIndex);
+  // Syntax nests, so one sweep in start order finds each innermost owner.
+  const innermost = (items, owners) => {
+    const result = new Map(); const open = []; let next = 0;
+    for (const item of [...items].sort((left, right) => left.startIndex - right.startIndex)) {
+      while (next < owners.length && owners[next].startIndex <= item.startIndex) {
+        while (open.length && open.at(-1).endIndex <= owners[next].startIndex) open.pop();
+        open.push(owners[next++]);
+      }
+      while (open.length && open.at(-1).endIndex <= item.startIndex) open.pop();
+      let owner = open.at(-1);
+      if (owner === item) owner = open.at(-2);
+      result.set(item, owner || null);
+    }
+    return result;
+  };
+  const parents = innermost(functions, functions);
+  const owners = innermost(functions, containers);
+  const records = functions.map((entry, index) => {
+    entry.index = index;
+    const base = definition.functions[entry.node.kind()];
+    const parent = parents.get(entry);
+    const owner = owners.get(entry);
+    // A class member is directly inside its class, not inside a local function.
+    const member = owner && (!parent || owner.startIndex > parent.startIndex) ? owner : null;
+    const objectOwner = language === 'javascript' ? objectOwnerName(entry.node) : null;
+    let name = '';
+    if (base === 'arrow' || base === 'closure') { if (language === 'javascript') { try { name = declaredName(entry.node); } catch { name = ''; } } }
+    else { try { name = declaredName(entry.node); } catch { name = ''; } }
+    const container = objectOwner || member?.name || owner?.name || (entry.node.kind() === 'method_declaration' && language === 'go' ? containerName(entry.node, language) : null);
+    let kind = base;
+    if (base === 'function' || base === 'method') kind = (member || objectOwner) && CONSTRUCTOR_NAMES.has(name) ? 'constructor' : base === 'method' || member ? 'method' : 'function';
+    const record = { name, kind, start: entry.start, end: entry.end, parent: parent ? parent.index : -1 };
+    if (container) record.container = container;
+    if (language === 'javascript' && entry.node.parent()?.kind() === 'export_statement' && entry.node.parent().children().some(child => child.kind() === 'default')) record.default = true;
+    return record;
+  });
+  const calls = findKinds(root, parser, definition.calls).map(node => {
+    const range = node.range();
+    const { callee, nameNode, receiver } = calleeParts(node, language);
+    const calleeStart = (receiver || callee || nameNode || node).range().start.index;
+    const calleeEnd = (nameNode || callee || node).range().end.index;
+    const record = { name: nameNode ? nameNode.text() : null, callee: source.slice(calleeStart, Math.max(calleeStart, calleeEnd)).replace(/\s+/gu, ' ').slice(0, 120), at: point((nameNode || node).range().start), start: point(range.start), end: point(range.end), startIndex: range.start.index };
+    if (receiver) {
+      record.receiver = source.slice(receiver.range().start.index, receiver.range().end.index).replace(/\s+/gu, ' ').slice(0, 120);
+      if (LITERAL_RECEIVER.test(receiver.kind()) && !PROJECT_LITERAL.has(receiver.kind())) record.literal = true;
+    }
+    return record;
+  });
+  const callers = innermost(calls, functions);
+  for (const call of calls) { call.from = callers.get(call)?.index ?? -1; delete call.startIndex; }
+  return { functions: records, calls, bindings: bindingsInTree(root, parser, language, point) };
+}
+
+// Identical content parsed by a different grammar is a different extraction.
+export function callSiteVariant(filePath, indexer) {
+  if (indexer === 'javascript') return filePath.endsWith('.vue') ? 'vue' : javascriptParser(filePath);
+  if (indexer === 'cpp') return cFamilyParser(filePath);
+  return indexer;
+}
+
+export function moduleEnd(source) {
+  const lines = source.split('\n');
+  return { line: lines.length, column: lines.at(-1).length + 1 };
+}
+
 function hasSupportedExtension(filePath, definition) {
   const normalized = filePath.toLowerCase();
   return definition.extensions.some((extension) => normalized.endsWith(extension));
@@ -512,7 +765,7 @@ function createIndexer(id) {
   const definition = DEFINITIONS[id];
   return {
     id,
-    async extract({ files, projectRoot, parseAsync, parserErrors = {} }) {
+    async extract({ files, projectRoot, parseAsync, parserErrors = {}, callSites = new Set() }) {
       const indexedFiles = [];
       const diagnostics = [];
       for (const file of files.filter((candidate) => isCandidate(candidate, definition))) {
@@ -543,6 +796,7 @@ function createIndexer(id) {
         const functions = [];
         const symbols = [];
         const dependencies = [];
+        const sites = callSites.has(file.path) ? { functions: [], calls: [], bindings: [], moduleEnd: moduleEnd(source) } : null;
         for (const unit of scriptUnits(source, file.path, definition)) {
           try {
             if (parserErrors[unit.parser]) {
@@ -563,6 +817,14 @@ function createIndexer(id) {
             symbols.push(...declarationsInTree(root, id, unit.source, unit.lineOffset, unit.columnOffset, pythonExports));
             dependencies.push(...dependencyReferences(root, id, unit.source, unit.lineOffset, unit.columnOffset));
             diagnostics.push(...syntaxDiagnostics(root, file.path, unit.lineOffset));
+            if (sites) {
+              // Several Vue script blocks share one file-level function list.
+              const unitSites = callSitesInTree(root, { language: id, parser: unit.parser, lineOffset: unit.lineOffset, columnOffset: unit.columnOffset, source: unit.source });
+              const offset = sites.functions.length;
+              sites.functions.push(...unitSites.functions.map(entry => ({ ...entry, parent: entry.parent < 0 ? -1 : entry.parent + offset })));
+              sites.calls.push(...unitSites.calls.map(entry => ({ ...entry, from: entry.from < 0 ? -1 : entry.from + offset })));
+              sites.bindings.push(...unitSites.bindings);
+            }
           } catch (error) {
             if (error.code === 'PROCESS_ABORTED') throw error;
             diagnostics.push({
@@ -589,11 +851,18 @@ function createIndexer(id) {
           functions,
           symbols,
           dependencies,
+          ...(sites ? { callSites: sites } : {}),
         });
       }
       return { files: indexedFiles, diagnostics };
     },
   };
+}
+
+/** The files each selected indexer parses, with the grammar variant that keys their call-site cache. */
+export function callSiteCandidates(indexers, files) {
+  return indexers.filter(id => Object.hasOwn(DEFINITIONS, id)).flatMap(id => files.filter(file => isCandidate(file, DEFINITIONS[id]))
+    .map(file => ({ path: file.path, language: id, variant: callSiteVariant(file.path, id), hash: file.hash })));
 }
 
 export const astGrepCodeIndexers = new Map(
@@ -602,7 +871,7 @@ export const astGrepCodeIndexers = new Map(
 
 // ast-grep permits one registration per process. A finite indexing child loads
 // this request's languages once and releases every native parser when it exits.
-export async function extractCodeIndexes({ indexers, files, projectRoot, signal }) {
+export async function extractCodeIndexes({ indexers, files, projectRoot, signal, callSites = [] }) {
   const selected = indexers.filter(id => astGrepCodeIndexers.has(id));
   const diagnostics = indexers.filter(id => !astGrepCodeIndexers.has(id)).map(id => ({
     code: 'CODE_INDEXER_UNAVAILABLE', message: `No installed code indexer exists for ${id}.`,
@@ -615,7 +884,7 @@ export async function extractCodeIndexes({ indexers, files, projectRoot, signal 
   let contributions;
   try {
     const result = await runProcess(process.execPath, [fileURLToPath(new URL('./worker.js', import.meta.url))], {
-      input: JSON.stringify({ indexers: selected, files, projectRoot, registrations, errors }),
+      input: JSON.stringify({ indexers: selected, files, projectRoot, registrations, errors, callSites }),
       signal: signal || parserAbortSignal(), timeoutMs: 180_000, code: 'CODE_INDEXER_FAILED',
     });
     contributions = JSON.parse(result.stdout.toString('utf8'));

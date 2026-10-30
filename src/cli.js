@@ -65,7 +65,7 @@ const USAGE = `Usage:
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
-  genesis index [function-or-path...]
+  genesis index [--call-web] [function-or-path...]
   genesis parsers list
   genesis parsers install <language...> | --all
   genesis parsers verify <language...> | --all
@@ -87,6 +87,7 @@ Options:
   --task <task>          Select the prompt task (default: work)
   --directory <path>     Parser cache directory (parsers commands only)
   --all                  Select every parser (parsers install/verify only)
+  --call-web             Also build .genesis/call-web.json (index only)
   --json                 Emit one machine-readable result
   --claude-part <1-4>    Emit one bounded Claude session-hook part
   -h, --help             Show this help
@@ -114,6 +115,7 @@ function parseCommand(argv) {
         json: { type: 'boolean', default: false },
         'claude-part': { type: 'string' },
         all: { type: 'boolean', default: false },
+        'call-web': { type: 'boolean', default: false },
         directory: { type: 'string' },
         'project-root': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
@@ -128,6 +130,7 @@ function parseCommand(argv) {
     json: parsed.values.json,
     claudePart: parsed.values['claude-part'],
     all: parsed.values.all,
+    callWeb: parsed.values['call-web'],
     directory: parsed.values.directory,
     projectRoot: parsed.values['project-root'],
     stackPackages: parsed.values['stack-package'],
@@ -149,6 +152,9 @@ function parseCommand(argv) {
   }
   if (options.templateSources.length && command !== 'templates') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --template-source is not applicable to ${command}.`);
+  }
+  if (options.callWeb && command !== 'index') {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --call-web is not applicable to ${command}.`);
   }
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
@@ -386,6 +392,7 @@ function writeResult(command, result) {
     line(process.stdout, result.summary);
     line(process.stdout, `Machine City: ${result.paths.machine}`);
     line(process.stdout, `Program City: ${result.paths.program}`);
+    if (result.paths.callWeb) line(process.stdout, `Call web: ${result.paths.callWeb}`);
     if (result.totalMatches > 0) {
       line(process.stdout, 'Matching functions:');
       for (const entry of result.matches) {
@@ -558,7 +565,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     });
   }
   if (command === 'context') return getContext({ paths: operands, projectRoot, stackPackages });
-  if (command === 'index') return indexCodebase({ projectRoot, queries: operands, stackPackages });
+  if (command === 'index') return indexCodebase({ projectRoot, queries: operands, stackPackages, callWeb: options.callWeb });
   if (command === 'inspect') {
     if (operands[0] === 'section') {
       return {

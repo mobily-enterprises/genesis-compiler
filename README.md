@@ -39,6 +39,7 @@ genesis/
 .genesis/            local, git-ignored (`genesis init` adds the ignore lines)
   machine-city.json  derived detailed source and function map
   program-city.json  derived simple subsystem and operation map
+  call-web.json      derived function call web (`genesis index --call-web`)
 ```
 
 Program paths describe public operations rather than languages or source
@@ -253,7 +254,7 @@ files alone does not refresh its existing context.
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
 | `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
-| `genesis index [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. |
+| `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
 | `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
@@ -464,6 +465,16 @@ Both are derived JSON, not receipts, authority, or correctness claims. An
 extractor warning does not stop ordinary work. They are rebuilt from the
 working tree, so they are not committed: `genesis init` adds both paths to the
 project's `.gitignore`.
+
+Machine City also lists entry points: commands, library exports, Program
+operations, tests and inspector-derived pages, components, routes, actions and
+jobs. `genesis index --call-web` additionally writes `.genesis/call-web.json`,
+every function site and call site with its `probable`, `exact` or `unresolved`
+targets. The generic baseline is syntax and import scope only, so it is never
+`exact`; an inspector may supply exact facts for its files. The call web is
+written only when Git ignores its path (`genesis init` adds the line), and
+per-file extraction is cached inside the Git directory so unchanged files are
+not parsed again.
 
 Local package exports whose entry files are excluded from indexing retain their
 declared import paths with unavailable symbol coverage and a diagnostic. They do
@@ -988,6 +999,9 @@ async callback receiving the fresh architecture facts. A host can run its finite
 inspector inside that callback, avoiding a second source extraction. Genesis
 joins the result and rechecks source, Stack, subsystem and package inputs before
 writing compact derived JSON; failures and cancellation retain the prior index.
+`indexCodebase({ callWeb: true })` also builds the call web; `readCallWeb()`
+returns it only while it matches the saved Machine City, `validateCallWeb()`
+checks a document and `CALL_WEB_SCHEMA` names its schema.
 `ARCHITECTURE_OBSERVATIONS_SCHEMA` identifies the neutral inspector document.
 `validateArchitectureObservations()` checks its evidence against supplied files
 and packages; `connectArchitectureObservations()` joins exact owners and

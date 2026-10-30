@@ -78,7 +78,7 @@ test('applying a template preserves authored context and history and records the
   assert.equal(await readFile(path.join(target, 'genesis/blueprint.md'), 'utf8'), intent);
   assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
   assert.equal(await readFile(path.join(target, '.gitignore'), 'utf8'),
-    'node_modules\n/.genesis/machine-city.json\n/.genesis/program-city.json\n',
+    'node_modules\n/.genesis/machine-city.json\n/.genesis/program-city.json\n/.genesis/call-web.json\n',
     'The starter keeps its ignores and initialization re-adds the City lines');
   assert.equal(await readFile(path.join(target, 'genesis/subsystems.md'), 'utf8'),
     await readFile(path.join(source, 'genesis/subsystems.md'), 'utf8'),

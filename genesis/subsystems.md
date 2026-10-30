@@ -2,7 +2,7 @@
 
 ## `index` Project contracts and inspection
 
-Owns portable project contracts, explanatory Program, context and prompt composition, structural indexing, Stack selection, parser preparation, integrations and verification.
+Owns portable project contracts, explanatory Program, context and prompt composition, structural indexing (including entry points and the call web), Stack selection, parser preparation, integrations and verification.
 
 ### Source
 - Directory `src/index`

@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+
+import { ARCHITECTURE_OBSERVATIONS_SCHEMA, indexCodebase } from '../src/index.js';
+import { validateArchitectureFacts } from '../src/index/architecture.js';
+import { attachEntryFunctions, capEntryPoints, discoverEntryPoints } from '../src/index/entry-points.js';
+import { usageWebProject, writeSubsystemMap } from './helpers.js';
+
+const view = entries => entries.map(entry => `${entry.id} ${entry.file} [${entry.functionIds.join(', ')}]`);
+
+// Manifests, language entry functions, package APIs and test conventions.
+const EXPECTED = {
+  javascript: ['entry:library-export:lib.js#format lib.js [fn:lib.js#5:8]', 'entry:library-export:lib.js#helper lib.js [fn:lib.js#1:8]',
+    'entry:library-export:lib.js#main lib.js [fn:lib.js#6:16]', 'entry:library-export:lib.js#twice lib.js [fn:lib.js#4:22]',
+    'entry:library-export:other.js#format other.js [fn:other.js#1:8]', 'entry:cli-command:package.json#bin/demo app.js [fn:app.js#module]',
+    'entry:test:app.test.js app.test.js [fn:app.test.js#module]'],
+  python: ['entry:library-export:pkg/__init__.py#greet pkg/__init__.py [fn:pkg/__init__.py#4:1]', 'entry:cli-command:pyproject.toml#scripts/serve pkg/app.py [fn:pkg/app.py#23:1]',
+    'entry:test:test_app.py test_app.py [fn:test_app.py#module, fn:test_app.py#1:1]'],
+  go: ['entry:library-export:store/store.go#Save store/store.go [fn:store/store.go#3:1]', 'entry:cli-command:main.go#main main.go [fn:main.go#24:1]',
+    'entry:test:store/store_test.go store/store_test.go [fn:store/store_test.go#module, fn:store/store_test.go#3:1]'],
+  rust: ['entry:library-export:src/lib.rs#helper src/lib.rs [fn:src/lib.rs#19:1]', 'entry:cli-command:Cargo.toml#bin/tool src/bin/tool.rs [fn:src/bin/tool.rs#1:1]',
+    'entry:cli-command:Cargo.toml#main src/main.rs [fn:src/main.rs#1:1]', 'entry:test:tests/store.rs tests/store.rs [fn:tests/store.rs#module, fn:tests/store.rs#2:1]'],
+  java: ['entry:cli-command:src/main/java/demo/App.java#main src/main/java/demo/App.java [fn:src/main/java/demo/App.java#19:5]',
+    'entry:test:src/test/java/demo/AppTest.java src/test/java/demo/AppTest.java [fn:src/test/java/demo/AppTest.java#module, fn:src/test/java/demo/AppTest.java#4:5]'],
+  kotlin: ['entry:cli-command:src/Main.kt#main src/Main.kt [fn:src/Main.kt#16:1]'],
+  csharp: ['entry:cli-command:Program.cs#Main Program.cs [fn:Program.cs#19:5]', 'entry:test:ProgramTests.cs ProgramTests.cs [fn:ProgramTests.cs#module, fn:ProgramTests.cs#3:5]'],
+  // Extensionless PHP and Ruby executables are listed but not parsed, so they name no function.
+  php: ['entry:library-export:src/helpers.php#format src/helpers.php [fn:src/helpers.php#3:1]', 'entry:library-export:src/helpers.php#helper src/helpers.php [fn:src/helpers.php#2:1]',
+    'entry:library-export:src/other.php#format src/other.php [fn:src/other.php#2:1]', 'entry:cli-command:composer.json#bin/bin/console bin/console []'],
+  ruby: ['entry:library-export:lib/helpers.rb#helper lib/helpers.rb [fn:lib/helpers.rb#1:1]', 'entry:cli-command:demo.gemspec#executables/demo exe/demo []',
+    'entry:test:spec/app_spec.rb spec/app_spec.rb [fn:spec/app_spec.rb#module, fn:spec/app_spec.rb#1:16]'],
+  cpp: ['entry:library-export:src/util.cpp#helper src/util.cpp [fn:src/util.cpp#2:1]', 'entry:cli-command:src/main.cpp#main src/main.cpp [fn:src/main.cpp#16:1]'],
+  shell: ['entry:library-export:lib.sh#greet lib.sh [fn:lib.sh#1:1]', 'entry:cli-command:run.sh run.sh [fn:run.sh#module]'],
+};
+
+test('each language fixture lists its commands, library exports and tests', async t => {
+  for (const [language, expected] of Object.entries(EXPECTED)) {
+    const root = await usageWebProject(t, language);
+    const architecture = (await indexCodebase({ projectRoot: root, callWeb: true })).machine.architecture;
+    assert.deepEqual(view(architecture.entryPoints), expected, language);
+    assert.equal(architecture.capabilities.entryPoints, 'complete');
+    validateArchitectureFacts(architecture);
+  }
+});
+
+test('Program operations start at their cited functions, else at the cited file', async t => {
+  const root = await usageWebProject(t, 'javascript');
+  await writeSubsystemMap(root, [['demo', ['genesis/program/demo/help.md', 'genesis/program/demo/describe.md'], '.']]);
+  await mkdir(path.join(root, 'genesis/program/demo'), { recursive: true });
+  const module = (title, source, contract) => `# ${title}\n\nExplains ${title}.\n\n## Sources\n\n- Main: \`${source}\`\n\n## Public contract\n\n${contract}\n\n## Implementation map\n\n- Nothing.\n`;
+  await writeFile(path.join(root, 'genesis/program/demo/help.md'), module('Help', 'lib.js', '`helper(value)` adds one.'));
+  await writeFile(path.join(root, 'genesis/program/demo/describe.md'), module('Describe', 'other.js', 'Formats values.'));
+  const architecture = (await indexCodebase({ projectRoot: root, callWeb: true })).machine.architecture;
+  assert.deepEqual(view(architecture.entryPoints.filter(entry => entry.kind === 'program-operation')), [
+    'entry:program-operation:genesis/program/demo/help.md lib.js [fn:lib.js#1:8]',
+    'entry:program-operation:genesis/program/demo/describe.md other.js [fn:other.js#module]',
+  ]);
+});
+
+test('pages, components, routes, actions and jobs come from adapter observations', async t => {
+  const root = await usageWebProject(t, 'javascript');
+  const files = (await indexCodebase({ projectRoot: root })).machine.architecture.files;
+  const hash = filePath => files.find(file => file.path === filePath).hash;
+  const at = (filePath, line, start, end) => [{ path: filePath, hash: hash(filePath), start: { line, column: start }, end: { line, column: end } }];
+  const twice = 'fn:lib.js#4:22';
+  const key = { protocol: 'http', scope: 'demo', operation: 'twice', method: 'POST' };
+  const fn = { id: twice, resolution: 'resolved', file: 'lib.js', name: 'twice', kind: 'arrow', start: { line: 4, column: 22 }, end: { line: 4, column: 55 }, evidence: at('lib.js', 4, 22, 55) };
+  const entry = (id, kind, title) => ({ id, resolution: 'resolved', kind, title, file: 'lib.js', functionIds: [twice], pageId: null, componentId: null, operationKey: null, actionId: kind === 'action' ? 'demo.twice' : null, evidence: at('lib.js', 4, 1, 7) });
+  const observations = {
+    schema: ARCHITECTURE_OBSERVATIONS_SCHEMA, adapter: 'fixture', inputs: ['lib.js', 'Widget.vue'].map(filePath => ({ path: filePath, hash: hash(filePath) })),
+    capabilities: { pages: 'complete', components: 'complete', entryOperations: 'complete', operationUses: 'complete', functions: 'partial', calls: 'partial', entryPoints: 'partial' },
+    diagnostics: [], registrations: [], componentUses: [], operationUses: [], calls: [], functions: [fn],
+    pages: [{ id: 'page:/widget', title: 'Widget', kind: 'screen', surface: 'desktop', file: 'Widget.vue', parentId: null, resolution: 'resolved', evidence: at('Widget.vue', 1, 1, 11) }],
+    components: [{ id: 'component:Widget', title: 'Widget', file: 'Widget.vue', resolution: 'resolved', evidence: at('Widget.vue', 1, 1, 11) }],
+    entryOperations: [{ id: 'route:twice', key, controllerFile: 'lib.js', controllerSymbol: 'twice', controllerFunctionId: twice, actionId: 'demo.twice', resolution: 'resolved', evidence: at('lib.js', 4, 1, 7) }],
+    entryPoints: [entry('entry:action:demo.twice', 'action', 'demo.twice'), entry('nightly', 'job', 'Nightly twice')],
+  };
+  const architecture = (await indexCodebase({ projectRoot: root, callWeb: true, observations })).machine.architecture;
+  const derived = architecture.entryPoints.filter(record => ['page', 'component', 'route', 'action', 'job'].includes(record.kind));
+  assert.deepEqual(derived.map(record => [record.id, record.kind, record.file, record.functionIds, record.pageId, record.componentId, record.operationKey, record.actionId]), [
+    ['entry:page:page:/widget', 'page', 'Widget.vue', [], 'page:/widget', null, null, null],
+    ['entry:component:component:Widget', 'component', 'Widget.vue', [], null, 'component:Widget', null, null],
+    ['entry:route:route:twice', 'route', 'lib.js', [twice], null, null, key, 'demo.twice'],
+    ['entry:action:demo.twice', 'action', 'lib.js', [twice], null, null, null, 'demo.twice'],
+    ['entry:job:nightly', 'job', 'lib.js', [twice], null, null, null, null],
+  ]);
+  validateArchitectureFacts(architecture);
+});
+
+test('declared package APIs, C# top-level programs and module targets', async () => {
+  const file = (filePath, language) => ({ path: filePath, hash: `sha256:${filePath}`, language, mode: 0o100644 });
+  const range = { start: { line: 1, column: 8 }, end: { line: 1, column: 30 } };
+  const architecture = {
+    files: [file('src/index.js', 'javascript'), file('src/private.js', 'javascript'), file('app/Program.cs', 'csharp')],
+    packages: [{ id: 'package:demo', name: 'demo', opaque: false, entryPoints: [{ importPath: '.', symbols: [{ kind: 'function', name: 'run', sourceName: 'run', sourceFile: 'src/index.js', ...range }] }] }],
+    ui: null,
+  };
+  // A declared package API replaces the public-symbol fallback.
+  const functions = [{ path: 'src/private.js', name: 'helper', language: 'javascript', visibility: 'public', container: null, role: 'source', ...range }];
+  const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture, functions });
+  assert.deepEqual(discovered.entries.map(entry => [entry.id, entry.kind, entry.title, entry.file]), [
+    ['entry:library-export:src/index.js#run', 'library-export', 'run (demo)', 'src/index.js'],
+    ['entry:cli-command:app/Program.cs#top-level', 'cli-command', 'app', 'app/Program.cs'],
+  ]);
+  const callWeb = {
+    files: [{ path: 'src/index.js' }, { path: 'app/Program.cs' }],
+    functions: [{ id: 'fn:src/index.js#module', file: 0, name: '', kind: 'module', ...range }, { id: 'fn:src/index.js#1:8', file: 0, name: 'run', kind: 'function', ...range },
+      { id: 'fn:app/Program.cs#module', file: 1, name: '', kind: 'module', ...range }],
+  };
+  assert.deepEqual(attachEntryFunctions(discovered.entries, callWeb).map(entry => entry.functionIds), [['fn:src/index.js#1:8'], ['fn:app/Program.cs#module']]);
+  assert.deepEqual(attachEntryFunctions(discovered.entries, null).map(entry => entry.functionIds), [[], []]);
+  assert.equal(Object.hasOwn(attachEntryFunctions(discovered.entries, null)[0], 'target'), false);
+});
+
+test('entry points beyond the caps are truncated and reported as partial', async () => {
+  const files = Array.from({ length: 5001 }, (_, index) => ({ path: `test/case-${String(index).padStart(4, '0')}.test.js`, hash: `sha256:${index}`, language: 'javascript', mode: 0o100644 }));
+  const discovered = await discoverEntryPoints({ projectRoot: process.cwd(), architecture: { files, packages: [], ui: null } });
+  assert.equal(discovered.entries.length, 5000);
+  assert.equal(discovered.capability, 'partial');
+  assert.deepEqual(discovered.diagnostics.map(entry => entry.code), ['ENTRY_POINTS_TRUNCATED']);
+
+  const entries = ['test', 'test', 'cli-command', 'library-export', 'page'].map((kind, index) => ({ id: `entry:${kind}:${index}`, kind, file: `f${index}` }));
+  const capped = capEntryPoints(entries, { total: 3, tests: 1 });
+  assert.deepEqual(capped.entries.map(entry => entry.id), ['entry:page:4', 'entry:library-export:3', 'entry:cli-command:2']);
+  assert.equal(capped.capability, 'partial');
+  assert.deepEqual(capEntryPoints(entries).capability, 'complete');
+});
+
+test('Machine City keeps entry points without a call web', async t => {
+  const root = await usageWebProject(t, 'python');
+  const result = await indexCodebase({ projectRoot: root });
+  const saved = JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).architecture;
+  assert.deepEqual(saved.entryPoints, result.machine.architecture.entryPoints);
+  assert.deepEqual(view(saved.entryPoints), EXPECTED.python.map(entry => entry.replace(/\[.*\]$/u, '[]')));
+});

@@ -1,0 +1,4 @@
+{
+  "name": "@demo/javascript",
+  "bin": { "demo": "./app.js" }
+}

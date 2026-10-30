@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -12,6 +12,7 @@ import { addStackPieces, readStack } from '../src/index/stack.js';
 const exec = promisify(execFile);
 const catalogRoot = path.resolve('packages/genesis-stack');
 const externalSkillStackFixture = path.resolve('test/fixtures/external-skill-stack');
+const usageWebFixtures = path.resolve('test/fixtures/usage-web');
 
 export async function testProject(t, {
   blueprint = 'A small application.',
@@ -94,4 +95,19 @@ export async function writeSubsystemMap(root, entries) {
   await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n' + entries.map(([id, modules, sourceRoot]) =>
     `## \`${id}\` ${id}\n\nOwns ${id}.\n\n### Source\n- Directory \`${sourceRoot}\`\n\n### Program\n${modules.map((file) => `- \`${file}\``).join('\n') || '- Nothing.'}\n\n### Data owned\n- Nothing.\n\n### Data used\n- Nothing.\n`
   ).join('\n'));
+}
+
+/** A project holding one `test/fixtures/usage-web/<language>` fixture; shebang files are executable. */
+export async function usageWebProject(t, language, { ignored = true, files: extra = {} } = {}) {
+  const directory = path.join(usageWebFixtures, language);
+  const files = {};
+  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) files[path.relative(directory, path.join(entry.parentPath, entry.name))] = await readFile(path.join(entry.parentPath, entry.name), 'utf8');
+  }
+  const root = await testProject(t, {
+    stack: [language === 'javascript' ? 'nodejs' : language],
+    files: { ...files, ...(ignored ? { '.gitignore': '/.genesis/call-web.json\n' } : {}), ...extra },
+  });
+  for (const [file, source] of Object.entries(files)) if (source.startsWith('#!')) await chmod(path.join(root, file), 0o755);
+  return root;
 }

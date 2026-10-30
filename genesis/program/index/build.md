@@ -11,6 +11,9 @@ and hosts share the same navigation data.
 - `src/index/stack-ui-discovery.js`
 - `src/index/stack-package-discovery.js`
 - `src/index/code-indexers/npm-packages.js`
+- `src/index/call-web.js`
+- `src/index/call-site-cache.js`
+- `src/index/entry-points.js`
 
 - `src/index.js`
 - `src/cli.js`
@@ -44,6 +47,71 @@ matches immediately.
 These replaceable JSON artifacts use compact serialization to reduce read and
 parse cost. They are local working-tree projections, ignored by Git rather than
 committed. Their schema, facts and default identity serialization are unchanged.
+
+`indexCodebase({ callWeb: true })` and `genesis index --call-web` also write
+`.genesis/call-web.json` (`genesis.call-web.v1`), a compact function-level call
+web for the same snapshot. Genesis writes it only where `git check-ignore` says
+the path is ignored; otherwise it reports `CALL_WEB_NOT_IGNORED` ("Add
+`/.genesis/call-web.json` to .gitignore") and the `functions`/`calls`
+capabilities stay `unconfigured`. It is written atomically just before Machine
+City, under the same source-change check, and Machine City's
+`architecture.callWeb` summary names its path, content `identity`, the
+`sourceIdentity` (the architecture `sourceHash`), counts and per-adapter
+coverage. Without the option `callWeb` is `null`, or the previous summary when
+the source and Stack are unchanged. `readCallWeb({ projectRoot })` returns the
+document only when its bytes match Machine City's identity, and
+`validateCallWeb(document, { files })` checks indexes, ranges, certainty rules
+and file hashes.
+
+The generic call baseline is language syntax only. The finite worker extracts
+every function site (named, anonymous, arrow, lambda, closure, method and each
+file's `module` code, id `fn:<path>#module`; others `fn:<path>#<line>:<column>`,
+starting after decorators and attributes) and every call site with its callee
+text, name, receiver and caller, for the eleven parser languages (shell: defined
+functions only). Resolution recomputes each run, first match wins: an imported
+name whose resolved file declares exactly one such top-level function (following
+relative re-exports a few hops; includes bind the included file, and an included
+C/C++ header also its same-named source); a namespace import receiver; a
+`this`/`self`/`$this` method of the enclosing class; one same-file function; 2–16
+functions of that name in imported files (ambiguous); otherwise unresolved. A
+literal, package-import or builtin receiver, a package-bound name, or a builtin
+global/member name the project does not declare is omitted as provably external.
+Generic calls are never `exact`. `super`/`parent`/`base` receivers stay
+unresolved. Each file keeps at most 2,000 calls (`CALLS_TRUNCATED`, `calls`
+`partial`).
+
+Per-file extraction is cached by extractor version, language and content hash
+under `<git-common-dir>/genesis-cache/call-sites/`, so worktrees of one
+repository share it and Git never lists it. Unreadable entries are extracted
+again; after each written build, entries the snapshot does not use and older
+than 14 days are deleted.
+
+Inspector documents may add optional `functions`, `calls` and `entryPoints`
+collections with matching capability keys, plus `operationUses[].fromFunctionId`,
+`operationUses[].keyCertainty` (resolved uses only), and
+`entryOperations[].controllerFunctionId`/`actionId`; all stay within
+`genesis.architecture-observations.v1`. An operation use needs a page/component
+parent, a caller function, or both. `exact` calls need one resolved target from
+`checker`, `di-binding`, `route-action` or `self`; `probable` calls one target or
+2–16 ambiguous ones; `unresolved` calls none; evidence lies inside the caller.
+Merging keeps identical functions once, keeps the earlier inspector on a
+conflicting definition (`FUNCTION_CONFLICT`), and leaves documents without these
+collections unchanged. In the call web, an inspector that declares any function
+in a file replaces the generic functions and calls originating there; calls into
+that file re-join by id, then by name within three lines, else become
+unresolved. A connected operation use with a caller and a controller function
+becomes a bridge, `exact` only when the inspector evaluated its key exactly.
+
+Every index lists `architecture.entryPoints` (`capabilities.entryPoints`):
+manifest commands (npm `bin`, pyproject scripts, Cargo binaries, gemspec
+executables, composer `bin`), language `main` functions, C# top-level
+`Program.cs`, executable shebang files, the declared package API (npm entry
+exports, a pyproject package's `__init__.py`, Rust `src/lib.rs`, exported Go
+functions outside `main`; otherwise public functions outside commands and tests),
+Program operations, test files by language convention, and pages, components,
+routes, actions and jobs derived from inspector observations. Each list stops at
+20,000 entries, 5,000 of them tests (`ENTRY_POINTS_TRUNCATED`, `partial`).
+`functionIds` are filled only from a call web.
 
 `validateCityDocument(city, kind)` is the single validator for both document
 formats, next to the code that writes them. Hosts reading a saved City use it,
@@ -88,6 +156,9 @@ management nor indexing edits project package manifests or lockfiles.
 - `programCity()` — projects validated explanatory modules without re-extracting functions.
 - `validateCityDocument()` — checks a Machine or Program City document's schema, fields and internal references.
 - `functionMatches()` — searches the canonical Machine City function inventory.
+- `callSitesInTree()` — extracts function and call sites for the call web in the indexing worker.
+- `buildCallWeb()` — resolves cached call sites for one snapshot and applies inspector precedence.
+- `discoverEntryPoints()` — lists language, manifest, Program and inspector entry points.
 
 Subsystem identities, responsibilities, Program membership, and table associations
 come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;

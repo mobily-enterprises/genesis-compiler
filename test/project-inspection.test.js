@@ -32,9 +32,12 @@ test('an initialized blank project remains seedable, and inspection writes nothi
 });
 
 test('init ignores the derived Cities without claiming an authored .gitignore', async (t) => {
+  const older = await project(t);
+  await writeFile(path.join(older, '.gitignore'), '/.genesis/machine-city.json\n/.genesis/program-city.json\n');
+  assert.equal((await inspectProject({ projectRoot: older })).templateEligible, true, 'an earlier release\'s ignore lines remain Genesis bootstrap');
   const root = await project(t);
   await initialize({ projectRoot: root });
-  const lines = '/.genesis/machine-city.json\n/.genesis/program-city.json\n';
+  const lines = '/.genesis/machine-city.json\n/.genesis/program-city.json\n/.genesis/call-web.json\n';
   assert.equal(await readFile(path.join(root, '.gitignore'), 'utf8'), lines);
   await initialize({ projectRoot: root });
   assert.equal(await readFile(path.join(root, '.gitignore'), 'utf8'), lines);
@@ -44,7 +47,7 @@ test('init ignores the derived Cities without claiming an authored .gitignore', 
   await writeFile(path.join(authored, '.gitignore'), 'dist\n.genesis/program-city.json');
   await initialize({ projectRoot: authored });
   assert.equal(await readFile(path.join(authored, '.gitignore'), 'utf8'),
-    'dist\n.genesis/program-city.json\n/.genesis/machine-city.json\n');
+    'dist\n.genesis/program-city.json\n/.genesis/machine-city.json\n/.genesis/call-web.json\n');
   assert.equal((await inspectProject({ projectRoot: authored })).state, 'adoption');
 });
 

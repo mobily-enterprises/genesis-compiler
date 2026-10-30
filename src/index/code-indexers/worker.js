@@ -7,9 +7,10 @@ try {
   const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   if (Object.keys(input.registrations).length) registerDynamicLanguage(input.registrations);
   const contributions = [];
+  const callSites = new Set(input.callSites || []);
   for (const id of input.indexers) {
     const result = await astGrepCodeIndexers.get(id).extract({
-      files: input.files, projectRoot: input.projectRoot, parseAsync, parserErrors: input.errors,
+      files: input.files, projectRoot: input.projectRoot, parseAsync, parserErrors: input.errors, callSites,
     });
     contributions.push({ ...result, extractor: id });
   }

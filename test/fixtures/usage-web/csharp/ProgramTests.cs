@@ -1,0 +1,4 @@
+class ProgramTests
+{
+    void Runs() { }
+}

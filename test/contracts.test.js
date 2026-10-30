@@ -30,6 +30,7 @@ test('operational inspectors expose exact stable contract identities', async (t)
     artifacts: [
       { id: 'machine-city', path: '.genesis/machine-city.json', recreator: 'index-codebase' },
       { id: 'program-city', path: '.genesis/program-city.json', recreator: 'index-codebase' },
+      { id: 'call-web', path: '.genesis/call-web.json', recreator: 'index-codebase' },
     ],
   });
   assert.equal(GENESIS_CONTRACTS.derivedArtifacts, 'genesis.derived-artifacts.v1');

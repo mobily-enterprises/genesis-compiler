@@ -172,6 +172,19 @@ test('CLI writes both City projections and queries existing functions', async (t
   assert.equal(JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).functions.length, 2);
 });
 
+test('CLI index --call-web also writes the ignored call web', async (t) => {
+  const root = await testProject(t, {
+    files: { '.gitignore': '/.genesis/call-web.json\n', 'src/notes.js': 'export function listNotes() { return normalizeNote(); }\nfunction normalizeNote() {}\n' },
+  });
+
+  const { stdout } = await exec(process.execPath, [cli, 'index', '--call-web', '--project-root', root]);
+
+  assert.match(stdout, /Call web: \.genesis\/call-web\.json/u);
+  const web = JSON.parse(await readFile(path.join(root, '.genesis/call-web.json'), 'utf8'));
+  assert.deepEqual(web.calls.map(call => [call.callee, call.method]), [['normalizeNote', 'same-file-name']]);
+  await assert.rejects(exec(process.execPath, [cli, 'context', '--call-web', '--project-root', root, 'src']), { stderr: /--call-web is not applicable to context/u });
+});
+
 test('CLI adopt initializes an existing project and returns its operational adoption prompt', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-adopt-cli-'));
   t.after(() => rm(root, { recursive: true, force: true }));

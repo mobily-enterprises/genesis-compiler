@@ -1,10 +1,12 @@
 import path from 'node:path';
-import { connectArchitectureObservations } from './architecture-observations.js';
+import { connectArchitectureObservations, ENTRY_POINT_KINDS } from './architecture-observations.js';
 import { buildCityPresentation } from './city-presentation.js';
 import { GenesisError } from './errors.js';
 import { sha256, stableJson } from './utils.js';
 
 const owns = (root, file) => root === '.' || file.startsWith(`${root}/`);
+// Function and call tables live in the call web; Machine City keeps the rest.
+const withoutCallTables = ({ functions, calls, ...rest }) => rest;
 
 function resolveReference(file, reference, filesByPath, packages) {
   const specifier = reference.specifier;
@@ -80,7 +82,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
   })));
   const symbols = [...machine.functions, ...(machine.symbols || [])].map(symbol => ({ ...symbol, start: symbol.start || { line: symbol.line, column: symbol.column }, rangeAvailable: Boolean(symbol.end) }));
   const sourceHash = sha256(stableJson(files.map(file => ({ path: file.path, hash: file.hash, mode: file.mode }))));
-  let ui = observations ? connectArchitectureObservations(observations, files, packages) : null;
+  let ui = observations ? withoutCallTables(connectArchitectureObservations(observations, files, packages)) : null;
   if (!observations && previous?.ui) {
     // Source-only indexing must not erase unchanged consumer observations.
     // A changed snapshot requires its inspector; never carry guesses forward.
@@ -219,6 +221,23 @@ export function validateArchitectureFacts(snapshot) {
   }
   check(snapshot.capabilities && typeof snapshot.capabilities === 'object' && Array.isArray(snapshot.diagnostics), 'Missing architecture coverage or diagnostics.');
   for (const name of ['symbols', 'dependencies', 'pages', 'runtimeCalls']) check(['complete', 'partial', 'unsupported', 'unconfigured'].includes(snapshot.capabilities[name]), 'Invalid architecture coverage.');
+  for (const name of ['functions', 'calls', 'entryPoints']) check(snapshot.capabilities[name] === undefined || ['complete', 'partial', 'unsupported', 'unconfigured'].includes(snapshot.capabilities[name]), 'Invalid architecture coverage.');
+  const filesByPath = new Map([...files.values()].map(file => [file.path, file]));
+  if (snapshot.entryPoints !== undefined) {
+    check(Array.isArray(snapshot.entryPoints), 'entryPoints must be an array.');
+    const ids = new Set();
+    for (const entry of snapshot.entryPoints) {
+      check(entry && typeof entry.id === 'string' && entry.id.length > 0 && !ids.has(entry.id) && ENTRY_POINT_KINDS.includes(entry.kind) && typeof entry.title === 'string' && entry.title.length > 0, 'Invalid or duplicate entry point.');
+      ids.add(entry.id);
+      check(filesByPath.has(entry.file) && Array.isArray(entry.functionIds) && entry.functionIds.every(id => typeof id === 'string' && id.length > 0), `${entry.id} must name a known file and function identities.`);
+      check(Array.isArray(entry.evidence) && entry.evidence.length > 0 && entry.evidence.every(evidence => filesByPath.get(evidence?.path)?.hash === evidence.hash), `${entry.id} evidence is stale.`);
+    }
+  }
+  if (snapshot.callWeb != null) {
+    const { callWeb } = snapshot;
+    check(callWeb.path === '.genesis/call-web.json' && typeof callWeb.identity === 'string' && typeof callWeb.sourceIdentity === 'string' && callWeb.counts && typeof callWeb.counts === 'object' && callWeb.coverage && typeof callWeb.coverage === 'object', 'Invalid call-web summary.');
+    for (const name of ['functions', 'calls', 'exact', 'probable', 'unresolved']) check(Number.isSafeInteger(callWeb.counts[name]) && callWeb.counts[name] >= 0, 'Invalid call-web counts.');
+  }
   if (snapshot.ui) {
     const recomputed = connectArchitectureObservations(snapshot.ui, snapshot.files, snapshot.packages || []);
     check(stableJson(recomputed.connections) === stableJson(snapshot.ui.connections), 'Controller connections disagree with their evidence.');

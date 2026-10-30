@@ -202,9 +202,10 @@ export function indexCodebase({
   stackPackages = [],
   write = true,
   observations = null,
+  callWeb = false,
   signal,
 } = {}) {
-  return buildProjectIndex({ projectRoot, queries, stackPackages, write, observations, signal });
+  return buildProjectIndex({ projectRoot, queries, stackPackages, write, observations, callWeb, signal });
 }
 
 export function inspectDerivedArtifacts() {
@@ -246,6 +247,7 @@ export { inspectSubsystems } from './index/subsystems.js';
 export { inspectOpenCodePlugin, installOpenCodePlugin as syncOpenCodePlugin } from './index/opencode-plugin.js';
 
 export { ARCHITECTURE_OBSERVATIONS_SCHEMA, validateArchitectureObservations, connectArchitectureObservations, mergeArchitectureObservations } from './index/architecture-observations.js';
+export { CALL_WEB_SCHEMA, validateCallWeb, readCallWeb } from './index/call-web.js';
 
 export { validateArchitectureFacts } from './index/architecture.js';
 export { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA, validateCityDocument } from './index/city-documents.js';

@@ -24,6 +24,7 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
   'genesis/engineering.md',
   '.genesis/machine-city.json',
   '.genesis/program-city.json',
+  '.genesis/call-web.json',
   '.codex/hooks.json',
   '.claude/settings.json',
   '.opencode/plugins/genesis-project-guidance.js',
@@ -36,11 +37,13 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
 ]);
 const bootstrapPaths = new Set(GENESIS_BOOTSTRAP_PATHS);
 // Genesis creates .gitignore only to ignore its Cities; any other content is the project's.
+// Earlier releases wrote fewer derived-artifact lines; any such subset is still Genesis's.
 async function isBootstrapGitignore(projectRoot, paths) {
   if (!paths.includes('.gitignore')) return false;
   try {
-    return await readFile(path.join(projectRoot, '.gitignore'), 'utf8')
-      === `${GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES.join('\n')}\n`;
+    const lines = (await readFile(path.join(projectRoot, '.gitignore'), 'utf8')).split('\n');
+    return lines.pop() === '' && lines.length > 0 && new Set(lines).size === lines.length
+      && lines.every(line => GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES.includes(line));
   } catch (error) {
     if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error?.code)) return false;
     throw error;
