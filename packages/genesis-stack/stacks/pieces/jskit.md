@@ -179,6 +179,17 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Component root: `src/components`
 - Component root: `packages`
 
+## Architecture inspection
+
+### Inspector `vue`: Application pages, routes and function calls
+- Runtime: `nodejs`
+- Directory: `.`
+- Command: `node` `node_modules/@jskit-ai/shell-web/src/architecture/cli.js` `--alias` `@=src` `--calls`
+- Required files: `node_modules/@jskit-ai/shell-web/src/architecture/cli.js`
+- Timeout seconds: `90`
+- Max output bytes: `67108864`
+- Preview locator: `node_modules/@jskit-ai/architecture-inspector/src/previewLocator.js`
+
 ## City regions
 
 - Ignore `**/test/**`
