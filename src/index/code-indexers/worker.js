@@ -1,4 +1,4 @@
-import { parseAsync, registerDynamicLanguage } from '@ast-grep/napi';
+import { parse, registerDynamicLanguage } from '@ast-grep/napi';
 import { astGrepCodeIndexers } from './ast-grep.js';
 
 try {
@@ -10,7 +10,9 @@ try {
   const callSites = new Set(input.callSites || []);
   for (const id of input.indexers) {
     const result = await astGrepCodeIndexers.get(id).extract({
-      files: input.files, projectRoot: input.projectRoot, parseAsync, parserErrors: input.errors, callSites,
+      // Nothing else runs here while a file parses, so parsing stays on this
+      // thread instead of a round trip through the thread pool.
+      files: input.files, projectRoot: input.projectRoot, parse, parserErrors: input.errors, callSites,
     });
     contributions.push({ ...result, extractor: id });
   }

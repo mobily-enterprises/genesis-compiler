@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, readdir, rename, utimes, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+
+import { indexCodebase } from '../src/index.js';
+import { extractorIdentity } from '../src/index/code-indexers/ast-grep.js';
+import { EXTRACTION_CACHE_RETENTION_MS, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions } from '../src/index/extraction-cache.js';
+import { sha256 } from '../src/index/utils.js';
+import { usageWebProject } from './helpers.js';
+
+test('call sites are extracted once per content and extractor identity', async t => {
+  const root = await usageWebProject(t, 'python');
+  const first = await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.deepEqual(first.callSites, { extracted: 5, cached: 0 });
+
+  const unchanged = await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.deepEqual(unchanged.callSites, { extracted: 0, cached: 5 });
+  assert.deepEqual(unchanged.callWeb, first.callWeb);
+
+  await writeFile(path.join(root, 'pkg/other.py'), 'def format(value):\n    return repr(value)\n');
+  assert.deepEqual((await indexCodebase({ projectRoot: root, callWeb: true })).callSites, { extracted: 1, cached: 4 });
+
+  // Entries of another extractor identity are never read.
+  const cache = await extractionCacheRoot(root, 'call-sites');
+  await rename(path.join(cache, await extractorIdentity()), path.join(cache, 'other'));
+  assert.deepEqual((await indexCodebase({ projectRoot: root, callWeb: true })).callSites, { extracted: 5, cached: 0 });
+
+  // Source-only indexing neither reads nor writes call sites.
+  assert.equal((await indexCodebase({ projectRoot: root })).callSites, undefined);
+});
+
+test('source extraction is reused per content, grammar and extractor identity', async t => {
+  const broken = 'function broken( {\n';
+  const root = await usageWebProject(t, 'javascript', { files: { 'broken.js': broken, 'copy/broken.js': broken, 'broken.ts': broken } });
+  const first = await indexCodebase({ projectRoot: root });
+  const unchanged = await indexCodebase({ projectRoot: root });
+  assert.deepEqual(unchanged.machine, first.machine);
+  assert.deepEqual(unchanged.diagnostics, first.diagnostics);
+  // One entry serves identical content; each file still reports its own path.
+  assert.deepEqual(unchanged.diagnostics.filter(entry => entry.code === 'CODE_INDEX_PARSE_RECOVERED').map(entry => entry.path).sort(), ['broken.js', 'broken.ts', 'copy/broken.js']);
+
+  const cache = await extractionCacheRoot(root, 'extractions');
+  assert.equal(cache, path.join(root, '.git/genesis-cache/extractions'));
+  const version = await extractorIdentity();
+  // Each grammar has its own entry, which stores no path.
+  for (const variant of ['JavaScript', 'TypeScript']) {
+    const stored = JSON.parse(await readFile(extractionCachePath(cache, { version, language: 'javascript', variant, hash: sha256(broken) }), 'utf8'));
+    assert.ok(stored.diagnostics.length > 0 && stored.diagnostics.every(entry => entry.code === 'CODE_INDEX_PARSE_RECOVERED' && entry.path === ''));
+  }
+
+  // The next run reads the entry instead of parsing again.
+  const location = extractionCachePath(cache, { version, language: 'javascript', variant: 'JavaScript', hash: sha256(await readFile(path.join(root, 'other.js'), 'utf8')) });
+  const cached = JSON.parse(await readFile(location, 'utf8'));
+  cached.record.functions[0].name = 'cachedFormat';
+  await writeFile(location, JSON.stringify(cached));
+  const names = result => result.machine.functions.filter(entry => entry.path === 'other.js').map(entry => entry.name);
+  assert.deepEqual(names(await indexCodebase({ projectRoot: root })), ['cachedFormat']);
+
+  // Another extractor identity, or changed content, is extracted again.
+  await rename(path.join(cache, version), path.join(cache, 'other'));
+  assert.deepEqual(names(await indexCodebase({ projectRoot: root })), ['format']);
+  await writeFile(location, JSON.stringify(cached));
+  await writeFile(path.join(root, 'other.js'), 'export function format(value) { return String(value); }\n');
+  assert.deepEqual(names(await indexCodebase({ projectRoot: root })), ['format']);
+});
+
+test('the cache lives in the Git common directory and prunes unused old entries', async t => {
+  const root = await usageWebProject(t, 'shell');
+  const cache = await extractionCacheRoot(root, 'call-sites');
+  assert.equal(cache, path.join(root, '.git/genesis-cache/call-sites'));
+  const entry = name => ({ path: name, location: extractionCachePath(cache, { version: 1, language: 'shell', variant: 'shell', hash: `sha256:${name}` }) });
+  const [kept, recent, old] = ['kept.sh', 'recent.sh', 'old.sh'].map(entry);
+  assert.match(path.relative(cache, kept.location), /^1\/shell\/[0-9a-f]{64}\.json$/u);
+  for (const value of [kept, recent, old]) {
+    await mkdir(path.dirname(value.location), { recursive: true });
+    await writeFile(value.location, '{"functions":[]}');
+  }
+  const now = Date.now();
+  const past = new Date(now - EXTRACTION_CACHE_RETENTION_MS - 60_000);
+  for (const value of [kept, old]) await utimes(value.location, past, past);
+  assert.deepEqual(await pruneExtractions(cache, [kept.location], { now }), { removed: 1 });
+  assert.deepEqual((await readdir(path.dirname(kept.location))).sort(), [path.basename(kept.location), path.basename(recent.location)].sort());
+
+  // Unreadable entries are extracted again rather than trusted.
+  await writeFile(recent.location, '{"functions":');
+  const loaded = await loadExtractions(cache, [kept, recent, old]);
+  assert.deepEqual([...loaded.values.keys()], ['kept.sh']);
+  assert.deepEqual(loaded.misses.map(value => value.path), ['old.sh', 'recent.sh']);
+
+  // A successful indexing run prunes what its snapshot does not use.
+  await utimes(kept.location, past, past);
+  await indexCodebase({ projectRoot: root, callWeb: true });
+  assert.deepEqual((await readdir(path.dirname(kept.location))).includes(path.basename(kept.location)), false);
+});

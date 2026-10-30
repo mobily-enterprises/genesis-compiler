@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
 import { getContext, indexCodebase, initialize, validateCityDocument } from '../src/index.js';
 import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
+import { stableJson, stableJsonParts } from '../src/index/utils.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
 const STACK = ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
@@ -182,6 +183,17 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.deepEqual(second.changedFiles, []);
   assert.equal(second.machine.codeHash, first.machine.codeHash);
   assert.equal(second.program.programHash, first.program.programHash);
+});
+
+test('City documents are written in parts with the bytes of one stable document', async (t) => {
+  const value = { b: [1, undefined, () => 1, { z: 1, a: [{ y: 2, x: undefined }] }], 10: 'ten', 9: 'nine', a: { d: { c: [[1, 2]], b: null }, skip: undefined }, e: 'é ☃' };
+  assert.equal([...stableJsonParts(value)].join(''), stableJson(value, { space: 0 }));
+
+  const root = await testProject(t, { stack: ['nodejs'], files: { 'index.js': 'export function run() { return 1; }\n' } });
+  const first = await indexCodebase({ projectRoot: root });
+  assert.equal(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8'), stableJson(first.machine, { space: 0 }));
+  assert.deepEqual((await indexCodebase({ projectRoot: root })).changedFiles, []);
+  assert.deepEqual((await readdir(path.join(root, '.genesis'))).filter((name) => name.endsWith('.tmp')), []);
 });
 
 test('dynamic and conditional Python exports retain explicit partial coverage', async t => {

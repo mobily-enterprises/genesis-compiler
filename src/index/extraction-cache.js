@@ -5,24 +5,24 @@ import path from 'node:path';
 import { runGitText } from './process.js';
 import { writeFileAtomic } from './utils.js';
 
-export const CALL_SITE_CACHE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+export const EXTRACTION_CACHE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const STORE_BATCH = 64;
 
 // Git never lists its own directory, so worktrees of one repository share
-// these entries without an ignore line.
-export async function callSiteCacheRoot(projectRoot) {
+// these entries without an ignore line. Each kind of extraction has its own root.
+export async function extractionCacheRoot(projectRoot, kind) {
   const common = await runGitText(projectRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  return path.join(common, 'genesis-cache', 'call-sites');
+  return path.join(common, 'genesis-cache', kind);
 }
 
 /** One entry per extractor version, language and parsed content. */
-export function callSiteCachePath(root, { version, language, variant, hash }) {
+export function extractionCachePath(root, { version, language, variant, hash }) {
   const key = createHash('sha256').update(`${variant}\n${hash}`).digest('hex');
   return path.join(root, String(version), language, `${key}.json`);
 }
 
 /** Reads cached extractions; unreadable or missing entries are extracted again. */
-export async function loadCallSites(root, entries) {
+export async function loadExtractions(root, entries) {
   const values = new Map();
   const misses = [];
   for (let index = 0; index < entries.length; index += STORE_BATCH) {
@@ -37,14 +37,14 @@ export async function loadCallSites(root, entries) {
   return { values, misses: misses.sort((left, right) => left.path.localeCompare(right.path)) };
 }
 
-export async function storeCallSites(entries) {
+export async function storeExtractions(entries) {
   for (let index = 0; index < entries.length; index += STORE_BATCH) {
     await Promise.all(entries.slice(index, index + STORE_BATCH).map(({ location, value }) => writeFileAtomic(location, JSON.stringify(value))));
   }
 }
 
 /** Deletes entries this snapshot does not use once they are older than the retention period. */
-export async function pruneCallSites(root, referenced, { now = Date.now(), retentionMs = CALL_SITE_CACHE_RETENTION_MS } = {}) {
+export async function pruneExtractions(root, referenced, { now = Date.now(), retentionMs = EXTRACTION_CACHE_RETENTION_MS } = {}) {
   const keep = new Set(referenced);
   let removed = 0;
   async function visit(directory, depth) {

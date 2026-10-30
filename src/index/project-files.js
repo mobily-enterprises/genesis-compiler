@@ -15,11 +15,15 @@ async function visiblePaths(projectRoot) {
     .sort();
 }
 
+const STATE_BATCH = 32;
+
 /** Hashable states for ordinary Git-visible files, excluding ignored output. */
 export async function gitVisibleFileStates(projectRoot, { includePath = () => true } = {}) {
-  const states = new Map();
-  for (const file of (await visiblePaths(projectRoot)).filter(includePath)) {
-    states.set(file, await pathState(path.join(projectRoot, file)));
+  const files = (await visiblePaths(projectRoot)).filter(includePath);
+  // Entries keep path order while a bounded batch of files is read at once.
+  const states = new Map(files.map(file => [file, null]));
+  for (let index = 0; index < files.length; index += STATE_BATCH) {
+    await Promise.all(files.slice(index, index + STATE_BATCH).map(async file => states.set(file, await pathState(path.join(projectRoot, file)))));
   }
   return states;
 }

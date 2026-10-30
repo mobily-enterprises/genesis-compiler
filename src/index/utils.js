@@ -25,6 +25,40 @@ export function stableJson(value, { space = 2 } = {}) {
   return `${JSON.stringify(stable(value), null, space)}\n`;
 }
 
+const omittedJson = value => value === undefined || typeof value === 'function' || typeof value === 'symbol';
+
+/**
+ * The text of stableJson(value, { space: 0 }) as consecutive parts. Members of
+ * the top two object levels and elements of the top three array levels are
+ * separate parts, so a large document is never copied or held whole.
+ */
+export function* stableJsonParts(value, depth = 0) {
+  if (Array.isArray(value) && depth < 3) {
+    yield '[';
+    for (let index = 0; index < value.length; index++) {
+      if (index) yield ',';
+      if (omittedJson(value[index])) yield 'null';
+      else yield* stableJsonParts(value[index], depth + 1);
+    }
+    yield ']';
+  } else if (value && typeof value === 'object' && !Array.isArray(value) && depth < 2) {
+    // The member order of the copy stable() builds, including integer-like keys.
+    const sorted = Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+    let separator = '';
+    yield '{';
+    for (const [key, item] of Object.entries(sorted)) {
+      if (omittedJson(item)) continue;
+      yield `${separator}${JSON.stringify(key)}:`;
+      separator = ',';
+      yield* stableJsonParts(item, depth + 1);
+    }
+    yield '}';
+  } else {
+    yield JSON.stringify(stable(value));
+  }
+  if (depth === 0) yield '\n';
+}
+
 export function uniqueSorted(values = []) {
   return [...new Set(values)].sort();
 }

@@ -12,7 +12,7 @@ and hosts share the same navigation data.
 - `src/index/stack-package-discovery.js`
 - `src/index/code-indexers/npm-packages.js`
 - `src/index/call-web.js`
-- `src/index/call-site-cache.js`
+- `src/index/extraction-cache.js`
 - `src/index/entry-points.js`
 
 - `src/index.js`
@@ -80,11 +80,8 @@ Generic calls are never `exact`. `super`/`parent`/`base` receivers stay
 unresolved. Each file keeps at most 2,000 calls (`CALLS_TRUNCATED`, `calls`
 `partial`).
 
-Per-file extraction is cached by extractor version, language and content hash
-under `<git-common-dir>/genesis-cache/call-sites/`, so worktrees of one
-repository share it and Git never lists it. Unreadable entries are extracted
-again; after each written build, entries the snapshot does not use and older
-than 14 days are deleted.
+Call sites are cached like the rest of per-file extraction (below), under
+`<git-common-dir>/genesis-cache/call-sites/`.
 
 Inspector documents may add optional `functions`, `calls` and `entryPoints`
 collections with matching capability keys, plus `operationUses[].fromFunctionId`,
@@ -126,9 +123,21 @@ The files are derived navigation data: warnings are reported without blocking
 ordinary work, and neither projection claims complete runtime behavior,
 semantic correctness, or actual duplication.
 
-Indexing uses one finite child per request. It registers the required languages
-once (as required by ast-grep), returns extracted facts and exits, releasing
-native parser memory. The parent prepares missing parsers without loading them. A missing
+Indexing uses one finite child per request, for the files whose extraction is
+not cached. It registers the required languages once (as required by ast-grep),
+returns extracted facts and exits, releasing native parser memory; while it
+runs, it collects garbage after every 512 Ki characters of parsed source so
+released syntax trees do not accumulate. Per-file functions, symbols,
+dependencies and parse diagnostics are cached under
+`<git-common-dir>/genesis-cache/extractions/` by extractor identity (the
+extractor code, its pinned grammars and the Node.js version), language, grammar
+variant and content hash, so worktrees of one repository share them and Git
+never lists them. Only outcomes that follow from the content are cached: a
+failed read, an unavailable parser or a failed parse is tried again. Unreadable
+entries are extracted again; after each written build, entries the snapshot
+does not use and older than 14 days are deleted. Machine City is serialized in
+parts beside its destination and compared there, so neither version is held
+whole in memory. The parent prepares missing parsers without loading them. A missing
 parser uses Genesis's pinned parser installation operation, outside the project.
 Installation failure produces a language/file diagnostic; cancellation aborts
 the command. JavaScript, TypeScript and TSX use the core parser. A selected Stack
@@ -156,7 +165,7 @@ management nor indexing edits project package manifests or lockfiles.
 - `programCity()` — projects validated explanatory modules without re-extracting functions.
 - `validateCityDocument()` — checks a Machine or Program City document's schema, fields and internal references.
 - `functionMatches()` — searches the canonical Machine City function inventory.
-- `callSiteCandidates()` — lists the files and grammar variants whose call sites the indexing worker extracts.
+- `extractionCandidates()` — lists the files and grammar variants the indexing worker extracts, which key their cached extractions.
 - `buildCallWeb()` — resolves cached call sites for one snapshot and applies inspector precedence.
 - `discoverEntryPoints()` — lists language, manifest, Program and inspector entry points.
 

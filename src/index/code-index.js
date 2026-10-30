@@ -1,7 +1,9 @@
-import { readFile, lstat } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { CALL_SITE_EXTRACTOR_VERSION, callSiteCandidates, extractCodeIndexes } from './code-indexers/ast-grep.js';
+import { extractCodeIndexes, extractionCandidates, extractorIdentity } from './code-indexers/ast-grep.js';
 import { inspectNpmPackages, recheckNpmInputs } from './code-indexers/npm-packages.js';
 import { asDiagnostic, GenesisError } from './errors.js';
 import { buildCityPresentation } from './city-presentation.js';
@@ -12,16 +14,18 @@ import { inspectProgram } from './program.js';
 import { inspectSubsystems } from './subsystems.js';
 import { buildArchitectureFacts } from './architecture.js';
 import { CALL_WEB_PATH, buildCallWeb } from './call-web.js';
-import { callSiteCachePath, callSiteCacheRoot, loadCallSites, pruneCallSites, storeCallSites } from './call-site-cache.js';
+import { extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions, storeExtractions } from './extraction-cache.js';
 import { attachEntryFunctions, discoverEntryPoints } from './entry-points.js';
 import { runGit } from './process.js';
 import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from './city-documents.js';
 import { gitVisibleFileStates } from './project-files.js';
 import { readStack } from './stack.js';
-import { sha256, stableJson, writeFileAtomic } from './utils.js';
+import { sha256, stableJson, stableJsonParts } from './utils.js';
 
 export const MACHINE_CITY_PATH = '.genesis/machine-city.json';
 export const PROGRAM_CITY_PATH = '.genesis/program-city.json';
+// Small write batches are reclaimed young instead of piling up as large objects.
+const WRITE_BATCH_CHARACTERS = 64 * 1024;
 
 export const GENESIS_DERIVED_ARTIFACTS = Object.freeze([
   Object.freeze({
@@ -243,16 +247,54 @@ async function programCity(projectRoot) {
   }
 }
 
+// Only these facts carry forward, and returning releases the rest of the
+// previous city at once.
+async function previousArchitecture(root) {
+  try {
+    const { callWeb, capabilities, entryPoints, sourceHash, stackHash, ui } = JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8')).architecture || {};
+    return { callWeb, capabilities, entryPoints, sourceHash, stackHash, ui };
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+    return undefined;
+  }
+}
+
+async function fileDigest(location) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(location)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+// A document is written beside its destination and compared there, so
+// neither it nor the previous version is ever held whole in memory.
 async function writeIfChanged(projectRoot, relativePath, value) {
   const location = path.join(projectRoot, relativePath);
-  const source = typeof value === 'string' ? value : stableJson(value, { space: 0 });
-  try {
-    if (await readFile(location, 'utf8') === source) return false;
-  } catch (error) {
-    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+  const temporary = `${location}.${randomUUID()}.tmp`;
+  const written = createHash('sha256');
+  function* batches() {
+    let pending = '';
+    for (const part of typeof value === 'string' ? [value] : stableJsonParts(value)) {
+      pending += part;
+      if (pending.length < WRITE_BATCH_CHARACTERS) continue;
+      written.update(pending);
+      yield pending;
+      pending = '';
+    }
+    written.update(pending);
+    yield pending;
   }
-  await writeFileAtomic(location, source);
-  return true;
+  await mkdir(path.dirname(location), { recursive: true });
+  try {
+    await writeFile(temporary, batches(), { flag: 'wx' });
+    let existing = null;
+    try { existing = await stat(location); }
+    catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error; }
+    if (existing?.size === (await stat(temporary)).size && await fileDigest(location) === written.digest('hex')) return false;
+    await rename(temporary, location);
+    return true;
+  } finally {
+    await rm(temporary, { force: true });
+  }
 }
 
 // The call web is never written where Git would offer it for commit.
@@ -267,10 +309,11 @@ async function callWebIgnored(root) {
 }
 
 async function prepareCallSites(root, indexers, files) {
-  const cacheRoot = await callSiteCacheRoot(root);
-  const candidates = callSiteCandidates(indexers, files)
-    .map(entry => ({ ...entry, location: callSiteCachePath(cacheRoot, { version: CALL_SITE_EXTRACTOR_VERSION, ...entry }) }));
-  return { cacheRoot, candidates, ...await loadCallSites(cacheRoot, candidates) };
+  const cacheRoot = await extractionCacheRoot(root, 'call-sites');
+  const version = await extractorIdentity();
+  const candidates = extractionCandidates(indexers, files)
+    .map(entry => ({ ...entry, location: extractionCachePath(cacheRoot, { version, ...entry }) }));
+  return { cacheRoot, candidates, ...await loadExtractions(cacheRoot, candidates) };
 }
 
 function functionMatches(entry, queries) {
@@ -319,13 +362,14 @@ export async function buildProjectIndex({
     if (await callWebIgnored(root)) callSites = await prepareCallSites(root, indexers, files);
     else callWebDiagnostics.push({ code: 'CALL_WEB_NOT_IGNORED', path: CALL_WEB_PATH, message: 'Add `/.genesis/call-web.json` to .gitignore' });
   }
-  const { contributions, diagnostics } = await extractCodeIndexes({ indexers, files, projectRoot: root, signal, callSites: callSites?.misses.map(entry => entry.path) || [] });
+  const extractionRoot = await extractionCacheRoot(root, 'extractions');
+  const { contributions, diagnostics, cacheLocations } = await extractCodeIndexes({ indexers, files, projectRoot: root, signal, callSites: callSites?.misses.map(entry => entry.path) || [], cacheRoot: extractionRoot });
   if (callSites) {
     // Extraction is content-addressed, so it is cached even if this build later fails.
     const locations = new Map(callSites.misses.map(entry => [entry.path, entry.location]));
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites && locations.has(file.path));
     for (const file of extracted) callSites.values.set(file.path, file.callSites);
-    await storeCallSites(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
+    await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
     callSites.extracted = extracted.length;
   }
   const machine = machineCity({
@@ -354,11 +398,7 @@ export async function buildProjectIndex({
     const inspected = await inspectNpmPackages({ projectRoot: root, discovery, files, indexedFiles: contributions.flatMap(contribution => contribution.files), signal });
     packages.push(...inspected.packages); packageInputs.push(...inspected.inputs); architectureDiagnostics.push(...inspected.diagnostics);
   }
-  let previous;
-  if (!observations && !observationReader) {
-    try { previous = JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8')).architecture; }
-    catch (error) { if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
-  }
+  const previous = observations || observationReader ? undefined : await previousArchitecture(root);
   machine.architecture = buildArchitectureFacts({ machine, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, previous, inventory: files, cityRegions: stack.cityRegions });
   if (observationReader) {
     signal?.throwIfAborted();
@@ -412,7 +452,8 @@ export async function buildProjectIndex({
     if (callWebSource !== null && await writeIfChanged(root, CALL_WEB_PATH, callWebSource)) changedFiles.push(CALL_WEB_PATH);
     if (await writeIfChanged(root, MACHINE_CITY_PATH, machine)) changedFiles.push(MACHINE_CITY_PATH);
     if (await writeIfChanged(root, PROGRAM_CITY_PATH, program)) changedFiles.push(PROGRAM_CITY_PATH);
-    if (callSites) await pruneCallSites(callSites.cacheRoot, callSites.candidates.map(entry => entry.location));
+    await pruneExtractions(extractionRoot, cacheLocations);
+    if (callSites) await pruneExtractions(callSites.cacheRoot, callSites.candidates.map(entry => entry.location));
   }
   const allMatches = machine.functions.filter((entry) => functionMatches(entry, queries));
   // Entry-point and call-web diagnostics are already part of the architecture's.
