@@ -183,7 +183,7 @@ test('an external Stack package exposes concrete host recipes without framework 
   }]);
   assert.deepEqual(
     pieces.find(({ id }) => id === 'jskit').extensions,
-    ['Workspace setup', 'UI discovery', 'Outputs', 'Resource estimates', 'Deployment'],
+    ['Workspace setup', 'UI discovery', 'Architecture inspection', 'Outputs', 'Resource estimates', 'Deployment'],
   );
   assert.deepEqual(pieces.find(({ id }) => id === 'nodejs').extensions, ['Connected development']);
   for (const [id, type] of Object.entries({

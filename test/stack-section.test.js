@@ -165,6 +165,19 @@ test('a materialized opaque section remains project-owned without Genesis interp
   assert.match(inspected.content, /- Ready when: `GET` `\/api\/health` returns `200`/u);
 });
 
+test('JSKIT proposes an opaque Architecture inspection with function calls and a Preview locator', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  const inspected = await inspectStackSection({ name: 'Architecture inspection', projectRoot: root });
+
+  assert.equal(inspected.status, 'ready');
+  assert.equal(inspected.source, 'project');
+  assert.match(inspected.content, /^### Inspector `vue`: Application pages, routes and function calls$/mu);
+  assert.match(inspected.content, /- Command: `node` `node_modules\/@jskit-ai\/shell-web\/src\/architecture\/cli\.js` `--alias` `@=src` `--calls`/u);
+  assert.match(inspected.content, /- Max output bytes: `67108864`/u);
+  assert.match(inspected.content, /- Preview locator: `node_modules\/@jskit-ai\/architecture-inspector\/src\/previewLocator\.js`/u);
+  assert.deepEqual(inspected.diagnostics, []);
+});
+
 test('stack add preserves project-owned opaque sections', async (t) => {
   const root = await testProject(t, {
     sections: [{ name: 'Publisher contract', lines: ['opaque value'] }],
