@@ -208,7 +208,11 @@ export async function discoverEntryPoints({ projectRoot, architecture, functions
     if (file.language !== 'unknown' && isTestFile(filePath)) add({ id: `entry:test:${filePath}`, kind: 'test', title: path.posix.basename(filePath), file: filePath, evidence: evidence(filePath, lineRange('', null)) }, { all: filePath });
   }
   const ui = architecture.ui;
-  for (const page of ui?.pages || []) add({ id: `entry:page:${page.id}`, kind: 'page', title: page.title, file: page.file, pageId: page.id, evidence: page.evidence });
+  // A page entry is named by its first registration (for a web page, its URL
+  // path), which says more than a title taken from a file such as `[slug].vue`.
+  const registered = new Map();
+  for (const registration of ui?.registrations || []) if (!registered.has(registration.pageId)) registered.set(registration.pageId, registration.identity);
+  for (const page of ui?.pages || []) add({ id: `entry:page:${page.id}`, kind: 'page', title: registered.get(page.id) || page.title, file: page.file, pageId: page.id, evidence: page.evidence });
   for (const component of ui?.components || []) if (component.file) add({ id: `entry:component:${component.id}`, kind: 'component', title: component.title, file: component.file, componentId: component.id, evidence: component.evidence });
   for (const operation of ui?.entryOperations || []) {
     if (operation.resolution !== 'resolved' || !operation.controllerFile) continue;
