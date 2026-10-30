@@ -14,7 +14,7 @@ import { inspectProgram } from './program.js';
 import { inspectSubsystems } from './subsystems.js';
 import { buildArchitectureFacts } from './architecture.js';
 import { CALL_WEB_PATH, buildCallWeb } from './call-web.js';
-import { extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions, storeExtractions } from './extraction-cache.js';
+import { absentExtractions, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions, storeExtractions } from './extraction-cache.js';
 import { attachEntryFunctions, discoverEntryPoints } from './entry-points.js';
 import { runGit } from './process.js';
 import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from './city-documents.js';
@@ -308,12 +308,32 @@ async function callWebIgnored(root) {
   }
 }
 
+// Call sites are only checked for presence up front. Their values are read
+// when the call web is built, after the observation reader, so a host's
+// inspector never runs beside them.
 async function prepareCallSites(root, indexers, files) {
   const cacheRoot = await extractionCacheRoot(root, 'call-sites');
   const version = await extractorIdentity();
   const candidates = extractionCandidates(indexers, files)
     .map(entry => ({ ...entry, location: extractionCachePath(cacheRoot, { version, ...entry }) }));
-  return { cacheRoot, candidates, ...await loadExtractions(cacheRoot, candidates) };
+  return { cacheRoot, candidates, misses: await absentExtractions(candidates), extracted: 0 };
+}
+
+// An entry that was present when checked but is unreadable now is extracted
+// again; one the extraction could not produce is not retried.
+async function readCallSites(root, indexers, files, callSites, signal) {
+  const { values, misses } = await loadExtractions(callSites.cacheRoot, callSites.candidates);
+  const late = misses.filter(entry => !callSites.misses.includes(entry));
+  if (late.length) {
+    const locations = new Map(late.map(entry => [entry.path, entry.location]));
+    const { contributions } = await extractCodeIndexes({ indexers, files: files.filter(file => locations.has(file.path)), projectRoot: root, signal, callSites: [...locations.keys()] });
+    const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites);
+    for (const file of extracted) values.set(file.path, file.callSites);
+    await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
+    callSites.misses.push(...late);
+    callSites.extracted += extracted.length;
+  }
+  return values;
 }
 
 function functionMatches(entry, queries) {
@@ -368,8 +388,8 @@ export async function buildProjectIndex({
     // Extraction is content-addressed, so it is cached even if this build later fails.
     const locations = new Map(callSites.misses.map(entry => [entry.path, entry.location]));
     const extracted = contributions.flatMap(contribution => contribution.files).filter(file => file.callSites && locations.has(file.path));
-    for (const file of extracted) callSites.values.set(file.path, file.callSites);
     await storeExtractions(extracted.map(file => ({ location: locations.get(file.path), value: file.callSites })));
+    for (const file of extracted) delete file.callSites;
     callSites.extracted = extracted.length;
   }
   const machine = machineCity({
@@ -415,7 +435,8 @@ export async function buildProjectIndex({
   let callWebSource = null;
   architecture.callWeb = null;
   if (callSites) {
-    const built = buildCallWeb({ architecture, extractions: callSites.values, machineFunctions: machine.functions, observations, sourceIdentity: architecture.sourceHash });
+    const extractions = await readCallSites(root, indexers, files, callSites, signal);
+    const built = buildCallWeb({ architecture, extractions, machineFunctions: machine.functions, observations, sourceIdentity: architecture.sourceHash });
     callWebDocument = built.document;
     callWebSource = stableJson(callWebDocument, { space: 0 });
     architecture.callWeb = { path: CALL_WEB_PATH, identity: sha256(callWebSource), sourceIdentity: architecture.sourceHash, counts: built.counts, coverage: built.coverage };

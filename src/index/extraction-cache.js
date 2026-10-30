@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir, rm, rmdir, stat } from 'node:fs/promises';
+import { access, readFile, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { runGitText } from './process.js';
@@ -35,6 +35,21 @@ export async function loadExtractions(root, entries) {
     }));
   }
   return { values, misses: misses.sort((left, right) => left.path.localeCompare(right.path)) };
+}
+
+/** Entries without a cache file. Only presence is checked; nothing is read. */
+export async function absentExtractions(entries) {
+  const absent = [];
+  for (let index = 0; index < entries.length; index += STORE_BATCH) {
+    await Promise.all(entries.slice(index, index + STORE_BATCH).map(async entry => {
+      try { await access(entry.location); }
+      catch (error) {
+        if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+        absent.push(entry);
+      }
+    }));
+  }
+  return absent.sort((left, right) => left.path.localeCompare(right.path));
 }
 
 export async function storeExtractions(entries) {
