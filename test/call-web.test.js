@@ -294,4 +294,8 @@ test('invalid call-web documents are rejected', async t => {
     const web = structuredClone(result.callWeb); change(web);
     assert.throws(() => validateCallWeb(web, { files }), { code: 'CALL_WEB_INVALID', message }, label);
   }
+  // An exact argument-flow call is a resolver's call.
+  const exactFlow = structuredClone(result.callWeb);
+  Object.assign(exactFlow.calls[0], { certainty: 'exact', method: 'argument-flow' });
+  assert.equal(validateCallWeb(exactFlow, { files }), exactFlow);
 });

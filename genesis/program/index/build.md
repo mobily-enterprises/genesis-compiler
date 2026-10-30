@@ -89,8 +89,9 @@ collections with matching capability keys, plus `operationUses[].fromFunctionId`
 `entryOperations[].controllerFunctionId`/`actionId`; all stay within
 `genesis.architecture-observations.v1`. An operation use needs a page/component
 parent, a caller function, or both. `exact` calls need one resolved target from
-`checker`, `di-binding`, `route-action` or `self`; `probable` calls one target or
-2–16 ambiguous ones; `unresolved` calls none; evidence lies inside the caller.
+`checker`, `di-binding`, `route-action`, `self` or `argument-flow`; `probable`
+calls one target or 2–16 ambiguous ones; `unresolved` calls none; evidence lies
+inside the caller.
 Merging keeps identical functions once, keeps the earlier inspector on a
 conflicting definition (`FUNCTION_CONFLICT`), and leaves documents without these
 collections unchanged. In the call web, an inspector that declares any function

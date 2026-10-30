@@ -159,6 +159,14 @@ test('functions, calls and entry points validate with optional record fields', (
   assert.equal(joined.connections[0].certainty, 'exact');
 });
 
+test('exact calls come from a checker, injection, action route, self or argument-flow resolver', () => {
+  for (const method of ['checker', 'di-binding', 'route-action', 'self', 'argument-flow']) {
+    const document = callDocument();
+    document.calls[0].method = method;
+    assert.equal(validateArchitectureObservations(document, { files }), document, method);
+  }
+});
+
 test('call-web contract violations are rejected', () => {
   const many = value => {
     const extra = Array.from({ length: 17 }, (_, index) => ({ ...fn(engine, 8, 'store'), id: `fn:${engine.path}#8:${index + 1}`, start: { line: 8, column: index + 1 }, end: { line: 8, column: index + 2 }, evidence: at(engine, 8, index + 1, 8, index + 2) }));
@@ -177,6 +185,7 @@ test('call-web contract violations are rejected', () => {
     'out-of-file function evidence': [value => value.functions[0].evidence = at(files[0], 1, 1, 1, 2), /evidence must be in its own file/u],
     'rule 1: exact with two targets': [value => { value.calls[0].targets.push(value.functions[2].id); }, /exact calls need one resolved target/u],
     'rule 1: exact by name only': [value => value.calls[0].method = 'same-file-name', /exact calls need one resolved target/u],
+    'rule 1: exact by receiver name': [value => value.calls[0].method = 'receiver-name', /exact calls need one resolved target/u],
     'rule 1: exact but ambiguous': [value => value.calls[0].resolution = 'ambiguous', /exact calls need one resolved target/u],
     'rule 2: probable resolved with two targets': [value => value.calls[1].resolution = 'resolved', /probable calls need/u],
     'rule 2: probable ambiguous with one target': [value => value.calls[1].targets.pop(), /probable calls need/u],
