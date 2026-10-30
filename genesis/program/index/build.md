@@ -156,7 +156,7 @@ management nor indexing edits project package manifests or lockfiles.
 - `programCity()` — projects validated explanatory modules without re-extracting functions.
 - `validateCityDocument()` — checks a Machine or Program City document's schema, fields and internal references.
 - `functionMatches()` — searches the canonical Machine City function inventory.
-- `callSitesInTree()` — extracts function and call sites for the call web in the indexing worker.
+- `callSiteCandidates()` — lists the files and grammar variants whose call sites the indexing worker extracts.
 - `buildCallWeb()` — resolves cached call sites for one snapshot and applies inspector precedence.
 - `discoverEntryPoints()` — lists language, manifest, Program and inspector entry points.
 

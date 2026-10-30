@@ -592,9 +592,9 @@ function calleeParts(node, language) {
   return { callee, nameNode, receiver };
 }
 
-function bindingsInTree(root, parser, language, point) {
+function bindingsInTree(imports, requires, language, point) {
   const bindings = [];
-  for (const node of findKinds(root, parser, CALL_IMPORT_KINDS[language] || [])) {
+  for (const node of imports) {
     const at = point(node.range().start);
     const add = (local, imported = local, extra = {}) => { if (local) bindings.push({ at, local, imported, ...extra }); };
     if (language === 'javascript') {
@@ -640,31 +640,40 @@ function bindingsInTree(root, parser, language, point) {
       }
     }
   }
-  if (language === 'javascript') {
-    for (const node of findKinds(root, parser, ['call_expression'])) {
-      if (safeField(node, 'function')?.text() !== 'require' || node.parent()?.kind() !== 'variable_declarator') continue;
-      const at = point(node.range().start);
-      const name = safeField(node.parent(), 'name');
-      if (name?.kind() === 'identifier') bindings.push({ at, local: name.text(), imported: '*', namespace: true });
-      else if (name?.kind() === 'object_pattern') {
-        for (const entry of name.children()) {
-          if (entry.kind() === 'shorthand_property_identifier_pattern') bindings.push({ at, local: entry.text(), imported: entry.text() });
-          else if (entry.kind() === 'pair_pattern') bindings.push({ at, local: safeField(entry, 'value')?.text(), imported: safeField(entry, 'key')?.text() });
-        }
+  // JavaScript `const name = require(...)` and `const { a, b: c } = require(...)`.
+  for (const node of requires) {
+    if (node.parent()?.kind() !== 'variable_declarator') continue;
+    const at = point(node.range().start);
+    const name = safeField(node.parent(), 'name');
+    if (name?.kind() === 'identifier') bindings.push({ at, local: name.text(), imported: '*', namespace: true });
+    else if (name?.kind() === 'object_pattern') {
+      for (const entry of name.children()) {
+        if (entry.kind() === 'shorthand_property_identifier_pattern') bindings.push({ at, local: entry.text(), imported: entry.text() });
+        else if (entry.kind() === 'pair_pattern') bindings.push({ at, local: safeField(entry, 'value')?.text(), imported: safeField(entry, 'key')?.text() });
       }
     }
   }
   return bindings.filter(entry => entry.local && entry.imported);
 }
 
-export function callSitesInTree(root, { language, parser, lineOffset = 0, columnOffset = 0, source }) {
+function callSitesInTree(root, { language, parser, lineOffset = 0, columnOffset = 0, source }) {
   const definition = CALL_SITES[language];
   const point = value => ({ line: value.line + lineOffset + 1, column: value.column + 1 + (value.line === 0 ? columnOffset : 0) });
-  const functions = findKinds(root, parser, Object.keys(definition.functions)).map(node => {
+  // One traversal finds every node of interest; the four roles use disjoint kinds.
+  const roles = new Map([
+    ...Object.keys(definition.functions).map(kind => [kind, 'functions']), ...definition.calls.map(kind => [kind, 'calls']),
+    ...definition.containers.map(kind => [kind, 'containers']), ...(CALL_IMPORT_KINDS[language] || []).map(kind => [kind, 'imports']),
+  ]);
+  const found = { functions: [], calls: [], containers: [], imports: [] };
+  for (const node of findKinds(root, parser, [...roles.keys()])) {
+    const kind = node.kind();
+    found[roles.get(kind)].push({ node, kind });
+  }
+  const functions = found.functions.map(({ node, kind }) => {
     const range = node.range();
-    return { node, startIndex: range.start.index, endIndex: range.end.index, start: point(canonicalStart(node)), end: point(range.end) };
+    return { node, kind, startIndex: range.start.index, endIndex: range.end.index, start: point(canonicalStart(node)), end: point(range.end) };
   }).sort((left, right) => left.startIndex - right.startIndex || right.endIndex - left.endIndex);
-  const containers = findKinds(root, parser, definition.containers).map(node => {
+  const containers = found.containers.map(({ node }) => {
     const range = node.range();
     return { name: callContainerName(node, language), startIndex: range.start.index, endIndex: range.end.index };
   }).sort((left, right) => left.startIndex - right.startIndex);
@@ -687,16 +696,16 @@ export function callSitesInTree(root, { language, parser, lineOffset = 0, column
   const owners = innermost(functions, containers);
   const records = functions.map((entry, index) => {
     entry.index = index;
-    const base = definition.functions[entry.node.kind()];
+    const base = definition.functions[entry.kind];
     const parent = parents.get(entry);
     const owner = owners.get(entry);
     // A class member is directly inside its class, not inside a local function.
     const member = owner && (!parent || owner.startIndex > parent.startIndex) ? owner : null;
     const objectOwner = language === 'javascript' ? objectOwnerName(entry.node) : null;
+    // Only JavaScript names an anonymous callable after the binding that holds it.
     let name = '';
-    if (base === 'arrow' || base === 'closure') { if (language === 'javascript') { try { name = declaredName(entry.node); } catch { name = ''; } } }
-    else { try { name = declaredName(entry.node); } catch { name = ''; } }
-    const container = objectOwner || member?.name || owner?.name || (entry.node.kind() === 'method_declaration' && language === 'go' ? containerName(entry.node, language) : null);
+    if (language === 'javascript' || (base !== 'arrow' && base !== 'closure')) { try { name = declaredName(entry.node); } catch { name = ''; } }
+    const container = objectOwner || member?.name || owner?.name || (entry.kind === 'method_declaration' && language === 'go' ? containerName(entry.node, language) : null);
     let kind = base;
     if (base === 'function' || base === 'method') kind = (member || objectOwner) && CONSTRUCTOR_NAMES.has(name) ? 'constructor' : base === 'method' || member ? 'method' : 'function';
     const record = { name, kind, start: entry.start, end: entry.end, parent: parent ? parent.index : -1 };
@@ -704,31 +713,35 @@ export function callSitesInTree(root, { language, parser, lineOffset = 0, column
     if (language === 'javascript' && entry.node.parent()?.kind() === 'export_statement' && entry.node.parent().children().some(child => child.kind() === 'default')) record.default = true;
     return record;
   });
-  const calls = findKinds(root, parser, definition.calls).map(node => {
+  const requires = [];
+  const calls = found.calls.map(({ node }) => {
     const range = node.range();
     const { callee, nameNode, receiver } = calleeParts(node, language);
-    const calleeStart = (receiver || callee || nameNode || node).range().start.index;
-    const calleeEnd = (nameNode || callee || node).range().end.index;
-    const record = { name: nameNode ? nameNode.text() : null, callee: source.slice(calleeStart, Math.max(calleeStart, calleeEnd)).replace(/\s+/gu, ' ').slice(0, 120), at: point((nameNode || node).range().start), start: point(range.start), end: point(range.end), startIndex: range.start.index };
+    const nameRange = (nameNode || callee || node).range();
+    const receiverRange = receiver?.range();
+    const calleeStart = (receiverRange || (callee || nameNode || node).range()).start.index;
+    const name = nameNode ? nameNode.text() : null;
+    const record = { name, callee: source.slice(calleeStart, Math.max(calleeStart, nameRange.end.index)).replace(/\s+/gu, ' ').slice(0, 120), at: point((nameNode ? nameRange : range).start), start: point(range.start), end: point(range.end), startIndex: range.start.index };
     if (receiver) {
-      record.receiver = source.slice(receiver.range().start.index, receiver.range().end.index).replace(/\s+/gu, ' ').slice(0, 120);
-      if (LITERAL_RECEIVER.test(receiver.kind()) && !PROJECT_LITERAL.has(receiver.kind())) record.literal = true;
-    }
+      record.receiver = source.slice(receiverRange.start.index, receiverRange.end.index).replace(/\s+/gu, ' ').slice(0, 120);
+      const kind = receiver.kind();
+      if (LITERAL_RECEIVER.test(kind) && !PROJECT_LITERAL.has(kind)) record.literal = true;
+    } else if (language === 'javascript' && name === 'require' && nameNode === callee) requires.push(node);
     return record;
   });
   const callers = innermost(calls, functions);
   for (const call of calls) { call.from = callers.get(call)?.index ?? -1; delete call.startIndex; }
-  return { functions: records, calls, bindings: bindingsInTree(root, parser, language, point) };
+  return { functions: records, calls, bindings: bindingsInTree(found.imports.map(({ node }) => node), requires, language, point) };
 }
 
 // Identical content parsed by a different grammar is a different extraction.
-export function callSiteVariant(filePath, indexer) {
+function callSiteVariant(filePath, indexer) {
   if (indexer === 'javascript') return filePath.endsWith('.vue') ? 'vue' : javascriptParser(filePath);
   if (indexer === 'cpp') return cFamilyParser(filePath);
   return indexer;
 }
 
-export function moduleEnd(source) {
+function moduleEnd(source) {
   const lines = source.split('\n');
   return { line: lines.length, column: lines.at(-1).length + 1 };
 }

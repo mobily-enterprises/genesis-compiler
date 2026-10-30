@@ -36,8 +36,8 @@ const EXPECTED = {
       'app.js#Runner.start lib.twice probable/import-scope -> lib.js#twice', 'app.js#Runner.start main probable/import-scope -> lib.js#main',
       'app.js#Runner.start local probable/same-file-name -> app.js#local', 'app.js#Runner.start value.format probable/receiver-name -> lib.js#format | other.js#format',
       'app.js#Runner.start this.missing unresolved/none', 'app.js#Runner.start callback unresolved/none', 'app.test.js#<module> helper probable/import-scope -> lib.js#helper',
-      'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'Widget.vue#save helper probable/import-scope -> lib.js#helper'],
-    dropped: ['fs.readFileSync', '[1, 2].map', 'console.log', 'describe'],
+      'app.test.js#<module> show probable/import-scope -> other.js#format', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'lib.js#twice helper probable/same-file-name -> lib.js#helper', 'Widget.vue#save helper probable/import-scope -> lib.js#helper'],
+    dropped: ['fs.readFileSync', '[1, 2].map', 'console.log', 'require'],
   },
   python: {
     functions: ['pkg/__init__.py module  1:1', 'pkg/__init__.py function greet 4:1', 'pkg/app.py module  1:1', 'pkg/app.py method Service.helper 8:5', 'pkg/app.py method Service.run 11:5',
@@ -178,6 +178,7 @@ test('adapter functions replace the generic baseline per file and calls into tho
     'app.js#Runner.start this.missing unresolved/none',
     'app.js#Runner.start callback unresolved/none',
     'app.test.js#<module> helper probable/import-scope -> lib.js#helper',
+    'app.test.js#<module> show probable/import-scope -> other.js#format',
     // Generic calls originating in lib.js are replaced by the adapter's.
     'lib.js#twice helper exact/checker -> lib.js#helper',
     'Widget.vue#save helper probable/import-scope -> lib.js#helper',
