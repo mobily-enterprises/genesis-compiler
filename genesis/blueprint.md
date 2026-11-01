@@ -37,15 +37,22 @@ compatibility, operational, security, or reliability expectations and record
 specific project obligations without turning advanced techniques into an
 automatic default.
 Every approach keeps verification proportional to the change: relevant checks
-share setup where appropriate, complete logs remain in local artifacts, and
-agents read concise results before expanding failure evidence. Browser checks
+share setup where appropriate, long checks are bounded by a time limit, complete
+logs remain in local artifacts, and agents read concise results before
+expanding failure evidence. Browser checks
 use targeted observations and meaningful visual checkpoints. This guidance
 works with any host and preserves required coverage, isolation, exit status
 and the project's policy for broad or final checks.
 
 The person may also choose a project-wide collaboration approach: tone, answer
-length, assumed experience, explanation style, and additional authored
-requirements. The choice follows the project, applies to future conversations,
+length, assumed experience, explanation style, how agents handle long checks,
+and additional authored requirements. For long checks the person chooses
+between conservative handling, where each check runs unattended and reports
+once when it ends, saving the most tokens, and normal handling, where agents
+follow a check's progress and stop a clearly broken run sooner at a higher
+token cost. Until the person has chosen, the agent asks them once, early,
+before its first long check, records the answer, and works conservatively in
+the meantime. The choice follows the project, applies to future conversations,
 and remains useful with any coding agent or host rather than belonging to one
 editor.
 These configured choices apply to progress updates as well as final answers.

@@ -43,6 +43,7 @@ test('CLI inspects and updates the collaboration approach', async (t) => {
   const shown = await exec(process.execPath, [
     cli, 'collaboration', 'show', '--project-root', root, '--json',
   ]);
+  const unset = await exec(process.execPath, [cli, 'collaboration', 'show', '--project-root', root]);
   const selected = await exec(process.execPath, [
     cli,
     'collaboration',
@@ -51,14 +52,25 @@ test('CLI inspects and updates the collaboration approach', async (t) => {
     'balanced',
     'expert',
     'conclusions',
+    'normal',
     'Be candid.',
     '--project-root',
     root,
     '--json',
   ]);
 
+  const chosen = await exec(process.execPath, [cli, 'collaboration', 'show', '--project-root', root]);
+  await assert.rejects(
+    exec(process.execPath, [cli, 'collaboration', 'set', 'direct', 'balanced', 'expert', 'conclusions', '--project-root', root]),
+    (error) => /CLI_COLLABORATION_VALUES_REQUIRED/u.test(error.stderr),
+  );
+
   assert.equal(JSON.parse(shown.stdout).tone, 'encouraging');
+  assert.equal(JSON.parse(shown.stdout).longChecks, null);
+  assert.match(unset.stdout, /^Long checks: unset \(conservative until chosen\)$/mu);
+  assert.match(chosen.stdout, /^Long checks: normal$/mu);
   assert.equal(JSON.parse(selected.stdout).tone, 'direct');
+  assert.equal(JSON.parse(selected.stdout).longChecks, 'normal');
   assert.match(
     await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8'),
     /## Project requirements\n\nBe candid\./u,

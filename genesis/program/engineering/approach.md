@@ -30,8 +30,11 @@ When a concrete requirement makes material complexity necessary, the agent must
 explain why the direct design is insufficient and ask before writing it.
 The shared baseline also directs focused verification, batched setup and
 compact evidence, including targeted browser observations and meaningful visual
-checkpoints instead of repeated full-page output. Complete logs remain in local artifacts; agents preserve
+checkpoints instead of repeated full-page output. Long checks are bounded by a
+time limit. Complete logs remain in local artifacts; agents preserve
 exit status and startup/cleanup failures while reading only the evidence needed.
+Whether an agent watches a long check while it runs is the Collaboration
+approach's Long checks choice, not part of the baseline.
 Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
 init` records that default without replacing existing authored material.

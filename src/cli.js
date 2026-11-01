@@ -55,7 +55,7 @@ const USAGE = `Usage:
   genesis adopt [product guidance...]
   genesis codex install
   genesis collaboration show
-  genesis collaboration set <tone> <response-length> <experience> <explanation-style> [project requirements...]
+  genesis collaboration set <tone> <response-length> <experience> <explanation-style> <long-checks> [project requirements...]
   genesis engineering list
   genesis engineering show [profile]
   genesis engineering set <profile>
@@ -178,10 +178,10 @@ function parseCommand(argv) {
     if (action === 'show' && operands.length !== 1) {
       fail('CLI_EXTRA_ARGUMENT', 'Command collaboration show accepts no extra arguments.');
     }
-    if (action === 'set' && operands.length < 5) {
+    if (action === 'set' && operands.length < 6) {
       fail(
         'CLI_COLLABORATION_VALUES_REQUIRED',
-        'Command collaboration set requires tone, response length, experience, and explanation style.',
+        'Command collaboration set requires tone, response length, experience, explanation style, and long checks.',
       );
     }
   } else if (command === 'stack') {
@@ -279,6 +279,7 @@ function writeCollaboration(result) {
   line(process.stdout, `Response length: ${result.responseLength}`);
   line(process.stdout, `Assumed experience: ${result.experience}`);
   line(process.stdout, `Explanation style: ${result.explanationStyle}`);
+  line(process.stdout, `Long checks: ${result.longChecks || 'unset (conservative until chosen)'}`);
   if (result.requirements) {
     line(process.stdout, 'Project requirements:');
     line(process.stdout, result.requirements);
@@ -516,7 +517,8 @@ async function execute({ command, operands, options }, { signal, hostContext = n
         responseLength: operands[2],
         experience: operands[3],
         explanationStyle: operands[4],
-        ...(operands.length > 5 ? { requirements: operands.slice(5).join(' ') } : {}),
+        longChecks: operands[5],
+        ...(operands.length > 6 ? { requirements: operands.slice(6).join(' ') } : {}),
       }),
     };
   }

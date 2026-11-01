@@ -180,8 +180,8 @@ Genesis keeps each instruction at one useful level:
 - `genesis/blueprint.md`, `genesis/program/`, and `genesis/stack.md` are the
   project's own intent, explanation, and selected technical composition.
 - `genesis/collaboration.md` selects Genesis-owned tone, response-length,
-  assumed-experience, and explanation-style instructions plus optional authored
-  project requirements.
+  assumed-experience, explanation-style, and long-checks instructions plus
+  optional authored project requirements.
 - `profiles/engineering/*.md` owns the installed versioned engineering
   profiles. `genesis/engineering.md` selects one profile and records explicit
   project requirements. A universal complexity gate is composed ahead of the

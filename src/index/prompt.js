@@ -167,6 +167,7 @@ function collaborationPromptContext(collaboration) {
     responseLength: collaboration.responseLength,
     experience: collaboration.experience,
     explanationStyle: collaboration.explanationStyle,
+    longChecks: collaboration.longChecks || 'unset',
     requirements: collaboration.requirements || 'Nothing.',
   };
 }

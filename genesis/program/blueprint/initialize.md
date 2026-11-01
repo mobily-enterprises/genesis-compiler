@@ -28,7 +28,7 @@ selecting technology or replacing existing authored material.
 ## Public contract
 
 `initialize()` creates an empty `genesis/blueprint.md`, a default collaboration
-declaration, a default focused `genesis/engineering.md`, an empty optional
+declaration that leaves the Long checks choice to the person, a default focused `genesis/engineering.md`, an empty optional
 `genesis/stack.md`, the current
 `genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,
 and the project-local Codex, Claude Code and OpenCode guidance adapters while preserving

@@ -74,6 +74,18 @@ const DIMENSIONS = {
       guidance: 'Explain the practical reasoning behind decisions in a teaching-oriented way.',
     },
   },
+  longChecks: {
+    conservative: {
+      name: 'Conservative',
+      description: 'Saves the most tokens; results arrive only when each check ends.',
+      guidance: 'Run each long check as one unattended command, bounded by a time limit, that writes its complete output to a local file and exits with its status, so it ends with a single completion signal. Do not watch it while it runs: no progress monitors, log tails, repeated status checks or interim reports. Pass this on to any agent you delegate checks to.',
+    },
+    normal: {
+      name: 'Normal',
+      description: 'Reacts sooner, uses more tokens.',
+      guidance: 'You may follow a long check\'s progress while it runs and stop a clearly broken run early. Still keep its full output in files and read only what you need.',
+    },
+  },
 };
 
 const SECTION_FIELDS = Object.freeze({
@@ -81,7 +93,12 @@ const SECTION_FIELDS = Object.freeze({
   'Response length': 'responseLength',
   'Assumed experience': 'experience',
   'Explanation style': 'explanationStyle',
+  'Long checks': 'longChecks',
 });
+
+// A missing optional section is an unmade choice, not a default.
+const OPTIONAL_SECTIONS = new Set(['Long checks']);
+const LONG_CHECKS_UNTIL_CHOSEN = 'conservative';
 
 export const DEFAULT_COLLABORATION = Object.freeze({
   tone: 'encouraging',
@@ -196,6 +213,15 @@ function collaborationCatalog() {
   ]));
 }
 
+function unsetLongChecksGuidance(value) {
+  const choices = DIMENSIONS.longChecks;
+  return [
+    'The project has not chosen how agents handle long checks such as test suites and builds. Ask the person once, early, before running the first long check, which option they want:',
+    ...Object.entries(choices).map(([id, choice]) => `- \`${id}\`: ${choice.description}`),
+    `Record the answer with \`genesis collaboration set ${value.tone} ${value.responseLength} ${value.experience} ${value.explanationStyle} <${Object.keys(choices).join('|')}>\`. Until the person answers, use \`${LONG_CHECKS_UNTIL_CHOSEN}\`: ${choices[LONG_CHECKS_UNTIL_CHOSEN].guidance}`,
+  ].join('\n');
+}
+
 function collaborationGuidance(value) {
   return [
     'Apply the configured tone, response length, assumed experience, and explanation style to every user-facing message, including progress updates and final responses.',
@@ -217,6 +243,10 @@ function collaborationGuidance(value) {
     '## Explanation style',
     '',
     DIMENSIONS.explanationStyle[value.explanationStyle].guidance,
+    '',
+    '## Long checks',
+    '',
+    value.longChecks ? DIMENSIONS.longChecks[value.longChecks].guidance : unsetLongChecksGuidance(value),
     ...(value.requirements ? [
       '',
       '## Project requirements',
@@ -231,17 +261,17 @@ export function parseCollaborationSource(source) {
   const parsed = sections(source);
   const expected = new Set([...Object.keys(SECTION_FIELDS), 'Project requirements']);
   const unknown = [...parsed.sections.keys()].filter((name) => !expected.has(name));
-  const missing = [...expected].filter((name) => !parsed.sections.has(name));
+  const missing = [...expected].filter((name) => !parsed.sections.has(name) && !OPTIONAL_SECTIONS.has(name));
   if (unknown.length > 0 || missing.length > 0) {
     throw new GenesisError(
       'COLLABORATION_INVALID',
-      `${COLLABORATION_PATH} needs only Tone, Response length, Assumed experience, Explanation style, and Project requirements sections.`,
+      `${COLLABORATION_PATH} needs only Tone, Response length, Assumed experience, Explanation style, optional Long checks, and Project requirements sections.`,
       { path: COLLABORATION_PATH },
     );
   }
   const values = Object.fromEntries(Object.entries(SECTION_FIELDS).map(([sectionName, field]) => [
     field,
-    dimensionValue(parsed.sections, sectionName, field),
+    parsed.sections.has(sectionName) ? dimensionValue(parsed.sections, sectionName, field) : null,
   ]));
   const requirementsSource = sectionText(parsed.sections, 'Project requirements');
   if (!requirementsSource) {
@@ -296,6 +326,7 @@ function renderCollaboration(value) {
     '',
     `- \`${value.explanationStyle}\``,
     '',
+    ...(value.longChecks === null ? [] : ['## Long checks', '', `- \`${value.longChecks}\``, '']),
     '## Project requirements',
     '',
     value.requirements || '- Nothing.',
@@ -340,6 +371,7 @@ export async function inspectProjectCollaboration({ projectRoot } = {}) {
 export async function setProjectCollaboration({
   experience,
   explanationStyle,
+  longChecks,
   projectRoot,
   requirements,
   responseLength,
@@ -352,6 +384,7 @@ export async function setProjectCollaboration({
     responseLength: responseLength ?? current.responseLength,
     experience: experience ?? current.experience,
     explanationStyle: explanationStyle ?? current.explanationStyle,
+    longChecks: longChecks ?? current.longChecks,
     requirements: requirements ?? current.requirements,
   }));
   const rendered = renderCollaboration(next);
@@ -367,6 +400,7 @@ export async function setProjectCollaboration({
     responseLength: next.responseLength,
     experience: next.experience,
     explanationStyle: next.explanationStyle,
+    longChecks: next.longChecks,
     requirements: next.requirements,
     choices: collaborationCatalog(),
     guidance: collaborationGuidance(next),

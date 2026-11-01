@@ -21,6 +21,7 @@ test('collaboration inspection owns the portable choices and default expansions'
   assert.equal(result.responseLength, 'concise');
   assert.equal(result.experience, 'comfortable');
   assert.equal(result.explanationStyle, 'concise');
+  assert.equal(result.longChecks, null);
   assert.equal(result.requirements, '');
   assert.deepEqual(result.choices.tone.map(({ id }) => id), [
     'encouraging',
@@ -33,6 +34,10 @@ test('collaboration inspection owns the portable choices and default expansions'
     'Playful and cheeky',
     'Direct',
     'Crisp and military',
+  ]);
+  assert.deepEqual(result.choices.longChecks.map(({ id, name }) => [id, name]), [
+    ['conservative', 'Conservative'],
+    ['normal', 'Normal'],
   ]);
   assert.match(result.guidance, /without empty praise/u);
   assert.match(result.guidance, /Apply the configured tone, response length, assumed experience, and explanation style/u);
@@ -120,4 +125,73 @@ test('collaboration grammar rejects unknown choices and structure-breaking requi
     inspectCollaboration({ projectRoot: root }),
     (error) => error.code === 'COLLABORATION_INVALID',
   );
+});
+
+const LONG_CHECKS_QUESTION = 'The project has not chosen how agents handle long checks such as test suites and builds. Ask the person once, early, before running the first long check, which option they want:\n'
+  + '- `conservative`: Saves the most tokens; results arrive only when each check ends.\n'
+  + '- `normal`: Reacts sooner, uses more tokens.\n'
+  + 'Record the answer with `genesis collaboration set encouraging concise comfortable concise <conservative|normal>`. Until the person answers, use `conservative`: Run each long check as one unattended command';
+const LONG_CHECKS_CHOICES = [
+  ['conservative', 'Do not watch it while it runs: no progress monitors, log tails, repeated status checks or interim reports. Pass this on to any agent you delegate checks to.'],
+  ['normal', "You may follow a long check's progress while it runs and stop a clearly broken run early."],
+];
+
+test('an unset Long checks choice asks the person and stays unset until chosen', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const file = path.join(root, 'genesis/collaboration.md');
+  const before = await readFile(file, 'utf8');
+  assert.doesNotMatch(before, /Long checks/u);
+
+  const session = await projectSessionContext({ projectRoot: root });
+  const prompt = await generatePrompt({ projectRoot: root });
+  for (const output of [session.output, prompt.prompt]) {
+    assert.ok(output.includes(`## Long checks\n\n${LONG_CHECKS_QUESTION}`));
+    assert.ok(output.includes(LONG_CHECKS_CHOICES[0][1]));
+    assert.equal(output.includes(LONG_CHECKS_CHOICES[1][1]), false);
+  }
+
+  const rewritten = await setCollaboration({ projectRoot: root, tone: 'direct' });
+  assert.equal(rewritten.longChecks, null);
+  assert.doesNotMatch(await readFile(file, 'utf8'), /Long checks/u);
+  assert.match(rewritten.guidance, /genesis collaboration set direct concise comfortable concise <conservative\|normal>/u);
+});
+
+test('a chosen Long checks option reaches session guidance and prompts without the question or a contradicting baseline', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  for (const [longChecks, expected] of LONG_CHECKS_CHOICES) {
+    const selected = await setCollaboration({ projectRoot: root, longChecks });
+    const source = await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8');
+    const session = await projectSessionContext({ projectRoot: root });
+    const prompt = await generatePrompt({ projectRoot: root });
+    const chosen = selected.choices.longChecks.find(({ id }) => id === longChecks);
+    assert.equal(selected.longChecks, longChecks);
+    assert.match(source, new RegExp(`## Explanation style\n\n- \`concise\`\n\n## Long checks\n\n- \`${longChecks}\`\n\n## Project requirements`, 'u'));
+    for (const output of [session.output, prompt.prompt]) {
+      assert.ok(output.includes(`## Long checks\n\n${chosen.guidance}`));
+      assert.ok(output.includes(expected));
+      assert.match(output, /Bound each long check by a time limit/u);
+      assert.doesNotMatch(output, /has not chosen how agents handle long checks/u);
+      for (const [other, guidance] of LONG_CHECKS_CHOICES) {
+        if (other !== longChecks) assert.equal(output.includes(guidance), false);
+      }
+    }
+  }
+  const kept = await setCollaboration({ projectRoot: root, tone: 'direct' });
+  assert.equal(kept.longChecks, 'normal');
+});
+
+test('an unknown Long checks choice fails with the valid options', async (t) => {
+  const root = await testProject(t);
+  const file = path.join(root, 'genesis/collaboration.md');
+  const before = await readFile(file, 'utf8');
+  const invalid = (error) => error.code === 'COLLABORATION_INVALID'
+    && error.message === 'Long checks must be exactly one backticked choice: conservative, normal.';
+  for (const longChecks of ['eager', '']) {
+    await assert.rejects(setCollaboration({ projectRoot: root, longChecks }), invalid);
+  }
+  assert.equal(await readFile(file, 'utf8'), before);
+  for (const section of ['## Long checks\n\n- `eager`\n\n', '## Long checks\n\n']) {
+    await writeFile(file, before.replace('## Project requirements', `${section}## Project requirements`));
+    await assert.rejects(inspectCollaboration({ projectRoot: root }), invalid);
+  }
 });

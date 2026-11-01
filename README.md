@@ -294,6 +294,10 @@ than in a host-private policy or a repeated user-message prefix:
 
 - `concise`
 
+## Long checks
+
+- `conservative`
+
 ## Project requirements
 
 - Nothing.
@@ -303,7 +307,7 @@ Inspect or change it without parsing Markdown yourself:
 
 ```bash
 genesis collaboration show
-genesis collaboration set direct balanced expert conclusions "Be candid."
+genesis collaboration set direct balanced expert conclusions normal "Be candid."
 ```
 
 Genesis owns the supported choices and their concise expansions. Authored
@@ -314,6 +318,26 @@ with technical depth and terminology matched to the selected experience level.
 Updates should describe actual progress, findings, decisions, or blockers,
 rather than announce compliance with guidance or reassure the user about
 unrelated behavior staying unchanged.
+
+The Long checks choice sets how agents handle test suites, builds and other long
+checks. `conservative` runs each one as a single unattended, time-limited
+command that writes its output to a local file and ends with one completion
+signal; the agent does not watch it while it runs and passes this on to agents
+it delegates checks to. It saves the most tokens, and results arrive only when
+each check ends. `normal` lets the agent follow a check's progress and stop a
+clearly broken run early, reacting sooner for more tokens. Both keep the
+Engineering baseline's time limit, local output files, exit status and concise
+evidence reading.
+
+The choice belongs to the person, so Genesis never makes it for them. `genesis
+init`, migration and `setCollaboration()` calls that do not pass `longChecks`
+leave `## Long checks` out. While it is absent, `longChecks` is `null` and the
+session guidance asks the agent to put both options to the person once, early,
+before the first long check, to record the answer with `genesis collaboration
+set` (the guidance spells out the command with the current choices), and to use
+`conservative` until then. Once the section exists, the guidance carries only
+the chosen option. A present section with any other value is rejected with the
+valid choices listed.
 
 Persistent hosts should install `projectSessionContext()` once when a provider
 conversation is created or refreshed. They may then generate task prompts with

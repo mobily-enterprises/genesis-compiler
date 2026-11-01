@@ -388,7 +388,7 @@ test('Claude hook parts preserve all guidance and report overflow without partia
   };
   const input = JSON.stringify({ session_id: 'claude-proof' });
   const projectRequirements = `${'Guidance line.\n'.repeat(700)}End marker. 🐕`;
-  await writeFile(path.join(root, 'genesis/collaboration.md'), `# Collaboration approach\n\n## Tone\n\n- \`encouraging\`\n\n## Response length\n\n- \`concise\`\n\n## Assumed experience\n\n- \`comfortable\`\n\n## Explanation style\n\n- \`concise\`\n\n## Project requirements\n\n${projectRequirements}\n`);
+  await writeFile(path.join(root, 'genesis/collaboration.md'), `# Collaboration approach\n\n## Tone\n\n- \`encouraging\`\n\n## Response length\n\n- \`concise\`\n\n## Assumed experience\n\n- \`comfortable\`\n\n## Explanation style\n\n- \`concise\`\n\n## Long checks\n\n- \`conservative\`\n\n## Project requirements\n\n${projectRequirements}\n`);
   let plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
   assert.equal(plain.code, 0);
   assert.ok(plain.stdout.length > 10000);
