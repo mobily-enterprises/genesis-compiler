@@ -16,6 +16,10 @@
 
 - `concise`
 
+## Long checks
+
+- `conservative`
+
 ## Project requirements
 
 - Nothing.
