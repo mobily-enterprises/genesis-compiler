@@ -27,6 +27,13 @@ https://mobily-enterprises.github.io/jskit-ai/
   foundation, clone the whole framework repository, inspect unrelated package
   internals, or delegate research unless a concrete failure requires one exact
   investigation.
+- Before writing or reviewing JSKIT server code (a feature, provider, action,
+  service, repository, route, error or test), read the typed features guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features`.
+  `npm run lint` checks its rules through `@jskit-ai/config-eslint`, and each
+  finding links the section that explains it. Fix a finding in the code; excuse
+  one only with the guide's `readable-check: allow` comment and reason prefix.
+  Do not add project rules that repeat or contradict the guide.
 - When local authentication is selected, ask whether the relevant application
   surfaces are public or login-required and expose
   `AUTH_LOCAL_SESSION_SECRET` as a required environment name in the project's
@@ -149,6 +156,12 @@ https://mobily-enterprises.github.io/jskit-ai/
   locators, and retired tool manifests as migration evidence only. Translate
   live facts into current source/Stack and report remaining port work; do not
   add compatibility readers or claim adoption performed the port.
+- Compare the application's `eslint.config.mjs` with the foundation pattern's:
+  `typedFeaturesConfig` over the server and shared code of each converted
+  package, `sizeLimitsConfig` over all hand-written code and `formatterConfig`.
+  Report the packages not yet listed, and the findings that keep them out, as
+  remaining port work; never lower a rule to `warn` or excuse findings in bulk
+  to make lint pass.
 - Review the proposed `## Resource estimates` section (a host-owned opaque
   section whose grammar belongs to the consuming host) against the application's
   actual Outputs target ids and Workspace setup. Its initial Node development
@@ -247,6 +260,11 @@ https://mobily-enterprises.github.io/jskit-ai/
   and execute its audit.
 - Use JSKIT patterns, packages, resources, composables, screens, and placement
   seams instead of parallel framework plumbing.
+- For affected JSKIT server code, apply the typed features guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features`
+  and leave `npm run lint` without findings: collaborators required and typed,
+  actions one line from `create<Name>Actions`, refusals with their own code,
+  the environment from the caller, files under 750 lines.
 - Treat copied pattern source as app-owned and customizable. Adapt routes,
   placements, and infrastructure tests coherently; when replacing a foundation
   route, update its baseline browser coverage instead of deleting it.
