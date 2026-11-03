@@ -34,6 +34,11 @@ https://mobily-enterprises.github.io/jskit-ai/
   finding links the section that explains it. Fix a finding in the code; excuse
   one only with the guide's `readable-check: allow` comment and reason prefix.
   Do not add project rules that repeat or contradict the guide.
+- Before writing or reviewing JSKIT client code (a Vue component, composable or
+  client provider), read the client features guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/client-features`.
+  Client code listed in `clientFeaturesConfig` is held to its rules as lint
+  errors, the same way the typed features rules hold server code.
 - When local authentication is selected, ask whether the relevant application
   surfaces are public or login-required and expose
   `AUTH_LOCAL_SESSION_SECRET` as a required environment name in the project's
