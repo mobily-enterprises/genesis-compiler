@@ -270,6 +270,12 @@ https://mobily-enterprises.github.io/jskit-ai/
   and leave `npm run lint` without findings: collaborators required and typed,
   actions one line from `create<Name>Actions`, refusals with their own code,
   the environment from the caller, files under 750 lines.
+- For affected JSKIT client code (Vue components, composables, client
+  providers), apply the client features guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/client-features`,
+  simple code first, and leave `npm run lint` without findings where the code
+  is listed in `clientFeaturesConfig`: options and props typed and required,
+  no probes, a fixed result shape, listeners released, no module state.
 - Treat copied pattern source as app-owned and customizable. Adapt routes,
   placements, and infrastructure tests coherently; when replacing a foundation
   route, update its baseline browser coverage instead of deleting it.
