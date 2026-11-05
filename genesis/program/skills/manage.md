@@ -48,6 +48,11 @@ the person asks, and never characterize direct `PATH` use as a fallback.
 User-facing updates follow the configured Collaboration approach, including
 technical depth and response length, and report concrete progress instead of
 announcing that the agent is following guidance.
+The project skill's verification guidance ships a user-visible change with its
+covering browser specs updated and run, has a failing spec classified as
+outdated or a regression before any spec changes, and treats test resources a
+managed host supplies as that host's contract, to be reported rather than
+compensated for in the project.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not

@@ -189,7 +189,10 @@ Unused turn hooks can be disabled before spawning a process; active hooks cache
 one result per user message and report bounded exit, signal, timing and stderr
 diagnostics on failure. The implementation skill keeps intentional Blueprint and affected Program changes
 aligned in the original turn, while selected Stack Post-change guidance is
-completed there.
+completed there. It ships a user-visible change with its covering browser specs
+updated and run, classifies a failing spec as outdated or a regression before
+changing it, and treats test resources a managed host supplies as that host's
+contract, reporting their defects instead of compensating in the project.
 
 A persistent host may add one stable host-owned contribution to that session
 guide and one separate untrusted contribution to selected real user turns. The
