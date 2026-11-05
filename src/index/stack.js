@@ -7,7 +7,10 @@ import {
   normalizeStackPackageName,
   readStackCatalog,
 } from './stack-catalog.js';
-import { composeStackCityPresentation } from './stack-city-presentation.js';
+import {
+  composeStackCityPresentation,
+  parseProjectCityExclusionLines,
+} from './stack-city-presentation.js';
 import { parseUiDiscovery } from './stack-ui-discovery.js';
 import { parsePackageDiscovery } from './stack-package-discovery.js';
 import { resolveStackPieces } from './stack-composition.js';
@@ -371,6 +374,13 @@ async function readStackWithContractMode(projectRoot, {
     source: 'project',
     diagnostics: [],
   }));
+  const cityExclusions = [...new Set([
+    ...cityPresentation.exclusions,
+    ...parseProjectCityExclusionLines(
+      extensions.find(entry => entry.name === 'City exclusions')?.lines,
+      { path: STACK_PATH },
+    ),
+  ])];
   const uiDiscovery = parseUiDiscovery(extensions.find(entry => entry.name === 'UI discovery')?.lines);
   const packageDiscovery = parsePackageDiscovery(extensions.find(entry => entry.name === 'Package discovery')?.lines);
   return {
@@ -378,7 +388,7 @@ async function readStackWithContractMode(projectRoot, {
     identityHash: sha256(stableJson({
       stackPackages: declaredPackages,
       components: components.map(({ id }) => id),
-      cityExclusions: cityPresentation.exclusions,
+      cityExclusions,
       cityRegions: cityPresentation.regions,
       verificationCommands: verificationCommands.map(({ label, argv }) => ({ label, argv })),
       environmentDefaults,
@@ -388,7 +398,7 @@ async function readStackWithContractMode(projectRoot, {
     })),
     components,
     stackPackages: declaredPackages,
-    cityExclusions: cityPresentation.exclusions,
+    cityExclusions,
     cityRegions: cityPresentation.regions,
     uiDiscovery,
     packageDiscovery,

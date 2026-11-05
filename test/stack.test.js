@@ -167,6 +167,56 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   await assert.rejects(access(path.join(root, '.agents/skills/jskit/SKILL.md')));
 });
 
+test('a project City exclusions section adds its Ignore globs to the component exclusions', async (t) => {
+  const exclusions = ['- Ignore `examples/**`', '- Ignore `**/test/**`'];
+  const root = await testProject(t, {
+    stack: ['jskit'],
+    sections: [{ name: 'City exclusions', lines: exclusions }],
+  });
+  const stack = await readStack(root);
+  assert.deepEqual(stack.cityExclusions, [
+    '**/test/**',
+    '**/tests/**',
+    '**/__tests__/**',
+    '**/*.test.*',
+    '**/*.spec.*',
+    'examples/**',
+  ]);
+  assert.match(
+    await readFile(path.join(root, 'genesis/stack.md'), 'utf8'),
+    /## City exclusions\n\n- Ignore `examples\/\*\*`\n- Ignore `\*\*\/test\/\*\*`\n/u,
+  );
+  const withoutSection = await testProject(t, { stack: ['jskit'] });
+  assert.notEqual(stack.identityHash, (await readStack(withoutSection)).identityHash);
+  const nothing = await testProject(t, {
+    stack: ['jskit'],
+    sections: [{ name: 'City exclusions', lines: ['- Nothing.'] }],
+  });
+  assert.equal((await readStack(nothing)).cityExclusions.includes('examples/**'), false);
+});
+
+test('a project City exclusions section rejects anything but distinct canonical Ignore globs', async (t) => {
+  for (const lines of [
+    [],
+    ['- Ignore `../examples/**`'],
+    ['- Ignore `examples/[ab]/**`'],
+    ['- Ignore `examples/**`', '- Ignore `examples/**`'],
+    ['- Match `examples` as `Examples`: `examples/**`'],
+  ]) {
+    const root = await testProject(t, {
+      stack: ['nodejs'],
+      materializeContracts: false,
+      syncSkills: false,
+      sections: [{ name: 'City exclusions', lines }],
+    });
+    await assert.rejects(
+      readStack(root),
+      (error) => error.code === 'STACK_INVALID' && /## City exclusions/u.test(error.message),
+      JSON.stringify(lines),
+    );
+  }
+});
+
 test('an external Stack package exposes concrete host recipes without framework inference', async (t) => {
   const root = await testProject(t, { stack: ['jskit'] });
   const pieces = await listStackCatalogPieces({

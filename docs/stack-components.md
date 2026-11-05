@@ -223,8 +223,11 @@ the installed Skill do not rewrite what an already-run command proved.
 
 `City regions` and `Indexers` control only the derived structural maps. Indexers
 identify language adapters. City regions can exclude test/spec paths and group
-indexed files into deterministic regions and campuses. Both projections are
-navigation data, not proof of complete runtime behavior.
+indexed files into deterministic regions and campuses. A project adds its own
+exclusions, such as example fixtures, in a `## City exclusions` section of
+`genesis/stack.md` with the same ``- Ignore `glob` `` lines (or `- Nothing.`);
+they add to the component exclusions. Both projections are navigation data, not
+proof of complete runtime behavior.
 
 ## Project customization
 

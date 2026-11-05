@@ -7,8 +7,8 @@ const FALLBACK_LINE = /^- Fallback `([^`]+)` as `([^`]+)`[ \t]*$/u;
 const REGEXP_SPECIAL = /[.+^${}()|[\]\\]/u;
 const compiledGlobPatterns = new Map();
 
-function invalid(piecePath, message) {
-  throw new GenesisError('STACK_PIECE_INVALID', message, { path: piecePath });
+function invalid(piecePath, message, code = 'STACK_PIECE_INVALID') {
+  throw new GenesisError(code, message, { path: piecePath });
 }
 
 function normalizedPrefix(value, piecePath) {
@@ -25,7 +25,7 @@ function normalizedPrefix(value, piecePath) {
   return prefix;
 }
 
-function normalizedGlob(value, piecePath) {
+function normalizedGlob(value, piecePath, { code, section = 'City regions' } = {}) {
   const pattern = String(value || '').trim();
   if (
     !pattern
@@ -37,7 +37,8 @@ function normalizedGlob(value, piecePath) {
   ) {
     invalid(
       piecePath,
-      '## City regions ignore patterns must be canonical project-relative globs using only * and ** wildcards.',
+      `## ${section} ignore patterns must be canonical project-relative globs using only * and ** wildcards.`,
+      code,
     );
   }
   return pattern;
@@ -154,6 +155,27 @@ export function parseStackCityPresentationLines(lines, { path = 'stack piece' } 
     }
   }
   return { exclusions, regions };
+}
+
+/**
+ * A project's own `## City exclusions` section removes paths no selected
+ * component can know about, such as example fixtures. It uses the City regions
+ * Ignore grammar and adds to the component exclusions.
+ */
+export function parseProjectCityExclusionLines(lines, { path }) {
+  if (lines === undefined) return [];
+  const content = lines.filter((line) => line.trim());
+  if (content.length === 1 && content[0].trim() === '- Nothing.') return [];
+  const options = { code: 'STACK_INVALID', section: 'City exclusions' };
+  const exclusions = content.map((line) => {
+    const ignore = line.match(IGNORE_LINE);
+    if (!ignore) invalid(path, '## City exclusions entries must each be one Ignore with a glob.', options.code);
+    return normalizedGlob(ignore[1], path, options);
+  });
+  if (exclusions.length === 0 || new Set(exclusions).size !== exclusions.length) {
+    invalid(path, '## City exclusions needs distinct Ignore entries or `- Nothing.`.', options.code);
+  }
+  return exclusions;
 }
 
 export function composeStackCityPresentation(components = []) {

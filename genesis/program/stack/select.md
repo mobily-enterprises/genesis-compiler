@@ -8,6 +8,7 @@ Records the technology guidance and checks that apply to the current project.
 - `src/cli.js`
 - Main: `src/index/stack.js`
 - `src/index/stack-ui-discovery.js`
+- `src/index/stack-city-presentation.js`
 - `src/index/stack-project-contracts.js`
 - `src/index/stack-composition.js`
 - `src/index/stack-environment-defaults.js`
@@ -112,3 +113,10 @@ canonical and within the project, with a distinct dependency directory. npm's
 technology guidance proposes `package.json` and `node_modules`; these do not
 become implicit runtime discovery or a new required contract for older projects.
 Unknown adapter IDs retain unavailable coverage instead of assuming npm.
+
+An optional project-owned `City exclusions` section lists ``- Ignore `glob` ``
+entries in the City regions Ignore grammar, or `- Nothing.`. It removes paths no
+selected component can know about, such as example fixtures, and adds them to
+the component exclusions; it never replaces them. Each glob must be canonical,
+project-relative, distinct and use only `*` and `**`; anything else fails the
+Stack read with `STACK_INVALID`. The globs join Stack identity.

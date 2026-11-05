@@ -263,6 +263,26 @@ test('recoverable parser diagnostics warn without blocking either City projectio
   assert.deepEqual(result.changedFiles, [MACHINE_CITY_PATH, PROGRAM_CITY_PATH]);
 });
 
+test('a project City exclusion leaves example fixtures out of Machine City and its commands', async (t) => {
+  const root = await testProject(t, {
+    stack: ['shell'],
+    sections: [{ name: 'City exclusions', lines: ['- Ignore `examples/**`'] }],
+    files: {
+      'run.sh': '#!/bin/sh\necho run\n',
+      'examples/demo/prove.sh': '#!/bin/sh\necho prove\n',
+    },
+  });
+  for (const file of ['run.sh', 'examples/demo/prove.sh']) await chmod(path.join(root, file), 0o755);
+
+  const { machine } = await indexCodebase({ projectRoot: root });
+
+  assert.deepEqual(
+    machine.architecture.entryPoints.filter(({ kind }) => kind === 'cli-command').map(({ file }) => file),
+    ['run.sh'],
+  );
+  assert.equal(machine.buildings.some(({ path: filePath }) => filePath.startsWith('examples/')), false);
+});
+
 test('JSKIT emits exact Machine City regions and package campuses without host inference', async (t) => {
   const root = await testProject(t, {
     stack: ['jskit'],

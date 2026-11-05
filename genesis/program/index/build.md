@@ -24,6 +24,7 @@ and hosts share the same navigation data.
 - `src/index/code-indexers/worker.js`
 - `src/index/program.js`
 - `src/index/stack-piece.js`
+- `src/index/stack-city-presentation.js`
 
 ## Public contract
 
@@ -40,7 +41,7 @@ or invalid evidence retains the previous artifact. The callback owns its finite
 execution and emits no Genesis-specific UI rules.
 
 `indexCodebase()` and `genesis index [function-or-path...]` inspect only
-Git-visible source, using parsers selected through the current Stack for symbol and dependency observations. Architecture retains an inventory and directory ownership for files outside the selected parser coverage.
+Git-visible source, using parsers selected through the current Stack for symbol and dependency observations. Paths matched by a component's City regions Ignore globs or by the project's own `City exclusions` stay out of every City, including its entry points. Architecture retains an inventory and directory ownership for files outside the selected parser coverage.
 They write deterministic `.genesis/machine-city.json` and
 `.genesis/program-city.json` projections and may return filtered function
 matches immediately.
