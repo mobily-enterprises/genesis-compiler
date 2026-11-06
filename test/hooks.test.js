@@ -392,12 +392,14 @@ test('Claude hook parts preserve all guidance and report overflow without partia
   let plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
   assert.equal(plain.code, 0);
   assert.ok(plain.stdout.length > 10000);
-  // Put an astral character exactly across the first part boundary.
-  const replacement = 'x'.repeat(8999 - plain.stdout.indexOf('Guidance line.')) + '🐕' + 'y'.repeat(10000);
+  // Put an astral character exactly across the first part boundary the project requirements reach.
+  const start = plain.stdout.indexOf('Guidance line.');
+  const boundary = 9000 * Math.ceil((start + 1) / 9000);
+  const replacement = 'x'.repeat(boundary - 1 - start) + '🐕' + 'y'.repeat(1000);
   const collaborationFile = path.join(root, 'genesis/collaboration.md');
   await writeFile(collaborationFile, (await readFile(collaborationFile, 'utf8')).replace(projectRequirements, replacement));
   plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
-  assert.equal(plain.stdout.slice(8999, 9001), '🐕');
+  assert.equal(plain.stdout.slice(boundary - 1, boundary + 1), '🐕');
   const parts = [];
   for (let part = 1; part <= 4; part++) {
     const native = await runCliWithInput(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
