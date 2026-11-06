@@ -12,6 +12,10 @@
     "genesis-project": {
       "hash": "sha256:95212f73c4c022d8d01bf7b63652f042a0f0e841a630fdcedbb7bcdc0e9a072e",
       "source": "genesis:skills/genesis-project"
+    },
+    "genesis-ui-pass": {
+      "hash": "sha256:052697026011dc33e361bdf3fee8e59bce851d7ba00727eb5413dcbe76592b3a",
+      "source": "genesis:skills/genesis-ui-pass"
     }
   }
 }
