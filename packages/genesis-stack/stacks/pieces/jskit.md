@@ -82,7 +82,12 @@ https://mobily-enterprises.github.io/jskit-ai/
   Routine browser-test startup reuses the isolated test schema, applies only
   pending migrations and resets fixtures deterministically; it does not drop or
   rebuild the database or run a production frontend build per check. Keep
-  fresh-schema migration checks separate.
+  fresh-schema migration checks separate. Integration tests restore
+  `TEST_DB_NAME` from a stored schema snapshot keyed by a digest of the
+  migration sources, as
+  `https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases`
+  describes; list, batch and write paths keep the query budgets of
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#budgets-at-realistic-counts`.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor

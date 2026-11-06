@@ -34,7 +34,10 @@ technology guidance for an agent the person already uses.
 ## Public contract
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,
-`program`, `blueprint`, `describe`, or `review`. `describe` asks an agent to
+`program`, `blueprint`, `describe`, or `review`. `review` also asks for what
+makes requests or tests slower than their work, such as per-row list reads,
+history-sized access checks, missing realistic-count budgets, test preparation
+that replays migrations and raised time limits. `describe` asks an agent to
 create or refresh the complete non-technical Blueprint and useful subsystem
 Program together. For a codebase too large for careful inspection in one pass,
 that prompt lets the agent choose and coordinate subagents while remaining

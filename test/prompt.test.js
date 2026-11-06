@@ -644,6 +644,7 @@ test('review prompt compares intent, implementation, explanation, and tests with
   assert.match(result.prompt, /"status": "unconfigured"/u);
   assert.match(result.prompt, /People can list notes\./u);
   assert.match(result.prompt, /warm query cache/u);
+  assert.match(result.prompt, /an access check whose cost grows with stored\s+history/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });
 

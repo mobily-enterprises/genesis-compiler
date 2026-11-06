@@ -43,6 +43,15 @@ expanding failure evidence. Browser checks
 use targeted observations and meaningful visual checkpoints. This guidance
 works with any host and preserves required coverage, isolation, exit status
 and the project's policy for broad or final checks.
+Every approach also keeps what the software builds fast as it grows: a request,
+job or test costs what the rows it handles cost, never what stored history
+costs. Lists read each table once, writes decide access once and visibility
+checks stay bounded by the rows they read. List, batch and write paths are
+tested at realistic row counts against a query or time budget. Test databases
+are prepared once per run from a stored snapshot checked by a digest, never by
+replaying the migration history, with one separate full-history check. A time
+limit only catches a hang: a slow check is diagnosed and fixed, never given a
+longer limit.
 
 The person may also choose a project-wide collaboration approach: tone, answer
 length, assumed experience, explanation style, how agents handle long checks,
@@ -146,7 +155,10 @@ without preventing the rest of the architecture from loading.
 
 People can also generate a read-only review prompt that asks their agent to
 compare Blueprint, code, Program, and tests, identify contradictions or gaps,
-and distinguish evidence from inference.
+and distinguish evidence from inference. It also reports what makes requests
+or tests slower than their work: per-row reads, history-sized access checks,
+paths without a realistic-count budget, test preparation that replays
+migrations, and time limits raised to absorb slowness.
 
 Each initialized project records the format of its Genesis files. A narrow
 format inspection gives hosts compatibility information without inventorying
@@ -192,7 +204,11 @@ aligned in the original turn, while selected Stack Post-change guidance is
 completed there. It ships a user-visible change with its covering browser specs
 updated and run, classifies a failing spec as outdated or a regression before
 changing it, and treats test resources a managed host supplies as that host's
-contract, reporting their defects instead of compensating in the project.
+contract, reporting their defects instead of compensating in the project. It
+verifies speed like behavior: a list, batch or write change ships with a
+realistic-count test under a fixed query or time budget, and a grown timing is
+traced to its cause rather than absorbed by a longer time limit, retries or
+smaller fixtures.
 
 A persistent host may add one stable host-owned contribution to that session
 guide and one separate untrusted contribution to selected real user turns. The

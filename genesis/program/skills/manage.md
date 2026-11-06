@@ -52,7 +52,11 @@ The project skill's verification guidance ships a user-visible change with its
 covering browser specs updated and run, has a failing spec classified as
 outdated or a regression before any spec changes, and treats test resources a
 managed host supplies as that host's contract, to be reported rather than
-compensated for in the project.
+compensated for in the project. It verifies speed like behavior: a list, batch
+or write change ships with a realistic-count test under a fixed query or time
+budget, and preparation, suite and slowest-case timings that grow are traced to
+their cause instead of being absorbed by a longer time limit, retries or smaller
+fixtures.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not

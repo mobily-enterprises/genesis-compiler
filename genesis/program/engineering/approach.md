@@ -35,6 +35,16 @@ time limit. Complete logs remain in local artifacts; agents preserve
 exit status and startup/cleanup failures while reading only the evidence needed.
 Whether an agent watches a long check while it runs is the Collaboration
 approach's Long checks choice, not part of the baseline.
+The baseline also keeps request, job and test cost proportional to the rows
+handled rather than to stored history: a list reads each table once, a write
+decides access once, and visibility checks are bounded by the rows read. List,
+batch and write paths get a realistic-count test under a fixed query or time
+budget; test databases and shared fixtures are prepared once per run from a
+stored schema and seed snapshot checked by a digest, never by replaying the
+migration history, with the full-history proof kept as one separate check.
+A time limit catches a hang only: a slower-than-needed check is measured and
+its cause fixed, never absorbed by a raised limit, retries, repeated calls or
+smaller data.
 Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
 init` records that default without replacing existing authored material.

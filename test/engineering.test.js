@@ -50,6 +50,9 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.equal(inspection.profile.id, 'durable.v1');
   assert.match(inspection.guidance, /smallest targeted change/u);
   assert.match(inspection.guidance, /current longevity or operational requirement/u);
+  assert.match(inspection.guidance, /A list reads each table once for the whole list/u);
+  assert.match(inspection.guidance, /never by replaying the full migration history inside the run/u);
+  assert.match(inspection.guidance, /A time limit catches a hang; it does not fix slowness/u);
   assert.match(inspection.guidance, /Support offline field work/u);
 });
 
