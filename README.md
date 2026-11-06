@@ -36,7 +36,7 @@ genesis/
 .codex/hooks.json    project-local Codex lifecycle integration
 .claude/settings.json project-local Claude Code lifecycle integration
 .opencode/plugins/   project-local OpenCode lifecycle integration
-.genesis/            local, git-ignored (`genesis init` adds the ignore lines)
+.genesis/            local, git-ignored (`genesis init` adds the ignore lines; `genesis index` reports CITY_FILES_TRACKED while Git tracks a City)
   machine-city.json  derived detailed source and function map
   program-city.json  derived simple subsystem and operation map
   call-web.json      derived function call web (`genesis index --call-web`)

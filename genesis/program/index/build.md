@@ -48,6 +48,12 @@ matches immediately.
 These replaceable JSON artifacts use compact serialization to reduce read and
 parse cost. They are local working-tree projections, ignored by Git rather than
 committed. Their schema, facts and default identity serialization are unchanged.
+A project that still tracks either City, such as one that committed them before
+`genesis init` began ignoring them, gets one `CITY_FILES_TRACKED` diagnostic in
+the result and the architecture's diagnostics, naming the exact fix: the
+`.gitignore` lines for any City its patterns do not match, then
+`git rm --cached` of the tracked copies and a commit. Indexing still writes the
+Cities.
 
 `indexCodebase({ callWeb: true })` and `genesis index --call-web` also write
 `.genesis/call-web.json` (`genesis.call-web.v1`), a compact function-level call

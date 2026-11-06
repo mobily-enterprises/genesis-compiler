@@ -308,6 +308,31 @@ async function callWebIgnored(root) {
   }
 }
 
+// The Cities are rebuilt from the working tree, so a copy Git tracks is stale
+// after every commit. Reports the exact fix: ignore lines for any City the
+// patterns miss (matched without the index, which never ignores tracked
+// files), then untracking the tracked copies.
+async function trackedCityDiagnostics(root) {
+  const cities = [MACHINE_CITY_PATH, PROGRAM_CITY_PATH];
+  const { stdout } = await runGit(root, ['ls-files', '-z', '--cached', '--', ...cities]);
+  const tracked = stdout.toString('utf8').split('\0').filter(Boolean);
+  if (tracked.length === 0) return [];
+  const unignored = [];
+  for (const city of cities) {
+    try {
+      await runGit(root, ['check-ignore', '--quiet', '--no-index', city]);
+    } catch (error) {
+      if (error.details?.status !== 1) throw error;
+      unignored.push(`\`/${city}\``);
+    }
+  }
+  const untrack = `\`git rm --cached -- ${tracked.join(' ')}\` and commit`;
+  const message = unignored.length
+    ? `Add ${unignored.join(' and ')} to .gitignore, then run ${untrack}`
+    : `Run ${untrack}`;
+  return [{ code: 'CITY_FILES_TRACKED', path: tracked[0], message }];
+}
+
 // Call sites are only checked for presence up front. Their values are read
 // when the call web is built, after the observation reader, so a host's
 // inspector never runs beside them.
@@ -382,6 +407,7 @@ export async function buildProjectIndex({
     if (await callWebIgnored(root)) callSites = await prepareCallSites(root, indexers, files);
     else callWebDiagnostics.push({ code: 'CALL_WEB_NOT_IGNORED', path: CALL_WEB_PATH, message: 'Add `/.genesis/call-web.json` to .gitignore' });
   }
+  const cityDiagnostics = await trackedCityDiagnostics(root);
   const extractionRoot = await extractionCacheRoot(root, 'extractions');
   const { contributions, diagnostics, cacheLocations } = await extractCodeIndexes({ indexers, files, projectRoot: root, signal, callSites: callSites?.misses.map(entry => entry.path) || [], cacheRoot: extractionRoot });
   if (callSites) {
@@ -430,7 +456,7 @@ export async function buildProjectIndex({
   }
   const architecture = machine.architecture;
   const discovered = await discoverEntryPoints({ projectRoot: root, architecture, functions: machine.functions, program });
-  architecture.diagnostics.push(...discovered.diagnostics, ...callWebDiagnostics);
+  architecture.diagnostics.push(...discovered.diagnostics, ...callWebDiagnostics, ...cityDiagnostics);
   architecture.capabilities.entryPoints = discovered.capability;
   let callWebDocument = null;
   let callWebSource = null;
@@ -478,7 +504,7 @@ export async function buildProjectIndex({
     if (callSites) await pruneExtractions(callSites.cacheRoot, callSites.candidates.map(entry => entry.location));
   }
   const allMatches = machine.functions.filter((entry) => functionMatches(entry, queries));
-  // Entry-point and call-web diagnostics are already part of the architecture's.
+  // Entry-point, call-web and tracked-City diagnostics are already part of the architecture's.
   const allDiagnostics = [...diagnostics, ...program.diagnostics, ...architectureDiagnostics];
   return {
     status: allDiagnostics.length > 0 ? 'completed-with-warning' : 'ready',

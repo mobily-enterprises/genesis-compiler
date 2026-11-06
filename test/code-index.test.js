@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { getContext, indexCodebase, initialize, validateCityDocument } from '../src/index.js';
 import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
 import { stableJson, stableJsonParts } from '../src/index/utils.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
-const STACK = ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
+const exec = promisify(execFile);
+const STACK = ['nodejs','python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
 
 async function writeProgramModule(root) {
   await writeSubsystemMap(root, [['catalog', ['genesis/program/catalog/list-items.md'], '.']]);
@@ -261,6 +264,48 @@ test('recoverable parser diagnostics warn without blocking either City projectio
   assert.equal(result.machine.status, 'completed-with-warning');
   assert.ok(result.diagnostics.some(({ code }) => code === 'CODE_INDEX_PARSE_RECOVERED'));
   assert.deepEqual(result.changedFiles, [MACHINE_CITY_PATH, PROGRAM_CITY_PATH]);
+});
+
+test('a City that Git tracks is reported with the exact fix until it is untracked', async (t) => {
+  const root = await testProject(t, {
+    files: { 'src/catalog.js': 'export function listItems() {}\n' },
+  });
+  const git = (...args) => exec('git', args, { cwd: root });
+  const tracked = async () => {
+    const result = await indexCodebase({ projectRoot: root });
+    const [diagnostic, ...repeated] = result.diagnostics.filter(({ code }) => code === 'CITY_FILES_TRACKED');
+    assert.deepEqual(repeated, []);
+    assert.equal(
+      result.machine.architecture.diagnostics.some(({ code }) => code === 'CITY_FILES_TRACKED'),
+      diagnostic !== undefined,
+    );
+    return diagnostic;
+  };
+  assert.equal(await tracked(), undefined);
+
+  await git('add', '--', MACHINE_CITY_PATH, PROGRAM_CITY_PATH);
+  assert.deepEqual(await tracked(), {
+    code: 'CITY_FILES_TRACKED',
+    path: MACHINE_CITY_PATH,
+    message: 'Add `/.genesis/machine-city.json` and `/.genesis/program-city.json` to .gitignore, then run `git rm --cached -- .genesis/machine-city.json .genesis/program-city.json` and commit',
+  });
+
+  // Patterns that already match a tracked file leave only the untracking.
+  await writeFile(path.join(root, '.gitignore'), '.genesis/\n');
+  assert.equal((await tracked()).message, 'Run `git rm --cached -- .genesis/machine-city.json .genesis/program-city.json` and commit');
+
+  // Each index rewrites the staged-but-uncommitted Cities, so the test forces the
+  // untracking; a committed City untracks without --force.
+  await writeFile(path.join(root, '.gitignore'), '/.genesis/machine-city.json\n');
+  await git('rm', '--cached', '--force', '--quiet', '--', MACHINE_CITY_PATH);
+  assert.deepEqual(await tracked(), {
+    code: 'CITY_FILES_TRACKED',
+    path: PROGRAM_CITY_PATH,
+    message: 'Add `/.genesis/program-city.json` to .gitignore, then run `git rm --cached -- .genesis/program-city.json` and commit',
+  });
+
+  await git('rm', '--cached', '--force', '--quiet', '--', PROGRAM_CITY_PATH);
+  assert.equal(await tracked(), undefined);
 });
 
 test('a project City exclusion leaves example fixtures out of Machine City and its commands', async (t) => {
