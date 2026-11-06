@@ -45,7 +45,8 @@ explaining any host's grammar. Technology run conventions live in ordinary
 Guidance: JSKIT's test-database identities and incremental browser-test
 startup, and its production mode (`NODE_ENV=production`), which its proposed
 `Deployment` sets on the Serve step only because JSKIT never sets it and
-installation must keep build tools; Laravel's environment-supplied `APP_KEY`, migration in its proposed
+installation must keep build tools, with `AUTH_LOCAL_SESSION_SECRET` listed as a
+generated secret so its production value is never committed; Laravel's environment-supplied `APP_KEY`, migration in its proposed
 Workspace setup, production deployment order and loopback-proxy trust; Node
 and Vite binding to a supplied host and port behind a proxy; and a short
 web-process rule for each package-ecosystem language. Laravel also proposes an
@@ -55,7 +56,7 @@ a pending proposal. Node and Vue propose no run section: a generic Node project
 has no reliable development command, and a Vue proposal would compete with the
 framework that owns the process. Changed proposal bodies reach only new
 selections: an established JSKIT project keeps its own `Deployment` until it
-adds production mode itself.
+adds production mode or the generated secret itself, as its Adoption guidance says.
 
 ## Implementation map
 

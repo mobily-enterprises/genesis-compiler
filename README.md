@@ -821,6 +821,7 @@ add or replace complete project sections when its real scripts differ.
 | `Deployment` build | `npm run build` | Produce the deployable application build. | The deployment consumer. |
 | `Deployment` serve | `npm start` | Start the built production application. | The deployment consumer. |
 | `Deployment` readiness | `GET /api/health` → `200` | Prove that the deployed service is ready. | The deployment consumer. |
+| `Deployment` generated secrets | `AUTH_LOCAL_SESSION_SECRET` | Let the deployment create the local-authentication session secret instead of committing or inventing it. | The deployment consumer. |
 
 The JSKIT proposal also declares `.env` as its environment projection and says
 that inactive deployment workspaces may recreate `node_modules`; it deliberately
@@ -834,7 +835,8 @@ database-preparation command. If the application implements a real migration or
 seed script, the agent records that exact command in the complete project
 sections whose consumers need it. Local authentication similarly requires the
 application to declare `AUTH_LOCAL_SESSION_SECRET` without committing its
-value.
+value; the JSKIT Deployment proposal lists it as a generated secret for the
+deployment consumer to create.
 
 ### How the Stack contract is enforced
 

@@ -16,6 +16,7 @@ test("jskit proposes a Deployment whose Serve step alone runs in production mode
   assert.deepEqual(lines("Deployment"), [
     "- Runtimes: `nodejs`",
     "- Recreate on restore: `node_modules`",
+    "- Generated secrets: `AUTH_LOCAL_SESSION_SECRET`",
     "- Ready when: `GET` `/api/health` returns `200`",
     "- Prepare `Install dependencies`: `npm` `ci`",
     "- Build `Build`: `npm` `run` `build`",
@@ -45,4 +46,13 @@ test("jskit guidance explains who sets production mode and what it enforces", ()
   const adoption = section("Adoption");
   assert.match(adoption, /Serve step lacks `NODE_ENV=production`/u);
   assert.match(adoption, /production environment already holds every value/u);
+});
+
+test("jskit's Deployment generates the local authentication session secret, and adoption adds it", () => {
+  const generated = lines("Deployment").filter((line) => line.startsWith("- Generated secrets: "));
+  assert.deepEqual(generated, ["- Generated secrets: `AUTH_LOCAL_SESSION_SECRET`"]);
+  assert.match(section("Guidance"), /lists it as a generated\s+secret/u);
+  assert.match(section("Adoption"), /lacks the proposal's\s+``- Generated secrets: `AUTH_LOCAL_SESSION_SECRET` `` entry, add it/u);
+  // The piece names the secret only; it never carries or suggests a value.
+  assert.doesNotMatch(source, /AUTH_LOCAL_SESSION_SECRET=/u);
 });

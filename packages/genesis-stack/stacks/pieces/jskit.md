@@ -43,7 +43,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   surfaces are public or login-required and expose
   `AUTH_LOCAL_SESSION_SECRET` as a required environment name in the project's
   established environment contract and committed environment example. Never
-  commit or invent its value.
+  commit or invent its value; the proposed Deployment lists it as a generated
+  secret, so the deployment consumer supplies its production value.
 - An application with accounts always has the host's browser-preview login,
   without waiting to be asked: when adding authentication, add the
   `auth/auth-surface` pattern's executable `tools/preview-identity` and copy its
@@ -144,9 +145,13 @@ https://mobily-enterprises.github.io/jskit-ai/
   application has been running in development mode. Add it only when the
   production environment already holds every value the application's source
   requires in production mode (for example real email, payment or storage
-  providers instead of simulated ones, and `AUTH_LOCAL_SESSION_SECRET`); the
-  next deployment then starts in production mode, and a missing value stops
-  it from starting.
+  providers instead of simulated ones, and `AUTH_LOCAL_SESSION_SECRET` unless
+  the Deployment generates it); the next deployment then starts in production
+  mode, and a missing value stops it from starting.
+- When an established Deployment lacks the proposal's
+  ``- Generated secrets: `AUTH_LOCAL_SESSION_SECRET` `` entry, add it (keeping
+  any names it already lists), so the deployment consumer supplies the
+  production session secret the application never commits.
 - Inspect existing setup and database preparation for both migration discovery
   and an app-owned idempotent seed. Never infer `db:prepare` from the selected
   component when the script or preparation file does not exist.
@@ -253,6 +258,7 @@ https://mobily-enterprises.github.io/jskit-ai/
 
 - Runtimes: `nodejs`
 - Recreate on restore: `node_modules`
+- Generated secrets: `AUTH_LOCAL_SESSION_SECRET`
 - Ready when: `GET` `/api/health` returns `200`
 - Prepare `Install dependencies`: `npm` `ci`
 - Build `Build`: `npm` `run` `build`
