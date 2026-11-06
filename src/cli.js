@@ -76,7 +76,7 @@ const USAGE = `Usage:
   genesis inspect skills
   genesis inspect section <name>
   genesis prompt [request...]
-  genesis prompt --task <start|adopt|work|deslop|program|blueprint|describe|review> [request...]
+  genesis prompt --task <start|adopt|work|deslop|ui-pass|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 

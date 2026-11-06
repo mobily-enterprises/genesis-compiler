@@ -1,0 +1,23 @@
+This UI pass task has already been rendered by Genesis. Do not generate another
+UI pass prompt. Read and follow `.agents/skills/genesis-ui-pass/SKILL.md`
+completely.
+
+This is an explicitly requested behavior-preserving UI pass. With no stated
+scope, select your own changes for the current task across preceding turns,
+committed or uncommitted. An explicit commit, first-parent count, or range in
+USER REQUEST takes precedence regardless of who authored those changes. A named
+section or "the whole app" in USER REQUEST selects that scope instead.
+Establish ownership from task and edit history; the entire dirty diff is not
+automatically yours. If ownership is unclear, ask for scope. A dirty worktree
+is allowed: preserve unrelated edits and existing staging, and leave the pass
+as ordinary uncommitted work for review.
+
+Apply the selected Stack UI pass guidance and applicable technology skills in
+addition to the Genesis UI pass contract. Stack guidance owns the design rules
+and the method for each scope; it cannot broaden the resolved scope or turn
+this into another implementation pass. Navigation rules that the Stack
+guidance marks as must-fix are fixed at every scope.
+
+Report the resolved scope, what changed, files changed, the checks and
+screenshots actually taken, and any defect or gap deliberately left for
+follow-up.

@@ -27,7 +27,7 @@ genesis/
   collaboration.md   project-wide communication choices and authored requirements
   engineering.md     selected engineering profile and project-specific requirements
   stack.md           selected components, resources, verification, and project-owned operation contracts
-  stack/             optional per-component Description, Guidance, Adoption, Post-change, and Deslop customization
+  stack/             optional per-component Description, Guidance, Adoption, Post-change, Deslop, and UI pass customization
   subsystems.md      authored responsibilities, Program membership, and data ownership/use
   program/           concise public-operation explanations
 .agents/skills/
@@ -187,10 +187,10 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, three project Agent Skills,
+empty optional Stack, the current `genesis/version`, four project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
-and `genesis-deslop`, each with standard `SKILL.md` and `agents/openai.yaml`
+`genesis-deslop` and `genesis-ui-pass`, each with standard `SKILL.md` and `agents/openai.yaml`
 metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -574,6 +574,28 @@ no changes of its own for the task, it reports that there is nothing to clean
 up; it does not silently select the latest commit. Its result is a normal
 uncommitted diff for review and a later commit. It never amends selected commits,
 silently fixes newly discovered defects, or runs as an automatic completion phase.
+
+### UI pass your changes, a section, or the whole app
+
+A UI pass makes UI exact to the selected Stack's design rules without changing
+behavior. Ask directly, or generate the prompt for a host:
+
+```text
+UI pass
+UI pass the last commit
+UI pass the Suppliers section
+UI pass the whole app
+```
+
+```bash
+genesis prompt --task ui-pass "UI pass the Suppliers section"
+```
+
+The installed `genesis-ui-pass` skill resolves the scope as Deslop does, adds
+the named-section and whole-app scopes, and follows the effective `UI pass`
+prose of the selected Stack components, which names the technology's design
+rules and method. Defects become findings; screenshots at 390, 768 and 1280
+pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md).
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

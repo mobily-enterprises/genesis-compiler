@@ -414,6 +414,7 @@ async function readStackWithContractMode(projectRoot, {
     adoption: composedProse(components, 'adoption'),
     postChange: composedProse(components, 'postChange'),
     deslop: composedProse(components, 'deslop'),
+    uiPass: composedProse(components, 'uiPass'),
   };
 }
 

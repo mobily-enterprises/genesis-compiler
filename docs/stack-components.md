@@ -95,6 +95,11 @@ Concise technology context.
 
 - Technology-specific cleanup guidance.
 
+## UI pass
+
+- The design rules and per-scope method for a UI pass, usually a pointer to
+  the technology's own guidance.
+
 ## Consumer operation
 
 ```json example.consumer-operation.v1
@@ -105,7 +110,8 @@ Concise technology context.
 ```
 ````
 
-`Description`, `Guidance`, `Adoption`, `Post-change`, and `Deslop` are prose.
+`Description`, `Guidance`, `Adoption`, `Post-change`, `Deslop`, and `UI pass`
+are prose.
 `Requires` and `Conflicts` define component selection. `Skill` names one
 complete authoritative Agent Skill directory. `Indexers` selects installed
 structural adapters.
@@ -255,7 +261,7 @@ A selected component may have one prose-only customization at
 ```
 
 Customizations may add or override only Description, Guidance, Adoption,
-Post-change, and Deslop. They cannot mutate selection, resources, environment
+Post-change, Deslop, and UI pass. They cannot mutate selection, resources, environment
 declarations, Verification, Agent Skill ownership, indexers, or opaque consumer
 sections.
 

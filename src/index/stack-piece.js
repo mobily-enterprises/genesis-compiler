@@ -16,6 +16,7 @@ const STACK_CUSTOMIZATION_FIELDS = new Map([
   ['Adoption', 'adoption'],
   ['Post-change', 'postChange'],
   ['Deslop', 'deslop'],
+  ['UI pass', 'uiPass'],
 ]);
 const STACK_PIECE_SECTIONS = new Set([
   'Adoption',
@@ -31,6 +32,7 @@ const STACK_PIECE_SECTIONS = new Set([
   'Requires',
   'Resources',
   'Skill',
+  'UI pass',
   'Verification',
 ]);
 
@@ -115,12 +117,12 @@ function customizationSections(source, piecePath) {
     if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
     if (field) content.push(line);
     else if (line.trim()) {
-      invalid(piecePath, 'Customization content must be below Description, Guidance, Adoption, Post-change, or Deslop.');
+      invalid(piecePath, 'Customization content must be below Description, Guidance, Adoption, Post-change, Deslop, or UI pass.');
     }
   }
   finishField();
   if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
-    invalid(piecePath, 'Stack customization must add or override Description, Guidance, Adoption, Post-change, or Deslop.');
+    invalid(piecePath, 'Stack customization must add or override Description, Guidance, Adoption, Post-change, Deslop, or UI pass.');
   }
   return result;
 }
@@ -329,6 +331,7 @@ export function parseStackPieceSource(value, {
   const adoption = textSection(all, 'Adoption');
   const postChange = textSection(all, 'Post-change');
   const deslop = textSection(all, 'Deslop');
+  const uiPass = textSection(all, 'UI pass');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const verificationCommands = parseStackVerificationLines(
     all.get('Verification') || [],
@@ -364,6 +367,7 @@ export function parseStackPieceSource(value, {
     environmentFiles: environmentFiles || [],
     extensions: opaqueStackSections(all, STACK_PIECE_SECTIONS),
     deslop,
+    uiPass,
   };
 }
 
@@ -412,5 +416,6 @@ export function applyStackPieceCustomization(piece, customization) {
       customization.add.postChange,
     ),
     deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
+    uiPass: customizedText(piece.uiPass, customization.override.uiPass, customization.add.uiPass),
   };
 }

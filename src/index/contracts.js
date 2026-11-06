@@ -1,6 +1,7 @@
 export const GENESIS_CONTRACTS = Object.freeze({
   subsystems: 'genesis.subsystems.v0',
   projectInspection: 'genesis.project-inspection.v1',
+  promptTasks: 'genesis.prompt-tasks.v1',
   templates: 'genesis.templates.v1',
   templateApplication: 'genesis.template-application.v1',
   collaboration: 'genesis.collaboration.v1',

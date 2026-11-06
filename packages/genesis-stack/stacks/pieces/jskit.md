@@ -295,6 +295,22 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Remove pass-through wrappers and abandoned scaffold code only when doing so
   preserves routes, placements, baseline tests, and observable behavior.
 
+## UI pass
+
+- Read JSKIT's Material 3 rules at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
+  and its UI pass method at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-pass`
+  completely, then follow the method for the resolved scope: the changes, a
+  section, or the whole app.
+- Navigation and Up are must-fix at every scope (#241): plain
+  `npx jskit check`, which `npm run verify` runs, fails on every `nav/*` rule.
+- Run `npx jskit check m3` on the scope (the changed UI files, the section's
+  directory, or no paths for the whole app) until it reports nothing, and
+  `npx jskit check` until it passes.
+- The checks cannot see layout, spacing or contrast; look at every screenshot
+  for those.
+
 ## Verification
 
 - Verify `application`: `npm` `run` `verify`

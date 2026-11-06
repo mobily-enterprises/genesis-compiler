@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { generatePrompt } from '../src/index.js';
+import { generatePrompt, inspectPromptTasks } from '../src/index.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
@@ -490,6 +490,57 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.doesNotMatch(skill, /no\s+obviously wrong code/u);
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-deslop/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-deslop to Deslop your own changes for the current task\."/u);
+});
+
+test('ui-pass prompt composes Stack UI pass guidance and passes its scope as request text', async (t) => {
+  const root = await testProject(t, { stack: ['vue'] });
+  for (const [request, expected] of [
+    [undefined, 'UI pass your own changes for the current task.'],
+    ['UI pass the last commit', 'UI pass the last commit'],
+    ['UI pass the Suppliers section', 'UI pass the Suppliers section'],
+    ['UI pass the whole app', 'UI pass the whole app'],
+  ]) {
+    const result = await generatePrompt({ projectRoot: root, task: 'ui-pass', request });
+    assert.equal(result.task, 'ui-pass');
+    assert.equal(result.prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0], expected);
+  }
+  const result = await generatePrompt({ projectRoot: root, task: 'ui-pass' });
+  assert.match(result.prompt, /Read and follow `\.agents\/skills\/genesis-ui-pass\/SKILL\.md`\s+completely/u);
+  assert.match(result.prompt, /A named\s+section or "the whole app" in USER REQUEST selects that scope instead/u);
+  assert.match(result.prompt, /SELECTED STACK UI PASS GUIDANCE/u);
+  assert.match(result.prompt, /guide\/framework\/material-3/u);
+  assert.match(result.prompt, /guide\/framework\/ui-pass/u);
+  assert.doesNotMatch(result.prompt, /SELECTED STACK CLEANUP GUIDANCE/u);
+  assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'deslop' })).prompt, /SELECTED STACK UI PASS GUIDANCE/u);
+
+  const skill = await readFile(path.join(root, '.agents/skills/genesis-ui-pass/SKILL.md'), 'utf8');
+  for (const scope of [/\*\*The changes \(default\)\.\*\*/u, /\*\*A section\.\*\*/u, /\*\*The whole app\.\*\*/u]) {
+    assert.match(skill, scope);
+  }
+  assert.match(skill, /contains `GENESIS CONTEXT` whose task is\s+`ui-pass`/u);
+  assert.match(skill, /prompt --task ui-pass/u);
+  assert.match(skill, /Behavior stays as it is/u);
+  assert.match(skill, /follow-up finding, left\s+unchanged/u);
+  assert.match(skill, /must-fix \(such as navigation\s+rules\) are fixed at every scope/u);
+  assert.match(skill, /390, 768\s+and 1280 pixels wide, in light and dark/u);
+  assert.match(skill, /Never amend or rewrite the selected commits/u);
+  const metadata = await readFile(path.join(root, '.agents/skills/genesis-ui-pass/agents/openai.yaml'), 'utf8');
+  assert.match(metadata, /default_prompt: "Use \$genesis-ui-pass to UI pass your own changes for the current task\."/u);
+});
+
+test('prompt tasks report which tasks the selected Stack adds its own guidance to', async (t) => {
+  const withUi = await inspectPromptTasks({ projectRoot: await testProject(t, { stack: ['vue'] }) });
+  assert.equal(withUi.contract, 'genesis.prompt-tasks.v1');
+  assert.deepEqual(withUi.tasks.map(({ task }) => task), [
+    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'program', 'blueprint', 'describe', 'review',
+  ]);
+  assert.equal(withUi.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);
+  assert.equal(withUi.tasks.find(({ task }) => task === 'start').stackGuidance, false);
+  const withoutUi = await inspectPromptTasks({ projectRoot: await testProject(t, { stack: ['nodejs'] }) });
+  assert.equal(withoutUi.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, false);
+  assert.equal(withoutUi.tasks.find(({ task }) => task === 'deslop').stackGuidance, true);
+  const empty = await inspectPromptTasks({ projectRoot: await testProject(t, { stack: [] }) });
+  assert.equal(empty.tasks.some(({ stackGuidance }) => stackGuidance), false);
 });
 
 test('deslop keeps explicit commit scopes and leaves mixed working changes and staging untouched', async (t) => {

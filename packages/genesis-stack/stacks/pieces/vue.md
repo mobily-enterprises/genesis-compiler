@@ -44,6 +44,20 @@ conventions. Authoritative framework documentation: https://vuejs.org/
 - Persist user-selected filters and screen context in the URL when they must survive navigation.
 - Test stateful screens by navigating away and back with a warm query cache, including browser back/forward navigation.
 
+## UI pass
+
+- In a JSKIT application the `jskit` component's UI pass guidance governs.
+- For a Vue application on Vuetify, follow JSKIT's Material 3 rules at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
+  and the scopes of its UI pass method at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-pass`, as far
+  as they apply outside JSKIT: the Material 3 foundation, exact sizes, colour,
+  lists, records and forms, adaptive layout, and one Up arrow without
+  history-based back links. JSKIT's shell, navigation and `jskit check` apply
+  only to JSKIT applications.
+- With another component library, keep that library and the project's design
+  system, and apply the same scopes and evidence.
+
 ## Adoption
 
 - Identify the real client entrypoint, router, build tool, development command,

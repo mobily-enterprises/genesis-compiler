@@ -38,6 +38,7 @@ const CORE_SKILLS = [
   'genesis-project',
   'genesis-program',
   'genesis-deslop',
+  'genesis-ui-pass',
 ].map((name) => ({
   component: null,
   package: null,

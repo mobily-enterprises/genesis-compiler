@@ -290,6 +290,13 @@ once in the same turn so those effective Stack instructions are present. A
 prompt whose Genesis context already identifies the Deslop task is followed
 directly and never generated recursively.
 
+A UI pass is an explicit prompt task with the same scope rules, plus a named
+section or the whole app. Selected Stack `UI pass` prose supplies the design
+rules and the method for each scope; the installed `genesis-ui-pass` skill
+generates the canonical `ui-pass` prompt once, like Deslop's. A host offers it
+only when `inspectPromptTasks()` reports Stack guidance for `ui-pass`; see
+[UI pass](ui-pass.md).
+
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus the effective engineering approach,
 concise selected Stack guidance, exact project-owned Stack contracts, the

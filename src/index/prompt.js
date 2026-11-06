@@ -11,6 +11,7 @@ import {
 import { readStack, stackPromptContext } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
 import { normalizeStackPieceId } from './stack-piece.js';
+import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
@@ -22,12 +23,13 @@ import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
 
-const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'program', 'blueprint', 'describe', 'review']);
+const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'ui-pass', 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
   adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
   deslop: 'Deslop your own changes for the current task.',
+  'ui-pass': 'UI pass your own changes for the current task.',
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
@@ -131,6 +133,7 @@ function renderPrompt({
   skills = '',
   guidance = '',
   cleanup = '',
+  uiPass = '',
   postChange = '',
   adoption = '',
   collaborationGuidance = '',
@@ -155,6 +158,7 @@ function renderPrompt({
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
+    ...(uiPass ? ['', 'SELECTED STACK UI PASS GUIDANCE', '', uiPass] : []),
     '',
   ].join('\n');
 }
@@ -404,6 +408,21 @@ async function generateStartPrompt({
   };
 }
 
+/**
+ * The prompt tasks Genesis renders, each with whether the selected Stack adds its own guidance to that task (Adoption,
+ * Post-change, Deslop or UI pass prose). A host offers a Stack-dependent operation, such as an automatic UI pass,
+ * from this answer instead of inferring it from component ids.
+ */
+export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [] } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const stack = await readStack(root, { stackPackages });
+  const lanes = { adopt: stack.adoption, work: stack.postChange, deslop: stack.deslop, 'ui-pass': stack.uiPass };
+  return {
+    contract: GENESIS_CONTRACTS.promptTasks,
+    tasks: [...TASKS].map((task) => ({ task, stackGuidance: Boolean(lanes[task]) })),
+  };
+}
+
 export async function generateProjectPrompt({
   environment = process.env,
   hiddenStackPieces = [],
@@ -574,6 +593,7 @@ export async function generateProjectPrompt({
     skills: renderAgentSkillCatalog(projectSkills.skills),
     postChange: task === 'work' ? stack.postChange : '',
     cleanup: task === 'deslop' ? stack.deslop : '',
+    uiPass: task === 'ui-pass' ? stack.uiPass : '',
   });
   return {
     status: 'ready',

@@ -34,6 +34,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'inspectOpenCodePlugin',
     'inspectProject',
     'inspectProjectFormat',
+    'inspectPromptTasks',
     'inspectSkills',
     'inspectStackSection',
     'inspectStackSections',
@@ -95,6 +96,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/start-existing.txt',
     'prompts/start-new.txt',
     'prompts/start.txt',
+    'prompts/ui-pass.txt',
     'prompts/work.txt',
   ]);
 });

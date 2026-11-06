@@ -17,7 +17,7 @@ import { checkProject } from '../src/index/check.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { testProject } from './helpers.js';
 
-const CORE_SKILLS = ['genesis-deslop', 'genesis-program', 'genesis-project'];
+const CORE_SKILLS = ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'];
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 

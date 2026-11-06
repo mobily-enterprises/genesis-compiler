@@ -12,7 +12,7 @@ import {
 } from './index/collaboration.js';
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
-import { generateProjectPrompt } from './index/prompt.js';
+import { generateProjectPrompt, inspectProjectPromptTasks } from './index/prompt.js';
 import {
   inspectProjectEngineering,
   listEngineeringProfileCatalog,
@@ -190,6 +190,10 @@ export function setCollaboration(options) {
 
 export function generatePrompt(options) {
   return generateProjectPrompt(options);
+}
+
+export function inspectPromptTasks(options) {
+  return inspectProjectPromptTasks(options);
 }
 
 export function getContext({ paths, projectRoot = process.cwd(), stackPackages = [] } = {}) {

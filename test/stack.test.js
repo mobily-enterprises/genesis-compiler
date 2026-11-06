@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { addStack, check, inspectStackSection, listStackPieces } from '../src/index.js';
+import { addStack, check, inspectPromptTasks, inspectStackSection, listStackPieces } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -88,6 +88,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.adoption, '');
   assert.equal(stack.postChange, '');
   assert.equal(stack.deslop, '');
+  assert.equal(stack.uiPass, '');
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
@@ -103,6 +104,11 @@ test('Vue catalog guidance links its version-appropriate authoritative documenta
   assert.equal(vue.guidance, VUE_GUIDANCE);
   const nodejs = stack.components.find(({ id }) => id === 'nodejs');
   assert.equal(stack.guidance, `### \`nodejs\`\n\n${nodejs.guidance}\n\n### \`vue\`\n\n${VUE_GUIDANCE}`);
+  assert.equal(nodejs.uiPass, '');
+  assert.match(vue.uiPass, /`jskit` component's UI pass guidance governs/u);
+  assert.match(vue.uiPass, /\/guide\/framework\/material-3/u);
+  assert.match(vue.uiPass, /JSKIT's shell, navigation and `jskit check` apply\s+only to JSKIT applications/u);
+  assert.equal(stack.uiPass, `### \`vue\`\n\n${vue.uiPass}`);
   const listed = (await listStackCatalogPieces({
     projectRoot: root,
     stackPackages: stack.stackPackages,
@@ -136,6 +142,11 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.deslop, /execute its audit/u);
   assert.match(jskit.deslop, /generic in-content spinners with Material skeletons/u);
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
+  assert.match(jskit.uiPass, /\/guide\/framework\/material-3/u);
+  assert.match(jskit.uiPass, /\/guide\/framework\/ui-pass/u);
+  assert.match(jskit.uiPass, /must-fix at every scope \(#241\)/u);
+  assert.match(jskit.uiPass, /`npx jskit check m3`/u);
+  assert.match(stack.uiPass, /### `jskit`/u);
   assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
   assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
   assert.deepEqual(stack.cityExclusions, [
@@ -768,6 +779,34 @@ test('Post-change prose composes once in deterministic selected Stack order', as
     '### `vue`',
     '- Run the Vue post-change check.',
   ].join('\n\n'));
+});
+
+test('project Stack customization adds and overrides UI pass guidance', async (t) => {
+  const root = await testProject(t, { stack: ['vue'] });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/vue.md'), `# Stack customization: vue
+
+## Add
+
+### UI pass
+
+- Keep the project's brand illustrations.
+
+## Override
+
+### UI pass
+
+- Follow the project's own Vuetify design system.
+`);
+  const stack = await readStack(root);
+  const vue = stack.components.find(({ id }) => id === 'vue');
+  assert.equal(vue.uiPass, [
+    '- Follow the project\'s own Vuetify design system.',
+    '- Keep the project\'s brand illustrations.',
+  ].join('\n\n'));
+  assert.equal(stack.uiPass, `### \`vue\`\n\n${vue.uiPass}`);
+  const tasks = await inspectPromptTasks({ projectRoot: root });
+  assert.equal(tasks.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);
 });
 
 test('stack add preserves project Stack customizations', async (t) => {
