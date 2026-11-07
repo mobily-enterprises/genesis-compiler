@@ -7,10 +7,17 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { testProject } from './helpers.js';
+import { initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
+
+// Each command keeps one real binary run in this file; repeated runs use the CLI's own runCli in process.
+async function succeeds(args, options) {
+  const result = await runCliInProcess(args, options);
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
@@ -29,8 +36,8 @@ test('CLI Deslop defaults to the agent task and preserves explicit commit reques
     [['Deslop', 'the', 'last', 'commit'], 'Deslop the last commit'],
     [['Deslop a1b2c3d..d4e5f6a'], 'Deslop a1b2c3d..d4e5f6a'],
   ]) {
-    const { stdout } = await exec(process.execPath, [
-      cli, 'prompt', '--task', 'deslop', '--project-root', root, '--json', ...operands,
+    const { stdout } = await succeeds([
+      'prompt', '--task', 'deslop', '--project-root', root, '--json', ...operands,
     ]);
     const result = JSON.parse(stdout);
     assert.equal(result.status, 'ready');
@@ -40,10 +47,8 @@ test('CLI Deslop defaults to the agent task and preserves explicit commit reques
 
 test('CLI inspects and updates the collaboration approach', async (t) => {
   const root = await testProject(t);
-  const shown = await exec(process.execPath, [
-    cli, 'collaboration', 'show', '--project-root', root, '--json',
-  ]);
-  const unset = await exec(process.execPath, [cli, 'collaboration', 'show', '--project-root', root]);
+  const shown = await succeeds(['collaboration', 'show', '--project-root', root, '--json']);
+  const unset = await succeeds(['collaboration', 'show', '--project-root', root]);
   const selected = await exec(process.execPath, [
     cli,
     'collaboration',
@@ -59,11 +64,10 @@ test('CLI inspects and updates the collaboration approach', async (t) => {
     '--json',
   ]);
 
-  const chosen = await exec(process.execPath, [cli, 'collaboration', 'show', '--project-root', root]);
-  await assert.rejects(
-    exec(process.execPath, [cli, 'collaboration', 'set', 'direct', 'balanced', 'expert', 'conclusions', '--project-root', root]),
-    (error) => /CLI_COLLABORATION_VALUES_REQUIRED/u.test(error.stderr),
-  );
+  const chosen = await succeeds(['collaboration', 'show', '--project-root', root]);
+  const incomplete = await runCliInProcess(['collaboration', 'set', 'direct', 'balanced', 'expert', 'conclusions', '--project-root', root]);
+  assert.equal(incomplete.code, 1);
+  assert.match(incomplete.stderr, /CLI_COLLABORATION_VALUES_REQUIRED/u);
 
   assert.equal(JSON.parse(shown.stdout).tone, 'encouraging');
   assert.equal(JSON.parse(shown.stdout).longChecks, null);
@@ -79,8 +83,8 @@ test('CLI inspects and updates the collaboration approach', async (t) => {
 
 test('CLI lists, explains, and selects engineering profiles', async (t) => {
   const root = await testProject(t);
-  const listed = await exec(process.execPath, [cli, 'engineering', 'list', '--json']);
-  const shown = await exec(process.execPath, [cli, 'engineering', 'show', 'high-assurance.v1']);
+  const listed = await succeeds(['engineering', 'list', '--json']);
+  const shown = await succeeds(['engineering', 'show', 'high-assurance.v1']);
   const selected = await exec(process.execPath, [
     cli, 'engineering', 'set', 'durable.v1', '--project-root', root, '--json',
   ]);
@@ -116,9 +120,7 @@ test('CLI exposes opaque Stack sections without executing consumer-owned behavio
     ['Runner contract', 'catalog-server'],
     ['Publisher contract', 'publish-catalog'],
   ]) {
-    const section = await exec(process.execPath, [
-      cli, 'inspect', 'section', name, '--project-root', root, '--json',
-    ]);
+    const section = await succeeds(['inspect', 'section', name, '--project-root', root, '--json']);
     const parsedSection = JSON.parse(section.stdout);
     assert.equal(parsedSection.inspection, 'section');
     assert.equal(parsedSection.status, 'ready');
@@ -143,9 +145,7 @@ test('CLI lists a project-recorded Stack catalog without host flags', async (t) 
 
 test('naked CLI bootstraps an installed first-party catalog without exposing package flags', async (t) => {
   const root = await testProject(t, { stack: [], stackPackages: [] });
-  const listed = await exec(process.execPath, [
-    cli, 'stack', 'list', '--project-root', root, '--json',
-  ]);
+  const listed = await succeeds(['stack', 'list', '--project-root', root, '--json']);
   const pieces = JSON.parse(listed.stdout).pieces;
 
   assert.equal(pieces.length, 35);
@@ -154,7 +154,7 @@ test('naked CLI bootstraps an installed first-party catalog without exposing pac
   assert.equal(pieces.some(({ id }) => id === 'python'), true);
   assert.equal(pieces.some(({ id }) => id === 'vue'), true);
 
-  const session = await exec(process.execPath, [cli, 'hook', 'session', '--project-root', root]);
+  const session = await succeeds(['hook', 'session', '--project-root', root]);
   assert.match(session.stdout, /Available Stack components:.*`jskit`.*`nodejs`.*`python`.*`vue`/u);
   assert.doesNotMatch(session.stdout, /Available Stack components:.*genesis-stack/u);
 
@@ -189,7 +189,7 @@ test('CLI index --call-web also writes the ignored call web', async (t) => {
     files: { '.gitignore': '/.genesis/call-web.json\n', 'src/notes.js': 'export function listNotes() { return normalizeNote(); }\nfunction normalizeNote() {}\n' },
   });
 
-  const { stdout } = await exec(process.execPath, [cli, 'index', '--call-web', '--project-root', root]);
+  const { stdout } = await succeeds(['index', '--call-web', '--project-root', root]);
 
   assert.match(stdout, /Call web: \.genesis\/call-web\.json/u);
   const web = JSON.parse(await readFile(path.join(root, '.genesis/call-web.json'), 'utf8'));
@@ -200,7 +200,7 @@ test('CLI index --call-web also writes the ignored call web', async (t) => {
 test('CLI adopt initializes an existing project and returns its operational adoption prompt', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-adopt-cli-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   await mkdir(path.join(root, 'src'), { recursive: true });
   await writeFile(path.join(root, 'src/notes.js'), 'export function listNotes() { return []; }\n');
 
@@ -235,16 +235,15 @@ test('missing Stack resources remain visible in prompts and block only verificat
     stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'],
     files: { 'package.json': '{}\n' },
   });
-  const env = { ...process.env };
-  for (const name of ['DATABASE_URL', 'DB_CLIENT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']) delete env[name];
+  const environment = Object.fromEntries(['DATABASE_URL', 'DB_CLIENT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']
+    .map((name) => [name, undefined]));
 
-  const prompt = await exec(process.execPath, [cli, 'prompt', '--project-root', root, '--json'], { env });
+  const prompt = await succeeds(['prompt', '--project-root', root, '--json'], { environment });
   const promptResult = JSON.parse(prompt.stdout);
   assert.equal(promptResult.status, 'ready');
   assert.equal(promptResult.warnings[0].code, 'STACK_RESOURCE_MISSING');
 
-  const verification = await exec(process.execPath, [cli, 'verify', '--project-root', root, '--json'], { env })
-    .catch((error) => error);
+  const verification = await runCliInProcess(['verify', '--project-root', root, '--json'], { environment });
   assert.equal(verification.code, 2);
   assert.equal(JSON.parse(verification.stdout).status, 'blocked');
   await assert.rejects(readFile(path.join(root, '.genesis/verification.json'), 'utf8'));
@@ -266,10 +265,10 @@ test('CLI verify runs declared commands and records passing evidence', async (t)
 
 test('CLI exposes the subsystem declaration and an explicit missing state', async (t) => {
   const root = await testProject(t, { stack: [] });
-  const missing = await exec(process.execPath, [cli, 'inspect', 'subsystems', '--project-root', root, '--json']);
+  const missing = await succeeds(['inspect', 'subsystems', '--project-root', root, '--json']);
   assert.equal(JSON.parse(missing.stdout).status, 'missing');
   await writeFile(path.join(root, 'genesis/subsystems.md'), '# Subsystems\n\n- Nothing.\n');
-  const empty = await exec(process.execPath, [cli, 'inspect', 'subsystems', '--project-root', root, '--json']);
+  const empty = await succeeds(['inspect', 'subsystems', '--project-root', root, '--json']);
   assert.equal(JSON.parse(empty.stdout).contract, 'genesis.subsystems.v0');
   assert.equal(JSON.parse(empty.stdout).status, 'empty');
 });
