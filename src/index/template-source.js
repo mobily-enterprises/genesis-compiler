@@ -17,6 +17,29 @@ function validateRepository(repository) {
   }
 }
 
+/** Read every listed blob through one `git cat-file --batch` process, in listing order. */
+async function readBlobs(root, entries) {
+  if (entries.length === 0) return [];
+  const { stdout } = await runGit(root, ['cat-file', '--batch'], {
+    input: `${entries.map(({ object }) => object).join('\n')}\n`,
+    // Each blob is preceded by "<object> blob <size>\n" and followed by "\n".
+    maxBytes: entries.reduce((total, { size }) => total + size + 128, 0),
+  });
+  const blobs = [];
+  let offset = 0;
+  for (const { object, size } of entries) {
+    const headerEnd = stdout.indexOf(0x0a, offset);
+    const header = headerEnd === -1 ? '' : stdout.subarray(offset, headerEnd).toString('utf8');
+    const start = headerEnd + 1;
+    if (header !== `${object} blob ${size}` || stdout.length < start + size + 1) {
+      throw new GenesisError('TEMPLATE_SOURCE_INVALID', `Git did not return template blob ${object}.`);
+    }
+    blobs.push(stdout.subarray(start, start + size));
+    offset = start + size + 1;
+  }
+  return blobs;
+}
+
 /**
  * Fetch a branch once and read ordinary blobs; never execute or check out remote hooks/filters.
  * The scratch repository is created below scratchRoot (the system temporary directory by default).
@@ -32,31 +55,43 @@ export async function readGitSnapshot({ repository, branch, scratchRoot = os.tmp
     await runGit(temporaryRoot, ['check-ref-format', `refs/heads/${branch}`]);
     await runGit(temporaryRoot, ['fetch', '--quiet', '--depth=1', '--no-tags', '--', repository, `refs/heads/${branch}`], { timeoutMs: 120_000 });
     const revision = await runGitText(temporaryRoot, ['rev-parse', 'FETCH_HEAD^{commit}']);
-    const tree = await runGit(temporaryRoot, ['ls-tree', '-rz', '--full-tree', revision]);
-    const files = [];
+    // The long listing carries each blob's size, so the limits hold before any content is read.
+    const tree = await runGit(temporaryRoot, ['ls-tree', '-rlz', '--full-tree', revision]);
+    const entries = [];
     let bytes = 0;
+    let fileCount = 0;
     for (const item of tree.stdout.toString('utf8').split('\0').filter(Boolean)) {
       const separator = item.indexOf('\t');
-      const [mode, type, object] = item.slice(0, separator).split(' ');
+      const [mode, type, object, size] = item.slice(0, separator).split(/ +/u);
       const name = item.slice(separator + 1);
       if (!['100644', '100755', '120000'].includes(mode) || type !== 'blob' || path.isAbsolute(name)
         || name.includes('\\') || name.split('/').some((part) => !part || ['.', '..', '.git'].includes(part.toLowerCase()))) {
         throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported path or file: ${name}.`);
       }
-      const blob = await runGit(temporaryRoot, ['cat-file', 'blob', object]);
+      if (mode === '120000') {
+        // Only short Claude skill links are accepted; never read a large one.
+        if (Number(size) > 1024) throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported link: ${name}.`);
+      } else {
+        bytes += Number(size);
+        fileCount += 1;
+        if (bytes > 64 * 1024 * 1024 || fileCount > 10_000) {
+          throw new GenesisError('TEMPLATE_TREE_TOO_LARGE', 'Template exceeds the source size limit.');
+        }
+      }
+      entries.push({ mode, object, name, size: Number(size) });
+    }
+    const blobs = await readBlobs(temporaryRoot, entries);
+    const files = [];
+    for (const [index, { mode, name }] of entries.entries()) {
       if (mode === '120000') {
         const target = claudeSkillLinkTarget(name);
-        if (!target || !blob.stdout.equals(Buffer.from(target))) {
+        if (!target || !blobs[index].equals(Buffer.from(target))) {
           throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported link: ${name}.`);
         }
         // Regenerate these through initialization from the canonical skill files.
         continue;
       }
-      bytes += blob.stdout.length;
-      if (bytes > 64 * 1024 * 1024 || files.length >= 10_000) {
-        throw new GenesisError('TEMPLATE_TREE_TOO_LARGE', 'Template exceeds the source size limit.');
-      }
-      files.push({ path: name, contents: blob.stdout, mode: mode === '100755' ? 0o777 : 0o666 });
+      files.push({ path: name, contents: blobs[index], mode: mode === '100755' ? 0o777 : 0o666 });
     }
     return { repository, branch, revision, files };
   } finally { await rm(temporaryRoot, { recursive: true, force: true }); }
