@@ -32,6 +32,28 @@ Each one silently loses data, protection or a whole run.
 - Release a test's servers, processes or timers only where a timeout skips it.
 - Edit a generated file instead of its source: the next generation erases it.
 
+## Data: one owner per table
+
+**Good:** every table has one owner, a repository or resource module, and every
+query of the table goes through it, so the table's scoping, validation and
+locking live in one place. A request works on the rows it concerns; work over a
+whole population runs as a job in bounded chunks.
+
+**Check:** judge the structure, not only a change. Run the project's lint and
+checks and read what they report. For each table, name its owner and search for
+queries that reach the table from anywhere else: routes, services, another
+table's owner, raw SQL. Read each request path for work that covers every user,
+row or tenant (a recount, a backfill, a sweep) instead of the request's own
+rows.
+
+**Examples:**
+- An application had no repository layer: each route queried the tables it
+  needed with its own copy of the tenant filter, and every change looked fine
+  in a review of that change alone.
+
+**Outer limit:** an application with no owner layer, a table written from
+several places, or a request whose work grows with the whole population.
+
 ## Data: loading a dataset
 
 **Good:** a list, page or report takes about as many queries for 10 rows as

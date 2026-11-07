@@ -32,6 +32,12 @@ behavior a refactor dropped: operations, validation, permissions or edge cases
 the earlier code had and the current code lacks, and tests deleted or weakened
 with it. Report declared constraints and protections that nothing enforces, and
 access decided from ids the client sends rather than the trusted context.
+Judge the structure, not only the change, since a change can look fine alone
+in an application that lacks a layer: run the project's lint and checks and
+read what they report; ask whether every table has one owner, whether every
+query of a table goes through that owner, and whether an owner or repository
+layer exists at all; and report work over a whole population (every user,
+row or tenant) done inside a request rather than over the request's own rows.
 Judge each against the matching section and outer limit of
 `.agents/skills/genesis-project/references/sanity-checks.md`.
 

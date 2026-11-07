@@ -176,9 +176,11 @@ fast against coarse sanity limits. The review edits only tests. It also reports
 what makes requests or tests slower than their work: query counts that grow with
 the rows, history-sized access checks, paths never tested at realistic counts,
 test preparation that replays migrations, tests that share drifting data, and
-time limits raised to absorb slowness; behavior a refactor dropped; and declared
-constraints nothing enforces or access taken from ids the client sends, each
-judged against the sanity checks guide.
+time limits raised to absorb slowness; behavior a refactor dropped; declared
+constraints nothing enforces or access taken from ids the client sends; and
+structure as well as the change: the project's lint and checks, tables without
+one owner that every query goes through, and work over a whole population inside
+a request, each judged against the sanity checks guide.
 
 Each initialized project records the format of its Genesis files. A narrow
 format inspection gives hosts compatibility information without inventorying

@@ -658,6 +658,10 @@ test('review prompt compares intent, implementation, explanation, and tests and 
   assert.match(result.prompt, /query count grows with its rows/u);
   assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
   assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
+  assert.match(result.prompt, /Judge the structure, not only the change/u);
+  assert.match(result.prompt, /run the project's lint and checks/u);
+  assert.match(result.prompt, /every table has one owner, whether every\s+query of a table goes through that owner/u);
+  assert.match(result.prompt, /work over a whole population/u);
   assert.match(result.prompt, /matching section and outer limit of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });
