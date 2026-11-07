@@ -993,9 +993,13 @@ ordinary project operations stop until the migration is resolved.
 Run `npm ci` in this source checkout, then `npm test`. The test command runs the
 test files in parallel at Node's default file concurrency; each file creates its
 own temporary projects and directories, so it can run beside any other. The
-local first-party catalogue is a development-only dependency so catalogue and
-starter tests work after a clean install; it is not required by the published
-compiler runtime.
+suite is kept cheap by what it runs rather than by how many cores share it: a
+test about command logic calls the CLI's own `runCli` in its process, each
+command keeps one real `genesis` run, test projects copy one prepared empty Git
+repository, and the template tests copy one prepared starter instead of
+rebuilding it. The local first-party catalogue is a development-only dependency
+so catalogue and starter tests work after a clean install; it is not required by
+the published compiler runtime.
 
 ## Public API
 
