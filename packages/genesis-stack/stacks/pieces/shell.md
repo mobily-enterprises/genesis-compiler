@@ -33,6 +33,11 @@ Shell script function, process, environment, portability, and test conventions.
   explicit `custom` type with a project-defined script. When a project selects
   several languages, its own complete `## Connected development` section
   chooses the one default.
+- Sanity checks with shell. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` to test and
+  preparation scripts: a script reports failure through its exit status, a
+  preparation step that fails stops the run instead of letting the tests run
+  on, and each script's own time and output size are read after a run.
 
 ## Deslop
 

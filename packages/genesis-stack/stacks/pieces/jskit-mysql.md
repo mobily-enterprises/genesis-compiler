@@ -70,6 +70,8 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   existing migration and transaction owner. Test scoped uniqueness, duplicate
   webhooks and concurrent credit debits on this driver before claiming database
   correctness; provider calls and app authorization remain outside the database.
+- Sanity checks with JSKIT and MySQL: the jskit and mysql pieces' checks
+  apply.
 
 ## Deslop
 

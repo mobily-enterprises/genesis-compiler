@@ -57,7 +57,11 @@ or write change ships with a realistic-count test comparing its query count at a
 few rows and at a realistic number, preparation, suite and slowest-file timings
 that grow are traced to their cause instead of being absorbed by a longer time
 limit, retries or smaller fixtures, and a refactor's behavior list is walked
-again before completion is reported. The Deslop skill lists the behaviors in
+again before completion is reported. The project skill ships
+`references/sanity-checks.md`, the stack-neutral guide to each check's
+examples and outer limits, and links it for data access, tests, refactors,
+screens and releases; initialization treats that file as a bootstrap path like
+the skill's `SKILL.md`. The Deslop skill lists the behaviors in
 scope with their tests before editing and confirms each afterwards, reporting
 an uncovered one as a follow-up finding.
 When Deslop is requested directly, its workflow skill generates the canonical

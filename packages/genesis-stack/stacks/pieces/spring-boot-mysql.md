@@ -65,6 +65,8 @@ environment conventions.
   `spring.datasource.url` to the same JDBC URL with `${TEST_DB_NAME}` in place
   of `${DB_NAME}`. Flyway migrates that existing database; the database user
   may lack permission to create databases. Never point tests at `DB_NAME`.
+- Sanity checks with Spring Boot and MySQL: the spring-boot and mysql pieces'
+  checks apply.
 
 ## Adoption
 

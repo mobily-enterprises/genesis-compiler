@@ -66,6 +66,8 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   existing migration and transaction owner. Test scoped uniqueness, duplicate
   webhooks and concurrent credit debits on this driver before claiming database
   correctness; provider calls and app authorization remain outside the database.
+- Sanity checks with JSKIT and PostgreSQL: the jskit and postgresql pieces'
+  checks apply.
 
 ## Deslop
 

@@ -68,6 +68,8 @@ https://docs.djangoproject.com/en/stable/ref/databases/
   role needs `CREATEDB`.
 - Keep schema changes in Django migrations; avoid raw SQL schema edits
   outside `RunSQL` operations committed with the app.
+- Sanity checks with Django and PostgreSQL: the django and postgresql pieces'
+  checks apply.
 
 ## Adoption
 

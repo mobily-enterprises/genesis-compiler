@@ -77,6 +77,8 @@ Rails PostgreSQL connection, Active Record migration, and database environment c
   integration and payment records in this database through Active Record
   migrations and transactions; test uniqueness and concurrent updates on
   PostgreSQL itself.
+- Sanity checks with Rails and PostgreSQL: the rails and postgresql pieces'
+  checks apply.
 
 ## Adoption
 

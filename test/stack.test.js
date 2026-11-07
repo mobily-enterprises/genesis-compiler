@@ -33,6 +33,16 @@ const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`http
   HMR client connects through the page's own origin. Do not set
   \`allowedHosts: true\` or hard-code \`server.hmr.host\`, \`clientPort\` or \`origin\`
   unless that proxy requires it.
+- Sanity checks with Vue. Apply the checks in
+  \`.agents/skills/genesis-project/references/sanity-checks.md\` with Vue's and
+  Vite's own tools:
+  - Vitest runs test files in parallel (\`fileParallelism\` defaults to \`true\`).
+    Never set \`fileParallelism: false\` to hide a collision between files.
+  - Change a screen's props, slots, route and loaded data and see what it
+    shows follow. In development, Vue warns about recursive updates; a
+    production build has no such check, so repeat the changes there and look
+    for a frozen tab or blank region. Count the DOM nodes a long list renders
+    with realistic data.
 
 ### Reactive state hydration
 

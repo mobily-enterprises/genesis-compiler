@@ -47,6 +47,12 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   headers only from a loopback proxy, and read secrets from the environment.
   ASP.NET Core: call `UseForwardedHeaders` with the loopback addresses in
   `KnownProxies`, and take the listen URL from `ASPNETCORE_URLS` or `--urls`.
+- Sanity checks with C#. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  project's own test framework and data-access tools, as their official
+  documentation describes them: count a list's queries at a few rows and at a
+  realistic number, let independent test collections run in parallel with a
+  database each, and read the slowest tests after each run.
 
 ## Connected development
 

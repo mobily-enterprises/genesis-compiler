@@ -478,6 +478,7 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /Cleanup is not a second implementation pass/u);
   assert.match(skill, /Before editing, list the behaviors of the code in scope/u);
   assert.match(skill, /walk the list again: every item must still hold/u);
+  assert.match(skill, /"Refactors\s+keep behavior" section of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
   assert.match(skill, /A behavior no\s+test covers is a follow-up finding/u);
   assert.match(result.prompt, /the behaviors checked before\s+and after/u);
   assert.match(skill, /may not complete, correct, or extend\s+behavior/u);
@@ -652,6 +653,7 @@ test('review prompt compares intent, implementation, explanation, and tests with
   assert.match(result.prompt, /query count grows with its rows/u);
   assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
   assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
+  assert.match(result.prompt, /matching section and outer limit of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });
 

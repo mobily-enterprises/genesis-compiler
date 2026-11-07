@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "skills": {
     "genesis-deslop": {
-      "hash": "sha256:349c3e404986718d65291b08c73c6d298eb0f9140a6ff8680b2c0e7d4a1cb084",
+      "hash": "sha256:4affd9989ef680b13e9829bdb39ad73f0b8623c0d50b5d60b7370681ff9bdd22",
       "source": "genesis:skills/genesis-deslop"
     },
     "genesis-program": {
@@ -10,7 +10,7 @@
       "source": "genesis:skills/genesis-program"
     },
     "genesis-project": {
-      "hash": "sha256:03160b649cc966455dd7ad90a6e391e6923ecb24812460f326d19fa6a9c5ab14",
+      "hash": "sha256:7807556f3c3fe6380001a6c022701aed5f532941cb558eedf5b7841d817e488e",
       "source": "genesis:skills/genesis-project"
     },
     "genesis-ui-pass": {

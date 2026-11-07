@@ -51,6 +51,12 @@ C and C++ translation-unit, header, callable, ownership, build, and test convent
   dependency's sources come from the connected checkout rather than a
   `_deps/*-src` download. The project owns the repository-to-dependency name
   mapping.
+- Sanity checks with C++. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  project's own build and test driver, as its official documentation describes
+  it: tests run in parallel, each with its own temporary directory and a
+  system-picked port, and the slowest tests are read after each run. CTest
+  runs tests one at a time unless given `--parallel <n>`.
 
 ## Adoption
 

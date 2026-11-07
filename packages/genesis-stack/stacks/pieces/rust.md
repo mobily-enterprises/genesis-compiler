@@ -46,6 +46,12 @@ Rust module, public item, ownership, error, async, Cargo, and test conventions.
   headers only from a loopback proxy, and read secrets from the environment.
   Take the listen address from an argument or environment variable rather than
   hard-coding it.
+- Sanity checks with Rust. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Cargo's
+  test runner and the project's data-access tools, as their official
+  documentation describes them: tests run beside each other, so each gets its
+  own temporary directory and a system-picked port, and a list's queries are
+  counted at a few rows and at a realistic number.
 
 ## Connected development
 

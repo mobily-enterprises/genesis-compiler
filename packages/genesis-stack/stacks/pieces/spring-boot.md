@@ -97,6 +97,12 @@ https://docs.spring.io/spring-boot/
   `./gradlew` `bootRun` `--args=--server.address={host} --server.port={port}`,
   `./gradlew` `test`, and `./gradlew` `bootJar` with
   `bootJar { archiveFileName = 'app.jar' }` serving `build/libs/app.jar`.
+- Sanity checks with Spring Boot. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's
+  and the persistence layer's own tools, as their official documentation
+  describes them: count a list's statements at a few rows and at a realistic
+  number, run test classes in parallel with a database each, and prepare test
+  databases without replaying every migration per test class.
 
 ## Adoption
 

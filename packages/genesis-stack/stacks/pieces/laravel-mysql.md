@@ -63,6 +63,10 @@ Laravel MySQL connection, migration, Eloquent, and database environment conventi
   existing migration and transaction owner. Test scoped uniqueness, duplicate
   webhooks and concurrent credit debits on this driver before claiming database
   correctness; provider calls and app authorization remain outside the database.
+- Sanity checks with Laravel and MySQL: the laravel and mysql pieces' checks
+  apply. Run `php artisan schema:dump` for the MySQL testing connection as
+  well, so test preparation loads the dumped schema instead of replaying every
+  migration.
 
 ## Adoption
 

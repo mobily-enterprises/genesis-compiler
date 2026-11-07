@@ -62,6 +62,12 @@ Python package, module, callable, dependency, and test conventions.
   For Django select `django`; its piece owns the framework traps. Flask uses
   Werkzeug's `ProxyFix`; Uvicorn uses `--proxy-headers --forwarded-allow-ips
   127.0.0.1`.
+- Sanity checks with Python. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Python's
+  own tools: pytest runs tests one at a time, and the `pytest-xdist` plugin's
+  `-n auto` runs one worker per CPU, so give each worker its own database and
+  temporary directory. `--durations=10` lists the slowest tests. For Django,
+  its piece names the test runner's flags.
 
 ## Connected development
 

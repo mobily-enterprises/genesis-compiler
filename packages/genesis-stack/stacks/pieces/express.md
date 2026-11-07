@@ -103,6 +103,10 @@ documentation: https://expressjs.com/
   same environment variables. A command started without that environment loads
   the ignored dotenv the host generates with `process.loadEnvFile()` rather than
   falling back to a different database file or connection.
+- Sanity checks with Express. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  `nodejs` piece's test tools, and read a production build's response headers
+  and mode as the "Production settings" section describes.
 
 ## Adoption
 

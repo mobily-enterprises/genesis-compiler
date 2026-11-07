@@ -21,6 +21,9 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   ]);
   assert.match(profiles[0].description, /Small, direct changes/u);
   assert.match(profiles[2].guidance, /threat model/u);
+  const baseline = await readFile(new URL('../profiles/engineering/baseline.md', import.meta.url), 'utf8');
+  assert.ok(baseline.length <= 6656,
+    'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
 test('engineering selection preserves project requirements and is idempotent', async (t) => {
@@ -52,7 +55,10 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /current longevity or operational requirement/u);
   assert.match(inspection.guidance, /count a list's, batch's or write's queries or storage calls at a few rows and at a realistic number/u);
   assert.match(inspection.guidance, /they are not targets, and code is never bent to reach a number/u);
-  assert.match(inspection.guidance, /rather than replaying the migration history/u);
+  assert.match(inspection.guidance, /rather than by replaying migrations/u);
+  assert.match(inspection.guidance, /files run in parallel within the machine's test budget/u);
+  assert.match(inspection.guidance, /edit a generated file instead of its source/u);
+  assert.match(inspection.guidance, /\.agents\/skills\/genesis-project\/references\/sanity-checks\.md/u);
   assert.match(inspection.guidance, /Before changing code, list what it does/u);
   assert.match(inspection.guidance, /A failing test is a defect to explain/u);
   assert.match(inspection.guidance, /A final run is one run of the whole suite on the tree that is pushed/u);

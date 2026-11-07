@@ -69,6 +69,8 @@ https://docs.djangoproject.com/en/stable/ref/databases/
 - When `TEST_DB_NAME` is supplied, set `DATABASES["default"]["TEST"]["NAME"]`
   to it and run tests with `--keepdb`; Django reuses the existing database.
   Without it, the user needs permission to create `test_<NAME>`.
+- Sanity checks with Django and MySQL: the django and mysql pieces' checks
+  apply.
 
 ## Adoption
 

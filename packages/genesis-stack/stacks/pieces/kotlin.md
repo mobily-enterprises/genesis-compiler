@@ -46,6 +46,13 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   headers only from a loopback proxy, and read secrets from the environment.
   Spring Boot: set `server.address`/`server.port` from the supplied values and
   `server.forward-headers-strategy=framework`.
+- Sanity checks with Kotlin. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  project's own build, test runner and data-access tools, as their official
+  documentation describes them: count a list's queries at a few rows and at a
+  realistic number, run test classes in parallel, and read the slowest tests
+  after each run. Gradle runs one test process unless `maxParallelForks` is
+  raised. For Spring Boot, its piece adds the framework's view.
 
 ## Connected development
 

@@ -170,6 +170,12 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(projectSkill, /Never\s+infer an installation command from a component id/u);
   assert.match(projectSkill, /do not invent one/u);
   assert.doesNotMatch(projectSkill, /\bJSKIT\b/u);
+  assert.match(projectSkill, /\[the sanity checks guide\]\(references\/sanity-checks\.md\)/u);
+  const sanityChecks = await readFile(path.join(root, '.agents/skills/genesis-project/references/sanity-checks.md'), 'utf8');
+  assert.match(sanityChecks, /^## Never do these$/mu);
+  assert.match(sanityChecks, /^## How you work$/mu);
+  assert.match(sanityChecks, /Edit a generated file instead of its source/u);
+  assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
 });
 
 test('init installs Claude lifecycle hooks with native context output', async (t) => {

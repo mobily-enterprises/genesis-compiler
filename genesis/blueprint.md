@@ -60,7 +60,11 @@ loudly where the old shape remains. A short list names what is wrong in any
 context, such as a silently capped read or tests against a real database. A time
 limit only catches a hang: a slow check is diagnosed and fixed, never given a
 longer limit. Coarse outer limits, such as a list making hundreds of queries or
-a suite running for hours, mark what is clearly broken, not targets.
+a suite running for hours, mark what is clearly broken, not targets. Test files
+run in parallel, and a generated file is changed only through its source. A
+sanity checks guide shipped with the project skill gives each check's examples
+and outer limits on demand, and each Stack piece names its stack's tools for
+applying them.
 
 The person may also choose a project-wide collaboration approach: tone, answer
 length, assumed experience, explanation style, how agents handle long checks,
@@ -169,7 +173,8 @@ or tests slower than their work: query counts that grow with the rows,
 history-sized access checks, paths never tested at realistic counts, test
 preparation that replays migrations, tests that share drifting data, and time
 limits raised to absorb slowness; behavior a refactor dropped; and declared
-constraints nothing enforces or access taken from ids the client sends.
+constraints nothing enforces or access taken from ids the client sends, each
+judged against the sanity checks guide.
 
 Each initialized project records the format of its Genesis files. A narrow
 format inspection gives hosts compatibility information without inventorying
@@ -220,7 +225,9 @@ verifies speed like behavior: a list, batch or write change ships with a
 realistic-count test that compares its query count at a few rows and at a
 realistic number, a grown count or timing is traced to its cause rather than
 absorbed by a longer time limit, retries or smaller fixtures, and a refactor's
-behavior list is walked again before completion is reported.
+behavior list is walked again before completion is reported. Before reporting
+data access, tests, a refactor, a screen or a release done, it reads the
+matching section of its sanity checks guide.
 
 A persistent host may add one stable host-owned contribution to that session
 guide and one separate untrusted contribution to selected real user turns. The

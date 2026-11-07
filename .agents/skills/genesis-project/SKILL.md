@@ -171,7 +171,10 @@ realistic number. Read the run's preparation, suite and slowest-file timings
 with its counts; when one grows with the data, find the cause (a read per row,
 an access check sized by stored history, test preparation that replays
 migrations) before reporting completion. After a refactor, walk the behavior
-list made before it and report any item that no longer holds.
+list made before it and report any item that no longer holds. Before reporting
+data access, tests, a refactor, a screen or a release done, read the matching
+section of [the sanity checks guide](references/sanity-checks.md) and apply its
+checks with the tools your Stack pieces name.
 
 An unconfigured result means the declared workspace or checks do not exist
 yet; it is not a failing check. Before reporting completion, compare the

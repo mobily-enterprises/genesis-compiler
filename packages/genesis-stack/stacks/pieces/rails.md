@@ -120,6 +120,29 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   `jsbundling-rails`, `cssbundling-rails` or another `package.json` build, add
   `nodejs` to its Runtimes and a Prepare `npm ci` step before
   `assets:precompile`.
+- Sanity checks with Rails. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Rails's
+  own tools:
+  - In `config/environments/development.rb` and `test.rb`, set
+    `config.active_record.strict_loading_by_default = true` (it defaults to
+    `false`), or `config.active_record.strict_loading_mode = :n_plus_one_only`
+    for N+1 loads only. A violation raises by default. The Bullet gem is an
+    opt-in alternative.
+  - `assert_queries_count` asserts an exact count. Use it to compare a few rows
+    with a realistic number, never as a fixed ceiling.
+  - `Model.all` has no `LIMIT`; batches iterate with `find_each`, 1,000 rows at
+    a time.
+  - Keep the generated `parallelize(workers: :number_of_processors)` in
+    `test/test_helper.rb`. Rails parallelizes from 50 tests up and creates a
+    database for each worker, so the database user needs permission to create
+    databases; never drop to one worker to hide a collision.
+  - Keep `db/schema.rb` (or `structure.sql`) committed: tests load it instead of
+    migrating (`maintain_test_schema` defaults to `true`), and each test runs
+    in a transaction.
+  - Never edit a migration that has run anywhere; add a new one.
+  - Keep the authentication generator's `rate_limit to: 10, within: 3.minutes`
+    on sign-in and test the refusal. Default security headers are on; the
+    Content Security Policy initializer is the app's to configure.
 
 ## Adoption
 

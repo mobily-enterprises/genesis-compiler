@@ -43,17 +43,23 @@ whatever grows with the rows is fixed. Tests take the time their work needs:
 suite and slowest-file timings are read, test databases and shared fixtures
 are prepared once per run, usually from a stored schema and seed snapshot
 checked by a digest, with the full-history proof kept as one separate check,
-and test files own their data, ports and files so identical runs agree. A
-refactor lists its behaviors and their tests first and walks the list again
-afterwards. A failing test is a defect to explain, never rerun, skipped,
-loosened or carried as a baseline, and a final run is one whole run of the
-pushed tree. Declared constraints and protections are each tried with an input
-that breaks them, authorization comes from the trusted context before
-validation answers, and a change others depend on fails loudly where the old
-shape remains. One closing rule lists what is wrong whatever the context, from
-silently capped reads to editing a migration that has run. A time limit catches a hang only: a slower-than-needed
-check is measured and its cause fixed, never absorbed by a raised limit,
-retries, repeated calls or smaller data.
+and test files own their data, ports and files so they run in parallel within
+the machine's test budget and identical runs agree. A refactor lists its
+behaviors and their tests first and walks the list again afterwards. A
+failing test is a defect to explain, never rerun, skipped, loosened or carried
+as a baseline, and a final run is one whole run of the pushed tree. Declared
+constraints and protections are each tried with an input that breaks them,
+authorization comes from the trusted context before validation answers, and a
+change others depend on fails loudly where the old shape remains. One closing
+rule lists what is wrong whatever the context, from silently capped reads to
+editing a migration that has run or a generated file instead of its source. A
+time limit catches a hang only: a slower-than-needed check is measured and its
+cause fixed, never absorbed by a raised limit, retries, repeated calls or
+smaller data. A last line points to the genesis-project skill's
+`references/sanity-checks.md`, which gives each check's examples and outer
+limits on demand, so the always-loaded baseline takes at most 6.5 KB of the
+36,000-character session guide. Stack pieces name each stack's tools for the
+checks; the baseline and guide stay stack-neutral.
 Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
 init` records that default without replacing existing authored material.

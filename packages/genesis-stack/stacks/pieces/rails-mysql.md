@@ -72,6 +72,7 @@ Rails MySQL connection, Active Record migration, and database environment conven
   integration and payment records in this database through Active Record
   migrations and transactions; test uniqueness and concurrent updates on MySQL
   itself.
+- Sanity checks with Rails and MySQL: the rails and mysql pieces' checks apply.
 
 ## Adoption
 

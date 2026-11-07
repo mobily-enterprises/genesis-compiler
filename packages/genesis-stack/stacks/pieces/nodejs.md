@@ -56,6 +56,23 @@ Node.js package, command, module, dependency, and test conventions.
   or the environment rather than hard-coding them, and fail if the port is
   taken instead of silently choosing another. For Express or Next.js select
   `express` or `nextjs`; that piece owns the framework traps.
+- Sanity checks with Node.js. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Node's and
+  Playwright's own tools:
+  - `node --test` runs test files in parallel: `--test-concurrency` defaults to
+    `os.availableParallelism() - 1`, and a shared machine passes its budget as
+    `--test-concurrency=<n>`. Never force `--test-concurrency=1` to hide a
+    collision between files; fix their isolation. A file that truly cannot run
+    beside others runs in its own command, which states why.
+  - The default `--test-timeout` is `Infinity`, so a hung file never fails: set
+    one. `--test-force-exit` hides what keeps a file alive; find and release it
+    instead.
+  - Playwright runs test files in parallel on half the logical cores, and a
+    file's tests in order unless `fullyParallel` is set. Never set `workers: 1`
+    to hide a collision. Its default test timeout is 30 seconds, and
+    `maxFailures` defaults to 0, no cap: set a low cap only on a diagnosis run.
+  - Count a list's queries at a few rows and at a realistic number through the
+    database client's query event or log.
 
 ## Adoption
 

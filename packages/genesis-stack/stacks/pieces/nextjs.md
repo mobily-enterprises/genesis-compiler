@@ -114,6 +114,11 @@ framework documentation: https://nextjs.org/docs
   generates and discards the native project, so never commit `android/`,
   `capacitor.config.*` or signing keys. A server-rendered app is not yet
   supported as a phone app: it needs a separate static client first.
+- Sanity checks with Next.js. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  `nodejs` piece's test tools, and read each route's first-load bytes and
+  request count in a production build as the "Screens in use" section
+  describes.
 
 ## Adoption
 

@@ -109,7 +109,9 @@ optimize for tiny files or indirection; optimize for a small, obvious design
 that a junior programmer can follow.
 
 Before editing, list the behaviors of the code in scope with the test that
-covers each, as the engineering approach's refactor rule describes. After
+covers each, as the engineering approach's refactor rule and the "Refactors
+keep behavior" section of
+`.agents/skills/genesis-project/references/sanity-checks.md` describe. After
 cleanup, walk the list again: every item must still hold and still have a test,
 and a test the cleanup changed must assert no less than before. A behavior no
 test covers is a follow-up finding, never permission to drop it.

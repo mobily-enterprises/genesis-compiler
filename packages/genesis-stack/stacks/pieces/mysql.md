@@ -22,6 +22,12 @@ MySQL persistence and migration conventions.
 - Provider calls, signature verification and authorization belong to the app's
   runtime. Database configuration alone does not implement a provider, and the
   editor does not acquire ownership of application billing records.
+- Sanity checks with MySQL. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` at the server:
+  read `EXPLAIN` and the statement size of access-policy SQL, keep
+  `information_schema` reads off request paths and time schema helpers on a
+  server holding many databases, and have each test run drop the databases it
+  created.
 
 ## Adoption
 

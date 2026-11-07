@@ -132,3 +132,25 @@ test("genesis-stack is one static optional catalog containing every curated tech
   assert.match(laravelMysql, /Default `DB_USERNAME`: `root`/u);
   assert.doesNotMatch(laravelMysql, /Default `DB_PASSWORD`/u);
 });
+
+test("every piece says how to apply the sanity checks with its own tools", async () => {
+  const directory = path.join(root, "stacks/pieces");
+  for (const name of (await readdir(directory)).filter((file) => file.endsWith(".md"))) {
+    const piece = await readFile(path.join(directory, name), "utf8");
+    const guidance = piece.match(/^## Guidance\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+    assert.equal(guidance.match(/^- Sanity checks with /gmu)?.length, 1, name);
+  }
+
+  const read = (id) => readFile(path.join(directory, `${id}.md`), "utf8");
+  const laravel = await read("laravel");
+  assert.match(laravel, /Model::shouldBeStrict\(! app\(\)->isProduction\(\)\);/u);
+  assert.match(laravel, /`Model::automaticallyEagerLoadRelationships\(\)`[\s\S]+hides an N\+1 instead of exposing it/u);
+  assert.match(laravel, /`expectsDatabaseQueryCount\(\)` asserts an exact number\. Use it to compare/u);
+  assert.match(laravel, /php artisan test --parallel/u);
+  assert.match(laravel, /php artisan schema:dump/u);
+  assert.match(await read("rails"), /strict_loading_by_default = true/u);
+  assert.match(await read("django"), /`models\.FETCH_RAISE` under tests/u);
+  assert.match(await read("nodejs"), /Never force `--test-concurrency=1` to hide a\s+collision/u);
+  assert.match(await read("go"), /unless they call `t\.Parallel\(\)`/u);
+  assert.match(await read("jskit"), /Sanity checks with JSKIT\. Apply the engineering baseline's checks/u);
+});

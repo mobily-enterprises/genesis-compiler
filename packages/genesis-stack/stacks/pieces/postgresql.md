@@ -22,6 +22,14 @@ PostgreSQL persistence and migration conventions.
 - Provider calls, signature verification and authorization belong to the app's
   runtime. Database configuration alone does not implement a provider, and the
   editor does not acquire ownership of application billing records.
+- Sanity checks with PostgreSQL. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` at the server:
+  read `EXPLAIN` and the statement size of access-policy SQL, keep
+  schema-metadata reads (`information_schema`, `pg_catalog`) off request
+  paths, and have each test run drop the databases it created. A database per
+  test worker can be copied from one prepared database with
+  `CREATE DATABASE <name> TEMPLATE <prepared>`, which needs no other session
+  connected to the template.
 
 ## Adoption
 

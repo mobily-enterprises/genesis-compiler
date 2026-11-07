@@ -30,7 +30,11 @@ the established project operations.
 The package contains static Markdown declarations and a JSON starter catalogue,
 and has no framework dependencies. Genesis reads its manifest and Stack pieces; it never imports or
 executes catalog code. Framework pieces such as JSKIT and Vue link to their
-authoritative documentation in ordinary Stack guidance.
+authoritative documentation in ordinary Stack guidance. Each piece's
+"Sanity checks with <stack>" guidance says how to apply Genesis's
+stack-neutral sanity checks with that stack's own tools, such as its strict
+loading mode, query-count assertion and parallel test runner; it names a
+framework default only where official documentation confirms it.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from
 any resolvable package may declare one when selecting that piece should install

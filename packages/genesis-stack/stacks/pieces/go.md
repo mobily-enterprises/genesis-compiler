@@ -45,6 +45,18 @@ Go package, exported callable, interface, concurrency, resource, and test conven
   headers only from a loopback proxy, and read secrets from the environment.
   Take the listen address from an argument or environment variable rather than
   hard-coding it.
+- Sanity checks with Go. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Go's own
+  tools:
+  - `go test ./...` runs packages in parallel (`-p` defaults to GOMAXPROCS),
+    but a package's tests run one at a time unless they call `t.Parallel()`.
+    Mark independent slow tests parallel; a test that uses `t.Setenv` cannot
+    be.
+  - Release what a test starts with `t.Cleanup` and `t.TempDir`, which run when
+    the test and its subtests complete, and listen on `127.0.0.1:0`.
+  - `-timeout` (10 minutes per test binary by default) bounds a hang; never
+    raise it to make slow tests pass. `-shuffle=on` proves order independence
+    and is off by default. Keep `-failfast` for diagnosis runs.
 
 ## Connected development
 

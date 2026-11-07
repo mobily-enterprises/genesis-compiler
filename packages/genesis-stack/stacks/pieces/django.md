@@ -98,6 +98,33 @@ https://docs.djangoproject.com/
   sections with that tool's equivalent.
 - Select `django-postgresql`, `django-mysql` or `django-sqlite` for the
   database settings; it owns the engine and environment names.
+- Sanity checks with Django. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Django's
+  own tools:
+  - Related rows load only when asked: `select_related()` for foreign keys and
+    one-to-one relations, `prefetch_related()` for many.
+  - On Django 6.1+, a queryset or manager chooses its fetch mode with
+    `fetch_mode()`; no project-wide setting is documented. Make the managers
+    that lists read use `models.FETCH_RAISE` under tests, so a lazy fetch
+    raises there. The production mode is the app's choice: `FETCH_ONE` (the
+    default) or `FETCH_PEERS`, which batches a lazy fetch across the loaded
+    rows.
+  - `assertNumQueries` asserts a given number. Use it to compare a few rows
+    with a realistic number, never as a fixed ceiling.
+  - Django runs tests one at a time unless asked: run
+    `manage.py test --parallel auto`, which clones the test database once per
+    process, so the database user needs permission to create databases. Add
+    `--durations 10` (Python 3.12+) to list the slowest tests, `--timing` for
+    database setup time and `--shuffle` to prove order independence. Keep
+    `--failfast` for diagnosis runs.
+  - Tests build the database by running migrations. Locally, `--keepdb` keeps
+    the migrated test database between runs; `"TEST": {"MIGRATE": False}`
+    builds it from the models instead, skipping data migrations, so the full
+    migration run stays as its own check. `TestCase` wraps each test in a
+    transaction.
+  - `startproject` writes `DEBUG = True`; this piece reads `DJANGO_DEBUG` and
+    defaults it off. `SECURE_HSTS_SECONDS` defaults to `0`, so HSTS is off until
+    set.
 
 ## Adoption
 

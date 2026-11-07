@@ -52,6 +52,10 @@ Laravel SQLite connection, migration, and database filename conventions.
   (see laravel); do not regenerate keys as routine preparation.
 - Consult the installed Laravel version's SQLite configuration documentation at
   `https://laravel.com/docs/database#sqlite-configuration`.
+- Sanity checks with Laravel and SQLite: the laravel and sqlite pieces' checks
+  apply. Run `php artisan schema:dump` for the SQLite testing connection as
+  well, so test preparation loads the dumped schema instead of replaying every
+  migration.
 
 ## Adoption
 

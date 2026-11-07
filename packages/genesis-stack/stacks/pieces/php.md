@@ -45,6 +45,11 @@ PHP package, namespace, callable, dependency, and test conventions.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment. The
   built-in server is `php -S <host>:<port> -t public` for development only.
+- Sanity checks with PHP. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with PHP's own
+  tools: PHPUnit runs tests in one process, and `brianium/paratest` runs them in
+  parallel. Keep `--stop-on-failure` for diagnosis runs. For Laravel, its piece
+  names the framework's switches.
 
 ## Connected development
 

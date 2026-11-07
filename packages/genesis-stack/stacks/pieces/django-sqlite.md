@@ -47,6 +47,8 @@ https://docs.djangoproject.com/en/stable/ref/databases/#sqlite-notes
 - SQLite allows one writer at a time. Keep Gunicorn to a small worker count
   and short transactions, and consider `"OPTIONS": {"transaction_mode": "IMMEDIATE"}`
   with a `timeout` when concurrent writes report "database is locked".
+- Sanity checks with Django and SQLite: the django and sqlite pieces' checks
+  apply.
 
 ## Adoption
 

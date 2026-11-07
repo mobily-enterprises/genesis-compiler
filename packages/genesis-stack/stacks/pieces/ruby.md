@@ -46,6 +46,12 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   For Rails select `rails`; its piece owns the framework traps.
+- Sanity checks with Ruby. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  project's own test runner, as its official documentation describes it: run
+  test files in parallel with a database and temporary directory each, and
+  read the slowest tests after each run. For Rails, its piece names the
+  framework's switches.
 
 ## Connected development
 

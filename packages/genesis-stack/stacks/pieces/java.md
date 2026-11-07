@@ -47,6 +47,13 @@ Java package, public type, dependency, lifecycle, and test conventions.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   For Spring Boot select `spring-boot`; its piece owns the framework traps.
+- Sanity checks with Java. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  project's own build, test runner and data-access tools, as their official
+  documentation describes them: count a list's queries at a few rows and at a
+  realistic number, run test classes in parallel, and read the slowest tests
+  after each run. JUnit Jupiter runs tests in one thread until
+  `junit.jupiter.execution.parallel.enabled` is `true`.
 
 ## Connected development
 

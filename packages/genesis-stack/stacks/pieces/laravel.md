@@ -87,6 +87,44 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   `COMPOSER=<derived manifest> composer update <connected packages>`. The
   tracked `composer.json` and `composer.lock` stay unchanged. Verify checks
   `InstalledVersions::getInstallPath()` against each source root.
+- Sanity checks with Laravel. Apply the checks in
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Laravel's
+  own tools:
+  - Outside production, make Eloquent strict in `AppServiceProvider::boot()`:
+    `Model::shouldBeStrict(! app()->isProduction());`. Strict mode is off by
+    default; it makes a lazy load, a silently discarded attribute and a
+    missing attribute fail instead of passing in silence. A lazy load then
+    throws `LazyLoadingViolationException`: fix the read with `with()` or
+    `load()`.
+  - `Model::automaticallyEagerLoadRelationships()` batches lazy loads behind
+    the code's back. It hides an N+1 instead of exposing it, so it never
+    replaces counting a list's queries at a few rows and at a realistic number.
+  - `expectsDatabaseQueryCount()` asserts an exact number. Use it to compare a
+    small size with a realistic one, never as a fixed ceiling.
+  - `get()` and `all()` return every row. `paginate()` returns one page, with
+    `total` and `next_page_url` in its JSON, and never stands for every row.
+    Batches iterate with `chunkById()` or `lazyById()`.
+  - Laravel runs tests one at a time in one process. Add `brianium/paratest`
+    as a development dependency and run `php artisan test --parallel`: each
+    process gets its own `<database>_test_<token>` database, which Laravel
+    creates, so the database user needs permission to create databases, and
+    `ParallelTesting::token()` names per-process ports and directories. After a
+    run, read `php artisan test --profile` (the ten slowest tests). Keep
+    `--stop-on-failure` for diagnosis runs.
+  - Feature tests use `RefreshDatabase`, which migrates only when the schema is
+    stale and wraps each test in a transaction. Keep preparation from replaying
+    the whole history: run `php artisan schema:dump`, for the testing
+    connection too, and commit `database/schema/`. `WithCachedConfig` loads
+    configuration once per run.
+  - Tests never use `.env`'s database: `phpunit.xml` and `.env.testing` name a
+    test database for `APP_ENV=testing`.
+  - Keep `config/app.php`'s fail-closed defaults (`APP_ENV` falls back to
+    `production`, `APP_DEBUG` to `false`), and never deploy `APP_DEBUG=true`.
+  - Authorization runs only where it is called: `Gate::authorize`, the `can`
+    middleware or `$user->can`. Policy discovery only finds the policy class.
+    Test each action with a user who must be refused.
+  - The starter kits throttle sign-in. A hand-written sign-in adds a rate
+    limiter and a test that expects 429.
 
 ## Adoption
 
