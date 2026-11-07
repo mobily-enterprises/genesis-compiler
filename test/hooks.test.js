@@ -14,7 +14,7 @@ import {
 import { projectSessionContext } from '../src/index/session-context.js';
 import { inspectClaudeHooks, installClaudeHooks } from '../src/index/claude-hooks.js';
 import { GenesisProjectGuidance } from '../plugins/opencode/project-guidance.js';
-import { testProject } from './helpers.js';
+import { initGitRepository, runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -25,14 +25,11 @@ function legacyHookCommand(action) {
   return `if command -v genesis >/dev/null 2>&1; then genesis hook ${action}; else node --input-type=module --eval "${local}"; fi`;
 }
 
-async function runCli(root, ...args) {
-  try {
-    return await exec(process.execPath, [cli, ...args], { cwd: root });
-  } catch (error) {
-    return error;
-  }
+function runCli(root, args, options) {
+  return runCliInProcess([...args, '--project-root', root], options);
 }
 
+// A real process, for the one test that proves the hook reads its native input from stdin.
 async function runCliWithInput(root, args, { environment, input }) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [cli, ...args], {
@@ -71,7 +68,7 @@ async function writeHostContextResolver(directory) {
 test('init installs agent session guidance and removes obsolete Genesis lifecycle hooks', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-init-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   await mkdir(path.join(root, '.codex'), { recursive: true });
   await writeFile(path.join(root, '.codex/hooks.json'), `${JSON.stringify({
     description: 'User-owned project hooks.',
@@ -152,7 +149,7 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
 test('fresh init writes Codex hook configuration accepted by stable Codex', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-fresh-hooks-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
 
   await initialize({ projectRoot: root });
   const hooks = JSON.parse(await readFile(path.join(root, '.codex/hooks.json'), 'utf8'));
@@ -374,13 +371,13 @@ test('OpenCode uses the request directory and rerenders only for new or compacte
 
 test('hook CLI exposes only discovery, session, and turn context', async (t) => {
   const root = await testProject(t, { stack: [] });
-  const session = await runCli(root, 'hook', 'session');
-  assert.equal(session.code, undefined);
+  const session = await runCli(root, ['hook', 'session']);
+  assert.equal(session.code, 0);
   assert.match(session.stdout, /This is a Genesis-enriched project/u);
 
   for (const obsolete of ['authorize', 'begin', 'stop', 'end']) {
-    const result = await runCli(root, 'hook', obsolete);
-    assert.notEqual(result.code, undefined);
+    const result = await runCli(root, ['hook', obsolete]);
+    assert.equal(result.code, 1);
     assert.match(result.stderr, /Command hook requires exactly one of: discover, session, turn/u);
   }
 });
@@ -388,14 +385,14 @@ test('hook CLI exposes only discovery, session, and turn context', async (t) => 
 test('Claude hook parts preserve all guidance and report overflow without partial delivery', async (t) => {
   const root = await testProject(t, { stack: [] });
   const resolver = await writeHostContextResolver(root);
-  const environment = { ...process.env,
+  const environment = {
     GENESIS_HOST_CONTEXT_RESOLVER: resolver,
     GENESIS_HOST_CONTEXT_RESOLVER_DATA: JSON.stringify({ conversationKind: 'temporary' }),
   };
   const input = JSON.stringify({ session_id: 'claude-proof' });
   const projectRequirements = `${'Guidance line.\n'.repeat(700)}End marker. 🐕`;
   await writeFile(path.join(root, 'genesis/collaboration.md'), `# Collaboration approach\n\n## Tone\n\n- \`encouraging\`\n\n## Response length\n\n- \`concise\`\n\n## Assumed experience\n\n- \`comfortable\`\n\n## Explanation style\n\n- \`concise\`\n\n## Long checks\n\n- \`conservative\`\n\n## Project requirements\n\n${projectRequirements}\n`);
-  let plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
+  let plain = await runCli(root, ['hook', 'session'], { environment, input });
   assert.equal(plain.code, 0);
   assert.ok(plain.stdout.length > 10000);
   // Put an astral character exactly across the first part boundary the project requirements reach.
@@ -404,11 +401,11 @@ test('Claude hook parts preserve all guidance and report overflow without partia
   const replacement = 'x'.repeat(boundary - 1 - start) + '🐕' + 'y'.repeat(1000);
   const collaborationFile = path.join(root, 'genesis/collaboration.md');
   await writeFile(collaborationFile, (await readFile(collaborationFile, 'utf8')).replace(projectRequirements, replacement));
-  plain = await runCliWithInput(root, ['hook', 'session'], { environment, input });
+  plain = await runCli(root, ['hook', 'session'], { environment, input });
   assert.equal(plain.stdout.slice(boundary - 1, boundary + 1), '🐕');
   const parts = [];
   for (let part = 1; part <= 4; part++) {
-    const native = await runCliWithInput(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
+    const native = await runCli(root, ['hook', 'session', '--claude-part', String(part)], { environment, input });
     assert.equal(native.code, 0, native.stderr);
     assert.ok(native.stdout.length < 10000);
     parts.push(native.stdout.replace(/^Genesis session guidance, part \d of \d \(read in numeric order\):\n/u, ''));
@@ -418,14 +415,14 @@ test('Claude hook parts preserve all guidance and report overflow without partia
   const overflow = (await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8')) + 'More guidance. '.repeat(3000);
   await writeFile(path.join(root, 'genesis/collaboration.md'), overflow);
   for (const part of ['1', '4']) {
-    const native = await runCliWithInput(root, ['hook', 'session', '--claude-part', part], { environment, input });
+    const native = await runCli(root, ['hook', 'session', '--claude-part', part], { environment, input });
     assert.equal(native.code, 0);
     if (part === '1') assert.match(native.stdout, /GENESIS GUIDANCE UNAVAILABLE:.*36,000 characters/u);
     else assert.equal(native.stdout, '');
     assert.doesNotMatch(native.stdout, /More guidance/u);
   }
   for (const args of [['hook', 'session', '--claude-part', '1', '--json'], ['hook', 'turn', '--claude-part', '1'], ['check', '--claude-part', '1'], ['hook', 'session', '--claude-part', '5']]) {
-    const result = await runCli(root, ...args);
+    const result = await runCli(root, args);
     assert.equal(result.code, 1);
     assert.match(result.stderr, /CLI_OPTION_NOT_APPLICABLE/u);
   }
@@ -457,9 +454,8 @@ test('Codex turn hook resolves only host turn context from its native session id
   const executableRoot = await mkdtemp(path.join(os.tmpdir(), 'genesis-codex-turn-resolver-'));
   t.after(() => rm(executableRoot, { recursive: true, force: true }));
   const resolver = await writeHostContextResolver(executableRoot);
-  const result = await runCliWithInput(root, ['hook', 'turn'], {
+  const result = await runCli(root, ['hook', 'turn'], {
     environment: {
-      ...process.env,
       GENESIS_HOST_CONTEXT_RESOLVER: resolver,
       GENESIS_HOST_CONTEXT_RESOLVER_DATA: JSON.stringify({ conversationKind: 'main' }),
       GENESIS_SESSION_CONTEXT_INSTALLED: '1',
@@ -477,9 +473,8 @@ test('Codex turn hook resolves only host turn context from its native session id
 
 test('Codex session hook stays empty when a host already installed complete session context', async (t) => {
   const root = await testProject(t, { stack: [] });
-  const result = await runCliWithInput(root, ['hook', 'session'], {
+  const result = await runCli(root, ['hook', 'session'], {
     environment: {
-      ...process.env,
       GENESIS_SESSION_CONTEXT_INSTALLED: '1',
     },
     input: JSON.stringify({ session_id: 'codex-session-1' }),
@@ -493,7 +488,7 @@ test('Codex session hook stays empty when a host already installed complete sess
 test('global discovery recommends adoption only for existing uninitialized projects', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-discovery-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   assert.equal((await codexAdoptionRecommendation({ projectRoot: root })).output, '');
 
   await mkdir(path.join(root, 'src'), { recursive: true });
@@ -503,8 +498,8 @@ test('global discovery recommends adoption only for existing uninitialized proje
   assert.match(recommendation.output, /Do not require the user to know Genesis terminology/u);
   assert.match(recommendation.output, /Do not run it without the user's approval/u);
 
-  const cliResult = await runCli(root, 'hook', 'discover');
-  assert.equal(cliResult.code, undefined);
+  const cliResult = await runCli(root, ['hook', 'discover']);
+  assert.equal(cliResult.code, 0);
   assert.match(cliResult.stdout, /IMPORTANT GENESIS RECOMMENDATION/u);
   await initialize({ projectRoot: root });
   assert.equal((await codexAdoptionRecommendation({ projectRoot: root })).output, '');
@@ -588,9 +583,8 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
 
 test('host-disabled turn hooks do not invoke the host resolver through the CLI', async (t) => {
   const root = await testProject(t, { stack: [] });
-  const result = await runCliWithInput(root, ['hook', 'turn'], {
+  const result = await runCli(root, ['hook', 'turn'], {
     environment: {
-      ...process.env,
       GENESIS_TURN_CONTEXT_ENABLED: '0',
       GENESIS_HOST_CONTEXT_RESOLVER: '/does-not-exist',
     },
@@ -685,7 +679,7 @@ const result = request.providerSessionId === 'managed' || request.parentSessionI
   : request.providerSessionId === 'native' ? { kind: 'delivery', text: '' } : { kind: 'unclaimed' };
 process.stdout.write(JSON.stringify(result));
 `, { mode: 0o700 });
-  const environment = { ...process.env, GENESIS_HOST_CONTEXT_RESOLVER: executable };
+  const environment = { GENESIS_HOST_CONTEXT_RESOLVER: executable };
   const hooks = await readFile(path.join(root, '.codex/hooks.json'), 'utf8');
   for (const [input, expected] of [
     [{ session_id: 'standalone' }, /This is a Genesis-enriched project/u],
@@ -693,11 +687,11 @@ process.stdout.write(JSON.stringify(result));
     [{ sessionId: 'child', parentSessionIds: ['managed'] }, /^Current complete application instructions\n$/u],
     [{ session_id: 'native' }, /^$/u],
   ]) {
-    const result = await runCliWithInput(root, ['hook', 'session'], { environment, input: JSON.stringify(input) });
+    const result = await runCli(root, ['hook', 'session'], { environment, input: JSON.stringify(input) });
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, expected);
   }
-  const failed = await runCliWithInput(root, ['hook', 'session'], { environment, input: '{"session_id":"failed"}' });
+  const failed = await runCli(root, ['hook', 'session'], { environment, input: '{"session_id":"failed"}' });
   assert.notEqual(failed.code, 0);
   assert.equal(failed.stdout, '');
   assert.match(failed.stderr, /host context resolver failed/u);
@@ -724,7 +718,7 @@ process.stdout.write(JSON.stringify(providerSessionId === 'unclaimed' ? { kind: 
   : providerSessionId === 'contribution' ? { kind: 'contribution', text: 'host addition' }
   : { kind: 'delivery', text: providerSessionId === 'empty' ? '' : 'Complete guide' }));
 `, { mode: 0o700 });
-  const environment = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+  const environment = { PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     GENESIS_HOST_CONTEXT_RESOLVER: resolver };
   let count = 0;
   for (const [id, args, expected] of [
@@ -733,7 +727,7 @@ process.stdout.write(JSON.stringify(providerSessionId === 'unclaimed' ? { kind: 
     ['owned', ['--claude-part', '1'], 'Genesis session guidance, part 1 of 1 (read in numeric order):\nComplete guide'],
     ['owned', ['--claude-part', '2'], ''],
   ]) {
-    const result = await runCliWithInput(root, ['hook', 'session', ...args], {
+    const result = await runCli(root, ['hook', 'session', ...args], {
       environment, input: JSON.stringify({ session_id: id }),
     });
     assert.equal(result.code, 0, result.stderr);
@@ -742,14 +736,14 @@ process.stdout.write(JSON.stringify(providerSessionId === 'unclaimed' ? { kind: 
     assert.equal(await readFile(calls, 'utf8'), 'called\n'.repeat(++count));
   }
   for (const id of ['unclaimed', 'contribution']) {
-    const result = await runCliWithInput(root, ['hook', 'session'], {
+    const result = await runCli(root, ['hook', 'session'], {
       environment, input: JSON.stringify({ session_id: id }),
     });
     assert.notEqual(result.code, 0);
     assert.match(result.stderr, /GIT_EXEC_FAILED: git failed: git exited with status 77/u);
     assert.equal(await readFile(calls, 'utf8'), 'called\n'.repeat(++count));
-    const format = await runCliWithInput(root, ['hook', 'session'], {
-      environment: { ...environment, PATH: process.env.PATH }, input: JSON.stringify({ session_id: id }),
+    const format = await runCli(root, ['hook', 'session'], {
+      environment: { GENESIS_HOST_CONTEXT_RESOLVER: resolver }, input: JSON.stringify({ session_id: id }),
     });
     assert.equal(format.code, 0, format.stderr);
     assert.match(format.stderr, /WARNING: genesis\/version must contain exactly one non-negative integer/u);
@@ -760,13 +754,13 @@ process.stdout.write(JSON.stringify(providerSessionId === 'unclaimed' ? { kind: 
 test('host hand-off rejects malformed responses and delivery outside session scope', async (t) => {
   const root = await testProject(t);
   const resolver = path.join(root, 'invalid-owner');
-  const environment = { ...process.env, GENESIS_HOST_CONTEXT_RESOLVER: resolver };
+  const environment = { GENESIS_HOST_CONTEXT_RESOLVER: resolver };
   for (const [response, scope] of [
     ['plain text', 'session'], ['{}', 'session'], ['{"kind":"unclaimed","text":"unexpected"}', 'session'],
     ['{"kind":"delivery","text":"owned"}', 'turn'], ['{"kind":"delivery","text":null}', 'session']
   ]) {
     await writeFile(resolver, `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(response)});\n`, { mode: 0o700 });
-    const result = await runCliWithInput(root, ['hook', scope], { environment, input: '{"session_id":"managed"}' });
+    const result = await runCli(root, ['hook', scope], { environment, input: '{"session_id":"managed"}' });
     assert.notEqual(result.code, 0);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /delivery result/u);
