@@ -88,6 +88,20 @@ test('a recorded Stack package is sufficient for standalone catalog discovery', 
   assert.equal(pieces.some(({ id }) => id === 'laravel'), true);
 });
 
+test('a catalogue piece edited after a read is read with its new text', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const location = path.join(root, 'node_modules/genesis-stack/stacks/pieces/nodejs.md');
+  const description = async () => (await listStackPieces({ projectRoot: root }))
+    .find(({ id }) => id === 'nodejs').description;
+
+  const before = await description();
+  await writeFile(location, (await readFile(location, 'utf8')).replace(before, 'An edited Node.js description.'));
+
+  assert.equal(before, 'Node.js package, command, module, dependency, and test conventions.');
+  assert.equal(await description(), 'An edited Node.js description.');
+  assert.equal((await readStack(root)).components.find(({ id }) => id === 'nodejs').description, 'An edited Node.js description.');
+});
+
 test('an initialized Stack may intentionally select no technology', async (t) => {
   const root = await testProject(t, { stack: [], stackPackages: [] });
   const stack = await readStack(root);
