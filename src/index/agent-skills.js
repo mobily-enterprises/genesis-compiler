@@ -85,11 +85,32 @@ function markdownDestinations(tree) {
   while (nodes.length > 0) {
     const node = nodes.pop();
     if (['definition', 'image', 'link'].includes(node?.type) && typeof node.url === 'string') {
-      destinations.push({ line: node.position?.start?.line, url: node.url });
+      destinations.push(Object.freeze({ line: node.position?.start?.line, url: node.url }));
     }
     if (Array.isArray(node?.children)) nodes.push(...node.children);
   }
-  return destinations.sort((left, right) => (left.line || 0) - (right.line || 0));
+  return Object.freeze(destinations.sort((left, right) => (left.line || 0) - (right.line || 0)));
+}
+
+// Link destinations by Markdown content hash. A skill plan validates every Markdown file of every selected skill,
+// and one operation builds several plans (synchronization, inspection, context, prompts), so the same skill text was
+// parsed again each time; the full CommonMark parse was 40% of the test suite's CPU. The destinations depend only on
+// the text, so each distinct text is parsed once per process. Whether each local target exists is still checked on
+// every validation.
+const MAX_PARSED_MARKDOWN = 256;
+const parsedMarkdownDestinations = new Map();
+
+function markdownDestinationsOf(source) {
+  const key = sha256(source);
+  let destinations = parsedMarkdownDestinations.get(key);
+  if (!destinations) {
+    destinations = markdownDestinations(fromMarkdown(source));
+    if (parsedMarkdownDestinations.size >= MAX_PARSED_MARKDOWN) {
+      parsedMarkdownDestinations.delete(parsedMarkdownDestinations.keys().next().value);
+    }
+    parsedMarkdownDestinations.set(key, destinations);
+  }
+  return destinations;
 }
 
 function localReferencePath(url) {
@@ -121,16 +142,16 @@ async function validateMarkdownReferences(directory, files) {
   const problems = [];
   for (const file of files.filter(({ path: filePath }) => filePath.endsWith('.md'))) {
     const location = path.join(root, file.path);
-    let tree;
+    let destinations;
     try {
-      tree = fromMarkdown(await readFile(location, 'utf8'));
+      destinations = markdownDestinationsOf(await readFile(location, 'utf8'));
     } catch (error) {
       invalidSkill(`Agent Skill Markdown is invalid: ${location}.`, {
         cause: error.message,
         path: file.path,
       });
     }
-    for (const destination of markdownDestinations(tree)) {
+    for (const destination of destinations) {
       const local = localReferencePath(destination.url);
       if (!local) continue;
       const problem = {

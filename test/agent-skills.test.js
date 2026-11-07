@@ -124,6 +124,28 @@ test('check reports a missing local Markdown reference in a managed skill', asyn
   assert.equal(reference.target, 'references/missing.md');
 });
 
+test('check reports a local Markdown reference whose target disappeared after an earlier check of the same text', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const skillRoot = path.join(root, '.agents/skills/genesis-program');
+  const notes = path.join(skillRoot, 'references/notes.md');
+  await mkdir(path.dirname(notes), { recursive: true });
+  await writeFile(notes, '# Notes\n');
+  const skill = path.join(skillRoot, 'SKILL.md');
+  await writeFile(skill, `${await readFile(skill, 'utf8')}\n[Notes](references/notes.md)\n`);
+
+  const before = await checkProject({ projectRoot: root });
+  await rm(notes);
+  const after = await checkProject({ projectRoot: root });
+  const diagnostic = after.diagnostics.find(({ code }) => code === 'AGENT_SKILL_INVALID');
+
+  assert.equal(before.diagnostics.some(({ code }) => code === 'AGENT_SKILL_INVALID'), false);
+  assert.equal(after.skills, 'invalid');
+  assert.deepEqual(
+    diagnostic.details.references.map(({ path: file, reason, target }) => ({ file, reason, target })),
+    [{ file: 'SKILL.md', reason: 'missing', target: 'references/notes.md' }],
+  );
+});
+
 test('check rejects a local Markdown reference that escapes the managed skill root', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = path.join(root, '.agents/skills/genesis-program/SKILL.md');
