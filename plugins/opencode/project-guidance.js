@@ -6,11 +6,11 @@ import { promisify } from "node:util";
 const execute = promisify(execFile);
 
 const HOST_CONTEXT_INPUT_ENV = "GENESIS_HOST_CONTEXT_INPUT";
+const HOOK_TIMEOUT_MS = 5_000;
 
-async function renderContext(projectRoot, sessionId, scope, parentSessionIds = []) {
+async function renderContext(projectRoot, sessionId, scope, parentSessionIds = [], timeoutMs = HOOK_TIMEOUT_MS) {
   if (scope === "turn" && process.env.GENESIS_TURN_CONTEXT_ENABLED === "0") return "";
   const started = Date.now();
-  const timeoutMs = 5_000;
   try {
     const { stdout } = await execute(
       "genesis",
@@ -54,7 +54,8 @@ function eventSessionId(event = {}) {
   ).trim();
 }
 
-export const GenesisProjectGuidance = async ({ client, directory, worktree } = {}) => {
+// OpenCode passes no hookTimeoutMs, so its hooks get five seconds; a test passes a shorter deadline to prove it.
+export const GenesisProjectGuidance = async ({ client, directory, worktree, hookTimeoutMs = HOOK_TIMEOUT_MS } = {}) => {
   const projectRoot = path.resolve(directory || worktree || process.cwd());
   const contexts = new Map();
   const turnContexts = new Map();
@@ -72,7 +73,7 @@ export const GenesisProjectGuidance = async ({ client, directory, worktree } = {
           if (!id || id === sessionId || parents.includes(id)) break;
           parents.push(id);
         }
-        return renderContext(projectRoot, sessionId, "session", parents);
+        return renderContext(projectRoot, sessionId, "session", parents, hookTimeoutMs);
       });
       contexts.set(sessionId, context);
       context.catch(() => {
@@ -108,7 +109,7 @@ export const GenesisProjectGuidance = async ({ client, directory, worktree } = {
       if (!sessionId || !messageId || !Array.isArray(message.parts)) return;
       let current = turnContexts.get(sessionId);
       if (current?.messageId !== messageId) {
-        current = { messageId, context: renderContext(projectRoot, sessionId, "turn") };
+        current = { messageId, context: renderContext(projectRoot, sessionId, "turn", [], hookTimeoutMs) };
         turnContexts.set(sessionId, current);
         current.context.catch(() => {
           if (turnContexts.get(sessionId) === current) turnContexts.delete(sessionId);

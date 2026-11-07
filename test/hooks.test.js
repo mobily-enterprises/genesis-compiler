@@ -552,6 +552,7 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
     assert.equal(diagnostic.outcome, 'failed');
     assert.equal(diagnostic.code, 7);
     assert.equal(diagnostic.signal, null);
+    assert.equal(diagnostic.timeoutMs, 5000);
     assert.ok(diagnostic.elapsedMs >= 0);
     assert.ok(diagnostic.stderr.length <= 1500);
     assert.match(diagnostic.stderr, /Resolver failed: \[redacted\]/u);
@@ -563,13 +564,15 @@ test('OpenCode skips host-disabled turn hooks, caches empty results, and reports
   await transform(retried);
   assert.equal(retried.messages[0].parts[1].text, 'Recovered context');
 
+  // The deadline is five seconds, as the failure above reports; a shorter one proves the same handling without the wait.
   await script('setInterval(() => {}, 1000);');
-  await assert.rejects(transform(turn('timeout')), error => {
+  const bounded = await GenesisProjectGuidance({ directory: root, hookTimeoutMs: 300 });
+  await assert.rejects(bounded['experimental.chat.messages.transform']({}, turn('timeout')), error => {
     diagnostic = JSON.parse(error.message.slice('GENESIS_HOOK_FAILURE '.length));
     assert.equal(diagnostic.outcome, 'timeout');
     assert.equal(diagnostic.signal, 'SIGTERM');
-    assert.equal(diagnostic.timeoutMs, 5000);
-    assert.ok(diagnostic.elapsedMs >= 5000);
+    assert.equal(diagnostic.timeoutMs, 300);
+    assert.ok(diagnostic.elapsedMs >= 300);
     return true;
   });
   await rm(executable);
