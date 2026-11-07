@@ -44,7 +44,8 @@ checks and read what they report. For each table, name its owner and search for
 queries that reach the table from anywhere else: routes, services, another
 table's owner, raw SQL. Read each request path for work that covers every user,
 row or tenant (a recount, a backfill, a sweep) instead of the request's own
-rows.
+rows. Each read and write path needs a test that seeds a second owner and sees
+its rows stay unseen and unchanged, write hooks and side effects included.
 
 **Examples:**
 - An application had no repository layer: each route queried the tables it
@@ -91,14 +92,20 @@ request, or returns megabytes for one screen is broken. Find the loop first.
 
 **Good:** a batch writes each table in a few statements inside the owner's
 transaction, not one full create per row. Work nobody waits for runs as a
-scheduled or queued job in bounded chunks. A read request takes no lock and
-writes nothing. Two writers on the same records never produce a server error.
+scheduled or queued job in bounded chunks: it loops over units of work (a
+tenant, a user), one transaction each, never one around the whole run and
+never one per row. A read request takes no lock and writes nothing. Every path
+takes its locks in one order, parents before children, so two transactions
+never wait on each other. Two writers on the same records never produce a
+server error.
 
 **Check:** count a batch's statements at 10 items and at 500. Look for due work
 run inside whichever request comes first, and one long transaction around it.
 Find any lock or write a read path takes for one-time setup: read first, lock
-only on the rare unset path. Run two writers on the same records; a retried
-transaction must be safe to repeat.
+only on the rare unset path. Compare the order in which each path locks rows.
+Run two writers on the same records; a retried transaction must be safe to
+repeat, so HTTP calls, email and uploads go before or after it, or into an
+outbox row written inside it.
 
 **Examples:**
 - An import created each row through the full single-record create path, with
@@ -144,8 +151,8 @@ decision, or drops one only with the person's agreement.
 
 **Check:** before changing code, list its operations, inputs and their
 validation, permissions per role, states and edge cases, with the test covering
-each. Afterwards walk the list again with the original tests passing and their
-assertions unchanged. Compare per-file test counts before and after, and name
+each; pin what a path answers with a test before moving it. Afterwards walk the
+list again with the original tests passing and their assertions unchanged. Compare per-file test counts before and after, and name
 each removal. Search for what a removed caller was the only caller of. After a
 mechanical sweep, compare files changed with files expected and search for the
 old form. A new mechanism replaces the one already doing the job.
