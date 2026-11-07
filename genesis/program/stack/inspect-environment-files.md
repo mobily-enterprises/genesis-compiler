@@ -8,6 +8,7 @@ returning supplied values or taking ownership of secrets.
 - `src/index.js`
 - `src/index/contracts.js`
 - Main: `src/index/environment-files.js`
+- `src/index/git.js`
 - `src/index/stack.js`
 - `src/index/stack-environment-defaults.js`
 - `src/index/stack-environment-files.js`
@@ -25,7 +26,9 @@ returning supplied values or taking ownership of secrets.
 `unconfigured` status, its identity hash, selected components, public non-secret
 `environmentDefaults`, resource declarations, value-free diagnostics, and
 normalized project-relative environment files. Each default identifies its
-name and value; each file has an explicit format and project source.
+name and value; each file has an explicit format and project source. It reads
+the enclosing Git repository by default; `rootMode: "directory"` reads an
+explicit absolute directory without Git, with the Stack-section rules.
 
 Every resource alternative maps consumer-defined semantic fields to concrete
 environment names and exactly one alternative is preferred. Optional bindings

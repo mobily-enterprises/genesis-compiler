@@ -1052,10 +1052,12 @@ The CLI can also prepare and verify parsers for an offline host; see
 [language parser management](docs/parsers.md).
 `migrate()` updates recognized older Genesis project-file formats and returns
 the resulting structural check for hosts.
-`inspectProjectFormat({ projectRoot })` returns only the format marker's `path`,
+`inspectProjectFormat({ projectRoot, rootMode })` returns only the format marker's `path`,
 `status`, `projectVersion`, `supportedVersion`, `action`, and diagnostic when
-invalid. It retains Git repository discovery and trust checks, but does not
+invalid. By default it retains Git repository discovery and trust checks, but does not
 enumerate application files, load Stack catalogs, or inspect project guidance.
+`rootMode: "directory"` reads an explicit absolute directory without Git, as for
+Stack sections below.
 Missing markers distinguish uninitialized projects from unversioned Genesis
 material. Each call reads current state; it neither migrates nor writes files.
 `adoptProject()` also returns the initial `adopt` prompt for an existing
@@ -1116,7 +1118,11 @@ hosts may pass `rootMode: "directory"` and an explicit absolute `projectRoot`.
 This reads that exact directory, including when it sits inside another Git
 repository. It retains the same Stack validation and performs no writes or
 commands. Missing/invalid roots fail; this is never an automatic fallback from
-Git ownership or discovery errors.
+Git ownership or discovery errors. `inspectEnvironment()` and
+`inspectProjectFormat()` accept the same `rootMode` with the same rules. A host
+that already knows the project root and inspects it on every request, such as a
+preview status poll, can pass `rootMode: "directory"` to all three and start no
+Git process.
 
 `inspectStackSections({ names, projectRoot, rootMode, stackPackages })` returns
 an array of those same section results in the requested order. Names must be

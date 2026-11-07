@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { fail } from './errors.js';
@@ -50,4 +50,20 @@ export async function gitContext(projectRoot = process.cwd()) {
     });
   }
   return { workingDirectory: root, repositoryRoot };
+}
+
+/**
+ * The root a read-only inspection reads. The default `repository` mode discovers the enclosing Git worktree with
+ * its trust checks. `directory` reads exactly an explicit absolute directory without starting Git: a source
+ * snapshot without Git metadata, or a host that already knows the project root. There is no fallback between them.
+ */
+export async function inspectionRoot({ projectRoot, rootMode = 'repository', subject }) {
+  if (rootMode === 'repository') return (await gitContext(projectRoot)).repositoryRoot;
+  if (rootMode !== 'directory') throw new TypeError(`${subject} rootMode must be repository or directory.`);
+  if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
+    throw new TypeError('Directory inspection requires an explicit absolute projectRoot.');
+  }
+  const root = await realpath(projectRoot);
+  if (!(await stat(root)).isDirectory()) throw new TypeError('Directory inspection requires a directory.');
+  return root;
 }

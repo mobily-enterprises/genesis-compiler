@@ -1,4 +1,4 @@
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { readStack } from './stack.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
@@ -8,9 +8,10 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 export async function inspectProjectEnvironment({
   environment = process.env,
   projectRoot,
+  rootMode = 'repository',
   stackPackages = [],
 } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Environment' });
   const stack = await readStack(root, { stackPackages });
   const diagnostics = missingStackResources({
     environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),

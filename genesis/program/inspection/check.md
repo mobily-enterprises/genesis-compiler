@@ -10,6 +10,7 @@ software are semantically correct.
 - `src/cli-commands.js`
 - Main: `src/index/check.js`
 - `src/index/project-format.js`
+- `src/index/git.js`
 - `src/index/collaboration.js`
 - `src/index/engineering.js`
 - `src/index/program.js`
@@ -20,9 +21,10 @@ software are semantically correct.
 
 ## Public contract
 
-`inspectProjectFormat({ projectRoot })` exposes the existing format reader through
-the library entry point. It discovers the Git repository using the ordinary trust
-boundary and reads its format marker, checking only for Genesis source existence
+`inspectProjectFormat({ projectRoot, rootMode })` exposes the existing format reader through
+the library entry point. By default it discovers the Git repository using the ordinary trust
+boundary; `rootMode: "directory"` reads an explicit absolute directory without
+Git, with the Stack-section rules. It reads the format marker, checking only for Genesis source existence
 when the marker is absent. It does not enumerate source, load a Stack catalog,
 parse guidance, write files, or cache the result. Its projection matches the
 `projectFormat` field from full inspection, including diagnostics and actions.

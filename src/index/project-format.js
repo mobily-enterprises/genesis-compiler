@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { asDiagnostic, GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import {
   BLUEPRINT_PATH,
   COLLABORATION_PATH,
@@ -90,9 +90,8 @@ export async function inspectProjectFormatAtRoot(projectRoot) {
   return projectFormat('current', version, null);
 }
 
-export async function inspectProjectFormat({ projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
-  return inspectProjectFormatAtRoot(root);
+export async function inspectProjectFormat({ projectRoot, rootMode = 'repository' } = {}) {
+  return inspectProjectFormatAtRoot(await inspectionRoot({ projectRoot, rootMode, subject: 'Project format' }));
 }
 
 export function projectFormatDiagnostic(format) {

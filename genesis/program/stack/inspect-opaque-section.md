@@ -12,6 +12,7 @@ data means.
 - `src/index/stack-piece.js`
 - `src/index/stack-section.js`
 - Main: `src/index/stack-section-inspection.js`
+- `src/index/git.js`
 
 ## Public contract
 
@@ -33,6 +34,9 @@ does not discover a containing repository or run any declared operation. The
 default `rootMode: "repository"` and CLI retain Git discovery and ownership
 checks. Unknown modes and missing, relative or non-directory snapshot roots
 fail explicitly; there is no fallback after repository discovery fails.
+Environment and project-format inspection share this root resolution and
+accept the same `rootMode`, so a host that already knows the root can inspect
+all three without starting Git.
 
 During selection, an existing project section wins; otherwise a proposal
 supersedes those of selected components it transitively requires, and exactly
@@ -48,3 +52,4 @@ catalog, and an absent section is honestly unconfigured.
 - `composeStackSections()` — applies project precedence, requirement precedence, and generic ambiguity diagnostics by exact section name.
 - `inspectProjectStackSection()` — emits the stable `genesis.stack-section.v1` projection.
 - `inspectProjectStackSections()` — reads related sections together through that same owner.
+- `inspectionRoot()` — resolves the repository or explicit directory root shared with environment and format inspection.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -31,6 +31,20 @@ test('JSKIT declares its environment requirements without reading or writing val
     diagnostics: [],
   });
   await assert.rejects(() => readFile(path.join(root, '.env'), 'utf8'), { code: 'ENOENT' });
+});
+
+test('environment inspection of an explicit directory root reads that directory without Git', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  const expected = await inspectEnvironment({ environment: {}, projectRoot: root });
+  await rm(path.join(root, '.git'), { recursive: true });
+  assert.deepEqual(await inspectEnvironment({ environment: {}, projectRoot: root, rootMode: 'directory' }), expected);
+  await assert.rejects(inspectEnvironment({ environment: {}, projectRoot: root }), { code: 'GIT_REPOSITORY_REQUIRED' });
+  for (const input of [
+    { rootMode: 'unknown', projectRoot: root },
+    { rootMode: 'directory' },
+    { rootMode: 'directory', projectRoot: 'relative' },
+    { rootMode: 'directory', projectRoot: path.join(root, 'genesis/stack.md') },
+  ]) await assert.rejects(inspectEnvironment({ environment: {}, ...input }), TypeError);
 });
 
 test('a project may replace or disable component environment files', async (t) => {

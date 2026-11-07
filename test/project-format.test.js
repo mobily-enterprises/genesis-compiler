@@ -60,3 +60,21 @@ test('format inspection retains the Git repository requirement', async (t) => {
   await rm(path.join(root, '.git'), { recursive: true });
   await assert.rejects(() => inspectProjectFormat({ projectRoot: root }), { code: 'GIT_REPOSITORY_REQUIRED' });
 });
+
+test('format inspection of an explicit directory root reads that directory without Git', async (t) => {
+  const root = await project(t);
+  await mkdir(path.join(root, 'genesis'));
+  await writeFile(path.join(root, 'genesis/version'), `${CURRENT_PROJECT_FORMAT_VERSION}\n`);
+  const expected = await inspectProjectFormat({ projectRoot: root });
+  await rm(path.join(root, '.git'), { recursive: true });
+  assert.deepEqual(await inspectProjectFormat({ projectRoot: root, rootMode: 'directory' }), expected);
+  // The exact directory, never a containing project.
+  await mkdir(path.join(root, 'nested'));
+  assert.equal((await inspectProjectFormat({ projectRoot: path.join(root, 'nested'), rootMode: 'directory' })).status, 'uninitialized');
+  for (const input of [
+    { rootMode: 'unknown', projectRoot: root },
+    { rootMode: 'directory' },
+    { rootMode: 'directory', projectRoot: 'relative' },
+    { rootMode: 'directory', projectRoot: path.join(root, 'genesis/version') },
+  ]) await assert.rejects(inspectProjectFormat(input), TypeError);
+});
