@@ -985,9 +985,11 @@ ordinary project operations stop until the migration is resolved.
 ## Development
 
 Run `npm ci` in this source checkout, then `npm test`. The test command runs the
-original test files with file concurrency fixed at one. The local first-party
-catalogue is a development-only dependency so catalogue and starter tests work
-after a clean install; it is not required by the published compiler runtime.
+test files in parallel at Node's default file concurrency; each file creates its
+own temporary projects and directories, so it can run beside any other. The
+local first-party catalogue is a development-only dependency so catalogue and
+starter tests work after a clean install; it is not required by the published
+compiler runtime.
 
 ## Public API
 
