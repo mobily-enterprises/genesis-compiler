@@ -7,6 +7,7 @@ codebase that has no Genesis explanatory layer.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - Main: `src/index/codex-plugin.js`
 - `src/index/codex-hooks.js`
 - `src/index/project-files.js`

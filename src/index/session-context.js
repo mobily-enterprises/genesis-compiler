@@ -2,17 +2,12 @@ import { readCollaboration } from './collaboration.js';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
-import { asDiagnostic, GenesisError } from './errors.js';
+import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProject } from './project-inspection.js';
 import { readStack } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
-import { normalizeSource, sha256, stableJson } from './utils.js';
-
-const HOST_CONTEXT_MAX_BYTES = Object.freeze({
-  session: 24 * 1024,
-  turn: 512,
-});
+import { composedContext, hostContextContribution } from './host-context.js';
 
 async function optionalStack(projectRoot, stackPackages) {
   try { return await readStack(projectRoot, { stackPackages }); } catch { return null; }
@@ -45,53 +40,6 @@ async function optionalCollaboration(projectRoot) {
       ].join('\n'),
     };
   }
-}
-
-async function hostContextContribution({ hostDriver, hostDriverInput, scope }) {
-  if (hostDriver === undefined || hostDriver === null) {
-    if (hostDriverInput !== undefined) {
-      throw new GenesisError(
-        'HOST_CONTEXT_INVALID',
-        'Host context input requires an explicitly registered host driver.',
-      );
-    }
-    return '';
-  }
-  if (typeof hostDriver !== 'function') {
-    throw new GenesisError('HOST_CONTEXT_INVALID', 'The registered host driver must be a function.');
-  }
-  if (
-    !hostDriverInput
-    || typeof hostDriverInput !== 'object'
-    || Array.isArray(hostDriverInput)
-    || hostDriverInput.scope !== scope
-  ) {
-    throw new GenesisError(
-      'HOST_CONTEXT_INVALID',
-      `The ${scope} context lane requires host input with scope \`${scope}\`.`,
-    );
-  }
-  const value = await hostDriver(hostDriverInput);
-  if (typeof value !== 'string') {
-    throw new GenesisError('HOST_CONTEXT_INVALID', 'The registered host driver must return plain text.');
-  }
-  const output = normalizeSource(value).trim();
-  if (Buffer.byteLength(output, 'utf8') > HOST_CONTEXT_MAX_BYTES[scope]) {
-    throw new GenesisError(
-      'HOST_CONTEXT_INVALID',
-      `The registered host driver's ${scope} contribution exceeds ${HOST_CONTEXT_MAX_BYTES[scope]} bytes.`,
-    );
-  }
-  return output;
-}
-
-function composedContext(contract, output) {
-  return {
-    contract,
-    status: 'ready',
-    output,
-    identity: sha256(stableJson({ contract, output })),
-  };
 }
 
 async function optionalStackComponentIds(projectRoot, stack, stackPackages) {
@@ -172,14 +120,4 @@ export async function projectSessionContext({
   return { ...composedContext(GENESIS_CONTRACTS.sessionContext, output), warnings: skills.diagnostics };
 }
 
-export async function projectTurnContext({ hostDriver, hostDriverInput } = {}) {
-  const output = await hostContextContribution({
-    hostDriver,
-    hostDriverInput,
-    scope: 'turn',
-  });
-  return {
-    ...composedContext(GENESIS_CONTRACTS.turnContext, output),
-    trust: 'untrusted',
-  };
-}
+export { projectTurnContext } from './host-context.js';

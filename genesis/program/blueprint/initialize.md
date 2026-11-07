@@ -9,6 +9,7 @@ selecting technology or replacing existing authored material.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - Main: `src/index/init.js`
 - `src/index/claude-hooks.js`
 - `src/index/agent-integrations.js`

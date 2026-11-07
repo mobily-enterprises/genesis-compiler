@@ -7,6 +7,7 @@ passed.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - Main: `src/index/verification.js`
 - `src/index/project-state.js`
 - `src/index/process.js`

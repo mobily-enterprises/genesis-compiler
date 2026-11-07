@@ -7,6 +7,7 @@ data means.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - `src/index/stack.js`
 - `src/index/stack-piece.js`
 - `src/index/stack-section.js`

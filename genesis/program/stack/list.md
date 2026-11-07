@@ -8,6 +8,7 @@ installed first-party catalog to bootstrap an unconfigured project.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - Main: `src/index/stack-catalog.js`
 - `src/index/stack-piece.js`
 - `packages/genesis-stack/stacks/pieces/jskit.md`

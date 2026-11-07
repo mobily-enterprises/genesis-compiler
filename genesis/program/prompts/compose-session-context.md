@@ -7,8 +7,10 @@ allowing a host to supply the one small piece of context it owns.
 
 - `src/index.js`
 - Main: `src/index/session-context.js`
+- `src/index/host-context.js`
 - `src/index/host-context-resolver.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - `src/index/prompt.js`
 - `src/index/collaboration.js`
 - `src/index/engineering.js`
@@ -100,6 +102,7 @@ fails that render instead of silently installing partial context.
 
 - `hostContextContribution()` — validates and invokes the one supplied driver for an exact lane.
 - `composedContext()` — gives normalized session or turn output a stable identity.
+- `src/index/host-context.js` holds both and the turn lane, and imports nothing that reads the project: `genesis hook turn` runs on every agent turn, so `src/cli.js` composes it without loading `src/cli-commands.js`, which loads every project operation for the other commands.
 - `resolveConfiguredHostContext()` — invokes one explicitly configured, bounded resolver across the process boundary for the requested lane.
 - `hookSessionInput()` — extracts the native session id and bounded parent ancestry without user-message text.
 - `stableSessionPromptParts()` — keeps standalone prompts complete and persistent-host tasks concise.

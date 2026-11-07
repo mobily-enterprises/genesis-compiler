@@ -17,6 +17,7 @@ and hosts share the same navigation data.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - Main: `src/index/code-index.js`
 - `src/index/city-documents.js`
 - `src/index/code-indexers/ast-grep.js`

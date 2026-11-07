@@ -9,6 +9,7 @@ shadowing or overwriting skills owned by the user, host, or another package.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - Main: `src/index/agent-skills.js`
 - `skills/genesis-project/SKILL.md`
 - `skills/genesis-program/SKILL.md`

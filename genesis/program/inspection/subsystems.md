@@ -9,6 +9,7 @@ making a host infer ownership from source directories or database names.
 - `src/index/program.js`
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 
 ## Public contract
 

@@ -1,40 +1,8 @@
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 
-import {
-  addStack,
-  adoptProject,
-  applyTemplate,
-  check,
-  generatePrompt,
-  getContext,
-  indexCodebase,
-  initialize,
-  inspectCollaboration,
-  inspectEngineering,
-  inspectEnvironment,
-  inspectStackSection,
-  inspectSubsystems,
-  inspectProject,
-  inspectSkills,
-  installCodex,
-  listEngineeringProfiles,
-  listStackPieces,
-  listTemplates,
-  listParsers,
-  installParsers,
-  verifyParsers,
-  migrate,
-  setCollaboration,
-  setEngineeringProfile,
-  syncSkills,
-  verify,
-} from './index.js';
-import {
-  codexAdoptionRecommendation,
-} from './index/codex-hooks.js';
-import { engineeringProfile, readEngineeringBaseline } from './index/engineering.js';
 import { asDiagnostic, fail } from './index/errors.js';
+import { projectTurnContext } from './index/host-context.js';
 import {
   HOST_CONTEXT_INPUT_ENV,
   HOST_CONTEXT_RESOLVER_ENV,
@@ -45,10 +13,6 @@ import {
   inspectProjectFormat,
   projectFormatDiagnostic,
 } from './index/project-format.js';
-import { projectSessionContext, projectTurnContext } from './index/session-context.js';
-import { installedFirstPartyStackPackages } from './index/stack-catalog.js';
-import { readStack } from './index/stack.js';
-import { withParserCancellation } from './index/code-indexers/parsers.js';
 
 const USAGE = `Usage:
   genesis init
@@ -473,158 +437,22 @@ async function hookSessionInput(environment = process.env) {
   };
 }
 
-async function cliStackPackages(projectRoot, supplied) {
-  if (supplied.length > 0) return supplied;
-  try {
-    const stack = await readStack(projectRoot);
-    if (stack.stackPackages.length > 0) return [];
-  } catch (error) {
-    if (error?.code !== 'STACK_REQUIRED') return [];
+// `genesis hook turn` runs on every agent turn and composes only the host's context, so it loads none of the project
+// operations; every other command loads them with cli-commands.js when it runs.
+async function executeCommand(parsed, { signal, hostContext }) {
+  if (parsed.command === 'hook' && parsed.operands[0] === 'turn') {
+    return hostContext === null
+      ? { kind: 'turn', status: 'ready', output: '' }
+      : {
+          kind: 'turn',
+          ...await projectTurnContext({
+            hostDriver: () => hostContext.text,
+            hostDriverInput: { scope: 'turn' },
+          }),
+        };
   }
-  return installedFirstPartyStackPackages({ projectRoot });
-}
-
-async function execute({ command, operands, options }, { signal, hostContext = null } = {}) {
-  if (command === 'parsers') {
-    const parserOptions = {
-      languages: operands.slice(1), all: options.all, directory: options.directory, signal,
-      onProgress: (message) => line(process.stderr, message),
-    };
-    return { list: listParsers, install: installParsers, verify: verifyParsers }[operands[0]](parserOptions);
-  }
-  const projectRoot = options.projectRoot || process.cwd();
-  const stackPackages = await cliStackPackages(projectRoot, options.stackPackages || []);
-  if (command === 'init') return initialize({ projectRoot, stackPackages });
-  if (command === 'templates') {
-    const templateOptions = { projectRoot, stackPackages, templateSources: options.templateSources };
-    return operands[0] === 'list' ? listTemplates(templateOptions) : applyTemplate({ ...templateOptions, templateId: operands[1] });
-  }
-  if (command === 'migrate') return migrate({ projectRoot, stackPackages });
-  if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
-  if (command === 'adopt') {
-    return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
-  }
-  if (command === 'codex') return installCodex();
-  if (command === 'collaboration') {
-    if (operands[0] === 'show') {
-      return { action: 'show', ...await inspectCollaboration({ projectRoot }) };
-    }
-    return {
-      action: 'set',
-      ...await setCollaboration({
-        projectRoot,
-        tone: operands[1],
-        responseLength: operands[2],
-        experience: operands[3],
-        explanationStyle: operands[4],
-        longChecks: operands[5],
-        ...(operands.length > 6 ? { requirements: operands.slice(6).join(' ') } : {}),
-      }),
-    };
-  }
-  if (command === 'engineering') {
-    if (operands[0] === 'list') {
-      return { action: 'list', status: 'ok', profiles: await listEngineeringProfiles() };
-    }
-    if (operands[0] === 'show') {
-      if (!operands[1]) return { action: 'show', ...await inspectEngineering({ projectRoot }) };
-      const [baseline, profile] = await Promise.all([
-        readEngineeringBaseline(),
-        engineeringProfile(operands[1]),
-      ]);
-      return {
-        action: 'show',
-        status: 'ready',
-        profile,
-        guidance: [
-          '## Universal complexity gate',
-          '',
-          baseline,
-          '',
-          '## Profile guidance',
-          '',
-          profile.guidance,
-        ].join('\n'),
-      };
-    }
-    return {
-      action: 'set',
-      ...await setEngineeringProfile({ profile: operands[1], projectRoot }),
-    };
-  }
-  if (command === 'stack') {
-    if (operands[0] === 'list') {
-      return { status: 'ok', pieces: await listStackPieces({ projectRoot, stackPackages }) };
-    }
-    return addStack({ pieces: operands.slice(1), projectRoot, stackPackages });
-  }
-  if (command === 'prompt') {
-    return generatePrompt({
-      projectRoot,
-      task: options.task || 'work',
-      request: operands.join(' '),
-      stackPackages,
-    });
-  }
-  if (command === 'context') return getContext({ paths: operands, projectRoot, stackPackages });
-  if (command === 'index') return indexCodebase({ projectRoot, queries: operands, stackPackages, callWeb: options.callWeb });
-  if (command === 'inspect') {
-    if (operands[0] === 'section') {
-      return {
-        inspection: 'section',
-        ...await inspectStackSection({
-          name: operands.slice(1).join(' '),
-          projectRoot,
-          stackPackages,
-        }),
-      };
-    }
-    const inspections = { subsystems: inspectSubsystems, environment: inspectEnvironment, project: inspectProject, skills: inspectSkills };
-    return {
-      inspection: operands[0],
-      ...await inspections[operands[0]]({ projectRoot, stackPackages }),
-    };
-  }
-  if (command === 'hook') {
-    if (operands[0] === 'discover') {
-      return { kind: 'discover', ...await codexAdoptionRecommendation({ projectRoot }) };
-    }
-    const scope = operands[0];
-    if (scope === 'turn') {
-      return hostContext === null
-        ? { kind: 'turn', status: 'ready', output: '' }
-        : {
-            kind: 'turn',
-            ...await projectTurnContext({
-              hostDriver: () => hostContext.text,
-              hostDriverInput: { scope: 'turn' },
-            }),
-          };
-    }
-    return {
-      kind: 'session',
-      ...await projectSessionContext({
-        ...(hostContext === null ? {} : {
-          hostDriver: () => hostContext.text,
-          hostDriverInput: { scope: 'session' },
-        }),
-        projectRoot,
-        stackPackages,
-      }),
-    };
-  }
-  if (command === 'verify') {
-    return verify({
-      projectRoot,
-      signal,
-      stackPackages,
-      onEvent: (event) => {
-        if (!options.json) line(process.stderr, event.message);
-      },
-    });
-  }
-  if (command === 'check') return check({ projectRoot, stackPackages });
-  fail('CLI_UNKNOWN_COMMAND', `Unknown command: ${command}`);
+  const { runCommand } = await import('./cli-commands.js');
+  return runCommand(parsed, { signal, hostContext, progress: (message) => line(process.stderr, message) });
 }
 
 async function optionalProjectFormat(projectRoot) {
@@ -695,7 +523,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     process.once('SIGINT', abort);
     process.once('SIGTERM', abort);
     const result = withProjectFormatWarning(
-      hookResult ?? await withParserCancellation(controller.signal, () => execute(parsed, { signal: controller.signal, hostContext })),
+      hookResult ?? await executeCommand(parsed, { signal: controller.signal, hostContext }),
       projectFormat,
       formatDiagnostic,
     );

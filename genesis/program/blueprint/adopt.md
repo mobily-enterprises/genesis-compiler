@@ -7,6 +7,7 @@ the prompt for describing that code without importing, moving, or replacing it.
 
 - `src/index.js`
 - `src/cli.js`
+- `src/cli-commands.js`
 - `src/index/init.js`
 - Main: `src/index/prompt.js`
 - `prompts/describe.txt`
