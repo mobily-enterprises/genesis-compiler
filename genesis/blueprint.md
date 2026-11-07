@@ -166,13 +166,17 @@ remains visible as uncertainty.
 An excluded local package entry remains visible as an unavailable interface
 without preventing the rest of the architecture from loading.
 
-People can also generate a read-only review prompt that asks their agent to
-compare Blueprint, code, Program, and tests, identify contradictions or gaps,
-and distinguish evidence from inference. It also reports what makes requests
-or tests slower than their work: query counts that grow with the rows,
-history-sized access checks, paths never tested at realistic counts, test
-preparation that replays migrations, tests that share drifting data, and time
-limits raised to absorb slowness; behavior a refactor dropped; and declared
+People can also generate a review prompt that asks their agent to compare
+Blueprint, code, Program, and tests, identify contradictions or gaps, and
+distinguish evidence from inference. It judges the tests: the relevant ones run
+and pass, with what ran and what was not verified reported; changed behavior has
+tests, which the review writes or reports when it cannot; a test weakened,
+skipped, deleted or loosened to pass is a finding; and the changed tests stay
+fast against coarse sanity limits. The review edits only tests. It also reports
+what makes requests or tests slower than their work: query counts that grow with
+the rows, history-sized access checks, paths never tested at realistic counts,
+test preparation that replays migrations, tests that share drifting data, and
+time limits raised to absorb slowness; behavior a refactor dropped; and declared
 constraints nothing enforces or access taken from ids the client sends, each
 judged against the sanity checks guide.
 

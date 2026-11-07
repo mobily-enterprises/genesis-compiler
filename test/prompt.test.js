@@ -635,7 +635,7 @@ test('Blueprint prompt requires and preserves explicit user intent', async (t) =
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\nPeople can list notes.\n');
 });
 
-test('review prompt compares intent, implementation, explanation, and tests without editing', async (t) => {
+test('review prompt compares intent, implementation, explanation, and tests and edits only tests', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People can list notes.',
     stack: ['vue'],
@@ -644,7 +644,12 @@ test('review prompt compares intent, implementation, explanation, and tests with
   const result = await generatePrompt({ projectRoot: root, task: 'review' });
   assert.equal(result.task, 'review');
   assert.match(result.prompt, /recorded verification in both\s+directions/u);
-  assert.match(result.prompt, /perform a read-only\s+review/u);
+  assert.match(result.prompt, /Edit only tests: add or update the tests the changed behavior lacks/u);
+  assert.match(result.prompt, /focused checks; a failure is a finding\. Report what actually ran\s+and anything not verified/u);
+  assert.match(result.prompt, /Write\s+the missing ones as part of this review/u);
+  assert.match(result.prompt, /A test weakened, skipped, deleted or loosened just to make things pass is a\s+finding/u);
+  assert.match(result.prompt, /never per-test budgets: a whole suite never runs\s+for hours, one test that needs minutes is a smell, and a test database is\s+ready in seconds/u);
+  assert.doesNotMatch(result.prompt, /Do not edit any file/u);
   assert.match(result.prompt, /"verificationEvidence": \{/u);
   assert.match(result.prompt, /"status": "unconfigured"/u);
   assert.match(result.prompt, /People can list notes\./u);

@@ -736,9 +736,13 @@ The eight task types are deliberately explicit:
 - `describe` creates or refreshes both the non-technical Blueprint and the
   complete useful Program from the current codebase, optional user guidance,
   and selected Stack guidance where it affects accurate explanation.
-- `review` is read-only. It asks the agent to compare Blueprint, code, Program,
-  and tests, identify contradictions and gaps, and distinguish evidence from
-  inference.
+- `review` asks the agent to compare Blueprint, code, Program, and tests,
+  identify contradictions and gaps, and distinguish evidence from inference.
+  It judges the tests too: the relevant ones run and pass, with what ran and
+  what was not verified reported; changed behavior has tests; no test was
+  weakened, skipped, deleted or loosened to pass; and the changed tests stay
+  fast against coarse sanity limits. It edits only tests, writing the missing
+  ones or reporting those it cannot.
 
 Prompt generation is read-only. Missing external resources are reported in
 the prompt but do not prevent its generation. Genesis never invents values.

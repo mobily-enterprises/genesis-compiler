@@ -161,8 +161,18 @@ before selection. For an existing uninitialized codebase it owns
 the adoption recommendation as part of the same portable prompt. A host sends this prompt on the
 first chat turn; it does not recreate the questions or Stack catalog.
 `describe` creates or refreshes the complete Blueprint and useful Program in one
-agent task. The host owns the agent and its interaction. Genesis owns only
-transparent prompt construction and deterministic project operations.
+agent task. `review` is the generic review contract a host gives an agent after
+a piece of work. Besides comparing Blueprint, code, Program and tests, it has
+the agent judge the tests: the relevant ones run and pass, with what ran and
+what was not verified reported; changed behavior has new or updated tests,
+written in the review or reported when they cannot be; a test weakened,
+skipped, deleted or loosened to pass is a finding; and the changed tests stay
+fast against coarse sanity limits (a suite never runs for hours, a test needing
+minutes is a smell, a test database is ready in seconds), never per-test
+budgets. It points at the project skill's verification section and the sanity
+checks guide rather than restating them, and edits only tests. The host owns
+the agent and its interaction. Genesis owns only transparent prompt
+construction and deterministic project operations.
 
 ## Instruction sources
 

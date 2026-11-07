@@ -34,14 +34,18 @@ technology guidance for an agent the person already uses.
 
 ## Public contract
 
-`generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,
-`program`, `blueprint`, `describe`, or `review`. `review` also asks for what
-makes requests or tests slower than their work, such as query counts that grow
-with the rows, history-sized access checks, paths never tested at realistic
-counts, test preparation that replays migrations, tests that share drifting
-data and raised time limits, for behavior a refactor dropped, and for declared
-constraints nothing enforces or access taken from client-sent ids, each judged
-against the project skill's sanity checks guide. `deslop`
+`generatePrompt()` returns a directly usable prompt for `start`, `work`,
+`deslop`, `program`, `blueprint`, `describe`, or `review`. `review` judges the
+tests: it runs the relevant ones and reports what ran and what was not verified,
+writes missing tests for changed behavior or reports them, treats a test
+weakened, skipped, deleted or loosened to pass as a finding, and checks the
+changed tests' cost against coarse sanity limits; it edits only tests. It also
+asks for what makes requests or tests slower than their work, such as query
+counts that grow with the rows, history-sized access checks, paths never tested
+at realistic counts, test preparation that replays migrations, tests that share
+drifting data and raised time limits, for behavior a refactor dropped, and for
+declared constraints nothing enforces or access taken from client-sent ids, each
+judged against the project skill's sanity checks guide. `deslop`
 reports the behaviors it checked before and after the cleanup. `describe` asks an agent to
 create or refresh the complete non-technical Blueprint and useful subsystem
 Program together. For a codebase too large for careful inspection in one pass,
