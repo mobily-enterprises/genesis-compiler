@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 
 import { check, initialize, migrate } from '../src/index.js';
 import { readStack } from '../src/index/stack.js';
-import { testProject } from './helpers.js';
+import { runCliInProcess, testProject } from './helpers.js';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
@@ -201,6 +201,7 @@ test('CLI warns consistently and gives JSON hosts a migration signal', async (t)
     projectFormatVersion: 0,
   });
 
+  // The real binary, once, proves the check command end to end.
   const checked = await exec(process.execPath, [
     cli, 'check', '--project-root', root, '--json',
   ]);
@@ -210,17 +211,15 @@ test('CLI warns consistently and gives JSON hosts a migration signal', async (t)
   assert.equal(checkResult.projectFormat.action, 'migrate');
   assert.equal(checkResult.warnings[0].code, 'PROJECT_FORMAT_OUTDATED');
 
-  const catalog = await exec(process.execPath, [
-    cli, 'engineering', 'list', '--project-root', root,
-  ]);
+  const catalog = await runCliInProcess(['engineering', 'list', '--project-root', root]);
+  assert.equal(catalog.code, 0, catalog.stderr);
   assert.match(catalog.stderr, /^WARNING: Project format 0 is older/u);
 
-  const blocked = await exec(process.execPath, [
-    cli, 'prompt', '--project-root', root, '--json',
-  ]).catch((error) => error);
+  const blocked = await runCliInProcess(['prompt', '--project-root', root, '--json']);
   assert.equal(blocked.code, 1);
   assert.equal(JSON.parse(blocked.stderr).code, 'PROJECT_FORMAT_OUTDATED');
 
+  // The real binary, once, proves the migrate command end to end.
   const migrated = await exec(process.execPath, [
     cli, 'migrate', '--project-root', root, '--json',
   ]);
@@ -229,9 +228,8 @@ test('CLI warns consistently and gives JSON hosts a migration signal', async (t)
   assert.equal(migration.projectFormat.status, 'current');
   assert.equal(migration.warnings[0].code, 'PROJECT_FORMAT_OUTDATED');
 
-  const currentCatalog = await exec(process.execPath, [
-    cli, 'engineering', 'list', '--project-root', root,
-  ]);
+  const currentCatalog = await runCliInProcess(['engineering', 'list', '--project-root', root]);
+  assert.equal(currentCatalog.code, 0);
   assert.equal(currentCatalog.stderr, '');
 });
 
@@ -259,7 +257,8 @@ test('migration completes and reports competing Stack sections as a project deci
   assert.equal(checked.stack, 'invalid');
   assert.equal(checked.diagnostics[0].code, 'STACK_SECTION_AMBIGUOUS');
 
-  const printed = await exec(process.execPath, [cli, 'migrate', '--project-root', root]);
+  const printed = await runCliInProcess(['migrate', '--project-root', root]);
+  assert.equal(printed.code, 0, printed.stderr);
   assert.match(printed.stdout, /STACK_SECTION_AMBIGUOUS: Selected Stack components propose competing `## Connected development` sections/u);
   assert.match(printed.stdout, /## Project decisions required/u);
 
