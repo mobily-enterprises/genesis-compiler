@@ -15,7 +15,7 @@ import {
 import { initializeProject } from '../src/index/init.js';
 import { checkProject } from '../src/index/check.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { testProject } from './helpers.js';
+import { runCliInProcess, testProject } from './helpers.js';
 
 const CORE_SKILLS = ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'];
 const exec = promisify(execFile);
@@ -209,11 +209,13 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   }
   assert.match(session.output, /genesis skills sync/u);
   for (const command of [['check'], ['inspect', 'skills'], ['context', '.']]) {
-    const plain = await exec(process.execPath, [cli, ...command, '--project-root', root]);
+    const plain = await runCliInProcess([...command, '--project-root', root]);
+    assert.equal(plain.code, 0, plain.stderr);
     assert.match(plain.stdout + plain.stderr, /AGENT_SKILL_OUTDATED/u);
     assert.match(plain.stdout + plain.stderr, /genesis skills sync/u);
   }
-  const json = await exec(process.execPath, [cli, 'inspect', 'skills', '--project-root', root, '--json']);
+  const json = await runCliInProcess(['inspect', 'skills', '--project-root', root, '--json']);
+  assert.equal(json.code, 0, json.stderr);
   const { inspection: target, ...cliInspection } = JSON.parse(json.stdout);
   assert.equal(target, 'skills');
   assert.deepEqual(cliInspection, inspection);
@@ -221,6 +223,7 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   assert.equal(await readFile(skillPath, 'utf8'), original);
   assert.equal(await readFile(manifestPath, 'utf8'), originalManifest);
 
+  // The real binary, once, proves the skills command end to end.
   const synced = await exec(process.execPath, [cli, 'skills', 'sync', '--project-root', root, '--json']);
   const result = JSON.parse(synced.stdout);
   assert.equal(result.status, 'updated');
@@ -232,7 +235,8 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   assert.equal(repeated.status, 'unchanged');
   assert.deepEqual(repeated.changedFiles, []);
   assert.equal(repeated.inspection.status, 'current');
-  const plainSync = await exec(process.execPath, [cli, 'skills', 'sync', '--project-root', root]);
+  const plainSync = await runCliInProcess(['skills', 'sync', '--project-root', root]);
+  assert.equal(plainSync.code, 0, plainSync.stderr);
   assert.match(plainSync.stdout, /skills: unchanged/u);
   assert.deepEqual(await Promise.all(projectFiles.map((name) => readFile(path.join(root, 'genesis', name), 'utf8'))), projectBefore);
   for (const absent of ['.genesis', '.codex', '.opencode', 'verification-ran']) {
