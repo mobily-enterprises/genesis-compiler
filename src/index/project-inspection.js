@@ -51,22 +51,39 @@ async function isBootstrapGitignore(projectRoot, paths) {
   }
 }
 
-export async function inspectProjectContent(projectRoot) {
+async function listFiles(projectRoot, options) {
   // Exclude dependency paths in Git before collecting and sorting its output.
-  const sourcePaths = ['--', '.', ':(exclude,glob)**/node_modules/**'];
+  const { stdout } = await runGit(projectRoot, ['ls-files', '-z', ...options, '--', '.', ':(exclude,glob)**/node_modules/**']);
+  return stdout.toString('utf8').split('\0').filter(Boolean);
+}
+
+/**
+ * With kindOnly, only `kind` is returned. Listing ignored files walks ignored dependency trees such as node_modules
+ * despite the exclusion, which dominates the inspection of an installed application, so it is skipped when Git's
+ * visible files already include project content: ignored files can add existing content, never remove it.
+ */
+export async function inspectProjectContent(projectRoot, { kindOnly = false } = {}) {
+  const listIgnored = () => listFiles(projectRoot, ['--others', '--ignored', '--exclude-standard']);
   const [visible, deleted, ignored] = await Promise.all([
-    runGit(projectRoot, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', ...sourcePaths]),
-    runGit(projectRoot, ['ls-files', '-z', '--deleted', ...sourcePaths]),
-    runGit(projectRoot, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', ...sourcePaths]),
+    listFiles(projectRoot, ['--cached', '--others', '--exclude-standard']),
+    listFiles(projectRoot, ['--deleted']),
+    kindOnly ? [] : listIgnored(),
   ]);
-  const absent = new Set(deleted.stdout.toString('utf8').split('\0').filter(Boolean));
-  const paths = [...new Set([visible, ignored].flatMap(({ stdout }) => stdout.toString('utf8').split('\0').filter(Boolean)))]
+  if (!kindOnly) return classifyContent(projectRoot, visible, deleted, ignored);
+  const { kind } = await classifyContent(projectRoot, visible, deleted, []);
+  if (kind === 'existing') return { kind };
+  return { kind: (await classifyContent(projectRoot, visible, deleted, await listIgnored())).kind };
+}
+
+async function classifyContent(projectRoot, visible, deleted, ignored) {
+  const absent = new Set(deleted);
+  const paths = [...new Set([...visible, ...ignored])]
     .filter((file) => !absent.has(file) && file !== '.git' && !file.startsWith('.git/'))
     .sort();
   // OpenCode installs its plugin dependency beside the generated guidance plugin.
   // Recognize only its exact ignored scaffolding, never an authored config tree.
   const opencodePaths = ['.opencode/.gitignore', '.opencode/package.json', '.opencode/package-lock.json'];
-  const ignoredPaths = new Set(ignored.stdout.toString('utf8').split('\0').filter(Boolean));
+  const ignoredPaths = new Set(ignored);
   let opencodeBootstrap = [];
   if (opencodePaths.every((file) => ignoredPaths.has(file))) {
     try {
@@ -100,15 +117,19 @@ export async function inspectProjectContent(projectRoot) {
 
 /** Read-only opening inspection: no index generation, verification, or application execution. */
 export async function inspectProject({ projectRoot, stackPackages = [] } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+  return inspectProjectAtRoot((await gitContext(projectRoot)).repositoryRoot, { stackPackages });
+}
+
+/** The same inspection of a resolved repository root; without `count`, content reports only its kind. */
+export async function inspectProjectAtRoot(root, { stackPackages = [], count = true } = {}) {
   const [content, format] = await Promise.all([
-    inspectProjectContent(root),
+    inspectProjectContent(root, { kindOnly: !count }),
     inspectProjectFormatAtRoot(root),
   ]);
   const result = {
     contract: GENESIS_CONTRACTS.projectInspection,
     state: 'attention',
-    content: { kind: content.kind, count: content.existingPaths.length },
+    content: count ? { kind: content.kind, count: content.existingPaths.length } : { kind: content.kind },
     projectFormat: format,
     templateEligible: false,
     stackComponents: [],

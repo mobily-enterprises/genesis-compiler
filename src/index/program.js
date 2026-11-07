@@ -170,8 +170,13 @@ export async function inspectProgram(projectRoot) {
     const contents = moduleContents(source, programPath);
     if (!assignments.has(programPath)) throw new GenesisError('SUBSYSTEMS_PROGRAM_UNASSIGNED', `Program module has no declared subsystem: ${programPath}.`);
     const { sources } = contents;
-    for (const sourcePath of sources) {
-      if (!sourcePath || !isProjectContentPath(sourcePath) || !await sourceExists(projectRoot, sourcePath)) {
+    // A module cites dozens of sources; check them all at once and report the first problem in citation order.
+    const checks = await Promise.allSettled(sources.map((sourcePath) => (
+      sourcePath && isProjectContentPath(sourcePath) && sourceExists(projectRoot, sourcePath)
+    )));
+    for (const [index, sourcePath] of sources.entries()) {
+      if (checks[index].status === 'rejected') throw checks[index].reason;
+      if (!checks[index].value) {
         throw new GenesisError(
           'PROGRAM_SOURCE_MISSING',
           `Program module cites a missing or ineligible source file: ${sourcePath}.`,

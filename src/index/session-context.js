@@ -4,7 +4,7 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
-import { inspectProject } from './project-inspection.js';
+import { inspectProjectAtRoot } from './project-inspection.js';
 import { readStack } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
 import { composedContext, hostContextContribution } from './host-context.js';
@@ -64,7 +64,8 @@ export async function projectSessionContext({
     optionalCollaboration(root),
     optionalEngineering(root),
     hostContextContribution({ hostDriver, hostDriverInput, scope: 'session' }),
-    inspectProject({ projectRoot: root, stackPackages }),
+    // The opening state needs only the content kind, not a count of every ignored file.
+    inspectProjectAtRoot(root, { stackPackages, count: false }),
   ]);
   const availableComponents = await optionalStackComponentIds(root, stack, stackPackages);
   const skills = stack && inspection.projectFormat.status === 'current'

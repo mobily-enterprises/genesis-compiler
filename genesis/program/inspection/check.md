@@ -30,7 +30,11 @@ parse guidance, write files, or cache the result. Its projection matches the
 Opening inspection classifies existing application content without collecting
 dependency paths under `node_modules`. Git excludes those paths before returning
 its file lists; ignored application files elsewhere still prevent treating an
-existing project as empty or eligible for a starter.
+existing project as empty or eligible for a starter. Readers that need only the
+content kind (the session guide's opening state, the new/existing classification)
+list ignored files only when no visible file is project content, because Git
+still walks ignored dependency trees to list them; full inspection counts every
+existing path.
 The exact ignored OpenCode plugin-install scaffolding remains bootstrap content
 only when its generated ignore file, plugin-only manifest and npm lockfile agree.
 Authored OpenCode files and customized manifests retain the existing-content gate.
@@ -63,7 +67,8 @@ diagnostics; an unchanged installed copy is not automatically up to date.
 
 ## Implementation map
 
-- `inspectProgram()` — validates operation-module shape and cited source existence.
+- `inspectProgram()` — validates operation-module shape and cited source existence, checking a module's sources concurrently and reporting the first problem in citation order.
+- `inspectProjectAtRoot()` — runs opening inspection on a resolved root, optionally without counting existing paths.
 - `inspectProjectSkills()` — validates selected project skill structure and ownership state.
 - `inspectVerification()` — compares recorded evidence with current code and Stack.
 - `inspectProjectFormatAtRoot()` — classifies the marker before format-dependent project material is read.

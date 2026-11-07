@@ -30,6 +30,6 @@ export async function gitVisibleFileStates(projectRoot, { includePath = () => tr
 
 /** Classifies opening behavior from cheap Git-visible paths and selected Stack state. */
 export async function classifyProjectKind({ projectRoot } = {}) {
-  const content = await inspectProjectContent(projectRoot);
-  return content.kind === 'existing' ? 'existing' : 'new';
+  const { kind } = await inspectProjectContent(projectRoot, { kindOnly: true });
+  return kind === 'existing' ? 'existing' : 'new';
 }
