@@ -35,16 +35,25 @@ time limit. Complete logs remain in local artifacts; agents preserve
 exit status and startup/cleanup failures while reading only the evidence needed.
 Whether an agent watches a long check while it runs is the Collaboration
 approach's Long checks choice, not part of the baseline.
-The baseline also keeps request, job and test cost proportional to the rows
-handled rather than to stored history: a list reads each table once, a write
-decides access once, and visibility checks are bounded by the rows read. List,
-batch and write paths get a realistic-count test under a fixed query or time
-budget; test databases and shared fixtures are prepared once per run from a
-stored schema and seed snapshot checked by a digest, never by replaying the
-migration history, with the full-history proof kept as one separate check.
-A time limit catches a hang only: a slower-than-needed check is measured and
-its cause fixed, never absorbed by a raised limit, retries, repeated calls or
-smaller data.
+The baseline also states sanity checks the agent makes and judges, with coarse
+outer limits that mark what is clearly broken rather than targets. Request,
+job and test cost follows the rows handled rather than stored history: list,
+batch and write paths are counted at a few rows and at a realistic number, and
+whatever grows with the rows is fixed. Tests take the time their work needs:
+suite and slowest-file timings are read, test databases and shared fixtures
+are prepared once per run, usually from a stored schema and seed snapshot
+checked by a digest, with the full-history proof kept as one separate check,
+and test files own their data, ports and files so identical runs agree. A
+refactor lists its behaviors and their tests first and walks the list again
+afterwards. A failing test is a defect to explain, never rerun, skipped,
+loosened or carried as a baseline, and a final run is one whole run of the
+pushed tree. Declared constraints and protections are each tried with an input
+that breaks them, authorization comes from the trusted context before
+validation answers, and a change others depend on fails loudly where the old
+shape remains. One closing rule lists what is wrong whatever the context, from
+silently capped reads to editing a migration that has run. A time limit catches a hang only: a slower-than-needed
+check is measured and its cause fixed, never absorbed by a raised limit,
+retries, repeated calls or smaller data.
 Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
 init` records that default without replacing existing authored material.

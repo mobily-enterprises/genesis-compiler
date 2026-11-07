@@ -86,8 +86,12 @@ https://mobily-enterprises.github.io/jskit-ai/
   `TEST_DB_NAME` from a stored schema snapshot keyed by a digest of the
   migration sources, as
   `https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases`
-  describes; list, batch and write paths keep the query budgets of
-  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#budgets-at-realistic-counts`.
+  describes; list, batch and write paths compare their query counts at
+  realistic sizes, as
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#query-counts-at-realistic-sizes`
+  describes, and JSKIT's
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/sanity-checks`
+  apply before data-access, test or refactor work is reported done.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor

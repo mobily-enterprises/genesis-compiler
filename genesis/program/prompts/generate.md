@@ -35,9 +35,12 @@ technology guidance for an agent the person already uses.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`, `deslop`,
 `program`, `blueprint`, `describe`, or `review`. `review` also asks for what
-makes requests or tests slower than their work, such as per-row list reads,
-history-sized access checks, missing realistic-count budgets, test preparation
-that replays migrations and raised time limits. `describe` asks an agent to
+makes requests or tests slower than their work, such as query counts that grow
+with the rows, history-sized access checks, paths never tested at realistic
+counts, test preparation that replays migrations, tests that share drifting
+data and raised time limits, for behavior a refactor dropped, and for declared
+constraints nothing enforces or access taken from client-sent ids. `deslop`
+reports the behaviors it checked before and after the cleanup. `describe` asks an agent to
 create or refresh the complete non-technical Blueprint and useful subsystem
 Program together. For a codebase too large for careful inspection in one pass,
 that prompt lets the agent choose and coordinate subagents while remaining

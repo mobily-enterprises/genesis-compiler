@@ -476,6 +476,10 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /established patterns in the codebase/u);
   assert.match(skill, /junior\s+programmer/u);
   assert.match(skill, /Cleanup is not a second implementation pass/u);
+  assert.match(skill, /Before editing, list the behaviors of the code in scope/u);
+  assert.match(skill, /walk the list again: every item must still hold/u);
+  assert.match(skill, /A behavior no\s+test covers is a follow-up finding/u);
+  assert.match(result.prompt, /the behaviors checked before\s+and after/u);
   assert.match(skill, /may not complete, correct, or extend\s+behavior/u);
   assert.match(skill, /report it as a follow-up finding and leave it\s+unchanged/u);
   assert.match(skill, /even when it\s+is inside a changed path/u);
@@ -645,6 +649,9 @@ test('review prompt compares intent, implementation, explanation, and tests with
   assert.match(result.prompt, /People can list notes\./u);
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /an access check whose cost grows with stored\s+history/u);
+  assert.match(result.prompt, /query count grows with its rows/u);
+  assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
+  assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
   assert.equal(await readFile(path.join(root, 'src/notes.js'), 'utf8'), 'export function listNotes() { return []; }\n');
 });
 

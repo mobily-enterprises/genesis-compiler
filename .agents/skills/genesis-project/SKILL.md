@@ -164,14 +164,14 @@ despite a supplied login), report the host defect with evidence and stop; never
 compensate in the project by rewriting cookies or adding its own login or
 browser.
 
-Speed is verified like behavior, so tests stay fast as the project grows. A
-change to a list, batch or write path ships with a test at realistic row counts
-and history that fails above a fixed query or time budget. Read the run's
-preparation, suite and slowest-case timings with its counts; when one grows,
-find the cause (a read per row, an access check sized by stored history, test
-preparation that replays migrations) before reporting completion. Never raise a
-time limit, add retries, or shrink fixtures or coverage to make a slow check
-pass.
+Speed is verified like behavior, with the engineering approach's sanity
+checks. A change to a list, batch or write path ships with a test at realistic
+row counts and history that compares its query count at a few rows and at a
+realistic number. Read the run's preparation, suite and slowest-file timings
+with its counts; when one grows with the data, find the cause (a read per row,
+an access check sized by stored history, test preparation that replays
+migrations) before reporting completion. After a refactor, walk the behavior
+list made before it and report any item that no longer holds.
 
 An unconfigured result means the declared workspace or checks do not exist
 yet; it is not a failing check. Before reporting completion, compare the

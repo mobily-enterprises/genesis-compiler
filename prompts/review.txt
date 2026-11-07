@@ -8,11 +8,16 @@ directions. Identify missing or contradictory behavior, misleading explanation,
 unnecessarily difficult public shape, and verification gaps. Distinguish direct
 evidence from inference and state questions that require human intent.
 
-Report what makes requests or tests slower than their work: a list that reads
-one row or lookup per item, an access check whose cost grows with stored
-history, a list, batch or write path without a realistic-count query or time
-budget, test preparation that replays the migration history, and a time limit
-raised to absorb slowness.
+Report what makes requests or tests slower than their work, citing a count or
+timing where one exists and the code path otherwise: a list or batch whose
+query count grows with its rows, an access check whose cost grows with stored
+history, a list, batch or write path never tested at realistic counts, test
+preparation that replays the migration history, tests that share drifting data
+or cannot run in parallel, and a time limit raised to absorb slowness. Report
+behavior a refactor dropped: operations, validation, permissions or edge cases
+the earlier code had and the current code lacks, and tests deleted or weakened
+with it. Report declared constraints and protections that nothing enforces, and
+access decided from ids the client sends rather than the trusted context.
 
 Do not edit any file. Return a concise report ordered by impact with exact file
 references, the evidence inspected, and the smallest sensible correction.

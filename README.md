@@ -363,16 +363,28 @@ allowed. When a concrete requirement makes material complexity necessary, the
 agent must explain why a direct design is insufficient and ask before writing
 that complexity.
 
-The same baseline keeps what the software builds fast as it grows. A request,
-job or test costs in proportion to the rows it handles, never to stored history:
-a list reads each table once, a write decides access once, and every visibility
-check is bounded by the rows it reads. List, batch and write paths have a test
-at realistic row counts that fails above a fixed query or time budget. Test
-databases are prepared once per run from a stored schema and seed snapshot
-checked by a digest, with the full migration history replayed only by one
-separate fresh-schema check. A time limit catches a hang; a slow check is
-measured and its cause fixed, never hidden by a longer limit, retries or
-smaller data.
+The same baseline keeps what the software builds fast and correct as it
+grows, through checks the agent makes and judges rather than numbers it must
+hit. A request, job or test costs in proportion to the rows it handles, never
+to stored history: the agent counts a list's, batch's or write's queries at a
+few rows and at a realistic number and finds what grows with the rows. Tests
+take the time their work needs: the agent reads the suite's time and its
+slowest files and fixes where the time goes, prepares test databases once per
+run (usually from a stored snapshot checked by a digest, with the full
+migration history replayed only by one separate fresh-schema check), and keeps
+each test file independent so two identical runs agree. A refactor lists the
+behaviors and tests before changing code and walks the list again afterwards.
+A failing test is a defect to explain, never noise to rerun, skip or call
+pre-existing, and a final run is one whole run of the pushed tree. Each declared
+constraint and protection is tried with one input that breaks it, access comes
+from the trusted context, and a change others depend on fails loudly where the
+old shape is still used. A short list names what is wrong in any context, such
+as a silently capped read, an edited migration that has run, or tests against
+a real database. A time
+limit catches a hang; a slow check is measured and its cause fixed, never
+hidden by a longer limit, retries or smaller data. Coarse outer limits, such as
+a list making hundreds of queries or a suite running for hours, mark what is
+clearly broken; they are not targets.
 
 The installed, versioned profile descriptions live in
 `profiles/engineering/*.md`. Straight Genesis users can inspect and select them

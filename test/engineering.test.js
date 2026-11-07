@@ -50,8 +50,15 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.equal(inspection.profile.id, 'durable.v1');
   assert.match(inspection.guidance, /smallest targeted change/u);
   assert.match(inspection.guidance, /current longevity or operational requirement/u);
-  assert.match(inspection.guidance, /A list reads each table once for the whole list/u);
-  assert.match(inspection.guidance, /never by replaying the full migration history inside the run/u);
+  assert.match(inspection.guidance, /count a list's, batch's or write's queries or storage calls at a few rows and at a realistic number/u);
+  assert.match(inspection.guidance, /they are not targets, and code is never bent to reach a number/u);
+  assert.match(inspection.guidance, /rather than replaying the migration history/u);
+  assert.match(inspection.guidance, /Before changing code, list what it does/u);
+  assert.match(inspection.guidance, /A failing test is a defect to explain/u);
+  assert.match(inspection.guidance, /A final run is one run of the whole suite on the tree that is pushed/u);
+  assert.match(inspection.guidance, /send one input that breaks each/u);
+  assert.match(inspection.guidance, /Never, whatever the context: cap a read its callers treat as complete/u);
+  assert.doesNotMatch(inspection.guidance, /fails above a fixed query or time budget/u);
   assert.match(inspection.guidance, /A time limit catches a hang; it does not fix slowness/u);
   assert.match(inspection.guidance, /Support offline field work/u);
 });

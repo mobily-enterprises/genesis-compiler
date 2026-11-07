@@ -53,10 +53,13 @@ covering browser specs updated and run, has a failing spec classified as
 outdated or a regression before any spec changes, and treats test resources a
 managed host supplies as that host's contract, to be reported rather than
 compensated for in the project. It verifies speed like behavior: a list, batch
-or write change ships with a realistic-count test under a fixed query or time
-budget, and preparation, suite and slowest-case timings that grow are traced to
-their cause instead of being absorbed by a longer time limit, retries or smaller
-fixtures.
+or write change ships with a realistic-count test comparing its query count at a
+few rows and at a realistic number, preparation, suite and slowest-file timings
+that grow are traced to their cause instead of being absorbed by a longer time
+limit, retries or smaller fixtures, and a refactor's behavior list is walked
+again before completion is reported. The Deslop skill lists the behaviors in
+scope with their tests before editing and confirms each afterwards, reporting
+an uncovered one as a follow-up finding.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not
