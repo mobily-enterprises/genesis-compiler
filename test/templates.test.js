@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { promisify } from 'node:util';
 import { addStack, applyTemplate, check, initialize, inspectProject, listTemplates } from '../src/index.js';
 import { resolveTemplate } from '../src/index/template-catalog.js';
@@ -28,11 +28,28 @@ test('official catalogue offers the JSKIT starters first, then one basic starter
     assert.equal(repository, `https://github.com/vibe64-dev/seed-${technology}.git`);
   }
 });
+// One committed starter and one initialized destination, built once; each test edits its own copy.
+let prepared;
+after(async () => { if (prepared) await rm(await prepared, { force: true, recursive: true }); });
+async function preparedFixture() {
+  prepared ??= (async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-prepared-'));
+    await prepareFixture(path.join(root, 'source'), path.join(root, 'target'));
+    return root;
+  })();
+  return prepared;
+}
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-templates-test-'));
   t.after(() => rm(root, { force: true, recursive: true }));
+  // Verbatim, the Claude skill links stay relative to their own project.
+  await cp(await preparedFixture(), root, { recursive: true, verbatimSymlinks: true });
   const source = path.join(root, 'source');
   const target = path.join(root, 'target');
+  const catalog = { schemaVersion: 1, templates: [{ id: 'nodejs/public', technology: 'nodejs', name: 'Public', repository: source, branch: 'public' }] };
+  return { source, target, catalog, options: { projectRoot: target, stackPackages, templateId: 'test:nodejs/public', templateSources: [{ namespace: 'test', catalog }] } };
+}
+async function prepareFixture(source, target) {
   for (const cwd of [source, target]) {
     await mkdir(cwd);
     await exec('git', ['init', '--quiet', '--initial-branch=public'], { cwd });
@@ -46,8 +63,6 @@ async function fixture(t) {
   await writeFile(path.join(source, 'genesis/program/run.md'), '# Run the application\n\nPrint the starter greeting.\n\n## Sources\n\n- Main: `app.js`\n\n## Public contract\n\nRunning the application prints a greeting.\n');
   await writeFile(path.join(source, 'genesis/subsystems.md'), '# Subsystems\n\n## `application` Application\n\nOwns the greeting.\n\n### Source\n\n- Directory `.`\n\n### Program\n\n- `genesis/program/run.md`\n\n### Data owned\n\n- Nothing.\n\n### Data used\n\n- Nothing.\n');
   await commit(source);
-  const catalog = { schemaVersion: 1, templates: [{ id: 'nodejs/public', technology: 'nodejs', name: 'Public', repository: source, branch: 'public' }] };
-  return { source, target, catalog, options: { projectRoot: target, stackPackages, templateId: 'test:nodejs/public', templateSources: [{ namespace: 'test', catalog }] } };
 }
 async function commit(cwd) {
   await exec('git', ['add', '-A'], { cwd });
