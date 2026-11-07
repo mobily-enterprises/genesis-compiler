@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +15,61 @@ const exec = promisify(execFile);
 const catalogRoot = path.resolve('packages/genesis-stack');
 const externalSkillStackFixture = path.resolve('test/fixtures/external-skill-stack');
 const usageWebFixtures = path.resolve('test/fixtures/usage-web');
+let emptyRepository;
+
+/** Make `root` an empty Git repository by copying one `git init` made once per test process. */
+export async function initGitRepository(root) {
+  emptyRepository ??= (async () => {
+    const template = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-repository-'));
+    process.once('exit', () => rmSync(template, { recursive: true, force: true }));
+    await exec('git', ['init', '--quiet'], { cwd: template });
+    return path.join(template, '.git');
+  })();
+  await cp(await emptyRepository, path.join(root, '.git'), { recursive: true, verbatimSymlinks: true });
+}
+
+const cliOutput = new AsyncLocalStorage();
+
+/**
+ * Run the CLI's own entry point in this process instead of starting Node for it.
+ * `environment` holds the variables set for the run (undefined removes one), and
+ * `input` arrives through GENESIS_HOST_CONTEXT_INPUT, the CLI's documented
+ * alternative to standard input. Tests in one file run one at a time, so the
+ * process environment is borrowed only for the run. Only writes made inside the
+ * run are captured; the test runner's own reporting passes through.
+ */
+export async function runCliInProcess(args, { environment = {}, input = '' } = {}) {
+  const { runCli } = await import('../src/cli.js');
+  for (const stream of [process.stdout, process.stderr]) {
+    if (stream.write.capturesCliOutput) continue;
+    const write = stream.write;
+    const name = stream === process.stdout ? 'stdout' : 'stderr';
+    stream.write = Object.assign(function capturedWrite(chunk, ...rest) {
+      const output = cliOutput.getStore();
+      if (!output) return write.call(this, chunk, ...rest);
+      output[name] += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+      const callback = rest.find((value) => typeof value === 'function');
+      if (callback) queueMicrotask(callback);
+      return true;
+    }, { capturesCliOutput: true });
+  }
+  const variables = { GENESIS_HOST_CONTEXT_INPUT: input, ...environment };
+  const previous = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
+  const assign = (values) => {
+    for (const [name, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  assign(variables);
+  const output = { stdout: '', stderr: '' };
+  try {
+    const code = await cliOutput.run(output, () => runCli(args));
+    return { code, ...output };
+  } finally {
+    assign(previous);
+  }
+}
 
 export async function testProject(t, {
   blueprint = 'A small application.',
@@ -30,7 +87,7 @@ export async function testProject(t, {
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await exec('git', ['init', '--quiet'], { cwd: root });
+  await initGitRepository(root);
   if (stackPackages.includes('genesis-stack')) {
     const installedCatalog = path.join(root, 'node_modules/genesis-stack');
     await cp(catalogRoot, installedCatalog, { recursive: true });
