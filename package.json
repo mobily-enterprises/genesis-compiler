@@ -1,6 +1,6 @@
 {
   "name": "genesis-compiler",
-  "version": "1.10.13",
+  "version": "1.10.14",
   "type": "module",
   "description": "An agent-independent prompt, multi-language code-index, cleanup, and verification companion with project agent guidance.",
   "repository": {
