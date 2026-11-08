@@ -305,7 +305,10 @@ async function resolveLocator(locator) {
       : `genesis:${locator.path}`
   );
   const skill = await describeSkill(directory, source);
-  if (!skill) invalidSkill(`Selected Agent Skill is unavailable: ${directory}.`);
+  // A selected skill the installed package does not contain is missing from the project's dependencies, not malformed.
+  if (!skill) {
+    throw new GenesisError('AGENT_SKILL_UNAVAILABLE', `Selected Agent Skill is unavailable: ${directory}.`, { path: directory });
+  }
   return { ...skill, component: locator.component };
 }
 

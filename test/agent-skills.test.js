@@ -313,6 +313,18 @@ test('a project-pinned compiler owns its skills even when a different compiler e
   assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
 });
 
+test('a core skill the project-pinned compiler does not contain is unavailable, not invalid', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const pinned = path.join(root, 'node_modules/genesis-compiler');
+  await mkdir(pinned, { recursive: true });
+  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '1.0.0' }));
+  await cp(new URL('../skills/', import.meta.url), path.join(pinned, 'skills'), { recursive: true });
+  await rm(path.join(pinned, 'skills/genesis-ui-pass'), { recursive: true });
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { 'genesis-compiler': '1.0.0' } }));
+
+  await assert.rejects(syncSkills({ projectRoot: root }), { code: 'AGENT_SKILL_UNAVAILABLE' });
+});
+
 test('shared group ACL execute bits do not turn a non-executable skill document into a customization', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = path.join(root, '.agents/skills/genesis-project/SKILL.md');
