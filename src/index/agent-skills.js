@@ -315,6 +315,12 @@ export async function projectSkillPlan(stack, { projectRoot } = {}) {
   if (projectRoot) {
     let manifest;
     try { manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')); } catch (error) {
+      // The manifest says whether the project declares its own genesis-compiler skills.
+      if (error instanceof SyntaxError) {
+        throw new GenesisError('AGENT_SKILL_SOURCE_INVALID',
+          `package.json is not valid JSON, so the project's genesis-compiler skills cannot be located: ${error.message}.`,
+          { path: 'package.json' });
+      }
       if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
     }
     if (manifest?.name === 'genesis-compiler') {

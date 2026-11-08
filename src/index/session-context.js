@@ -4,10 +4,25 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
+import { STACK_PATH } from './paths.js';
 import { inspectProjectAtRoot } from './project-inspection.js';
 import { readStack } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
 import { composedContext, hostContextContribution } from './host-context.js';
+
+/**
+ * A diagnostic as the agent needs it to repair the file: the file, the line and the text found there,
+ * when Genesis knows them. Stack section parsers number lines within their section.
+ */
+function diagnosticText({ message, details }) {
+  const file = typeof details?.path === 'string' ? details.path : '';
+  const line = Number.isSafeInteger(details?.line)
+    ? ` (line ${details.line}${file === STACK_PATH ? ' of its section' : ''})`
+    : '';
+  const where = file && (line || !message.includes(file)) ? `${file}${line}: ` : '';
+  const found = typeof details?.observed === 'string' ? ` Found: ${JSON.stringify(details.observed)}.` : '';
+  return `${where}${message}${found}`;
+}
 
 async function optionalStack(projectRoot, stackPackages) {
   try { return await readStack(projectRoot, { stackPackages }); } catch { return null; }
@@ -85,7 +100,7 @@ export async function projectSessionContext({
     ] : inspection.state === 'adoption' ? [
       '- Existing project content needs description and configuration. Ask what this project does and what the user wants to run, using answers already supplied. Inspect its implementation to work backwards into Blueprint, Stack and Program. Do not offer seeds or replace existing source/history. Run `genesis adopt` and follow its prompt; initialized Genesis files already express the user’s decision to use Genesis.',
     ] : inspection.state === 'attention' ? [
-      `- Genesis needs attention: ${inspection.diagnostics.map(({ message }) => message).join(' ')} Next action: ${inspection.nextAction}. Preserve source and explain the specific issue before the relevant migration or repair. Do not offer seeds.`,
+      `- Genesis needs attention: ${inspection.diagnostics.map(diagnosticText).join(' ')} Next action: ${inspection.nextAction}. Preserve source and explain the specific issue before the relevant migration or repair. Do not offer seeds.`,
     ] : []),
     '- Opening or resuming a session only reads project metadata and content paths. Do not run verification, tests, builds, dependency installation, or database preparation just because a session started. Run relevant checks when the requested work calls for them.',
     '- Read `genesis/blueprint.md`, `genesis/collaboration.md`, `genesis/engineering.md`, and `genesis/stack.md` for product intent, collaboration approach, engineering approach, and selected technology.',
@@ -95,7 +110,7 @@ export async function projectSessionContext({
     '- When the user names an unselected technology that exactly matches this catalog, run `genesis stack list`, ask whether to add and prepare it, and wait for confirmation. If confirmed, run `genesis stack add <piece...>` and follow its returned preparation prompt in the same task; then use `genesis context` and any installed technology skill. Never infer dependency commands from a component id. If declined or unmatched, continue through authoritative technology documentation without inventing a component.',
     '- Project-owned operation sections in `genesis/stack.md` are the durable application contract. Make the implementation satisfy them or update a complete section to match evidenced reality; Genesis executes only Verification.',
     '- Use the relevant project Agent Skills below `.agents/skills/`.',
-    ...skills.diagnostics.map(({ message }) => `- Agent Skill maintenance: ${message}`),
+    ...skills.diagnostics.map((diagnostic) => `- Agent Skill maintenance: ${diagnosticText(diagnostic)}`),
     ...(skills.diagnostics.length > 0 ? ['- Skill inspection is read-only. Synchronization is an explicit source change; follow the current task authorization and host write boundary before running it.'] : []),
     '- After locating source, run `genesis context <path...>`; before adding a helper or public operation, run `genesis index <name-or-path...>` and reuse an existing owner.',
     '- If genesis/subsystems.md is missing or empty in an existing explained application, author it from source, schema and existing Program before implementation. This is ordinary explanatory adoption, not a startup blocker; do not run tests or application commands merely to create the map.',

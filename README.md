@@ -1078,7 +1078,9 @@ and diagnostics for missing, invalid, outdated, customized, or unmanaged skills.
 Synchronization returns changed paths, preservation diagnostics, and the resulting
 `inspection`. Hosts own source-write exclusion and assistant context lifecycle.
 `projectSessionContext()` composes stable project guidance with one explicitly
-supplied host-driver result. `projectTurnContext()` invokes that same optional
+supplied host-driver result. A project file Genesis cannot read does not stop
+it: the context names the file, the line and the text Genesis found there, so
+the agent can repair it. `projectTurnContext()` invokes that same optional
 driver for the separate untrusted turn lane without accepting user-message
 text.
 `getContext()` resolves source paths to the Program modules that cite them,

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import test from 'node:test';
 
 import {
@@ -98,4 +100,25 @@ test('host-driver output is normalized and turn output is tightly bounded', asyn
     }),
     (error) => error.code === 'HOST_CONTEXT_INVALID',
   );
+});
+
+test('session context names the file, line and text Genesis cannot read so the agent can repair it', async (t) => {
+  const entry = '- Verify `changed`: `npm` `run` `test:changed` (while working: only the tests a change can affect)';
+  const root = await testProject(t, { commands: [entry], materializeContracts: false, syncSkills: false });
+  const { output } = await projectSessionContext({ projectRoot: root });
+  assert.match(output, /Project opening state: attention\./u);
+  assert.ok(output.includes('- Genesis needs attention: genesis/stack.md (line 1 of its section): '
+    + 'Every verification command and argument must be one separate non-empty backticked value. '
+    + `Found: ${JSON.stringify(entry)}. Next action: repair.`), output);
+  assert.match(output, /Selected Stack components: unavailable; run the Genesis `check` operation\./u);
+});
+
+test('session context names an unreadable Blueprint and the package.json skill location', async (t) => {
+  const root = await testProject(t);
+  await writeFile(path.join(root, 'genesis/blueprint.md'), 'A product without its title.\n');
+  await writeFile(path.join(root, 'package.json'), '{ "name": "app", }\n');
+  const { output, warnings } = await projectSessionContext({ projectRoot: root });
+  assert.ok(output.includes('- Genesis needs attention: genesis/blueprint.md: Blueprint needs one `# Blueprint` title.'), output);
+  assert.match(output, /- Agent Skill maintenance: package\.json is not valid JSON, so the project's genesis-compiler skills cannot be located: /u);
+  assert.deepEqual(warnings.map(({ code, details }) => [code, details.path]), [['AGENT_SKILL_SOURCE_INVALID', 'package.json']]);
 });
