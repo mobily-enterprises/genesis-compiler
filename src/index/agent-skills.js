@@ -304,7 +304,13 @@ async function resolveLocator(locator) {
       ? `npm:${locator.package}/${locator.path}`
       : `genesis:${locator.path}`
   );
-  const skill = await describeSkill(directory, source);
+  // A project pinned to an older Genesis lacks the core skills added since: this
+  // Genesis's own copy stands in, so the project's pin never stops its AI.
+  const skill = await describeSkill(directory, source) || (
+    !locator.package && root !== packageRoot
+      ? await describeSkill(path.join(packageRoot, locator.path), source)
+      : null
+  );
   if (!skill) invalidSkill(`Selected Agent Skill is unavailable: ${directory}.`);
   return { ...skill, component: locator.component };
 }
