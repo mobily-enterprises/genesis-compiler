@@ -122,3 +122,11 @@ test('session context names an unreadable Blueprint and the package.json skill l
   assert.match(output, /- Agent Skill maintenance: package\.json is not valid JSON, so the project's genesis-compiler skills cannot be located: /u);
   assert.deepEqual(warnings.map(({ code, details }) => [code, details.path]), [['AGENT_SKILL_SOURCE_INVALID', 'package.json']]);
 });
+
+test('session context names an agent integration file Genesis cannot read', async (t) => {
+  const root = await testProject(t);
+  await writeFile(path.join(root, '.claude/settings.json'), '{ "permissions": { "allow": [] }, }\n');
+  const { output, warnings } = await projectSessionContext({ projectRoot: root });
+  assert.match(output, /- Agent integration maintenance: \.claude\/settings\.json is not valid JSON: /u);
+  assert.deepEqual(warnings.map(({ code }) => code), ['CLAUDE_SETTINGS_INVALID']);
+});

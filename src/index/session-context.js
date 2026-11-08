@@ -1,4 +1,5 @@
 import { readCollaboration } from './collaboration.js';
+import { inspectAgentIntegrations } from './agent-integrations.js';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
@@ -83,11 +84,16 @@ export async function projectSessionContext({
     inspectProjectAtRoot(root, { stackPackages, count: false }),
   ]);
   const availableComponents = await optionalStackComponentIds(root, stack, stackPackages);
-  const skills = stack && inspection.projectFormat.status === 'current'
-    ? await inspectProjectSkills({ projectRoot: root, stack }).catch((error) => ({
-        diagnostics: [asDiagnostic(error)],
-      }))
-    : { diagnostics: [] };
+  const current = inspection.projectFormat.status === 'current';
+  const [skills, integrations] = await Promise.all([
+    stack && current
+      ? inspectProjectSkills({ projectRoot: root, stack }).catch((error) => ({
+          diagnostics: [asDiagnostic(error)],
+        }))
+      : { diagnostics: [] },
+    // Only an integration file Genesis cannot read is reported; a missing or outdated one is synchronization work.
+    current ? inspectAgentIntegrations({ projectRoot: root }).then(() => [], (error) => [asDiagnostic(error)]) : [],
+  ]);
   const selected = stack?.components.map(({ id }) => id) || [];
   const stackStatus = stack
     ? (selected.length > 0 ? selected.join(', ') : 'none')
@@ -112,6 +118,7 @@ export async function projectSessionContext({
     '- Use the relevant project Agent Skills below `.agents/skills/`.',
     ...skills.diagnostics.map((diagnostic) => `- Agent Skill maintenance: ${diagnosticText(diagnostic)}`),
     ...(skills.diagnostics.length > 0 ? ['- Skill inspection is read-only. Synchronization is an explicit source change; follow the current task authorization and host write boundary before running it.'] : []),
+    ...integrations.map((diagnostic) => `- Agent integration maintenance: ${diagnosticText(diagnostic)}`),
     '- After locating source, run `genesis context <path...>`; before adding a helper or public operation, run `genesis index <name-or-path...>` and reuse an existing owner.',
     '- If genesis/subsystems.md is missing or empty in an existing explained application, author it from source, schema and existing Program before implementation. This is ordinary explanatory adoption, not a startup blocker; do not run tests or application commands merely to create the map.',
     '- Read genesis/subsystems.md for declared subsystem responsibilities, Program membership, and data ownership/use. Maintain it in the same implementation turn when those facts change; reuse existing boundaries, verify source/schema, and require one Source Directory per subsystem and assign each Program module once; Program folder names do not assign ownership.',
@@ -133,7 +140,7 @@ export async function projectSessionContext({
     ...(skills.skills?.length ? ['', 'PROJECT AGENT SKILLS', '', renderAgentSkillCatalog(skills.skills)] : []),
     ...(hostContext ? ['', 'HOST CONTEXT', '', hostContext] : []),
   ].join('\n');
-  return { ...composedContext(GENESIS_CONTRACTS.sessionContext, output), warnings: skills.diagnostics };
+  return { ...composedContext(GENESIS_CONTRACTS.sessionContext, output), warnings: [...skills.diagnostics, ...integrations] };
 }
 
 export { projectTurnContext } from './host-context.js';
