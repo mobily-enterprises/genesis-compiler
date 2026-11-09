@@ -153,4 +153,13 @@ test("every piece says how to apply the sanity checks with its own tools", async
   assert.match(await read("nodejs"), /Never force `--test-concurrency=1` to hide a\s+collision/u);
   assert.match(await read("go"), /unless they call `t\.Parallel\(\)`/u);
   assert.match(await read("jskit"), /Sanity checks with JSKIT\. Apply the engineering baseline's checks/u);
+
+  // Each piece with data-access tools says how a read narrows in its query.
+  assert.match(laravel, /`\$post->comments->where\(\.\.\.\)` loads every comment and filters in PHP/u);
+  assert.match(await read("rails"), /the block forms of `select`, `find`\s+and `any\?` load every record/u);
+  assert.match(await read("django"), /`len\(\)` or `if queryset:` loads every row/u);
+  assert.match(await read("nodejs"), /never with an array's `filter`, `find`, `some` or `slice` on rows already\s+read/u);
+  assert.match(await read("spring-boot"), /never with a stream `filter` over `findAll\(\)`/u);
+  assert.match(await read("vue"), /give it `no-filter` and load its items on `update:search`/u);
+  assert.match(await read("jskit"), /lookup field's\s+autocomplete send `q` to the server/u);
 });

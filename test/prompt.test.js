@@ -656,6 +656,8 @@ test('review prompt compares intent, implementation, explanation, and tests and 
   assert.match(result.prompt, /warm query cache/u);
   assert.match(result.prompt, /an access check whose cost grows with stored\s+history/u);
   assert.match(result.prompt, /query count grows with its rows/u);
+  assert.match(result.prompt, /Search\s+for reads whose rows are then filtered, found, sliced or tested in code,\s+pickers and lookups included, and for capped reads/u);
+  assert.match(result.prompt, /a capped one also loses every match past the cap/u);
   assert.match(result.prompt, /Report\s+behavior a refactor dropped/u);
   assert.match(result.prompt, /declared constraints and protections that nothing enforces/u);
   assert.match(result.prompt, /Judge the structure, not only the change/u);

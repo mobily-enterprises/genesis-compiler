@@ -172,6 +172,9 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /^## Never do these$/mu);
   assert.match(sanityChecks, /^## How you work$/mu);
   assert.match(sanityChecks, /Edit a generated file instead of its source/u);
+  assert.match(sanityChecks, /^- Narrow a broad or capped read in code: a broad one reads what it discards, a\s+capped one loses every match past the cap\.$/mu);
+  assert.match(sanityChecks, /^## Data: each read asks for the rows it uses$/mu);
+  assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
   assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
 });
 

@@ -104,6 +104,10 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   - `get()` and `all()` return every row. `paginate()` returns one page, with
     `total` and `next_page_url` in its JSON, and never stands for every row.
     Batches iterate with `chunkById()` or `lazyById()`.
+  - Narrow in the query builder (`where`, local scopes, `whereHas`,
+    `exists()`, `count()`), never with a Collection's `filter()`, `where()` or
+    `first()` on fetched rows: `$post->comments()->where(...)` is a query,
+    while `$post->comments->where(...)` loads every comment and filters in PHP.
   - Laravel runs tests one at a time in one process. Add `brianium/paratest`
     as a development dependency and run `php artisan test --parallel`: each
     process gets its own `<database>_test_<token>` database, which Laravel

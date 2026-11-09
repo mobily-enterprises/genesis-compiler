@@ -33,7 +33,8 @@ executes catalog code. Framework pieces such as JSKIT and Vue link to their
 authoritative documentation in ordinary Stack guidance. Each piece's
 "Sanity checks with <stack>" guidance says how to apply Genesis's
 stack-neutral sanity checks with that stack's own tools, such as its strict
-loading mode, query-count assertion and parallel test runner; it names a
+loading mode, query-count assertion, query-side filters and parallel test
+runner; it names a
 framework default only where official documentation confirms it.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from

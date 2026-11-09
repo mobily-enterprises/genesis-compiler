@@ -367,7 +367,9 @@ The same baseline keeps what the software builds fast and correct as it
 grows, through checks the agent makes and judges rather than numbers it must
 hit. A request, job or test costs in proportion to the rows it handles, never
 to stored history: the agent counts a list's, batch's or write's queries at a
-few rows and at a realistic number and finds what grows with the rows. Tests
+few rows and at a realistic number and finds what grows with the rows. Each
+read asks the store for exactly the rows the code uses, with filters, existence
+checks and counts in the query and pickers searching on the server. Tests
 take the time their work needs: the agent reads the suite's time and its
 slowest files and fixes where the time goes, prepares test databases once per
 run (usually from a stored snapshot checked by a digest, with the full
@@ -380,17 +382,17 @@ pre-existing, and a final run is one whole run of the pushed tree. Each declared
 constraint and protection is tried with one input that breaks it, access comes
 from the trusted context, and a change others depend on fails loudly where the
 old shape is still used. A short list names what is wrong in any context, such
-as a silently capped read, an edited migration that has run, an edited
-generated file, or tests against a real database. A time limit catches a hang;
-a slow check is measured and its cause fixed, never hidden by a longer limit,
-retries or smaller data. Coarse outer limits, such as a list making hundreds of
-queries or a suite running for hours, mark what is clearly broken; they are not
-targets. The baseline is the short form: the genesis-project skill's sanity
-checks guide (`references/sanity-checks.md`) gives each check's examples and
-outer limits and is read before the agent reports such work done, and each
-Stack piece's "Sanity checks with <stack>" guidance names the stack's own tools
-for them, such as its query counter, parallel test runner and strict loading
-mode.
+as a silently capped read, a read narrowed in code, an edited migration that has
+run, an edited generated file, or tests against a real database. A time limit
+catches a hang; a slow check is measured and its cause fixed, never hidden by a
+longer limit, retries or smaller data. Coarse outer limits, such as a list
+making hundreds of queries or a suite running for hours, mark what is clearly
+broken; they are not targets. The baseline is the short form: the
+genesis-project skill's sanity checks guide (`references/sanity-checks.md`)
+gives each check's examples and outer limits and is read before the agent
+reports such work done, and each Stack piece's "Sanity checks with <stack>"
+guidance names the stack's own tools for them, such as its query counter,
+parallel test runner and strict loading mode.
 
 The installed, versioned profile descriptions live in
 `profiles/engineering/*.md`. Straight Genesis users can inspect and select them

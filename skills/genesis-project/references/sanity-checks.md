@@ -21,6 +21,8 @@ reporting data access, tests, a refactor, a screen or a release done.
 Each one silently loses data, protection or a whole run.
 
 - Cap a read its callers treat as complete: they act on a silent first page.
+- Narrow a broad or capped read in code: a broad one reads what it discards, a
+  capped one loses every match past the cap.
 - Drop a behavior, rule or access decision silently in a restructure.
 - Declare a constraint or protection that nothing enforces.
 - Let a client's ids or a missing value decide access.
@@ -87,6 +89,28 @@ Compare a response's size with what the screen shows of it.
 **Outer limit:** a list that makes hundreds of queries, takes over a second on
 a quiet database, runs the same access check more than a few times per
 request, or returns megabytes for one screen is broken. Find the loop first.
+
+## Data: each read asks for the rows it uses
+
+**Good:** a read asks the data store for exactly the rows the code uses.
+Filtering, sorting, limits, existence checks and counts go in the query. A
+picker, lookup or autocomplete asks the server for the narrowed set, searching
+on the server, instead of loading a list and filtering it in the browser.
+
+**Check:** search for reads whose results are then filtered, found, sliced or
+tested in code (`filter`, `find`, `some`, `slice`, a loop that skips rows, a
+length taken to count rows or test for one), and for capped reads (the latest
+N, a default page, a fixed limit) used as if complete. Move each into the
+query, or the code states why the store cannot express it. A capped read
+narrowed afterwards also loses every match past the cap, so it is a
+correctness bug, not only a cost: seed more rows than the cap, with the oldest
+one matching, and see it found.
+
+**Examples:**
+- Pickers loaded the latest 200 records of every kind and kept one kind in
+  code: slow, and a matching record older than the newest 200 never appeared.
+
+**Outer limit:** a capped read narrowed in code is broken at any size.
 
 ## Data: saves, batches and background work
 

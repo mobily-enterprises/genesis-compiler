@@ -57,8 +57,9 @@ compensated for in the project. It verifies speed like behavior: a list, batch
 or write change ships with a realistic-count test comparing its query count at a
 few rows and at a realistic number, preparation, suite and slowest-file timings
 that grow are traced to their cause instead of being absorbed by a longer time
-limit, retries or smaller fixtures, and a refactor's behavior list is walked
-again before completion is reported. The project skill ships
+limit, retries or smaller fixtures, a changed read narrowed in code moves into
+the query, and a refactor's behavior list is walked again before completion is
+reported. The project skill ships
 `references/sanity-checks.md`, the stack-neutral guide to each check's
 examples and outer limits, and links it for data access, tests, refactors,
 screens and releases; initialization treats that file as a bootstrap path like

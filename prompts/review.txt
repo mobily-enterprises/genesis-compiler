@@ -27,7 +27,12 @@ timing where one exists and the code path otherwise: a list or batch whose
 query count grows with its rows, an access check whose cost grows with stored
 history, a list, batch or write path never tested at realistic counts, test
 preparation that replays the migration history, tests that share drifting data
-or cannot run in parallel, and a time limit raised to absorb slowness. Report
+or cannot run in parallel, and a time limit raised to absorb slowness. Search
+for reads whose rows are then filtered, found, sliced or tested in code,
+pickers and lookups included, and for capped reads (the latest N, a default
+page) used as if complete: each belongs in the query unless the code shows the
+store cannot express it, and a capped one also loses every match past the cap,
+so report it as a defect, not only a cost. Report
 behavior a refactor dropped: operations, validation, permissions or edge cases
 the earlier code had and the current code lacks, and tests deleted or weakened
 with it. Report declared constraints and protections that nothing enforces, and

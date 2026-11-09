@@ -43,7 +43,8 @@ changed tests' cost against coarse sanity limits; it edits only tests. It also
 asks for what makes requests or tests slower than their work, such as query
 counts that grow with the rows, history-sized access checks, paths never tested
 at realistic counts, test preparation that replays migrations, tests that share
-drifting data and raised time limits, for behavior a refactor dropped, for
+drifting data and raised time limits, for reads narrowed in code instead of the
+query and capped reads used as if complete, for behavior a refactor dropped, for
 declared constraints nothing enforces or access taken from client-sent ids, and
 for structure beyond the change (the project's lint and checks, a table without
 one owner that every query goes through, whole-population work inside a

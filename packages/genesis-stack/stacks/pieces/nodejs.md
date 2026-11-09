@@ -73,6 +73,9 @@ Node.js package, command, module, dependency, and test conventions.
     `maxFailures` defaults to 0, no cap: set a low cap only on a diagnosis run.
   - Count a list's queries at a few rows and at a realistic number through the
     database client's query event or log.
+  - Narrow in the database client's query (its `where`, `limit` and count),
+    never with an array's `filter`, `find`, `some` or `slice` on rows already
+    read.
 
 ## Adoption
 

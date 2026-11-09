@@ -170,7 +170,10 @@ row counts and history that compares its query count at a few rows and at a
 realistic number. Read the run's preparation, suite and slowest-file timings
 with its counts; when one grows with the data, find the cause (a read per row,
 an access check sized by stored history, test preparation that replays
-migrations) before reporting completion. After a refactor, walk the behavior
+migrations) before reporting completion. Search the changed reads, pickers and
+lookups included, for rows filtered, found, sliced or tested in code and for a
+capped read used as if complete; move each into the query, or state in the code
+why the store cannot express it. After a refactor, walk the behavior
 list made before it and report any item that no longer holds. Before reporting
 data access, tests, a refactor, a screen or a release done, read the matching
 section of [the sanity checks guide](references/sanity-checks.md) and apply its

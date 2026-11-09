@@ -63,7 +63,8 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /A failing test is a defect to explain/u);
   assert.match(inspection.guidance, /A final run is one run of the whole suite on the tree that is pushed/u);
   assert.match(inspection.guidance, /send one input that breaks each/u);
-  assert.match(inspection.guidance, /Never, whatever the context: cap a read its callers treat as complete/u);
+  assert.match(inspection.guidance, /Never, whatever the context: cap a read its callers treat as complete, or narrow a broad or capped read in code;/u);
+  assert.match(inspection.guidance, /A read asks the store for exactly the rows the code uses: filters, sorting, limits, existence checks and counts go in the query, and pickers and lookups search on the server\./u);
   assert.doesNotMatch(inspection.guidance, /fails above a fixed query or time budget/u);
   assert.match(inspection.guidance, /A time limit catches a hang; it does not fix slowness/u);
   assert.match(inspection.guidance, /Support offline field work/u);

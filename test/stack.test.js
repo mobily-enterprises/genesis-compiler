@@ -43,6 +43,10 @@ const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`http
     production build has no such check, so repeat the changes there and look
     for a frozen tab or blank region. Count the DOM nodes a long list renders
     with realistic data.
+  - A picker, lookup or autocomplete over stored records sends the typed search
+    to the server and shows what it returns, never a loaded list filtered in a
+    \`computed\`. Vuetify's \`v-autocomplete\` filters only the items it holds:
+    give it \`no-filter\` and load its items on \`update:search\`.
 
 ### Reactive state hydration
 

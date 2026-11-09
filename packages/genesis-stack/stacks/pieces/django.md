@@ -111,6 +111,9 @@ https://docs.djangoproject.com/
     rows.
   - `assertNumQueries` asserts a given number. Use it to compare a few rows
     with a realistic number, never as a fixed ceiling.
+  - Narrow on the queryset (`filter()`, `exclude()`, `exists()`, `count()`, a
+    slice taken before it is evaluated), never in Python: a comprehension or
+    loop over fetched rows, `len()` or `if queryset:` loads every row.
   - Django runs tests one at a time unless asked: run
     `manage.py test --parallel auto`, which clones the test database once per
     process, so the database user needs permission to create databases. Add

@@ -47,7 +47,9 @@ Every approach also keeps what the software builds fast and correct as it
 grows, through checks the agent makes and judges instead of numbers to hit: a
 request, job or test costs what the rows it handles cost, never what stored
 history costs, so list, batch and write paths are counted at a few rows and at
-realistic ones and whatever grows with the rows is fixed. Tests take the time
+realistic ones and whatever grows with the rows is fixed. Each read asks the
+store for exactly the rows the code uses, with filters, existence checks and
+counts in the query and pickers searching on the server. Tests take the time
 their work needs: suite and slowest-file timings are read, test databases are
 prepared once per run, usually from a stored snapshot checked by a digest, with
 one separate full-history check, and test files stay independent so identical
@@ -57,14 +59,14 @@ baseline, and a final run is one whole run of the pushed tree. Declared
 constraints and protections are each tried with an input that breaks them,
 access comes from the trusted context, and a change others depend on fails
 loudly where the old shape remains. A short list names what is wrong in any
-context, such as a silently capped read or tests against a real database. A time
-limit only catches a hang: a slow check is diagnosed and fixed, never given a
-longer limit. Coarse outer limits, such as a list making hundreds of queries or
-a suite running for hours, mark what is clearly broken, not targets. Test files
-run in parallel, and a generated file is changed only through its source. A
-sanity checks guide shipped with the project skill gives each check's examples
-and outer limits on demand, and each Stack piece names its stack's tools for
-applying them.
+context, such as a silently capped read, a read narrowed in code, or tests
+against a real database. A time limit only catches a hang: a slow check is
+diagnosed and fixed, never given a longer limit. Coarse outer limits, such as a
+list making hundreds of queries or a suite running for hours, mark what is
+clearly broken, not targets. Test files run in parallel, and a generated file is
+changed only through its source. A sanity checks guide shipped with the project
+skill gives each check's examples and outer limits on demand, and each Stack
+piece names its stack's tools for applying them.
 
 The person may also choose a project-wide collaboration approach: tone, answer
 length, assumed experience, explanation style, how agents handle long checks,
@@ -176,11 +178,12 @@ fast against coarse sanity limits. The review edits only tests. It also reports
 what makes requests or tests slower than their work: query counts that grow with
 the rows, history-sized access checks, paths never tested at realistic counts,
 test preparation that replays migrations, tests that share drifting data, and
-time limits raised to absorb slowness; behavior a refactor dropped; declared
-constraints nothing enforces or access taken from ids the client sends; and
-structure as well as the change: the project's lint and checks, tables without
-one owner that every query goes through, and work over a whole population inside
-a request, each judged against the sanity checks guide.
+time limits raised to absorb slowness; reads narrowed in code instead of the
+query, and capped reads used as if complete; behavior a refactor dropped;
+declared constraints nothing enforces or access taken from ids the client sends;
+and structure as well as the change: the project's lint and checks, tables
+without one owner that every query goes through, and work over a whole
+population inside a request, each judged against the sanity checks guide.
 
 Each initialized project records the format of its Genesis files. A narrow
 format inspection gives hosts compatibility information without inventorying
@@ -230,10 +233,11 @@ contract, reporting their defects instead of compensating in the project. It
 verifies speed like behavior: a list, batch or write change ships with a
 realistic-count test that compares its query count at a few rows and at a
 realistic number, a grown count or timing is traced to its cause rather than
-absorbed by a longer time limit, retries or smaller fixtures, and a refactor's
-behavior list is walked again before completion is reported. Before reporting
-data access, tests, a refactor, a screen or a release done, it reads the
-matching section of its sanity checks guide.
+absorbed by a longer time limit, retries or smaller fixtures, a changed read
+narrowed in code moves into the query, and a refactor's behavior list is walked
+again before completion is reported. Before reporting data access, tests, a
+refactor, a screen or a release done, it reads the matching section of its
+sanity checks guide.
 
 A persistent host may add one stable host-owned contribution to that session
 guide and one separate untrusted contribution to selected real user turns. The

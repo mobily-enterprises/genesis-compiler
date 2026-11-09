@@ -102,7 +102,9 @@ https://docs.spring.io/spring-boot/
   and the persistence layer's own tools, as their official documentation
   describes them: count a list's statements at a few rows and at a realistic
   number, run test classes in parallel with a database each, and prepare test
-  databases without replaying every migration per test class.
+  databases without replaying every migration per test class. Narrow in the
+  repository query (a derived `findBy`, `existsBy` or `countBy` method,
+  `@Query`, a `Specification`), never with a stream `filter` over `findAll()`.
 
 ## Adoption
 

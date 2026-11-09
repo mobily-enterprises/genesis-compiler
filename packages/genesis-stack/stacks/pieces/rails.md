@@ -132,6 +132,9 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
     with a realistic number, never as a fixed ceiling.
   - `Model.all` has no `LIMIT`; batches iterate with `find_each`, 1,000 rows at
     a time.
+  - Narrow on the relation (`where`, scopes, `limit`, `exists?`, `count`),
+    never on loaded records: `length` and the block forms of `select`, `find`
+    and `any?` load every record and work in Ruby.
   - Keep the generated `parallelize(workers: :number_of_processors)` in
     `test/test_helper.rb`. Rails parallelizes from 50 tests up and creates a
     database for each worker, so the database user needs permission to create

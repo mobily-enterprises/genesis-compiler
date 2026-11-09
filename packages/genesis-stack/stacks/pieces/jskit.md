@@ -93,7 +93,11 @@ https://mobily-enterprises.github.io/jskit-ai/
   describes; list, batch and write paths compare their query counts at
   realistic sizes, as
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#query-counts-at-realistic-sizes`
-  describes.
+  describes. A read narrows in its query, with the filters the resource's
+  `searchSchema` maps (a field, an id list, `q`), never with `filter`, `find`
+  or `slice` on rows a query returned; a list's Search box and a lookup field's
+  autocomplete send `q` to the server, which narrows only where that resource
+  maps `searchSchema.q`.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor
