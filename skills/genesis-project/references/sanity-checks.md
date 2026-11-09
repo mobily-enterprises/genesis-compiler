@@ -190,54 +190,50 @@ look green, or dozens of skips nobody can place.
 **Good:** tests take the time their work needs. Files run in parallel within
 the machine's test budget. Databases and fixtures are prepared once per run
 from a stored schema and seed, checked by a digest of their sources, and the
-full migration history is replayed once, as its own check. Builds and server starts happen once per run.
+full migration history is replayed once, as its own check. Builds and server
+starts happen once per run. Each test proves its behavior at the cheapest
+level that can: rules and calculations in a unit test; data, access and
+refusals in a server or integration test; a component's content and states in
+a component test. A browser test checks only what needs a real browser (a flow
+across screens, navigation, layout at the standard widths, focus, the real
+sign-in); a new browser check is an assertion in the existing test that already
+reaches that screen, and a new browser test file is for a new flow. The app's
+own delays (retry backoff, debounce, polling) run on a fake clock, never in
+real time.
 
 **Check:** after every run, read the suite time, each phase's time
 (preparation, import, sign-in, tests) and the slowest files. A wall time close
 to the sum of the files' times means they ran one at a time: find why. In a
 slow file, find where the time goes: repeated preparation, replayed
-migrations, fixed sleeps, polling, a process per test, repeated builds or
-sign-ins. Split test time into the app's request time and the harness's before
-choosing a fix. Remove exact repeats across CI jobs. Each sleep names the
-condition it waits for; wait for that. Compare each raised time limit with the
-measured need, and check a limit exists. Assert counts, not tight times.
+migrations, fixed sleeps, polling, a process per test, repeated builds,
+sign-ins or page loads. Split test time into the app's request time and the
+harness's before choosing a fix. Remove exact repeats across CI jobs. Each
+sleep names the condition it waits for; wait for that. Compare each raised
+time limit with the measured need, and check a limit exists. Assert counts,
+not tight times. Before adding a test, find the cheapest level that proves the
+behavior and the existing test that already pays its setup; after adding it,
+report its time, how much of that is setup, and the suite's time before and
+after. A test that is mostly setup around one check is in the wrong place:
+move the check, then see it fail once there. A test that changes its input to
+skip a wait (another error, a shorter path) stops proving the skipped path:
+advance the clock instead, unless another test already proves that path.
 
 **Examples:**
 - 359 tests ran one file at a time, 163 s in all, because the test command
   forced a concurrency of one.
 - Test databases were rebuilt by replaying every migration for each file.
 - Time limits were raised until slow tests passed, and the slowness stayed.
-
-**Outer limit:** a suite running for hours (a small app's for an hour),
-preparation in minutes, or a limit ten times the measured need.
-
-## Tests: each new test earns its time
-
-**Good:** a new test proves its behavior at the cheapest level that can: rules
-and calculations in a unit test; data, access and refusals in a server or
-integration test; a component's content and states in a component test. A
-browser test checks only what needs a real browser (a flow across screens,
-navigation, layout at the standard widths, focus, the real sign-in). A new
-browser check is an assertion in the existing test that already reaches that
-screen with the data it needs; a new browser test file is for a new flow.
-
-**Check:** before adding a test, find the cheapest level that proves the
-behavior, and the existing test that already pays the setup it needs. After
-adding it, report its time, how much of that is setup (servers, sign-in,
-seeding, waits), and the suite's time before and after. A test that is mostly
-setup around one check is in the wrong place: move the check, then see it fail
-once there.
-
-**Examples:**
 - A new browser test file took 21 s for two cases checking what one card on a
   page shows. A component test proves that in milliseconds, and the page's
   existing browser test could carry the one layout assertion for nothing.
-- Each screen change added its own browser spec, each starting a server,
-  signing in and seeding again, so the suite grew by seconds with every change.
+- A browser test waited out the app's two retries of a failed request in real
+  time, 3 s on every run.
 
-**Outer limit:** a test whose time is mostly its own setup, for a check that a
-cheaper level or an existing test could make. That is not acceptable: every
-run, by every person and agent, pays for it for as long as it exists.
+**Outer limit:** a suite running for hours (a small app's for an hour),
+preparation in minutes, or a limit ten times the measured need. A new test
+whose time is mostly its own setup, for a check that a cheaper level or an
+existing test could make, is not acceptable: every run, by every person and
+agent, pays for it for as long as it exists.
 
 ## Tests: each owns what it uses
 
