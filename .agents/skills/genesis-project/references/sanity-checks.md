@@ -211,6 +211,34 @@ measured need, and check a limit exists. Assert counts, not tight times.
 **Outer limit:** a suite running for hours (a small app's for an hour),
 preparation in minutes, or a limit ten times the measured need.
 
+## Tests: each new test earns its time
+
+**Good:** a new test proves its behavior at the cheapest level that can: rules
+and calculations in a unit test; data, access and refusals in a server or
+integration test; a component's content and states in a component test. A
+browser test checks only what needs a real browser (a flow across screens,
+navigation, layout at the standard widths, focus, the real sign-in). A new
+browser check is an assertion in the existing test that already reaches that
+screen with the data it needs; a new browser test file is for a new flow.
+
+**Check:** before adding a test, find the cheapest level that proves the
+behavior, and the existing test that already pays the setup it needs. After
+adding it, report its time, how much of that is setup (servers, sign-in,
+seeding, waits), and the suite's time before and after. A test that is mostly
+setup around one check is in the wrong place: move the check, then see it fail
+once there.
+
+**Examples:**
+- A new browser test file took 21 s for two cases checking what one card on a
+  page shows. A component test proves that in milliseconds, and the page's
+  existing browser test could carry the one layout assertion for nothing.
+- Each screen change added its own browser spec, each starting a server,
+  signing in and seeding again, so the suite grew by seconds with every change.
+
+**Outer limit:** a test whose time is mostly its own setup, for a check that a
+cheaper level or an existing test could make. That is not acceptable: every
+run, by every person and agent, pays for it for as long as it exists.
+
 ## Tests: each owns what it uses
 
 **Good:** each test creates and signs in as what it asserts, and each file owns
