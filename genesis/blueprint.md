@@ -232,6 +232,11 @@ effect only once the deployment's owner approves it; the agent never loosens a
 platform's sandbox or security settings, declares a runtime, permission or
 capability the platform lacks, or switches features off to make a build or
 deploy pass, and instead explains the failure and asks the person to decide.
+Host-level preparation beyond the package manager lives in one script per
+hosting environment, `scripts/hosting/<host>.sh`, chosen by `HOSTING_SCRIPT`
+and run from the platform's preparation step; it holds only what differs
+between hosts, uses only what the host offers, fails loudly where the host
+lacks something, and exists only in applications that need it.
 It ships a user-visible change with its covering browser specs
 updated and run, classifies a failing spec as outdated or a regression before
 changing it, and treats test resources a managed host supplies as that host's

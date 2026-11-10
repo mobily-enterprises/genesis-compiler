@@ -144,6 +144,17 @@ with the Genesis `index` operation.
   security settings, declare a runtime, permission or capability the platform
   does not provide, or switch application features off to make a build or
   deploy pass. Explain the failure and ask the person to decide.
+- When an application needs host-level preparation beyond its package
+  manager, such as system packages, devices or host permissions, put it in one
+  script per hosting environment, `scripts/hosting/<host>.sh`, selected by the
+  `HOSTING_SCRIPT` environment variable and run from the hosting platform's
+  preparation step. Only a step done differently on another host goes there;
+  everything the same everywhere stays in the shared install. A hosting script
+  uses only what the host offers and never works around its rules: what the
+  platform provides, the application declares instead of installing. A host
+  that lacks something makes the script fail loudly with a plain sentence,
+  never quietly switch features off. An application that needs no host-level
+  preparation has no hosting script; never add one to starters or templates.
 - Keep the implementation direct and cohesive. Apply any supplied Stack
   Post-change guidance before reporting completion; it is part of this
   implementation turn, not a request for another agent turn. Run focused checks

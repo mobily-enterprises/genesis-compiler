@@ -166,6 +166,8 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(projectSkill, /load the applicable installed skill if present/u);
   assert.match(projectSkill, /Never\s+infer an installation command from a component id/u);
   assert.match(projectSkill, /^- An application that must run untrusted code, such as commands a user or an\n\s+AI submits, declares the sandbox capability it needs through its hosting\n\s+platform's own mechanism; that capability takes effect only once the person\n\s+who owns the deployment approves it\. Never loosen a platform's sandbox or\n\s+security settings, declare a runtime, permission or capability the platform\n\s+does not provide, or switch application features off to make a build or\n\s+deploy pass\. Explain the failure and ask the person to decide\.$/mu);
+  assert.match(projectSkill, /^- When an application needs host-level preparation beyond its package\n\s+manager, such as system packages, devices or host permissions, put it in one\n\s+script per hosting environment, `scripts\/hosting\/<host>\.sh`, selected by the\n\s+`HOSTING_SCRIPT` environment variable and run from the hosting platform's\n\s+preparation step\./mu);
+  assert.match(projectSkill, /never add one to starters or templates\.$/mu);
   assert.match(projectSkill, /do not invent one/u);
   assert.doesNotMatch(projectSkill, /\bJSKIT\b/u);
   assert.match(projectSkill, /\[the sanity checks guide\]\(references\/sanity-checks\.md\)/u);

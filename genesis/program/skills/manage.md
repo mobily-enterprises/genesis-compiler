@@ -56,6 +56,12 @@ forbids loosening a platform's sandbox or security settings, declaring a
 runtime, permission or capability the platform lacks, or switching features
 off to make a build or deploy pass; the agent explains the failure and asks the
 person to decide.
+It also puts host-level preparation beyond the package manager in one hosting
+script per environment, `scripts/hosting/<host>.sh`, chosen by `HOSTING_SCRIPT`
+and run from the platform's preparation step: only steps that differ between
+hosts, only what the host offers, a loud plain failure where the host lacks
+something, and no hosting script in applications, starters or templates that
+need none.
 The project skill's verification guidance ships a user-visible change with its
 covering browser specs updated and run, has a failing spec classified as
 outdated or a regression before any spec changes, and treats test resources a
