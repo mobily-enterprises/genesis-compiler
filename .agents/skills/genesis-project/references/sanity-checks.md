@@ -36,6 +36,9 @@ Each one silently loses data, protection or a whole run.
   instead of the pid you started or the project's stop command: the match also
   stops other projects' servers on the same machine.
 - Edit a generated file instead of its source: the next generation erases it.
+- Keep a workaround after its cause is fixed: the behavior it changed (a page
+  made public) stays wrong. Mark each with a comment naming its cause; once
+  that is fixed, remove it, restore the intended behavior and check it.
 
 ## Data: one owner per table
 
