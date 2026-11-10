@@ -176,6 +176,7 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /^## How you work$/mu);
   assert.match(sanityChecks, /Edit a generated file instead of its source/u);
   assert.match(sanityChecks, /^- Stop a process by name or pattern .+\n\s+instead of the pid you started or the project's stop command: the match also\n\s+stops other projects' servers on the same machine\.$/mu);
+  assert.match(sanityChecks, /^- Send real email, messages or payments from a copy the platform's side-effects\n\s+setting has not made live: honour that setting, and simulate them where it is\n\s+unset or the platform has none\.$/mu);
   assert.match(sanityChecks, /^- Keep a workaround after its cause is fixed: the behavior it changed \(a page\n\s+made public\) stays wrong\. Mark each with a comment naming its cause; once\n\s+that is fixed, remove it, restore the intended behavior and check it\.$/mu);
   assert.match(sanityChecks, /^- Narrow a broad or capped read in code: a broad one reads what it discards, a\s+capped one loses every match past the cap\.$/mu);
   assert.match(sanityChecks, /^## Data: each read asks for the rows it uses$/mu);

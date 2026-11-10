@@ -31,6 +31,9 @@ Each one silently loses data, protection or a whole run.
 - Edit a migration that has run anywhere: databases diverge.
 - Let the first visitor to a new deployment own it.
 - Run production with development settings, fallbacks, hosts or secrets.
+- Send real email, messages or payments from a copy the platform's side-effects
+  setting has not made live: honour that setting, and simulate them where it is
+  unset or the platform has none.
 - Release a test's servers, processes or timers only where a timeout skips it.
 - Stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`)
   instead of the pid you started or the project's stop command: the match also
