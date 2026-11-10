@@ -58,6 +58,7 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /rather than by replaying migrations/u);
   assert.match(inspection.guidance, /files run in parallel within the machine's test budget/u);
   assert.match(inspection.guidance, /edit a generated file instead of its source/u);
+  assert.match(inspection.guidance, /stop a process by name or pattern \(`pkill`, `killall`, `kill \$\(pgrep \.\.\.\)`\) instead of the pid you started/u);
   assert.match(inspection.guidance, /\.agents\/skills\/genesis-project\/references\/sanity-checks\.md/u);
   assert.match(inspection.guidance, /Before changing code, list what it does/u);
   assert.match(inspection.guidance, /A failing test is a defect to explain/u);

@@ -56,7 +56,8 @@ authorization comes from the trusted context before validation answers, and a
 change others depend on fails loudly where the old shape remains. One closing
 rule lists what is wrong whatever the context, from silently capped reads or
 reads narrowed in code to editing a migration that has run or a generated file
-instead of its source. A
+instead of its source, or stopping a process by name or pattern rather than the
+pid the agent started. A
 time limit catches a hang only: a slower-than-needed check is measured and its
 cause fixed, never absorbed by a raised limit, retries, repeated calls or
 smaller data. A last line points to the genesis-project skill's

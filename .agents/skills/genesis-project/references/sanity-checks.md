@@ -32,6 +32,9 @@ Each one silently loses data, protection or a whole run.
 - Let the first visitor to a new deployment own it.
 - Run production with development settings, fallbacks, hosts or secrets.
 - Release a test's servers, processes or timers only where a timeout skips it.
+- Stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`)
+  instead of the pid you started or the project's stop command: the match also
+  stops other projects' servers on the same machine.
 - Edit a generated file instead of its source: the next generation erases it.
 
 ## Data: one owner per table
