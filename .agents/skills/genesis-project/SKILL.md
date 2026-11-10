@@ -137,6 +137,13 @@ with the Genesis `index` operation.
 - Never invent unavailable external-resource values or pass literal
   environment-variable names as data. Report the missing resource and preserve
   useful work.
+- An application that must run untrusted code, such as commands a user or an
+  AI submits, declares the sandbox capability it needs through its hosting
+  platform's own mechanism; that capability takes effect only once the person
+  who owns the deployment approves it. Never loosen a platform's sandbox or
+  security settings, declare a runtime, permission or capability the platform
+  does not provide, or switch application features off to make a build or
+  deploy pass. Explain the failure and ask the person to decide.
 - Keep the implementation direct and cohesive. Apply any supplied Stack
   Post-change guidance before reporting completion; it is part of this
   implementation turn, not a request for another agent turn. Run focused checks

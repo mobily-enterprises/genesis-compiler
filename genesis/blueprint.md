@@ -226,7 +226,13 @@ Unused turn hooks can be disabled before spawning a process; active hooks cache
 one result per user message and report bounded exit, signal, timing and stderr
 diagnostics on failure. The implementation skill keeps intentional Blueprint and affected Program changes
 aligned in the original turn, while selected Stack Post-change guidance is
-completed there. It ships a user-visible change with its covering browser specs
+completed there. An application that must run untrusted code declares the
+sandbox capability it needs through its hosting platform's own mechanism, in
+effect only once the deployment's owner approves it; the agent never loosens a
+platform's sandbox or security settings, declares a runtime, permission or
+capability the platform lacks, or switches features off to make a build or
+deploy pass, and instead explains the failure and asks the person to decide.
+It ships a user-visible change with its covering browser specs
 updated and run, classifies a failing spec as outdated or a regression before
 changing it, and treats test resources a managed host supplies as that host's
 contract, reporting their defects instead of compensating in the project. It

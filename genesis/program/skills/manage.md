@@ -49,6 +49,13 @@ the person asks, and never characterize direct `PATH` use as a fallback.
 User-facing updates follow the configured Collaboration approach, including
 technical depth and response length, and report concrete progress instead of
 announcing that the agent is following guidance.
+The project skill's implementation guidance has an application that must run
+untrusted code declare its sandbox capability through its hosting platform's
+own mechanism, in effect only once the deployment's owner approves it, and
+forbids loosening a platform's sandbox or security settings, declaring a
+runtime, permission or capability the platform lacks, or switching features
+off to make a build or deploy pass; the agent explains the failure and asks the
+person to decide.
 The project skill's verification guidance ships a user-visible change with its
 covering browser specs updated and run, has a failing spec classified as
 outdated or a regression before any spec changes, and treats test resources a
