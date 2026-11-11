@@ -180,6 +180,9 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /^- Keep a workaround after its cause is fixed: the behavior it changed \(a page\n\s+made public\) stays wrong\. Mark each with a comment naming its cause; once\n\s+that is fixed, remove it, restore the intended behavior and check it\.$/mu);
   assert.match(sanityChecks, /^- Narrow a broad or capped read in code: a broad one reads what it discards, a\s+capped one loses every match past the cap\.$/mu);
   assert.match(sanityChecks, /^## Data: each read asks for the rows it uses$/mu);
+  assert.match(sanityChecks, /^## Data: one source for each fact$/mu);
+  assert.match(sanityChecks, /Copies are made on purpose:\s+you know why each exists and what keeps it in step with its source, or why it\s+may drift\./u);
+  assert.match(sanityChecks, /Send the largest real document, library and generated items\s+included, through the real path/u);
   assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
   assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
 });
