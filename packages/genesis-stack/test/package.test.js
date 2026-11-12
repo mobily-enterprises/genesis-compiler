@@ -163,3 +163,46 @@ test("every piece says how to apply the sanity checks with its own tools", async
   assert.match(await read("vue"), /give it `no-filter` and load its items on `update:search`/u);
   assert.match(await read("jskit"), /lookup field's\s+autocomplete send `q` to the server/u);
 });
+
+test("a Workspace setup step names the files its command reads, and only where they are known", async () => {
+  const piecesRoot = path.join(root, "stacks/pieces");
+  const declared = {};
+  for (const name of (await readdir(piecesRoot)).filter((file) => file.endsWith(".md")).sort()) {
+    const source = await readFile(path.join(piecesRoot, name), "utf8");
+    const setup = source.match(/^## Workspace setup\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+    for (const line of setup.split("\n").filter((entry) => entry.startsWith("- Prepare "))) {
+      const [, label, inputs] = line.match(/^- Prepare `([^`]+)` (?:from ((?:`[^`]+` )+))?with /u);
+      (declared[name.slice(0, -".md".length)] ||= {})[label] = inputs
+        ? inputs.trim().split(" ").map((input) => input.slice(1, -1))
+        : "every preparation";
+    }
+  }
+  const npm = ["package.json", "package-lock.json", ".npmrc"];
+  assert.deepEqual(declared, {
+    django: {
+      "Create virtual environment": "every preparation",
+      "Install Python dependencies": ["requirements*.txt", "requirements"],
+      // Installed apps can bring migrations of their own.
+      "Apply migrations": "every preparation"
+    },
+    express: { "Install dependencies": npm },
+    jskit: { "Install dependencies": ["package.json", "package-lock.json", "packages/*/package.json", ".npmrc"] },
+    laravel: {
+      "Install PHP dependencies": ["composer.json", "composer.lock"],
+      // Packages can bring migrations of their own: composer.lock names them.
+      "Migrate database": ["database/migrations", "config/database.php", "composer.lock"],
+      "Install frontend dependencies": npm,
+      // A build reads the whole frontend.
+      "Build frontend assets": "every preparation"
+    },
+    nextjs: { "Install dependencies": npm },
+    rails: {
+      "Keep gems inside the project": "every preparation",
+      "Install Ruby dependencies": ["Gemfile", "Gemfile.lock"],
+      "Install JavaScript dependencies": npm,
+      "Prepare database": ["db", "config/database.yml", "Gemfile.lock"],
+      "Seed development data": ["db"]
+    },
+    "spring-boot": { "Compile application": ["**/pom.xml", "**/src/main/**", "mvnw", ".mvn"] }
+  });
+});

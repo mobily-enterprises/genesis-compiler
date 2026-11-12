@@ -147,9 +147,9 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 
 ## Workspace setup
 
-- Prepare `Install PHP dependencies` with `php` when `composer.json` exists: `composer` `install` `--no-interaction`
-- Prepare `Migrate database` with `php` when `artisan` exists: `php` `artisan` `migrate` `--force` `--no-interaction`
-- Prepare `Install frontend dependencies` with `nodejs` when `package.json` exists: `npm` `install`
+- Prepare `Install PHP dependencies` from `composer.json` `composer.lock` with `php` when `composer.json` exists: `composer` `install` `--no-interaction`
+- Prepare `Migrate database` from `database/migrations` `config/database.php` `composer.lock` with `php` when `artisan` exists: `php` `artisan` `migrate` `--force` `--no-interaction`
+- Prepare `Install frontend dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`
 - Prepare `Build frontend assets` with `nodejs` when `package.json` exists: `npm` `run` `build`
 
 ## Outputs

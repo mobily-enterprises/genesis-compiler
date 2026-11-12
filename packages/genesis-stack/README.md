@@ -75,6 +75,13 @@ database Resources in the project Stack. `express` and `nextjs` conflict because
 both propose how to run the same Node.js process. No starter templates exist for
 these frameworks yet.
 
+A proposed Workspace setup step that installs dependencies or prepares a
+database names the files its command reads after `from` (manifests, lockfiles,
+migration folders and database configuration), so the host may skip it while
+those files are unchanged. A step whose reads are open-ended names none and
+runs every time: a build, a virtual environment, Bundler's local configuration,
+and Django's `migrate`, whose installed apps can bring migrations of their own.
+
 ## Resource-estimate proposals
 
 JSKIT proposes a host's optional `Resource estimates` section for its concrete

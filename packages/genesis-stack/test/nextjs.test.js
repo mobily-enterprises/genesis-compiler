@@ -31,7 +31,7 @@ test("nextjs proposes the exact setup, run, verification and deployment lines", 
   const source = await piece();
   assert.equal(
     section(source, "Workspace setup").trim(),
-    "- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`",
+    "- Prepare `Install dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`",
   );
   const outputs = section(source, "Outputs");
   for (const line of [

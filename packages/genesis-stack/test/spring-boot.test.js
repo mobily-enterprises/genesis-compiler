@@ -39,7 +39,7 @@ test("spring-boot proposes the proven Maven wrapper operations", async () => {
   assert.doesNotMatch(source, /^## Conflicts$/mu);
   assert.match(section(source, "Description"), /https:\/\/docs\.spring\.io\/spring-boot\//u);
   assert.deepEqual(lines(source, "Workspace setup"), [
-    "- Prepare `Compile application` with `java` when `pom.xml` exists: `./mvnw` `-B` `-DskipTests` `compile`"
+    "- Prepare `Compile application` from `**/pom.xml` `**/src/main/**` `mvnw` `.mvn` with `java` when `pom.xml` exists: `./mvnw` `-B` `-DskipTests` `compile`"
   ]);
   assert.deepEqual(lines(source, "Outputs"), [
     "### Target `app`: Run Spring Boot app",

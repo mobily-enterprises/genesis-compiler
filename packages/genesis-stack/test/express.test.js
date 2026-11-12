@@ -19,7 +19,7 @@ test("express requires nodejs and conflicts with nextjs", () => {
 test("express proposes its consumer sections verbatim", () => {
   const lines = (name) => section(name).split("\n").filter((line) => line.trim());
   assert.deepEqual(lines("Workspace setup"), [
-    "- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`"
+    "- Prepare `Install dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`"
   ]);
   assert.deepEqual(lines("Outputs"), [
     "### Target `app`: Run Express app",

@@ -124,7 +124,7 @@ documentation: https://expressjs.com/
 
 ## Workspace setup
 
-- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
+- Prepare `Install dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`
 
 ## Outputs
 
