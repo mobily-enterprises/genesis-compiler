@@ -59,6 +59,11 @@ Inspect `git status --short` and the staged and unstaged diffs before editing.
 A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
+When the prompt has a `PASS RUN` section, the request is one of the pass's own
+runs, the whole app or the changes since its last completed run judged against
+the whole app, and its scope is the one that section states, whatever the
+defaults below say.
+
 - **The whole app (default).** The test suite and its preparation, every
   screen, view or command a person opens and the main actions in it, and
   every route, job, loop or process the software runs.
@@ -319,7 +324,10 @@ without it, the paths handed to the data pass, the areas that do not apply and
 why, files changed, checks actually run, and everything left unfixed with what
 it needs and who must act.
 
-Once the pass has finished, end with the prompt's `PASS RECORD` step: the
-Genesis `passes done speed-pass` operation records it in `genesis/passes.json`, an
-uncommitted change that lands in the pass's own commit. A pass that stopped
-early, was abandoned or still has failing checks is not recorded.
+When the prompt ends with a `PASS RECORD` step, take it once the pass has
+finished: the Genesis `passes done speed-pass` operation records it in `genesis/passes.json`,
+an uncommitted change that lands in the pass's own commit. Genesis adds that
+step only to the pass's own runs, whose requests it writes itself, so a speed
+pass of a section, commits or your own changes is never recorded as the pass;
+neither is a pass that stopped early, was abandoned or still has failing
+checks.

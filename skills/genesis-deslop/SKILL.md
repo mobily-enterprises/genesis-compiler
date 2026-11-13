@@ -1,6 +1,6 @@
 ---
 name: genesis-deslop
-description: Deslop the agent's own task changes or explicitly selected commits through a behavior-preserving cleanup pass. Use when asked to Deslop, simplify current work, remove repeated helpers, clarify ownership, or align changed code with established project and technology patterns.
+description: Deslop the agent's own task changes, explicitly selected commits or the whole app through a behavior-preserving cleanup pass. Use when asked to Deslop, simplify current work, remove repeated helpers, clarify ownership, or align changed code with established project and technology patterns.
 ---
 
 # Genesis Deslop
@@ -46,7 +46,10 @@ continue with it directly. Do not generate another prompt.
 Otherwise, before resolving Git scope, run the Genesis
 `prompt --task deslop` operation once using the invocation rule above. For a
 bare `Deslop` request, pass no request argument. When the user names a count,
-commit, or range, pass that exact request as one safely quoted argument. Treat
+commit, or range, pass that exact request as one safely quoted argument. When
+the user asks for the Deslop pass or the whole app, pass Deslop's own pass
+request, `Deslop the whole app.`, exactly; Genesis then adds the pass's `PASS RUN`
+and `PASS RECORD` steps. Treat
 the printed prompt as the instructions for this same turn; do not dispatch it
 to another agent and do not generate it again. This step composes the selected
 Stack's technology-specific Deslop guidance and any project customization with
@@ -58,6 +61,11 @@ Inspect `git status --short` and the staged and unstaged diffs before editing.
 A dirty worktree is allowed; a prior commit is not required. Preserve the
 existing index and unrelated work. Do not stage, stash, commit, or discard
 changes as a prerequisite or as part of cleanup.
+
+When the prompt has a `PASS RUN` section, the request is one of the pass's own
+runs, the whole app or the changes since its last completed run judged against
+the whole app, and its scope is the one that section states, whatever the
+defaults below say.
 
 Resolve the user's scope as follows:
 
@@ -73,6 +81,14 @@ Resolve the user's scope as follows:
   deslop; do not silently select the latest commit or somebody else's work.
 - An explicit commit, first-parent count, or range takes precedence over the
   default, regardless of who authored those changes.
+- The whole app, which Deslop's pass request `Deslop the whole app.` names, is
+  the project's own source: every file the project writes and maintains, in
+  every subsystem, whoever changed it and whenever. It never includes generated
+  output or build artifacts, vendored or copied third-party code, dependency
+  directories or lockfiles, retained migration history, or Genesis-derived
+  files under `.genesis/`. Ownership does not narrow this scope, but uncommitted
+  edits by the user or other agents stay as they are. Work through it one
+  subsystem at a time, using the Program's subsystem map.
 - “The last commit” means `HEAD` against its first parent.
 - “The last N commits” means the net surviving change from the first parent
   before those N commits through `HEAD`.
@@ -147,7 +163,10 @@ operation. Summarize the resolved scope and any selected commit identities,
 what became simpler, the behaviors checked before and after, files changed,
 checks actually run, and follow-up findings left unchanged.
 
-Once the pass has finished, end with the prompt's `PASS RECORD` step: the
-Genesis `passes done deslop` operation records it in `genesis/passes.json`, an
-uncommitted change that lands in the pass's own commit. A pass that stopped
-early, was abandoned or still has failing checks is not recorded.
+When the prompt ends with a `PASS RECORD` step, take it once the pass has
+finished: the Genesis `passes done deslop` operation records it in `genesis/passes.json`,
+an uncommitted change that lands in the pass's own commit. Genesis adds that
+step only to the pass's own runs, whose requests it writes itself, so a Deslop
+of your own changes, a section or commits is never recorded as the pass;
+neither is a pass that stopped early, was abandoned or still has failing
+checks.

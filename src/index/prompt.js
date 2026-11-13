@@ -12,7 +12,7 @@ import { readStack, stackPromptContext } from './stack.js';
 import { listStackCatalogPieces } from './stack-catalog.js';
 import { normalizeStackPieceId } from './stack-piece.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
-import { GenesisError } from './errors.js';
+import { asDiagnostic, GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
@@ -23,14 +23,21 @@ import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
 import { PASSES } from './passes.js';
-import { PASS_RECORD_PATH, readPassRecord } from './pass-record.js';
+import { PASS_RECORD_PATH, passRecordCommit, readPassRecord } from './pass-record.js';
+import { projectPassSupport } from './pass-support.js';
 
 const TASKS = new Set(['start', 'adopt', 'work', ...PASSES.map(({ task }) => task), 'program', 'blueprint', 'describe', 'review']);
+/** Every prompt task Genesis renders, the passes' tasks among them. */
+export const PROMPT_TASKS = Object.freeze([...TASKS]);
+// Each task's request when none is given. A pass task asked for bare runs as its pass, except Deslop and the UI pass,
+// which bare work on the agent's own changes for the current task; their passes, like every pass, cover the whole app.
 const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
   adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
   ...Object.fromEntries(PASSES.map(({ task, request }) => [task, request])),
+  deslop: 'Deslop your own changes for the current task.',
+  'ui-pass': 'UI pass your own changes for the current task.',
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
@@ -158,18 +165,74 @@ function renderPrompt({
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
-    ...(passGuidance ? ['', 'PASS RECORD', '', passRecordStep(passGuidance.task)] : []),
+    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run)] : []),
+    ...(passGuidance?.record ? ['', 'PASS RECORD', '', passRecordStep(passGuidance.task)] : []),
     '',
   ].join('\n');
 }
 
-// A pass task's selected Stack prose under its own heading; null for every other task.
-function passPromptGuidance(task, stack) {
-  const pass = PASSES.find((entry) => entry.task === task);
-  return pass ? { task, heading: pass.heading, text: stack[pass.field] } : null;
+// The runs a pass offers, each with the request Genesis writes for it: the whole app, always, and, while the commit of
+// the pass's last completed run is in HEAD's history, the changes since that commit judged against the whole app.
+// Either run records the pass, so a whole run followed by runs since the last one covers every change.
+function passRuns(pass, since) {
+  return [
+    { id: 'whole', label: 'Whole app', request: pass.request },
+    ...(since ? [{
+      id: 'since-last',
+      label: `Since last completed (${since.commit}, ${since.commitsSince} ${since.commitsSince === 1 ? 'commit' : 'commits'})`,
+      request: `${pass.title}: the changes since commit ${since.commit}, judged against the whole app.`,
+      commit: since.commit,
+      commitsSince: since.commitsSince,
+    }] : []),
+  ];
 }
 
-// Every pass prompt ends with recording the pass, so the record lands in the pass's own commit.
+async function projectPassRuns(root, pass, lastRun) {
+  return passRuns(pass, await passRecordCommit(root, pass.task, lastRun));
+}
+
+// The run a request asks for: one of the pass's runs whose request it is, alone or as the last paragraph after a host's
+// own framing. Genesis wrote those requests, so nothing is read into other wording: any other request, such as one
+// commit or the agent's own changes, runs the task and is never the pass.
+function requestedRun(runs, request) {
+  const last = request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
+  return runs.find((run) => run.request === last) ?? null;
+}
+
+const OWN_SOURCE = 'Generated output, build artifacts, vendored or copied third-party code, dependency directories and '
+  + 'lockfiles are never part of it. This scope replaces the task\'s default scope.';
+
+// What a pass run covers, for every pass alike.
+function passRunScope(title, run) {
+  if (run.id === 'whole') {
+    return `This request is a ${title} run over the whole app: the project's own source in every subsystem, whoever `
+      + `changed it and whenever. ${OWN_SOURCE}`;
+  }
+  return `This request is a ${title} run over the changes since commit ${run.commit}, the commit of its last completed `
+    + `run, judged against the whole app. Start from those changes: \`git diff ${run.commit}\` and the files it touches. `
+    + 'Then judge them against the rest of the project\'s own source, because what they duplicate, what they should '
+    + 'reuse and the checks they lack show only there, and make the pass\'s changes wherever that leads: the diff is '
+    + `where the run starts, not its limit. ${OWN_SOURCE}`;
+}
+
+// A pass task's selected Stack prose under its own heading, the pass run its request asks for, and whether its prompt
+// records the pass: only for one of the pass's own runs, and only when the project's own Genesis runs and records it.
+// Null for other tasks.
+function passPromptGuidance(task, stack, request, support, runs) {
+  const pass = PASSES.find((entry) => entry.task === task);
+  if (!pass) return null;
+  const run = requestedRun(runs, request);
+  return {
+    task,
+    title: pass.title,
+    heading: pass.heading,
+    text: stack[pass.field],
+    run,
+    record: Boolean(run) && support.unavailableFor(pass) === null,
+  };
+}
+
+// A pass's prompt ends with recording the pass, so the record lands in the pass's own commit.
 function passRecordStep(task) {
   return [
     'Only once this pass has finished, make your last step the Genesis',
@@ -447,24 +510,37 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
 
 /**
  * The passes a person can run, so a host lists them without naming any: each with its prompt task as `id`, a title,
- * a one-line description, a recommendation hint the host interprets itself, the request used when none is given, its
- * workflow skill, whether the selected Stack adds its own guidance to it, and when it last finished (`lastRun`, a UTC
- * time from genesis/passes.json, or null).
+ * a one-line description, a recommendation hint the host interprets itself, the pass's own request (the whole app),
+ * its workflow skill, whether the selected Stack adds its own guidance to it, when it last finished (`lastRun`, a UTC
+ * time from genesis/passes.json, or null), why the project's own Genesis cannot run it (`unavailable`, naming the
+ * update, or null) and the runs it offers (`runs`, none when unavailable), each with a label and the request a host
+ * sends for it as written. The top-level `unavailable` says why that Genesis runs no pass at all, or is null.
  */
 export async function inspectProjectPasses({ projectRoot, stackPackages = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const [stack, record] = await Promise.all([readStack(root, { stackPackages }), readPassRecord(root)]);
+  const [stack, record, support] = await Promise.all([
+    readStack(root, { stackPackages }),
+    readPassRecord(root),
+    projectPassSupport(root),
+  ]);
   return {
     contract: GENESIS_CONTRACTS.passes,
-    passes: PASSES.map(({ task, title, description, recommend, request, field }) => ({
-      id: task,
-      title,
-      description,
-      recommend: { ...recommend },
-      request,
-      skill: `genesis-${task}`,
-      stackGuidance: Boolean(stack[field]),
-      lastRun: record[task] ?? null,
+    unavailable: support.unavailable,
+    passes: await Promise.all(PASSES.map(async (pass) => {
+      const lastRun = record[pass.task] ?? null;
+      const unavailable = support.unavailableFor(pass);
+      return {
+        id: pass.task,
+        title: pass.title,
+        description: pass.description,
+        recommend: { ...pass.recommend },
+        request: pass.request,
+        skill: `genesis-${pass.task}`,
+        stackGuidance: Boolean(stack[pass.field]),
+        lastRun,
+        unavailable,
+        runs: unavailable ? [] : await projectPassRuns(root, pass, lastRun),
+      };
     })),
   };
 }
@@ -483,6 +559,23 @@ export async function generateProjectPrompt({
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
+  // A pass task's prompt sends the agent to the project's own Genesis skill for it, so that Genesis must have it.
+  const pass = PASSES.find((entry) => entry.task === task);
+  const passSupport = pass ? await projectPassSupport(root) : null;
+  if (pass && !passSupport.has(pass)) {
+    throw new GenesisError('PASS_UNAVAILABLE', passSupport.unavailableFor(pass), { pass: task });
+  }
+  // The pass's runs, to recognise one of their requests; a malformed record leaves only the whole run, with a warning.
+  const passWarnings = [];
+  let runs = pass ? passRuns(pass, null) : [];
+  if (pass) {
+    try {
+      runs = await projectPassRuns(root, pass, (await readPassRecord(root))[task] ?? null);
+    } catch (error) {
+      if (error?.code !== 'PASS_RECORD_INVALID') throw error;
+      passWarnings.push(asDiagnostic(error));
+    }
+  }
   const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, stackPackages }) : null;
   if (openingInspection) {
     const inspection = openingInspection;
@@ -610,6 +703,7 @@ export async function generateProjectPrompt({
     ...missing,
     ...projectSkills.diagnostics,
     ...index.diagnostics,
+    ...passWarnings,
   ];
   const context = {
     task,
@@ -638,7 +732,7 @@ export async function generateProjectPrompt({
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
     postChange: task === 'work' ? stack.postChange : '',
-    passGuidance: passPromptGuidance(task, stack),
+    passGuidance: passPromptGuidance(task, stack, userRequest, passSupport, runs),
   });
   return {
     status: 'ready',

@@ -56,6 +56,9 @@
   "scripts": {
     "test": "node --test test/*.test.js"
   },
+  "genesisContracts": {
+    "passRuns": "genesis.pass-runs.v1"
+  },
   "jskitRelease": {
     "versionFiles": [
       "plugins/genesis/.codex-plugin/plugin.json"

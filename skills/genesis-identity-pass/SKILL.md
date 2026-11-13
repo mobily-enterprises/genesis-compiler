@@ -58,6 +58,11 @@ Inspect `git status --short` and the staged and unstaged diffs before editing.
 A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
+When the prompt has a `PASS RUN` section, the request is one of the pass's own
+runs, the whole app or the changes since its last completed run judged against
+the whole app, and its scope is the one that section states, whatever the
+defaults below say.
+
 - **The whole app (default).** Every screen or view a person sees, the shell,
   sign-in, the loading screen, the logo and the icons. An identity is
   app-wide, so this is the scope when none is stated.
@@ -253,7 +258,10 @@ the look spec (style option, seed, content kinds and their motifs), what
 changed, files changed, the checks, contrast figures and screenshots actually
 taken (with their paths), and follow-up findings left unchanged.
 
-Once the pass has finished, end with the prompt's `PASS RECORD` step: the
-Genesis `passes done identity-pass` operation records it in `genesis/passes.json`, an
-uncommitted change that lands in the pass's own commit. A pass that stopped
-early, was abandoned or still has failing checks is not recorded.
+When the prompt ends with a `PASS RECORD` step, take it once the pass has
+finished: the Genesis `passes done identity-pass` operation records it in `genesis/passes.json`,
+an uncommitted change that lands in the pass's own commit. Genesis adds that
+step only to the pass's own runs, whose requests it writes itself, so an
+identity pass of a section, commits or your own changes is never recorded as
+the pass; neither is a pass that stopped early, was abandoned or still has
+failing checks.

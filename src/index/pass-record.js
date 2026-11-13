@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fail } from './errors.js';
 import { gitContext } from './git.js';
 import { PASSES } from './passes.js';
+import { runGitText } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { stableJson, writeFileAtomic } from './utils.js';
 
@@ -58,4 +59,28 @@ export async function recordProjectPassDone({ projectRoot, pass, now = new Date(
   const record = { ...await readPassRecord(root), [pass]: lastRun };
   await writeFileAtomic(path.join(root, PASS_RECORD_PATH), stableJson(record));
   return { status: 'recorded', pass, lastRun, path: PASS_RECORD_PATH, changedFiles: [PASS_RECORD_PATH] };
+}
+
+/**
+ * The commit that recorded a pass's last completed run, which is the pass's own commit, and the commits since it on
+ * HEAD; null when the run is not committed or that commit is no longer in HEAD's history. Git keeps it: the commit
+ * that added this exact entry to the record file, so nothing else is stored.
+ * @param {string} root the project's repository root
+ * @param {string} pass the pass id
+ * @param {string | null} lastRun the run's UTC time, from readPassRecord
+ * @returns {Promise<{ commit: string, commitsSince: number } | null>}
+ */
+export async function passRecordCommit(root, pass, lastRun) {
+  if (!lastRun) return null;
+  try {
+    await runGitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+  } catch (error) {
+    // A repository without commits has no history to find the run in.
+    if (error?.code === 'GIT_EXEC_FAILED') return null;
+    throw error;
+  }
+  const commit = await runGitText(root, ['log', '-1', '--format=%h', `-S"${pass}": "${lastRun}"`, 'HEAD', '--', PASS_RECORD_PATH]);
+  if (!commit) return null;
+  const commitsSince = Number(await runGitText(root, ['rev-list', '--count', `${commit}..HEAD`]));
+  return { commit, commitsSince };
 }

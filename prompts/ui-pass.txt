@@ -6,7 +6,9 @@ This is an explicitly requested behavior-preserving UI pass. With no stated
 scope, select your own changes for the current task across preceding turns,
 committed or uncommitted. An explicit commit, first-parent count, or range in
 USER REQUEST takes precedence regardless of who authored those changes. A named
-section or "the whole app" in USER REQUEST selects that scope instead.
+section or "the whole app" in USER REQUEST selects that scope instead. The
+whole app is the project's own screens in every section, never generated,
+vendored or dependency files.
 Establish ownership from task and edit history; the entire dirty diff is not
 automatically yours. If ownership is unclear, ask for scope. A dirty worktree
 is allowed: preserve unrelated edits and existing staging, and leave the pass

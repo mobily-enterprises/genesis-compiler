@@ -46,8 +46,10 @@ If the current task already contains `GENESIS CONTEXT` whose task is
 
 Otherwise, before resolving scope, run the Genesis `prompt --task ui-pass`
 operation once using the invocation rule above. For a bare `UI pass` request,
-pass no request argument. When the user names commits, a section, or the whole
-app, pass that exact request as one safely quoted argument. Treat the printed
+pass no request argument. When the user names commits or a section, pass that
+exact request as one safely quoted argument. When the user asks for the UI pass
+of the whole app, pass its own pass request, `UI pass the whole app.`, exactly;
+Genesis then adds the pass's `PASS RUN` and `PASS RECORD` steps. Treat the printed
 prompt as the instructions for this same turn; do not dispatch it to another
 agent and do not generate it again. This step composes the selected Stack's UI
 pass guidance and any project customization with the portable contract below.
@@ -57,6 +59,11 @@ pass guidance and any project customization with the portable contract below.
 Inspect `git status --short` and the staged and unstaged diffs before editing.
 A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
+
+When the prompt has a `PASS RUN` section, the request is one of the pass's own
+runs, the whole app or the changes since its last completed run judged against
+the whole app, and its scope is the one that section states, whatever the
+defaults below say.
 
 - **The changes (default).** With no stated scope, select only your own changes
   for the current task, including preceding turns: staged, unstaged, untracked
@@ -70,7 +77,10 @@ not stage, stash, commit, or discard changes as a prerequisite.
   UI changes, report that there is nothing to pass.
 - **A section.** A named area (a module, a route subtree, a set of screens, or
   a shared component family): every screen in it, touched or not.
-- **The whole app.** Every screen, the shell and navigation included.
+- **The whole app.** The UI pass's own pass request, `UI pass the whole app.`:
+  every screen of the project's own source, the shell and navigation included,
+  whoever changed it and whenever. It never includes generated output, vendored
+  or copied third-party UI, or dependency directories.
 
 If the scope is ambiguous, ask which changes or which section.
 
@@ -110,7 +120,10 @@ scope and any commit identities, what changed, files changed, the checks and
 screenshots actually taken (with their paths), and follow-up findings left
 unchanged.
 
-Once the pass has finished, end with the prompt's `PASS RECORD` step: the
-Genesis `passes done ui-pass` operation records it in `genesis/passes.json`, an
-uncommitted change that lands in the pass's own commit. A pass that stopped
-early, was abandoned or still has failing checks is not recorded.
+When the prompt ends with a `PASS RECORD` step, take it once the pass has
+finished: the Genesis `passes done ui-pass` operation records it in `genesis/passes.json`,
+an uncommitted change that lands in the pass's own commit. Genesis adds that
+step only to the pass's own runs, whose requests it writes itself, so a UI pass
+of your own changes, a section or commits is never recorded as the pass;
+neither is a pass that stopped early, was abandoned or still has failing
+checks.

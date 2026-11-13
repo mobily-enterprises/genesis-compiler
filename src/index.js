@@ -40,6 +40,7 @@ export { inspectAgentIntegrations, syncAgentIntegrations } from './index/agent-i
 export { listParsers, installParsers, verifyParsers, parserEnvironment } from './index/code-indexers/parsers.js';
 export { listTemplates } from './index/template-catalog.js';
 export { applyTemplate } from './index/template-project.js';
+export { PROMPT_TASKS } from './index/prompt.js';
 import {
   HOST_CONTEXT_RESOLVER_DATA_ENV,
   HOST_CONTEXT_RESOLVER_ENV,

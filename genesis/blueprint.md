@@ -282,11 +282,14 @@ the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
 Deslop is one of eight passes a person asks for by name, each with its own
-workflow skill and Stack field: Deslop and the UI pass default to the agent's
-own changes; the visual identity, quality, data, security, user experience and
-speed passes default to the whole app, and any of them can be narrowed to a
-section or explicit commits. The identity pass gives the software a look of its own
-drawn in code (one seed colour, one module for every non-interface colour,
+workflow skill and Stack field. A pass covers the whole app: it runs over the
+project's own source, never generated, vendored or dependency files, or over
+the changes since its last completed run judged against the whole app, each
+with a request Genesis writes. As prompt tasks, a bare Deslop or UI pass keeps
+to the agent's own changes, the identity, quality, data, security, user
+experience and speed tasks default to their pass, and any of them can be
+narrowed to a section or explicit commits; only a pass's own runs are recorded.
+The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. The quality pass makes every state, edge
 case, refusal and accessibility basic hold up and proves it by using the
@@ -312,10 +315,14 @@ Their contracts fit any software and point at the
 engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a
 recommendation hint each, from Genesis instead of naming them, and decides
-itself when to offer one. Each pass's last step records when it finished in the
+itself when to offer one; it offers the runs Genesis lists, sending each run's
+request as written. Each pass run's last step records when it finished in the
 project's committed pass record, so the record lands in the pass's own commit
 and a pass that never finished is never recorded; the listing reports that
-time, so a host can show which passes have not run for too long.
+time, so a host can show which passes have not run for too long, and Git keeps
+which commit completed it, where the next run since the last one starts. A
+project pinned to an older Genesis gets exactly the passes its own release
+runs and records; the others are listed as unavailable, naming the update.
 Genesis does not start an AI agent; the host already in use owns the interaction.
 Genesis does own the first project prompt and gives each project kind a separate
 opening contract. New projects alone receive product-discovery questions and

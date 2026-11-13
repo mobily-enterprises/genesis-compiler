@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { generatePrompt, inspectPasses, inspectPromptTasks, recordPassDone } from '../src/index.js';
+import * as genesis from '../src/index.js';
+import { GENESIS_CONTRACTS, generatePrompt, inspectPasses, inspectPromptTasks, recordPassDone } from '../src/index.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
@@ -638,14 +639,20 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.contract, 'genesis.passes.v1');
   assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass']);
+  assert.equal(listed.unavailable, null);
   for (const pass of listed.passes) {
-    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun']);
+    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun', 'unavailable', 'runs']);
     assert.equal(pass.skill, `genesis-${pass.id}`);
     assert.equal(pass.stackGuidance, true);
     assert.equal(pass.lastRun, null);
+    assert.equal(pass.unavailable, null);
     assert.ok(['after-change', 'first-version', 'periodic'].includes(pass.recommend.when));
-    const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id });
+    // A pass names the whole app, and a project with no completed run offers only the whole run.
+    assert.match(pass.request, /the whole app/u);
+    assert.deepEqual(pass.runs, [{ id: 'whole', label: 'Whole app', request: pass.request }]);
+    const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request });
     assert.equal(requestOf(prompt), pass.request);
+    assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source`, 'u'));
     assert.ok(prompt.trimEnd().endsWith('PASS RECORD\n\n' + [
       'Only once this pass has finished, make your last step the Genesis',
       `\`passes done ${pass.id}\` operation, invoked as`,
@@ -658,6 +665,12 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes\\.json\``, 'u'));
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS RECORD|passes done/u);
+  // A bare Deslop or UI pass keeps the task's own default, the agent's own changes, and is not the pass.
+  for (const [task, request] of [['deslop', 'Deslop your own changes for the current task.'], ['ui-pass', 'UI pass your own changes for the current task.']]) {
+    const bare = await generatePrompt({ projectRoot: root, task });
+    assert.equal(requestOf(bare.prompt), request);
+    assert.doesNotMatch(bare.prompt, /PASS RUN|PASS RECORD|passes done/u, task);
+  }
   const byId = Object.fromEntries(listed.passes.map((pass) => [pass.id, pass]));
   assert.equal(byId['identity-pass'].title, 'Visual identity');
   assert.deepEqual(byId['identity-pass'].recommend, { when: 'first-version', hint: 'once a first working version exists' });
@@ -727,6 +740,137 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
     await assert.rejects(recordPassDone({ projectRoot: root, pass: 'deslop' }), { code: 'PASS_RECORD_INVALID' });
     assert.equal(await readFile(recordPath, 'utf8'), source);
   }
+});
+
+const PASS_RECORD = /PASS RECORD|passes done/u;
+const git = (root, args) => execFileAsync('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
+const commitAll = async (root, message) => {
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '--allow-empty', '-m', message]);
+  return (await git(root, ['rev-parse', 'HEAD'])).stdout.trim();
+};
+
+test('only the runs Genesis writes for a pass are the pass: each states its scope and records it, nothing else does', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  await commitAll(root, 'A project');
+  const deslop = async () => (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop');
+  const promptFor = async (request) => (await generatePrompt({ projectRoot: root, task: 'deslop', request })).prompt;
+
+  // Never completed: the whole run only. A host's framing before the request keeps it the pass.
+  assert.deepEqual((await deslop()).runs.map(({ id }) => id), ['whole']);
+  for (const request of ['Deslop the whole app.', '[Host role: Senior.]\nPerform Deslop directly.\n\nDeslop the whole app.']) {
+    const prompt = await promptFor(request);
+    assert.match(prompt, /PASS RUN\n\nThis request is a Deslop run over the whole app/u);
+    assert.match(prompt, PASS_RECORD, request);
+  }
+  // A bare Deslop, one commit, the agent's own changes, other wording or the pass request inside a longer paragraph:
+  // the task, never the pass.
+  for (const request of [undefined, 'Deslop the last commit', 'Deslop your own changes for the current task.',
+    'Deslop the whole app', 'Deslop the whole app. Then rename the helpers.', 'Please do not Deslop the whole app.']) {
+    const prompt = await promptFor(request);
+    assert.doesNotMatch(prompt, /PASS RUN/u, String(request));
+    assert.doesNotMatch(prompt, PASS_RECORD, String(request));
+  }
+
+  // A completed run that is not committed yet offers nothing since it; once its commit lands, the run since it does.
+  await recordPassDone({ projectRoot: root, pass: 'deslop', now: new Date('2026-03-01T10:20:30Z') });
+  assert.deepEqual((await deslop()).runs.map(({ id }) => id), ['whole']);
+  const recorded = await commitAll(root, 'Deslop the whole app');
+  await commitAll(root, 'A change');
+  await commitAll(root, 'Another change');
+  // A later pass's record in the same file leaves Deslop's run where it was.
+  await recordPassDone({ projectRoot: root, pass: 'ui-pass', now: new Date('2026-03-02T10:20:30Z') });
+  await commitAll(root, 'UI pass the whole app');
+  const since = (await deslop()).runs[1];
+  const commit = since.commit;
+  assert.ok(commit.length >= 7 && recorded.startsWith(commit), `${commit} is the short id of ${recorded}`);
+  assert.deepEqual(since, {
+    id: 'since-last',
+    label: `Since last completed (${commit}, 3 commits)`,
+    request: `Deslop: the changes since commit ${commit}, judged against the whole app.`,
+    commit,
+    commitsSince: 3,
+  });
+  const sincePrompt = await promptFor(since.request);
+  assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app\\. Start from those changes: \`git diff ${commit}\``, 'u'));
+  assert.match(sincePrompt, /the diff is where the run starts, not its limit/u);
+  assert.match(sincePrompt, PASS_RECORD);
+  // A run since another commit is not a run Genesis offers now.
+  assert.doesNotMatch(await promptFor('Deslop: the changes since commit 0000000, judged against the whole app.'), PASS_RECORD);
+});
+
+// A project's Genesis is the release it declares: copies of this release's skills, and its package.json.
+async function pinGenesis(root, { version, skills, passRuns }) {
+  const pinned = path.join(root, 'node_modules/genesis-compiler');
+  await mkdir(path.join(pinned, 'skills'), { recursive: true });
+  for (const name of skills) {
+    await cp(new URL(`../skills/${name}/`, import.meta.url), path.join(pinned, 'skills', name), { recursive: true });
+  }
+  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({
+    name: 'genesis-compiler', version, ...(passRuns ? { genesisContracts: { passRuns } } : {}),
+  }));
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { 'genesis-compiler': version } }));
+}
+
+test('a project gets exactly the passes its own Genesis runs and records, and is told the update for the rest', async (t) => {
+  const host = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const update = `Update it to ${host} or later with npm install --save-dev genesis-compiler@${host}, then commit the change.`;
+
+  // genesis-compiler 1.10.15 predates passes: two pass skills, no `passes done`, no pass-run declaration.
+  const old = await testProject(t, { stack: [] });
+  await pinGenesis(old, { version: '1.10.15', skills: ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'] });
+  const oldListing = await inspectPasses({ projectRoot: old });
+  const reason = `This project's Genesis (genesis-compiler 1.10.15) cannot run passes. ${update}`;
+  assert.equal(oldListing.unavailable, reason);
+  for (const pass of oldListing.passes) {
+    assert.equal(pass.unavailable, reason, pass.id);
+    assert.deepEqual(pass.runs, [], pass.id);
+  }
+  // Its own tasks still render, but never ask for a `passes done` it lacks; a pass it lacks has no prompt.
+  const whole = await generatePrompt({ projectRoot: old, task: 'deslop', request: 'Deslop the whole app.' });
+  assert.match(whole.prompt, /PASS RUN/u);
+  assert.doesNotMatch(whole.prompt, PASS_RECORD);
+  assert.doesNotMatch((await generatePrompt({ projectRoot: old, task: 'ui-pass' })).prompt, PASS_RECORD);
+  await assert.rejects(generatePrompt({ projectRoot: old, task: 'identity-pass' }), { code: 'PASS_UNAVAILABLE', message: reason });
+
+  // A release that runs passes but lacks one: only that pass is unavailable.
+  const lacking = await testProject(t, { stack: [] });
+  await pinGenesis(lacking, {
+    version: '1.10.21',
+    passRuns: GENESIS_CONTRACTS.passRuns,
+    skills: ['genesis-deslop', 'genesis-identity-pass', 'genesis-program', 'genesis-project', 'genesis-quality-pass', 'genesis-ui-pass'],
+  });
+  const listing = await inspectPasses({ projectRoot: lacking });
+  assert.equal(listing.unavailable, null);
+  const byId = Object.fromEntries(listing.passes.map((pass) => [pass.id, pass]));
+  assert.equal(byId['data-pass'].unavailable, `This project's Genesis (genesis-compiler 1.10.21) has no Data pass. ${update}`);
+  assert.deepEqual(byId['data-pass'].runs, []);
+  for (const id of ['deslop', 'ui-pass', 'identity-pass', 'quality-pass']) {
+    assert.equal(byId[id].unavailable, null, id);
+    assert.deepEqual(byId[id].runs.map(({ id: run }) => run), ['whole'], id);
+  }
+  assert.match((await generatePrompt({ projectRoot: lacking, task: 'deslop', request: 'Deslop the whole app.' })).prompt, PASS_RECORD);
+  await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'data-pass' }), { code: 'PASS_UNAVAILABLE' });
+
+  // A release that runs passes another way: no pass, and no `passes done` asked of it.
+  await pinGenesis(lacking, { version: '2.0.0', passRuns: 'genesis.pass-runs.v2', skills: ['genesis-deslop', 'genesis-program', 'genesis-project'] });
+  const other = await inspectPasses({ projectRoot: lacking });
+  assert.equal(other.unavailable, `This project's Genesis (genesis-compiler 2.0.0) runs passes differently from genesis-compiler ${host}. Update the older of the two.`);
+  assert.doesNotMatch((await generatePrompt({ projectRoot: lacking, task: 'deslop', request: 'Deslop the whole app.' })).prompt, PASS_RECORD);
+
+  // A project whose declared Genesis is not installed yet runs no pass until it is.
+  await rm(path.join(lacking, 'node_modules'), { recursive: true });
+  const uninstalled = await inspectPasses({ projectRoot: lacking });
+  assert.equal(uninstalled.unavailable, "This project's Genesis (genesis-compiler) is not installed. Install the project's dependencies with npm install.");
+  assert.ok(uninstalled.passes.every(({ unavailable, runs }) => unavailable === uninstalled.unavailable && runs.length === 0));
+});
+
+test('this release declares the pass-run contract it runs, and lists every prompt task', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.genesisContracts, { passRuns: GENESIS_CONTRACTS.passRuns });
+  assert.equal(GENESIS_CONTRACTS.passRuns, 'genesis.pass-runs.v1');
+  assert.deepEqual(genesis.PROMPT_TASKS, ['start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'program', 'blueprint', 'describe', 'review']);
 });
 
 test('prompt tasks report which tasks the selected Stack adds its own guidance to', async (t) => {

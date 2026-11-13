@@ -256,12 +256,12 @@ files alone does not refresh its existing context.
 | `genesis stack list` | Lists technology components from the installed Stack catalog. |
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
 | `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
-| `genesis passes done <pass>` | Records in `genesis/passes.json` that a pass finished now; every pass prompt ends with it. |
+| `genesis passes done <pass>` | Records in `genesis/passes.json` that a pass finished now; every pass run's prompt ends with it. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
 | `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
-| `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance and last run. |
+| `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance, last run, the runs it offers, and why the project's own Genesis cannot run it, if it cannot. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification` and records exact evidence. |
@@ -604,6 +604,10 @@ Stack component. Project additions or overrides from
 The main `genesis/stack.md` records component selection and durable project
 operations; it intentionally does not duplicate installed guidance bodies.
 
+`Deslop the whole app.` is the Deslop pass itself: the project's own source in
+every subsystem, recorded when it finishes (see [Passes](docs/passes.md)). A
+bare `Deslop` keeps to the agent's own changes and is never recorded.
+
 The whole dirty diff is not automatically the agent's work. Deslop preserves
 the user's and other agents' changes, including edits in the same files. With
 no changes of its own for the task, it reports that there is nothing to clean
@@ -636,7 +640,9 @@ pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md
 ### Identity, quality, data, security, user experience and speed passes
 
 Six more passes run only when asked, over the whole app unless the request
-names a section or your changes:
+names a section or your changes. Every pass, Deslop and the UI pass included,
+runs as a pass over the whole app, or over the changes since its last
+completed run judged against the whole app, and only those runs are recorded:
 
 ```text
 Give the app its visual identity
@@ -677,9 +683,12 @@ wait before and after and never raising a limit, adding retries or shrinking
 data or coverage to get there. Each skill holds the portable method and points at the
 sanity checks guide; selected Stack components add where each piece lives in
 their technology. `genesis inspect passes` lists every pass, Deslop and the UI
-pass included, for a host to offer, with when each last finished: a pass's last
-step, `genesis passes done <pass>`, records that in the committed
-`genesis/passes.json`. See [docs/passes.md](docs/passes.md).
+pass included, for a host to offer, with when each last finished and the runs
+it offers, each with the request to send: a pass run's last step, `genesis
+passes done <pass>`, records that in the committed `genesis/passes.json`. A
+project pinned to an older `genesis-compiler` gets only the passes its own
+release runs; the others say which update adds them. See
+[docs/passes.md](docs/passes.md).
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

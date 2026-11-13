@@ -308,10 +308,13 @@ only when `inspectPromptTasks()` reports Stack guidance for `ui-pass`; see
 [UI pass](ui-pass.md).
 
 The identity, quality, data, security, user experience and speed passes are
-explicit prompt tasks of the same family, whose default scope is the whole app. A host
-lists every pass, with its title, description, recommendation hint and last
-run, through `inspectPasses()` or `genesis inspect passes --json`, instead of
-naming them itself; see [Passes](passes.md).
+explicit prompt tasks of the same family, whose default scope is the whole
+app. A host lists every pass, with its title, description, recommendation hint, last run
+and the runs it offers, through `inspectPasses()` or `genesis inspect passes
+--json`, instead of naming them itself, and sends a run's `request` as written:
+Genesis recognises its own run requests, adds the run's `PASS RUN` scope and
+`PASS RECORD` step, and records nothing else. A pass the project's own Genesis
+cannot run carries `unavailable` and no runs; see [Passes](passes.md).
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus the effective engineering approach,

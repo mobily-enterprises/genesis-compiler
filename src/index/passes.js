@@ -1,7 +1,10 @@
 /**
  * The passes: operations a person asks for by name over a scope of the project, never run because a turn finished.
  * Each is a prompt task (`task`) with a workflow skill (`genesis-<task>`) and a Stack section (`section`), whose prose
- * the selected components add to the task's prompt under `heading`. `request` is the request when none is given.
+ * the selected components add to the task's prompt under `heading`. `request` is the pass's own request, which names
+ * the whole app: a pass covers the whole app, and Genesis records a pass only when its prompt carries this request.
+ * The task's request when none is given is the task's own (prompt.js), which for Deslop and the UI pass stays the
+ * agent's own changes.
  * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
  * (`when`: `after-change`, `first-version` or `periodic`), never a schedule.
  */
@@ -9,9 +12,9 @@ export const PASSES = Object.freeze([
   {
     task: 'deslop',
     title: 'Deslop',
-    description: 'Simplifies changes without changing what they do: no repeated helpers, unclear code or code that ignores the project\'s patterns.',
+    description: 'Simplifies the app\'s code without changing what it does: no repeated helpers, unclear code or code that ignores the project\'s patterns.',
     recommend: { when: 'after-change', hint: 'after each saved change' },
-    request: 'Deslop your own changes for the current task.',
+    request: 'Deslop the whole app.',
     section: 'Deslop',
     field: 'deslop',
     heading: 'SELECTED STACK CLEANUP GUIDANCE',
@@ -21,7 +24,7 @@ export const PASSES = Object.freeze([
     title: 'UI pass',
     description: 'Makes screens follow the design rules of the project\'s technology exactly, without changing what they do.',
     recommend: { when: 'after-change', hint: 'after a change to the screens' },
-    request: 'UI pass your own changes for the current task.',
+    request: 'UI pass the whole app.',
     section: 'UI pass',
     field: 'uiPass',
     heading: 'SELECTED STACK UI PASS GUIDANCE',

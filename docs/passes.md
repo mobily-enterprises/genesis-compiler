@@ -1,22 +1,53 @@
 # Passes
 
-A pass is an operation a person asks for by name over a scope of the project.
-It never runs because an agent turn finished. Genesis has eight:
+A pass is an operation a person asks for by name over the whole app. It never
+runs because an agent turn finished. Genesis has eight:
 
-| Pass | Task | Default scope | What it does |
+| Pass | Task | Pass request | What it does |
 |---|---|---|---|
-| Deslop | `deslop` | the agent's own changes | Simplifies changes without changing what they do. See [Deslop](deslop.md). |
-| UI pass | `ui-pass` | the agent's own changes | Makes screens exact to the Stack's design rules. See [UI pass](ui-pass.md). |
-| Visual identity | `identity-pass` | the whole app | Gives the software a look of its own. |
-| Quality pass | `quality-pass` | the whole app | Makes states, edge cases, refusals and accessibility hold up in use. |
-| Data pass | `data-pass` | the whole app | Makes queries, constraints, migrations and indexes hold up at real sizes. |
-| Security pass | `security-pass` | the whole app | Makes every way in refuse what it should, each fix proved by trying the attack. |
-| User experience pass | `ux-pass` | the whole app | Makes the main tasks short and clear, each walked before and after. |
-| Speed pass | `speed-pass` | the whole app | Makes tests, screens and requests take the time their work needs, each wait measured before and after. |
+| Deslop | `deslop` | `Deslop the whole app.` | Simplifies the app's code without changing what it does. See [Deslop](deslop.md). |
+| UI pass | `ui-pass` | `UI pass the whole app.` | Makes screens exact to the Stack's design rules. See [UI pass](ui-pass.md). |
+| Visual identity | `identity-pass` | `Give the whole app its visual identity.` | Gives the software a look of its own. |
+| Quality pass | `quality-pass` | `Quality pass the whole app.` | Makes states, edge cases, refusals and accessibility hold up in use. |
+| Data pass | `data-pass` | `Data pass the whole app.` | Makes queries, constraints, migrations and indexes hold up at real sizes. |
+| Security pass | `security-pass` | `Security pass the whole app.` | Makes every way in refuse what it should, each fix proved by trying the attack. |
+| User experience pass | `ux-pass` | `User experience pass the whole app.` | Makes the main tasks short and clear, each walked before and after. |
+| Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes tests, screens and requests take the time their work needs, each wait measured before and after. |
 
-A request can name another scope: a section (`Quality pass the Orders
-section`), the agent's own changes, or explicit commits, with the meanings
-Deslop gives them.
+Each pass is also an ordinary prompt task that a request can narrow: a section
+(`Quality pass the Orders section`), the agent's own changes, or explicit
+commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
+keeps its task's default, the agent's own changes for the current task; the
+other six tasks default to their pass request. Only a pass's own runs are the
+pass, and only they are recorded.
+
+## Runs
+
+A pass offers two runs, each with a request Genesis writes:
+
+- **Whole app**, always: the pass request above. The scope is the project's own
+  source in every subsystem; generated output, build artifacts, vendored or
+  copied third-party code, dependency directories and lockfiles are never part
+  of it.
+- **Since last completed**, while the commit of the pass's last completed run
+  is still in `HEAD`'s history: `<Title>: the changes since commit <commit>,
+  judged against the whole app.` The agent starts from the changes since that
+  commit, then judges them against the rest of the project's own source,
+  because what they duplicate, what they should reuse and the checks they lack
+  show only there. The diff is where the run starts, not its limit.
+
+Either run records the pass, so a whole run followed by runs since the last one
+covers every change. When a prompt's request is one of these requests, alone or
+as the last paragraph after a host's own framing, Genesis adds a `PASS RUN`
+section stating the run's scope and a `PASS RECORD` step. Genesis recognises
+the exact text it wrote and reads nothing into other wording: a bare `Deslop`,
+a Deslop of one commit or of the agent's own changes, or a narrowed pass gets
+neither and is never recorded.
+
+```bash
+genesis prompt --task deslop "Deslop the whole app."
+genesis prompt --task deslop "Deslop: the changes since commit a1b2c3d, judged against the whole app."
+```
 
 ## Ownership
 
@@ -53,6 +84,7 @@ genesis inspect passes --json
 {
   "inspection": "passes",
   "contract": "genesis.passes.v1",
+  "unavailable": null,
   "passes": [
     {
       "id": "identity-pass",
@@ -62,7 +94,18 @@ genesis inspect passes --json
       "request": "Give the whole app its visual identity.",
       "skill": "genesis-identity-pass",
       "stackGuidance": true,
-      "lastRun": "2026-03-01T10:20:30Z"
+      "lastRun": "2026-03-01T10:20:30Z",
+      "unavailable": null,
+      "runs": [
+        { "id": "whole", "label": "Whole app", "request": "Give the whole app its visual identity." },
+        {
+          "id": "since-last",
+          "label": "Since last completed (a1b2c3d, 42 commits)",
+          "request": "Visual identity: the changes since commit a1b2c3d, judged against the whole app.",
+          "commit": "a1b2c3d",
+          "commitsSince": 42
+        }
+      ]
     }
   ]
 }
@@ -74,21 +117,54 @@ same object without `inspection`. `passes` lists every pass in a stable order:
 `security-pass`, `ux-pass`, `speed-pass`.
 
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
-  [request]` or `generatePrompt({ task: id, request })`.
+  <run request>` or `generatePrompt({ task: id, request: run.request })`.
 - `title` and `description` are short display text.
 - `recommend.when` is `after-change` (Deslop and the UI pass), `first-version`
   (identity) or `periodic` (quality, data, security, user experience and
-  speed); `recommend.hint` says it in words. Both are hints, never a schedule: the
-  host decides when to suggest a pass.
-- `request` is the request used when none is given, which sets the default
-  scope.
-- `skill` is the workflow skill every Genesis project has installed.
+  speed); `recommend.hint` says it in words. Both are hints, never a schedule:
+  the host decides when to suggest a pass.
+- `request` is the pass request, the whole app; it is the whole run's request.
+- `skill` is the pass's workflow skill, installed in every project whose own
+  Genesis has the pass.
 - `stackGuidance` is true when a selected Stack component, or a project
   customization, adds its own guidance to the pass.
 - `lastRun` is the UTC time the pass last finished, from the project's pass
   record, or `null` when it never has. A host compares it with
   `recommend.when` to show which passes have not run for too long; it never
   reads the record file itself.
+- `runs` lists the runs the pass offers, in order: `whole`, then `since-last`
+  when it applies. Each has a display `label` and the `request` a host sends
+  as written; `since-last` also carries the record's `commit` (short id) and
+  `commitsSince`, the commits on `HEAD` since it. A host shows the runs it gets
+  and adds none of its own.
+- `unavailable` is null when the project's own Genesis runs the pass. Otherwise
+  it says why, naming the update, and `runs` is empty. The top-level
+  `unavailable` is set when that Genesis runs no pass at all.
+
+## The project's own Genesis
+
+A pass's prompt sends the agent to the project's installed workflow skill, and
+its `PASS RECORD` step to the project's own `genesis passes done`. When the
+project declares `genesis-compiler`, those come from the release it declares,
+which may be older than the Genesis a host runs. That release alone decides
+what the project can run, from what it ships:
+
+- it runs passes when its `package.json` declares this pass-run contract,
+  `"genesisContracts": { "passRuns": "genesis.pass-runs.v1" }`;
+- it has a pass when its `skills/` folder holds the pass's workflow skill
+  `genesis-<id>`.
+
+A release without the declaration, such as any release before passes ran over
+the whole app, lists every pass as unavailable with one plain reason, for
+example `This project's Genesis (genesis-compiler 1.10.15) cannot run passes.
+Update it to 1.10.21 or later with npm install --save-dev
+genesis-compiler@1.10.21, then commit the change.` A release that lacks one pass
+lists only that pass as unavailable. Its prompt still renders a bare or narrowed
+task the release has, without a `PASS RECORD` step, and a task whose skill the
+release lacks fails with `PASS_UNAVAILABLE` and the same reason. A project that
+declares `genesis-compiler` without installing it runs no pass until its
+dependencies are installed, and every pass says so. Nothing stands in for the
+project's release: installing or updating it is the fix.
 
 ## The pass record
 
@@ -102,8 +178,8 @@ with the project, so every clone and every host sees the same times:
 }
 ```
 
-Every pass prompt ends with a `PASS RECORD` step: once the pass has finished,
-its last step is
+A pass run's prompt ends with a `PASS RECORD` step: once the pass has
+finished, its last step is
 
 ```bash
 genesis passes done <id>
@@ -112,7 +188,10 @@ genesis passes done <id>
 which writes the time and leaves the file changed beside the pass's other
 changes, so the record lands in the pass's own commit. A pass that stopped
 early, was abandoned or still has failing checks is never recorded, and
-neither is one whose changes are discarded. `--json` returns
+neither is one whose changes are discarded. Because the record lands in the
+pass's own commit, Git keeps which commit completed each run: the commit that
+added the pass's current entry. That commit is the start of the next
+**Since last completed** run; nothing else is stored. `--json` returns
 `{ "action": "done", "status": "recorded", "pass", "lastRun", "path",
 "changedFiles" }`. A record that is not an object of known pass ids and UTC
 times fails listing and recording with `PASS_RECORD_INVALID`, naming the

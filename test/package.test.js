@@ -14,6 +14,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'HOST_CONTEXT_RESOLVER_ENV',
     'MACHINE_CITY_SCHEMA',
     'PROGRAM_CITY_SCHEMA',
+    'PROMPT_TASKS',
     'SESSION_CONTEXT_INSTALLED_ENV',
     'SOURCE_EXPLANATION_PROMPT_VERSION',
     'addStack',

@@ -26,6 +26,7 @@ technology guidance for an agent the person already uses.
 - `prompts/start-existing-uninitialized.txt`
 - `src/index/passes.js`
 - `src/index/pass-record.js`
+- `src/index/pass-support.js`
 - `prompts/deslop.txt`
 - `skills/genesis-deslop/SKILL.md`
 - `skills/genesis-deslop/agents/openai.yaml`
@@ -97,17 +98,28 @@ this canonical prompt once when invoked by a direct agent request; a task whose
 Genesis context already identifies `deslop` follows the rendered prompt
 without recursively generating it.
 Every pass is one entry of a single table (task, title, description,
-recommendation hint, default request, Stack section and prompt heading), from
-which the prompt tasks, the passes' Stack fields and core skills follow. The
-identity, quality, data, security, user experience and speed passes default
-to the whole app; each composes its selected Stack section under its own heading. `inspectPasses()` and `genesis
-inspect passes` return that table with each pass's skill and whether the
-selected Stack guides it and when it last finished (`genesis.passes.v1`), so a
-host lists the passes and decides when to recommend one without naming them.
-Every pass prompt ends with a `PASS RECORD` step: once the pass has finished,
-`genesis passes done <pass>` writes the UTC time to the committed
-`genesis/passes.json`, an object of pass ids and times that listing and
-recording refuse with `PASS_RECORD_INVALID` when malformed.
+recommendation hint, pass request naming the whole app, Stack section and
+prompt heading), from which the prompt tasks, the passes' Stack fields and core
+skills follow. A bare Deslop or UI pass task keeps the agent's own changes as
+its default request; the identity, quality, data, security, user experience
+and speed tasks default to their pass request. Each pass composes its selected
+Stack section under its own heading. `inspectPasses()` and `genesis inspect
+passes` return that table with each pass's skill, whether the selected Stack guides it, when it last finished, why
+the project's own Genesis cannot run it (`unavailable`) and its runs
+(`genesis.passes.v1`), so a host lists the passes and decides when to recommend
+one without naming them. A pass offers two runs, each with a request Genesis
+writes: the whole app, and, while the commit that recorded its last completed
+run is in `HEAD`'s history, the changes since that commit judged against the
+whole app (`passRecordCommit()` finds that commit with Git). A prompt whose
+request is one of them, alone or as its last paragraph, gets a `PASS RUN`
+scope section and, when the project's own Genesis runs and records passes, a
+`PASS RECORD` step: once the pass has finished, `genesis passes done <pass>`
+writes the UTC time to the committed `genesis/passes.json`, an object of pass
+ids and times that listing and recording refuse with `PASS_RECORD_INVALID` when
+malformed. No other request, such as a bare Deslop or one commit, is recorded.
+`projectPassSupport()` reads what the project's own Genesis ships: its
+`genesisContracts.passRuns` declaration and its skills folder; a pass task whose
+skill it lacks fails with `PASS_UNAVAILABLE`, naming the update.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. Generated instructions name Genesis operations
@@ -160,6 +172,11 @@ or repeated prompt.
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
+- `passRuns()` — writes each pass's runs and their requests: the whole app, and the changes since its last completed run.
+- `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
+- `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
+- `passRecordCommit()` — finds with Git the commit that recorded a pass's last completed run, and the commits since.
+- `projectPassSupport()` — reads which passes the project's own Genesis runs, naming the update when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.
 - `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.
 - `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.

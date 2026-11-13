@@ -311,9 +311,11 @@ function writeResult(command, result) {
     return;
   }
   if (command === 'inspect' && result.inspection === 'passes') {
+    if (result.unavailable) line(process.stdout, result.unavailable);
     for (const pass of result.passes) {
       line(process.stdout, `${pass.id}: ${pass.title} — ${pass.description}`);
       line(process.stdout, `  recommended ${pass.recommend.hint}; Stack guidance: ${pass.stackGuidance ? 'yes' : 'no'}; last run: ${pass.lastRun ?? 'never'}`);
+      if (pass.unavailable && !result.unavailable) line(process.stdout, `  unavailable: ${pass.unavailable}`);
     }
     return;
   }
