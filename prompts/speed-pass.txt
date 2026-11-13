@@ -1,0 +1,28 @@
+This speed pass task has already been rendered by Genesis. Do not generate
+another speed pass prompt. Read and follow
+`.agents/skills/genesis-speed-pass/SKILL.md` completely.
+
+This is an explicitly requested speed pass. With no stated scope it covers the
+whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it. Establish ownership of
+your own changes from task and edit history; the entire dirty diff is not
+automatically yours. A dirty worktree is allowed: preserve unrelated edits and
+existing staging, and leave the pass as ordinary uncommitted work for review.
+
+Apply the selected Stack speed pass guidance and applicable technology skills
+in addition to the Genesis speed pass contract. Stack guidance names its test
+runner and the machine's test budget, how its build splits client code, its
+request patterns and how to time its server; it cannot broaden the resolved
+scope or change what the software does. Measure each wait before changing
+anything, on a realistic build at realistic sizes, using test databases and
+copies the run controls, never a development or production database or a
+production deployment. Never raise a time limit, add retries, or shrink
+realistic data or coverage to get faster. Query counts, narrowing and indexes
+belong to the data pass; hand those paths to it.
+
+Report the resolved scope, each wait with how it was measured and its numbers
+before and after, each cause found and its fix, the whole test suite's wall
+time before and after with its phases and slowest files, the tests guarding
+each fix, the paths handed to the data pass, the areas that do not apply and
+why, files changed, checks actually run, and everything left unfixed with what
+it needs and who must act.

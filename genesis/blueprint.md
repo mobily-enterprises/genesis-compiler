@@ -281,11 +281,11 @@ behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
-Deslop is one of seven passes a person asks for by name, each with its own
+Deslop is one of eight passes a person asks for by name, each with its own
 workflow skill and Stack field: Deslop and the UI pass default to the agent's
-own changes; the visual identity, quality, data, security and user experience
-passes default to the whole app, and any of them can be narrowed to a section
-or explicit commits. The identity pass gives the software a look of its own
+own changes; the visual identity, quality, data, security, user experience and
+speed passes default to the whole app, and any of them can be narrowed to a
+section or explicit commits. The identity pass gives the software a look of its own
 drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. The quality pass makes every state, edge
@@ -301,6 +301,13 @@ pass walks the main tasks the Blueprint names as a new and a returning person,
 cuts their steps and decisions, makes them easy to find and plainly worded,
 offers Undo where an action can be undone, and reports each task's steps before
 and after, changing the path but never the product's rules or protections.
+The speed pass makes tests, screens and requests take the time their work
+needs: it measures each wait first on a realistic build at realistic sizes,
+fixes the cause (tests prepared once and run in parallel, waits for events,
+screens that load only what they need, requests batched, unchanging work done
+once, nothing running without use), leaves query counts and indexes to the
+data pass, measures again the same way, and never raises a limit, adds retries
+or shrinks data or coverage to get faster.
 Their contracts fit any software and point at the
 engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a

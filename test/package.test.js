@@ -98,6 +98,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/quality-pass.txt',
     'prompts/review.txt',
     'prompts/security-pass.txt',
+    'prompts/speed-pass.txt',
     'prompts/start-existing-uninitialized.txt',
     'prompts/start-existing.txt',
     'prompts/start-new.txt',

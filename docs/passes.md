@@ -1,7 +1,7 @@
 # Passes
 
 A pass is an operation a person asks for by name over a scope of the project.
-It never runs because an agent turn finished. Genesis has seven:
+It never runs because an agent turn finished. Genesis has eight:
 
 | Pass | Task | Default scope | What it does |
 |---|---|---|---|
@@ -12,6 +12,7 @@ It never runs because an agent turn finished. Genesis has seven:
 | Data pass | `data-pass` | the whole app | Makes queries, constraints, migrations and indexes hold up at real sizes. |
 | Security pass | `security-pass` | the whole app | Makes every way in refuse what it should, each fix proved by trying the attack. |
 | User experience pass | `ux-pass` | the whole app | Makes the main tasks short and clear, each walked before and after. |
+| Speed pass | `speed-pass` | the whole app | Makes tests, screens and requests take the time their work needs, each wait measured before and after. |
 
 A request can name another scope: a section (`Quality pass the Orders
 section`), the agent's own changes, or explicit commits, with the meanings
@@ -25,8 +26,8 @@ contracts fit any software, a web app, a command-line program or a game, and
 point at the engineering approach and the sanity checks guide rather than
 repeating them. A selected Stack component adds its technology's half under
 the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`,
-`## Security pass`, `## User experience pass`), normally a pointer to the
-technology's own documentation, composed into the prompt as `SELECTED STACK
+`## Security pass`, `## User experience pass`, `## Speed pass`), normally a
+pointer to the technology's own documentation, composed into the prompt as `SELECTED STACK
 IDENTITY PASS GUIDANCE` and so on. A project may add to or override that prose
 in `genesis/stack/<component>.md`.
 
@@ -36,6 +37,7 @@ genesis prompt --task quality-pass "Quality pass the Orders section"
 genesis prompt --task data-pass "Data pass the last commit"
 genesis prompt --task security-pass "Security pass the billing section"
 genesis prompt --task ux-pass "User experience pass the checkout"
+genesis prompt --task speed-pass "Speed pass the test suite"
 ```
 
 ## Listing the passes
@@ -69,14 +71,14 @@ genesis inspect passes --json
 The library call `inspectPasses({ projectRoot, stackPackages })` returns the
 same object without `inspection`. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
-`security-pass`, `ux-pass`.
+`security-pass`, `ux-pass`, `speed-pass`.
 
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   [request]` or `generatePrompt({ task: id, request })`.
 - `title` and `description` are short display text.
 - `recommend.when` is `after-change` (Deslop and the UI pass), `first-version`
-  (identity) or `periodic` (quality, data, security and user experience);
-  `recommend.hint` says it in words. Both are hints, never a schedule: the
+  (identity) or `periodic` (quality, data, security, user experience and
+  speed); `recommend.hint` says it in words. Both are hints, never a schedule: the
   host decides when to suggest a pass.
 - `request` is the request used when none is given, which sets the default
   scope.
@@ -175,3 +177,21 @@ pass changes the path, never the product: no feature, permission, rule or
 stored data changes, and no protection is removed to save a step; how screens
 look stays with the UI and identity passes, and states and accessibility with
 the quality pass.
+
+## The speed pass
+
+The agent lists where people and developers wait (the test suite and each of
+its phases, the first screen and each navigation, the main actions, routes,
+commands and jobs, startup, and work that runs while nobody asks for anything)
+and measures each one first, on a realistic build at realistic sizes, with
+counts where they answer the question. It then fixes the cause: tests prepared
+once per run, isolated to run in parallel within the machine's test budget and
+waiting for events rather than fixed sleeps; screens that load only the code
+they need, with requests batched and no duplicate fetches or needless polling;
+and servers that do each piece of unchanging work once, run nothing without
+real use and keep slow side effects out of the request. Query counts, narrowing
+and indexes stay the data pass's; the speed pass hands those paths to it and
+measures the whole wait end to end. It never raises a time limit, adds
+retries, or shrinks realistic data or coverage to get faster, and it reports
+each wait before and after in absolute numbers, with the whole suite's wall
+time, keeping a count-based test for each fix where a count can guard it.

@@ -188,11 +188,11 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, nine project Agent Skills,
+empty optional Stack, the current `genesis/version`, ten project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
-`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass` and `genesis-ux-pass`), each with standard `SKILL.md` and
+`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass` and `genesis-speed-pass`), each with standard `SKILL.md` and
 `agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -633,9 +633,9 @@ prose of the selected Stack components, which names the technology's design
 rules and method. Defects become findings; screenshots at 390, 768 and 1280
 pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md).
 
-### Identity, quality, data, security and user experience passes
+### Identity, quality, data, security, user experience and speed passes
 
-Five more passes run only when asked, over the whole app unless the request
+Six more passes run only when asked, over the whole app unless the request
 names a section or your changes:
 
 ```text
@@ -644,6 +644,7 @@ Quality pass
 Data pass the Orders section
 Security pass
 User experience pass the checkout
+Speed pass
 ```
 
 ```bash
@@ -652,6 +653,7 @@ genesis prompt --task quality-pass
 genesis prompt --task data-pass "Data pass the Orders section"
 genesis prompt --task security-pass
 genesis prompt --task ux-pass "User experience pass the checkout"
+genesis prompt --task speed-pass
 genesis inspect passes --json
 ```
 
@@ -668,7 +670,11 @@ the input that breaks it and keeping a test that fails without the fix. The
 user experience pass makes the main things people do short and clear (fewer
 steps and decisions, easy to find, plain words, a quick first use, Undo where
 it can be undone), walking each main task before and after and counting the
-steps. Each skill holds the portable method and points at the
+steps. The speed pass makes tests, screens and requests take the
+time their work needs (tests prepared once and run in parallel, screens that
+load only what they need, requests batched and work done once), measuring each
+wait before and after and never raising a limit, adding retries or shrinking
+data or coverage to get there. Each skill holds the portable method and points at the
 sanity checks guide; selected Stack components add where each piece lives in
 their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished: a pass's last

@@ -38,6 +38,7 @@
     "prompts/data-pass.txt",
     "prompts/security-pass.txt",
     "prompts/ux-pass.txt",
+    "prompts/speed-pass.txt",
     "prompts/program.txt",
     "prompts/review.txt",
     "prompts/start.txt",

@@ -122,6 +122,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.dataPass, '');
   assert.equal(stack.securityPass, '');
   assert.equal(stack.uxPass, '');
+  assert.equal(stack.speedPass, '');
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
@@ -193,6 +194,9 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.uxPass, /\/guide\/framework\/ux-pass/u);
   assert.match(jskit.uxPass, /`ShellPrimaryAction`/u);
   assert.match(stack.uxPass, /### `jskit`/u);
+  assert.match(jskit.speedPass, /\/guide\/framework\/speed-pass/u);
+  assert.match(jskit.speedPass, /`jskit test`[\s\S]*`V64_TEST_CONCURRENCY`/u);
+  assert.match(stack.speedPass, /### `jskit`/u);
   assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
   assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
   assert.deepEqual(stack.cityExclusions, [
@@ -873,15 +877,21 @@ test('project Stack customization guides a pass its piece does not', async (t) =
 ### User experience pass
 
 - Walk the import from the upload screen to the imported list.
+
+### Speed pass
+
+- Time the import job at ten thousand rows too.
 `);
   const stack = await readStack(root);
   assert.equal(stack.dataPass, '### `nodejs`\n\n- Count the queries of the import job too.');
   assert.equal(stack.securityPass, '### `nodejs`\n\n- Send the import job another tenant\'s file id.');
   assert.equal(stack.uxPass, '### `nodejs`\n\n- Walk the import from the upload screen to the imported list.');
+  assert.equal(stack.speedPass, '### `nodejs`\n\n- Time the import job at ten thousand rows too.');
   const passes = await inspectPasses({ projectRoot: root });
   assert.equal(passes.passes.find(({ id }) => id === 'data-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'security-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'ux-pass').stackGuidance, true);
+  assert.equal(passes.passes.find(({ id }) => id === 'speed-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'identity-pass').stackGuidance, false);
 });
 

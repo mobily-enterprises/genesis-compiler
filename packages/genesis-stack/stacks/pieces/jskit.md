@@ -386,6 +386,22 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Walk each main task in the host's managed Preview or a Playwright spec, then
   run `npm run verify`.
 
+## Speed pass
+
+- Read JSKIT's speed pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass`
+  completely: `jskit test` runs test files in parallel within the machine's
+  test budget (`V64_TEST_CONCURRENCY`, else half the CPUs) and ends with its
+  slowest files, `jskit test --databases` restores a stored snapshot for each
+  file, a fixture every file only reads is made once in a
+  `--test-global-setup` module, a client provider exported by its own subpath
+  keeps screens out of every page's first load, and a list reads its related
+  records with `include` and its selected values by `filter[id]` in one
+  request.
+- Compare the whole `npm test` wall time, its slowest files and the build's
+  chunk sizes before and after, then leave `npx jskit check` and
+  `npm run verify` passing.
+
 ## Verification
 
 - Verify `application`: `npm` `run` `verify`

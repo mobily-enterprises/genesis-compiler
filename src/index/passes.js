@@ -76,4 +76,14 @@ export const PASSES = Object.freeze([
     field: 'uxPass',
     heading: 'SELECTED STACK UX PASS GUIDANCE',
   },
+  {
+    task: 'speed-pass',
+    title: 'Speed pass',
+    description: 'Makes the app and its tests fast: tests prepared once and run in parallel, screens that load only what they need, and requests that do each piece of work once, each wait measured before and after with nothing weakened.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and whenever tests, pages or saves feel slow' },
+    request: 'Speed pass the whole app.',
+    section: 'Speed pass',
+    field: 'speedPass',
+    heading: 'SELECTED STACK SPEED PASS GUIDANCE',
+  },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));

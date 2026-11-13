@@ -63,7 +63,8 @@ test("jskit's pass sections point at JSKIT's own pages, and each database piece 
     ["Quality pass", "quality-pass"],
     ["Data pass", "data-pass"],
     ["Security pass", "security-pass"],
-    ["User experience pass", "ux-pass"]
+    ["User experience pass", "ux-pass"],
+    ["Speed pass", "speed-pass"]
   ]) {
     assert.ok(
       section(name).includes(`https://mobily-enterprises.github.io/jskit-ai/guide/framework/${page}`),
@@ -74,6 +75,7 @@ test("jskit's pass sections point at JSKIT's own pages, and each database piece 
   assert.match(section("Data pass"), /`expectFlatQueries\(\)`/u);
   assert.match(section("Security pass"), /`expectScoped\(\)`[\s\S]*`config\.auth\.rateLimits`[\s\S]*`AUTH_LOCAL_SESSION_SECRET`/u);
   assert.match(section("User experience pass"), /`shell\.primary-nav`[\s\S]*`saveSuccess`[\s\S]*`CrudDeleteAction`/u);
+  assert.match(section("Speed pass"), /`jskit test`[\s\S]*`V64_TEST_CONCURRENCY`[\s\S]*`--test-global-setup`[\s\S]*`filter\[id\]`/u);
   for (const [piece, anchor] of [["jskit-postgresql", "postgresql"], ["jskit-mysql", "mysql"]]) {
     const pieceSource = await readFile(new URL(`../stacks/pieces/${piece}.md`, import.meta.url), "utf8");
     assert.ok(
