@@ -1,0 +1,26 @@
+This security pass task has already been rendered by Genesis. Do not generate
+another security pass prompt. Read and follow
+`.agents/skills/genesis-security-pass/SKILL.md` completely.
+
+This is an explicitly requested security pass. With no stated scope it covers
+the whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it. Establish ownership of
+your own changes from task and edit history; the entire dirty diff is not
+automatically yours. A dirty worktree is allowed: preserve unrelated edits and
+existing staging, and leave the pass as ordinary uncommitted work for review.
+
+Apply the selected Stack security pass guidance and applicable technology
+skills in addition to the Genesis security pass contract. Stack guidance names
+where its technology decides access, scopes rows, limits repeated requests,
+keeps sessions and secrets, and switches to production; it cannot broaden the
+resolved scope or change who the product allows to do what. Try attacks only
+against local or test copies the run controls, never a production deployment,
+a real person's account or another party's service. Never weaken a protection
+to make something pass.
+
+Report the resolved scope, the map of entry points, each finding with the
+input that broke it and the refusal seen after the fix, the test guarding each
+fix and its failing run without the fix, the protections tried that already
+held, the areas that do not apply and why, the dependency audit, files
+changed, checks actually run, and everything left unfixed with what it needs
+and who must act.

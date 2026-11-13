@@ -56,4 +56,14 @@ export const PASSES = Object.freeze([
     field: 'dataPass',
     heading: 'SELECTED STACK DATA PASS GUIDANCE',
   },
+  {
+    task: 'security-pass',
+    title: 'Security pass',
+    description: 'Makes the app refuse what it should: permission checked on every action, guarded sign-in, inputs checked at the boundary, no exposed secrets and safe production settings, each fix proved by trying the attack.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and before a first release' },
+    request: 'Security pass the whole app.',
+    section: 'Security pass',
+    field: 'securityPass',
+    heading: 'SELECTED STACK SECURITY PASS GUIDANCE',
+  },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));

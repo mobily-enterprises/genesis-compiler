@@ -1,7 +1,7 @@
 # Passes
 
 A pass is an operation a person asks for by name over a scope of the project.
-It never runs because an agent turn finished. Genesis has five:
+It never runs because an agent turn finished. Genesis has six:
 
 | Pass | Task | Default scope | What it does |
 |---|---|---|---|
@@ -10,6 +10,7 @@ It never runs because an agent turn finished. Genesis has five:
 | Visual identity | `identity-pass` | the whole app | Gives the software a look of its own. |
 | Quality pass | `quality-pass` | the whole app | Makes states, edge cases, refusals and accessibility hold up in use. |
 | Data pass | `data-pass` | the whole app | Makes queries, constraints, migrations and indexes hold up at real sizes. |
+| Security pass | `security-pass` | the whole app | Makes every way in refuse what it should, each fix proved by trying the attack. |
 
 A request can name another scope: a section (`Quality pass the Orders
 section`), the agent's own changes, or explicit commits, with the meanings
@@ -22,15 +23,16 @@ workflow skill and the `prompts/<task>.txt` prompt) and its listing. The
 contracts fit any software, a web app, a command-line program or a game, and
 point at the engineering approach and the sanity checks guide rather than
 repeating them. A selected Stack component adds its technology's half under
-the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`),
-normally a pointer to the technology's own documentation, composed into the
-prompt as `SELECTED STACK IDENTITY PASS GUIDANCE` and so on. A project may add
-to or override that prose in `genesis/stack/<component>.md`.
+the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`,
+`## Security pass`), normally a pointer to the technology's own documentation,
+composed into the prompt as `SELECTED STACK IDENTITY PASS GUIDANCE` and so on.
+A project may add to or override that prose in `genesis/stack/<component>.md`.
 
 ```bash
 genesis prompt --task identity-pass
 genesis prompt --task quality-pass "Quality pass the Orders section"
 genesis prompt --task data-pass "Data pass the last commit"
+genesis prompt --task security-pass "Security pass the billing section"
 ```
 
 ## Listing the passes
@@ -63,15 +65,16 @@ genesis inspect passes --json
 
 The library call `inspectPasses({ projectRoot, stackPackages })` returns the
 same object without `inspection`. `passes` lists every pass in a stable order:
-`deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`.
+`deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
+`security-pass`.
 
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   [request]` or `generatePrompt({ task: id, request })`.
 - `title` and `description` are short display text.
 - `recommend.when` is `after-change` (Deslop and the UI pass), `first-version`
-  (identity) or `periodic` (quality and data); `recommend.hint` says it in
-  words. Both are hints, never a schedule: the host decides when to suggest a
-  pass.
+  (identity) or `periodic` (quality, data and security); `recommend.hint` says
+  it in words. Both are hints, never a schedule: the host decides when to
+  suggest a pass.
 - `request` is the request used when none is given, which sets the default
   scope.
 - `skill` is the workflow skill every Genesis project has installed.
@@ -139,3 +142,17 @@ database, then makes counts follow the rows read, narrows reads in the query,
 enforces and tries every constraint, keeps migrations additive and safe, and
 indexes the filters the software really runs. It reports the counts before and
 after and leaves a realistic-size test for each path.
+
+## The security pass
+
+The agent maps every way in (routes, actions, commands, jobs, webhooks, files
+read from outside and outbound calls) with who may use each one and where each
+input ends up, then works through authorization, sign-in and sessions, input
+handling, secrets, production settings, dependencies and outbound requests,
+applying the areas that fit the software and saying which do not. Access comes
+from the trusted context and is decided before validation answers; a missing
+value, scope or collaborator refuses. Each finding is proved by sending the
+input that breaks it, against a copy the run controls, and seeing it refused
+once fixed, and each fix gets a test seen to fail without it. The pass never
+weakens a protection to make something pass, and reports what it cannot fix
+with what it needs and who must act.

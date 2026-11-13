@@ -281,17 +281,23 @@ behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
-Deslop is one of five passes a person asks for by name, each with its own
+Deslop is one of six passes a person asks for by name, each with its own
 workflow skill and Stack field: Deslop and the UI pass default to the agent's
-own changes; the visual identity, quality and data passes default to the whole
-app, and any of them can be narrowed to a section or explicit commits. The
+own changes; the visual identity, quality, data and security passes default to
+the whole app, and any of them can be narrowed to a section or explicit
+commits. The
 identity pass gives the software a look of its own drawn in code (one seed
 colour, one module for every non-interface colour, seeded artwork per kind of
 content, a logo, empty states, a loading screen and sign-in) under a chosen
 style option. The quality pass makes every state, edge case, refusal and
 accessibility basic hold up and proves it by using the software. The data pass
 makes queries, constraints, migrations and indexes hold up at realistic sizes
-and proves it with counts. Their contracts fit any software and point at the
+and proves it with counts. The security pass makes every way in refuse what it
+should, across authorization, sign-in and sessions, input, secrets, production
+settings, dependencies and outbound requests, proves each finding by sending
+the input that breaks it against a copy the run controls, keeps a test that
+fails without each fix, never weakens a protection to make something pass,
+and reports what it cannot fix. Their contracts fit any software and point at the
 engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a
 recommendation hint each, from Genesis instead of naming them, and decides

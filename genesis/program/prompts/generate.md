@@ -37,6 +37,8 @@ technology guidance for an agent the person already uses.
 - `skills/genesis-quality-pass/SKILL.md`
 - `prompts/data-pass.txt`
 - `skills/genesis-data-pass/SKILL.md`
+- `prompts/security-pass.txt`
+- `skills/genesis-security-pass/SKILL.md`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
 - `prompts/describe.txt`
@@ -46,7 +48,7 @@ technology guidance for an agent the person already uses.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
-`identity-pass`, `quality-pass` or `data-pass`. `review` judges the
+`identity-pass`, `quality-pass`, `data-pass` or `security-pass`. `review` judges the
 tests: it runs the relevant ones and reports what ran and what was not verified,
 writes missing tests for changed behavior or reports them, treats a test
 weakened, skipped, deleted or loosened to pass as a finding, and checks the
@@ -91,7 +93,7 @@ without recursively generating it.
 Every pass is one entry of a single table (task, title, description,
 recommendation hint, default request, Stack section and prompt heading), from
 which the prompt tasks, the passes' Stack fields and core skills follow. The
-identity, quality and data passes default to the whole app; each composes its
+identity, quality, data and security passes default to the whole app; each composes its
 selected Stack section under its own heading. `inspectPasses()` and `genesis
 inspect passes` return that table with each pass's skill and whether the
 selected Stack guides it and when it last finished (`genesis.passes.v1`), so a

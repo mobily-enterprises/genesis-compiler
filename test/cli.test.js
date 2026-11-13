@@ -105,11 +105,12 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   const listed = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
   assert.equal(listed.inspection, 'passes');
   assert.equal(listed.contract, 'genesis.passes.v1');
-  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass']);
-  assert.deepEqual(listed.passes.map(({ lastRun }) => lastRun), [null, null, null, null, null]);
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass']);
+  assert.deepEqual(listed.passes.map(({ lastRun }) => lastRun), [null, null, null, null, null, null]);
   const text = (await succeeds(['inspect', 'passes', '--project-root', root])).stdout;
   assert.match(text, /^identity-pass: Visual identity — Gives the app a look of its own/mu);
   assert.match(text, /^ {2}recommended once a first working version exists; Stack guidance: yes; last run: never$/mu);
+  assert.match(text, /^security-pass: Security pass — Makes the app refuse what it should/mu);
 
   const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);
   assert.equal(recorded.action, 'done');

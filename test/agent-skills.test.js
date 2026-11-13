@@ -25,6 +25,7 @@ const CORE_SKILLS = [
   'genesis-program',
   'genesis-project',
   'genesis-quality-pass',
+  'genesis-security-pass',
   'genesis-ui-pass',
 ];
 const exec = promisify(execFile);

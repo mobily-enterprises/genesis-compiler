@@ -362,6 +362,18 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Leave `npm run lint` (which reports narrowing in code) and `npx jskit check`
   without findings.
 
+## Security pass
+
+- Read JSKIT's security pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/security-pass`
+  completely: each route's `auth` and `permission`, a table resource's
+  `ownership` and row policy scoping every handle call, `expectScoped()` for
+  another workspace's rows, `rateLimit` and `config.auth.rateLimits`, the
+  first account's setup code, and what `NODE_ENV=production` requires, such as
+  `AUTH_LOCAL_SESSION_SECRET`.
+- Try each refusal through `app.inject` on the test server, then run
+  `npm run verify`.
+
 ## Verification
 
 - Verify `application`: `npm` `run` `verify`

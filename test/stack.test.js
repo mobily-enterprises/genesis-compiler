@@ -120,6 +120,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.identityPass, '');
   assert.equal(stack.qualityPass, '');
   assert.equal(stack.dataPass, '');
+  assert.equal(stack.securityPass, '');
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
@@ -185,6 +186,9 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.dataPass, /\/guide\/framework\/data-pass/u);
   assert.match(jskit.dataPass, /`expectFlatQueries\(\)`/u);
   assert.match(stack.dataPass, /### `jskit`/u);
+  assert.match(jskit.securityPass, /\/guide\/framework\/security-pass/u);
+  assert.match(jskit.securityPass, /`expectScoped\(\)`/u);
+  assert.match(stack.securityPass, /### `jskit`/u);
   assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
   assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
   assert.deepEqual(stack.cityExclusions, [
@@ -857,11 +861,17 @@ test('project Stack customization guides a pass its piece does not', async (t) =
 ### Data pass
 
 - Count the queries of the import job too.
+
+### Security pass
+
+- Send the import job another tenant's file id.
 `);
   const stack = await readStack(root);
   assert.equal(stack.dataPass, '### `nodejs`\n\n- Count the queries of the import job too.');
+  assert.equal(stack.securityPass, '### `nodejs`\n\n- Send the import job another tenant\'s file id.');
   const passes = await inspectPasses({ projectRoot: root });
   assert.equal(passes.passes.find(({ id }) => id === 'data-pass').stackGuidance, true);
+  assert.equal(passes.passes.find(({ id }) => id === 'security-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'identity-pass').stackGuidance, false);
 });
 

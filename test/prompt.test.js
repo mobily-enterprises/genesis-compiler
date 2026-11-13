@@ -535,13 +535,14 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
 
 const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
 
-test('identity, quality and data passes compose their own Stack guidance and take their scope as request text', async (t) => {
+test('identity, quality, data and security passes compose their own Stack guidance and take their scope as request text', async (t) => {
   const jskit = await testProject(t, { stack: ['jskit-postgresql'] });
   const bare = await testProject(t, { stack: [] });
   for (const [task, heading, request, page] of [
     ['identity-pass', 'SELECTED STACK IDENTITY PASS GUIDANCE', 'Give the whole app its visual identity.', 'visual-identity'],
     ['quality-pass', 'SELECTED STACK QUALITY PASS GUIDANCE', 'Quality pass the whole app.', 'quality-pass'],
     ['data-pass', 'SELECTED STACK DATA PASS GUIDANCE', 'Data pass the whole app.', 'data-pass'],
+    ['security-pass', 'SELECTED STACK SECURITY PASS GUIDANCE', 'Security pass the whole app.', 'security-pass'],
   ]) {
     const composed = await generatePrompt({ projectRoot: jskit, task });
     assert.equal(composed.task, task);
@@ -582,13 +583,28 @@ test('identity, quality and data passes compose their own Stack guidance and tak
   assert.match(dataSkill, /\*\*Every constraint enforced, and each one tried\.\*\*/u);
   assert.match(dataSkill, /one that has run\s+anywhere is never edited/u);
   assert.match(dataSkill, /Add no speculative index/u);
+  const security = await readFile(path.join(bare, '.agents/skills/genesis-security-pass/SKILL.md'), 'utf8');
+  for (const area of ['Authorization', 'Authentication and sessions', 'Input', 'Secrets', 'Production', 'Dependencies and outbound calls', 'Try each finding']) {
+    assert.match(security, new RegExp(`^## ${area}$`, 'mu'));
+  }
+  assert.match(security, /\*\*Decide access first\.\*\*/u);
+  assert.match(security, /never from an id, role or tenant the client sends/u);
+  assert.match(security, /\*\*The first visitor cannot take it over\.\*\*/u);
+  assert.match(security, /server-side request forgery/u);
+  assert.match(security, /Watch\s+it fail once without the fix/u);
+  assert.match(security, /\*\*Never weaken a protection to make something pass\.\*\*/u);
+  assert.match(security, /\*\*Report what it can't fix\.\*\*/u);
+  assert.match(security, /Never probe a production deployment/u);
+  const securityPrompt = await generatePrompt({ projectRoot: jskit, task: 'security-pass' });
+  assert.match(securityPrompt.prompt, /Never weaken a protection\s+to make something pass\./u);
+  assert.match(securityPrompt.prompt, /`expectScoped\(\)`/u);
 });
 
 test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
   const root = await testProject(t, { stack: ['jskit'] });
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.contract, 'genesis.passes.v1');
-  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass']);
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass']);
   for (const pass of listed.passes) {
     assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun']);
     assert.equal(pass.skill, `genesis-${pass.id}`);
@@ -618,6 +634,12 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       hint: 'after a stretch of changes, about every few weeks of active work',
     });
   }
+  assert.equal(byId['security-pass'].title, 'Security pass');
+  assert.equal(byId['security-pass'].request, 'Security pass the whole app.');
+  assert.deepEqual(byId['security-pass'].recommend, {
+    when: 'periodic',
+    hint: 'after a stretch of changes, about every few weeks of active work, and before a first release',
+  });
   const nodejs = await inspectPasses({ projectRoot: await testProject(t, { stack: ['nodejs'] }) });
   assert.deepEqual(
     nodejs.passes.filter(({ stackGuidance }) => stackGuidance).map(({ id }) => id),
@@ -648,6 +670,7 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
     'identity-pass': null,
     'quality-pass': null,
     'data-pass': '2026-04-05T06:07:08Z',
+    'security-pass': null,
   });
 
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'work' }), { code: 'PASS_UNKNOWN' });
@@ -663,7 +686,7 @@ test('prompt tasks report which tasks the selected Stack adds its own guidance t
   const withUi = await inspectPromptTasks({ projectRoot: await testProject(t, { stack: ['vue'] }) });
   assert.equal(withUi.contract, 'genesis.prompt-tasks.v1');
   assert.deepEqual(withUi.tasks.map(({ task }) => task), [
-    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass',
+    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass',
     'program', 'blueprint', 'describe', 'review',
   ]);
   assert.equal(withUi.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);

@@ -25,6 +25,10 @@
       "hash": "sha256:e70faca039543c2bf1dcacc9a96116aa3c5e6000e5d5c6c360f6335bf82387be",
       "source": "genesis:skills/genesis-quality-pass"
     },
+    "genesis-security-pass": {
+      "hash": "sha256:8d78dceb40f9155532905d601e0c7dc49070adc683d9cab0eab21fb2c3876279",
+      "source": "genesis:skills/genesis-security-pass"
+    },
     "genesis-ui-pass": {
       "hash": "sha256:7a266845011476e8aa7db452c3e8bebd217b5ff313f9f45ece1886e17757bd73",
       "source": "genesis:skills/genesis-ui-pass"
