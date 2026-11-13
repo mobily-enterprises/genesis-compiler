@@ -38,6 +38,7 @@ test('operational inspectors expose exact stable contract identities', async (t)
   assert.equal(GENESIS_CONTRACTS.engineering, 'genesis.engineering.v1');
   assert.equal(GENESIS_CONTRACTS.environment, 'genesis.environment.v2');
   assert.equal(GENESIS_CONTRACTS.promptTasks, 'genesis.prompt-tasks.v1');
+  assert.equal(GENESIS_CONTRACTS.passes, 'genesis.passes.v1');
   assert.equal(GENESIS_CONTRACTS.sessionContext, 'genesis.session-context.v1');
   assert.equal(GENESIS_CONTRACTS.stackSection, 'genesis.stack-section.v1');
   assert.equal(GENESIS_CONTRACTS.turnContext, 'genesis.turn-context.v1');

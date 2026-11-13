@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { addStack, check, inspectPromptTasks, inspectStackSection, listStackPieces } from '../src/index.js';
+import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection, listStackPieces } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -117,6 +117,9 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.postChange, '');
   assert.equal(stack.deslop, '');
   assert.equal(stack.uiPass, '');
+  assert.equal(stack.identityPass, '');
+  assert.equal(stack.qualityPass, '');
+  assert.equal(stack.dataPass, '');
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
@@ -175,6 +178,13 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.uiPass, /must-fix at every scope \(#241\)/u);
   assert.match(jskit.uiPass, /`npx jskit check m3`/u);
   assert.match(stack.uiPass, /### `jskit`/u);
+  assert.match(jskit.identityPass, /\/guide\/framework\/visual-identity/u);
+  assert.match(jskit.identityPass, /`src\/theme\/palettes\.js`/u);
+  assert.match(jskit.qualityPass, /\/guide\/framework\/quality-pass/u);
+  assert.match(jskit.qualityPass, /`serverMessage\(\)`/u);
+  assert.match(jskit.dataPass, /\/guide\/framework\/data-pass/u);
+  assert.match(jskit.dataPass, /`expectFlatQueries\(\)`/u);
+  assert.match(stack.dataPass, /### `jskit`/u);
   assert.match(stack.guidance, /Material 3 through JSKIT patterns/u);
   assert.match(stack.deslop, /stable in-page\s+resource-load errors/u);
   assert.deepEqual(stack.cityExclusions, [
@@ -835,6 +845,24 @@ test('project Stack customization adds and overrides UI pass guidance', async (t
   assert.equal(stack.uiPass, `### \`vue\`\n\n${vue.uiPass}`);
   const tasks = await inspectPromptTasks({ projectRoot: root });
   assert.equal(tasks.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);
+});
+
+test('project Stack customization guides a pass its piece does not', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  await mkdir(path.join(root, 'genesis/stack'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/stack/nodejs.md'), `# Stack customization: nodejs
+
+## Add
+
+### Data pass
+
+- Count the queries of the import job too.
+`);
+  const stack = await readStack(root);
+  assert.equal(stack.dataPass, '### `nodejs`\n\n- Count the queries of the import job too.');
+  const passes = await inspectPasses({ projectRoot: root });
+  assert.equal(passes.passes.find(({ id }) => id === 'data-pass').stackGuidance, true);
+  assert.equal(passes.passes.find(({ id }) => id === 'identity-pass').stackGuidance, false);
 });
 
 test('stack add preserves project Stack customizations', async (t) => {

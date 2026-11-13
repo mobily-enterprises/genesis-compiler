@@ -1,0 +1,21 @@
+This quality pass task has already been rendered by Genesis. Do not generate
+another quality pass prompt. Read and follow
+`.agents/skills/genesis-quality-pass/SKILL.md` completely.
+
+This is an explicitly requested quality pass. With no stated scope it covers
+the whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it. Establish ownership of
+your own changes from task and edit history; the entire dirty diff is not
+automatically yours. A dirty worktree is allowed: preserve unrelated edits and
+existing staging, and leave the pass as ordinary uncommitted work for review.
+
+Apply the selected Stack quality pass guidance and applicable technology skills
+in addition to the Genesis quality pass contract. Stack guidance names how its
+technology shows loading, empty, error and refused states and how to drive the
+software; it cannot broaden the resolved scope or turn this into a feature
+change. Prove the result by using the software through its real interface.
+
+Report the resolved scope, the states listed for each screen or flow with what
+was missing and what changed, the edge cases tried, the refusals reworded, the
+accessibility checks, files changed, the screenshots and tests actually taken
+and run, and any defect or gap deliberately left for follow-up.

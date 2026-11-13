@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import { generatePrompt, inspectPromptTasks } from '../src/index.js';
+import { generatePrompt, inspectPasses, inspectPromptTasks, recordPassDone } from '../src/index.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
@@ -533,11 +533,138 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(metadata, /default_prompt: "Use \$genesis-ui-pass to UI pass your own changes for the current task\."/u);
 });
 
+const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
+
+test('identity, quality and data passes compose their own Stack guidance and take their scope as request text', async (t) => {
+  const jskit = await testProject(t, { stack: ['jskit-postgresql'] });
+  const bare = await testProject(t, { stack: [] });
+  for (const [task, heading, request, page] of [
+    ['identity-pass', 'SELECTED STACK IDENTITY PASS GUIDANCE', 'Give the whole app its visual identity.', 'visual-identity'],
+    ['quality-pass', 'SELECTED STACK QUALITY PASS GUIDANCE', 'Quality pass the whole app.', 'quality-pass'],
+    ['data-pass', 'SELECTED STACK DATA PASS GUIDANCE', 'Data pass the whole app.', 'data-pass'],
+  ]) {
+    const composed = await generatePrompt({ projectRoot: jskit, task });
+    assert.equal(composed.task, task);
+    assert.equal(requestOf(composed.prompt), request);
+    assert.match(composed.prompt, new RegExp(`Read and follow\\s+\`\\.agents/skills/genesis-${task}/SKILL\\.md\`\\s+completely`, 'u'));
+    assert.match(composed.prompt, /With no stated scope it\s+covers\s+the\s+whole\s+app\./u);
+    assert.match(composed.prompt, new RegExp(`${heading}\n\n### \`jskit\``, 'u'));
+    assert.match(composed.prompt, new RegExp(`guide/framework/${page}`, 'u'));
+    assert.equal(composed.prompt.match(/SELECTED STACK (?:CLEANUP|[A-Z]+ PASS) GUIDANCE/gu).length, 1);
+    const narrowed = await generatePrompt({ projectRoot: bare, task, request: 'Pass the Orders section' });
+    assert.equal(requestOf(narrowed.prompt), 'Pass the Orders section');
+    assert.doesNotMatch(narrowed.prompt, /SELECTED STACK (?:CLEANUP|[A-Z]+ PASS) GUIDANCE/u);
+
+    const skill = await readFile(path.join(bare, `.agents/skills/genesis-${task}/SKILL.md`), 'utf8');
+    for (const scope of [/\*\*The whole app \(default\)\.\*\*/u, /\*\*A section\.\*\*/u, /\*\*The changes\.\*\*/u]) {
+      assert.match(skill, scope);
+    }
+    assert.match(skill, new RegExp(`contains \`GENESIS CONTEXT\` whose task is\\s+\`${task}\``, 'u'));
+    assert.match(skill, new RegExp(`prompt --task ${task}`, 'u'));
+    assert.match(skill, /`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
+    assert.match(skill, /Never amend or rewrite selected commits/u);
+    const metadata = await readFile(path.join(bare, `.agents/skills/genesis-${task}/agents/openai.yaml`), 'utf8');
+    assert.match(metadata, new RegExp(`default_prompt: "Use \\$genesis-${task} to `, 'u'));
+  }
+  const data = await generatePrompt({ projectRoot: jskit, task: 'data-pass' });
+  assert.match(data.prompt, /### `jskit-postgresql`\n\n- Apply the PostgreSQL part of JSKIT's data pass page/u);
+
+  const identity = await readFile(path.join(bare, '.agents/skills/genesis-identity-pass/SKILL.md'), 'utf8');
+  assert.match(identity, /\*\*Calm interface, energetic artwork\.\*\* The default for content apps/u);
+  assert.match(identity, /\*\*Quiet tool\.\*\*/u);
+  assert.match(identity, /function randomFor\(kind, seed\)/u);
+  assert.match(identity, /Update the Blueprint with a short paragraph describing the look/u);
+  const quality = await readFile(path.join(bare, '.agents/skills/genesis-quality-pass/SKILL.md'), 'utf8');
+  assert.match(quality, /\*\*Every refusal explained\.\*\*/u);
+  assert.match(quality, /A refusal stays\s+a refusal/u);
+  assert.match(quality, /Verification is using the software as a person does/u);
+  const dataSkill = await readFile(path.join(bare, '.agents/skills/genesis-data-pass/SKILL.md'), 'utf8');
+  assert.match(dataSkill, /\*\*Every constraint enforced, and each one tried\.\*\*/u);
+  assert.match(dataSkill, /one that has run\s+anywhere is never edited/u);
+  assert.match(dataSkill, /Add no speculative index/u);
+});
+
+test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  const listed = await inspectPasses({ projectRoot: root });
+  assert.equal(listed.contract, 'genesis.passes.v1');
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass']);
+  for (const pass of listed.passes) {
+    assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun']);
+    assert.equal(pass.skill, `genesis-${pass.id}`);
+    assert.equal(pass.stackGuidance, true);
+    assert.equal(pass.lastRun, null);
+    assert.ok(['after-change', 'first-version', 'periodic'].includes(pass.recommend.when));
+    const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id });
+    assert.equal(requestOf(prompt), pass.request);
+    assert.ok(prompt.trimEnd().endsWith('PASS RECORD\n\n' + [
+      'Only once this pass has finished, make your last step the Genesis',
+      `\`passes done ${pass.id}\` operation, invoked as`,
+      `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time in`,
+      '`genesis/passes.json`; leave that change uncommitted with the pass\'s other',
+      'changes, so the record lands in the same commit. Do not run it for a pass that',
+      'stopped early, was abandoned, or still has failing checks.',
+    ].join('\n')), `${pass.id} ends with its record step`);
+    const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
+    assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes\\.json\``, 'u'));
+  }
+  assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS RECORD|passes done/u);
+  const byId = Object.fromEntries(listed.passes.map((pass) => [pass.id, pass]));
+  assert.equal(byId['identity-pass'].title, 'Visual identity');
+  assert.deepEqual(byId['identity-pass'].recommend, { when: 'first-version', hint: 'once a first working version exists' });
+  for (const id of ['quality-pass', 'data-pass']) {
+    assert.deepEqual(byId[id].recommend, {
+      when: 'periodic',
+      hint: 'after a stretch of changes, about every few weeks of active work',
+    });
+  }
+  const nodejs = await inspectPasses({ projectRoot: await testProject(t, { stack: ['nodejs'] }) });
+  assert.deepEqual(
+    nodejs.passes.filter(({ stackGuidance }) => stackGuidance).map(({ id }) => id),
+    ['deslop'],
+  );
+});
+
+test('a finished pass records when it ran in genesis/passes.json, which the listing reads', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const recordPath = path.join(root, 'genesis/passes.json');
+  const lastRuns = async () => Object.fromEntries((await inspectPasses({ projectRoot: root })).passes.map(({ id, lastRun }) => [id, lastRun]));
+
+  const first = await recordPassDone({ projectRoot: root, pass: 'data-pass', now: new Date('2026-03-01T10:20:30.456Z') });
+  assert.deepEqual(first, {
+    status: 'recorded', pass: 'data-pass', lastRun: '2026-03-01T10:20:30Z',
+    path: 'genesis/passes.json', changedFiles: ['genesis/passes.json'],
+  });
+  assert.equal(await readFile(recordPath, 'utf8'), '{\n  "data-pass": "2026-03-01T10:20:30Z"\n}\n');
+  await recordPassDone({ projectRoot: root, pass: 'deslop', now: new Date('2026-03-02T08:00:00Z') });
+  await recordPassDone({ projectRoot: root, pass: 'data-pass', now: new Date('2026-04-05T06:07:08Z') });
+  assert.deepEqual(JSON.parse(await readFile(recordPath, 'utf8')), {
+    'data-pass': '2026-04-05T06:07:08Z',
+    deslop: '2026-03-02T08:00:00Z',
+  });
+  assert.deepEqual(await lastRuns(), {
+    deslop: '2026-03-02T08:00:00Z',
+    'ui-pass': null,
+    'identity-pass': null,
+    'quality-pass': null,
+    'data-pass': '2026-04-05T06:07:08Z',
+  });
+
+  await assert.rejects(recordPassDone({ projectRoot: root, pass: 'work' }), { code: 'PASS_UNKNOWN' });
+  for (const source of ['not json', '[]', '{"review": "2026-03-01T10:20:30Z"}', '{"deslop": "yesterday"}', '{"deslop": "2026-03-01T10:20:30+01:00"}']) {
+    await writeFile(recordPath, source);
+    await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' });
+    await assert.rejects(recordPassDone({ projectRoot: root, pass: 'deslop' }), { code: 'PASS_RECORD_INVALID' });
+    assert.equal(await readFile(recordPath, 'utf8'), source);
+  }
+});
+
 test('prompt tasks report which tasks the selected Stack adds its own guidance to', async (t) => {
   const withUi = await inspectPromptTasks({ projectRoot: await testProject(t, { stack: ['vue'] }) });
   assert.equal(withUi.contract, 'genesis.prompt-tasks.v1');
   assert.deepEqual(withUi.tasks.map(({ task }) => task), [
-    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'program', 'blueprint', 'describe', 'review',
+    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass',
+    'program', 'blueprint', 'describe', 'review',
   ]);
   assert.equal(withUi.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);
   assert.equal(withUi.tasks.find(({ task }) => task === 'start').stackGuidance, false);

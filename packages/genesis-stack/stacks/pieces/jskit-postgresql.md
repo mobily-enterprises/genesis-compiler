@@ -78,3 +78,11 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   error translation at one established persistence boundary.
 - Never compete with or rewrite a generator-owned baseline migration. Preserve
   retained migration history and data semantics.
+
+## Data pass
+
+- Apply the PostgreSQL part of JSKIT's data pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/data-pass#postgresql`:
+  concurrent index builds in a migration without a transaction, constraints
+  added `NOT VALID` and validated afterwards on large tables, and
+  `EXPLAIN (ANALYZE, BUFFERS)` on the test database at realistic size.

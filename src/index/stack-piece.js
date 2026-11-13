@@ -2,6 +2,7 @@ import { GenesisError } from './errors.js';
 import { parseStackCityPresentationLines } from './stack-city-presentation.js';
 import { parseStackEnvironmentDefaultLines } from './stack-environment-defaults.js';
 import { parseStackEnvironmentFileLines } from './stack-environment-files.js';
+import { PASSES } from './passes.js';
 import { opaqueStackSections } from './stack-section.js';
 import { parseStackVerificationLines } from './stack-verification.js';
 import { normalizeSource } from './utils.js';
@@ -15,15 +16,16 @@ const STACK_CUSTOMIZATION_FIELDS = new Map([
   ['Guidance', 'guidance'],
   ['Adoption', 'adoption'],
   ['Post-change', 'postChange'],
-  ['Deslop', 'deslop'],
-  ['UI pass', 'uiPass'],
+  ...PASSES.map(({ section, field }) => [section, field]),
 ]);
+const CUSTOMIZATION_FIELD_LIST = [...STACK_CUSTOMIZATION_FIELDS.keys()]
+  .map((name, index, names) => (index === names.length - 1 ? `or ${name}` : name))
+  .join(', ');
 const STACK_PIECE_SECTIONS = new Set([
   'Adoption',
   'City regions',
   'Conflicts',
   'Description',
-  'Deslop',
   'Environment defaults',
   'Environment files',
   'Guidance',
@@ -32,8 +34,8 @@ const STACK_PIECE_SECTIONS = new Set([
   'Requires',
   'Resources',
   'Skill',
-  'UI pass',
   'Verification',
+  ...PASSES.map(({ section }) => section),
 ]);
 
 export function normalizeStackPieceId(value, {
@@ -117,12 +119,12 @@ function customizationSections(source, piecePath) {
     if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
     if (field) content.push(line);
     else if (line.trim()) {
-      invalid(piecePath, 'Customization content must be below Description, Guidance, Adoption, Post-change, Deslop, or UI pass.');
+      invalid(piecePath, `Customization content must be below ${CUSTOMIZATION_FIELD_LIST}.`);
     }
   }
   finishField();
   if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
-    invalid(piecePath, 'Stack customization must add or override Description, Guidance, Adoption, Post-change, Deslop, or UI pass.');
+    invalid(piecePath, `Stack customization must add or override ${CUSTOMIZATION_FIELD_LIST}.`);
   }
   return result;
 }
@@ -330,8 +332,6 @@ export function parseStackPieceSource(value, {
   const guidance = textSection(all, 'Guidance');
   const adoption = textSection(all, 'Adoption');
   const postChange = textSection(all, 'Post-change');
-  const deslop = textSection(all, 'Deslop');
-  const uiPass = textSection(all, 'UI pass');
   if (!description) invalid(piecePath, 'Stack piece needs Description.');
   const verificationCommands = parseStackVerificationLines(
     all.get('Verification') || [],
@@ -366,8 +366,7 @@ export function parseStackPieceSource(value, {
     environmentDefaults,
     environmentFiles: environmentFiles || [],
     extensions: opaqueStackSections(all, STACK_PIECE_SECTIONS),
-    deslop,
-    uiPass,
+    ...Object.fromEntries(PASSES.map(({ section, field }) => [field, textSection(all, section)])),
   };
 }
 
@@ -415,7 +414,9 @@ export function applyStackPieceCustomization(piece, customization) {
       customization.override.postChange,
       customization.add.postChange,
     ),
-    deslop: customizedText(piece.deslop, customization.override.deslop, customization.add.deslop),
-    uiPass: customizedText(piece.uiPass, customization.override.uiPass, customization.add.uiPass),
+    ...Object.fromEntries(PASSES.map(({ field }) => [
+      field,
+      customizedText(piece[field], customization.override[field], customization.add[field]),
+    ])),
   };
 }

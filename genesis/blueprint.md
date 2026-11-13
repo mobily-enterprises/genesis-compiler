@@ -135,7 +135,7 @@ map. Changed boundaries reconcile their prose, Program membership and main-sourc
 anchors together; visual consumers shorten previews without changing the authored
 explanation or maintaining another subsystem list. Projects
 may add to or override a selected Stack component's Description, Guidance,
-Adoption, Post-change, and Deslop fields through a matching technology file
+Adoption, Post-change, and pass fields through a matching technology file
 below `genesis/stack/`. Post-change contributions from every selected component
 are completed in the original implementation turn.
 
@@ -280,6 +280,25 @@ cleanup for the chosen technologies without broadening the scope or weakening
 behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
+
+Deslop is one of five passes a person asks for by name, each with its own
+workflow skill and Stack field: Deslop and the UI pass default to the agent's
+own changes; the visual identity, quality and data passes default to the whole
+app, and any of them can be narrowed to a section or explicit commits. The
+identity pass gives the software a look of its own drawn in code (one seed
+colour, one module for every non-interface colour, seeded artwork per kind of
+content, a logo, empty states, a loading screen and sign-in) under a chosen
+style option. The quality pass makes every state, edge case, refusal and
+accessibility basic hold up and proves it by using the software. The data pass
+makes queries, constraints, migrations and indexes hold up at realistic sizes
+and proves it with counts. Their contracts fit any software and point at the
+engineering approach and sanity checks guide; selected technologies add where
+each piece lives. A host lists the passes, with a title, a description and a
+recommendation hint each, from Genesis instead of naming them, and decides
+itself when to offer one. Each pass's last step records when it finished in the
+project's committed pass record, so the record lands in the pass's own commit
+and a pass that never finished is never recorded; the listing reports that
+time, so a host can show which passes have not run for too long.
 Genesis does not start an AI agent; the host already in use owns the interaction.
 Genesis does own the first project prompt and gives each project kind a separate
 opening contract. New projects alone receive product-discovery questions and

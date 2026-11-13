@@ -1,0 +1,23 @@
+This identity pass task has already been rendered by Genesis. Do not generate
+another identity pass prompt. Read and follow
+`.agents/skills/genesis-identity-pass/SKILL.md` completely.
+
+This is an explicitly requested visual identity pass. With no stated scope it
+covers the whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it; a narrower scope
+extends the app's existing identity rather than inventing another. Establish
+ownership of your own changes from task and edit history; the entire dirty diff
+is not automatically yours. A dirty worktree is allowed: preserve unrelated
+edits and existing staging, and leave the pass as ordinary uncommitted work for
+review.
+
+Apply the selected Stack identity pass guidance and applicable technology
+skills in addition to the Genesis identity pass contract. Stack guidance names
+where the theme, the colour module, the artwork, the logo, the loading screen
+and sign-in live in its technology; it cannot broaden the resolved scope or
+turn this into a feature change.
+
+Report the resolved scope, the look spec (style option, seed, content kinds
+and their motifs), what changed, files changed, the checks, contrast figures
+and screenshots actually taken, and any defect or gap deliberately left for
+follow-up.

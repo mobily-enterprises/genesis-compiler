@@ -284,7 +284,9 @@ across screens, navigation, layout at the standard widths, focus, the real
 sign-in); a new browser check is an assertion in the existing test that already
 reaches that screen, and a new browser test file is for a new flow. The app's
 own delays (retry backoff, debounce, polling) run on a fake clock, never in
-real time.
+real time. A test's own time limit covers only its own work: what it needs
+is loaded when its file loads, not inside the timed test, so a slow first load
+on a busy machine cannot fail it.
 
 **Check:** after every run, read the suite time, each phase's time
 (preparation, import, sign-in, tests) and the slowest files. A wall time close
@@ -313,6 +315,9 @@ advance the clock instead, unless another test already proves that path.
   existing browser test could carry the one layout assertion for nothing.
 - A browser test waited out the app's two retries of a failed request in real
   time, 3 s on every run.
+- A test loaded its modules inside its 20 s limit, and on a busy machine
+  after a fresh install the loading alone used it up; loading them with the
+  file moved about 9 s out of the test, which then took under a second.
 
 **Outer limit:** a suite running for hours (a small app's for an hour),
 preparation in minutes, or a limit ten times the measured need. A new test

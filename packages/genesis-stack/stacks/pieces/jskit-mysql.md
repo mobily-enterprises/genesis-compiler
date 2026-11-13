@@ -82,3 +82,11 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   error translation at one established persistence boundary.
 - Never compete with or rewrite a generator-owned baseline migration. Preserve
   retained migration history and data semantics.
+
+## Data pass
+
+- Apply the MySQL part of JSKIT's data pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/data-pass#mysql`:
+  one schema change per migration because MySQL DDL commits as it goes, online
+  index changes that fail rather than lock (`ALGORITHM=INPLACE, LOCK=NONE`),
+  and `EXPLAIN ANALYZE` on the test database at realistic size.

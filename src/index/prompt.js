@@ -22,14 +22,15 @@ import { stableJson } from './utils.js';
 import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
+import { PASSES } from './passes.js';
+import { PASS_RECORD_PATH, readPassRecord } from './pass-record.js';
 
-const TASKS = new Set(['start', 'adopt', 'work', 'deslop', 'ui-pass', 'program', 'blueprint', 'describe', 'review']);
+const TASKS = new Set(['start', 'adopt', 'work', ...PASSES.map(({ task }) => task), 'program', 'blueprint', 'describe', 'review']);
 const DEFAULT_REQUEST = {
   start: 'Start a conversation about this project.',
   adopt: 'Import the existing project into a truthful Genesis project contract.',
   work: 'Implement the product intent expressed by the current Blueprint.',
-  deslop: 'Deslop your own changes for the current task.',
-  'ui-pass': 'UI pass your own changes for the current task.',
+  ...Object.fromEntries(PASSES.map(({ task, request }) => [task, request])),
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
@@ -132,8 +133,7 @@ function renderPrompt({
   context,
   skills = '',
   guidance = '',
-  cleanup = '',
-  uiPass = '',
+  passGuidance = null,
   postChange = '',
   adoption = '',
   collaborationGuidance = '',
@@ -157,9 +157,27 @@ function renderPrompt({
     ...(adoption ? ['', 'SELECTED STACK ADOPTION GUIDANCE', '', adoption] : []),
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
-    ...(cleanup ? ['', 'SELECTED STACK CLEANUP GUIDANCE', '', cleanup] : []),
-    ...(uiPass ? ['', 'SELECTED STACK UI PASS GUIDANCE', '', uiPass] : []),
+    ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
+    ...(passGuidance ? ['', 'PASS RECORD', '', passRecordStep(passGuidance.task)] : []),
     '',
+  ].join('\n');
+}
+
+// A pass task's selected Stack prose under its own heading; null for every other task.
+function passPromptGuidance(task, stack) {
+  const pass = PASSES.find((entry) => entry.task === task);
+  return pass ? { task, heading: pass.heading, text: stack[pass.field] } : null;
+}
+
+// Every pass prompt ends with recording the pass, so the record lands in the pass's own commit.
+function passRecordStep(task) {
+  return [
+    'Only once this pass has finished, make your last step the Genesis',
+    `\`passes done ${task}\` operation, invoked as`,
+    `\`.agents/skills/genesis-${task}/SKILL.md\` says. It records the time in`,
+    `\`${PASS_RECORD_PATH}\`; leave that change uncommitted with the pass's other`,
+    'changes, so the record lands in the same commit. Do not run it for a pass that',
+    'stopped early, was abandoned, or still has failing checks.',
   ].join('\n');
 }
 
@@ -410,16 +428,44 @@ async function generateStartPrompt({
 
 /**
  * The prompt tasks Genesis renders, each with whether the selected Stack adds its own guidance to that task (Adoption,
- * Post-change, Deslop or UI pass prose). A host offers a Stack-dependent operation, such as an automatic UI pass,
+ * Post-change or a pass's prose). A host offers a Stack-dependent operation, such as an automatic UI pass,
  * from this answer instead of inferring it from component ids.
  */
 export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root, { stackPackages });
-  const lanes = { adopt: stack.adoption, work: stack.postChange, deslop: stack.deslop, 'ui-pass': stack.uiPass };
+  const lanes = {
+    adopt: stack.adoption,
+    work: stack.postChange,
+    ...Object.fromEntries(PASSES.map(({ task, field }) => [task, stack[field]])),
+  };
   return {
     contract: GENESIS_CONTRACTS.promptTasks,
     tasks: [...TASKS].map((task) => ({ task, stackGuidance: Boolean(lanes[task]) })),
+  };
+}
+
+/**
+ * The passes a person can run, so a host lists them without naming any: each with its prompt task as `id`, a title,
+ * a one-line description, a recommendation hint the host interprets itself, the request used when none is given, its
+ * workflow skill, whether the selected Stack adds its own guidance to it, and when it last finished (`lastRun`, a UTC
+ * time from genesis/passes.json, or null).
+ */
+export async function inspectProjectPasses({ projectRoot, stackPackages = [] } = {}) {
+  const root = (await gitContext(projectRoot)).repositoryRoot;
+  const [stack, record] = await Promise.all([readStack(root, { stackPackages }), readPassRecord(root)]);
+  return {
+    contract: GENESIS_CONTRACTS.passes,
+    passes: PASSES.map(({ task, title, description, recommend, request, field }) => ({
+      id: task,
+      title,
+      description,
+      recommend: { ...recommend },
+      request,
+      skill: `genesis-${task}`,
+      stackGuidance: Boolean(stack[field]),
+      lastRun: record[task] ?? null,
+    })),
   };
 }
 
@@ -592,8 +638,7 @@ export async function generateProjectPrompt({
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
     postChange: task === 'work' ? stack.postChange : '',
-    cleanup: task === 'deslop' ? stack.deslop : '',
-    uiPass: task === 'ui-pass' ? stack.uiPass : '',
+    passGuidance: passPromptGuidance(task, stack),
   });
   return {
     status: 'ready',

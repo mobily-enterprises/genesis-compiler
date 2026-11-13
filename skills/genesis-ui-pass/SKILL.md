@@ -109,3 +109,8 @@ commit. Never amend or rewrite the selected commits. Summarize the resolved
 scope and any commit identities, what changed, files changed, the checks and
 screenshots actually taken (with their paths), and follow-up findings left
 unchanged.
+
+Once the pass has finished, end with the prompt's `PASS RECORD` step: the
+Genesis `passes done ui-pass` operation records it in `genesis/passes.json`, an
+uncommitted change that lands in the pass's own commit. A pass that stopped
+early, was abandoned or still has failing checks is not recorded.

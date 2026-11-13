@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
+import { CORE_SKILL_NAMES } from './agent-skills.js';
 import { readBlueprint } from './blueprint.js';
 import { readCollaboration } from './collaboration.js';
 import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
@@ -29,7 +30,7 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
   '.claude/settings.json',
   '.opencode/plugins/genesis-project-guidance.js',
   '.agents/skills/.genesis-managed.json',
-  ...['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass'].flatMap((name) => [
+  ...CORE_SKILL_NAMES.flatMap((name) => [
     `.claude/skills/${name}`,
     `.agents/skills/${name}/SKILL.md`,
     `.agents/skills/${name}/agents/openai.yaml`,

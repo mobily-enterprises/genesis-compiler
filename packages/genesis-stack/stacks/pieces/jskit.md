@@ -326,6 +326,42 @@ https://mobily-enterprises.github.io/jskit-ai/
 - The checks cannot see layout, spacing or contrast; look at every screenshot
   for those.
 
+## Identity pass
+
+- Read JSKIT's visual identity page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/visual-identity`
+  and its Material 3 rules at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
+  completely. The identity lives where that page puts it: the seed and a
+  named colour per content kind in `src/theme/index.js`, every content colour
+  in `src/theme/palettes.js`, the cover and empty-state art in
+  `src/components/art/`, the logo with `favicon.svg`, the startup shell in
+  `index.html`, and sign-in in the auth surface's `AppBrand.vue`.
+- Run `npx jskit check m3` until it reports nothing and `npx jskit check`
+  until it passes, then take the screenshots as JSKIT's UI pass method shows.
+
+## Quality pass
+
+- Read JSKIT's quality pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/quality-pass`
+  completely: where loading, empty, error and refused states live in a JSKIT
+  app, how each refusal carries its own code to `useJskitText()`'s
+  `serverMessage()`, and how Playwright forces each state.
+- Run `npm run verify` and the focused Vitest and Playwright tests of the
+  affected screens.
+
+## Data pass
+
+- Read JSKIT's data pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/data-pass`
+  and its data access guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/data-access`
+  completely: the table resource is each table's one owner, Knex migrations
+  carry constraints and indexes, and `expectFlatQueries()` compares a path's
+  queries at a few rows and at a realistic number on `TEST_DB_NAME`.
+- Leave `npm run lint` (which reports narrowing in code) and `npx jskit check`
+  without findings.
+
 ## Verification
 
 - Verify `application`: `npm` `run` `verify`

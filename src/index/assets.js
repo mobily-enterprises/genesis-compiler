@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
+import { PASSES } from './passes.js';
+
 const root = new URL('../../', import.meta.url);
 const assets = {
   start: new URL('prompts/start.txt', root),
@@ -9,8 +11,7 @@ const assets = {
   adopt: new URL('prompts/adopt.txt', root),
   work: new URL('prompts/work.txt', root),
   describe: new URL('prompts/describe.txt', root),
-  deslop: new URL('prompts/deslop.txt', root),
-  'ui-pass': new URL('prompts/ui-pass.txt', root),
+  ...Object.fromEntries(PASSES.map(({ task }) => [task, new URL(`prompts/${task}.txt`, root)])),
   program: new URL('prompts/program.txt', root),
   blueprint: new URL('prompts/blueprint.txt', root),
   review: new URL('prompts/review.txt', root),

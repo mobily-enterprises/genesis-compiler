@@ -17,6 +17,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { asDiagnostic, GenesisError } from './errors.js';
 import { claudeSkillLinks } from './claude-hooks.js';
+import { PASSES } from './passes.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -34,12 +35,13 @@ const SKILL_FIELDS = new Set([
   'allowed-tools',
 ]);
 
-const CORE_SKILLS = [
+// Every project's Genesis workflow skills: the project and Program skills, and one for each pass.
+export const CORE_SKILL_NAMES = Object.freeze([
   'genesis-project',
   'genesis-program',
-  'genesis-deslop',
-  'genesis-ui-pass',
-].map((name) => ({
+  ...PASSES.map(({ task }) => `genesis-${task}`),
+]);
+const CORE_SKILLS = CORE_SKILL_NAMES.map((name) => ({
   component: null,
   package: null,
   path: `skills/${name}`,

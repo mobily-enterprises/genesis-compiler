@@ -1,0 +1,21 @@
+This data pass task has already been rendered by Genesis. Do not generate
+another data pass prompt. Read and follow
+`.agents/skills/genesis-data-pass/SKILL.md` completely.
+
+This is an explicitly requested data pass. With no stated scope it covers the
+whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it. Establish ownership of
+your own changes from task and edit history; the entire dirty diff is not
+automatically yours. A dirty worktree is allowed: preserve unrelated edits and
+existing staging, and leave the pass as ordinary uncommitted work for review.
+
+Apply the selected Stack data pass guidance and applicable technology skills in
+addition to the Genesis data pass contract. Stack guidance names its data owner
+layer, query counter, migration mechanics and what differs between databases;
+it cannot broaden the resolved scope or change what the data means. Measure on
+test databases only, never on a development or production database.
+
+Report the resolved scope, the data map, each path's counts before and after at
+a few rows and at a realistic size, the constraints, migrations and indexes
+added with their evidence, files changed, checks actually run, and any defect
+or gap deliberately left for follow-up.

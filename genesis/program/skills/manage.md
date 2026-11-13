@@ -14,6 +14,10 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-project/SKILL.md`
 - `skills/genesis-program/SKILL.md`
 - `skills/genesis-deslop/SKILL.md`
+- `skills/genesis-ui-pass/SKILL.md`
+- `skills/genesis-identity-pass/SKILL.md`
+- `skills/genesis-quality-pass/SKILL.md`
+- `skills/genesis-data-pass/SKILL.md`
 
 ## Public contract
 
@@ -29,7 +33,8 @@ synchronize complete standard Agent Skill directories below `.agents/skills/`.
 returning changed paths, preservation diagnostics, and a fresh inspection.
 They do not initialize hooks or project files, migrate formats, build indexes,
 install packages, or execute verification. A second synchronization is a no-op.
-Every project gets the three Genesis workflow skills. A selected Stack piece
+Every project gets the Genesis workflow skills: the project and Program
+skills and one for each pass. A selected Stack piece
 may add one authoritative skill from Genesis or an installed npm package only
 when it explicitly declares that skill. Selecting a technology does not imply
 one. Generic official or host skills coexist normally and are not replaced by

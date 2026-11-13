@@ -12,7 +12,8 @@ import {
 } from './index/collaboration.js';
 import { GENESIS_CONTRACTS } from './index/contracts.js';
 import { contextForProjectPaths } from './index/context.js';
-import { generateProjectPrompt, inspectProjectPromptTasks } from './index/prompt.js';
+import { generateProjectPrompt, inspectProjectPasses, inspectProjectPromptTasks } from './index/prompt.js';
+import { recordProjectPassDone } from './index/pass-record.js';
 import {
   inspectProjectEngineering,
   listEngineeringProfileCatalog,
@@ -194,6 +195,15 @@ export function generatePrompt(options) {
 
 export function inspectPromptTasks(options) {
   return inspectProjectPromptTasks(options);
+}
+
+export function inspectPasses(options) {
+  return inspectProjectPasses(options);
+}
+
+/** Records in genesis/passes.json that the pass `pass` finished now; a pass's own last step. */
+export function recordPassDone(options) {
+  return recordProjectPassDone(options);
 }
 
 export function getContext({ paths, projectRoot = process.cwd(), stackPackages = [] } = {}) {

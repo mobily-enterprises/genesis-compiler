@@ -38,6 +38,7 @@ import {
   parseStackPieceCustomizationSource,
   parseStackResourceLines,
 } from './stack-piece.js';
+import { PASSES } from './passes.js';
 import { STACK_PATH } from './paths.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
@@ -413,8 +414,7 @@ async function readStackWithContractMode(projectRoot, {
     guidance: composedProse(components, 'guidance'),
     adoption: composedProse(components, 'adoption'),
     postChange: composedProse(components, 'postChange'),
-    deslop: composedProse(components, 'deslop'),
-    uiPass: composedProse(components, 'uiPass'),
+    ...Object.fromEntries(PASSES.map(({ field }) => [field, composedProse(components, field)])),
   };
 }
 

@@ -307,6 +307,12 @@ generates the canonical `ui-pass` prompt once, like Deslop's. A host offers it
 only when `inspectPromptTasks()` reports Stack guidance for `ui-pass`; see
 [UI pass](ui-pass.md).
 
+The identity, quality and data passes are explicit prompt tasks of the same
+family, whose default scope is the whole app. A host lists every pass, with its
+title, description, recommendation hint and last run, through `inspectPasses()`
+or `genesis inspect passes --json`, instead of naming them itself; see
+[Passes](passes.md).
+
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus the effective engineering approach,
 concise selected Stack guidance, exact project-owned Stack contracts, the

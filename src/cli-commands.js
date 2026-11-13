@@ -14,6 +14,8 @@ import {
   inspectEnvironment,
   inspectStackSection,
   inspectSubsystems,
+  inspectPasses,
+  recordPassDone,
   inspectProject,
   inspectSkills,
   installCodex,
@@ -70,6 +72,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   }
   if (command === 'migrate') return migrate({ projectRoot, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
+  if (command === 'passes') return { action: 'done', ...await recordPassDone({ projectRoot, pass: operands[1] }) };
   if (command === 'adopt') {
     return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
   }
@@ -148,7 +151,13 @@ async function execute({ command, operands, options }, { signal, hostContext = n
         }),
       };
     }
-    const inspections = { subsystems: inspectSubsystems, environment: inspectEnvironment, project: inspectProject, skills: inspectSkills };
+    const inspections = {
+      subsystems: inspectSubsystems,
+      environment: inspectEnvironment,
+      project: inspectProject,
+      skills: inspectSkills,
+      passes: inspectPasses,
+    };
     return {
       inspection: operands[0],
       ...await inspections[operands[0]]({ projectRoot, stackPackages }),

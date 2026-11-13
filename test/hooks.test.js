@@ -109,7 +109,7 @@ test('init installs agent session guidance and removes obsolete Genesis lifecycl
     /## Tone\n\n- `encouraging`/u,
   );
   assert.equal(await readFile(path.join(root, 'genesis/stack.md'), 'utf8'), '# Stack\n\n## Components\n');
-  for (const skill of ['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass']) {
+  for (const skill of ['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass', 'genesis-identity-pass', 'genesis-quality-pass', 'genesis-data-pass']) {
     assert.match(
       await readFile(path.join(root, `.agents/skills/${skill}/SKILL.md`), 'utf8'),
       new RegExp(`^---\\nname: ${skill}\\n`, 'u'),
@@ -208,7 +208,7 @@ test('init installs Claude lifecycle hooks with native context output', async (t
   assert.equal((await inspectClaudeHooks({ projectRoot: root })).status, 'current');
   assert.deepEqual((await installClaudeHooks({ projectRoot: root })).changedFiles, []);
   const context = await projectSessionContext({ projectRoot: root });
-  for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass']) {
+  for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass', 'genesis-identity-pass', 'genesis-quality-pass', 'genesis-data-pass']) {
     assert.ok(context.output.includes(`Path: \`.agents/skills/${name}/SKILL.md\``));
     assert.equal(await readlink(path.join(root, `.claude/skills/${name}`)), `../../.agents/skills/${name}`);
   }
@@ -655,7 +655,7 @@ test('agent integration refresh installs missing adapters and is read-only until
   assert.deepEqual(Object.keys(before.integrations), ['codex', 'claude', 'opencode']);
   await assert.rejects(readFile(path.join(root, '.claude/settings.json')), { code: 'ENOENT' });
   const first = await syncAgentIntegrations({ projectRoot: root });
-  assert.deepEqual(first.changedFiles, ['.claude/settings.json', '.claude/skills/genesis-deslop', '.claude/skills/genesis-program', '.claude/skills/genesis-project', '.claude/skills/genesis-ui-pass', '.codex/hooks.json', '.opencode/plugins/genesis-project-guidance.js']);
+  assert.deepEqual(first.changedFiles, ['.claude/settings.json', '.claude/skills/genesis-data-pass', '.claude/skills/genesis-deslop', '.claude/skills/genesis-identity-pass', '.claude/skills/genesis-program', '.claude/skills/genesis-project', '.claude/skills/genesis-quality-pass', '.claude/skills/genesis-ui-pass', '.codex/hooks.json', '.opencode/plugins/genesis-project-guidance.js']);
   assert.equal((await inspectAgentIntegrations({ projectRoot: root })).status, 'current');
   assert.deepEqual(await syncAgentIntegrations({ projectRoot: root }), { status: 'unchanged', changedFiles: [] });
   await rm(path.join(root, '.claude/settings.json'));

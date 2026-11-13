@@ -21,7 +21,7 @@ async function succeeds(args, options) {
 
 test('CLI exposes prompt generation and deterministic project operations', async () => {
   const { stdout } = await exec(process.execPath, [cli, '--help']);
-  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'collaboration set', 'engineering set', 'stack add', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
+  for (const command of ['genesis init', 'genesis adopt', 'codex install', 'collaboration set', 'engineering set', 'stack add', 'passes done', 'context', 'index', 'migrate', 'inspect', 'prompt', 'verify', 'check']) {
     assert.match(stdout, new RegExp(command.replace(' ', '\\s+'), 'u'));
   }
   assert.match(stdout, /never starts or manages an AI agent/u);
@@ -98,6 +98,35 @@ test('CLI lists, explains, and selects engineering profiles', async (t) => {
   assert.match(shown.stdout, /threat model/u);
   assert.equal(JSON.parse(selected.stdout).profile.id, 'durable.v1');
   assert.match(await readFile(path.join(root, 'genesis/engineering.md'), 'utf8'), /durable\.v1/u);
+});
+
+test('CLI lists the passes as text and as one JSON result', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+  const listed = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
+  assert.equal(listed.inspection, 'passes');
+  assert.equal(listed.contract, 'genesis.passes.v1');
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass']);
+  assert.deepEqual(listed.passes.map(({ lastRun }) => lastRun), [null, null, null, null, null]);
+  const text = (await succeeds(['inspect', 'passes', '--project-root', root])).stdout;
+  assert.match(text, /^identity-pass: Visual identity — Gives the app a look of its own/mu);
+  assert.match(text, /^ {2}recommended once a first working version exists; Stack guidance: yes; last run: never$/mu);
+
+  const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);
+  assert.equal(recorded.action, 'done');
+  assert.equal(recorded.pass, 'quality-pass');
+  assert.match(recorded.lastRun, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u);
+  assert.deepEqual(recorded.changedFiles, ['genesis/passes.json']);
+  const after = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
+  assert.equal(after.passes.find(({ id }) => id === 'quality-pass').lastRun, recorded.lastRun);
+  assert.match((await succeeds(['passes', 'done', 'data-pass', '--project-root', root])).stdout, /^data-pass: recorded \S+Z in genesis\/passes\.json$/mu);
+  for (const args of [['passes'], ['passes', 'done'], ['passes', 'list'], ['passes', 'done', 'deslop', 'ui-pass']]) {
+    const refused = await runCliInProcess([...args, '--project-root', root]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /CLI_PASSES_ACTION_REQUIRED/u);
+  }
+  const unknown = await runCliInProcess(['passes', 'done', 'work', '--project-root', root]);
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.stderr, /^PASS_UNKNOWN: "work" is not a pass/mu);
 });
 
 test('CLI exposes opaque Stack sections without executing consumer-owned behavior', async (t) => {

@@ -26,6 +26,7 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis skills sync
+  genesis passes done <pass>
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -38,9 +39,10 @@ const USAGE = `Usage:
   genesis inspect environment
   genesis inspect project
   genesis inspect skills
+  genesis inspect passes
   genesis inspect section <name>
   genesis prompt [request...]
-  genesis prompt --task <start|adopt|work|deslop|ui-pass|program|blueprint|describe|review> [request...]
+  genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 
@@ -61,7 +63,7 @@ prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
 
-const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'prompt', 'skills', 'stack', 'templates', 'verify']);
+const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'skills', 'stack', 'templates', 'verify']);
 
 function parseCommand(argv) {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
@@ -176,6 +178,10 @@ function parseCommand(argv) {
     if (operands.length !== 1 || operands[0] !== 'sync') {
       fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
     }
+  } else if (command === 'passes') {
+    if (operands.length !== 2 || operands[0] !== 'done') {
+      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass>.');
+    }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
       fail('CLI_CODEX_ACTION_REQUIRED', 'Command codex requires exactly: install.');
@@ -183,12 +189,12 @@ function parseCommand(argv) {
   } else if (command === 'context' && operands.length === 0) {
     fail('CONTEXT_PATH_REQUIRED', 'Command context requires at least one project path.');
   } else if (command === 'inspect') {
-    const ordinaryInspection = operands.length === 1 && ['environment', 'project', 'skills', 'subsystems'].includes(operands[0]);
+    const ordinaryInspection = operands.length === 1 && ['environment', 'passes', 'project', 'skills', 'subsystems'].includes(operands[0]);
     const sectionInspection = operands.length >= 2 && operands[0] === 'section';
     if (!ordinaryInspection && !sectionInspection) {
       fail(
         'CLI_INSPECT_TARGET_REQUIRED',
-        'Command inspect requires project, environment, skills, subsystems, or section <name>.',
+        'Command inspect requires project, environment, skills, passes, subsystems, or section <name>.',
       );
     }
   } else if (command === 'hook' && (operands.length !== 1 || !['discover', 'session', 'turn'].includes(operands[0]))) {
@@ -302,6 +308,17 @@ function writeResult(command, result) {
     line(process.stdout, `Parser directory: ${result.directory}`);
     if (result.parsers) for (const parser of result.parsers) line(process.stdout, `${parser.language}: ${parser.status}${parser.message ? ` — ${parser.message}` : ''}`);
     else line(process.stdout, `Parsers verified: ${result.languages.join(', ')}`);
+    return;
+  }
+  if (command === 'inspect' && result.inspection === 'passes') {
+    for (const pass of result.passes) {
+      line(process.stdout, `${pass.id}: ${pass.title} — ${pass.description}`);
+      line(process.stdout, `  recommended ${pass.recommend.hint}; Stack guidance: ${pass.stackGuidance ? 'yes' : 'no'}; last run: ${pass.lastRun ?? 'never'}`);
+    }
+    return;
+  }
+  if (command === 'passes') {
+    line(process.stdout, `${result.pass}: recorded ${result.lastRun} in ${result.path}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {

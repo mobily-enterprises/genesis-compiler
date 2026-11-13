@@ -27,8 +27,9 @@ genesis/
   collaboration.md   project-wide communication choices and authored requirements
   engineering.md     selected engineering profile and project-specific requirements
   stack.md           selected components, resources, verification, and project-owned operation contracts
-  stack/             optional per-component Description, Guidance, Adoption, Post-change, Deslop, and UI pass customization
+  stack/             optional per-component Description, Guidance, Adoption, Post-change, and pass customization
   subsystems.md      authored responsibilities, Program membership, and data ownership/use
+  passes.json        when each pass last finished, written by its last step (absent until one does)
   program/           concise public-operation explanations
 .agents/skills/
   genesis-*          Genesis workflow skills
@@ -187,11 +188,12 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, four project Agent Skills,
+empty optional Stack, the current `genesis/version`, seven project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
-`genesis-deslop` and `genesis-ui-pass`, each with standard `SKILL.md` and `agents/openai.yaml`
-metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
+and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
+`genesis-quality-pass` and `genesis-data-pass`), each with standard `SKILL.md` and
+`agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
 optional first-party catalog is installed beside Genesis, that guide includes
@@ -253,10 +255,12 @@ files alone does not refresh its existing context.
 | `genesis stack list` | Lists technology components from the installed Stack catalog. |
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
 | `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
+| `genesis passes done <pass>` | Records in `genesis/passes.json` that a pass finished now; every pass prompt ends with it. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
 | `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
+| `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance and last run. |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification` and records exact evidence. |
@@ -627,6 +631,36 @@ the named-section and whole-app scopes, and follows the effective `UI pass`
 prose of the selected Stack components, which names the technology's design
 rules and method. Defects become findings; screenshots at 390, 768 and 1280
 pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md).
+
+### Identity, quality and data passes
+
+Three more passes run only when asked, over the whole app unless the request
+names a section or your changes:
+
+```text
+Give the app its visual identity
+Quality pass
+Data pass the Orders section
+```
+
+```bash
+genesis prompt --task identity-pass
+genesis prompt --task quality-pass
+genesis prompt --task data-pass "Data pass the Orders section"
+genesis inspect passes --json
+```
+
+The identity pass gives the software a look of its own: one seed colour, art
+drawn in code for each kind of content, a logo, empty states, a loading screen
+and sign-in. The quality pass makes loading, empty, error and refused states,
+edge cases and accessibility hold up, proved by using the software. The data
+pass makes queries, constraints, migrations and indexes hold up at real sizes,
+proved by counts. Each skill holds the portable method and points at the
+sanity checks guide; selected Stack components add where each piece lives in
+their technology. `genesis inspect passes` lists every pass, Deslop and the UI
+pass included, for a host to offer, with when each last finished: a pass's last
+step, `genesis passes done <pass>`, records that in the committed
+`genesis/passes.json`. See [docs/passes.md](docs/passes.md).
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

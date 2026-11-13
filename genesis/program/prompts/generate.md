@@ -24,9 +24,19 @@ technology guidance for an agent the person already uses.
 - `prompts/start-new.txt`
 - `prompts/start-existing.txt`
 - `prompts/start-existing-uninitialized.txt`
+- `src/index/passes.js`
+- `src/index/pass-record.js`
 - `prompts/deslop.txt`
 - `skills/genesis-deslop/SKILL.md`
 - `skills/genesis-deslop/agents/openai.yaml`
+- `prompts/ui-pass.txt`
+- `skills/genesis-ui-pass/SKILL.md`
+- `prompts/identity-pass.txt`
+- `skills/genesis-identity-pass/SKILL.md`
+- `prompts/quality-pass.txt`
+- `skills/genesis-quality-pass/SKILL.md`
+- `prompts/data-pass.txt`
+- `skills/genesis-data-pass/SKILL.md`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
 - `prompts/describe.txt`
@@ -35,7 +45,8 @@ technology guidance for an agent the person already uses.
 ## Public contract
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
-`deslop`, `program`, `blueprint`, `describe`, or `review`. `review` judges the
+`program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
+`identity-pass`, `quality-pass` or `data-pass`. `review` judges the
 tests: it runs the relevant ones and reports what ran and what was not verified,
 writes missing tests for changed behavior or reports them, treats a test
 weakened, skipped, deleted or loosened to pass as a finding, and checks the
@@ -77,6 +88,18 @@ technology-specific cleanup guidance. The installed Deslop skill generates
 this canonical prompt once when invoked by a direct agent request; a task whose
 Genesis context already identifies `deslop` follows the rendered prompt
 without recursively generating it.
+Every pass is one entry of a single table (task, title, description,
+recommendation hint, default request, Stack section and prompt heading), from
+which the prompt tasks, the passes' Stack fields and core skills follow. The
+identity, quality and data passes default to the whole app; each composes its
+selected Stack section under its own heading. `inspectPasses()` and `genesis
+inspect passes` return that table with each pass's skill and whether the
+selected Stack guides it and when it last finished (`genesis.passes.v1`), so a
+host lists the passes and decides when to recommend one without naming them.
+Every pass prompt ends with a `PASS RECORD` step: once the pass has finished,
+`genesis passes done <pass>` writes the UTC time to the committed
+`genesis/passes.json`, an object of pass ids and times that listing and
+recording refuse with `PASS_RECORD_INVALID` when malformed.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. Generated instructions name Genesis operations

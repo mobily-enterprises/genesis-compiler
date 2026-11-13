@@ -146,3 +146,8 @@ useful. Final declared checks remain available through the Genesis `verify`
 operation. Summarize the resolved scope and any selected commit identities,
 what became simpler, the behaviors checked before and after, files changed,
 checks actually run, and follow-up findings left unchanged.
+
+Once the pass has finished, end with the prompt's `PASS RECORD` step: the
+Genesis `passes done deslop` operation records it in `genesis/passes.json`, an
+uncommitted change that lands in the pass's own commit. A pass that stopped
+early, was abandoned or still has failing checks is not recorded.

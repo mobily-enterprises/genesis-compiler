@@ -1,0 +1,59 @@
+/**
+ * The passes: operations a person asks for by name over a scope of the project, never run because a turn finished.
+ * Each is a prompt task (`task`) with a workflow skill (`genesis-<task>`) and a Stack section (`section`), whose prose
+ * the selected components add to the task's prompt under `heading`. `request` is the request when none is given.
+ * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
+ * (`when`: `after-change`, `first-version` or `periodic`), never a schedule.
+ */
+export const PASSES = Object.freeze([
+  {
+    task: 'deslop',
+    title: 'Deslop',
+    description: 'Simplifies changes without changing what they do: no repeated helpers, unclear code or code that ignores the project\'s patterns.',
+    recommend: { when: 'after-change', hint: 'after each saved change' },
+    request: 'Deslop your own changes for the current task.',
+    section: 'Deslop',
+    field: 'deslop',
+    heading: 'SELECTED STACK CLEANUP GUIDANCE',
+  },
+  {
+    task: 'ui-pass',
+    title: 'UI pass',
+    description: 'Makes screens follow the design rules of the project\'s technology exactly, without changing what they do.',
+    recommend: { when: 'after-change', hint: 'after a change to the screens' },
+    request: 'UI pass your own changes for the current task.',
+    section: 'UI pass',
+    field: 'uiPass',
+    heading: 'SELECTED STACK UI PASS GUIDANCE',
+  },
+  {
+    task: 'identity-pass',
+    title: 'Visual identity',
+    description: 'Gives the app a look of its own: one seed colour, artwork drawn for its content, a logo, empty states, a loading screen and a sign-in page.',
+    recommend: { when: 'first-version', hint: 'once a first working version exists' },
+    request: 'Give the whole app its visual identity.',
+    section: 'Identity pass',
+    field: 'identityPass',
+    heading: 'SELECTED STACK IDENTITY PASS GUIDANCE',
+  },
+  {
+    task: 'quality-pass',
+    title: 'Quality pass',
+    description: 'Makes the app hold up in use: loading, empty and error states, edge cases, refusals the person understands and accessibility, checked by using it.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work' },
+    request: 'Quality pass the whole app.',
+    section: 'Quality pass',
+    field: 'qualityPass',
+    heading: 'SELECTED STACK QUALITY PASS GUIDANCE',
+  },
+  {
+    task: 'data-pass',
+    title: 'Data pass',
+    description: 'Makes data hold up at real sizes: queries that grow with the rows read, enforced constraints, safe migrations and indexes for real filters, tested at realistic sizes.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work' },
+    request: 'Data pass the whole app.',
+    section: 'Data pass',
+    field: 'dataPass',
+    heading: 'SELECTED STACK DATA PASS GUIDANCE',
+  },
+].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));

@@ -56,3 +56,25 @@ test("jskit's Deployment generates the local authentication session secret, and 
   // The piece names the secret only; it never carries or suggests a value.
   assert.doesNotMatch(source, /AUTH_LOCAL_SESSION_SECRET=/u);
 });
+
+test("jskit's pass sections point at JSKIT's own pages, and each database piece at its part of the data pass", async () => {
+  for (const [name, page] of [
+    ["Identity pass", "visual-identity"],
+    ["Quality pass", "quality-pass"],
+    ["Data pass", "data-pass"]
+  ]) {
+    assert.ok(
+      section(name).includes(`https://mobily-enterprises.github.io/jskit-ai/guide/framework/${page}`),
+      `jskit's ${name} names JSKIT's ${page} page`
+    );
+  }
+  assert.match(section("Identity pass"), /`src\/theme\/index\.js`[\s\S]*`src\/theme\/palettes\.js`/u);
+  assert.match(section("Data pass"), /`expectFlatQueries\(\)`/u);
+  for (const [piece, anchor] of [["jskit-postgresql", "postgresql"], ["jskit-mysql", "mysql"]]) {
+    const pieceSource = await readFile(new URL(`../stacks/pieces/${piece}.md`, import.meta.url), "utf8");
+    assert.ok(
+      pieceSource.includes(`https://mobily-enterprises.github.io/jskit-ai/guide/framework/data-pass#${anchor}`),
+      `${piece} names its part of JSKIT's data pass page`
+    );
+  }
+});
