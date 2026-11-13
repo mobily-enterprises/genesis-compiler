@@ -120,6 +120,11 @@ Concise technology context.
 - Where this technology decides access, scopes rows, limits repeated
   requests, keeps sessions and secrets, and switches to production.
 
+## User experience pass
+
+- Where this technology decides navigation, the next action, defaults, where a
+  save lands, what can be undone and the words people read.
+
 ## Consumer operation
 
 ```json example.consumer-operation.v1
@@ -132,7 +137,7 @@ Concise technology context.
 
 `Description`, `Guidance`, `Adoption`, `Post-change`, and each pass's section
 (`Deslop`, `UI pass`, `Identity pass`, `Quality pass`, `Data pass`,
-`Security pass`) are prose.
+`Security pass`, `User experience pass`) are prose.
 `Requires` and `Conflicts` define component selection. `Skill` names one
 complete authoritative Agent Skill directory. `Indexers` selects installed
 structural adapters.
@@ -283,7 +288,7 @@ A selected component may have one prose-only customization at
 
 Customizations may add or override only Description, Guidance, Adoption,
 Post-change, and the pass sections (Deslop, UI pass, Identity pass, Quality
-pass, Data pass and Security pass). They cannot mutate selection, resources,
+pass, Data pass, Security pass and User experience pass). They cannot mutate selection, resources,
 environment declarations, Verification, Agent Skill ownership, indexers, or
 opaque consumer sections.
 

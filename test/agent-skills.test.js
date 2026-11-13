@@ -27,6 +27,7 @@ const CORE_SKILLS = [
   'genesis-quality-pass',
   'genesis-security-pass',
   'genesis-ui-pass',
+  'genesis-ux-pass',
 ];
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));

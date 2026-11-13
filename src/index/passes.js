@@ -66,4 +66,14 @@ export const PASSES = Object.freeze([
     field: 'securityPass',
     heading: 'SELECTED STACK SECURITY PASS GUIDANCE',
   },
+  {
+    task: 'ux-pass',
+    title: 'User experience pass',
+    description: 'Makes the main things people do short and clear: fewer steps and decisions, easy to find, plain words, good defaults and mistakes easy to undo, each task walked before and after.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and before new people start using the app' },
+    request: 'User experience pass the whole app.',
+    section: 'User experience pass',
+    field: 'uxPass',
+    heading: 'SELECTED STACK UX PASS GUIDANCE',
+  },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));

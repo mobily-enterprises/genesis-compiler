@@ -1,0 +1,25 @@
+This user experience pass task has already been rendered by Genesis. Do not
+generate another user experience pass prompt. Read and follow
+`.agents/skills/genesis-ux-pass/SKILL.md` completely.
+
+This is an explicitly requested user experience pass. With no stated scope it
+covers the whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it. Establish ownership of
+your own changes from task and edit history; the entire dirty diff is not
+automatically yours. A dirty worktree is allowed: preserve unrelated edits and
+existing staging, and leave the pass as ordinary uncommitted work for review.
+
+Apply the selected Stack user experience pass guidance and applicable
+technology skills in addition to the Genesis user experience pass contract.
+Stack guidance names where its technology decides navigation, the next action,
+defaults, where a save lands, what can be undone and the words people read; it
+cannot broaden the resolved scope or change what the product does. Walk each
+main task through the real interface before changing it and again after.
+Never remove a permission, a validation or the confirmation of an irreversible
+action to save a step.
+
+Report the resolved scope, the main tasks with who does them, each task's
+steps and decisions before and after, what changed and why, the test locking
+in each changed path and its failing run against the old path, the
+screenshots or transcripts taken, files changed, checks actually run, and
+findings left unchanged with what they need and who must decide.

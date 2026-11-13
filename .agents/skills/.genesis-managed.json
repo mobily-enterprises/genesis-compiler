@@ -32,6 +32,10 @@
     "genesis-ui-pass": {
       "hash": "sha256:7a266845011476e8aa7db452c3e8bebd217b5ff313f9f45ece1886e17757bd73",
       "source": "genesis:skills/genesis-ui-pass"
+    },
+    "genesis-ux-pass": {
+      "hash": "sha256:c709a691fba9c2d4f20bcba167e6117c03f72db20513f8dbc85b2cd10eb7915d",
+      "source": "genesis:skills/genesis-ux-pass"
     }
   }
 }

@@ -1,7 +1,7 @@
 # Passes
 
 A pass is an operation a person asks for by name over a scope of the project.
-It never runs because an agent turn finished. Genesis has six:
+It never runs because an agent turn finished. Genesis has seven:
 
 | Pass | Task | Default scope | What it does |
 |---|---|---|---|
@@ -11,6 +11,7 @@ It never runs because an agent turn finished. Genesis has six:
 | Quality pass | `quality-pass` | the whole app | Makes states, edge cases, refusals and accessibility hold up in use. |
 | Data pass | `data-pass` | the whole app | Makes queries, constraints, migrations and indexes hold up at real sizes. |
 | Security pass | `security-pass` | the whole app | Makes every way in refuse what it should, each fix proved by trying the attack. |
+| User experience pass | `ux-pass` | the whole app | Makes the main tasks short and clear, each walked before and after. |
 
 A request can name another scope: a section (`Quality pass the Orders
 section`), the agent's own changes, or explicit commits, with the meanings
@@ -24,15 +25,17 @@ contracts fit any software, a web app, a command-line program or a game, and
 point at the engineering approach and the sanity checks guide rather than
 repeating them. A selected Stack component adds its technology's half under
 the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`,
-`## Security pass`), normally a pointer to the technology's own documentation,
-composed into the prompt as `SELECTED STACK IDENTITY PASS GUIDANCE` and so on.
-A project may add to or override that prose in `genesis/stack/<component>.md`.
+`## Security pass`, `## User experience pass`), normally a pointer to the
+technology's own documentation, composed into the prompt as `SELECTED STACK
+IDENTITY PASS GUIDANCE` and so on. A project may add to or override that prose
+in `genesis/stack/<component>.md`.
 
 ```bash
 genesis prompt --task identity-pass
 genesis prompt --task quality-pass "Quality pass the Orders section"
 genesis prompt --task data-pass "Data pass the last commit"
 genesis prompt --task security-pass "Security pass the billing section"
+genesis prompt --task ux-pass "User experience pass the checkout"
 ```
 
 ## Listing the passes
@@ -66,15 +69,15 @@ genesis inspect passes --json
 The library call `inspectPasses({ projectRoot, stackPackages })` returns the
 same object without `inspection`. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
-`security-pass`.
+`security-pass`, `ux-pass`.
 
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   [request]` or `generatePrompt({ task: id, request })`.
 - `title` and `description` are short display text.
 - `recommend.when` is `after-change` (Deslop and the UI pass), `first-version`
-  (identity) or `periodic` (quality, data and security); `recommend.hint` says
-  it in words. Both are hints, never a schedule: the host decides when to
-  suggest a pass.
+  (identity) or `periodic` (quality, data, security and user experience);
+  `recommend.hint` says it in words. Both are hints, never a schedule: the
+  host decides when to suggest a pass.
 - `request` is the request used when none is given, which sets the default
   scope.
 - `skill` is the workflow skill every Genesis project has installed.
@@ -156,3 +159,19 @@ input that breaks it, against a copy the run controls, and seeing it refused
 once fixed, and each fix gets a test seen to fail without it. The pass never
 weakens a protection to make something pass, and reports what it cannot fix
 with what it needs and who must act.
+
+## The user experience pass
+
+The agent lists the main tasks from the Blueprint (the few things people come
+to do, who does them and what done looks like) and walks each one through the
+real interface, as a new person and as a returning one, writing down every
+step, decision, unexplained term, silent wait and dead end. It then cuts steps
+and decisions with good defaults and an obvious next action, makes each task
+easy to find under the names people use, words labels and messages plainly,
+brings a new person to the first useful outcome, offers Undo for what can be
+undone and keeps confirmation for what cannot, and keeps similar screens
+alike. It walks each task again and reports the counts before and after. The
+pass changes the path, never the product: no feature, permission, rule or
+stored data changes, and no protection is removed to save a step; how screens
+look stays with the UI and identity passes, and states and accessibility with
+the quality pass.

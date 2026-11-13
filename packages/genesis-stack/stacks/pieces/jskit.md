@@ -374,6 +374,18 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Try each refusal through `app.inject` on the test server, then run
   `npm run verify`.
 
+## User experience pass
+
+- Read JSKIT's user experience pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ux-pass`
+  completely: main tasks as `shell.primary-nav` placements and each inner
+  page's `jskit.parent`, `ShellPrimaryAction` for a list's New and a record's
+  one filled next step, a new form's `initialValue` or `createModel`,
+  `saveSuccess` for where Save lands, `CrudDeleteAction`'s confirmation, Undo
+  in the snackbar, and the app's words through `useJskitText()`.
+- Walk each main task in the host's managed Preview or a Playwright spec, then
+  run `npm run verify`.
+
 ## Verification
 
 - Verify `application`: `npm` `run` `verify`
