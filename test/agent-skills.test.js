@@ -6,9 +6,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { getContext, inspectSkills, projectSessionContext, syncSkills } from '../src/index.js';
+import { generatePrompt, getContext, inspectSkills, projectSessionContext, syncSkills } from '../src/index.js';
 
 import {
+  CORE_SKILL_NAMES,
   inspectProjectSkills,
   syncProjectSkills,
 } from '../src/index/agent-skills.js';
@@ -321,16 +322,40 @@ test('a project-pinned compiler owns its skills even when a different compiler e
   assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
 });
 
-test('a core skill the project-pinned compiler does not contain is unavailable, not invalid', async (t) => {
+test('a project pinned to an older compiler is planned the core skills its release has, so it needs no preparation', async (t) => {
   const root = await testProject(t, { stack: [] });
   const pinned = path.join(root, 'node_modules/genesis-compiler');
-  await mkdir(pinned, { recursive: true });
-  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '1.0.0' }));
-  await cp(new URL('../skills/', import.meta.url), path.join(pinned, 'skills'), { recursive: true });
-  await rm(path.join(pinned, 'skills/genesis-ui-pass'), { recursive: true });
-  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { 'genesis-compiler': '1.0.0' } }));
+  // genesis-compiler 1.10.19 predates the identity, quality and data passes: its skills folder holds these four.
+  const release = ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'];
+  await mkdir(path.join(pinned, 'skills'), { recursive: true });
+  for (const name of release) {
+    await cp(new URL(`../skills/${name}/`, import.meta.url), path.join(pinned, 'skills', name), { recursive: true });
+  }
+  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '1.10.19' }));
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { 'genesis-compiler': '1.10.19' } }));
 
+  const result = await syncSkills({ projectRoot: root });
+  assert.deepEqual(result.skills, release);
+  assert.equal(result.inspection.status, 'current');
+  assert.deepEqual(result.inspection.diagnostics, []);
+  // The newer copies this compiler installed before the pin are released, never kept or borrowed.
+  const installed = await readdir(path.join(root, '.agents/skills'), { withFileTypes: true });
+  assert.deepEqual(installed.filter((entry) => entry.isDirectory()).map(({ name }) => name).sort(), release);
+  const session = await projectSessionContext({ projectRoot: root });
+  assert.deepEqual(session.warnings.filter(({ code }) => String(code).startsWith('AGENT_SKILL')), []);
+  const prompt = await generatePrompt({ projectRoot: root, task: 'deslop' });
+  assert.match(prompt.prompt, /`genesis-deslop` —/u);
+  assert.doesNotMatch(prompt.prompt, /genesis-identity-pass/u);
+
+  // A pinned package without its skills folder is a broken install, which preparation restores.
+  await rm(path.join(pinned, 'skills'), { recursive: true });
   await assert.rejects(syncSkills({ projectRoot: root }), { code: 'AGENT_SKILL_UNAVAILABLE' });
+});
+
+// A project's core skills are its Genesis's skills folder, so this release's folder must hold exactly its own list.
+test('this compiler\'s skills folder holds exactly its core skills', async () => {
+  assert.deepEqual([...CORE_SKILL_NAMES].sort(), CORE_SKILLS);
+  assert.deepEqual((await readdir(new URL('../skills/', import.meta.url))).sort(), CORE_SKILLS);
 });
 
 test('shared group ACL execute bits do not turn a non-executable skill document into a customization', async (t) => {

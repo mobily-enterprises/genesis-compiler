@@ -111,8 +111,12 @@ or invalid copies; aggregate precedence is invalid, missing, outdated,
 customized (including unmanaged), then current.
 
 When the project declares `genesis-compiler`, its installed dependency supplies
-the core skills even to an embedding compiler. Missing declared dependencies
-fail explicitly. Genesis's own source repository uses its source skills; other
+the core skills even to an embedding compiler, and it alone decides which: the
+directories of its `skills/` folder, which in every release are exactly that
+release's core skills. A project pinned to an older release is therefore never
+planned a skill the running compiler added since, and never borrows one from it.
+Missing declared dependencies, or a declared package without its `skills/`
+folder, fail explicitly. Genesis's own source repository uses its source skills; other
 projects use the running compiler's package. Selected technology skills retain
 their declared source resolution. Updating the package remains separate from
 synchronizing its project copies.
@@ -124,6 +128,7 @@ the provider's supported refresh lifecycle.
 
 ## Implementation map
 
+- `projectGenesis()` — finds the project's own Genesis and the core skills it has.
 - `projectSkillPlan()` — resolves core and selected authoritative skill sources.
 - `syncProjectSkills()` — safely reconciles owned copies with project directories.
 - `skillStatus()` — classifies ownership and freshness for both inspection and synchronization.

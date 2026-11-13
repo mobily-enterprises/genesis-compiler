@@ -232,10 +232,11 @@ packages, initialize project files, migrate contracts, rebuild indexes, or run
 verification.
 
 Projects that declare `genesis-compiler` use the skills from that installed
-project dependency, including when a host embeds a different compiler. An
-unprepared declared dependency is reported instead of substituting the host's
-version. Other projects use the running compiler's packaged skills. Package
-upgrades remain explicit dependency changes.
+project dependency, including when a host embeds a different compiler: the
+skills that release has, so a project pinned to an older release simply does
+not get a skill added since. An unprepared declared dependency is reported
+instead of substituting the host's version. Other projects use the running
+compiler's packaged skills. Package upgrades remain explicit dependency changes.
 
 Inspection, context generation, and session hooks remain read-only and report
 skill maintenance diagnostics. An assistant that already loaded old skills

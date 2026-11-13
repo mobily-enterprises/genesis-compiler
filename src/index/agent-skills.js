@@ -35,18 +35,13 @@ const SKILL_FIELDS = new Set([
   'allowed-tools',
 ]);
 
-// Every project's Genesis workflow skills: the project and Program skills, and one for each pass.
+// This release's Genesis workflow skills: the project and Program skills, and one for each pass. Its skills
+// directory holds exactly these, as every release's does (see projectGenesis).
 export const CORE_SKILL_NAMES = Object.freeze([
   'genesis-project',
   'genesis-program',
   ...PASSES.map(({ task }) => `genesis-${task}`),
 ]);
-const CORE_SKILLS = CORE_SKILL_NAMES.map((name) => ({
-  component: null,
-  package: null,
-  path: `skills/${name}`,
-  source: `genesis:skills/${name}`,
-}));
 
 function invalidSkill(message, details = {}) {
   throw new GenesisError('AGENT_SKILL_INVALID', message, details);
@@ -314,30 +309,58 @@ async function resolveLocator(locator) {
   return { ...skill, component: locator.component };
 }
 
-/** Resolves the three Genesis workflow skills plus authoritative selected Stack skills. */
-export async function projectSkillPlan(stack, { projectRoot } = {}) {
-  let coreRoot = packageRoot;
-  if (projectRoot) {
-    let manifest;
-    try { manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')); } catch (error) {
-      // The manifest says whether the project declares its own genesis-compiler skills.
-      if (error instanceof SyntaxError) {
-        throw new GenesisError('AGENT_SKILL_SOURCE_INVALID',
-          `package.json is not valid JSON, so the project's genesis-compiler skills cannot be located: ${error.message}.`,
-          { path: 'package.json' });
-      }
-      if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+// The Genesis a project's core skills come from: Genesis's own source repository, the installed genesis-compiler the
+// project declares (even when a different compiler embeds this API), or else this compiler.
+async function projectGenesisRoot(projectRoot) {
+  if (!projectRoot) return packageRoot;
+  let manifest;
+  try { manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')); } catch (error) {
+    // The manifest says whether the project declares its own genesis-compiler skills.
+    if (error instanceof SyntaxError) {
+      throw new GenesisError('AGENT_SKILL_SOURCE_INVALID',
+        `package.json is not valid JSON, so the project's genesis-compiler skills cannot be located: ${error.message}.`,
+        { path: 'package.json' });
     }
-    if (manifest?.name === 'genesis-compiler') {
-      coreRoot = projectRoot;
-    } else if (['dependencies', 'devDependencies', 'optionalDependencies'].some((field) => (
-      Object.hasOwn(manifest?.[field] || {}, 'genesis-compiler')
-    ))) {
-      coreRoot = await packageDirectory('genesis-compiler', projectRoot, { projectOnly: true });
-    }
+    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
+  if (manifest?.name === 'genesis-compiler') return projectRoot;
+  const declared = ['dependencies', 'devDependencies', 'optionalDependencies'].some((field) => (
+    Object.hasOwn(manifest?.[field] || {}, 'genesis-compiler')
+  ));
+  return declared ? packageDirectory('genesis-compiler', projectRoot, { projectOnly: true }) : packageRoot;
+}
+
+/**
+ * The project's own Genesis: its root and the names of its core skills, which are the directories of its skills
+ * folder. That Genesis is the one authority for what the project has, so a project pinned to an older
+ * genesis-compiler is planned the skills its release has: a skill this compiler added since is not selected for it,
+ * and none is taken from this compiler. Without projectRoot, this compiler's own.
+ */
+export async function projectGenesis({ projectRoot } = {}) {
+  const root = await projectGenesisRoot(projectRoot);
+  const skills = path.join(root, 'skills');
+  let entries;
+  try { entries = await readdir(skills, { withFileTypes: true }); } catch (error) {
+    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+    throw new GenesisError('AGENT_SKILL_UNAVAILABLE', `Genesis Agent Skills are unavailable: ${skills}.`, { path: skills });
+  }
+  return {
+    root,
+    coreSkills: entries.filter((entry) => entry.isDirectory()).map(({ name }) => name).sort(),
+  };
+}
+
+/** Resolves the project's own Genesis workflow skills plus authoritative selected Stack skills. */
+export async function projectSkillPlan(stack, { projectRoot } = {}) {
+  const genesis = await projectGenesis({ projectRoot });
   const locators = [
-    ...CORE_SKILLS.map((skill) => ({ ...skill, root: coreRoot })),
+    ...genesis.coreSkills.map((name) => ({
+      component: null,
+      package: null,
+      path: `skills/${name}`,
+      root: genesis.root,
+      source: `genesis:skills/${name}`,
+    })),
     ...(stack?.components || []).flatMap((component) => (
       component.skill ? [{ ...component.skill, component: component.id }] : []
     )),
