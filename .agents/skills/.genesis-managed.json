@@ -14,7 +14,7 @@
       "source": "genesis:skills/genesis-identity-pass"
     },
     "genesis-master-pass": {
-      "hash": "sha256:d00fac3115961226ecb8605d510fd478eb5d617d9512d34e220f7087c934782a",
+      "hash": "sha256:1ddcea98bbe753234790a26cac1c6f84fe8ec875069a5ec6d7588a43cb54e6e8",
       "source": "genesis:skills/genesis-master-pass"
     },
     "genesis-program": {
@@ -30,7 +30,7 @@
       "source": "genesis:skills/genesis-quality-pass"
     },
     "genesis-review": {
-      "hash": "sha256:ccf8b2cedd5789272ebfb2acff5a322ad6f707ac30152b4ca00ec58f93596730",
+      "hash": "sha256:adcc164d0f6dac01663c2d1f810a1eab751d9eaae042ba4f91c12aa093791044",
       "source": "genesis:skills/genesis-review"
     },
     "genesis-security-pass": {

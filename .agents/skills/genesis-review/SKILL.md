@@ -91,7 +91,7 @@ Leave the review as ordinary uncommitted work for a later normal commit. Never
 amend or rewrite selected commits.
 
 When the prompt ends with a `PASS RECORD` step, take it once the review has
-finished: the Genesis `passes done review` operation records it in `genesis/passes.json`,
+finished: the Genesis `passes done review` operation records it in `genesis/passes-added.json`,
 an uncommitted change that lands in the review's own commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so a review
 of a section, commits, a base or the current work is never recorded as the

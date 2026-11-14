@@ -1,5 +1,5 @@
 import { GenesisError } from './errors.js';
-import { PASS_RECORD_PATH } from './pass-record.js';
+import { ADDED_PASS_RECORD_PATH } from './pass-record.js';
 import { deepRequest, MASTER_PASS } from './passes.js';
 
 // The names a request may give a pass: its id or its title, either without "pass", in any case.
@@ -69,7 +69,7 @@ export function masterRecordStep() {
     'Only once every listed pass has finished or been skipped, make your last step the',
     `Genesis \`passes done ${MASTER_PASS.task} <pass id...>\` operation, naming the passes it ran`,
     `and leaving out those it skipped, invoked as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\``,
-    `says. It records the time and those passes in \`${PASS_RECORD_PATH}\`; commit that change`,
+    `says. It records the time and those passes in \`${ADDED_PASS_RECORD_PATH}\`; commit that change`,
     `as the ${MASTER_PASS.title}'s last commit. Do not run it for a ${MASTER_PASS.title} that stopped`,
     'early, was abandoned, or still has failing checks.',
   ].join('\n');

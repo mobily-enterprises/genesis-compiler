@@ -129,9 +129,13 @@ items. Its `PASS RECORD` step commits the record as the run's last commit. A pro
 request is one of them, alone or as its last paragraph, gets a `PASS RUN`
 scope section and, when the project's own Genesis runs and records passes, a
 `PASS RECORD` step: once the pass has finished, `genesis passes done <pass>`
-writes the UTC time to the committed `genesis/passes.json`, an object of pass
-ids and times that listing and recording refuse with `PASS_RECORD_INVALID` when
-malformed. No other request, such as a bare Deslop or one commit, is recorded.
+writes the UTC time to the committed `genesis/passes.json` for the passes
+Genesis 1.10.21 knew, which it reads, and to `genesis/passes-added.json` for
+every pass added since (`passRecordPath()`), so an older Genesis never meets a
+record it would refuse. Both are objects of pass ids and times that listing and
+recording refuse with `PASS_RECORD_INVALID` when malformed; an entry this
+Genesis does not know is kept and unused, and a prompt warns with
+`PASS_RECORD_UNKNOWN`, naming the update (`inspectPassRecord()`). No other request, such as a bare Deslop or one commit, is recorded.
 Every pass task's prompt, whatever its request, carries `prompts/pass-report.txt`
 as its `PASS REPORT` section: the report states its method (what it read in
 full and what it only searched or sampled), its coverage in numbers, and calls

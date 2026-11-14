@@ -117,7 +117,7 @@ the report. Never skip a pass because it is long or hard.
 Once every listed pass is done or skipped, take the prompt's `PASS RECORD` step:
 the Genesis `passes done master-pass <pass id...>` operation, naming the passes
 it ran and leaving out those it skipped, records the Master pass in
-`genesis/passes.json`; commit that change as its last commit, so nothing is
+`genesis/passes-added.json`; commit that change as its last commit, so nothing is
 left uncommitted and its next run since the last one starts there.
 
 End with one combined report. Open with the passes run and skipped, and how the

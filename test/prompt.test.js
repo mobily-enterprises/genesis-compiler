@@ -671,12 +671,12 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       'Only once this pass has finished, make your last step the Genesis',
       `\`passes done ${pass.id}\` operation, invoked as`,
       `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time in`,
-      '`genesis/passes.json`; leave that change uncommitted with the pass\'s other',
+      `\`${pass.id === 'review' ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; leave that change uncommitted with the pass's other`,
       'changes, so the record lands in the same commit. Do not run it for a pass that',
       'stopped early, was abandoned, or still has failing checks.',
     ].join('\n')), `${pass.id} ends with its record step`);
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
-    assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes\\.json\``, 'u'));
+    assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes${pass.id === 'review' ? '-added' : ''}\\.json\``, 'u'));
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS RECORD|passes done/u);
   // A bare Deslop or UI pass keeps the task's own default, the agent's own changes, and is not the pass.
@@ -791,7 +791,7 @@ test('a deep run commits its own work as it goes and says what now behaves diffe
     assert.match(prompt, /List every unticked item with its reason, and every commit of the run\./u, pass.id);
     assert.match(prompt, /A pass whose contract keeps behaviour, such as Deslop, states that behaviour\s+is unchanged and how that was proven; any other pass states plainly what now\s+behaves differently\./u, pass.id);
     // Its record lands in its last commit, not in uncommitted work.
-    assert.match(prompt, /`genesis\/passes\.json`; commit that change as the run's last commit, so the\nrecord lands in the run's own history\./u, pass.id);
+    assert.match(prompt, /`genesis\/passes(?:-added)?\.json`; commit that change as the run's last commit, so the\nrecord lands in the run's own history\./u, pass.id);
     assert.doesNotMatch(prompt, /leave that change uncommitted/u, pass.id);
   }
 });
@@ -836,12 +836,60 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
   });
 
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'work' }), { code: 'PASS_UNKNOWN' });
-  for (const source of ['not json', '[]', '{"work": "2026-03-01T10:20:30Z"}', '{"deslop": "yesterday"}', '{"deslop": "2026-03-01T10:20:30+01:00"}']) {
+  for (const source of ['not json', '[]', '{"review": "2026-03-01T10:20:30Z"}', '{"deslop": "yesterday"}', '{"deslop": "2026-03-01T10:20:30+01:00"}']) {
     await writeFile(recordPath, source);
     await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' });
     await assert.rejects(recordPassDone({ projectRoot: root, pass: 'deslop' }), { code: 'PASS_RECORD_INVALID' });
     assert.equal(await readFile(recordPath, 'utf8'), source);
   }
+});
+
+// What genesis-compiler 1.10.21 accepts in genesis/passes.json, the only record file it reads: the passes it knew, each
+// with a UTC time. Anything else there fails every listing and record of an older Genesis.
+const OLDER_GENESIS_PASSES = ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass'];
+const olderGenesisReads = (record) => Object.entries(record)
+  .every(([id, time]) => OLDER_GENESIS_PASSES.includes(id) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u.test(time));
+
+test('passes added since an older Genesis are recorded where it never reads them, and entries a newer Genesis wrote are kept unused', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const passesPath = path.join(root, 'genesis/passes.json');
+  const addedPath = path.join(root, 'genesis/passes-added.json');
+  await recordPassDone({ projectRoot: root, pass: 'deslop', now: new Date('2026-03-01T10:00:00Z') });
+  const review = await recordPassDone({ projectRoot: root, pass: 'review', now: new Date('2026-03-01T11:00:00Z') });
+  assert.deepEqual(review.changedFiles, ['genesis/passes-added.json']);
+  await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['review', 'deslop'], now: new Date('2026-03-01T12:00:00Z') });
+  // An older Genesis still reads its own file; the new passes are beside it.
+  assert.ok(olderGenesisReads(JSON.parse(await readFile(passesPath, 'utf8'))), 'genesis/passes.json holds only what Genesis 1.10.21 reads');
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(addedPath, 'utf8'))), ['master-pass', 'review']);
+  const listed = await inspectPasses({ projectRoot: root });
+  assert.equal(listed.passes.find(({ id }) => id === 'review').lastRun, '2026-03-01T11:00:00Z');
+  assert.equal(listed.passes.find(({ id }) => id === 'deslop').lastRun, '2026-03-01T10:00:00Z');
+  assert.deepEqual(listed.master.lastPasses, ['review', 'deslop']);
+
+  // Entries a newer Genesis wrote, in either file, are kept and unused, and a prompt names the update that uses them.
+  const added = JSON.parse(await readFile(addedPath, 'utf8'));
+  await writeFile(addedPath, JSON.stringify({ ...added, 'spelling-pass': '2026-03-02T09:00:00Z' }));
+  await writeFile(passesPath, JSON.stringify({ ...JSON.parse(await readFile(passesPath, 'utf8')), 'lint-pass': { lastRun: '2026-03-02T09:00:00Z' } }));
+  const kept = await inspectPasses({ projectRoot: root });
+  assert.deepEqual(kept.passes.map(({ id }) => id), listed.passes.map(({ id }) => id));
+  const { warnings } = await generatePrompt({ projectRoot: root, task: 'deslop', request: 'Deslop the whole app.' });
+  const unknown = warnings.find(({ code }) => code === 'PASS_RECORD_UNKNOWN');
+  assert.ok(unknown, 'a prompt warns about entries it does not know');
+  assert.match(unknown.message, /names passes this Genesis does not know: lint-pass \(genesis\/passes\.json\), spelling-pass \(genesis\/passes-added\.json\)\. A newer Genesis recorded them; they are kept as they are\. Update genesis-compiler to the release that has them to use those records\./u);
+  await recordPassDone({ projectRoot: root, pass: 'review', now: new Date('2026-03-03T09:00:00Z') });
+  assert.equal(JSON.parse(await readFile(addedPath, 'utf8'))['spelling-pass'], '2026-03-02T09:00:00Z');
+  await assert.rejects(recordPassDone({ projectRoot: root, pass: 'spelling-pass' }), (error) => {
+    assert.equal(error.code, 'PASS_UNKNOWN');
+    assert.match(error.message, /^"spelling-pass" is not a pass this Genesis knows; use one of deslop, .*, or update genesis-compiler to the release that added it\.$/u);
+    return true;
+  });
+  // A pass this Genesis knows, in the file where it does not belong, is refused with where it belongs.
+  await writeFile(passesPath, JSON.stringify({ review: '2026-03-01T11:00:00Z' }));
+  await assert.rejects(inspectPasses({ projectRoot: root }), (error) => {
+    assert.equal(error.code, 'PASS_RECORD_INVALID');
+    assert.match(error.message, /^genesis\/passes\.json records review, which belongs in genesis\/passes-added\.json; move the entry there\./u);
+    return true;
+  });
 });
 
 const PASS_RECORD = /PASS RECORD|passes done/u;
@@ -1000,7 +1048,7 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
       'Only once every listed pass has finished or been skipped, make your last step the',
       'Genesis `passes done master-pass <pass id...>` operation, naming the passes it ran',
       'and leaving out those it skipped, invoked as `.agents/skills/genesis-master-pass/SKILL.md`',
-      'says. It records the time and those passes in `genesis/passes.json`; commit that change',
+      'says. It records the time and those passes in `genesis/passes-added.json`; commit that change',
       'as the Master pass\'s last commit. Do not run it for a Master pass that stopped',
       'early, was abandoned, or still has failing checks.',
     ].join('\n')), 'the Master pass records itself last');
@@ -1038,11 +1086,14 @@ test('a Master pass records itself with the passes it ran, and then offers a run
   const recorded = await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop', 'security-pass'], now: new Date('2026-03-01T12:00:00Z') });
   assert.deepEqual(recorded, {
     status: 'recorded', pass: 'master-pass', lastRun: '2026-03-01T12:00:00Z', passes: ['security-pass', 'deslop'],
-    path: 'genesis/passes.json', changedFiles: ['genesis/passes.json'],
+    path: 'genesis/passes-added.json', changedFiles: ['genesis/passes-added.json'],
+  });
+  // The Master pass is recorded beside the passes an older Genesis reads, never among them.
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8')), {
+    'master-pass': { lastRun: '2026-03-01T12:00:00Z', passes: ['security-pass', 'deslop'] },
   });
   assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')), {
     deslop: '2026-03-01T11:00:00Z',
-    'master-pass': { lastRun: '2026-03-01T12:00:00Z', passes: ['security-pass', 'deslop'] },
     'security-pass': '2026-03-01T10:00:00Z',
   });
   let master = await masterOf(root);
@@ -1089,7 +1140,7 @@ test('a Master pass records itself with the passes it ran, and then offers a run
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'master-pass' }), { code: 'PASS_RECORD_PASSES_INVALID' });
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['security-pass', 'work'] }), { code: 'PASS_RECORD_PASSES_INVALID' });
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'deslop', passes: ['deslop'] }), { code: 'PASS_RECORD_PASSES_INVALID' });
-  await writeFile(path.join(root, 'genesis/passes.json'), '{ "master-pass": "2026-03-01T12:00:00Z" }\n');
+  await writeFile(path.join(root, 'genesis/passes-added.json'), '{ "master-pass": "2026-03-01T12:00:00Z" }\n');
   await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' });
 });
 

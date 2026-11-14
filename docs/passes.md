@@ -392,19 +392,33 @@ project's release: installing or updating it is the fix.
 
 ## The pass record
 
-`genesis/passes.json` records when each pass last finished. It is committed
-with the project, so every clone and every host sees the same times:
+Two committed files record when each pass last finished, so every clone and
+every host sees the same times. `genesis/passes.json` records the passes
+genesis-compiler 1.10.21 knew (Deslop, UI, identity, quality, data, security,
+user experience and speed); `genesis/passes-added.json` records every pass
+added since, the review and the Master pass among them:
 
 ```json
 {
   "data-pass": "2026-04-05T06:07:08Z",
-  "deslop": "2026-03-02T08:00:00Z",
-  "master-pass": { "lastRun": "2026-04-05T09:00:00Z", "passes": ["data-pass", "deslop"] }
+  "deslop": "2026-03-02T08:00:00Z"
+}
+```
+
+```json
+{
+  "master-pass": { "lastRun": "2026-04-05T09:00:00Z", "passes": ["data-pass", "deslop"] },
+  "review": "2026-04-05T07:00:00Z"
 }
 ```
 
 The Master pass's entry also lists the passes it ran, in the order it runs
-them.
+them. The split keeps projects working with an older Genesis: 1.10.21 and
+earlier read only `genesis/passes.json` and refuse a pass they do not know, so
+they never meet a newer pass's record. A Genesis since then keeps an entry it
+does not know, which a newer Genesis wrote, unchanged and unused, and a prompt
+warns with `PASS_RECORD_UNKNOWN`, naming the update that uses it;
+`genesis passes done` with a pass it does not know says the same.
 
 A pass run's prompt ends with a `PASS RECORD` step: once the pass has
 finished, its last step is
@@ -422,10 +436,10 @@ pass's own commit, Git keeps which commit completed each run: the commit that
 added the pass's current entry. That commit is the start of the next
 **Since last completed** run; nothing else is stored. `--json` returns
 `{ "action": "done", "status": "recorded", "pass", "lastRun", "path",
-"changedFiles" }`, with `passes` for the Master pass. A record that is not an
-object of known pass ids and UTC times, with the Master pass's entry as above,
-fails listing and recording with `PASS_RECORD_INVALID`, naming the
-file.
+"changedFiles" }`, with `passes` for the Master pass. A record file that is
+not an object, an entry of a known pass that is not a UTC time (or, for the
+Master pass, the entry above), or a known pass in the other file fails listing
+and recording with `PASS_RECORD_INVALID`, naming the file and the fix.
 
 ## The identity pass
 

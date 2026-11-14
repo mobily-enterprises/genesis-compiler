@@ -128,7 +128,7 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   // The Master pass records the passes it ran with it, in its order.
   assert.match(
     (await succeeds(['passes', 'done', 'master-pass', 'deslop', 'security-pass', '--project-root', root])).stdout,
-    /^master-pass: recorded \S+Z with security-pass, deslop in genesis\/passes\.json$/mu,
+    /^master-pass: recorded \S+Z with security-pass, deslop in genesis\/passes-added\.json$/mu,
   );
   const master = await runCliInProcess(['passes', 'done', 'master-pass', 'work', '--project-root', root]);
   assert.equal(master.code, 1);

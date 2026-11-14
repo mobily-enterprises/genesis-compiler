@@ -203,8 +203,9 @@ export function inspectPasses(options) {
 }
 
 /**
- * Records in genesis/passes.json that the pass `pass` finished now; a pass's own last step. The Master pass also
- * names the passes it ran (`passes`), which it records with it.
+ * Records that the pass `pass` finished now, in genesis/passes.json for the passes Genesis 1.10.21 knew and in
+ * genesis/passes-added.json for every pass added since; a pass's own last step. The Master pass also names the passes
+ * it ran (`passes`), which it records with it.
  */
 export function recordPassDone(options) {
   return recordProjectPassDone(options);

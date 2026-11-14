@@ -29,7 +29,8 @@ genesis/
   stack.md           selected components, resources, verification, and project-owned operation contracts
   stack/             optional per-component Description, Guidance, Adoption, Post-change, and pass customization
   subsystems.md      authored responsibilities, Program membership, and data ownership/use
-  passes.json        when each pass last finished, written by its last step (absent until one does)
+  passes.json        when each pass Genesis 1.10.21 knew last finished, written by its last step (absent until one does)
+  passes-added.json  the same for every pass added since, such as the review and the Master pass
   program/           concise public-operation explanations
 .agents/skills/
   genesis-*          Genesis workflow skills
@@ -256,7 +257,7 @@ files alone does not refresh its existing context.
 | `genesis stack list` | Lists technology components from the installed Stack catalog. |
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
 | `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
-| `genesis passes done <pass>` | Records in `genesis/passes.json` that a pass finished now; every pass run's prompt ends with it. |
+| `genesis passes done <pass>` | Records that a pass finished now, in `genesis/passes.json` or, for a pass added since Genesis 1.10.21, `genesis/passes-added.json`; every pass run's prompt ends with it. |
 | `genesis passes done master-pass <pass...>` | Records that a Master pass finished now, with the passes it ran; its prompt ends with it. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
@@ -687,7 +688,8 @@ sanity checks guide; selected Stack components add where each piece lives in
 their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished and the runs
 it offers, each with the request to send: a pass run's last step, `genesis
-passes done <pass>`, records that in the committed `genesis/passes.json`. A
+passes done <pass>`, records that in the committed `genesis/passes.json` (for a
+pass added since Genesis 1.10.21, `genesis/passes-added.json`). A
 project pinned to an older `genesis-compiler` gets only the passes its own
 release runs; the others say which update adds them. See
 [docs/passes.md](docs/passes.md).

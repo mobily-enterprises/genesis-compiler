@@ -26,7 +26,7 @@ import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
 import { masterPassSection, masterRecordStep, masterSelection } from './master-pass.js';
 import { baseRequest, deepRequest, MASTER_PASS, PASSES } from './passes.js';
-import { PASS_RECORD_PATH, passRecordCommit, readPassRecord } from './pass-record.js';
+import { inspectPassRecord, passRecordCommit, passRecordPath, readPassRecord, unknownRecordMessage } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
 import { changedSince, projectSourceLines, sourceSize } from './source-size.js';
 import { runGitText } from './process.js';
@@ -339,10 +339,10 @@ function passRecordStep(task, committed) {
     `\`passes done ${task}\` operation, invoked as`,
     `\`.agents/skills/genesis-${task}/SKILL.md\` says. It records the time in`,
     ...(committed ? [
-      `\`${PASS_RECORD_PATH}\`; commit that change as the run's last commit, so the`,
+      `\`${passRecordPath(task)}\`; commit that change as the run's last commit, so the`,
       'record lands in the run\'s own history. Do not run it for a pass that',
     ] : [
-      `\`${PASS_RECORD_PATH}\`; leave that change uncommitted with the pass's other`,
+      `\`${passRecordPath(task)}\`; leave that change uncommitted with the pass's other`,
       'changes, so the record lands in the same commit. Do not run it for a pass that',
     ]),
     'stopped early, was abandoned, or still has failing checks.',
@@ -637,7 +637,7 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * The passes a person can run, so a host lists them without naming any: each with its prompt task as `id`, a title,
  * a one-line description, a recommendation hint the host interprets itself, the pass's own request (the whole app),
  * its workflow skill, whether the selected Stack adds its own guidance to it, when it last finished (`lastRun`, a UTC
- * time from genesis/passes.json, or null), why the project's own Genesis cannot run it (`unavailable`, naming the
+ * time from the pass record, or null), why the project's own Genesis cannot run it (`unavailable`, naming the
  * update, or null) and the runs it offers (`runs`, none when unavailable), each with a label and the request a host
  * sends for it as written. `sinceBase` holds the requests of a run over the changes since a base commit the host
  * chooses, `{base}` standing for the commit: `request`, and `deep` when the project's own Genesis runs Deep runs (or
@@ -733,7 +733,10 @@ export async function generateProjectPrompt({
   let runs = ownRuns ? passRuns(pass, null, passSupport.deep) : [];
   if (ownRuns) {
     try {
-      const record = await readPassRecord(root);
+      const { record, unknown } = await inspectPassRecord(root);
+      if (unknown.length) {
+        passWarnings.push(asDiagnostic(new GenesisError('PASS_RECORD_UNKNOWN', unknownRecordMessage(unknown))));
+      }
       runs = await projectPassRuns(root, pass, record[task] ?? null, passSupport.deep);
       const since = passSupport.deep ? await masterSince(root, record) : null;
       if (since) runs.push({ id: 'deep-since', request: deepRequest(pass, since.commit), commit: since.commit });
