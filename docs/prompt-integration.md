@@ -318,7 +318,11 @@ request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. A deep run's prompt also
 carries the shared `DEEP RUN` section. A pass the project's own Genesis
-cannot run carries `unavailable` and no runs; see [Passes](passes.md).
+cannot run carries `unavailable` and no runs. The listing's `master` entry is
+the Master pass: a host sends its run's `request` for every pass, or its
+`selectedRequest` with the chosen pass titles in place of `{passes}`, and the
+`master-pass` prompt lists each pass's own Deep run request in its `MASTER PASS`
+section; see [Passes](passes.md).
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus the effective engineering approach,

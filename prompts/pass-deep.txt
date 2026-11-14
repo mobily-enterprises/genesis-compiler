@@ -10,6 +10,15 @@ Checklist first
 - Its items are every file of the project's own source in the scope that
   PASS RUN states, each read in full, line by line, plus what this pass's skill
   adds under "Deep run" for its lens.
+- When PASS RUN starts the run from the changes since a commit, its items are
+  instead: every changed or added file; every file those changes call, are
+  called by or replace; the lens's items those changes touch; and, for each
+  change, a cross-check against the whole app for what elsewhere already does
+  what it adds and for older code it should have reused or now leaves dead.
+  That cross-check is how the run is judged against the whole app: a change
+  can duplicate, contradict or bypass code it never touches, so it needs
+  evidence like any other item. The report says plainly which files were read
+  in full and which were only searched against the whole app.
 - A checklist already in that file for the same request that is not finished
   is continued from its first unticked item rather than started again; any
   other is replaced.

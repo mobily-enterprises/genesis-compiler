@@ -27,6 +27,7 @@ const USAGE = `Usage:
   genesis stack add <piece...>
   genesis skills sync
   genesis passes done <pass>
+  genesis passes done master-pass <pass...>
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -42,7 +43,7 @@ const USAGE = `Usage:
   genesis inspect passes
   genesis inspect section <name>
   genesis prompt [request...]
-  genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|program|blueprint|describe|review> [request...]
+  genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|master-pass|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 
@@ -179,8 +180,10 @@ function parseCommand(argv) {
       fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
     }
   } else if (command === 'passes') {
-    if (operands.length !== 2 || operands[0] !== 'done') {
-      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass>.');
+    // Only the Master pass records the passes it ran with it.
+    const master = operands[1] === 'master-pass';
+    if (operands[0] !== 'done' || (master ? operands.length < 3 : operands.length !== 2)) {
+      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass>, or done master-pass <pass...>.');
     }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
@@ -317,10 +320,15 @@ function writeResult(command, result) {
       line(process.stdout, `  recommended ${pass.recommend.hint}; Stack guidance: ${pass.stackGuidance ? 'yes' : 'no'}; last run: ${pass.lastRun ?? 'never'}`);
       if (pass.unavailable && !result.unavailable) line(process.stdout, `  unavailable: ${pass.unavailable}`);
     }
+    const { master } = result;
+    line(process.stdout, `${master.id}: ${master.title} — ${master.description}`);
+    if (master.unavailable) line(process.stdout, `  unavailable: ${master.unavailable}`);
+    else line(process.stdout, `  runs, in order: ${master.passes.join(', ')}; last run: ${master.lastRun ?? 'never'}`);
     return;
   }
   if (command === 'passes') {
-    line(process.stdout, `${result.pass}: recorded ${result.lastRun} in ${result.path}`);
+    const ran = result.passes ? ` with ${result.passes.join(', ')}` : '';
+    line(process.stdout, `${result.pass}: recorded ${result.lastRun}${ran} in ${result.path}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {

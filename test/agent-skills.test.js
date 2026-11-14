@@ -22,6 +22,7 @@ const CORE_SKILLS = [
   'genesis-data-pass',
   'genesis-deslop',
   'genesis-identity-pass',
+  'genesis-master-pass',
   'genesis-program',
   'genesis-project',
   'genesis-quality-pass',

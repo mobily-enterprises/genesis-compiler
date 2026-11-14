@@ -27,6 +27,7 @@ technology guidance for an agent the person already uses.
 - `src/index/passes.js`
 - `src/index/pass-record.js`
 - `src/index/pass-support.js`
+- `src/index/master-pass.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-deep.txt`
 - `prompts/deslop.txt`
@@ -46,6 +47,8 @@ technology guidance for an agent the person already uses.
 - `skills/genesis-ux-pass/SKILL.md`
 - `prompts/speed-pass.txt`
 - `skills/genesis-speed-pass/SKILL.md`
+- `prompts/master-pass.txt`
+- `skills/genesis-master-pass/SKILL.md`
 - `prompts/program.txt`
 - `prompts/blueprint.txt`
 - `prompts/describe.txt`
@@ -56,7 +59,7 @@ technology guidance for an agent the person already uses.
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
 `identity-pass`, `quality-pass`, `data-pass`, `security-pass`, `ux-pass` or
-`speed-pass`.
+`speed-pass`, or the `master-pass` that runs passes deeply in turn.
 `review` judges the tests: it runs the relevant ones and reports what ran and
 what was not verified,
 writes missing tests for changed behavior or reports them, treats a test
@@ -134,6 +137,23 @@ a run whole or complete only when every item in its scope was covered.
 `projectPassSupport()` reads what the project's own Genesis ships: its
 `genesisContracts.passRuns` and `deepRuns` declarations and its skills folder; a pass task whose
 skill it lacks fails with `PASS_UNAVAILABLE`, naming the update.
+The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
+runs passes deeply, one after another, in one fixed order (security, data,
+quality, speed, user experience, identity, UI, Deslop). The listing gives it as
+`master`: the passes the project's own Genesis offers it, in that order, its
+last run and the passes it ran, and its runs, the whole app and, once a Master
+pass is committed, the changes since it, each with `request` for every pass and
+`selectedRequest`, which names the chosen passes in brackets after "Master
+pass". `masterSelection()` reads that request and refuses any other, or a name
+no offered pass has, naming the passes it can run. Its prompt's `MASTER PASS`
+section lists each selected pass with its own Deep run's request and the
+Master ledger's path in Git's own directory; it never copies the deep
+guidance, which each pass's own prompt carries. Run since the last Master
+pass, each pass's request is `<pass title> deeply: the changes since commit
+<commit>, judged against the whole app.`, which that pass's prompt recognises
+as a deep run over those changes. `genesis passes done master-pass <pass...>`
+records it as `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`
+after each pass recorded itself.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. Generated instructions name Genesis operations
@@ -186,7 +206,10 @@ or repeated prompt.
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
-- `passRuns()` — writes each pass's runs and their requests: the whole app, and the changes since its last completed run.
+- `passRuns()` — writes each pass's runs and their requests: the whole app, the changes since its last completed run, and the whole app deeply.
+- `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
+- `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
+- `masterPassSection()` — lists a Master pass's passes with each one's Deep run request and the Master ledger.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.

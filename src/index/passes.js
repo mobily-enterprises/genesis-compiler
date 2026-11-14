@@ -90,3 +90,29 @@ export const PASSES = Object.freeze([
     heading: 'SELECTED STACK SPEED PASS GUIDANCE',
   },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
+
+/**
+ * The Master pass: the passes run deeply, one after another, each as its own Deep run, committed and tested before the
+ * next starts. It runs every pass the project offers, or the ones a request names, always in `order`, whatever order
+ * they were named in: security first, so later passes build on the access it fixes, and Deslop last, so it cleans up
+ * after what the others changed. Every pass has a place in `order`; a pass added later takes one there.
+ */
+export const MASTER_PASS = Object.freeze({
+  task: 'master-pass',
+  title: 'Master pass',
+  description: 'Runs every pass deeply, one after another, or the passes you choose, committing and running the whole test suite after each.',
+  request: 'Master pass the whole app.',
+  order: Object.freeze(['security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop']),
+});
+
+/**
+ * The request of a pass's Deep run: its pass request deeply, or, for a Master pass since its last completed run, the
+ * changes since that commit deeply, judged against the whole app.
+ * @param {{ title: string, request: string }} pass
+ * @param {string | null} [commit] the commit of the Master pass's last completed run, for a run since it
+ */
+export function deepRequest(pass, commit = null) {
+  return commit
+    ? `${pass.title} deeply: the changes since commit ${commit}, judged against the whole app.`
+    : pass.request.replace(/\.$/u, ' deeply.');
+}

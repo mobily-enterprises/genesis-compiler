@@ -19,7 +19,8 @@ Each pass is also an ordinary prompt task that a request can narrow: a section
 commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
 keeps its task's default, the agent's own changes for the current task; the
 other six tasks default to their pass request. Only a pass's own runs are the
-pass, and only they are recorded.
+pass, and only they are recorded. The [Master pass](#the-master-pass) runs
+them deeply, one after another.
 
 ## Runs
 
@@ -112,6 +113,66 @@ covered. A search finds only what it is told to look for: code harder to follow
 than it needs to be, oversized parts and one job written in different words
 show only when the code is read.
 
+## The Master pass
+
+The Master pass (task `master-pass`) runs passes deeply, one after another, so
+a person can ask for every pass at once and get software that came out of each
+one committed and tested. It is explicit, like every pass.
+
+- **Which passes.** `Master pass the whole app.` runs every pass the project's
+  own Genesis offers. Naming passes in brackets after "Master pass" runs only
+  those, for example `Master pass (security, data, deslop) the whole app.`: a
+  pass's id or title works, with or without "pass", separated by commas or
+  "and". A name no offered pass has is refused with `PASS_UNKNOWN`, naming the
+  passes it can run; any other request is refused with `PASS_REQUEST_INVALID`.
+- **In one order**, whatever order they were named in: security, data,
+  quality, speed, user experience, visual identity, UI, Deslop. Security comes
+  first so later passes build on the access it fixes, and Deslop last so it
+  cleans up after the others. An agent that sees a reason in a project for
+  another order says so in its report rather than changing it.
+- **Each pass is its own Deep run.** The prompt's `MASTER PASS` section lists
+  each selected pass with the exact request of its Deep run; the agent
+  generates that pass's prompt with it and follows it in full, so the deep
+  guidance is written once and never copied into the Master pass. The pass's
+  chunks go to several agents where the host can run them; the passes
+  themselves run one after another, because each starts from the tree the last
+  one committed. A pass that does not apply to the software, such as the UI
+  pass for software with no screens, is skipped with its reason.
+- **A checkpoint after each pass:** every change committed, in small commits,
+  and the pass's whole-suite run passing on the committed tree, before the next
+  pass starts. A pass that cannot finish stops the Master pass there.
+- **A ledger** in Git's own directory (`.git/genesis/passes/master-pass.md` in
+  an ordinary clone) records the request, each pass's status, its checklist's
+  path, its commits and its checklist count, so an interrupted Master pass
+  continues where it stopped.
+- **Records.** Each pass records itself as it finishes, so its own next run
+  since its last completed one starts there. The Master pass records itself
+  last, with the passes it ran:
+  `genesis passes done master-pass security-pass data-pass deslop`.
+- **One combined report:** for each pass, its checklist count and kinds of
+  evidence, what changed (what now behaves differently, or, for Deslop, that
+  behaviour is unchanged and how that was proven), its commits and the findings
+  left unchanged; then the passes skipped and why, how the work was split
+  across agents, and the final whole-suite run.
+
+Once a Master pass is committed, it also offers **Since last completed**:
+`Master pass: the changes since commit <commit>, judged against the whole
+app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
+deeply over those changes, with the request `<Title> deeply: the changes since
+commit <commit>, judged against the whole app.`, which that pass's prompt
+recognises and records as its own run. Its checklist holds every changed or
+added file; every file those changes call, are called by or replace; and, for
+each change, a cross-check against the whole app for what elsewhere already
+does what it adds and for older code it should have reused or now leaves dead,
+with evidence like any other item. Its report says which files were read in
+full and which only searched against the whole app.
+
+```bash
+genesis prompt --task master-pass
+genesis prompt --task master-pass "Master pass (security, data, deslop) the whole app."
+genesis prompt --task master-pass "Master pass: the changes since commit a1b2c3d, judged against the whole app."
+```
+
 ## Ownership
 
 Genesis owns each pass's name, its portable contract (the `genesis-<task>`
@@ -171,7 +232,34 @@ genesis inspect passes --json
         { "id": "deep", "label": "Deep", "request": "Give the whole app its visual identity deeply." }
       ]
     }
-  ]
+  ],
+  "master": {
+    "id": "master-pass",
+    "title": "Master pass",
+    "description": "Runs every pass deeply, one after another, or the passes you choose, committing and running the whole test suite after each.",
+    "request": "Master pass the whole app.",
+    "skill": "genesis-master-pass",
+    "lastRun": "2026-03-01T12:00:00Z",
+    "lastPasses": ["security-pass", "data-pass", "deslop"],
+    "unavailable": null,
+    "passes": ["security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
+    "runs": [
+      {
+        "id": "whole",
+        "label": "Whole app",
+        "request": "Master pass the whole app.",
+        "selectedRequest": "Master pass ({passes}) the whole app."
+      },
+      {
+        "id": "since-last",
+        "label": "Since last completed (b2c3d4e, 7 commits)",
+        "request": "Master pass: the changes since commit b2c3d4e, judged against the whole app.",
+        "commit": "b2c3d4e",
+        "commitsSince": 7,
+        "selectedRequest": "Master pass ({passes}): the changes since commit b2c3d4e, judged against the whole app."
+      }
+    ]
+  }
 }
 ```
 
@@ -204,6 +292,13 @@ same object without `inspection`. `passes` lists every pass in a stable order:
 - `unavailable` is null when the project's own Genesis runs the pass. Otherwise
   it says why, naming the update, and `runs` is empty. The top-level
   `unavailable` is set when that Genesis runs no pass at all.
+- `master` is the [Master pass](#the-master-pass): its `passes`, the ids of the
+  passes it runs, in the order it runs them; `lastRun` and `lastPasses`, when
+  it last finished and which passes it ran then, or null; `unavailable`, set when
+  the project's own Genesis has no Master pass, with no passes or runs; and its
+  `runs`, `whole` and, once a Master pass is committed, `since-last`. A host
+  sends a run's `request` to run every pass, or its `selectedRequest` with the
+  chosen passes' titles, separated by commas, in place of `{passes}`.
 
 ## The project's own Genesis
 
@@ -241,9 +336,13 @@ with the project, so every clone and every host sees the same times:
 ```json
 {
   "data-pass": "2026-04-05T06:07:08Z",
-  "deslop": "2026-03-02T08:00:00Z"
+  "deslop": "2026-03-02T08:00:00Z",
+  "master-pass": { "lastRun": "2026-04-05T09:00:00Z", "passes": ["data-pass", "deslop"] }
 }
 ```
+
+The Master pass's entry also lists the passes it ran, in the order it runs
+them.
 
 A pass run's prompt ends with a `PASS RECORD` step: once the pass has
 finished, its last step is
@@ -261,8 +360,9 @@ pass's own commit, Git keeps which commit completed each run: the commit that
 added the pass's current entry. That commit is the start of the next
 **Since last completed** run; nothing else is stored. `--json` returns
 `{ "action": "done", "status": "recorded", "pass", "lastRun", "path",
-"changedFiles" }`. A record that is not an object of known pass ids and UTC
-times fails listing and recording with `PASS_RECORD_INVALID`, naming the
+"changedFiles" }`, with `passes` for the Master pass. A record that is not an
+object of known pass ids and UTC times, with the Master pass's entry as above,
+fails listing and recording with `PASS_RECORD_INVALID`, naming the
 file.
 
 ## The identity pass

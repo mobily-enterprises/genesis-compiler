@@ -297,7 +297,14 @@ the project's own source and every item its lens adds, ticks each item only
 with evidence a reader can check, gives its chunks to several agents where the
 host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; what a deep run means is written once and each
-pass adds only its lens.
+pass adds only its lens. The Master pass runs every pass the project offers, or
+the ones a person names, deeply and one after another in a fixed order
+(security first, Deslop last), each committed with the whole test suite passing
+before the next starts; it keeps a ledger so an interrupted Master pass
+continues, records itself with the passes it ran, gives one combined report,
+and, once one has completed, also runs over the changes since it, each pass
+checking every changed file, the code around it and the whole app for what
+those changes duplicate or leave dead.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. The quality pass makes every state, edge

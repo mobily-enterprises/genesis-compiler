@@ -113,6 +113,9 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.match(text, /^security-pass: Security pass — Makes the app refuse what it should/mu);
   assert.match(text, /^ux-pass: User experience pass — Makes the main things people do short and clear/mu);
   assert.match(text, /^speed-pass: Speed pass — Makes the app and its tests fast/mu);
+  assert.equal(listed.master.id, 'master-pass');
+  assert.match(text, /^master-pass: Master pass — Runs every pass deeply/mu);
+  assert.match(text, /^ {2}runs, in order: security-pass, data-pass, quality-pass, speed-pass, ux-pass, identity-pass, ui-pass, deslop; last run: never$/mu);
 
   const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);
   assert.equal(recorded.action, 'done');
@@ -122,7 +125,15 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   const after = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
   assert.equal(after.passes.find(({ id }) => id === 'quality-pass').lastRun, recorded.lastRun);
   assert.match((await succeeds(['passes', 'done', 'data-pass', '--project-root', root])).stdout, /^data-pass: recorded \S+Z in genesis\/passes\.json$/mu);
-  for (const args of [['passes'], ['passes', 'done'], ['passes', 'list'], ['passes', 'done', 'deslop', 'ui-pass']]) {
+  // The Master pass records the passes it ran with it, in its order.
+  assert.match(
+    (await succeeds(['passes', 'done', 'master-pass', 'deslop', 'security-pass', '--project-root', root])).stdout,
+    /^master-pass: recorded \S+Z with security-pass, deslop in genesis\/passes\.json$/mu,
+  );
+  const master = await runCliInProcess(['passes', 'done', 'master-pass', 'work', '--project-root', root]);
+  assert.equal(master.code, 1);
+  assert.match(master.stderr, /^PASS_RECORD_PASSES_INVALID: /mu);
+  for (const args of [['passes'], ['passes', 'done'], ['passes', 'list'], ['passes', 'done', 'deslop', 'ui-pass'], ['passes', 'done', 'master-pass']]) {
     const refused = await runCliInProcess([...args, '--project-root', root]);
     assert.equal(refused.code, 1);
     assert.match(refused.stderr, /CLI_PASSES_ACTION_REQUIRED/u);

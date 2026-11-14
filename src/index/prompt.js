@@ -24,12 +24,15 @@ import { stableJson } from './utils.js';
 import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
-import { PASSES } from './passes.js';
+import { masterPassSection, masterRecordStep, masterSelection } from './master-pass.js';
+import { deepRequest, MASTER_PASS, PASSES } from './passes.js';
 import { PASS_RECORD_PATH, passRecordCommit, readPassRecord } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
 import { runGitText } from './process.js';
 
-const TASKS = new Set(['start', 'adopt', 'work', ...PASSES.map(({ task }) => task), 'program', 'blueprint', 'describe', 'review']);
+const TASKS = new Set([
+  'start', 'adopt', 'work', ...PASSES.map(({ task }) => task), MASTER_PASS.task, 'program', 'blueprint', 'describe', 'review',
+]);
 /** Every prompt task Genesis renders, the passes' tasks among them. */
 export const PROMPT_TASKS = Object.freeze([...TASKS]);
 // Each task's request when none is given. A pass task asked for bare runs as its pass, except Deslop and the UI pass,
@@ -41,6 +44,7 @@ const DEFAULT_REQUEST = {
   ...Object.fromEntries(PASSES.map(({ task, request }) => [task, request])),
   deslop: 'Deslop your own changes for the current task.',
   'ui-pass': 'UI pass your own changes for the current task.',
+  [MASTER_PASS.task]: MASTER_PASS.request,
   program: 'Refresh the complete useful Program for the code that exists now.',
   describe: 'Create or refresh the complete Blueprint and useful Program for the codebase that exists now.',
   review: 'Review the complete useful relationship between Blueprint, code, Program, and tests.',
@@ -170,8 +174,9 @@ function renderPrompt({
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
     ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run)] : []),
     ...(passGuidance?.deep ? ['', 'DEEP RUN', '', passGuidance.deep] : []),
+    ...(passGuidance?.master ? ['', 'MASTER PASS', '', passGuidance.master] : []),
     ...(passGuidance?.report ? ['', 'PASS REPORT', '', passGuidance.report.trim()] : []),
-    ...(passGuidance?.record ? ['', 'PASS RECORD', '', passRecordStep(passGuidance.task, Boolean(passGuidance.deep))] : []),
+    ...(passGuidance?.record ? ['', 'PASS RECORD', '', passGuidance.record] : []),
     '',
   ].join('\n');
 }
@@ -190,7 +195,7 @@ function passRuns(pass, since, deep) {
       commit: since.commit,
       commitsSince: since.commitsSince,
     }] : []),
-    ...(deep ? [{ id: 'deep', label: 'Deep', request: pass.request.replace(/\.$/u, ' deeply.') }] : []),
+    ...(deep ? [{ id: 'deep', label: 'Deep', request: deepRequest(pass) }] : []),
   ];
 }
 
@@ -198,11 +203,31 @@ async function projectPassRuns(root, pass, lastRun, deep) {
   return passRuns(pass, await passRecordCommit(root, pass.task, lastRun), deep);
 }
 
+// The Master pass's runs: the whole app, and the changes since its last completed run, each with the request for every
+// pass it offers and, as `selectedRequest`, the request for the passes a person chooses, `{passes}` standing for their
+// names separated by commas.
+function masterRuns(since) {
+  return passRuns(MASTER_PASS, since, false).map((run) => ({
+    ...run,
+    selectedRequest: run.request.replace(MASTER_PASS.title, `${MASTER_PASS.title} ({passes})`),
+  }));
+}
+
+// The commit of the Master pass's last completed run, and the commits since it, or null.
+function masterSince(root, record) {
+  return passRecordCommit(root, MASTER_PASS.task, record[MASTER_PASS.task]?.lastRun ?? null);
+}
+
+// A request's last paragraph: a host may frame Genesis's request with its own paragraphs before it.
+function lastParagraph(request) {
+  return request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
+}
+
 // The run a request asks for: one of the pass's runs whose request it is, alone or as the last paragraph after a host's
 // own framing. Genesis wrote those requests, so nothing is read into other wording: any other request, such as one
 // commit or the agent's own changes, runs the task and is never the pass.
 function requestedRun(runs, request) {
-  const last = request.trim().split(/\n[ \t]*\n/u).at(-1).trim();
+  const last = lastParagraph(request);
   return runs.find((run) => run.request === last) ?? null;
 }
 
@@ -219,6 +244,11 @@ function passRunScope(title, run) {
     return `This request is a deep ${title} run over the whole app: the project's own source in every subsystem, `
       + `whoever changed it and whenever, worked through item by item as DEEP RUN says. ${OWN_SOURCE}`;
   }
+  if (run.id === 'deep-since') {
+    return `This request is a deep ${title} run over the changes since commit ${run.commit}, the commit of the last `
+      + `completed ${MASTER_PASS.title}, judged against the whole app and worked through item by item as DEEP RUN says. `
+      + `Start from those changes: \`git diff ${run.commit}\` and the files it touches. ${OWN_SOURCE}`;
+  }
   return `This request is a ${title} run over the changes since commit ${run.commit}, the commit of its last completed `
     + `run, judged against the whole app. Start from those changes: \`git diff ${run.commit}\` and the files it touches. `
     + 'Then judge them against the rest of the project\'s own source, because what they duplicate, what they should '
@@ -226,32 +256,33 @@ function passRunScope(title, run) {
     + `where the run starts, not its limit. ${OWN_SOURCE}`;
 }
 
+// Where a deep run keeps its checklist, and a Master pass its ledger: in Git's own directory for this worktree, which is
+// never committed or pushed, so they survive an interrupted run and are found again when it continues.
+async function ledgerPath(root, name) {
+  return path.resolve(root, await runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${name}.md`]));
+}
+
 // How a deep run works, for every pass alike, written once in prompts/pass-deep.txt; each pass's skill adds only its
-// lens's checklist items. The run keeps its checklist in Git's own directory for this worktree, which is never
-// committed or pushed, so it survives an interrupted run and is found again when the run continues.
+// lens's checklist items.
 async function deepRunGuidance(root, task) {
-  const [checklist, guidance] = await Promise.all([
-    runGitText(root, ['rev-parse', '--git-path', `genesis/passes/${task}.md`]),
-    readInstalledAsset('pass-deep'),
-  ]);
-  return `Keep this run's checklist at \`${path.resolve(root, checklist)}\`.\n\n${guidance.trim()}`;
+  const [checklist, guidance] = await Promise.all([ledgerPath(root, task), readInstalledAsset('pass-deep')]);
+  return `Keep this run's checklist at \`${checklist}\`.\n\n${guidance.trim()}`;
 }
 
 // A pass task's selected Stack prose under its own heading, the pass run its request asks for with a deep run's
-// guidance, what every report of the pass states (whatever its scope, so no report overstates its coverage), and
-// whether its prompt records the pass: only for one of the pass's own runs, and only when the project's own Genesis
-// runs and records it. Null for other tasks.
+// guidance, what every report of the pass states (whatever its scope, so no report overstates its coverage), and its
+// record step: only for one of the pass's own runs, and only when the project's own Genesis runs and records it. Null
+// for other tasks.
 function passPromptGuidance({ pass, stack, run, support, report, deep }) {
   if (!pass) return null;
   return {
-    task: pass.task,
     title: pass.title,
     heading: pass.heading,
     text: stack[pass.field],
     run,
     deep,
     report,
-    record: Boolean(run) && support.unavailableFor(pass) === null,
+    record: run && support.unavailableFor(pass) === null ? passRecordStep(pass.task, Boolean(deep)) : '',
   };
 }
 
@@ -271,6 +302,26 @@ function passRecordStep(task, committed) {
     ]),
     'stopped early, was abandoned, or still has failing checks.',
   ].join('\n');
+}
+
+// The passes a Master pass runs: every pass the project's own Genesis runs, in the Master order.
+function masterOffered(support) {
+  return MASTER_PASS.order
+    .map((task) => PASSES.find((pass) => pass.task === task))
+    .filter((pass) => support.unavailableFor(pass) === null);
+}
+
+// A Master pass's prompt: the passes its request selects, in order, each with its own Deep run's request, the ledger
+// that lets an interrupted Master pass continue, and its record step. A request that is not one of its runs, or names
+// a pass the project does not offer, is refused here, before anything else is read.
+async function masterPromptGuidance({ root, request, support }) {
+  const record = await readPassRecord(root);
+  const offered = masterOffered(support);
+  const { run, passes } = masterSelection(lastParagraph(request), masterRuns(await masterSince(root, record)), offered);
+  return {
+    master: masterPassSection({ run, passes, ledger: await ledgerPath(root, MASTER_PASS.task) }),
+    record: masterRecordStep(),
+  };
 }
 
 function collaborationPromptContext(collaboration) {
@@ -544,6 +595,8 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * time from genesis/passes.json, or null), why the project's own Genesis cannot run it (`unavailable`, naming the
  * update, or null) and the runs it offers (`runs`, none when unavailable), each with a label and the request a host
  * sends for it as written. The top-level `unavailable` says why that Genesis runs no pass at all, or is null.
+ * `master` is the Master pass: the passes it runs, in its order, when it last finished and with which passes, why it
+ * cannot run, and its runs, each with the request for every pass and `selectedRequest` for the passes a person chooses.
  */
 export async function inspectProjectPasses({ projectRoot, stackPackages = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
@@ -552,6 +605,8 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
     readPassRecord(root),
     projectPassSupport(root),
   ]);
+  const masterUnavailable = support.unavailableFor(MASTER_PASS);
+  const masterRecord = record[MASTER_PASS.task] ?? null;
   return {
     contract: GENESIS_CONTRACTS.passes,
     unavailable: support.unavailable,
@@ -571,6 +626,18 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
         runs: unavailable ? [] : await projectPassRuns(root, pass, lastRun, support.deep),
       };
     })),
+    master: {
+      id: MASTER_PASS.task,
+      title: MASTER_PASS.title,
+      description: MASTER_PASS.description,
+      request: MASTER_PASS.request,
+      skill: `genesis-${MASTER_PASS.task}`,
+      lastRun: masterRecord?.lastRun ?? null,
+      lastPasses: masterRecord?.passes ?? null,
+      unavailable: masterUnavailable,
+      passes: masterUnavailable ? [] : masterOffered(support).map(({ task }) => task),
+      runs: masterUnavailable ? [] : masterRuns(await masterSince(root, record)),
+    },
   };
 }
 
@@ -588,24 +655,35 @@ export async function generateProjectPrompt({
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
-  // A pass task's prompt sends the agent to the project's own Genesis skill for it, so that Genesis must have it.
+  // A pass task's prompt sends the agent to the project's own Genesis skill for it, so that Genesis must have it; a
+  // Master pass runs other passes deeply through that Genesis, so it must run them too.
   const pass = PASSES.find((entry) => entry.task === task);
-  const passSupport = pass ? await projectPassSupport(root) : null;
+  const master = task === MASTER_PASS.task;
+  const passSupport = pass || master ? await projectPassSupport(root) : null;
   if (pass && !passSupport.has(pass)) {
     throw new GenesisError('PASS_UNAVAILABLE', passSupport.unavailableFor(pass), { pass: task });
   }
-  // The pass's runs, to recognise one of their requests; a malformed record leaves only the whole run, with a warning.
+  if (master && passSupport.unavailableFor(MASTER_PASS)) {
+    throw new GenesisError('PASS_UNAVAILABLE', passSupport.unavailableFor(MASTER_PASS), { pass: task });
+  }
+  // The pass's runs, to recognise one of their requests; a malformed record leaves only the whole and deep runs, with a
+  // warning. A Master pass since its last completed run runs each pass deeply over the same changes, so that request is
+  // the pass's too.
   const passWarnings = [];
   let runs = pass ? passRuns(pass, null, passSupport.deep) : [];
   if (pass) {
     try {
-      runs = await projectPassRuns(root, pass, (await readPassRecord(root))[task] ?? null, passSupport.deep);
+      const record = await readPassRecord(root);
+      runs = await projectPassRuns(root, pass, record[task] ?? null, passSupport.deep);
+      const since = passSupport.deep ? await masterSince(root, record) : null;
+      if (since) runs.push({ id: 'deep-since', request: deepRequest(pass, since.commit), commit: since.commit });
     } catch (error) {
       if (error?.code !== 'PASS_RECORD_INVALID') throw error;
       passWarnings.push(asDiagnostic(error));
     }
   }
   const run = pass ? requestedRun(runs, userRequest) : null;
+  const masterGuidance = master ? await masterPromptGuidance({ root, request: userRequest, support: passSupport }) : null;
   const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, stackPackages }) : null;
   if (openingInspection) {
     const inspection = openingInspection;
@@ -619,8 +697,8 @@ export async function generateProjectPrompt({
     readInstalledAsset(task),
     collaborationForPrompt(root),
     readEngineering(root),
-    pass ? readInstalledAsset('pass-report') : '',
-    run?.id === 'deep' ? deepRunGuidance(root, task) : '',
+    pass || master ? readInstalledAsset('pass-report') : '',
+    ['deep', 'deep-since'].includes(run?.id) ? deepRunGuidance(root, task) : '',
   ]);
   const sessionPrompt = stableSessionPromptParts({
     collaboration,
@@ -764,7 +842,7 @@ export async function generateProjectPrompt({
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
     postChange: task === 'work' ? stack.postChange : '',
-    passGuidance: passPromptGuidance({
+    passGuidance: masterGuidance ? { ...masterGuidance, report: passReport } : passPromptGuidance({
       pass,
       stack,
       run,

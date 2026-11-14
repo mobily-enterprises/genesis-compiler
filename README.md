@@ -188,11 +188,11 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, ten project Agent Skills,
+empty optional Stack, the current `genesis/version`, eleven project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
-`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass` and `genesis-speed-pass`), each with standard `SKILL.md` and
+`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass` and `genesis-speed-pass`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
 `agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -257,6 +257,7 @@ files alone does not refresh its existing context.
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
 | `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
 | `genesis passes done <pass>` | Records in `genesis/passes.json` that a pass finished now; every pass run's prompt ends with it. |
+| `genesis passes done master-pass <pass...>` | Records that a Master pass finished now, with the passes it ran; its prompt ends with it. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
@@ -700,6 +701,21 @@ the refusal it saw. It splits the work by subsystem across several agents where
 the host can run them, commits its own work in small steps, and opens its report
 with the count of items ticked. Every pass report, deep or not, says what it
 read in full and what it only searched.
+
+A Master pass runs every pass deeply, one after another, or only the passes
+named, such as `Master pass (security, data, deslop) the whole app.`, always in
+one order: security, data, quality, speed, user experience, visual identity, UI
+and Deslop. Each pass is its own Deep run from its own prompt, and is committed
+with the whole test suite passing before the next starts; a ledger lets an
+interrupted Master pass continue, and one combined report covers every pass.
+Once a Master pass is committed, it also runs over the changes since it: each
+pass checks every changed file, the code those changes call or replace, and the
+whole app for what they duplicate or leave dead.
+
+```bash
+genesis prompt --task master-pass
+genesis prompt --task master-pass "Master pass (security, data, deslop) the whole app."
+```
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

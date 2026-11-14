@@ -21,6 +21,7 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-security-pass/SKILL.md`
 - `skills/genesis-ux-pass/SKILL.md`
 - `skills/genesis-speed-pass/SKILL.md`
+- `skills/genesis-master-pass/SKILL.md`
 
 ## Public contract
 

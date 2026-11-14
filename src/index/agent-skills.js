@@ -17,7 +17,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { asDiagnostic, GenesisError } from './errors.js';
 import { claudeSkillLinks } from './claude-hooks.js';
-import { PASSES } from './passes.js';
+import { MASTER_PASS, PASSES } from './passes.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -35,12 +35,13 @@ const SKILL_FIELDS = new Set([
   'allowed-tools',
 ]);
 
-// This release's Genesis workflow skills: the project and Program skills, and one for each pass. Its skills
-// directory holds exactly these, as every release's does (see projectGenesis).
+// This release's Genesis workflow skills: the project and Program skills, one for each pass and one for the Master
+// pass. Its skills directory holds exactly these, as every release's does (see projectGenesis).
 export const CORE_SKILL_NAMES = Object.freeze([
   'genesis-project',
   'genesis-program',
   ...PASSES.map(({ task }) => `genesis-${task}`),
+  `genesis-${MASTER_PASS.task}`,
 ]);
 
 function invalidSkill(message, details = {}) {

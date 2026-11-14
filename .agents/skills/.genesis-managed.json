@@ -13,6 +13,10 @@
       "hash": "sha256:a58200d960be23b09097dca1143beb04fc812b6eade59da4b7627343af3bb6a2",
       "source": "genesis:skills/genesis-identity-pass"
     },
+    "genesis-master-pass": {
+      "hash": "sha256:4f7351b4d8a48741bc549f150dd7fe3d6f1fe5931b7ccafef322b55c19b3aa57",
+      "source": "genesis:skills/genesis-master-pass"
+    },
     "genesis-program": {
       "hash": "sha256:3641fc1ae2b9688f4acffa1034b07bbb1607e74aa4f4aea4da91d1441d4b2653",
       "source": "genesis:skills/genesis-program"
