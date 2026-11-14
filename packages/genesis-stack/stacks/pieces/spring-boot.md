@@ -121,10 +121,11 @@ https://docs.spring.io/spring-boot/
 - Environments with Spring Boot. Apply the "Environments" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` through
   profiles: `SPRING_PROFILES_ACTIVE` is the environment's name
-  (`development`, `staging` or `production`, and `test` in tests), its values
-  live in `application-staging.properties` and the like, and a startup check
-  refuses to start unless exactly one of those is active, since with none
-  Spring quietly runs its `default` profile. Staging's mail sender is a
+  (`development`, `staging` or `production`), its values live in
+  `application-staging.properties` and the like, and a startup check refuses
+  to start unless exactly one of those, or `test`, is active, since with none
+  Spring quietly runs its `default` profile. Test classes take `test` from
+  `@ActiveProfiles("test")`. Staging's mail sender is a
   `@Profile("staging")` bean that sends only to the test address.
 
 ## Adoption

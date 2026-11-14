@@ -125,7 +125,8 @@ documentation: https://expressjs.com/
   error messages, and `APP_ENV` names the environment. One module reads
   `APP_ENV`, refuses a missing or unknown name, and decides the mail
   transport, payment keys and development shortcuts; nothing branches on
-  `NODE_ENV` or on `app.get('env')`, which mirrors it.
+  `NODE_ENV` or on `app.get('env')`, which mirrors it. The test script sets
+  `APP_ENV=test` itself, over the shell's.
 
 ## Adoption
 

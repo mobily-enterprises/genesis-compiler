@@ -71,7 +71,8 @@ scheduled jobs, settings) and when to tell the person an app runs on one
 server only; each framework piece names its own switches for it. Its
 "Environments" section says how deployed software tells development, staging
 and production apart: one setting names the environment and decides
-behaviour, the build mode stays separate, staging never reaches real people,
+behaviour, the build mode stays separate, test runs keep the framework's own
+test name set by its test runner, staging never reaches real people,
 each environment has its own data and keys, and a missing name refuses to
 start; each framework piece maps it onto that framework's own names.
 Project policy and explicit user requests still govern broad and final checks.

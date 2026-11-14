@@ -120,9 +120,8 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     the whole history: run `php artisan schema:dump`, for the testing
     connection too, and commit `database/schema/`. `WithCachedConfig` loads
     configuration once per run.
-  - Tests never use `.env`'s database: `phpunit.xml` sets `APP_ENV=test`, and
-    it and `.env.test`, which Laravel loads for that name, name a test
-    database.
+  - Tests never use `.env`'s database: `phpunit.xml` and `.env.testing` name a
+    test database for `APP_ENV=testing`.
   - Keep `config/app.php`'s fail-closed defaults (`APP_ENV` falls back to
     `production`, `APP_DEBUG` to `false`), and never deploy `APP_DEBUG=true`.
   - Authorization runs only where it is called: `Gate::authorize`, the `can`
@@ -146,20 +145,19 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   event.
 - Environments with Laravel. Apply the "Environments" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` through
-  Laravel's own `APP_ENV`. Laravel's convention is `local` and `testing`;
-  every Genesis stack uses `development` and `test` instead, so all of them
-  read the same four names, and a service provider refuses to boot on any
-  other. Check `app()->environment('development')`, never `isLocal()`, and
-  change local-only tooling registered under `environment('local')`
-  (Telescope's published provider, for example) to that check; adopting an
-  app renames its `local` and `.env.testing` too. `phpunit.xml` sets
-  `<env name="APP_ENV" value="test" force="true"/>`, since without `force` a
-  shell's `APP_ENV` wins, and Laravel then loads `.env.test`. Laravel's
-  `runningUnitTests()` answers only for `testing`, so its CSRF middleware no
-  longer steps aside in feature tests: the base `TestCase` calls
-  `$this->withoutMiddleware(ValidateCsrfToken::class)` in `setUp()` (Laravel
-  10: the app's own `VerifyCsrfToken`). Deployed environments, staging
-  included, set `APP_DEBUG=false`. Development keeps `MAIL_MAILER=log`;
+  Laravel's own `APP_ENV`. Development is `development`, not Laravel's
+  conventional `local`, so every stack reads the same names: check
+  `app()->environment('development')`, never `isLocal()`, and change
+  local-only tooling registered under `environment('local')` (Telescope's
+  published provider, for example) to that check; adopting an app renames its
+  `local`. Tests keep Laravel's own `testing`, because its test helpers depend
+  on it (`runningUnitTests()`, which lets feature tests post without a CSRF
+  token, answers only for `testing`): `phpunit.xml` sets
+  `<env name="APP_ENV" value="testing" force="true"/>`, since without `force`
+  a shell's `APP_ENV` wins, and Laravel then loads `.env.testing`. A service
+  provider refuses to boot on any name but `development`, `testing`,
+  `staging` and `production`. Deployed environments, staging included, set
+  `APP_DEBUG=false`. Development keeps `MAIL_MAILER=log`;
   staging calls `Mail::alwaysTo(...)` with its test address from a service
   provider's `boot` when `$this->app->environment('staging')`, which also
   drops cc and bcc.

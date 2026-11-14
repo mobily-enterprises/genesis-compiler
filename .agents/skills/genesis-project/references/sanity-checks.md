@@ -476,11 +476,15 @@ sends, charges or notifies, or a development shortcut, and before a release.
 Software that is never deployed (a library, a command-line tool) can skip it.
 
 **Good:** when possible:
-- One setting names the environment (`development`, `staging`, `production`,
-  and `test` inside automated test runs), and every decision that depends on
-  where the software runs reads only it, through one helper: what it sends,
-  which development shortcuts it allows, and any notice of the environment it
-  shows. One switch is one thing to check; several drift apart.
+- One setting names the environment (`development`, `staging` or
+  `production`), and every decision that depends on where the software runs
+  reads only it, through one helper: what it sends, which development
+  shortcuts it allows, and any notice of the environment it shows. One switch
+  is one thing to check; several drift apart.
+- Automated test runs use the framework's own test name (`test`, or
+  `testing` in some), and the test runner sets it, over whatever the shell
+  holds: the framework's test helpers depend on that name, and nothing outside
+  the tests should ever set it.
 - The build or optimisation mode (a minified bundle, a library's production
   mode) is a separate setting and never decides behaviour: staging runs
   production's optimised build while still acting as staging.

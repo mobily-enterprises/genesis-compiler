@@ -191,8 +191,9 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /\(expand, then contract\)/u);
   assert.match(sanityChecks, /When the app can run on one server only[\s\S]+?tell the person plainly/u);
   assert.match(sanityChecks, /^## Environments$/mu);
-  assert.match(sanityChecks, /One setting names the environment[\s\S]+?every decision that depends on\s+where the software runs reads only it/u);
+  assert.match(sanityChecks, /One setting names the environment[\s\S]+?every\s+decision\s+that\s+depends\s+on\s+where\s+the\s+software\s+runs\s+reads\s+only\s+it/u);
   assert.match(sanityChecks, /The build or optimisation mode[\s\S]+?never decides behaviour/u);
+  assert.match(sanityChecks, /Automated test runs use the framework's own test name[\s\S]+?the test runner sets it/u);
   assert.match(sanityChecks, /Staging acts like production but never reaches real people/u);
   assert.match(sanityChecks, /Each environment has its own data, buckets, keys and sender accounts/u);
   assert.match(sanityChecks, /A missing or unknown environment name refuses to start/u);

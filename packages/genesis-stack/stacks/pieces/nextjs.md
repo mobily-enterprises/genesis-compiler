@@ -137,7 +137,8 @@ framework documentation: https://nextjs.org/docs
   holds nothing that differs between them. `APP_ENV` names the environment,
   read on the server per request by one module that refuses a missing or
   unknown name; a `NEXT_PUBLIC_` copy is frozen into the build, so the one
-  build promoted from staging would still say staging.
+  build promoted from staging would still say staging. The test script sets
+  `APP_ENV=test` itself, over the shell's.
 
 ## Adoption
 

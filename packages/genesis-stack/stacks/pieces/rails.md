@@ -165,9 +165,11 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   apart read it, never `Rails.env`; staging takes its keys from its own
   settings, not production's credentials, and registers an Action Mailer
   interceptor (the guide's `SandboxEmailInterceptor`) that sends to its test
-  address. The Rails guides instead make staging an environment of its own,
-  `config/environments/staging.rb` (which can `require_relative "production"`)
-  run with `RAILS_ENV=staging`; choosing that moves `RAILS_ENV` from the
+  address. Tests keep Rails's own `test`: `test/test_helper.rb` (or
+  `spec/rails_helper.rb`) sets `ENV["APP_ENV"] = "test"` beside its
+  `RAILS_ENV`, over the shell's. The Rails guides instead make staging an
+  environment of its own, `config/environments/staging.rb` (which can
+  `require_relative "production"`) run with `RAILS_ENV=staging`; choosing that moves `RAILS_ENV` from the
   Deployment into each environment's settings and needs a `staging` entry in
   `database.yml` and the Gemfile's `:production` gems in `:staging` too.
 

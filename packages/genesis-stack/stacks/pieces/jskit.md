@@ -56,9 +56,10 @@ https://mobily-enterprises.github.io/jskit-ai/
   create users for it.
 - Environments with JSKIT. Apply the "Environments" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` through
-  `APP_ENV`: `development` (`test` inside automated test runs), `staging` or
-  `production`. JSKIT's development and test commands set it, and each deployed
-  environment's settings supply it. JSKIT and application code decide side
+  `APP_ENV`: `development`, `staging` or `production`, and JSKIT's own `test`
+  inside automated test runs. JSKIT's development command sets `development`
+  and its test commands `test`; each deployed environment's settings supply
+  `staging` or `production`. JSKIT and application code decide side
   effects, development shortcuts, the environment banner and test databases
   through JSKIT's one helper for it, never `NODE_ENV`; a missing or unknown
   `APP_ENV`, or a leftover `SIDE_EFFECTS`, refuses to start. Staging sends

@@ -44,7 +44,8 @@ pieces add what a second copy needs from them, SQLite saying it keeps an app on
 one server. Each framework piece's "Environments with <stack>" guidance maps
 the guide's "Environments" section onto that framework: where the environment
 name lives (`APP_ENV`, Spring profiles, ASP.NET Core's own setting), how its
-build mode stays separate, and how staging's mail reaches test addresses only;
+build mode stays separate, which test name its test runner sets, and how
+staging's mail reaches test addresses only;
 the language pieces point deployed processes at that section.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from

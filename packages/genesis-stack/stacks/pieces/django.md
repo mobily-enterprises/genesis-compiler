@@ -147,7 +147,9 @@ https://docs.djangoproject.com/
   outside development. Split settings modules stay (a staging module
   importing the production one), chosen from `APP_ENV` rather than by a
   `DJANGO_SETTINGS_MODULE` per environment, which `manage.py`, `wsgi.py` and
-  `asgi.py` silently default with `setdefault`. Development keeps the console
+  `asgi.py` silently default with `setdefault`. Test runs name themselves
+  `test` where settings already detect them (a test settings module or
+  `sys.argv[1:2] == ["test"]`), over the shell's. Development keeps the console
   email backend; staging's backend subclasses the production one and, in
   `send_messages()`, sends each message only to the test address.
 
