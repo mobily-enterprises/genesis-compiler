@@ -66,8 +66,9 @@ not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
 runs (the whole app, the changes since its last completed run judged against
-the whole app, or a deep run), and its scope is the one that section states,
-whatever the defaults below say. A deep run's prompt also has a `DEEP RUN`
+the whole app, or a deep run) or a run over the changes since a base commit the
+request names, and its scope is the one that section states, whatever the
+defaults below say. A deep run's prompt also has a `DEEP RUN`
 section; follow it with "Deep run" below.
 
 - **The whole app (default).** Every main task a person comes to do, from

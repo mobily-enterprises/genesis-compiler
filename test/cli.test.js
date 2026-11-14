@@ -105,8 +105,8 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   const listed = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
   assert.equal(listed.inspection, 'passes');
   assert.equal(listed.contract, 'genesis.passes.v1');
-  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass']);
-  assert.deepEqual(listed.passes.map(({ lastRun }) => lastRun), [null, null, null, null, null, null, null, null]);
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review']);
+  assert.deepEqual(listed.passes.map(({ lastRun }) => lastRun), [null, null, null, null, null, null, null, null, null]);
   const text = (await succeeds(['inspect', 'passes', '--project-root', root])).stdout;
   assert.match(text, /^identity-pass: Visual identity — Gives the app a look of its own/mu);
   assert.match(text, /^ {2}recommended once a first working version exists; Stack guidance: yes; last run: never$/mu);
@@ -115,7 +115,7 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.match(text, /^speed-pass: Speed pass — Makes the app and its tests fast/mu);
   assert.equal(listed.master.id, 'master-pass');
   assert.match(text, /^master-pass: Master pass — Runs every pass deeply/mu);
-  assert.match(text, /^ {2}runs, in order: security-pass, data-pass, quality-pass, speed-pass, ux-pass, identity-pass, ui-pass, deslop; last run: never$/mu);
+  assert.match(text, /^ {2}runs, in order: review, security-pass, data-pass, quality-pass, speed-pass, ux-pass, identity-pass, ui-pass, deslop; last run: never$/mu);
 
   const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);
   assert.equal(recorded.action, 'done');

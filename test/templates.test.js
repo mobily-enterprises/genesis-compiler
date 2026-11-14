@@ -100,7 +100,7 @@ test('applying a template preserves authored context and history and records the
     'The empty destination bootstrap must not replace the starter map that owns its Program');
   assert.equal((await exec('git', ['rev-parse', 'HEAD'], { cwd: target })).stdout.trim(), before);
   assert.equal((await inspectProject({ projectRoot: target, stackPackages })).state, 'ready');
-  for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass', 'genesis-identity-pass', 'genesis-quality-pass', 'genesis-data-pass', 'genesis-security-pass', 'genesis-ux-pass', 'genesis-speed-pass', 'genesis-master-pass']) {
+  for (const name of ['genesis-project', 'genesis-program', 'genesis-deslop', 'genesis-ui-pass', 'genesis-identity-pass', 'genesis-quality-pass', 'genesis-data-pass', 'genesis-security-pass', 'genesis-ux-pass', 'genesis-speed-pass', 'genesis-review', 'genesis-master-pass']) {
     const link = path.join(target, '.claude/skills', name);
     assert.equal((await lstat(link)).isSymbolicLink(), true);
     assert.equal(await readlink(link), `../../.agents/skills/${name}`);

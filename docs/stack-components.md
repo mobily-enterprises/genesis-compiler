@@ -143,7 +143,7 @@ Concise technology context.
 
 `Description`, `Guidance`, `Adoption`, `Post-change`, and each pass's section
 (`Deslop`, `UI pass`, `Identity pass`, `Quality pass`, `Data pass`,
-`Security pass`, `User experience pass`, `Speed pass`) are prose.
+`Security pass`, `User experience pass`, `Speed pass`, `Review`) are prose.
 `Requires` and `Conflicts` define component selection. `Skill` names one
 complete authoritative Agent Skill directory. `Indexers` selects installed
 structural adapters.

@@ -1,7 +1,9 @@
 # Passes
 
 A pass is an operation a person asks for by name over the whole app. It never
-runs because an agent turn finished. Genesis has eight:
+runs because an agent turn finished; a host may run one over the changes since a
+base it chooses, such as where a piece of work started, when the person asked
+for that (see [Runs over a base](#runs-over-a-base)). Genesis has nine:
 
 | Pass | Task | Pass request | What it does |
 |---|---|---|---|
@@ -13,14 +15,21 @@ runs because an agent turn finished. Genesis has eight:
 | Security pass | `security-pass` | `Security pass the whole app.` | Makes every way in refuse what it should, each fix proved by trying the attack. |
 | User experience pass | `ux-pass` | `User experience pass the whole app.` | Makes the main tasks short and clear, each walked before and after. |
 | Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes tests, screens and requests take the time their work needs, each wait measured before and after. |
+| Review | `review` | `Review the whole app.` | Checks the work and its tests against what the app should do, writing only tests. |
 
 Each pass is also an ordinary prompt task that a request can narrow: a section
 (`Quality pass the Orders section`), the agent's own changes, or explicit
 commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
-keeps its task's default, the agent's own changes for the current task; the
-other six tasks default to their pass request. Only a pass's own runs are the
-pass, and only they are recorded. The [Master pass](#the-master-pass) runs
-them deeply, one after another.
+keeps its task's default, the agent's own changes for the current task, and a
+bare `Review` keeps its own, the relationship between Blueprint, code, Program
+and tests; the other six tasks default to their pass request. Only a pass's own
+runs are the pass, and only they are recorded. The
+[Master pass](#the-master-pass) runs them deeply, one after another.
+
+The review was a task before it was a pass, and its prompt carries all its
+instructions (`selfContained` in `src/index/passes.js`). A project whose own
+Genesis predates the Review pass still runs the review task and its runs over a
+base; it has no Review run of its own, Deep run or record until it updates.
 
 ## Runs
 
@@ -54,6 +63,30 @@ neither and is never recorded.
 genesis prompt --task deslop "Deslop the whole app."
 genesis prompt --task deslop "Deslop: the changes since commit a1b2c3d, judged against the whole app."
 genesis prompt --task security-pass "Security pass the whole app deeply."
+```
+
+## Runs over a base
+
+A host may run a pass over the changes since a base commit it chooses, such as
+the commit where a piece of work started, when a person asked it to, for
+example after each completed plan. The listing gives each pass the requests as
+`sinceBase`, with `{base}` standing for the commit's hash:
+
+- `<Title>: the changes since base commit {base}, judged against the whole
+  app.` The scope is that of a run since the last completed one, starting from
+  `git diff <base>`.
+- `<Title> deeply: the changes since base commit {base}, judged against the
+  whole app.`, when the project's own Genesis runs Deep runs: the same changes
+  worked through item by item as a [deep run](#deep-runs).
+
+Genesis adds the `PASS RUN` section (and the deep form's `DEEP RUN` section)
+and never a `PASS RECORD` step: a run over a base is not one of the pass's own
+runs, so it never moves the pass's last completed run, which stays with the
+whole, deep and since-last runs a person starts. A base that is not a commit
+of the repository is refused with `PASS_REQUEST_INVALID`.
+
+```bash
+genesis prompt --task review "Review: the changes since base commit a1b2c3d, judged against the whole app."
 ```
 
 ## Deep runs
@@ -125,10 +158,11 @@ one committed and tested. It is explicit, like every pass.
   pass's id or title works, with or without "pass", separated by commas or
   "and". A name no offered pass has is refused with `PASS_UNKNOWN`, naming the
   passes it can run; any other request is refused with `PASS_REQUEST_INVALID`.
-- **In one order**, whatever order they were named in: security, data,
-  quality, speed, user experience, visual identity, UI, Deslop. Security comes
-  first so later passes build on the access it fixes, and Deslop last so it
-  cleans up after the others. An agent that sees a reason in a project for
+- **In one order**, whatever order they were named in: review, security, data,
+  quality, speed, user experience, visual identity, UI, Deslop. The review
+  comes first so every later pass starts from tested work, security next so
+  later passes build on the access it fixes, and Deslop last so it cleans up
+  after the others. An agent that sees a reason in a project for
   another order says so in its report rather than changing it.
 - **Each pass is its own Deep run.** The prompt's `MASTER PASS` section lists
   each selected pass with the exact request of its Deep run; the agent
@@ -181,7 +215,7 @@ contracts fit any software, a web app, a command-line program or a game, and
 point at the engineering approach and the sanity checks guide rather than
 repeating them. A selected Stack component adds its technology's half under
 the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`,
-`## Security pass`, `## User experience pass`, `## Speed pass`), normally a
+`## Security pass`, `## User experience pass`, `## Speed pass`, `## Review`), normally a
 pointer to the technology's own documentation, composed into the prompt as `SELECTED STACK
 IDENTITY PASS GUIDANCE` and so on. A project may add to or override that prose
 in `genesis/stack/<component>.md`.
@@ -236,7 +270,11 @@ genesis inspect passes --json
           "files": 412,
           "lines": 38950
         }
-      ]
+      ],
+      "sinceBase": {
+        "request": "Visual identity: the changes since base commit {base}, judged against the whole app.",
+        "deep": "Visual identity deeply: the changes since base commit {base}, judged against the whole app."
+      }
     }
   ],
   "master": {
@@ -248,7 +286,7 @@ genesis inspect passes --json
     "lastRun": "2026-03-01T12:00:00Z",
     "lastPasses": ["security-pass", "data-pass", "deslop"],
     "unavailable": null,
-    "passes": ["security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
+    "passes": ["review", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
     "runs": [
       {
         "id": "whole",
@@ -276,12 +314,12 @@ genesis inspect passes --json
 The library call `inspectPasses({ projectRoot, stackPackages })` returns the
 same object without `inspection`. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
-`security-pass`, `ux-pass`, `speed-pass`.
+`security-pass`, `ux-pass`, `speed-pass`, `review`.
 
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   <run request>` or `generatePrompt({ task: id, request: run.request })`.
 - `title` and `description` are short display text.
-- `recommend.when` is `after-change` (Deslop and the UI pass), `first-version`
+- `recommend.when` is `after-change` (Deslop, the UI pass and the review), `first-version`
   (identity) or `periodic` (quality, data, security, user experience and
   speed); `recommend.hint` says it in words. Both are hints, never a schedule:
   the host decides when to suggest a pass.
@@ -304,6 +342,11 @@ same object without `inspection`. `passes` lists every pass in a stable order:
 - `unavailable` is null when the project's own Genesis runs the pass. Otherwise
   it says why, naming the update, and `runs` is empty. The top-level
   `unavailable` is set when that Genesis runs no pass at all.
+- `sinceBase` holds the requests of a [run over a base](#runs-over-a-base),
+  `{base}` standing for the commit: `request`, and `deep` when the project's own
+  Genesis runs Deep runs (otherwise null). It is null when the pass is
+  unavailable, except for the review, whose prompt needs nothing from that
+  Genesis. A host fills in `{base}` and sends it as written.
 - `master` is the [Master pass](#the-master-pass): its `passes`, the ids of the
   passes it runs, in the order it runs them; `lastRun` and `lastPasses`, when
   it last finished and which passes it ran then, or null; `unavailable`, set when
@@ -461,3 +504,17 @@ measures the whole wait end to end. It never raises a time limit, adds
 retries, or shrinks realistic data or coverage to get faster, and it reports
 each wait before and after in absolute numbers, with the whole suite's wall
 time, keeping a count-based test for each fix where a count can guard it.
+
+## The review
+
+The agent compares Blueprint intent, observable implementation, tests, the
+Program and recorded verification in both directions, and judges the tests as
+part of the work: each changed behavior has a test that would fail without it,
+none was weakened, skipped or loosened to pass, and none costs more than its
+work. It reports what makes requests or tests slower than their work, behavior
+a refactor dropped, and protections nothing enforces, and runs the tests the
+scope needs, reporting what actually ran. It writes only tests: every other
+finding is reported with the smallest sensible correction and left unchanged.
+Its Deep run puts every behavior the source exposes, every test file and every
+list, batch and write path on the checklist. The prompt is `prompts/review.txt`
+and the workflow skill `genesis-review`.

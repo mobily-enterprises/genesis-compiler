@@ -281,14 +281,20 @@ behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
-Deslop is one of eight passes a person asks for by name, each with its own
+Deslop is one of nine passes a person asks for by name, each with its own
 workflow skill and Stack field. A pass covers the whole app: it runs over the
 project's own source, never generated, vendored or dependency files, or over
 the changes since its last completed run judged against the whole app, each
 with a request Genesis writes. As prompt tasks, a bare Deslop or UI pass keeps
-to the agent's own changes, the identity, quality, data, security, user
+to the agent's own changes, a bare review keeps to the relationship between
+Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience and speed tasks default to their pass, and any of them can be
 narrowed to a section or explicit commits; only a pass's own runs are recorded.
+The review was a task before it was a pass and still runs as one where the
+project's own Genesis predates its pass. A host may also run any pass over the
+changes since a base it chooses, such as where a piece of work started; Genesis
+writes that request too and never records such a run, so it never moves the
+pass's last completed run.
 Every pass report, whatever its scope, says what it read in full and what it
 only searched or sampled, gives its coverage in numbers, and calls a run whole
 or complete only when it covered every item in its scope. Every pass also runs
@@ -299,7 +305,7 @@ host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; what a deep run means is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, deeply and one after another in a fixed order
-(security first, Deslop last), each committed with the whole test suite passing
+(the review first, then security, Deslop last), each committed with the whole test suite passing
 before the next starts; it keeps a ledger so an interrupted Master pass
 continues, records itself with the passes it ran, gives one combined report,
 and, once one has completed, also runs over the changes since it, each pass

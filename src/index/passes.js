@@ -6,7 +6,11 @@
  * The task's request when none is given is the task's own (prompt.js), which for Deslop and the UI pass stays the
  * agent's own changes.
  * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
- * (`when`: `after-change`, `first-version` or `periodic`), never a schedule.
+ * (`when`: `after-change`, `first-version` or `periodic`), never a schedule. A host may also run a pass over the
+ * changes since a base commit it chooses, such as where a piece of work started (baseRequest); Genesis never records
+ * those runs, so they never move the pass's last completed run.
+ * `selfContained` marks a pass whose prompt carries all its instructions, without its skill: it was a task before it
+ * was a pass, so it still runs as that task, and over a base, where the project's own Genesis lacks the pass.
  */
 export const PASSES = Object.freeze([
   {
@@ -89,20 +93,34 @@ export const PASSES = Object.freeze([
     field: 'speedPass',
     heading: 'SELECTED STACK SPEED PASS GUIDANCE',
   },
+  {
+    task: 'review',
+    title: 'Review',
+    description: 'Checks the work against what the app should do: a test that would fail without each behavior, nothing weakened or skipped, and gaps between intent, code and explanation, changing only tests.',
+    recommend: { when: 'after-change', hint: 'after each saved change' },
+    request: 'Review the whole app.',
+    section: 'Review',
+    field: 'review',
+    heading: 'SELECTED STACK REVIEW GUIDANCE',
+    selfContained: true,
+  },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
 
 /**
  * The Master pass: the passes run deeply, one after another, each as its own Deep run, committed and tested before the
  * next starts. It runs every pass the project offers, or the ones a request names, always in `order`, whatever order
- * they were named in: security first, so later passes build on the access it fixes, and Deslop last, so it cleans up
- * after what the others changed. Every pass has a place in `order`; a pass added later takes one there.
+ * they were named in: the review first, so every later pass starts from tested work, then security, so later passes
+ * build on the access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a place
+ * in `order`; a pass added later takes one there.
  */
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
   title: 'Master pass',
   description: 'Runs every pass deeply, one after another, or the passes you choose, committing and running the whole test suite after each.',
   request: 'Master pass the whole app.',
-  order: Object.freeze(['security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop']),
+  order: Object.freeze([
+    'review', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop',
+  ]),
 });
 
 /**
@@ -115,4 +133,14 @@ export function deepRequest(pass, commit = null) {
   return commit
     ? `${pass.title} deeply: the changes since commit ${commit}, judged against the whole app.`
     : pass.request.replace(/\.$/u, ' deeply.');
+}
+
+/**
+ * The request of a run over the changes since a base commit a host chooses, judged against the whole app, or of its
+ * deep form; `{base}` stands for the commit. Genesis never records these runs.
+ * @param {{ title: string }} pass
+ * @param {boolean} [deep]
+ */
+export function baseRequest(pass, deep = false) {
+  return `${pass.title}${deep ? ' deeply' : ''}: the changes since base commit {base}, judged against the whole app.`;
 }

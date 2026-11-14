@@ -188,11 +188,11 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, eleven project Agent Skills,
+empty optional Stack, the current `genesis/version`, twelve project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
-`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass` and `genesis-speed-pass`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
+`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass` and `genesis-review`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
 `agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -705,8 +705,8 @@ what it read in full and what it only searched.
 
 A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
-one order: security, data, quality, speed, user experience, visual identity, UI
-and Deslop. Each pass is its own Deep run from its own prompt, and is committed
+one order: review, security, data, quality, speed, user experience, visual
+identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
 with the whole test suite passing before the next starts; a ledger lets an
 interrupted Master pass continue, and one combined report covers every pass.
 Once a Master pass is committed, it also runs over the changes since it: each

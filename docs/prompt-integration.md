@@ -318,7 +318,10 @@ request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. A deep run's prompt also
 carries the shared `DEEP RUN` section. A pass the project's own Genesis
-cannot run carries `unavailable` and no runs. The listing's `master` entry is
+cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
+request, and its deep form, of a run over the changes since a base commit the
+host chooses (`{base}` stands for it), such as where a piece of work started;
+Genesis scopes that run to the base and never records it. The listing's `master` entry is
 the Master pass: a host sends its run's `request` for every pass, or its
 `selectedRequest` with the chosen pass titles in place of `{passes}`, and the
 `master-pass` prompt lists each pass's own Deep run request in its `MASTER PASS`

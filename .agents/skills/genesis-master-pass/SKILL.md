@@ -60,10 +60,10 @@ it again.
 
 The prompt's `MASTER PASS` section lists the passes to run, in order, each with
 the exact request of its own Deep run. Run them in that order, whatever order
-they were named in: security first, so later passes build on the access it
-fixes, and Deslop last, so it cleans up after what the others changed. If you
-see a reason in this project for another order, say so in the report rather
-than changing it.
+they were named in: the review first, so every later pass starts from tested
+work, then security, so later passes build on the access it fixes, and Deslop
+last, so it cleans up after what the others changed. If you see a reason in
+this project for another order, say so in the report rather than changing it.
 
 Each pass runs as that pass's own Deep run, from its own prompt. Its `DEEP RUN`
 section says how the checklist, evidence, chunks, agents, commits and report

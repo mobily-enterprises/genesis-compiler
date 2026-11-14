@@ -26,6 +26,7 @@ const CORE_SKILLS = [
   'genesis-program',
   'genesis-project',
   'genesis-quality-pass',
+  'genesis-review',
   'genesis-security-pass',
   'genesis-speed-pass',
   'genesis-ui-pass',

@@ -54,6 +54,7 @@ technology guidance for an agent the person already uses.
 - `prompts/blueprint.txt`
 - `prompts/describe.txt`
 - `prompts/review.txt`
+- `skills/genesis-review/SKILL.md`
 
 ## Public contract
 
@@ -137,10 +138,18 @@ full and what it only searched or sampled), its coverage in numbers, and calls
 a run whole or complete only when every item in its scope was covered.
 `projectPassSupport()` reads what the project's own Genesis ships: its
 `genesisContracts.passRuns` and `deepRuns` declarations and its skills folder; a pass task whose
-skill it lacks fails with `PASS_UNAVAILABLE`, naming the update.
+skill it lacks fails with `PASS_UNAVAILABLE`, naming the update, except the
+review, a task before it was a pass (`selfContained`): its prompt needs no
+skill, so there it still runs as that task and over a base, with no run of its
+own. `baseRun()` recognises a run over the changes since a base commit a host
+chose, `<pass title>: the changes since base commit <hash>, judged against the
+whole app.` or its deep form (`baseRequest()`, listed as each pass's
+`sinceBase`); it refuses a base that is not a commit with
+`PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
+`PASS RECORD` step, so the pass's last completed run never moves.
 The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
-runs passes deeply, one after another, in one fixed order (security, data,
-quality, speed, user experience, identity, UI, Deslop). The listing gives it as
+runs passes deeply, one after another, in one fixed order (review, security,
+data, quality, speed, user experience, identity, UI, Deslop). The listing gives it as
 `master`: the passes the project's own Genesis offers it, in that order, its
 last run and the passes it ran, and its runs, the whole app and, once a Master
 pass is committed, the changes since it, each with `request` for every pass and
@@ -220,6 +229,7 @@ or repeated prompt.
 - `masterPassSection()` — lists a Master pass's passes with each one's Deep run request and the Master ledger.
 - `projectSourceLines()` — walks the project's own source once, giving each text file's line count for run sizes.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
+- `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.
 - `passRecordCommit()` — finds with Git the commit that recorded a pass's last completed run, and the commits since.
