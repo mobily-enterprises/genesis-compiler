@@ -119,6 +119,17 @@ framework documentation: https://nextjs.org/docs
   `nodejs` piece's test tools, and read each route's first-load bytes and
   request count in a production build as the "Screens in use" section
   describes.
+- Running on more than one server with Next.js. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` as Next.js's
+  self-hosting guide describes: every copy runs the same build (one
+  `next build`, or a fixed `generateBuildId` or `deploymentId`); all copies
+  share one `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, so each can read what another
+  encrypted; a shared `cacheHandler` (and `cacheHandlers` for `"use cache"`)
+  with `cacheMaxMemorySize: 0` makes a revalidation reach every copy instead of
+  one copy's memory and `.next` folder. Uploads go to object storage: files
+  added to `public/` after the build are not served. Auth.js sessions without a
+  database adapter are cookies that need only the same `AUTH_SECRET`.
 
 ## Adoption
 

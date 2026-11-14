@@ -39,6 +39,12 @@ SQLite file-backed persistence, migrations, and backup conventions.
   removing the original. See `https://www.sqlite.org/backup.html`.
 - Keep test databases separate from development and production. In-memory
   databases are useful for tests but are not persistent application resources.
+- An app whose data lives in SQLite runs on one server: the database is a file
+  on that server's disk, SQLite's own guidance
+  (`https://www.sqlite.org/whentouse.html`) points many clients over a network
+  to a client/server database, and network filesystems make its locking
+  unreliable. Tell the person plainly; a second server first needs the data in
+  a server database such as PostgreSQL or MySQL.
 - Sanity checks with SQLite. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with one
   database file per test worker, prepared once per run rather than migrated

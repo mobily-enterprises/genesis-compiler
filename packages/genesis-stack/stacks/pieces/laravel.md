@@ -129,6 +129,20 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     Test each action with a user who must be refused.
   - The starter kits throttle sign-in. A hand-written sign-in adds a rate
     limiter and a test that expects 429.
+- Running on more than one server with Laravel. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Laravel's
+  drivers. Files: `FILESYSTEM_DISK=s3` with `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET` and, outside AWS,
+  `AWS_ENDPOINT` (it needs `league/flysystem-aws-s3-v3`), since the `local`
+  disk writes under `storage/app`. `QUEUE_CONNECTION`, `CACHE_STORE` and
+  `SESSION_DRIVER` use `redis` or `database`, never `file` or `array`: rate
+  limiting and the scheduler's locks live in the cache. Reverb reaches every
+  server with `REVERB_SCALING_ENABLED=true` and one shared Redis. Each server
+  runs `schedule:run` every minute, so each task is marked `->onOneServer()`;
+  several servers migrating at once use `migrate --isolated`. `/up` shows only
+  that the app booted: add database checks through the `DiagnosingHealth`
+  event.
 
 ## Adoption
 

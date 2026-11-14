@@ -98,6 +98,20 @@ https://mobily-enterprises.github.io/jskit-ai/
   or `slice` on rows a query returned; a list's Search box and a lookup field's
   autocomplete send `q` to the server, which narrows only where that resource
   maps `searchSchema.q`.
+- Running on more than one server with JSKIT. Apply the "Running on more than
+  one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's
+  switches. Stored files go to object storage with `JSKIT_STORAGE_DRIVER=s3`,
+  `JSKIT_STORAGE_S3_BUCKET`, `JSKIT_STORAGE_S3_REGION`,
+  `JSKIT_STORAGE_S3_ACCESS_KEY_ID`, `JSKIT_STORAGE_S3_SECRET_ACCESS_KEY` and,
+  for a bucket outside AWS, `JSKIT_STORAGE_S3_ENDPOINT`; the default `fs`
+  driver writes under the app's own `data/storage`. Realtime reaches every copy
+  once `REALTIME_REDIS_URL` names a shared Redis; left empty, it stays in one
+  process. Local sign-in keeps users and sessions in the database with
+  `@jskit-ai/auth-provider-local-db-core`, and in files under
+  `AUTH_LOCAL_STORE_DIR` without it, which ties the app to one server. A
+  route's `rateLimit` counts in each process's memory, so each copy allows the
+  whole limit: tell the person when that matters.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor

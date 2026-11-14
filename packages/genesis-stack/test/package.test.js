@@ -163,3 +163,41 @@ test("every piece says how to apply the sanity checks with its own tools", async
   assert.match(await read("vue"), /give it `no-filter` and load its items on `update:search`/u);
   assert.match(await read("jskit"), /lookup field's\s+autocomplete send `q` to the server/u);
 });
+
+test("each server-side piece points at running on more than one server and names its own switches", async () => {
+  const directory = path.join(root, "stacks/pieces");
+  const read = (id) => readFile(path.join(directory, `${id}.md`), "utf8");
+  const guidance = (piece) => piece.match(/^## Guidance\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+  for (const id of ["jskit", "laravel", "django", "rails", "spring-boot", "express", "nextjs"]) {
+    const section = guidance(await read(id));
+    assert.equal(section.match(/^- Running on more than one server with /gmu)?.length, 1, id);
+    assert.match(section, /"Running\s+on\s+more\s+than\s+one\s+server"\s+section\s+of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u, id);
+  }
+  for (const id of ["nodejs", "python", "ruby", "php", "go", "rust", "java", "kotlin", "csharp"]) {
+    assert.match(guidance(await read(id)), /Before\s+running\s+a\s+second\s+copy,\s+apply\s+the\s+"Running\s+on\s+more\s+than\s+one\s+server"\s+section/u, id);
+  }
+
+  const jskit = await read("jskit");
+  for (const name of [
+    "JSKIT_STORAGE_DRIVER=s3",
+    "JSKIT_STORAGE_S3_BUCKET",
+    "JSKIT_STORAGE_S3_REGION",
+    "JSKIT_STORAGE_S3_ENDPOINT",
+    "JSKIT_STORAGE_S3_ACCESS_KEY_ID",
+    "JSKIT_STORAGE_S3_SECRET_ACCESS_KEY",
+    "REALTIME_REDIS_URL"
+  ]) assert.ok(jskit.includes(`\`${name}\``), name);
+  const laravel = await read("laravel");
+  assert.match(laravel, /`FILESYSTEM_DISK=s3` with `AWS_ACCESS_KEY_ID`/u);
+  assert.match(laravel, /`->onOneServer\(\)`/u);
+  assert.match(laravel, /`migrate --isolated`/u);
+  assert.match(await read("django"), /"storages\.backends\.s3\.S3Storage"`[\s\S]+`channels_redis\.core\.RedisChannelLayer`[\s\S]+Celery beat runs once/u);
+  assert.match(await read("rails"), /`config\.active_storage\.service = :amazon`[\s\S]+Action\s+Cable uses the `redis` or Solid Cable adapter/u);
+  assert.match(await read("spring-boot"), /Spring Session's JDBC or Redis store[\s\S]+`@SchedulerLock`/u);
+  assert.match(await read("express"), /`rate-limit-redis`[\s\S]+`@socket\.io\/redis-adapter`/u);
+  assert.match(await read("nextjs"), /`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`[\s\S]+`cacheMaxMemorySize: 0`/u);
+  assert.match(await read("sqlite"), /An app whose data lives in SQLite runs on one server[\s\S]+Tell the person plainly/u);
+  for (const id of ["postgresql", "mysql"]) {
+    assert.match(await read(id), /each copy opens its own connection pool/u, id);
+  }
+});

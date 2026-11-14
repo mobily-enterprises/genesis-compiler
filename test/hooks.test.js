@@ -183,6 +183,12 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /^## Data: one source for each fact$/mu);
   assert.match(sanityChecks, /Copies are made on purpose:\s+you know why each exists and what keeps it in step with its source, or why it\s+may drift\./u);
   assert.match(sanityChecks, /Send the largest real document, library and generated items\s+included, through the real path/u);
+  assert.match(sanityChecks, /^## Running on more than one server$/mu);
+  assert.match(sanityChecks, /Files the app writes \(uploads, exports, generated images\) go to object\s+storage/u);
+  assert.match(sanityChecks, /Sessions and rate-limit counters live in the database or a shared store/u);
+  assert.match(sanityChecks, /A scheduled job runs once, under a lock/u);
+  assert.match(sanityChecks, /\(expand, then contract\)/u);
+  assert.match(sanityChecks, /When the app can run on one server only[\s\S]+?tell the person plainly/u);
   assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
   assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
 });

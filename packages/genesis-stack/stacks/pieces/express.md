@@ -107,6 +107,17 @@ documentation: https://expressjs.com/
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   `nodejs` piece's test tools, and read a production build's response headers
   and mode as the "Production settings" section describes.
+- Running on more than one server with Express. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`: the session
+  store above lives in the database or Redis (`connect-redis`);
+  `express-rate-limit` takes a shared store such as `rate-limit-redis`, since
+  its built-in memory store counts per process; Socket.IO uses
+  `@socket.io/redis-adapter`, with sticky sessions at the load balancer unless
+  clients connect with `transports: ["websocket"]`; uploads go to object
+  storage through `@aws-sdk/client-s3` rather than a local `multer` folder;
+  and timers or `node-cron` jobs run under a database or Redis lock, or as
+  BullMQ job schedulers.
 
 ## Adoption
 

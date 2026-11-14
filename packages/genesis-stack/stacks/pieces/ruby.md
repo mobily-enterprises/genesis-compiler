@@ -45,7 +45,9 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   only git sources. Verify that each spec loads from its source root.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
-  For Rails select `rails`; its piece owns the framework traps.
+  For Rails select `rails`; its piece owns the framework traps. Before running
+  a second copy, apply the "Running on more than one server" section of the
+  sanity checks guide below.
 - Sanity checks with Ruby. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   project's own test runner, as its official documentation describes it: run

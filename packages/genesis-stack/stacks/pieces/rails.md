@@ -146,6 +146,17 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   - Keep the authentication generator's `rate_limit to: 10, within: 3.minutes`
     on sign-in and test the refusal. Default security headers are on; the
     Content Security Policy initializer is the app's to configure.
+- Running on more than one server with Rails. Apply the "Running on more than
+  one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Rails's
+  tools. Active Storage uses S3 (`gem "aws-sdk-s3"`, a `service: S3` entry in
+  `config/storage.yml`, `config.active_storage.service = :amazon` in
+  `production.rb`), since new apps store uploads on the `:local` disk. Action
+  Cable uses the `redis` or Solid Cable adapter, never `async`, which is for
+  development. `config.cache_store` is shared (Solid Cache or Redis), because
+  `rate_limit` counts in it. Solid Queue's recurring tasks are enqueued once
+  even with several schedulers, through a unique index. Cookie sessions need
+  the same `SECRET_KEY_BASE` on every copy.
 
 ## Adoption
 

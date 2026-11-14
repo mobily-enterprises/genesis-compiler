@@ -55,7 +55,9 @@ Node.js package, command, module, dependency, and test conventions.
 - Long-running web processes accept their listen host and port from arguments
   or the environment rather than hard-coding them, and fail if the port is
   taken instead of silently choosing another. For Express or Next.js select
-  `express` or `nextjs`; that piece owns the framework traps.
+  `express` or `nextjs`; that piece owns the framework traps. Before running a
+  second copy, apply the "Running on more than one server" section of the
+  sanity checks guide below.
 - Sanity checks with Node.js. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Node's and
   Playwright's own tools:

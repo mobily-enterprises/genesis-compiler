@@ -465,6 +465,58 @@ token.
 **Outer limit:** the first visitor can own the deployment, or it runs as
 development.
 
+## Running on more than one server
+
+Software that serves people over a network (a web app, an API, a game's
+server) may run as several copies behind one address, for more traffic or so
+one copy can be replaced while the others serve. Any copy can stop or be
+replaced at any time, and a person's next request may reach another copy.
+Read this section before adding stored files, sign-in, live updates, rate
+limits or scheduled work, and before a release. Software without a server (a
+desktop game, a command-line tool, a library) can skip it.
+
+**Good:** when possible, nothing a second copy needs lives inside one copy:
+- Files the app writes (uploads, exports, generated images) go to object
+  storage, such as an S3-compatible bucket, not the local disk: a copy's disk
+  is its own and is lost when the copy is replaced.
+- Messages between copies (a live update, a changed setting) and caches that
+  must agree go through a shared store such as Redis: a message kept in one
+  copy's memory never reaches people connected to another.
+- Sessions and rate-limit counters live in the database or a shared store such
+  as Redis, not in process memory: otherwise the next request, on another
+  copy, finds the person signed out, and each copy allows the whole limit.
+- A scheduled job runs once, under a lock in the database or shared store, or
+  through a scheduler that runs it on one copy: every copy has its own clock,
+  so an unguarded job sends its emails once per copy.
+- Migrations run once, before the new version starts, and stay compatible with
+  the version still serving: old and new copies share the database during a
+  release, so add first and remove only once no running version uses the old
+  shape (expand, then contract).
+- Every setting comes from the environment: each copy starts from the same
+  build, so a value written into one copy's files is missing from the next.
+- A health check answers only when its copy can serve, its database and stores
+  reachable: the platform sends people only to copies whose check passes.
+
+A cache of what never changes (parsed settings, compiled templates) is fine in
+each copy. When the app can run on one server only (its data in a file
+database such as SQLite, or files on the local disk), tell the person plainly,
+with the reason and what would change it: one server suits many apps, and they
+should know before they need a second.
+
+**Check:** list what the app keeps on local disk or in memory beyond one
+request, and what a person would lose if the next request reached another copy
+or this copy were replaced. Run two copies on one database and store: sign in
+on one and continue on the other, upload on one and read on the other, send a
+live update from one to a page on the other, and see each scheduled job run
+once.
+
+**Examples:**
+- Files an app saved in its own folder vanished at the next release, which
+  starts every release from a fresh folder.
+
+**Outer limit:** a person loses a file, a sign-in or a message when a copy is
+replaced or a second one starts, or a scheduled job runs once per copy.
+
 ## AI features
 
 **Good:** the assistant can see and do no more than its user. Volatile state

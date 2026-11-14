@@ -105,6 +105,19 @@ https://docs.spring.io/spring-boot/
   databases without replaying every migration per test class. Narrow in the
   repository query (a derived `findBy`, `existsBy` or `countBy` method,
   `@Query`, a `Specification`), never with a stream `filter` over `findAll()`.
+- Running on more than one server with Spring Boot. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's
+  modules. Files go to S3 through the AWS SDK's S3 client (or Spring Cloud
+  AWS's `S3Template`), with bucket, region and keys from the environment.
+  Sessions use Spring Session's JDBC or Redis store
+  (`spring-boot-starter-session-jdbc` or `-session-data-redis` on Boot 4), and
+  Redis comes from `spring.data.redis.url`. Every copy runs `@Scheduled`
+  methods, so guard each with a database lock (ShedLock's `@SchedulerLock`) or
+  use Quartz's JDBC job store with `org.quartz.jobStore.isClustered=true`.
+  WebSocket messaging uses a STOMP broker relay, since the simple broker lives
+  in one process. Flyway and Liquibase lock the database while migrating, so
+  copies starting together apply each migration once.
 
 ## Adoption
 

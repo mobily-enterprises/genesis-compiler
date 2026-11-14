@@ -36,6 +36,12 @@ stack-neutral sanity checks with that stack's own tools, such as its strict
 loading mode, query-count assertion, query-side filters and parallel test
 runner; it names a
 framework default only where official documentation confirms it.
+Each framework piece's "Running on more than one server with <stack>" guidance
+names the switches that apply the guide's section of that name (object
+storage, a shared Redis, shared sessions, scheduled jobs that run once); the
+language pieces point server processes at that section, and the database
+pieces add what a second copy needs from them, SQLite saying it keeps an app on
+one server.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from
 any resolvable package may declare one when selecting that piece should install

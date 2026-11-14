@@ -61,7 +61,8 @@ Python package, module, callable, dependency, and test conventions.
   headers only from a loopback proxy, and read secrets from the environment.
   For Django select `django`; its piece owns the framework traps. Flask uses
   Werkzeug's `ProxyFix`; Uvicorn uses `--proxy-headers --forwarded-allow-ips
-  127.0.0.1`.
+  127.0.0.1`. Before running a second copy, apply the "Running on more than
+  one server" section of the sanity checks guide below.
 - Sanity checks with Python. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Python's
   own tools: pytest runs tests one at a time, and the `pytest-xdist` plugin's
