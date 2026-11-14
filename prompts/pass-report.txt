@@ -1,0 +1,15 @@
+A pass report is how the person learns what was checked, so it never claims
+more coverage than the run had.
+
+- State the method: which parts of the scope you read in full, line by line,
+  and which you only searched or sampled, naming what each search looked for.
+  A search finds only what it was told to look for; code harder to follow than
+  it needs to be, parts grown too big, and logic that does one job in
+  different words show only when the code is read.
+- State the coverage in numbers of the items the pass works through (files,
+  screens, tasks, ways in, waits), for example "41 of 107 files read in full;
+  the rest searched for repeated helpers, unused exports and direct storage
+  calls".
+- Call the run "whole app", "complete" or "full" only when every item in its
+  scope was covered. Otherwise call it partial and name what was not covered
+  and why, so the next run can start there.

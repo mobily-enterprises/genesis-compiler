@@ -705,6 +705,26 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   );
 });
 
+// What every report of a pass states, whatever its scope, so no report overstates its coverage.
+const PASS_REPORT = [
+  /PASS REPORT\n\nA pass report is how the person learns what was checked, so it never claims\nmore coverage than the run had\./u,
+  /State the method: which parts of the scope you read in full, line by line,\s+and which you only searched or sampled, naming what each search looked for\./u,
+  /State the coverage in numbers[\s\S]*?for example "41 of 107 files read in full;\s+the rest searched for/u,
+  /Call the run "whole app", "complete" or "full" only when every item in its\s+scope was covered\. Otherwise call it partial and name what was not covered/u,
+];
+
+test('every pass report states its method and coverage, and calls a run whole only when it covered all of it', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  for (const pass of (await inspectPasses({ projectRoot: root })).passes) {
+    // The pass's own run, the task's default request and a narrowed one alike.
+    for (const request of [pass.request, undefined, `${pass.title} the Orders section`]) {
+      const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request });
+      for (const requirement of PASS_REPORT) assert.match(prompt, requirement, `${pass.id}: ${request}`);
+    }
+  }
+  assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS REPORT/u);
+});
+
 test('a finished pass records when it ran in genesis/passes.json, which the listing reads', async (t) => {
   const root = await testProject(t, { stack: [] });
   const recordPath = path.join(root, 'genesis/passes.json');

@@ -289,6 +289,9 @@ with a request Genesis writes. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, the identity, quality, data, security, user
 experience and speed tasks default to their pass, and any of them can be
 narrowed to a section or explicit commits; only a pass's own runs are recorded.
+Every pass report, whatever its scope, says what it read in full and what it
+only searched or sampled, gives its coverage in numbers, and calls a run whole
+or complete only when it covered every item in its scope.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. The quality pass makes every state, edge

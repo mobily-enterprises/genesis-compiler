@@ -166,6 +166,7 @@ function renderPrompt({
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
     ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run)] : []),
+    ...(passGuidance?.report ? ['', 'PASS REPORT', '', passGuidance.report.trim()] : []),
     ...(passGuidance?.record ? ['', 'PASS RECORD', '', passRecordStep(passGuidance.task)] : []),
     '',
   ].join('\n');
@@ -215,10 +216,11 @@ function passRunScope(title, run) {
     + `where the run starts, not its limit. ${OWN_SOURCE}`;
 }
 
-// A pass task's selected Stack prose under its own heading, the pass run its request asks for, and whether its prompt
-// records the pass: only for one of the pass's own runs, and only when the project's own Genesis runs and records it.
-// Null for other tasks.
-function passPromptGuidance(task, stack, request, support, runs) {
+// A pass task's selected Stack prose under its own heading, the pass run its request asks for, what every report of
+// the pass states (whatever its scope, so no report overstates its coverage), and whether its prompt records the
+// pass: only for one of the pass's own runs, and only when the project's own Genesis runs and records it. Null for
+// other tasks.
+function passPromptGuidance(task, stack, request, support, runs, report) {
   const pass = PASSES.find((entry) => entry.task === task);
   if (!pass) return null;
   const run = requestedRun(runs, request);
@@ -228,6 +230,7 @@ function passPromptGuidance(task, stack, request, support, runs) {
     heading: pass.heading,
     text: stack[pass.field],
     run,
+    report,
     record: Boolean(run) && support.unavailableFor(pass) === null,
   };
 }
@@ -585,10 +588,11 @@ export async function generateProjectPrompt({
         warnings: inspection.diagnostics, verificationCommands: [] };
     }
   }
-  const [instructions, collaboration, engineering] = await Promise.all([
+  const [instructions, collaboration, engineering, passReport] = await Promise.all([
     readInstalledAsset(task),
     collaborationForPrompt(root),
     readEngineering(root),
+    pass ? readInstalledAsset('pass-report') : '',
   ]);
   const sessionPrompt = stableSessionPromptParts({
     collaboration,
@@ -732,7 +736,7 @@ export async function generateProjectPrompt({
     guidance: stack.guidance,
     skills: renderAgentSkillCatalog(projectSkills.skills),
     postChange: task === 'work' ? stack.postChange : '',
-    passGuidance: passPromptGuidance(task, stack, userRequest, passSupport, runs),
+    passGuidance: passPromptGuidance(task, stack, userRequest, passSupport, runs, passReport),
   });
   return {
     status: 'ready',

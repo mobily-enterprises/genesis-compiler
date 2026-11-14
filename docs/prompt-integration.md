@@ -313,7 +313,10 @@ app. A host lists every pass, with its title, description, recommendation hint, 
 and the runs it offers, through `inspectPasses()` or `genesis inspect passes
 --json`, instead of naming them itself, and sends a run's `request` as written:
 Genesis recognises its own run requests, adds the run's `PASS RUN` scope and
-`PASS RECORD` step, and records nothing else. A pass the project's own Genesis
+`PASS RECORD` step, and records nothing else. Every pass prompt, whatever its
+request, carries the `PASS REPORT` section, so its report states what it read
+in full and what it only searched, with its coverage in numbers, and calls a
+run whole only when it covered all of its scope. A pass the project's own Genesis
 cannot run carries `unavailable` and no runs; see [Passes](passes.md).
 
 Once Codex identifies relevant source, `genesis context <path...>` returns only

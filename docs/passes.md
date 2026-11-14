@@ -49,6 +49,20 @@ genesis prompt --task deslop "Deslop the whole app."
 genesis prompt --task deslop "Deslop: the changes since commit a1b2c3d, judged against the whole app."
 ```
 
+## Reports
+
+Every pass task's prompt, whatever its request, carries a `PASS REPORT`
+section, so no report claims more coverage than the run had. The report states
+its method: what it read in full, line by line, and what it only searched or
+sampled, naming what each search looked for. It states its coverage in numbers
+of the items the pass works through, for example "41 of 107 files read in full;
+the rest searched for repeated helpers, unused exports and direct storage
+calls". It calls a run "whole app", "complete" or "full" only when every item
+in its scope was covered, and otherwise calls it partial and names what was not
+covered. A search finds only what it is told to look for: code harder to follow
+than it needs to be, oversized parts and one job written in different words
+show only when the code is read.
+
 ## Ownership
 
 Genesis owns each pass's name, its portable contract (the `genesis-<task>`

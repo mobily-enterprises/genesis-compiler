@@ -27,6 +27,7 @@ technology guidance for an agent the person already uses.
 - `src/index/passes.js`
 - `src/index/pass-record.js`
 - `src/index/pass-support.js`
+- `prompts/pass-report.txt`
 - `prompts/deslop.txt`
 - `skills/genesis-deslop/SKILL.md`
 - `skills/genesis-deslop/agents/openai.yaml`
@@ -117,6 +118,10 @@ scope section and, when the project's own Genesis runs and records passes, a
 writes the UTC time to the committed `genesis/passes.json`, an object of pass
 ids and times that listing and recording refuse with `PASS_RECORD_INVALID` when
 malformed. No other request, such as a bare Deslop or one commit, is recorded.
+Every pass task's prompt, whatever its request, carries `prompts/pass-report.txt`
+as its `PASS REPORT` section: the report states its method (what it read in
+full and what it only searched or sampled), its coverage in numbers, and calls
+a run whole or complete only when every item in its scope was covered.
 `projectPassSupport()` reads what the project's own Genesis ships: its
 `genesisContracts.passRuns` declaration and its skills folder; a pass task whose
 skill it lacks fails with `PASS_UNAVAILABLE`, naming the update.
