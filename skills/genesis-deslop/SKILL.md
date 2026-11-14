@@ -55,6 +55,10 @@ to another agent and do not generate it again. This step composes the selected
 Stack's technology-specific Deslop guidance and any project customization with
 the portable contract below.
 
+When the user asks for a deep run of this pass, pass its Deep request,
+`Deslop the whole app deeply.`, exactly;
+Genesis then adds the run's `DEEP RUN` section.
+
 ## Resolve the cleanup scope
 
 Inspect `git status --short` and the staged and unstaged diffs before editing.
@@ -63,9 +67,10 @@ existing index and unrelated work. Do not stage, stash, commit, or discard
 changes as a prerequisite or as part of cleanup.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs, the whole app or the changes since its last completed run judged against
-the whole app, and its scope is the one that section states, whatever the
-defaults below say.
+runs (the whole app, the changes since its last completed run judged against
+the whole app, or a deep run), and its scope is the one that section states,
+whatever the defaults below say. A deep run's prompt also has a `DEEP RUN`
+section; follow it with "Deep run" below.
 
 Resolve the user's scope as follows:
 
@@ -170,3 +175,19 @@ step only to the pass's own runs, whose requests it writes itself, so a Deslop
 of your own changes, a section or commits is never recorded as the pass;
 neither is a pass that stopped early, was abandoned or still has failing
 checks.
+
+## Deep run
+
+When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
+evidence, chunks, commits and report work for every pass. This pass adds to the
+checklist:
+
+- each file read in full for code harder to follow than it needs to be, parts
+  grown too big to hold in mind at once, and logic that does one job in
+  different words, each tick naming the behaviours checked before and after;
+- the cross-subsystem item: helpers and logic duplicated across subsystems,
+  including one job written in different words, and a pattern one subsystem
+  follows that another ignores.
+
+Deslop's limits hold in a deep run: behaviour stays as it is, and a defect
+found stays a follow-up finding, left unchanged.

@@ -291,7 +291,13 @@ experience and speed tasks default to their pass, and any of them can be
 narrowed to a section or explicit commits; only a pass's own runs are recorded.
 Every pass report, whatever its scope, says what it read in full and what it
 only searched or sampled, gives its coverage in numbers, and calls a run whole
-or complete only when it covered every item in its scope.
+or complete only when it covered every item in its scope. Every pass also runs
+deeply over the whole app: the run first writes a checklist of every file of
+the project's own source and every item its lens adds, ticks each item only
+with evidence a reader can check, gives its chunks to several agents where the
+host can run them, commits its own work in small steps and opens its report
+with the count of items ticked; what a deep run means is written once and each
+pass adds only its lens.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
 sign-in) under a chosen style option. The quality pass makes every state, edge

@@ -28,6 +28,7 @@ technology guidance for an agent the person already uses.
 - `src/index/pass-record.js`
 - `src/index/pass-support.js`
 - `prompts/pass-report.txt`
+- `prompts/pass-deep.txt`
 - `prompts/deslop.txt`
 - `skills/genesis-deslop/SKILL.md`
 - `skills/genesis-deslop/agents/openai.yaml`
@@ -108,10 +109,18 @@ Stack section under its own heading. `inspectPasses()` and `genesis inspect
 passes` return that table with each pass's skill, whether the selected Stack guides it, when it last finished, why
 the project's own Genesis cannot run it (`unavailable`) and its runs
 (`genesis.passes.v1`), so a host lists the passes and decides when to recommend
-one without naming them. A pass offers two runs, each with a request Genesis
-writes: the whole app, and, while the commit that recorded its last completed
-run is in `HEAD`'s history, the changes since that commit judged against the
-whole app (`passRecordCommit()` finds that commit with Git). A prompt whose
+one without naming them. A pass offers up to three runs, each with a request
+Genesis writes: the whole app; while the commit that recorded its last
+completed run is in `HEAD`'s history, the changes since that commit judged
+against the whole app (`passRecordCommit()` finds that commit with Git); and,
+when the project's own Genesis declares the deep-run contract, the whole app
+deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
+section: its checklist path in Git's own directory for the worktree and the
+shared `prompts/pass-deep.txt` guidance (checklist first, ticks only with
+evidence a reader can check, chunks given to several agents where the host can
+run them, small commits, one final whole-suite run, a report that opens with
+the checklist count); each pass skill's own `## Deep run` adds only its lens's
+items. Its `PASS RECORD` step commits the record as the run's last commit. A prompt whose
 request is one of them, alone or as its last paragraph, gets a `PASS RUN`
 scope section and, when the project's own Genesis runs and records passes, a
 `PASS RECORD` step: once the pass has finished, `genesis passes done <pass>`
@@ -123,7 +132,7 @@ as its `PASS REPORT` section: the report states its method (what it read in
 full and what it only searched or sampled), its coverage in numbers, and calls
 a run whole or complete only when every item in its scope was covered.
 `projectPassSupport()` reads what the project's own Genesis ships: its
-`genesisContracts.passRuns` declaration and its skills folder; a pass task whose
+`genesisContracts.passRuns` and `deepRuns` declarations and its skills folder; a pass task whose
 skill it lacks fails with `PASS_UNAVAILABLE`, naming the update.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
@@ -180,6 +189,7 @@ or repeated prompt.
 - `passRuns()` — writes each pass's runs and their requests: the whole app, and the changes since its last completed run.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
+- `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.
 - `passRecordCommit()` — finds with Git the commit that recorded a pass's last completed run, and the commits since.
 - `projectPassSupport()` — reads which passes the project's own Genesis runs, naming the update when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.

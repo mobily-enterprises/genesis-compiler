@@ -1,0 +1,68 @@
+A deep run works through every item in its scope and ticks each one only with
+evidence a reader can check, because a search finds only what it looks for and
+a report can be trusted only item by item.
+
+Checklist first
+
+- Before changing anything, write the checklist to the file named above, which
+  lives outside the project's tracked files and survives an interrupted run.
+  Start it with this run's request and the commit it starts from.
+- Its items are every file of the project's own source in the scope that
+  PASS RUN states, each read in full, line by line, plus what this pass's skill
+  adds under "Deep run" for its lens.
+- A checklist already in that file for the same request that is not finished
+  is continued from its first unticked item rather than started again; any
+  other is replaced.
+
+Ticks need evidence a reader can check
+
+- Tick an item only when it says what was read and checked and points to
+  evidence someone else can verify: a test, by its file and name, that exists
+  and runs in the final whole-suite run; a measurement or output file the run
+  kept; a commit; or the command run and the refusal it saw.
+- Prose alone, such as "checked, looks fine", never ticks an item the pass asks
+  to prove.
+- An item not done stays unticked, with its reason. Never tick an item to
+  finish the run.
+
+Chunks and several agents
+
+- Work in chunks that follow the subsystem map (`genesis/subsystems.md` where
+  the project has one, otherwise its top-level source folders), the biggest
+  files first, because they hide the most.
+- Where your host can run several agents (subagents or parallel workers), give
+  each chunk to its own agent, as many at once as the host's test budget and
+  limits allow, with the checklist as their shared record: one chunk at a time
+  takes far longer than the work needs. Coordinate them yourself, and do the
+  cross-subsystem pass and the final whole-suite run yourself, because only
+  the coordinator sees every chunk.
+- A host that runs one agent works through the chunks in turn and still
+  completes the whole checklist.
+- After the chunks, make one cross-subsystem pass for what no chunk alone can
+  see, as the skill's "Deep run" names it for this pass. It is an item with
+  evidence like any other.
+
+Changes and commits
+
+- The engineering approach's refactor rule, and the "Refactors keep behavior"
+  section of the sanity checks guide, apply to every change. The pass keeps its
+  own limits on what it may change.
+- Commit your own work as you go, in small commits of one checklist item or
+  concern each, every message saying what changed and why, so each step can be
+  reviewed and undone on its own. Stage only this run's changes, never other
+  people's edits.
+- Nothing of this run stays uncommitted at the end; this replaces the skill's
+  instruction to leave the pass as uncommitted work.
+- End with one whole-suite run on the final committed tree.
+
+Report
+
+- Open with the checklist count, for example "212 of 212 items ticked with
+  evidence", then how many ticks rest on each kind of evidence: tests, kept
+  measurements or output, commits, and commands with the refusals they saw.
+- List every unticked item with its reason, and every commit of the run.
+- Say how the run was done: with several agents (how many, over which chunks),
+  or as one agent working through the chunks in turn.
+- A pass whose contract keeps behaviour, such as Deslop, states that behaviour
+  is unchanged and how that was proven; any other pass states plainly what now
+  behaves differently.

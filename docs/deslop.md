@@ -39,9 +39,10 @@ into another implementation pass.
 - `Deslop the whole app.`, the Deslop pass's own request, targets the project's
   own source in every subsystem, whoever changed it; generated output, build
   artifacts, vendored or copied third-party code, dependency directories and
-  lockfiles are never part of it. The pass's other run, the changes since its
+  lockfiles are never part of it. `Deslop the whole app deeply.` covers the same
+  scope item by item with a checklist. The pass's other run, the changes since its
   last completed run, starts from those changes and judges them against the
-  whole app. Only these two runs are the Deslop pass and are recorded; see
+  whole app. Only these runs are the Deslop pass and are recorded; see
   [Passes](passes.md).
 - A dirty worktree is allowed. Deslop preserves existing staging and unrelated
   work, including edits in the same files, without stashing or committing as a

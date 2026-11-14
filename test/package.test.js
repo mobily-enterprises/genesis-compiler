@@ -95,6 +95,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/describe.txt',
     'prompts/deslop.txt',
     'prompts/identity-pass.txt',
+    'prompts/pass-deep.txt',
     'prompts/pass-report.txt',
     'prompts/program.txt',
     'prompts/quality-pass.txt',

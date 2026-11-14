@@ -4,6 +4,7 @@ export const GENESIS_CONTRACTS = Object.freeze({
   promptTasks: 'genesis.prompt-tasks.v1',
   passes: 'genesis.passes.v1',
   passRuns: 'genesis.pass-runs.v1',
+  deepRuns: 'genesis.deep-runs.v1',
   templates: 'genesis.templates.v1',
   templateApplication: 'genesis.template-application.v1',
   collaboration: 'genesis.collaboration.v1',

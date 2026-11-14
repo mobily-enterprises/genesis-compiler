@@ -54,6 +54,10 @@ prompt as the instructions for this same turn; do not dispatch it to another
 agent and do not generate it again. This step composes the selected Stack's UI
 pass guidance and any project customization with the portable contract below.
 
+When the user asks for a deep run of this pass, pass its Deep request,
+`UI pass the whole app deeply.`, exactly;
+Genesis then adds the run's `DEEP RUN` section.
+
 ## Resolve the scope
 
 Inspect `git status --short` and the staged and unstaged diffs before editing.
@@ -61,9 +65,10 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs, the whole app or the changes since its last completed run judged against
-the whole app, and its scope is the one that section states, whatever the
-defaults below say.
+runs (the whole app, the changes since its last completed run judged against
+the whole app, or a deep run), and its scope is the one that section states,
+whatever the defaults below say. A deep run's prompt also has a `DEEP RUN`
+section; follow it with "Deep run" below.
 
 - **The changes (default).** With no stated scope, select only your own changes
   for the current task, including preceding turns: staged, unstaged, untracked
@@ -127,3 +132,15 @@ step only to the pass's own runs, whose requests it writes itself, so a UI pass
 of your own changes, a section or commits is never recorded as the pass;
 neither is a pass that stopped early, was abandoned or still has failing
 checks.
+
+## Deep run
+
+When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
+evidence, chunks, commits and report work for every pass. This pass adds to the
+checklist:
+
+- every screen (page, view, dialog or panel) and every shared interface
+  component, each checked against the Stack's design rules, with a screenshot
+  after any change;
+- the cross-subsystem item: the same control, layout or pattern built or
+  styled differently on different screens.

@@ -641,8 +641,9 @@ pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md
 
 Six more passes run only when asked, over the whole app unless the request
 names a section or your changes. Every pass, Deslop and the UI pass included,
-runs as a pass over the whole app, or over the changes since its last
-completed run judged against the whole app, and only those runs are recorded:
+runs as a pass over the whole app, over the changes since its last completed
+run judged against the whole app, or deeply over the whole app, item by item,
+and only those runs are recorded:
 
 ```text
 Give the app its visual identity
@@ -689,6 +690,16 @@ passes done <pass>`, records that in the committed `genesis/passes.json`. A
 project pinned to an older `genesis-compiler` gets only the passes its own
 release runs; the others say which update adds them. See
 [docs/passes.md](docs/passes.md).
+
+A deep run, such as `Security pass the whole app deeply.`, first writes a
+checklist of every file of the project's own source plus what the pass's lens
+adds (every way in for the security pass, every screen for the UI pass), then
+ticks each item only with evidence a reader can check: a named test in the
+final whole-suite run, a kept measurement or output, a commit, or a command and
+the refusal it saw. It splits the work by subsystem across several agents where
+the host can run them, commits its own work in small steps, and opens its report
+with the count of items ticked. Every pass report, deep or not, says what it
+read in full and what it only searched.
 
 Projects can customize a selected technology through its matching file, such
 as `genesis/stack/jskit.md`:

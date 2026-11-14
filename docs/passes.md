@@ -23,7 +23,7 @@ pass, and only they are recorded.
 
 ## Runs
 
-A pass offers two runs, each with a request Genesis writes:
+A pass offers up to three runs, each with a request Genesis writes:
 
 - **Whole app**, always: the pass request above. The scope is the project's own
   source in every subsystem; generated output, build artifacts, vendored or
@@ -35,11 +35,16 @@ A pass offers two runs, each with a request Genesis writes:
   commit, then judges them against the rest of the project's own source,
   because what they duplicate, what they should reuse and the checks they lack
   show only there. The diff is where the run starts, not its limit.
+- **Deep**, when the project's own Genesis runs it: the pass request with
+  `deeply` before its full stop, for example `Security pass the whole app
+  deeply.` The whole app again, worked through item by item with a checklist;
+  see [Deep runs](#deep-runs).
 
-Either run records the pass, so a whole run followed by runs since the last one
-covers every change. When a prompt's request is one of these requests, alone or
+Every run records the pass, so a whole or deep run followed by runs since the
+last one covers every change. When a prompt's request is one of these requests, alone or
 as the last paragraph after a host's own framing, Genesis adds a `PASS RUN`
-section stating the run's scope and a `PASS RECORD` step. Genesis recognises
+section stating the run's scope and a `PASS RECORD` step, and a deep run's a
+`DEEP RUN` section. Genesis recognises
 the exact text it wrote and reads nothing into other wording: a bare `Deslop`,
 a Deslop of one commit or of the agent's own changes, or a narrowed pass gets
 neither and is never recorded.
@@ -47,7 +52,51 @@ neither and is never recorded.
 ```bash
 genesis prompt --task deslop "Deslop the whole app."
 genesis prompt --task deslop "Deslop: the changes since commit a1b2c3d, judged against the whole app."
+genesis prompt --task security-pass "Security pass the whole app deeply."
 ```
+
+## Deep runs
+
+A search for the usual kinds of mess finds only what it searches for; code
+harder to follow than it needs to be, oversized parts and one job written in
+different words show only when every file is read. A deep run reads them all.
+What it means is written once, in the shared `DEEP RUN` section every deep run's
+prompt carries (`prompts/pass-deep.txt`); each pass's skill adds only what its
+lens puts on the checklist, under its own `## Deep run`.
+
+- **Checklist first.** Before changing anything, the run writes a checklist of
+  every item in its scope: every file of the project's own source, each read in
+  full, plus the lens's items (every way in for the security pass, every query,
+  migration and constraint for the data pass, every screen for the UI and
+  identity passes, every main task for the user experience pass, every slow
+  test, screen and request for the speed pass). It keeps the checklist in Git's
+  own directory for the worktree, at the path the prompt names
+  (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
+  committed or pushed and survives an interrupted run, which continues it.
+- **Ticks need evidence a reader can check:** a test, by its file and name, that
+  runs in the final whole-suite run; a measurement or output file the run kept;
+  a commit; or the command and the refusal it saw. Prose alone never ticks an
+  item the pass asks to prove, and an item not done stays unticked with its
+  reason.
+- **Chunks and agents.** The run follows the subsystem map
+  (`genesis/subsystems.md`, otherwise the top-level source folders), biggest
+  files first. Where the host can run several agents, each chunk goes to its
+  own agent, as many as the host's test budget and limits allow, with the
+  checklist as their shared record; the coordinating agent does the
+  cross-subsystem pass, which each lens names, and the final whole-suite run. A
+  host that runs one agent works through the chunks in turn.
+- **Changes.** The engineering approach's refactor rule applies, and each pass
+  keeps its own limits: Deslop still reports defects and leaves them unchanged.
+  The run commits its own work as it goes, one checklist item or concern per
+  commit with a message saying what changed and why, leaves nothing
+  uncommitted, and ends with one whole-suite run on the final tree. Its pass
+  record lands in its last commit.
+- **Report.** It opens with the checklist count, for example "212 of 212 items
+  ticked with evidence", says how many ticks rest on each kind of evidence,
+  lists every unticked item with its reason and every commit, says whether it
+  ran with several agents or as one, and states what now behaves differently,
+  or, for a pass that keeps behaviour, that behaviour is unchanged and how that
+  was proven.
 
 ## Reports
 
@@ -118,7 +167,8 @@ genesis inspect passes --json
           "request": "Visual identity: the changes since commit a1b2c3d, judged against the whole app.",
           "commit": "a1b2c3d",
           "commitsSince": 42
-        }
+        },
+        { "id": "deep", "label": "Deep", "request": "Give the whole app its visual identity deeply." }
       ]
     }
   ]
@@ -147,10 +197,10 @@ same object without `inspection`. `passes` lists every pass in a stable order:
   `recommend.when` to show which passes have not run for too long; it never
   reads the record file itself.
 - `runs` lists the runs the pass offers, in order: `whole`, then `since-last`
-  when it applies. Each has a display `label` and the `request` a host sends
-  as written; `since-last` also carries the record's `commit` (short id) and
-  `commitsSince`, the commits on `HEAD` since it. A host shows the runs it gets
-  and adds none of its own.
+  when it applies, then `deep` when the project's own Genesis runs it. Each has
+  a display `label` and the `request` a host sends as written; `since-last`
+  also carries the record's `commit` (short id) and `commitsSince`, the commits
+  on `HEAD` since it. A host shows the runs it gets and adds none of its own.
 - `unavailable` is null when the project's own Genesis runs the pass. Otherwise
   it says why, naming the update, and `runs` is empty. The top-level
   `unavailable` is set when that Genesis runs no pass at all.
@@ -166,7 +216,10 @@ what the project can run, from what it ships:
 - it runs passes when its `package.json` declares this pass-run contract,
   `"genesisContracts": { "passRuns": "genesis.pass-runs.v1" }`;
 - it has a pass when its `skills/` folder holds the pass's workflow skill
-  `genesis-<id>`.
+  `genesis-<id>`;
+- it runs each pass's Deep run when its `package.json` also declares the
+  deep-run contract, `"deepRuns": "genesis.deep-runs.v1"`, beside `passRuns`.
+  An older release offers the whole and since-last runs only.
 
 A release without the declaration, such as any release before passes ran over
 the whole app, lists every pass as unavailable with one plain reason, for
@@ -200,7 +253,8 @@ genesis passes done <id>
 ```
 
 which writes the time and leaves the file changed beside the pass's other
-changes, so the record lands in the pass's own commit. A pass that stopped
+changes, so the record lands in the pass's own commit; a deep run, which commits
+as it goes, commits it as its last commit. A pass that stopped
 early, was abandoned or still has failing checks is never recorded, and
 neither is one whose changes are discarded. Because the record lands in the
 pass's own commit, Git keeps which commit completed each run: the commit that

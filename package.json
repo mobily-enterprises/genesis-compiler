@@ -40,6 +40,7 @@
     "prompts/ux-pass.txt",
     "prompts/speed-pass.txt",
     "prompts/pass-report.txt",
+    "prompts/pass-deep.txt",
     "prompts/program.txt",
     "prompts/review.txt",
     "prompts/start.txt",
@@ -58,7 +59,8 @@
     "test": "node --test test/*.test.js"
   },
   "genesisContracts": {
-    "passRuns": "genesis.pass-runs.v1"
+    "passRuns": "genesis.pass-runs.v1",
+    "deepRuns": "genesis.deep-runs.v1"
   },
   "jskitRelease": {
     "versionFiles": [
