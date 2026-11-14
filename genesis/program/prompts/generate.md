@@ -28,6 +28,7 @@ technology guidance for an agent the person already uses.
 - `src/index/pass-record.js`
 - `src/index/pass-support.js`
 - `src/index/master-pass.js`
+- `src/index/source-size.js`
 - `prompts/pass-report.txt`
 - `prompts/pass-deep.txt`
 - `prompts/deslop.txt`
@@ -154,6 +155,13 @@ pass, each pass's request is `<pass title> deeply: the changes since commit
 as a deep run over those changes. `genesis passes done master-pass <pass...>`
 records it as `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`
 after each pass recorded itself.
+The listing sizes each deep run and each Master run with `files` and `lines`,
+also in its label: `projectSourceLines()` walks the project's own source once
+per listing (one Git listing, one read per file, never a subprocess per file or
+a walk per pass), counting Git-visible text files outside Genesis's own files,
+the Stack's package folders (`stackPackageRoots()`, which the code index uses
+too) and lockfiles; a Master run since its last completion counts the files
+`git diff <commit>` touches.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. Generated instructions name Genesis operations
@@ -210,6 +218,7 @@ or repeated prompt.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
 - `masterPassSection()` — lists a Master pass's passes with each one's Deep run request and the Master ledger.
+- `projectSourceLines()` — walks the project's own source once, giving each text file's line count for run sizes.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.

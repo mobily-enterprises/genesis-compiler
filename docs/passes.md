@@ -229,7 +229,13 @@ genesis inspect passes --json
           "commit": "a1b2c3d",
           "commitsSince": 42
         },
-        { "id": "deep", "label": "Deep", "request": "Give the whole app its visual identity deeply." }
+        {
+          "id": "deep",
+          "label": "Deep (412 files, 38,950 lines)",
+          "request": "Give the whole app its visual identity deeply.",
+          "files": 412,
+          "lines": 38950
+        }
       ]
     }
   ],
@@ -246,17 +252,21 @@ genesis inspect passes --json
     "runs": [
       {
         "id": "whole",
-        "label": "Whole app",
+        "label": "Whole app (412 files, 38,950 lines)",
         "request": "Master pass the whole app.",
-        "selectedRequest": "Master pass ({passes}) the whole app."
+        "selectedRequest": "Master pass ({passes}) the whole app.",
+        "files": 412,
+        "lines": 38950
       },
       {
         "id": "since-last",
-        "label": "Since last completed (b2c3d4e, 7 commits)",
+        "label": "Since last completed (b2c3d4e, 7 commits; 12 files, 960 lines)",
         "request": "Master pass: the changes since commit b2c3d4e, judged against the whole app.",
         "commit": "b2c3d4e",
         "commitsSince": 7,
-        "selectedRequest": "Master pass ({passes}): the changes since commit b2c3d4e, judged against the whole app."
+        "selectedRequest": "Master pass ({passes}): the changes since commit b2c3d4e, judged against the whole app.",
+        "files": 12,
+        "lines": 960
       }
     ]
   }
@@ -288,7 +298,9 @@ same object without `inspection`. `passes` lists every pass in a stable order:
   when it applies, then `deep` when the project's own Genesis runs it. Each has
   a display `label` and the `request` a host sends as written; `since-last`
   also carries the record's `commit` (short id) and `commitsSince`, the commits
-  on `HEAD` since it. A host shows the runs it gets and adds none of its own.
+  on `HEAD` since it. `deep` also carries `files` and `lines`, the size of the
+  project's own source its checklist starts from, which its label shows too.
+  A host shows the runs it gets and adds none of its own.
 - `unavailable` is null when the project's own Genesis runs the pass. Otherwise
   it says why, naming the update, and `runs` is empty. The top-level
   `unavailable` is set when that Genesis runs no pass at all.
@@ -298,7 +310,14 @@ same object without `inspection`. `passes` lists every pass in a stable order:
   the project's own Genesis has no Master pass, with no passes or runs; and its
   `runs`, `whole` and, once a Master pass is committed, `since-last`. A host
   sends a run's `request` to run every pass, or its `selectedRequest` with the
-  chosen passes' titles, separated by commas, in place of `{passes}`.
+  chosen passes' titles, separated by commas, in place of `{passes}`. Each
+  run carries `files` and `lines`, in its label too: the whole app's own source
+  for `whole`, and for `since-last` the files its changes touch.
+
+One walk of the project's own source sizes every deep run and the Master pass:
+one Git listing and one read of each file, whatever the number of passes, so a
+listing costs what the project's files cost. The walk counts Git-visible text
+files outside Genesis's own files, the Stack's package folders and lockfiles.
 
 ## The project's own Genesis
 

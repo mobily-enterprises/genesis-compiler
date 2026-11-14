@@ -699,8 +699,9 @@ ticks each item only with evidence a reader can check: a named test in the
 final whole-suite run, a kept measurement or output, a commit, or a command and
 the refusal it saw. It splits the work by subsystem across several agents where
 the host can run them, commits its own work in small steps, and opens its report
-with the count of items ticked. Every pass report, deep or not, says what it
-read in full and what it only searched.
+with the count of items ticked. `genesis inspect passes` shows its size, the
+files and lines its checklist starts from. Every pass report, deep or not, says
+what it read in full and what it only searched.
 
 A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in

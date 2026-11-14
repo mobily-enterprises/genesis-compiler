@@ -19,6 +19,7 @@ import { attachEntryFunctions, discoverEntryPoints } from './entry-points.js';
 import { runGit } from './process.js';
 import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA } from './city-documents.js';
 import { gitVisibleFileStates } from './project-files.js';
+import { stackPackageRoots } from './source-size.js';
 import { readStack } from './stack.js';
 import { sha256, stableJson, stableJsonParts } from './utils.js';
 
@@ -388,7 +389,7 @@ export async function buildProjectIndex({
   if (observationReader) observations = null;
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
-  const packageRoots = stack.packageDiscovery.discoveries.flatMap(discovery => discovery.manifests.map(manifest => path.posix.join(path.posix.dirname(manifest), discovery.packageRoot)));
+  const packageRoots = stackPackageRoots(stack);
   const includePath = filePath => isProjectContentPath(filePath) && !packageRoots.some(directory => filePath === directory || filePath.startsWith(`${directory}/`));
   const states = await gitVisibleFileStates(root, { includePath });
   const files = [...states]

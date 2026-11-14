@@ -4,7 +4,8 @@ import { runGit } from './process.js';
 import { pathState } from './utils.js';
 import { inspectProjectContent } from './project-inspection.js';
 
-async function visiblePaths(projectRoot) {
+/** Git-visible paths: tracked and untracked files that are not ignored or deleted, sorted. */
+export async function visiblePaths(projectRoot) {
   const [visible, deleted] = await Promise.all([
     runGit(projectRoot, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.']),
     runGit(projectRoot, ['ls-files', '-z', '--deleted', '--', '.']),

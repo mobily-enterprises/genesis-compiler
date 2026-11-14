@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { ChildProcess, execFile } from 'node:child_process';
+import fsPromises, { access, cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -536,6 +537,8 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
 });
 
 const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
+// A run's label with its size, as a listing writes it.
+const sizedLabel = (label, { files, lines }) => `${label} (${files.toLocaleString('en-US')} files, ${lines.toLocaleString('en-US')} lines)`;
 
 test('identity, quality, data, security, user experience and speed passes compose their own Stack guidance and take their scope as request text', async (t) => {
   const jskit = await testProject(t, { stack: ['jskit-postgresql'] });
@@ -650,9 +653,11 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     assert.ok(['after-change', 'first-version', 'periodic'].includes(pass.recommend.when));
     // A pass names the whole app, and a project with no completed run offers the whole run and the deep run.
     assert.match(pass.request, /the whole app/u);
+    const { files, lines } = pass.runs[1];
+    assert.ok(files > 0 && lines > 0, pass.id);
     assert.deepEqual(pass.runs, [
       { id: 'whole', label: 'Whole app', request: pass.request },
-      { id: 'deep', label: 'Deep', request: pass.request.replace(/\.$/u, ' deeply.') },
+      { id: 'deep', label: sizedLabel('Deep', pass.runs[1]), request: pass.request.replace(/\.$/u, ' deeply.'), files, lines },
     ]);
     const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request });
     assert.equal(requestOf(prompt), pass.request);
@@ -916,11 +921,15 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.lastPasses, null);
   assert.equal(master.unavailable, null);
   assert.deepEqual(master.passes, MASTER_ORDER);
+  // Sized like each pass's deep run, over the same files.
+  const { files, lines } = (await inspectPasses({ projectRoot: root })).passes[0].runs.find(({ id }) => id === 'deep');
   assert.deepEqual(master.runs, [{
     id: 'whole',
-    label: 'Whole app',
+    label: sizedLabel('Whole app', { files, lines }),
     request: 'Master pass the whole app.',
     selectedRequest: 'Master pass ({passes}) the whole app.',
+    files,
+    lines,
   }]);
 });
 
@@ -996,18 +1005,23 @@ test('a Master pass records itself with the passes it ran, and then offers a run
   // Not committed yet: nothing to run since it.
   assert.deepEqual(master.runs.map(({ id }) => id), ['whole']);
   const masterCommit = await commitAll(root, 'Master pass the whole app');
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src/change.js'), 'one\ntwo\n');
   await commitAll(root, 'A change');
   master = await masterOf(root);
   const since = master.runs[1];
   const commit = since.commit;
   assert.ok(masterCommit.startsWith(commit));
+  // Sized by the files its changes touch.
   assert.deepEqual(since, {
     id: 'since-last',
-    label: `Since last completed (${commit}, 1 commit)`,
+    label: `Since last completed (${commit}, 1 commit; 1 files, 2 lines)`,
     request: `Master pass: the changes since commit ${commit}, judged against the whole app.`,
     commit,
     commitsSince: 1,
     selectedRequest: `Master pass ({passes}): the changes since commit ${commit}, judged against the whole app.`,
+    files: 1,
+    lines: 2,
   });
   // Its passes run deeply over the same changes, each its own run, which each pass recognises and records.
   const prompt = await masterPrompt(root, since.request);
@@ -1061,6 +1075,65 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.match(skill, /how the\s+work was split across agents \(or that it ran as one agent\)/u);
   // It is resumable from its ledger.
   assert.match(skill, /When a ledger for the same request is already there and not finished, continue\s+from it/u);
+});
+
+// A listing's work: the files under `directory` it reads, and the subprocesses it starts.
+async function listingWork(root, directory) {
+  const reads = [];
+  let spawns = 0;
+  const { readFile: read } = fsPromises;
+  const { spawn } = ChildProcess.prototype;
+  fsPromises.readFile = function countedRead(file, ...rest) {
+    if (String(file).startsWith(directory)) reads.push(String(file));
+    return read.call(this, file, ...rest);
+  };
+  ChildProcess.prototype.spawn = function countedSpawn(...args) {
+    spawns += 1;
+    return spawn.apply(this, args);
+  };
+  syncBuiltinESMExports();
+  try {
+    return { listing: await inspectPasses({ projectRoot: root }), reads, spawns };
+  } finally {
+    fsPromises.readFile = read;
+    ChildProcess.prototype.spawn = spawn;
+    syncBuiltinESMExports();
+  }
+}
+
+test('one walk of the project\'s own source sizes every deep run and the Master pass, its work following the files, not the passes', async (t) => {
+  const sizes = {};
+  for (const count of [0, 3, 300]) {
+    const root = await realpath(await testProject(t, { stack: [] }));
+    const source = path.join(root, 'src');
+    if (count > 0) {
+      await mkdir(source);
+      for (let index = 0; index < count; index += 1) await writeFile(path.join(source, `part${index}.js`), 'one\ntwo\nthree');
+      // Neither a lockfile nor a binary file is the project's own source.
+      await writeFile(path.join(root, 'package-lock.json'), '{\n}\n');
+      await writeFile(path.join(source, 'logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x0a]));
+    }
+    const { listing, reads, spawns } = await listingWork(root, root + path.sep);
+    const whole = listing.master.runs[0];
+    for (const pass of listing.passes) {
+      const { files, lines } = pass.runs.find(({ id }) => id === 'deep');
+      assert.deepEqual({ files, lines }, { files: whole.files, lines: whole.lines }, pass.id);
+    }
+    assert.equal(whole.label, sizedLabel('Whole app', whole));
+    sizes[count] = {
+      files: whole.files,
+      lines: whole.lines,
+      reads: reads.filter((file) => file.startsWith(source + path.sep)).length,
+      spawns,
+    };
+  }
+  // Three and then 297 more files of three lines; the lockfile and the binary file are not counted.
+  assert.deepEqual([sizes[3].files - sizes[0].files, sizes[3].lines - sizes[0].lines], [3, 9]);
+  assert.deepEqual([sizes[300].files - sizes[3].files, sizes[300].lines - sizes[3].lines], [297, 891]);
+  // Every file is read once for eight passes and the Master pass (the binary file too, to find it binary), and the
+  // subprocesses do not grow with the files.
+  assert.deepEqual([sizes[0].reads, sizes[3].reads, sizes[300].reads], [0, 4, 301]);
+  assert.equal(sizes[300].spawns, sizes[3].spawns);
 });
 
 // A project's Genesis is the release it declares: copies of this release's skills, and its package.json.

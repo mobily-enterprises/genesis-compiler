@@ -28,6 +28,7 @@ import { masterPassSection, masterRecordStep, masterSelection } from './master-p
 import { deepRequest, MASTER_PASS, PASSES } from './passes.js';
 import { PASS_RECORD_PATH, passRecordCommit, readPassRecord } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
+import { changedSince, projectSourceLines, sourceSize } from './source-size.js';
 import { runGitText } from './process.js';
 
 const TASKS = new Set([
@@ -181,11 +182,18 @@ function renderPrompt({
   ].join('\n');
 }
 
+// A run's label with its size, in the files and lines its checklist starts from, for a person to see what it takes.
+function sized(label, size) {
+  if (!size) return label;
+  const text = `${size.files.toLocaleString('en-US')} files, ${size.lines.toLocaleString('en-US')} lines`;
+  return label.endsWith(')') ? `${label.slice(0, -1)}; ${text})` : `${label} (${text})`;
+}
+
 // The runs a pass offers, each with the request Genesis writes for it: the whole app, always; while the commit of the
 // pass's last completed run is in HEAD's history, the changes since that commit judged against the whole app; and,
-// when the project's own Genesis runs it, the whole app deeply, item by item. Every run records the pass, so a whole
-// or deep run followed by runs since the last one covers every change.
-function passRuns(pass, since, deep) {
+// when the project's own Genesis runs it, the whole app deeply, item by item, sized in a listing by `size`. Every run
+// records the pass, so a whole or deep run followed by runs since the last one covers every change.
+function passRuns(pass, since, deep, size = null) {
   return [
     { id: 'whole', label: 'Whole app', request: pass.request },
     ...(since ? [{
@@ -195,22 +203,27 @@ function passRuns(pass, since, deep) {
       commit: since.commit,
       commitsSince: since.commitsSince,
     }] : []),
-    ...(deep ? [{ id: 'deep', label: 'Deep', request: deepRequest(pass) }] : []),
+    ...(deep ? [{ id: 'deep', label: sized('Deep', size), request: deepRequest(pass), ...size }] : []),
   ];
 }
 
-async function projectPassRuns(root, pass, lastRun, deep) {
-  return passRuns(pass, await passRecordCommit(root, pass.task, lastRun), deep);
+async function projectPassRuns(root, pass, lastRun, deep, size = null) {
+  return passRuns(pass, await passRecordCommit(root, pass.task, lastRun), deep, size);
 }
 
 // The Master pass's runs: the whole app, and the changes since its last completed run, each with the request for every
 // pass it offers and, as `selectedRequest`, the request for the passes a person chooses, `{passes}` standing for their
-// names separated by commas.
-function masterRuns(since) {
-  return passRuns(MASTER_PASS, since, false).map((run) => ({
-    ...run,
-    selectedRequest: run.request.replace(MASTER_PASS.title, `${MASTER_PASS.title} ({passes})`),
-  }));
+// names separated by commas. In a listing each is sized: the whole app's own source, or the files the changes touch.
+function masterRuns(since, whole = null, changed = null) {
+  return passRuns(MASTER_PASS, since, false).map((run) => {
+    const size = run.id === 'whole' ? whole : changed;
+    return {
+      ...run,
+      label: sized(run.label, size),
+      selectedRequest: run.request.replace(MASTER_PASS.title, `${MASTER_PASS.title} ({passes})`),
+      ...size,
+    };
+  });
 }
 
 // The commit of the Master pass's last completed run, and the commits since it, or null.
@@ -607,6 +620,11 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
   ]);
   const masterUnavailable = support.unavailableFor(MASTER_PASS);
   const masterRecord = record[MASTER_PASS.task] ?? null;
+  // One walk of the project's own source sizes every deep run and the Master pass.
+  const sources = support.deep ? await projectSourceLines(root, stack) : null;
+  const whole = sources && sourceSize(sources);
+  const since = masterUnavailable ? null : await masterSince(root, record);
+  const changed = since && sources && sourceSize(sources, await changedSince(root, since.commit));
   return {
     contract: GENESIS_CONTRACTS.passes,
     unavailable: support.unavailable,
@@ -623,7 +641,7 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
         stackGuidance: Boolean(stack[pass.field]),
         lastRun,
         unavailable,
-        runs: unavailable ? [] : await projectPassRuns(root, pass, lastRun, support.deep),
+        runs: unavailable ? [] : await projectPassRuns(root, pass, lastRun, support.deep, whole),
       };
     })),
     master: {
@@ -636,7 +654,7 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
       lastPasses: masterRecord?.passes ?? null,
       unavailable: masterUnavailable,
       passes: masterUnavailable ? [] : masterOffered(support).map(({ task }) => task),
-      runs: masterUnavailable ? [] : masterRuns(await masterSince(root, record)),
+      runs: masterUnavailable ? [] : masterRuns(since, whole, changed),
     },
   };
 }
