@@ -141,6 +141,15 @@ https://docs.djangoproject.com/
   in-memory layer. Sessions stay in the database (the default) or a shared
   cache. Celery beat runs once for the whole app, since a second beat sends
   every task twice. `migrate` runs once, as the Deployment's Migrate step.
+- Environments with Django. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`: settings read
+  `APP_ENV` once and refuse a missing or unknown name, and `DJANGO_DEBUG`
+  outside development. Split settings modules stay (a staging module
+  importing the production one), chosen from `APP_ENV` rather than by a
+  `DJANGO_SETTINGS_MODULE` per environment, which `manage.py`, `wsgi.py` and
+  `asgi.py` silently default with `setdefault`. Development keeps the console
+  email backend; staging's backend subclasses the production one and, in
+  `send_messages()`, sends each message only to the test address.
 
 ## Adoption
 

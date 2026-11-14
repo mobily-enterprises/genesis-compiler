@@ -201,3 +201,32 @@ test("each server-side piece points at running on more than one server and names
     assert.match(await read(id), /each copy opens its own connection pool/u, id);
   }
 });
+
+test("each server-side piece maps the environments guidance onto its own names", async () => {
+  const directory = path.join(root, "stacks/pieces");
+  const read = (id) => readFile(path.join(directory, `${id}.md`), "utf8");
+  const guidance = (piece) => piece.match(/^## Guidance\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+  const sections = {};
+  for (const id of ["jskit", "laravel", "django", "rails", "spring-boot", "express", "nextjs"]) {
+    const section = guidance(await read(id));
+    assert.equal(section.match(/^- Environments with /gmu)?.length, 1, id);
+    assert.match(section, /"Environments"\s+section\s+of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u, id);
+    sections[id] = section;
+  }
+  for (const id of ["nodejs", "python", "ruby", "php", "go", "rust", "java", "kotlin", "csharp"]) {
+    assert.match(guidance(await read(id)), /Before\s+deploying,\s+apply\s+the\s+guide's\s+"Environments"\s+section/u, id);
+  }
+
+  for (const name of ["APP_ENV", "NODE_ENV=production", "STAGING_EMAIL_TO", "STAGING_SMS_TO", "SIDE_EFFECTS"]) {
+    assert.ok(sections.jskit.includes(`\`${name}\``), name);
+  }
+  assert.doesNotMatch(sections.jskit, /JSKIT and application code read\s+it/u);
+  assert.match(sections.laravel, /`Mail::alwaysTo\(\.\.\.\)`[\s\S]+`\$this->app->environment\('staging'\)`/u);
+  assert.match(sections.laravel, /`APP_DEBUG=false`/u);
+  assert.match(sections.rails, /`RAILS_ENV=production` on staging and production alike[\s\S]+`SandboxEmailInterceptor`[\s\S]+`config\/environments\/staging\.rb`/u);
+  assert.match(sections.django, /`APP_ENV`[\s\S]+`DJANGO_SETTINGS_MODULE`[\s\S]+`send_messages\(\)`/u);
+  assert.match(sections["spring-boot"], /`SPRING_PROFILES_ACTIVE` is the environment's name[\s\S]+`default` profile/u);
+  assert.match(sections.express, /`NODE_ENV=production` like production[\s\S]+`app\.get\('env'\)`/u);
+  assert.match(sections.nextjs, /`\.env\.production` loads on staging too[\s\S]+`NEXT_PUBLIC_`/u);
+  assert.match(guidance(await read("csharp")), /`ASPNETCORE_ENVIRONMENT`/u);
+});

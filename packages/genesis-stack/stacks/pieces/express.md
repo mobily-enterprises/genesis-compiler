@@ -88,12 +88,13 @@ documentation: https://expressjs.com/
   one.
 - Deployment installs with `npm ci --omit=dev` (a lockfile is required) and
   serves `npm start`, which receives `HOST` and `PORT` only through the
-  environment. Set `NODE_ENV=production` in the production environment, not
-  as a project-wide default: it enables view caching and stops the error
-  handler exposing stack traces. Exclude `/health` from any HTTPS redirect or
-  host check, and close the server on `SIGTERM`. `npm start` runs the server
-  under npm and a shell that do not pass `SIGTERM` on, so the supervisor must
-  signal the whole process group or serve `node <entry>` directly.
+  environment. Set `NODE_ENV=production` in the staging and production
+  environments, not as a project-wide default: it enables view caching and
+  stops the error handler exposing stack traces. Exclude `/health` from any
+  HTTPS redirect or host check, and close the server on `SIGTERM`. `npm start`
+  runs the server under npm and a shell that do not pass `SIGTERM` on, so the
+  supervisor must signal the whole process group or serve `node <entry>`
+  directly.
 - When the app has login, hash passwords with bcrypt or argon2 and store a
   role. Seed one development administrator and one ordinary user through an
   idempotent script that reads their passwords from the environment; never
@@ -118,6 +119,13 @@ documentation: https://expressjs.com/
   storage through `@aws-sdk/client-s3` rather than a local `multer` folder;
   and timers or `node-cron` jobs run under a database or Redis lock, or as
   BullMQ job schedulers.
+- Environments with Express. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`: staging runs
+  `NODE_ENV=production` like production, for Express's view cache and short
+  error messages, and `APP_ENV` names the environment. One module reads
+  `APP_ENV`, refuses a missing or unknown name, and decides the mail
+  transport, payment keys and development shortcuts; nothing branches on
+  `NODE_ENV` or on `app.get('env')`, which mirrors it.
 
 ## Adoption
 

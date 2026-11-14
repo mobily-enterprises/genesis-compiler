@@ -54,15 +54,26 @@ https://mobily-enterprises.github.io/jskit-ai/
   `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under the web `Outputs` target.
   Which existing accounts the preview uses stays the person's choice; never
   create users for it.
-- Production mode is `NODE_ENV=production`. JSKIT and application code read
-  it; JSKIT never sets it. The proposed Deployment sets it on the Serve step
-  only. Never make it a project-wide default or set
-  it for dependency installation: `npm ci` would then omit the
-  devDependencies the Build step needs, such as Vite. `vite build` sets it for
-  its own process only. In production JSKIT's local authentication requires
-  `AUTH_LOCAL_SESSION_SECRET`, refuses `AUTH_DEV_BYPASS_ENABLED`, and issues
-  `Secure` session and CSRF cookies with the `__Host-` prefix, so the first
-  production-mode start signs everyone out once.
+- Environments with JSKIT. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` through
+  `APP_ENV`: `development` (`test` inside automated test runs), `staging` or
+  `production`. JSKIT's development and test commands set it, and each deployed
+  environment's settings supply it. JSKIT and application code decide side
+  effects, development shortcuts, the environment banner and test databases
+  through JSKIT's one helper for it, never `NODE_ENV`; a missing or unknown
+  `APP_ENV`, or a leftover `SIDE_EFFECTS`, refuses to start. Staging sends
+  email and SMS only to `STAGING_EMAIL_TO` and `STAGING_SMS_TO` (logged when
+  unset) and logs push, webhooks and connector writes; development logs all.
+- `NODE_ENV=production` picks optimised builds and library modes only, on
+  staging and production alike, and a server whose `APP_ENV` is `staging` or
+  `production` refuses to start without it. JSKIT never sets it. The proposed
+  Deployment sets it on the Serve step only. Never make it a
+  project-wide default or set it for dependency installation: `npm ci` would
+  then omit the devDependencies the Build step needs, such as Vite.
+  `vite build` sets it for its own process only. In staging and production
+  JSKIT's local authentication requires `AUTH_LOCAL_SESSION_SECRET`, refuses
+  `AUTH_DEV_BYPASS_ENABLED`, and issues `Secure` session and CSRF cookies with
+  the `__Host-` prefix, so the first such start signs everyone out once.
 - Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
   contract at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
@@ -383,8 +394,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   completely: each route's `auth` and `permission`, a table resource's
   `ownership` and row policy scoping every handle call, `expectScoped()` for
   another workspace's rows, `rateLimit` and `config.auth.rateLimits`, the
-  first account's setup code, and what `NODE_ENV=production` requires, such as
-  `AUTH_LOCAL_SESSION_SECRET`.
+  first account's setup code, and what staging and production require, such
+  as `AUTH_LOCAL_SESSION_SECRET`.
 - Try each refusal through `app.inject` on the test server, then run
   `npm run verify`.
 

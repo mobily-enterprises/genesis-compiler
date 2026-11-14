@@ -143,6 +143,15 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   several servers migrating at once use `migrate --isolated`. `/up` shows only
   that the app booted: add database checks through the `DiagnosingHealth`
   event.
+- Environments with Laravel. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` through
+  Laravel's own `APP_ENV`, read with `app()->environment()`: `staging` and
+  `production` by name, since development may be called `local` or
+  `development` and tests `testing`. A service provider refuses to boot on any
+  other name. Deployed environments, staging included, set `APP_DEBUG=false`.
+  Development keeps `MAIL_MAILER=log`; staging calls `Mail::alwaysTo(...)` with
+  its test address from a service provider's `boot` when
+  `$this->app->environment('staging')`, which also drops cc and bcc.
 
 ## Adoption
 

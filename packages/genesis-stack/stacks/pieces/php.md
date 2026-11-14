@@ -48,7 +48,8 @@ PHP package, namespace, callable, dependency, and test conventions.
   Before running a second copy, apply the "Running on more than one server"
   section of the sanity checks guide below. PHP's own sessions default to
   `session.save_handler = files`, one server's disk: keep them in the database
-  or in Redis through phpredis's `redis` save handler.
+  or in Redis through phpredis's `redis` save handler. Before deploying, apply
+  the guide's "Environments" section.
 - Sanity checks with PHP. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with PHP's own
   tools: PHPUnit runs tests in one process, and `brianium/paratest` runs them in

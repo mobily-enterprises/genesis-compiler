@@ -57,7 +57,8 @@ Node.js package, command, module, dependency, and test conventions.
   taken instead of silently choosing another. For Express or Next.js select
   `express` or `nextjs`; that piece owns the framework traps. Before running a
   second copy, apply the "Running on more than one server" section of the
-  sanity checks guide below.
+  sanity checks guide below. Before deploying, apply the guide's
+  "Environments" section.
 - Sanity checks with Node.js. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Node's and
   Playwright's own tools:

@@ -41,7 +41,11 @@ names the switches that apply the guide's section of that name (object
 storage, a shared Redis, shared sessions, scheduled jobs that run once); the
 language pieces point server processes at that section, and the database
 pieces add what a second copy needs from them, SQLite saying it keeps an app on
-one server.
+one server. Each framework piece's "Environments with <stack>" guidance maps
+the guide's "Environments" section onto that framework: where the environment
+name lives (`APP_ENV`, Spring profiles, ASP.NET Core's own setting), how its
+build mode stays separate, and how staging's mail reaches test addresses only;
+the language pieces point deployed processes at that section.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from
 any resolvable package may declare one when selecting that piece should install

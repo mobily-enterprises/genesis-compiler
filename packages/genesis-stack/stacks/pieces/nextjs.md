@@ -86,9 +86,9 @@ framework documentation: https://nextjs.org/docs
   the project Stack; this piece does not choose a database.
 - Production: `next build` then `next start`. `next start` reads `PORT` but not
   `HOST`; bind it explicitly (`next start --hostname <host>`), as the proposed
-  Serve does. Set `NODE_ENV=production` only through the production
-  environment, never as a project-wide default; `next build` and `next start`
-  set it themselves. `output: "standalone"` changes the start command to
+  Serve does. Set `NODE_ENV=production` only through the staging and
+  production environments, never as a project-wide default; `next build` and
+  `next start` set it themselves. `output: "standalone"` changes the start command to
   `node .next/standalone/server.js` (which reads `HOSTNAME` and `PORT`) and
   requires copying `public/` and `.next/static/`; update Deployment if the
   application uses it. `output: "export"` produces static files with no server.
@@ -130,6 +130,14 @@ framework documentation: https://nextjs.org/docs
   one copy's memory and `.next` folder. Uploads go to object storage: files
   added to `public/` after the build are not served. Auth.js sessions without a
   database adapter are cookies that need only the same `AUTH_SECRET`.
+- Environments with Next.js. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`: staging runs
+  `NODE_ENV=production` like production (Next.js allows only `production`,
+  `development` and `test`), so `.env.production` loads on staging too and
+  holds nothing that differs between them. `APP_ENV` names the environment,
+  read on the server per request by one module that refuses a missing or
+  unknown name; a `NEXT_PUBLIC_` copy is frozen into the build, so the one
+  build promoted from staging would still say staging.
 
 ## Adoption
 

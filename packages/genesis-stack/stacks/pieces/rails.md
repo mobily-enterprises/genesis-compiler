@@ -75,8 +75,9 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   integration's test database binding when it is supplied), never at the
   development or production database. `bin/rails test` recreates the test
   schema.
-- Mode is set per environment: `RAILS_ENV=production` belongs in the
-  production environment and its commands, never in a project-wide default.
+- Mode is set per environment: `RAILS_ENV=production` belongs in the staging
+  and production environments and their commands, never in a project-wide
+  default.
 - Assets: never commit `public/assets`; a stale local `public/assets` shadows
   development changes. Propshaft/Sprockets serve sources in development;
   `tailwindcss-rails`, `cssbundling-rails` and `jsbundling-rails` need their
@@ -157,6 +158,18 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   `rate_limit` counts in it. Solid Queue's recurring tasks are enqueued once
   even with several schedulers, through a unique index. Cookie sessions need
   the same `SECRET_KEY_BASE` on every copy.
+- Environments with Rails. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`. The proposed
+  Deployment runs `RAILS_ENV=production` on staging and production alike, so
+  `APP_ENV` names the environment: code and gem settings that tell the two
+  apart read it, never `Rails.env`; staging takes its keys from its own
+  settings, not production's credentials, and registers an Action Mailer
+  interceptor (the guide's `SandboxEmailInterceptor`) that sends to its test
+  address. The Rails guides instead make staging an environment of its own,
+  `config/environments/staging.rb` (which can `require_relative "production"`)
+  run with `RAILS_ENV=staging`; choosing that moves `RAILS_ENV` from the
+  Deployment into each environment's settings and needs a `staging` entry in
+  `database.yml` and the Gemfile's `:production` gems in `:staging` too.
 
 ## Adoption
 

@@ -47,7 +47,7 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   Spring Boot: set `server.address`/`server.port` from the supplied values and
   `server.forward-headers-strategy=framework`. Before running a second copy,
   apply the "Running on more than one server" section of the sanity checks
-  guide below.
+  guide below. Before deploying, apply the guide's "Environments" section.
 - Sanity checks with Kotlin. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   project's own build, test runner and data-access tools, as their official

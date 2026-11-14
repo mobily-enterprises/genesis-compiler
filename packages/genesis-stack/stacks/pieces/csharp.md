@@ -52,6 +52,9 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   Data Protection keys (`PersistKeysToDbContext`), or each refuses the cookies
   another issued; a shared cache comes from `AddStackExchangeRedisCache`, and
   SignalR's `AddStackExchangeRedis` backplane still needs sticky sessions.
+  Before deploying, apply the guide's "Environments" section: ASP.NET Core
+  reads the name from `ASPNETCORE_ENVIRONMENT` (`Development`, `Staging`,
+  `Production`) and assumes `Production` when it is unset, so check it is set.
 - Sanity checks with C#. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   project's own test framework and data-access tools, as their official

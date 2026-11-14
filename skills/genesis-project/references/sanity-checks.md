@@ -31,9 +31,9 @@ Each one silently loses data, protection or a whole run.
 - Edit a migration that has run anywhere: databases diverge.
 - Let the first visitor to a new deployment own it.
 - Run production with development settings, fallbacks, hosts or secrets.
-- Send real email, messages or payments from a copy the platform's side-effects
-  setting has not made live: honour that setting, and simulate them where it is
-  unset or the platform has none.
+- Send real email, messages or payments from anywhere but production:
+  development logs them, and staging sends them only to test addresses and the
+  provider's sandbox.
 - Release a test's servers, processes or timers only where a timeout skips it.
 - Stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`)
   instead of the pid you started or the project's stop command: the match also
@@ -464,6 +464,52 @@ token.
 
 **Outer limit:** the first visitor can own the deployment, or it runs as
 development.
+
+## Environments
+
+Software that is deployed usually runs in three environments: development (a
+developer's machine or session), staging (a deployed copy for checking changes
+outside development) and production (what people use). A web app, an API and a
+game's server are all easier to reason about when every decision about where
+they run comes from one place. Read this section before adding anything that
+sends, charges or notifies, or a development shortcut, and before a release.
+Software that is never deployed (a library, a command-line tool) can skip it.
+
+**Good:** when possible:
+- One setting names the environment (`development`, `staging`, `production`,
+  and `test` inside automated test runs), and every decision that depends on
+  where the software runs reads only it, through one helper: what it sends,
+  which development shortcuts it allows, and any notice of the environment it
+  shows. One switch is one thing to check; several drift apart.
+- The build or optimisation mode (a minified bundle, a library's production
+  mode) is a separate setting and never decides behaviour: staging runs
+  production's optimised build while still acting as staging.
+- Staging acts like production but never reaches real people: email and
+  messages go only to test addresses, payments to the provider's sandbox, and
+  other outward effects (push notifications, webhooks, writes to other
+  services) are logged instead. Development logs them all; only production
+  acts for real.
+- Each environment has its own data, buckets, keys and sender accounts: a
+  shared one lets a staging check change production's data or send from the
+  real sender.
+- A missing or unknown environment name refuses to start, naming the fix: a
+  guessed default either acts for real from a test copy or switches
+  production's protections off.
+
+**Check:** for one staging action that reaches outside the software (a
+sign-up email, a payment, a webhook), walk what it would send and where: the
+address, the provider account and its mode, the bucket and the database. Start
+the server with the environment name unset, then misspelt, and see it refuse.
+
+**Examples:**
+- `NODE_ENV` served as the environment switch, but Node frameworks treat other
+  values as development (Express shows full error details and skips its view
+  cache unless it is `production`; Next.js accepts only `production`,
+  `development` and `test`), so staging had to run as `production` and nothing
+  left could tell it from production.
+
+**Outer limit:** a development or staging copy that can email, charge or
+notify a real person, or two environments sharing a database, bucket or key.
 
 ## Running on more than one server
 

@@ -61,9 +61,9 @@ https://docs.spring.io/spring-boot/
   connection. An application that must not expose Actuator replaces both
   readiness lines with another unauthenticated route.
 - Select profiles with `SPRING_PROFILES_ACTIVE` set separately in each
-  environment (for example `dev` locally); never make a development profile
-  the project-wide default, because defaults also reach deployment. Keep
-  profile-specific values in `application-<profile>.properties`.
+  environment (for example `development` locally); never make a development
+  profile the project-wide default, because defaults also reach deployment.
+  Keep profile-specific values in `application-<profile>.properties`.
 - Read credentials from the environment through property placeholders; never
   commit passwords or tokens in `application*.properties`. Spring Boot has no
   framework secret key of its own; application secrets, such as a token
@@ -118,6 +118,14 @@ https://docs.spring.io/spring-boot/
   WebSocket messaging uses a STOMP broker relay, since the simple broker lives
   in one process. Flyway and Liquibase lock the database while migrating, so
   copies starting together apply each migration once.
+- Environments with Spring Boot. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` through
+  profiles: `SPRING_PROFILES_ACTIVE` is the environment's name
+  (`development`, `staging` or `production`, and `test` in tests), its values
+  live in `application-staging.properties` and the like, and a startup check
+  refuses to start unless exactly one of those is active, since with none
+  Spring quietly runs its `default` profile. Staging's mail sender is a
+  `@Profile("staging")` bean that sends only to the test address.
 
 ## Adoption
 
