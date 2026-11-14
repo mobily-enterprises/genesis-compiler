@@ -223,6 +223,12 @@ test("each server-side piece maps the environments guidance onto its own names",
   assert.doesNotMatch(sections.jskit, /JSKIT and application code read\s+it/u);
   assert.match(sections.laravel, /`Mail::alwaysTo\(\.\.\.\)`[\s\S]+`\$this->app->environment\('staging'\)`/u);
   assert.match(sections.laravel, /`APP_DEBUG=false`/u);
+  assert.match(sections.laravel, /Laravel's convention is `local` and `testing`;[\s\S]+`development` and `test` instead/u);
+  assert.match(sections.laravel, /`app\(\)->environment\('development'\)`, never `isLocal\(\)`[\s\S]+`environment\('local'\)`\s+\(Telescope's/u);
+  assert.match(sections.laravel, /`<env name="APP_ENV" value="test" force="true"\/>`[\s\S]+`\.env\.test`/u);
+  assert.match(sections.laravel, /`runningUnitTests\(\)` answers only for `testing`[\s\S]+`\$this->withoutMiddleware\(ValidateCsrfToken::class\)`/u);
+  assert.match(sections.laravel, /development sets\s+`APP_ENV=development`/u);
+  assert.doesNotMatch(sections.laravel, /`APP_ENV=local`|`APP_ENV=testing`/u);
   assert.match(sections.rails, /`RAILS_ENV=production` on staging and production alike[\s\S]+`SandboxEmailInterceptor`[\s\S]+`config\/environments\/staging\.rb`/u);
   assert.match(sections.django, /`APP_ENV`[\s\S]+`DJANGO_SETTINGS_MODULE`[\s\S]+`send_messages\(\)`/u);
   assert.match(sections["spring-boot"], /`SPRING_PROFILES_ACTIVE` is the environment's name[\s\S]+`default` profile/u);
