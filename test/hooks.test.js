@@ -183,6 +183,12 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /^## Data: one source for each fact$/mu);
   assert.match(sanityChecks, /Copies are made on purpose:\s+you know why each exists and what keeps it in step with its source, or why it\s+may drift\./u);
   assert.match(sanityChecks, /Send the largest real document, library and generated items\s+included, through the real path/u);
+  assert.match(sanityChecks, /^## Data: batches and background work$/mu);
+  assert.match(sanityChecks, /^## Data: two changes at once$/mu);
+  assert.match(sanityChecks, /An ordinary edit \(a form saving a record, a name or a description, settings,\s+a saved game\) is a plain write, and the last save wins/u);
+  assert.match(sanityChecks, /An explicit lock is for a race that would silently leave wrong data\s+that\s+matters: stock or quantities, money or balances, sequential document\s+numbers, a capacity limit \(two bookings of the last place\), or a\s+check-then-act on a shared resource/u);
+  assert.match(sanityChecks, /An ordinary edit needs neither a lock nor a\s+two-writer test\./u);
+  assert.doesNotMatch(sanityChecks, /Run two writers on the same records/u);
   assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
   assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
 });

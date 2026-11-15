@@ -30,9 +30,9 @@ SQLite file-backed persistence, migrations, and backup conventions.
 - Keep durable database files outside disposable build and release directories.
   A host may supply a persistent filename; do not replace that value with a
   repository-relative default or recreate an existing database during setup.
-- Use transactions, foreign-key enforcement, and bounded busy handling. Prove
-  concurrent writes using SQLite itself; a different engine does not establish
-  SQLite's locking behavior.
+- Use transactions, foreign-key enforcement, and bounded busy handling. Run a
+  path's two-writer test, where it needs one, on SQLite itself; a different
+  engine does not establish SQLite's locking behavior.
 - Use SQLite's online backup API or `VACUUM INTO` for a consistent backup of a
   running database, including committed WAL data. Do not copy only the main file
   while writers are active. Validate backups and prove restoration before

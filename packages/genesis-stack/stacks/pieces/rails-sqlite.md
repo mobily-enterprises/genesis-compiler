@@ -50,7 +50,8 @@ Rails SQLite connection, Active Record migration, and database filename conventi
   its schema and migrates an existing one.
 - The `sqlite3` gem normally installs a precompiled native gem; a source build
   needs the SQLite headers. Use the inherited Rails migration and seed
-  guidance and test concurrent writes on SQLite itself.
+  guidance, and run a path's two-writer test, where it needs one, on SQLite
+  itself.
 - Sanity checks with Rails and SQLite: the rails and sqlite pieces' checks
   apply.
 
