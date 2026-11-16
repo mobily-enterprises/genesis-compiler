@@ -114,6 +114,17 @@ do not invent a new one.
   after for a section or the whole app. Look at every screenshot. Keep them out
   of the repository's tracked files and delete temporary test files. Close
   every browser you start. Run the focused tests of the affected screens.
+- **Count what renders.** When you count or report what is left (spinners,
+  borders, colours), count what the screen draws, not the props or attributes
+  that might draw it, because the same prop can draw different things: a
+  `loading` on a field may draw that control's own thin progress line, the
+  built-in loading signal that should stay when possible, while on a button it
+  may draw an ad-hoc spinner. Check what a component renders before reporting
+  it.
+- **Quote the rule.** Before saying a choice was kept or made because the
+  project's rules require it, quote the rule and say where it lives; a rule you
+  cannot quote is no reason. When two rules seem to conflict, quote both and
+  report the conflict instead of quietly choosing one.
 - **Edits.** You may edit UI source, styles and tests whose markup changed;
   every behavior assertion stays. Do not edit `.genesis/`, Git metadata,
   dependency directories, generated build output, retained migration history,

@@ -69,9 +69,16 @@ https://mobily-enterprises.github.io/jskit-ai/
   completely.
 - Implement Material 3 through JSKIT patterns, shared screens, shell and
   placement seams, app-owned theme configuration, and supported Vuetify APIs.
-- Use geometry-preserving Material skeletons for all user-visible loading;
-  never use a generic spinner or circular progress indicator, or let content
-  jump when data arrives. Actions use stable disabled/pending labels.
+- Use geometry-preserving Material skeletons for content that is still
+  loading, so nothing jumps when the data arrives. A control's own loading
+  state is the right signal and stays: `SelectField`'s `loading` while its
+  options load, which JSKIT's client guide requires, and the same `loading` on
+  `v-autocomplete`, `v-combobox` and `v-data-table` draw Vuetify's thin
+  progress line along the control. When possible, avoid ad-hoc spinners: a
+  circular indicator on a button (`v-btn`'s `loading` draws one) or in place of
+  content, and a whole-page or blocking spinner. A running action keeps a
+  stable pending label ("Saving…"): `pending` on `ShellPageAction` and
+  `ShellPrimaryAction`, `v-pending` on other buttons, rather than `disabled`.
 - Keep resource-load and field errors in context, but route transient
   user-command failures through JSKIT's shared non-layout-shifting action
   feedback/snackbar path.
@@ -307,6 +314,9 @@ https://mobily-enterprises.github.io/jskit-ai/
   resource-load errors, retry states, and field validation.
 - Replace generic in-content spinners with Material skeletons that reserve the
   final layout, and verify that loading completion does not shift content.
+  Keep a control's own loading line (`SelectField`'s, a field's or a table's
+  `loading`): it is not a spinner. Find spinners by what renders
+  (`v-progress-circular`, a button's `loading`), not by `loading` props.
 - Remove pass-through wrappers and abandoned scaffold code only when doing so
   preserves routes, placements, baseline tests, and observable behavior.
 

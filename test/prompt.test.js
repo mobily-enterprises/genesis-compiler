@@ -76,7 +76,7 @@ Lists notes.
   assert.match(result.prompt, /\/guide\/framework\/material-3/u);
   assert.match(result.prompt, /non-layout-shifting action\s+feedback\/snackbar path/u);
   assert.match(result.prompt, /geometry-preserving Material skeletons/u);
-  assert.match(result.prompt, /never use a generic spinner or circular progress indicator/u);
+  assert.match(result.prompt, /A control's own loading\s+state is the right signal and stays/u);
   assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
   await assert.rejects(access(path.join(root, '.genesis')));
 });
@@ -531,6 +531,9 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(skill, /follow-up finding, left\s+unchanged/u);
   assert.match(skill, /must-fix \(such as navigation\s+rules\) are fixed at every scope/u);
   assert.match(skill, /390, 768\s+and 1280 pixels wide, in light and dark/u);
+  assert.match(skill, /\*\*Count what renders\.\*\* When you count or report what is left/u);
+  assert.match(skill, /count what the screen draws, not the props or attributes/u);
+  assert.match(skill, /\*\*Quote the rule\.\*\* Before saying a choice was kept or made because the\s+project's rules require it, quote the rule/u);
   assert.match(skill, /Never amend or rewrite the selected commits/u);
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-ui-pass/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-ui-pass to UI pass your own changes for the current task\."/u);

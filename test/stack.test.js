@@ -165,8 +165,10 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.guidance, /\/guide\/framework\/material-3/u);
   assert.match(jskit.guidance, /non-layout-shifting action\s+feedback\/snackbar path/u);
   assert.match(jskit.guidance, /geometry-preserving Material skeletons/u);
-  assert.match(jskit.guidance, /never use a generic spinner or circular progress indicator/u);
-  assert.match(jskit.guidance, /Actions use stable disabled\/pending labels/u);
+  assert.match(jskit.guidance, /A control's own loading\s+state is the right signal and stays/u);
+  assert.match(jskit.guidance, /avoid ad-hoc spinners: a\s+circular indicator on a button/u);
+  assert.match(jskit.guidance, /`v-pending` on other buttons, rather than `disabled`/u);
+  assert.doesNotMatch(jskit.guidance, /for all user-visible loading|stable disabled\/pending labels/u);
   assert.match(jskit.adoption, /\/guide\/app-setup\/existing-application-migration/u);
   assert.match(jskit.adoption, /Never infer `db:prepare`/u);
   assert.match(jskit.adoption, /identity exchange for a host's\s+browser preview/u);
@@ -175,6 +177,7 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.deslop, /\/guide\/framework\/material-3/u);
   assert.match(jskit.deslop, /execute its audit/u);
   assert.match(jskit.deslop, /generic in-content spinners with Material skeletons/u);
+  assert.match(jskit.deslop, /Find spinners by what renders\s+\(`v-progress-circular`, a button's `loading`\), not by `loading` props/u);
   assert.match(jskit.deslop, /transient command-error alerts that shift page content/u);
   assert.match(jskit.uiPass, /\/guide\/framework\/material-3/u);
   assert.match(jskit.uiPass, /\/guide\/framework\/ui-pass/u);
