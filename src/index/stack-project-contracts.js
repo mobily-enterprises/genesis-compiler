@@ -1,6 +1,8 @@
 import { GenesisError } from './errors.js';
+import { STACK_PATH } from './paths.js';
 import { composeStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { composeStackEnvironmentFiles } from './stack-environment-files.js';
+import { parseStackResourceLines, stackResourceDeclaration } from './stack-piece.js';
 import {
   composeStackSections,
   opaqueStackSections,
@@ -25,30 +27,73 @@ function distinctVerificationCommands(components) {
     });
 }
 
-function projectResource(resource) {
-  return {
-    id: resource.id,
-    kind: resource.kind,
-    environmentAlternatives: resource.environmentAlternatives.map((alternative) => ({
-      bindings: alternative.bindings,
-      ...(alternative.allowEmpty.length > 0 ? { allowEmpty: alternative.allowEmpty } : {}),
-      ...(alternative.preferred ? { preferred: true } : {}),
-    })),
-    ...(Object.keys(resource.optionalBindings).length > 0
-      ? { optionalBindings: resource.optionalBindings }
-      : {}),
-  };
+/** Each component's resources, in selected Stack order, with the component that proposes them. */
+function componentResources(components) {
+  return components.flatMap(({ id, resources }) => resources.map((resource) => ({ component: id, resource })));
 }
 
-function resourceLines(components) {
-  const resources = components.flatMap(({ resources }) => resources);
-  if (resources.length === 0) return null;
-  return resources.flatMap((resource, index) => [
+function resourceLines(entries) {
+  if (entries.length === 0) return null;
+  return entries.flatMap(({ resource }, index) => [
     ...(index > 0 ? [''] : []),
     '```json genesis-resource',
-    JSON.stringify(projectResource(resource), null, 2),
+    JSON.stringify(stackResourceDeclaration(resource), null, 2),
     '```',
   ]);
+}
+
+function resourceConflict({ component, resource }, declared) {
+  const fromProject = declared.source === 'project';
+  return new GenesisError(
+    'STACK_RESOURCE_CONFLICT',
+    [
+      `Stack component \`${component}\` declares resource \`${resource.id}\` (\`${resource.kind}\`), but`,
+      fromProject
+        ? `${STACK_PATH} already declares \`${resource.id}\` (\`${declared.kind}\`).`
+        : `Stack component \`${declared.source}\` also declares \`${resource.id}\` (\`${declared.kind}\`).`,
+      fromProject
+        ? `Rename or remove the project's \`${resource.id}\` in \`## Resources\`, with the application's use of it, or select a component whose resource matches it.`
+        : 'Select only one of them.',
+    ].join(' '),
+    {
+      path: STACK_PATH,
+      resource: resource.id,
+      declared,
+      proposed: { source: component, kind: resource.kind },
+    },
+  );
+}
+
+/**
+ * The project's own Resources with each newly selected component's resource appended. A resource whose id the
+ * project already declares with the same kind stays as the project wrote it (kept); one with another kind refuses
+ * the selection, naming both. The project's lines are never rewritten; a section declaring nothing is replaced.
+ */
+function adoptNewResources(lines, newComponents) {
+  const proposed = componentResources(newComponents);
+  if (proposed.length === 0) return { lines, added: [], kept: [] };
+  const own = parseStackResourceLines(lines, { path: STACK_PATH });
+  const declared = new Map(own.map(({ id, kind }) => [id, { source: 'project', kind }]));
+  const added = [];
+  const kept = [];
+  for (const entry of proposed) {
+    const previous = declared.get(entry.resource.id);
+    if (!previous) {
+      declared.set(entry.resource.id, { source: entry.component, kind: entry.resource.kind });
+      added.push(entry);
+    } else if (previous.kind !== entry.resource.kind) {
+      throw resourceConflict(entry, previous);
+    } else if (previous.source === 'project') {
+      kept.push(entry);
+    }
+  }
+  if (added.length === 0) return { lines, added, kept };
+  const ownLines = own.length > 0 ? [...lines, ''] : [];
+  return { lines: [...ownLines, ...resourceLines(added)], added, kept };
+}
+
+function resourceEntry({ component, resource }) {
+  return { component, ...stackResourceDeclaration(resource) };
 }
 
 function environmentDefaultLines(components) {
@@ -73,7 +118,7 @@ function verificationLines(components) {
 
 function componentGenesisContracts(components, sections) {
   return new Map([
-    ['Resources', sections.has('Resources') ? null : resourceLines(components)],
+    ['Resources', sections.has('Resources') ? null : resourceLines(componentResources(components))],
     ['Environment defaults', sections.has('Environment defaults')
       ? null
       : environmentDefaultLines(components)],
@@ -94,7 +139,13 @@ export function stackPieceContractNames(piece) {
   ];
 }
 
-function contractSections({ adoptProposals, components, knownSectionNames, sections }) {
+function contractSections({
+  adoptProposals,
+  components,
+  knownSectionNames,
+  newComponents = [],
+  sections,
+}) {
   const genesisContracts = componentGenesisContracts(components, sections);
   const materializedSections = [];
   const pendingSections = [];
@@ -115,6 +166,15 @@ function contractSections({ adoptProposals, components, knownSectionNames, secti
       propose(name, genesisContracts.get(name));
     }
   }
+  // Selecting a component adds its resources to a project that already declares its own; every other existing
+  // section stays as the project wrote it.
+  let resources = { added: [], kept: [] };
+  if (adoptProposals && sections.has('Resources')) {
+    resources = adoptNewResources(projectLines.get('Resources'), newComponents);
+    projectLines.set('Resources', resources.lines);
+  } else if (materializedSections.includes('Resources')) {
+    resources = { added: componentResources(components), kept: [] };
+  }
 
   const extensions = composeStackSections(
     components,
@@ -133,6 +193,8 @@ function contractSections({ adoptProposals, components, knownSectionNames, secti
   }
 
   return {
+    addedResources: resources.added.map(resourceEntry),
+    keptResources: resources.kept.map(resourceEntry),
     environmentDefaultLines: projectLines.get('Environment defaults') ?? null,
     environmentFileLines: projectLines.get('Environment files') ?? null,
     extensionSections: [...projectLines.entries()]
@@ -159,7 +221,10 @@ function unresolvedSectionsError(unresolvedSections) {
   );
 }
 
-/** Adopt every selected proposal missing from the project (add and migration). */
+/**
+ * Adopt every selected proposal missing from the project (add and migration), and the resources of `newComponents`,
+ * the components this selection adds, into a project's existing Resources.
+ */
 export function materializeStackProjectContracts(options) {
   return contractSections({ ...options, adoptProposals: true });
 }
@@ -226,6 +291,7 @@ function decisionBlocks(unresolvedSections) {
 }
 
 export function renderStackPreparationPrompt({
+  appendedResources = [],
   components,
   materializedSections = [],
   newlySelected = [],
@@ -255,6 +321,12 @@ export function renderStackPreparationPrompt({
     ...(materializedSections.length > 0 ? [
       '',
       `Materialized contract headings: ${materializedSections.map((name) => `\`## ${name}\``).join(', ')}.`,
+    ] : []),
+    ...(appendedResources.length > 0 ? [
+      '',
+      `Added to the existing \`## Resources\`: ${appendedResources.map(({ component, id, kind }) => (
+        `\`${id}\` (\`${kind}\`, from \`${component}\`)`
+      )).join(', ')}. The project's own resource declarations are unchanged.`,
     ] : []),
     ...(reviewSections.length > 0 ? [
       '',

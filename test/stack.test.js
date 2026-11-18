@@ -85,7 +85,7 @@ test('a recorded Stack package is sufficient for standalone catalog discovery', 
   const root = await testProject(t, { stack: ['nodejs'] });
   const pieces = await listStackPieces({ projectRoot: root });
 
-  assert.equal(pieces.length, 35);
+  assert.equal(pieces.length, 39);
   assert.equal(pieces.some(({ id }) => id === 'cpp'), true);
   assert.equal(pieces.some(({ id }) => id === 'jskit'), true);
   assert.equal(pieces.some(({ id }) => id === 'java'), true);
@@ -600,6 +600,17 @@ test('project Verification commands remain authoritative after materialization',
   }]);
 });
 
+/** A project that selected its Stack and then wrote its own Resources section in place of the proposed one. */
+async function projectWithOwnResources(t, { resources, ...options }) {
+  const root = await testProject(t, options);
+  const location = path.join(root, 'genesis/stack.md');
+  const source = await readFile(location, 'utf8');
+  const replaced = source.replace(/^## Resources\n\n[\s\S]*?\n\n(?=## )/mu, `## Resources\n\n${resources.join('\n')}\n\n`);
+  assert.notEqual(replaced, source, 'the selection proposed a Resources section to replace');
+  await writeFile(location, replaced);
+  return root;
+}
+
 test('existing project Resources and Environment defaults remain authoritative during selection', async (t) => {
   const projectResource = {
     id: 'catalog-store',
@@ -621,7 +632,7 @@ test('existing project Resources and Environment defaults remain authoritative d
     ],
     optionalBindings: {},
   };
-  const root = await testProject(t, {
+  const root = await projectWithOwnResources(t, {
     stack: ['jskit-mysql'],
     resources: [
       '```json genesis-resource',
@@ -703,7 +714,7 @@ test('semantic bindings support Laravel-style names without framework inference'
 });
 
 test('project Resources and Environment defaults can explicitly suppress component contracts', async (t) => {
-  const root = await testProject(t, {
+  const root = await projectWithOwnResources(t, {
     stack: ['jskit-mysql'],
     resources: ['- Nothing.'],
     environmentDefaults: ['- Nothing.'],
@@ -721,6 +732,209 @@ test('project Resources and Environment defaults can explicitly suppress compone
   const after = await readStack(root);
   assert.deepEqual(after.resources, []);
   assert.deepEqual(after.environmentDefaults, []);
+});
+
+// jskit-postgresql's resource, as `stack add` writes it into a project and the listing gives it.
+const JSKIT_POSTGRESQL_DATABASE = {
+  id: 'database',
+  kind: 'postgresql',
+  environmentAlternatives: [
+    {
+      bindings: {
+        database: 'DB_NAME',
+        host: 'DB_HOST',
+        password: 'DB_PASSWORD',
+        port: 'DB_PORT',
+        username: 'DB_USER',
+      },
+      allowEmpty: ['password'],
+      preferred: true,
+    },
+    { bindings: { url: 'DATABASE_URL' } },
+  ],
+};
+// A project's own bucket, written on one line so any rewrite of the project's text shows.
+const PROJECT_BUCKET_LINES = [
+  '```json genesis-resource',
+  '{"id": "files", "kind": "bucket", "environmentAlternatives": [{"bindings": {"accessKeyId": "FILES_KEY_ID", "bucket": "FILES_BUCKET", "endpoint": "FILES_ENDPOINT", "region": "FILES_REGION", "secretAccessKey": "FILES_SECRET"}, "preferred": true}]}',
+  '```',
+];
+const resourceBlock = (resource) => ['```json genesis-resource', JSON.stringify(resource, null, 2), '```'];
+const resourcesSection = (source) => source.match(/^## Resources\n\n([\s\S]*?)\n\n## /mu)?.[1];
+
+test("stack add adopts a new piece's resource into an existing Resources section", async (t) => {
+  const root = await testProject(t, { stack: ['jskit'], resources: PROJECT_BUCKET_LINES });
+  const location = path.join(root, 'genesis/stack.md');
+  assert.equal(resourcesSection(await readFile(location, 'utf8')), PROJECT_BUCKET_LINES.join('\n'));
+
+  const result = await addStack({ pieces: ['jskit-postgresql'], projectRoot: root });
+
+  const source = await readFile(location, 'utf8');
+  assert.equal(resourcesSection(source), [
+    ...PROJECT_BUCKET_LINES,
+    '',
+    ...resourceBlock(JSKIT_POSTGRESQL_DATABASE),
+  ].join('\n'));
+  assert.deepEqual(result.addedResources, [{ component: 'jskit-postgresql', ...JSKIT_POSTGRESQL_DATABASE }]);
+  assert.deepEqual((await readStack(root)).resources.map(({ resource }) => [resource.id, resource.kind]), [
+    ['files', 'bucket'],
+    ['database', 'postgresql'],
+  ]);
+  assert.match(result.summary, /Added resource `database` \(`postgresql`\) to `## Resources`\./u);
+  assert.match(result.prompt, /Added to the existing `## Resources`: `database` \(`postgresql`, from `jskit-postgresql`\)\./u);
+  assert.doesNotMatch(result.prompt, /remained authoritative[^\n]*`## Resources`/u);
+  assert.match(result.prompt, /~~~markdown\n```json genesis-resource\n\{"id": "files"[\s\S]*"url": "DATABASE_URL"[\s\S]*```\n~~~/u);
+});
+
+test('stack add leaves a resource the project already declares with the same kind as the project wrote it', async (t) => {
+  const own = {
+    id: 'database',
+    kind: 'postgresql',
+    environmentAlternatives: [{ bindings: { url: 'APP_DATABASE_DSN' }, preferred: true }],
+  };
+  const root = await testProject(t, { stack: ['jskit'], resources: resourceBlock(own) });
+
+  const result = await addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root });
+
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.equal(resourcesSection(source), resourceBlock(own).join('\n'));
+  assert.deepEqual(result.addedResources, []);
+  assert.match(result.prompt, /remained authoritative[^\n]*`## Resources`/u);
+  assert.doesNotMatch(result.prompt, /Added to the existing `## Resources`/u);
+});
+
+test('stack add refuses a new resource whose id the project declares with another kind', async (t) => {
+  const own = {
+    id: 'database',
+    kind: 'mysql',
+    environmentAlternatives: [{ bindings: { url: 'DATABASE_URL' }, preferred: true }],
+  };
+  const root = await testProject(t, { stack: ['jskit'], resources: resourceBlock(own) });
+  const location = path.join(root, 'genesis/stack.md');
+  const before = await readFile(location, 'utf8');
+
+  await assert.rejects(
+    () => addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root }),
+    (error) => {
+      assert.equal(error.code, 'STACK_RESOURCE_CONFLICT');
+      assert.match(error.message, /Stack component `jskit-postgresql` declares resource `database` \(`postgresql`\)/u);
+      assert.match(error.message, /genesis\/stack\.md already declares `database` \(`mysql`\)/u);
+      assert.match(error.message, /Rename or remove the project's `database` in `## Resources`/u);
+      assert.deepEqual(error.details, {
+        path: 'genesis/stack.md',
+        resource: 'database',
+        declared: { source: 'project', kind: 'mysql' },
+        proposed: { source: 'jskit-postgresql', kind: 'postgresql' },
+      });
+      return true;
+    },
+  );
+  assert.equal(await readFile(location, 'utf8'), before);
+});
+
+test('adding the same piece twice changes nothing', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'], resources: PROJECT_BUCKET_LINES });
+  await addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root });
+  const location = path.join(root, 'genesis/stack.md');
+  const before = await readFile(location, 'utf8');
+
+  const again = await addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root });
+
+  assert.equal(again.status, 'unchanged');
+  assert.deepEqual(again.addedResources, []);
+  assert.equal(again.prompt, '');
+  assert.equal(await readFile(location, 'utf8'), before);
+});
+
+test('a project that declared no resources receives a newly added piece\'s resource', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'], resources: ['- Nothing.'] });
+
+  const result = await addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root });
+
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.equal(resourcesSection(source), resourceBlock(JSKIT_POSTGRESQL_DATABASE).join('\n'));
+  assert.deepEqual(result.addedResources, [{ component: 'jskit-postgresql', ...JSKIT_POSTGRESQL_DATABASE }]);
+});
+
+test('a Stack written without a Resources section reports every resource it writes', async (t) => {
+  const root = await testProject(t, { stack: ['jskit'] });
+
+  const result = await addStackPieces({ pieces: ['jskit-postgresql'], projectRoot: root });
+
+  const source = await readFile(path.join(root, 'genesis/stack.md'), 'utf8');
+  assert.equal(resourcesSection(source), resourceBlock(JSKIT_POSTGRESQL_DATABASE).join('\n'));
+  assert.deepEqual(result.addedResources, [{ component: 'jskit-postgresql', ...JSKIT_POSTGRESQL_DATABASE }]);
+  assert.match(result.prompt, /Materialized contract headings: [^\n]*`## Resources`/u);
+});
+
+test('the catalogue listing gives each resource its kind and Env names', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const pieces = await listStackPieces({ projectRoot: root });
+  const piece = (id) => pieces.find((entry) => entry.id === id);
+
+  assert.deepEqual(piece('jskit-postgresql').resources, ['database']);
+  assert.deepEqual(piece('jskit-postgresql').resourceDeclarations, [JSKIT_POSTGRESQL_DATABASE]);
+  assert.deepEqual(piece('jskit-mysql').resourceDeclarations[0].optionalBindings, {
+    browserTestDatabase: 'BROWSER_TEST_DB_NAME',
+    testDatabase: 'TEST_DB_NAME',
+  });
+  assert.deepEqual(piece('jskit').resourceDeclarations, []);
+});
+
+test('JSKIT Redis and bucket pieces declare the Env names JSKIT reads', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'] });
+  const pieces = await listStackPieces({ projectRoot: root });
+  const piece = (id) => pieces.find((entry) => entry.id === id);
+
+  for (const id of ['redis', 'bucket']) {
+    assert.deepEqual(piece(id).requires, [], id);
+    assert.deepEqual(piece(id).resourceDeclarations, [], id);
+  }
+  assert.deepEqual(piece('jskit-redis').requires, ['jskit', 'redis']);
+  assert.deepEqual(piece('jskit-redis').conflicts, []);
+  assert.deepEqual(piece('jskit-redis').resourceDeclarations, [{
+    id: 'redis',
+    kind: 'redis',
+    environmentAlternatives: [{ bindings: { url: 'REALTIME_REDIS_URL' }, preferred: true }],
+  }]);
+  assert.deepEqual(piece('jskit-bucket').requires, ['jskit', 'bucket']);
+  assert.deepEqual(piece('jskit-bucket').conflicts, []);
+  assert.deepEqual(piece('jskit-bucket').resourceDeclarations, [{
+    id: 'files',
+    kind: 'bucket',
+    environmentAlternatives: [{
+      bindings: {
+        accessKeyId: 'JSKIT_STORAGE_S3_ACCESS_KEY_ID',
+        bucket: 'JSKIT_STORAGE_S3_BUCKET',
+        driver: 'JSKIT_STORAGE_DRIVER',
+        endpoint: 'JSKIT_STORAGE_S3_ENDPOINT',
+        region: 'JSKIT_STORAGE_S3_REGION',
+        secretAccessKey: 'JSKIT_STORAGE_S3_SECRET_ACCESS_KEY',
+      },
+      allowEmpty: ['endpoint'],
+      preferred: true,
+    }],
+  }]);
+  for (const id of ['jskit-redis', 'jskit-bucket']) {
+    assert.deepEqual(piece(id).environmentDefaults, [], `${id} leaves its values to the host`);
+  }
+});
+
+test('a JSKIT app with a database adds Redis and a bucket into its Resources', async (t) => {
+  const root = await testProject(t, { stack: ['jskit-postgresql'] });
+
+  const result = await addStackPieces({ pieces: ['jskit-redis', 'jskit-bucket'], projectRoot: root });
+
+  assert.deepEqual(result.components, [
+    'nodejs', 'jskit', 'postgresql', 'jskit-postgresql', 'redis', 'jskit-redis', 'bucket', 'jskit-bucket',
+  ]);
+  assert.deepEqual(result.addedResources.map(({ component, id, kind }) => [component, id, kind]), [
+    ['jskit-redis', 'redis', 'redis'],
+    ['jskit-bucket', 'files', 'bucket'],
+  ]);
+  assert.deepEqual((await readStack(root)).resources.map(({ resource }) => resource.id), [
+    'database', 'redis', 'files',
+  ]);
 });
 
 test('matching project Stack files add to or override every prose field', async (t) => {

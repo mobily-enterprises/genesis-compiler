@@ -205,8 +205,10 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   const projectContracts = materializeStackProjectContracts({
     components: selectedPieces,
     knownSectionNames: STACK_SECTIONS,
+    newComponents: newlySelectedPieces,
     sections,
   });
+  const { addedResources, keptResources } = projectContracts;
   const verificationLines = projectContracts.verificationLines === null ? null : parseStackVerificationLines(
     projectContracts.verificationLines,
     { path: STACK_PATH },
@@ -251,24 +253,33 @@ export async function addStackPieces({ pieces, projectRoot, stackPackages = [] }
   return {
     status: changedFiles.length > 0 ? 'updated' : 'unchanged',
     summary: stackChanged
-      ? `Selected Stack components: ${selected.join(', ')}.`
+      ? `Selected Stack components: ${selected.join(', ')}.${addedResourcesSummary(addedResources)}`
       : 'Every requested Stack component and Agent Skill is already selected.',
     components: selected,
+    addedResources,
     changedFiles,
     diagnostics: [
       ...unresolvedSections.map(({ diagnostic }) => diagnostic),
       ...skills.diagnostics,
     ],
     prompt: renderStackPreparationPrompt({
+      appendedResources: sections.has('Resources') ? addedResources : [],
       components: stack.components,
       materializedSections: projectContracts.materializedSections,
       newlySelected: newlySelectedPieces.map(({ id }) => id),
       projectContracts: stack.projectContracts,
+      // Resources is reviewed only where the project's own declaration of a new component's resource was kept.
       reviewSections: [...new Set(newlySelectedPieces.flatMap(stackPieceContractNames))]
-        .filter((name) => sections.has(name)),
+        .filter((name) => sections.has(name) && (name !== 'Resources' || keptResources.length > 0)),
       unresolvedSections,
     }),
   };
+}
+
+function addedResourcesSummary(addedResources) {
+  if (addedResources.length === 0) return '';
+  const named = addedResources.map(({ id, kind }) => `\`${id}\` (\`${kind}\`)`).join(', ');
+  return ` Added resource${addedResources.length === 1 ? '' : 's'} ${named} to \`## Resources\`.`;
 }
 
 export async function materializeProjectStackContracts({ projectRoot, stackPackages = [] }) {

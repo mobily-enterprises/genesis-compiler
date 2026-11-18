@@ -158,6 +158,17 @@ Resources describe required external inputs as alternatives of environment
 variable names. Genesis can report which names are absent, but never reads a
 service, provisions infrastructure, or returns a supplied value. Selection
 materializes the composed proposal into the project's `## Resources` section.
+When the project already has that section, a component the selection newly
+adds appends its resources after the project's own declarations, which stay
+exactly as written. A resource id the project already declares with the same
+kind keeps the project's declaration; with another kind the selection fails
+with `STACK_RESOURCE_CONFLICT`, naming both, and writes nothing. Components
+already selected never add their resources again, so a project that replaced
+or removed one keeps that decision. The `stack add` result lists what it wrote
+as `addedResources` (component, id, kind and environment alternatives), and
+`genesis stack list` gives each piece's `resourceDeclarations` in the same
+shape, so a host can offer a resource kind and name its Env names before
+selecting anything.
 
 Environment defaults are public, non-secret constants. Component proposals
 compose by variable name; identical values collapse and conflicting values
@@ -244,7 +255,8 @@ The explicit directory mode is also supported; no cross-call cache is retained.
 
 `genesis stack add` records selected packages and component dependency closure,
 materializes every missing operation proposal, and preserves existing project
-declarations. It then returns one preparation prompt containing every exact
+declarations, adding only a newly selected component's resources to an
+existing `## Resources`. It then returns one preparation prompt containing every exact
 project contract heading and body. The current agent must make the source and
 commands satisfy those contracts or replace a complete section with evidenced
 reality. Repeating an already-complete selection is quiet.

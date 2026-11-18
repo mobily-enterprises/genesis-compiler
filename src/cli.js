@@ -412,6 +412,9 @@ function writeResult(command, result) {
       line(process.stdout, `${piece.id}: ${piece.description}`);
       if (piece.requires.length > 0) line(process.stdout, `  requires: ${piece.requires.join(', ')}`);
       if (piece.indexers.length > 0) line(process.stdout, `  indexers: ${piece.indexers.join(', ')}`);
+      if (piece.resourceDeclarations.length > 0) {
+        line(process.stdout, `  resources: ${piece.resourceDeclarations.map(({ id, kind }) => `${id} (${kind})`).join(', ')}`);
+      }
     }
     return;
   }

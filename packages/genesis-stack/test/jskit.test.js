@@ -84,3 +84,74 @@ test("jskit's pass sections point at JSKIT's own pages, and each database piece 
     );
   }
 });
+
+async function piece(id) {
+  const pieceSource = await readFile(new URL(`../stacks/pieces/${id}.md`, import.meta.url), "utf8");
+  const pieceSection = (name) => pieceSource.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "mu"))?.[1];
+  const resources = [...(pieceSection("Resources") || "").matchAll(/```json genesis-resource\n([\s\S]*?)\n```/gu)]
+    .map((match) => JSON.parse(match[1]));
+  return { source: pieceSource, section: pieceSection, resources };
+}
+
+test("jskit-redis gives JSKIT's realtime its Redis by REALTIME_REDIS_URL, and points at JSKIT's own pages", async () => {
+  const redis = await piece("jskit-redis");
+  assert.deepEqual(redis.section("Requires").split("\n").filter((line) => line.trim()), ["- `jskit`", "- `redis`"]);
+  assert.equal(redis.section("Conflicts"), undefined);
+  assert.equal(redis.section("Environment defaults"), undefined, "the host supplies the URL; no default is invented");
+  assert.deepEqual(redis.resources, [{
+    id: "redis",
+    kind: "redis",
+    environmentAlternatives: [{ bindings: { url: "REALTIME_REDIS_URL" }, preferred: true }]
+  }]);
+  const guidance = redis.section("Guidance");
+  assert.ok(guidance.includes("https://mobily-enterprises.github.io/jskit-ai/guide/app-extras/realtime"));
+  assert.ok(guidance.includes("https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/more-than-one-server#live-updates"));
+  assert.match(guidance, /`REDIS_NAMESPACE`/u);
+  assert.doesNotMatch(redis.source, /REALTIME_REDIS_URL=/u, "the piece names the setting, never a value");
+  assert.ok(redis.section("Adoption"));
+  assert.ok(redis.section("Deslop"));
+});
+
+test("jskit-bucket gives JSKIT's runtime.storage a bucket by its JSKIT_STORAGE settings", async () => {
+  const bucket = await piece("jskit-bucket");
+  assert.deepEqual(bucket.section("Requires").split("\n").filter((line) => line.trim()), ["- `jskit`", "- `bucket`"]);
+  assert.equal(bucket.section("Conflicts"), undefined);
+  assert.equal(bucket.section("Environment defaults"), undefined, "without the bucket JSKIT keeps its own default storage");
+  assert.deepEqual(bucket.resources, [{
+    id: "files",
+    kind: "bucket",
+    environmentAlternatives: [{
+      bindings: {
+        accessKeyId: "JSKIT_STORAGE_S3_ACCESS_KEY_ID",
+        bucket: "JSKIT_STORAGE_S3_BUCKET",
+        driver: "JSKIT_STORAGE_DRIVER",
+        endpoint: "JSKIT_STORAGE_S3_ENDPOINT",
+        region: "JSKIT_STORAGE_S3_REGION",
+        secretAccessKey: "JSKIT_STORAGE_S3_SECRET_ACCESS_KEY"
+      },
+      allowEmpty: ["endpoint"],
+      preferred: true
+    }]
+  }]);
+  const guidance = bucket.section("Guidance");
+  assert.ok(guidance.includes("https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/more-than-one-server#files"));
+  assert.match(guidance, /`runtime\.storage`/u);
+  assert.match(guidance, /`@jskit-ai\/storage-runtime`/u);
+  assert.doesNotMatch(bucket.source, /JSKIT_STORAGE_[A-Z0-9_]+=/u, "the piece names the settings, never a value");
+  assert.ok(bucket.section("Adoption"));
+  assert.ok(bucket.section("Deslop"));
+});
+
+test("the redis and bucket pieces are technology guidance that declares nothing for a host", async () => {
+  for (const id of ["redis", "bucket"]) {
+    const plain = await piece(id);
+    assert.deepEqual(plain.section("Requires").split("\n").filter((line) => line.trim()), ["- Nothing."], id);
+    assert.deepEqual(plain.resources, [], id);
+    for (const name of ["Resources", "Environment defaults", "Verification", "Workspace setup", "Deployment"]) {
+      assert.equal(plain.section(name), undefined, `${id} has no ${name}`);
+    }
+    assert.ok(plain.section("Guidance"), id);
+    assert.ok(plain.section("Adoption"), id);
+    assert.ok(plain.section("Deslop"), id);
+  }
+});

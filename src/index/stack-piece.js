@@ -284,6 +284,26 @@ export function parseStackResourceLines(lines, {
   return parsed;
 }
 
+/**
+ * A parsed resource as its `json genesis-resource` declaration: what `stack add` writes into a project and what the
+ * catalogue listing gives, without the defaults the parser fills in (an empty allowEmpty, a false preferred, no
+ * optional bindings).
+ */
+export function stackResourceDeclaration(resource) {
+  return {
+    id: resource.id,
+    kind: resource.kind,
+    environmentAlternatives: resource.environmentAlternatives.map((alternative) => ({
+      bindings: alternative.bindings,
+      ...(alternative.allowEmpty.length > 0 ? { allowEmpty: alternative.allowEmpty } : {}),
+      ...(alternative.preferred ? { preferred: true } : {}),
+    })),
+    ...(Object.keys(resource.optionalBindings).length > 0
+      ? { optionalBindings: resource.optionalBindings }
+      : {}),
+  };
+}
+
 function normalizeResourceBindings(value, resourcePath, resourceId, {
   allowEmpty = false,
 } = {}) {

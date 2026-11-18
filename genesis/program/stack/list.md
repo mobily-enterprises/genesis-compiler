@@ -15,19 +15,38 @@ installed first-party catalog to bootstrap an unconfigured project.
 - `packages/genesis-stack/stacks/pieces/vue.md`
 - `packages/genesis-stack/stacks/pieces/nodejs.md`
 - `packages/genesis-stack/stacks/pieces/laravel.md`
+- `packages/genesis-stack/stacks/pieces/redis.md`
+- `packages/genesis-stack/stacks/pieces/jskit-redis.md`
+- `packages/genesis-stack/stacks/pieces/bucket.md`
+- `packages/genesis-stack/stacks/pieces/jskit-bucket.md`
 
 ## Public contract
 
 `listStackPieces()` returns each installed component's id, description,
 optional Guidance, dependencies, conflicts, optional Agent Skill directory,
-declared resources and structural indexers. The CLI renders the same catalog
-through `genesis stack list`. Before the first selection, the CLI reads the
+declared resources and structural indexers. Each piece gives its resources
+twice: `resources`, their ids, and `resourceDeclarations`, each resource as
+`stack add` writes it into a project, with its id, kind and environment
+alternatives (the Env names each one binds, which may stay empty, which is
+preferred) and any optional bindings. A host can therefore offer a resource of
+a given kind, and name the Env names an application will receive, before
+anything is selected. The CLI renders the same catalog through
+`genesis stack list`, naming each piece's resources with their kinds. Before
+the first selection, the CLI reads the
 explicitly installed first-party catalog if available; it does not scan npm or
 hard-code component ids. Consumer-owned sections remain opaque and are not
 projected as operation-specific fields.
 Curated framework pieces carry bounded authoritative documentation entry points
 in their ordinary Description and Guidance prose without requiring a generic
 technology Skill.
+The `redis` and `bucket` pieces are technology guidance for Redis-compatible
+servers and S3-compatible object storage, and show how a project without a
+framework integration declares such a resource itself. `jskit-redis` declares
+JSKIT realtime's `redis` resource (`REALTIME_REDIS_URL`) and `jskit-bucket`
+the `files` bucket of JSKIT's `runtime.storage` (`JSKIT_STORAGE_DRIVER` and the
+`JSKIT_STORAGE_S3_*` settings, the endpoint allowed to stay empty). Neither
+proposes an Environment default: the environment supplies every value, and
+without a bucket's settings the application keeps its default storage.
 JSKIT also proposes an opaque `Resource estimates` section for its app output
 and preparation. Node and Vue provide adoption guidance without another competing
 section. The consumer owns memory grammar and policy; Genesis continues to return

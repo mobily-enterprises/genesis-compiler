@@ -6,6 +6,7 @@ import { GenesisError } from './errors.js';
 import {
   normalizeStackPieceId,
   parseStackPieceSource,
+  stackResourceDeclaration,
 } from './stack-piece.js';
 import { sha256 } from './utils.js';
 
@@ -195,5 +196,7 @@ export async function listStackCatalogPieces(options = {}) {
       skill: piece.skill === null ? null : piece.skill.path,
       stackPackage: piece.stackPackage,
       resources: piece.resources.map(({ id }) => id),
+      // Each resource as `stack add` writes it: its kind and the Env names of each alternative.
+      resourceDeclarations: piece.resources.map(stackResourceDeclaration),
     }));
 }

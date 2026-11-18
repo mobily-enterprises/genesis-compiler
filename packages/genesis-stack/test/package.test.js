@@ -18,6 +18,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
     .filter((name) => name.endsWith(".md"))
     .sort();
   assert.deepEqual(pieces, [
+    "bucket.md",
     "cpp.md",
     "csharp.md",
     "django-mysql.md",
@@ -27,8 +28,10 @@ test("genesis-stack is one static optional catalog containing every curated tech
     "express.md",
     "go.md",
     "java.md",
+    "jskit-bucket.md",
     "jskit-mysql.md",
     "jskit-postgresql.md",
+    "jskit-redis.md",
     "jskit.md",
     "kotlin.md",
     "laravel-mysql.md",
@@ -45,6 +48,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
     "rails-postgresql.md",
     "rails-sqlite.md",
     "rails.md",
+    "redis.md",
     "ruby.md",
     "rust.md",
     "shell.md",
@@ -113,7 +117,7 @@ test("genesis-stack is one static optional catalog containing every curated tech
     assert.match(piece, new RegExp(`^## Connected development\\n\\n- Default package type: \`${type}\`$`, "mu"), id);
     assert.equal(piece.match(/^## Connected development$/gmu).length, 1, id);
   }
-  for (const id of ["cpp", "shell", "vue", "jskit", "mysql", "postgresql", "sqlite"]) {
+  for (const id of ["cpp", "shell", "vue", "jskit", "mysql", "postgresql", "sqlite", "redis", "bucket"]) {
     const piece = await readFile(path.join(root, manifest.genesis.stackPieces, `${id}.md`), "utf8");
     assert.doesNotMatch(piece, /^## Connected development$/mu, id);
   }

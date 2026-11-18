@@ -64,6 +64,16 @@ consistent backups. `laravel-sqlite` adds Laravel's `DB_DATABASE` filename
 binding and `DB_CONNECTION=sqlite` default. Hosts own provisioning; applications
 own schema changes and preservation of existing data during adoption.
 
+The `redis` and `bucket` pieces cover Redis-compatible servers (live updates,
+caches and other short-lived shared state) and S3-compatible object storage.
+`jskit-redis` declares the `redis` resource JSKIT realtime reads as
+`REALTIME_REDIS_URL`, and `jskit-bucket` the `files` bucket of JSKIT's
+`runtime.storage`: `JSKIT_STORAGE_DRIVER` and the `JSKIT_STORAGE_S3_*`
+settings, the endpoint allowed to stay empty for AWS. Neither proposes a
+default; the environment supplies every value, and without a bucket's
+settings a JSKIT app keeps its own default storage. Other frameworks declare
+these resources in the project Stack, as the `redis` and `bucket` pieces show.
+
 The `django`, `rails`, `spring-boot`, `express` and `nextjs` pieces require
 their language piece, link the framework's official documentation, and propose
 its conventional Workspace setup, Outputs, Verification and Deployment for

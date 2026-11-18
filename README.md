@@ -454,7 +454,14 @@ deliberately customized application keeps its real names and public constants.
 An optional readable `## Environment files` section declares safe
 project-relative dotenv projections such as `.env`. Selection materializes
 the component proposal once, after which the project declaration is
-authoritative and may use `- Nothing.`. Genesis reports public defaults, resource declarations,
+authoritative and may use `- Nothing.`. Selecting another component later,
+such as `jskit-redis` in a JSKIT app that already declares its database,
+appends that component's resources to the project's `## Resources` and leaves
+the project's own declarations as written; an id the project already declares
+with another kind stops the selection with `STACK_RESOURCE_CONFLICT`. The
+result's `addedResources`, and each piece's `resourceDeclarations` in
+`genesis stack list --json`, name every such resource's kind and Env names.
+Genesis reports public defaults, resource declarations,
 value-free missing-input diagnostics, and paths. It never returns supplied
 environment values, writes files, stores secrets, or decides which resolved
 host values should be materialized.
@@ -862,7 +869,8 @@ installer. It:
 2. resolves requested components, declared dependencies, and conflicts;
 3. records the owning Stack package and complete resolved component selection;
 4. copies every missing operation proposal into `genesis/stack.md` as a
-   project-owned contract;
+   project-owned contract, and appends a newly selected component's resources
+   to an existing `## Resources`;
 5. synchronizes any authoritative Agent Skill explicitly declared by those
    components; and
 6. prints one heading-by-heading preparation prompt.
@@ -894,8 +902,9 @@ selection, ordinary commands resolve the recorded package without another
 flag, but later catalog releases never silently rewrite those contracts.
 Selecting no components is valid. `genesis-stack` currently contains C/C++,
 C#, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, and Shell, plus Vue,
-MySQL, PostgreSQL, SQLite, the JSKIT, Laravel, Django, Rails, and Spring Boot
-frameworks with their database integrations, Express, and Next.js.
+MySQL, PostgreSQL, SQLite, Redis, S3-compatible buckets, the JSKIT, Laravel,
+Django, Rails, and Spring Boot frameworks with their database integrations
+(JSKIT also with Redis and a bucket), Express, and Next.js.
 
 ### Why `genesis/stack.md` is deliberately small
 

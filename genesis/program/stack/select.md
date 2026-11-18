@@ -27,7 +27,21 @@ matching customization files. Resources, Environment defaults, Environment
 files, Verification, and opaque consumer sections declared by components are
 catalog proposals: selection composes each missing proposal once and writes it
 into the project Stack. Existing project sections remain authoritative and are
-identified for review rather than overwritten. A component's opaque proposal
+identified for review rather than overwritten. Resources has one addition for
+the components a selection newly adds: their resources join an existing
+`## Resources` section after the project's own declarations, which stay byte
+for byte (a section declaring nothing, empty or `- Nothing.`, becomes the
+added declarations). A resource whose id the project already declares with the
+same kind keeps the project's declaration and leaves the section for review;
+one the project declares with another kind refuses the whole selection with
+`STACK_RESOURCE_CONFLICT`, naming both declarations and the fix, before
+anything is written. Components already selected never add their resources
+again, so a project that replaced or removed one keeps its decision, and
+repeating a selection changes nothing. The result's `addedResources` lists
+every resource the selection wrote into `## Resources`, each with its
+component, id, kind and environment alternatives as written; the summary names
+them, and the preparation prompt names those added to an existing section.
+A component's opaque proposal
 supersedes those of selected components it transitively requires. Proposals
 from unrelated components that still compete are not a selection failure: the
 heading stays unwritten, the result carries a `STACK_SECTION_AMBIGUOUS`
@@ -71,7 +85,7 @@ operational behavior.
 ## Implementation map
 
 - `resolveStackPieces()` — computes dependency closure and detects conflicts.
-- `materializeStackProjectContracts()` — composes missing catalog proposals beneath existing project decisions.
+- `materializeStackProjectContracts()` — composes missing catalog proposals beneath existing project decisions, and appends newly selected components' resources to an existing Resources section.
 - `projectOwnedStackContracts()` — reads only project-owned contracts and lists unadopted proposals as pending.
 - `renderStackPreparationPrompt()` — returns the one-time heading-by-heading continuation for a changed selection.
 - `parseStackVerificationLines()` — validates shell-free Genesis Verification data.
