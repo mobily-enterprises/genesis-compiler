@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
 import { addStackPieces, readStack } from '../src/index/stack.js';
-import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection, listStackPieces } from '../src/index.js';
+import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection, listStackPieces, listTemplates } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
@@ -92,9 +92,52 @@ test('a recorded Stack package is sufficient for standalone catalog discovery', 
   assert.equal(pieces.some(({ id }) => id === 'laravel'), true);
 });
 
-test('a catalogue piece edited after a read is read with its new text', async (t) => {
+// genesis-stack 1.0.0 as a project installs it: an older catalogue, one Node.js piece and one template.
+async function installOlderGenesisStack(root) {
+  const older = path.join(root, 'node_modules/genesis-stack');
+  await rm(older, { recursive: true, force: true });
+  await mkdir(path.join(older, 'stacks/pieces'), { recursive: true });
+  await writeFile(path.join(older, 'package.json'), JSON.stringify({
+    name: 'genesis-stack',
+    version: '1.0.0',
+    genesis: { templates: { namespace: 'official', path: 'genesis.templates.json' }, stackPieces: 'stacks/pieces' },
+  }));
+  await writeFile(path.join(older, 'stacks/pieces/nodejs.md'), [
+    '# Stack piece: nodejs', '', '## Description', '', 'An older Node.js piece.', '', '## Requires', '', '- Nothing.', '',
+  ].join('\n'));
+  const official = JSON.parse(await readFile(path.resolve('packages/genesis-stack/genesis.templates.json'), 'utf8'));
+  await writeFile(path.join(older, 'genesis.templates.json'), JSON.stringify({ ...official, templates: official.templates.slice(0, 1) }));
+}
+
+test('a project that installs an older genesis-stack lists, selects and templates from the running Genesis catalogue', async (t) => {
   const root = await testProject(t, { stack: ['nodejs'] });
-  const location = path.join(root, 'node_modules/genesis-stack/stacks/pieces/nodejs.md');
+  await installOlderGenesisStack(root);
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'app', devDependencies: { 'genesis-stack': '1.0.0' } }));
+  const official = JSON.parse(await readFile(path.resolve('packages/genesis-stack/genesis.templates.json'), 'utf8'));
+
+  const pieces = await listStackPieces({ projectRoot: root });
+  assert.equal(pieces.find(({ id }) => id === 'nodejs').description, 'Node.js package, command, module, dependency, and test conventions.');
+  assert.equal(pieces.some(({ id }) => id === 'laravel'), true, 'a piece the older catalogue lacks');
+  await addStack({ projectRoot: root, pieces: ['laravel'] });
+  assert.deepEqual((await readStack(root)).components.map(({ id }) => id).sort(), ['laravel', 'nodejs', 'php']);
+  const { templates } = await listTemplates({ projectRoot: root });
+  assert.deepEqual(templates.map(({ id }) => id), official.templates.map(({ id }) => `official:${id}`));
+});
+
+test("Genesis's own source repository, and genesis-stack's, read the genesis-stack they install", async (t) => {
+  for (const name of ['genesis-compiler', 'genesis-stack']) {
+    const root = await testProject(t, { stack: [], syncSkills: false });
+    await installOlderGenesisStack(root);
+    await writeFile(path.join(root, 'package.json'), JSON.stringify({ name, version: '0.0.0-source' }));
+    const pieces = await listStackPieces({ projectRoot: root });
+    assert.deepEqual(pieces.map(({ id, description }) => [id, description]), [['nodejs', 'An older Node.js piece.']], name);
+    assert.equal((await listTemplates({ projectRoot: root })).templates.length, 1, name);
+  }
+});
+
+test('a catalogue piece edited after a read is read with its new text', async (t) => {
+  const root = await testProject(t, { stack: ['nodejs'], stackPackages: ['editable-stack'] });
+  const location = path.join(root, 'node_modules/editable-stack/stacks/pieces/nodejs.md');
   const description = async () => (await listStackPieces({ projectRoot: root }))
     .find(({ id }) => id === 'nodejs').description;
 
@@ -313,7 +356,7 @@ test('an external Stack package exposes concrete host recipes without framework 
   })) {
     const piece = pieces.find((candidate) => candidate.id === id);
     assert.ok(piece.extensions.includes('Connected development'), id);
-    const source = await readFile(path.join(root, `node_modules/genesis-stack/stacks/pieces/${id}.md`), 'utf8');
+    const source = await readFile(path.resolve(`packages/genesis-stack/stacks/pieces/${id}.md`), 'utf8');
     assert.match(source, new RegExp(`## Connected development\\n\\n- Default package type: \`${type}\`\\n`, 'u'), id);
   }
   for (const id of ['cpp', 'shell', 'vue', 'jskit', 'sqlite', 'mysql', 'postgresql']) {

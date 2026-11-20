@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { projectPackageName } from './agent-skills.js';
 import { GenesisError } from './errors.js';
 import {
   normalizeStackPieceId,
@@ -53,11 +54,17 @@ export function normalizeStackPackageName(value) {
   return name;
 }
 
-async function packageDirectory(packageName, projectRoot) {
-  const roots = [
-    ...(projectRoot ? createRequire(path.join(projectRoot, 'package.json')).resolve.paths(packageName) || [] : []),
-    ...(require.resolve.paths(packageName) || []),
-  ];
+/**
+ * Where a Stack package is read from: beside the running Genesis first, so every project uses the running Genesis's
+ * own catalogue (genesis-stack) whatever copy of it the project installs; the project's node_modules supplies only a
+ * Stack package the running Genesis has none of. Genesis's own source repository, and genesis-stack's, read their own
+ * copies first.
+ */
+export async function stackPackageDirectory(packageName, projectRoot) {
+  const beside = require.resolve.paths(packageName) || [];
+  const project = projectRoot ? createRequire(path.join(projectRoot, 'package.json')).resolve.paths(packageName) || [] : [];
+  const genesisSource = projectRoot && ['genesis-compiler', FIRST_PARTY_STACK_PACKAGE].includes(await projectPackageName(projectRoot));
+  const roots = genesisSource ? [...project, ...beside] : [...beside, ...project];
   for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
     try {
@@ -82,7 +89,7 @@ async function packageDirectory(packageName, projectRoot) {
 
 export async function installedFirstPartyStackPackages({ projectRoot } = {}) {
   try {
-    await packageDirectory(FIRST_PARTY_STACK_PACKAGE, projectRoot);
+    await stackPackageDirectory(FIRST_PARTY_STACK_PACKAGE, projectRoot);
     return [FIRST_PARTY_STACK_PACKAGE];
   } catch (error) {
     if (error?.code === 'STACK_PACKAGE_UNAVAILABLE') return [];
@@ -133,7 +140,7 @@ async function readPieceDirectory(
 }
 
 async function readExternalStackPieces(packageName, projectRoot) {
-  const resolved = await packageDirectory(packageName, projectRoot);
+  const resolved = await stackPackageDirectory(packageName, projectRoot);
   const relative = resolved.manifest?.genesis?.stackPieces;
   if (
     typeof relative !== 'string'

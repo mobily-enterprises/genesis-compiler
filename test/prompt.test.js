@@ -642,7 +642,8 @@ test('identity, quality, data, security, user experience and speed passes compos
 });
 
 test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
-  const root = await testProject(t, { stack: ['jskit'] });
+  // The project's own source, which every deep run sizes.
+  const root = await testProject(t, { stack: ['jskit'], files: { 'src/main.js': 'export const answer = 42;\n' } });
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.contract, 'genesis.passes.v1');
   assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review']);

@@ -315,13 +315,20 @@ async function resolveLocator(locator) {
 // genesis-compiler a project pins serves only the project's own scripts, never the Genesis that serves the project.
 async function projectGenesisRoot(projectRoot) {
   if (!projectRoot) return packageRoot;
-  let manifest;
-  try { manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')); } catch (error) {
-    // Only Genesis's own valid manifest names it; any other project, or none, is served by this Genesis.
-    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return packageRoot;
+  return await projectPackageName(projectRoot) === 'genesis-compiler' ? projectRoot : packageRoot;
+}
+
+/**
+ * The name a project's own package.json gives it, which tells Genesis's own source repositories apart; null when it
+ * has none, or one that cannot be read, which is the project's own business.
+ */
+export async function projectPackageName(projectRoot) {
+  try {
+    return JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'))?.name ?? null;
+  } catch (error) {
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
     throw error;
   }
-  return manifest?.name === 'genesis-compiler' ? projectRoot : packageRoot;
 }
 
 /**

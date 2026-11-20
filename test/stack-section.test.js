@@ -122,10 +122,11 @@ test('project estimates survive catalog changes without a new operational author
   const lines = ['### Output `custom`', '- Consumer-specific estimate: `not Genesis grammar`'];
   const root = await testProject(t, {
     stack: ['jskit'],
+    stackPackages: ['editable-stack'],
     sections: [{ name: 'Resource estimates', lines }]
   });
   const before = await inspectStackSection({ name: 'Resource estimates', projectRoot: root });
-  const piecePath = path.join(root, 'node_modules/genesis-stack/stacks/pieces/jskit.md');
+  const piecePath = path.join(root, 'node_modules/editable-stack/stacks/pieces/jskit.md');
   const piece = await readFile(piecePath, 'utf8');
   await writeFile(piecePath, piece.replace('Startup typical MiB: `1024`', 'Startup typical MiB: `2048`'));
   await addStackPieces({ pieces: ['vue'], projectRoot: root });

@@ -25,7 +25,8 @@ Basic app from the `basic` branch of their `vibe64-dev/seed-<technology>`
 repository.
 
 `listTemplates` retains namespace-qualified choices from explicitly configured
-catalogues. `applyTemplate` resolves one choice to a branch commit, prepares it
+catalogues, each Stack package's read beside the running Genesis first, so the
+official catalogue is the running Genesis's own whatever a project installs. `applyTemplate` resolves one choice to a branch commit, prepares it
 in an isolated directory and checks the destination again before applying it.
 Its scratch repositories live inside the destination's Git-local template lock
 directory, so every Git command runs inside the destination repository (hosts

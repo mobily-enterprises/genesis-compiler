@@ -34,7 +34,11 @@ anything is selected. The CLI renders the same catalog through
 `genesis stack list`, naming each piece's resources with their kinds. Before
 the first selection, the CLI reads the
 explicitly installed first-party catalog if available; it does not scan npm or
-hard-code component ids. Consumer-owned sections remain opaque and are not
+hard-code component ids. Every Stack package, the first-party catalog included,
+is read beside the running Genesis first, whatever copy a project installs; a
+project's `node_modules` supplies only a package installed nowhere beside
+Genesis, and Genesis's own source repository, and `genesis-stack`'s, read their
+own copies first. Consumer-owned sections remain opaque and are not
 projected as operation-specific fields.
 Curated framework pieces carry bounded authoritative documentation entry points
 in their ordinary Description and Guidance prose without requiring a generic
@@ -81,6 +85,7 @@ adds production mode or the generated secret itself, as its Adoption guidance sa
 ## Implementation map
 
 - `readStackCatalog()` — loads and validates explicitly selected npm Stack packages.
+- `stackPackageDirectory()` — finds a Stack package beside the running Genesis first, and the project's copy only for one Genesis has none of.
 - `installedFirstPartyStackPackages()` — exposes the one optional first-party bootstrap catalog only when installed.
 - `parseStackPieceSource()` — interprets the concise component Markdown format.
 - `parseStackEnvironmentFileLines()` — validates optional host projection declarations.

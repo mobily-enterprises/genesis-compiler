@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -6,8 +5,8 @@ import { GenesisError } from './errors.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readGitSnapshot } from './template-source.js';
 import { readStack } from './stack.js';
+import { stackPackageDirectory } from './stack-catalog.js';
 
-const require = createRequire(import.meta.url);
 const NAME = /^[a-z][a-z0-9-]*$/u;
 const ID = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
 
@@ -45,19 +44,21 @@ function parseTemplateCatalog(value, namespace) {
 async function installedCatalogs(stackPackages, projectRoot) {
   const sources = [];
   for (const packageName of stackPackages) {
-    let manifestPath;
+    let resolved;
     try {
-      manifestPath = require.resolve(`${packageName}/package.json`, { paths: [projectRoot, ...require.resolve.paths(packageName)] });
-    } catch { throw templateCatalogError(`Configured Stack package is not installed: ${packageName}.`); }
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-    const declaration = manifest.genesis?.templates;
+      resolved = await stackPackageDirectory(packageName, projectRoot);
+    } catch (error) {
+      if (error?.code === 'STACK_PACKAGE_UNAVAILABLE') throw templateCatalogError(`Configured Stack package is not installed: ${packageName}.`);
+      throw error;
+    }
+    const declaration = resolved.manifest.genesis?.templates;
     if (!declaration) continue;
     if (!NAME.test(declaration.namespace) || declaration.path !== 'genesis.templates.json') {
       throw templateCatalogError(`Invalid template declaration in ${packageName}.`);
     }
     sources.push({
       namespace: declaration.namespace,
-      catalog: JSON.parse(await readFile(path.join(path.dirname(manifestPath), declaration.path), 'utf8')),
+      catalog: JSON.parse(await readFile(path.join(resolved.directory, declaration.path), 'utf8')),
     });
   }
   return sources;

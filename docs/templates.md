@@ -160,7 +160,9 @@ template may select several components such as JSKIT, Node and MySQL.
 An installed Stack package may ship the same file and declare
 `"genesis": { "templates": { "namespace": "company", "path": "genesis.templates.json" } }`
 in its package.json, alongside `stackPieces`. Project-recorded Stack packages
-and explicit `--stack-package` packages contribute their catalogue data.
+and explicit `--stack-package` packages contribute their catalogue data, each
+read from where its Stack pieces are: beside Genesis first, so the official
+catalogue is always the running Genesis's own.
 Namespaces must be unique. Competing providers remain separate choices, such as
 `official:jskit/public` and `company:jskit/public`. An ambiguous unqualified ID
 is rejected; source order never chooses a winner.

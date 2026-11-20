@@ -16,6 +16,13 @@ and Markdown only; it never imports or executes package code. Package names are
 explicit, collisions fail, and selected packages are recorded in the project's
 `## Stack packages` section.
 
+Genesis reads a Stack package installed beside it before a copy the project
+installs, so every project uses the running Genesis's own catalogue
+(`genesis-stack`), whatever version of it the project's `package.json` lists. A
+project's own `node_modules` supplies only a Stack package installed nowhere
+beside Genesis. Genesis's own source repository, and `genesis-stack`'s, read
+their own copies first.
+
 ## Piece format
 
 A piece may use the Genesis-owned sections below:

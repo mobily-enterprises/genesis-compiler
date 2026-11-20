@@ -248,8 +248,8 @@ test('Claude hook synchronization preserves user settings and hooks and refuses 
 });
 
 test('session guidance refreshes project context without turn coordination', async (t) => {
-  const root = await testProject(t, { stack: [] });
-  await writeFile(path.join(root, 'node_modules/genesis-stack/stacks/pieces/zig.md'), [
+  const root = await testProject(t, { stack: [], stackPackages: ['editable-stack'] });
+  await writeFile(path.join(root, 'node_modules/editable-stack/stacks/pieces/zig.md'), [
     '# Stack piece: zig',
     '',
     '## Description',

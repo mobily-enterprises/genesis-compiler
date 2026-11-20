@@ -88,9 +88,13 @@ export async function testProject(t, {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await initGitRepository(root);
-  if (stackPackages.includes('genesis-stack')) {
-    const installedCatalog = path.join(root, 'node_modules/genesis-stack');
-    await cp(catalogRoot, installedCatalog, { recursive: true });
+  // genesis-stack is served beside the running Genesis, whatever a project installs; a test that changes catalogue
+  // pieces records editable-stack, the same catalogue installed in the project under a name Genesis ships none of.
+  if (stackPackages.includes('editable-stack')) {
+    const editable = path.join(root, 'node_modules/editable-stack');
+    await cp(catalogRoot, editable, { recursive: true });
+    const manifest = JSON.parse(await readFile(path.join(editable, 'package.json'), 'utf8'));
+    await writeFile(path.join(editable, 'package.json'), JSON.stringify({ ...manifest, name: 'editable-stack' }));
   }
   if (stackPackages.includes('external-skill-stack')) {
     await cp(
