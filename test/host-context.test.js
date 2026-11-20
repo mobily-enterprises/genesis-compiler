@@ -113,14 +113,15 @@ test('session context names the file, line and text Genesis cannot read so the a
   assert.match(output, /Selected Stack components: unavailable; run the Genesis `check` operation\./u);
 });
 
-test('session context names an unreadable Blueprint and the package.json skill location', async (t) => {
+test("session context names an unreadable Blueprint, and a project's unreadable package.json is the project's own", async (t) => {
   const root = await testProject(t);
   await writeFile(path.join(root, 'genesis/blueprint.md'), 'A product without its title.\n');
   await writeFile(path.join(root, 'package.json'), '{ "name": "app", }\n');
   const { output, warnings } = await projectSessionContext({ projectRoot: root });
   assert.ok(output.includes('- Genesis needs attention: genesis/blueprint.md: Blueprint needs one `# Blueprint` title.'), output);
-  assert.match(output, /- Agent Skill maintenance: package\.json is not valid JSON, so the project's genesis-compiler skills cannot be located: /u);
-  assert.deepEqual(warnings.map(({ code, details }) => [code, details.path]), [['AGENT_SKILL_SOURCE_INVALID', 'package.json']]);
+  // Genesis serves its own skills whatever the manifest says, so it reports nothing about it.
+  assert.doesNotMatch(output, /Agent Skill maintenance|genesis-compiler/u);
+  assert.deepEqual(warnings, []);
 });
 
 test('session context names an agent integration file Genesis cannot read', async (t) => {

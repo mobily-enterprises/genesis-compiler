@@ -10,7 +10,7 @@
  * changes since a base commit it chooses, such as where a piece of work started (baseRequest); Genesis never records
  * those runs, so they never move the pass's last completed run.
  * `selfContained` marks a pass whose prompt carries all its instructions, without its skill: it was a task before it
- * was a pass, so it still runs as that task, and over a base, where the project's own Genesis lacks the pass.
+ * was a pass, so it still runs as that task, and over a base, where the Genesis that serves the project lacks the pass.
  */
 export const PASSES = Object.freeze([
   {

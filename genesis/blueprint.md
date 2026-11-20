@@ -109,8 +109,9 @@ customized by the project. Selecting a technology does not imply that it owns a
 Skill, and Genesis does not replace generic official technology skills with its
 own variants. People and hosts can inspect whether managed copies are current
 and explicitly refresh them without reinitializing the project. That refresh
-uses the project's installed Genesis dependency when declared, preserves local
-customizations, and does not install packages or run application commands.
+uses the running Genesis's skills for every project, whatever `genesis-compiler`
+the project declares (Genesis's own source repository uses its own), preserves
+local customizations, and does not install packages or run application commands.
 Read-only guidance reports outdated copies; an existing assistant still needs
 its normal context refresh to use changed instructions.
 Concise Stack Guidance applies across implementation,
@@ -219,7 +220,7 @@ guidance does not depend on the agent opening a separate output file.
 OpenCode retains one rendered copy per session and includes it in
 model context without adding a transcript message or agent turn.
 The common guide includes the names, descriptions and canonical paths of the
-project's installed Genesis skills, so an agent can discover and read them even
+Genesis skills installed in the project, so an agent can discover and read them even
 when its native skill search uses a different directory.
 Hosts can refresh the generated OpenCode adapter independently of authored project files.
 Unused turn hooks can be disabled before spawning a process; active hooks cache
@@ -291,7 +292,7 @@ Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience and speed tasks default to their pass, and any of them can be
 narrowed to a section or explicit commits; only a pass's own runs are recorded.
 The review was a task before it was a pass and still runs as one where the
-project's own Genesis predates its pass. A host may also run any pass over the
+Genesis that serves the project predates its pass. A host may also run any pass over the
 changes since a base it chooses, such as where a piece of work started; Genesis
 writes that request too and never records such a run, so it never moves the
 pass's last completed run.
@@ -342,9 +343,11 @@ request as written. Each pass run's last step records when it finished in the
 project's committed pass record, so the record lands in the pass's own commit
 and a pass that never finished is never recorded; the listing reports that
 time, so a host can show which passes have not run for too long, and Git keeps
-which commit completed it, where the next run since the last one starts. A
-project pinned to an older Genesis gets exactly the passes its own release
-runs and records; the others are listed as unavailable, naming the update.
+which commit completed it, where the next run since the last one starts. The
+running Genesis serves every project, whatever `genesis-compiler` its
+`package.json` declares, so every project gets every pass it has; only
+Genesis's own source repository serves its own skills and passes, and gets
+exactly those its source has.
 Genesis does not start an AI agent; the host already in use owns the interaction.
 Genesis does own the first project prompt and gives each project kind a separate
 opening contract. New projects alone receive product-discovery questions and

@@ -95,11 +95,11 @@ export async function readPassRecord(root) {
   return (await inspectPassRecord(root)).record;
 }
 
-/** What a reader says about entries it does not know: a newer Genesis wrote them, and updating Genesis uses them. */
+/** What a reader says about entries it does not know: a newer Genesis wrote them, and a release that has them uses them. */
 export function unknownRecordMessage(unknown) {
   const names = unknown.map(({ id, path: file }) => `${id} (${file})`).join(', ');
   return `The pass record names passes this Genesis does not know: ${names}. A newer Genesis recorded them; they are `
-    + 'kept as they are. Update genesis-compiler to the release that has them to use those records.';
+    + 'kept as they are, and a Genesis release that has them uses those records.';
 }
 
 /**
@@ -108,7 +108,7 @@ export function unknownRecordMessage(unknown) {
  */
 export async function recordProjectPassDone({ projectRoot, pass, passes = [], now = new Date() } = {}) {
   if (!RECORDED_IDS.includes(pass)) {
-    fail('PASS_UNKNOWN', `${JSON.stringify(pass)} is not a pass this Genesis knows; use one of ${RECORDED_IDS.join(', ')}, or update genesis-compiler to the release that added it.`);
+    fail('PASS_UNKNOWN', `${JSON.stringify(pass)} is not a pass this Genesis knows; use one of ${RECORDED_IDS.join(', ')}; a Genesis release that added it records it.`);
   }
   const master = pass === MASTER_PASS.task;
   if (master ? !passList(passes, PASS_IDS) : passes.length > 0) {

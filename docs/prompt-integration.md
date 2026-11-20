@@ -317,8 +317,8 @@ Genesis recognises its own run requests, adds the run's `PASS RUN` scope and
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. A deep run's prompt also
-carries the shared `DEEP RUN` section. A pass the project's own Genesis
-cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
+carries the shared `DEEP RUN` section. A pass the Genesis that serves the
+project cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
 request, and its deep form, of a run over the changes since a base commit the
 host chooses (`{base}` stands for it), such as where a piece of work started;
 Genesis scopes that run to the base and never records it. The listing's `master` entry is

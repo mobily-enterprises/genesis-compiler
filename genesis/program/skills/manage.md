@@ -46,11 +46,13 @@ one. Generic official or host skills coexist normally and are not replaced by
 home-grown Genesis variants.
 
 Before the first Genesis operation, the project and cleanup workflow skills
-direct agents to classify the repository from its root `package.json`. A
-repository whose manifest is `genesis-compiler` or declares that exact package
+direct agents to classify the repository from its root `package.json`. Only
+Genesis's own source repository, whose manifest is named `genesis-compiler`,
 uses `npm exec --no -- genesis <arguments>` without fetching or falling back to
-another version. Every other repository must skip `npm exec`, resolve an
-existing `genesis` executable on `PATH`, and invoke it directly. Neither a
+another version. Every other repository, including one that declares
+`genesis-compiler`, must skip `npm exec`, resolve an existing `genesis`
+executable on `PATH` (inside Vibe64, the platform's), and invoke it directly; a
+declared `genesis-compiler` serves only the project's own scripts. Neither a
 Genesis operation nor the unsupported `genesis --version` flag is an
 availability probe, and the skills never install or update Genesis merely to
 satisfy an instruction. Successful selection is routine and remains
@@ -115,15 +117,13 @@ Inspection returns per-skill status for valid copies and diagnostics for missing
 or invalid copies; aggregate precedence is invalid, missing, outdated,
 customized (including unmanaged), then current.
 
-When the project declares `genesis-compiler`, its installed dependency supplies
-the core skills even to an embedding compiler, and it alone decides which: the
-directories of its `skills/` folder, which in every release are exactly that
-release's core skills. A project pinned to an older release is therefore never
-planned a skill the running compiler added since, and never borrows one from it.
-Missing declared dependencies, or a declared package without its `skills/`
-folder, fail explicitly. Genesis's own source repository uses its source skills; other
-projects use the running compiler's package. Selected technology skills retain
-their declared source resolution. Updating the package remains separate from
+The running compiler's package supplies the core skills to every project, in
+every language, whatever `genesis-compiler` its `package.json` declares: a
+declared release serves only the project's own scripts, and Genesis reads the
+manifest only for its name. Genesis's own source repository, whose manifest is
+named `genesis-compiler`, alone uses its source skills: the directories of its
+`skills/` folder, which in every release are exactly that release's core
+skills. Selected technology skills retain their declared source resolution. Updating the package remains separate from
 synchronizing its project copies.
 
 Context, prompt, and session guidance expose maintenance diagnostics without
@@ -133,7 +133,7 @@ the provider's supported refresh lifecycle.
 
 ## Implementation map
 
-- `projectGenesis()` — finds the project's own Genesis and the core skills it has.
+- `projectGenesis()` — finds the Genesis that serves the project (the running one, or Genesis's own source) and its core skills.
 - `projectSkillPlan()` — resolves core and selected authoritative skill sources.
 - `syncProjectSkills()` — safely reconciles owned copies with project directories.
 - `skillStatus()` — classifies ownership and freshness for both inspection and synchronization.

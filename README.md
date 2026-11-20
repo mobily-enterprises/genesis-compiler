@@ -232,12 +232,11 @@ and their ownership manifest. Repeating it makes no changes. It does not install
 packages, initialize project files, migrate contracts, rebuild indexes, or run
 verification.
 
-Projects that declare `genesis-compiler` use the skills from that installed
-project dependency, including when a host embeds a different compiler: the
-skills that release has, so a project pinned to an older release simply does
-not get a skill added since. An unprepared declared dependency is reported
-instead of substituting the host's version. Other projects use the running
-compiler's packaged skills. Package upgrades remain explicit dependency changes.
+Every project uses the running compiler's packaged skills, whatever its
+language and whatever `genesis-compiler` its `package.json` declares: a project
+never needs to declare Genesis, and a declared release serves only the
+project's own scripts. Genesis's own source repository, whose `package.json` is
+named `genesis-compiler`, alone uses its source skills.
 
 Inspection, context generation, and session hooks remain read-only and report
 skill maintenance diagnostics. An assistant that already loaded old skills
@@ -263,7 +262,7 @@ files alone does not refresh its existing context.
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
 | `genesis inspect skills` | Reports selected skill freshness and ownership without changing files. |
-| `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance, last run, the runs it offers, and why the project's own Genesis cannot run it, if it cannot. |
+| `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance, last run, the runs it offers, and why the Genesis that serves the project cannot run it, if it cannot (only Genesis's own source can lack one). |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
 | `genesis verify` | Executes only the ordered finite commands in `## Verification` and records exact evidence. |
@@ -696,9 +695,9 @@ their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished and the runs
 it offers, each with the request to send: a pass run's last step, `genesis
 passes done <pass>`, records that in the committed `genesis/passes.json` (for a
-pass added since Genesis 1.10.21, `genesis/passes-added.json`). A
-project pinned to an older `genesis-compiler` gets only the passes its own
-release runs; the others say which update adds them. See
+pass added since Genesis 1.10.21, `genesis/passes-added.json`). Every project
+gets every pass the running Genesis has, whatever `genesis-compiler` it
+declares. See
 [docs/passes.md](docs/passes.md).
 
 A deep run, such as `Security pass the whole app deeply.`, first writes a

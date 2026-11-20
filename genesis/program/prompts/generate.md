@@ -112,13 +112,13 @@ its default request; the identity, quality, data, security, user experience
 and speed tasks default to their pass request. Each pass composes its selected
 Stack section under its own heading. `inspectPasses()` and `genesis inspect
 passes` return that table with each pass's skill, whether the selected Stack guides it, when it last finished, why
-the project's own Genesis cannot run it (`unavailable`) and its runs
+the Genesis that serves the project cannot run it (`unavailable`) and its runs
 (`genesis.passes.v1`), so a host lists the passes and decides when to recommend
 one without naming them. A pass offers up to three runs, each with a request
 Genesis writes: the whole app; while the commit that recorded its last
 completed run is in `HEAD`'s history, the changes since that commit judged
 against the whole app (`passRecordCommit()` finds that commit with Git); and,
-when the project's own Genesis declares the deep-run contract, the whole app
+when the Genesis that serves the project declares the deep-run contract, the whole app
 deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: its checklist path in Git's own directory for the worktree and the
 shared `prompts/pass-deep.txt` guidance (checklist first, ticks only with
@@ -127,7 +127,7 @@ run them, small commits, one final whole-suite run, a report that opens with
 the checklist count); each pass skill's own `## Deep run` adds only its lens's
 items. Its `PASS RECORD` step commits the record as the run's last commit. A prompt whose
 request is one of them, alone or as its last paragraph, gets a `PASS RUN`
-scope section and, when the project's own Genesis runs and records passes, a
+scope section and, when the Genesis that serves the project runs and records passes, a
 `PASS RECORD` step: once the pass has finished, `genesis passes done <pass>`
 writes the UTC time to the committed `genesis/passes.json` for the passes
 Genesis 1.10.21 knew, which it reads, and to `genesis/passes-added.json` for
@@ -140,9 +140,11 @@ Every pass task's prompt, whatever its request, carries `prompts/pass-report.txt
 as its `PASS REPORT` section: the report states its method (what it read in
 full and what it only searched or sampled), its coverage in numbers, and calls
 a run whole or complete only when every item in its scope was covered.
-`projectPassSupport()` reads what the project's own Genesis ships: its
+`projectPassSupport()` reads what the Genesis that serves the project ships:
+the running Genesis for every project, whatever `genesis-compiler` it declares,
+which runs every pass, or Genesis's own source repository: its
 `genesisContracts.passRuns` and `deepRuns` declarations and its skills folder; a pass task whose
-skill it lacks fails with `PASS_UNAVAILABLE`, naming the update, except the
+skill it lacks fails with `PASS_UNAVAILABLE`, except the
 review, a task before it was a pass (`selfContained`): its prompt needs no
 skill, so there it still runs as that task and over a base, with no run of its
 own. `baseRun()` recognises a run over the changes since a base commit a host
@@ -154,7 +156,7 @@ whole app.` or its deep form (`baseRequest()`, listed as each pass's
 The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
 runs passes deeply, one after another, in one fixed order (review, security,
 data, quality, speed, user experience, identity, UI, Deslop). The listing gives it as
-`master`: the passes the project's own Genesis offers it, in that order, its
+`master`: the passes the Genesis that serves the project offers it, in that order, its
 last run and the passes it ran, and its runs, the whole app and, once a Master
 pass is committed, the changes since it, each with `request` for every pass and
 `selectedRequest`, which names the chosen passes in brackets after "Master
@@ -179,7 +181,8 @@ Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. Generated instructions name Genesis operations
 independently of a machine-global executable; project session guidance and
-installed workflow skills supply the project-pinned invocation.
+installed workflow skills supply the invocation: the `genesis` on `PATH`, or
+`npm exec --no -- genesis` in Genesis's own source repository.
 
 `start` is the first-turn contract shared by Genesis CLI users and hosts. It
 classifies an initialized source as new or existing from its selected Stack and
@@ -237,7 +240,7 @@ or repeated prompt.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.
 - `passRecordCommit()` — finds with Git the commit that recorded a pass's last completed run, and the commits since.
-- `projectPassSupport()` — reads which passes the project's own Genesis runs, naming the update when it cannot.
+- `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.
 - `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.
 - `startStackContext()` — exposes only selected component identities and descriptions in opening JSON.

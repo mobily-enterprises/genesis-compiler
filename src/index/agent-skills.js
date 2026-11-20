@@ -263,12 +263,12 @@ async function describeSkill(directory, source) {
   };
 }
 
-async function packageDirectory(packageName, resolveFrom = null, { projectOnly = false } = {}) {
+async function packageDirectory(packageName, resolveFrom = null) {
   const roots = [
     ...(resolveFrom
       ? createRequire(path.join(resolveFrom, 'package.json')).resolve.paths(packageName) || []
       : []),
-    ...(projectOnly ? [] : require.resolve.paths(packageName) || []),
+    ...(require.resolve.paths(packageName) || []),
   ];
   for (const modulesRoot of [...new Set(roots)]) {
     const manifest = path.join(modulesRoot, packageName, 'package.json');
@@ -310,32 +310,25 @@ async function resolveLocator(locator) {
   return { ...skill, component: locator.component };
 }
 
-// The Genesis a project's core skills come from: Genesis's own source repository, the installed genesis-compiler the
-// project declares (even when a different compiler embeds this API), or else this compiler.
+// The Genesis a project's core skills come from: Genesis's own source repository (its package.json names
+// genesis-compiler) serves its own, and every other project this Genesis, whatever its package.json declares: a
+// genesis-compiler a project pins serves only the project's own scripts, never the Genesis that serves the project.
 async function projectGenesisRoot(projectRoot) {
   if (!projectRoot) return packageRoot;
   let manifest;
   try { manifest = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')); } catch (error) {
-    // The manifest says whether the project declares its own genesis-compiler skills.
-    if (error instanceof SyntaxError) {
-      throw new GenesisError('AGENT_SKILL_SOURCE_INVALID',
-        `package.json is not valid JSON, so the project's genesis-compiler skills cannot be located: ${error.message}.`,
-        { path: 'package.json' });
-    }
-    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+    // Only Genesis's own valid manifest names it; any other project, or none, is served by this Genesis.
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return packageRoot;
+    throw error;
   }
-  if (manifest?.name === 'genesis-compiler') return projectRoot;
-  const declared = ['dependencies', 'devDependencies', 'optionalDependencies'].some((field) => (
-    Object.hasOwn(manifest?.[field] || {}, 'genesis-compiler')
-  ));
-  return declared ? packageDirectory('genesis-compiler', projectRoot, { projectOnly: true }) : packageRoot;
+  return manifest?.name === 'genesis-compiler' ? projectRoot : packageRoot;
 }
 
 /**
- * The project's own Genesis: its root and the names of its core skills, which are the directories of its skills
- * folder. That Genesis is the one authority for what the project has, so a project pinned to an older
- * genesis-compiler is planned the skills its release has: a skill this compiler added since is not selected for it,
- * and none is taken from this compiler. Without projectRoot, this compiler's own.
+ * The Genesis that serves the project: its root and the names of its core skills, which are the directories of its
+ * skills folder. That is this Genesis for every project but Genesis's own source repository, which serves its own
+ * skills; a project that declares genesis-compiler is served this Genesis all the same. Without projectRoot, this
+ * compiler's own.
  */
 export async function projectGenesis({ projectRoot } = {}) {
   const root = await projectGenesisRoot(projectRoot);
@@ -351,7 +344,7 @@ export async function projectGenesis({ projectRoot } = {}) {
   };
 }
 
-/** Resolves the project's own Genesis workflow skills plus authoritative selected Stack skills. */
+/** Resolves the workflow skills of the Genesis that serves the project plus authoritative selected Stack skills. */
 export async function projectSkillPlan(stack, { projectRoot } = {}) {
   const genesis = await projectGenesis({ projectRoot });
   const locators = [

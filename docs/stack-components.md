@@ -355,8 +355,7 @@ requires. C/C++ and shell propose none. When several unrelated languages are
 selected, the add reports the competing defaults and the project authors one
 `## Connected development` section choosing its default. Existing complete
 project sections remain authoritative; reconcile any proposed operation against
-the real source. Use the project's pinned compiler invocation when it declares
-`genesis-compiler`: `npm exec --no -- genesis stack add nodejs`.
+the real source.
 
 A catalog release that adds an operation proposal does not break existing
 projects. Current-format reads leave a proposed section the project lacks

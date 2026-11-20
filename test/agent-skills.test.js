@@ -63,6 +63,10 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
       assert.match(source, /manifest's `name` is `genesis-compiler`/u);
       assert.match(source, /npm exec --no -- genesis\s+<arguments>/u);
       assert.match(source, /Otherwise, do not try `npm exec`/u);
+      assert.match(source, /`genesis-compiler` that the project's `package\.json` declares does not\s+serve the project/u);
+      assert.match(source, /inside Vibe64 that is the platform's Genesis/u);
+      assert.match(source, /Never install or update Genesis, or add it to the project's\s+dependencies/u);
+      assert.doesNotMatch(source, /project-pinned|devDependencies/u);
       assert.match(source, /command -v genesis/u);
       assert.match(source, /Do not use a[\s\S]+`genesis --version` as an availability probe/u);
       assert.match(source, /Never install or update Genesis/u);
@@ -306,28 +310,7 @@ test('upgrading a skill package preserves both customized and unmanaged project 
   }
 });
 
-test('a project-pinned compiler owns its skills even when a different compiler embeds the API', async (t) => {
-  const root = await testProject(t, { stack: [] });
-  const pinned = path.join(root, 'node_modules/genesis-compiler');
-  await mkdir(pinned, { recursive: true });
-  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '1.0.0' }));
-  await cp(new URL('../skills/', import.meta.url), path.join(pinned, 'skills'), { recursive: true });
-  const location = path.join(pinned, 'skills/genesis-project/SKILL.md');
-  const expected = `${await readFile(location, 'utf8')}\nGuidance from the project-pinned release.\n`;
-  await writeFile(location, expected);
-  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { 'genesis-compiler': '1.0.0' } }));
-
-  assert.equal((await inspectSkills({ projectRoot: root })).status, 'outdated');
-  const result = await syncSkills({ projectRoot: root });
-  assert.equal(result.inspection.status, 'current');
-  assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
-
-  await rm(pinned, { recursive: true });
-  await assert.rejects(syncSkills({ projectRoot: root }), { code: 'AGENT_SKILL_UNAVAILABLE' });
-  assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
-});
-
-test('a project pinned to an older compiler is planned the core skills its release has, so it needs no preparation', async (t) => {
+test('a project that declares an older genesis-compiler is served this Genesis, never the release it declares', async (t) => {
   const root = await testProject(t, { stack: [] });
   const pinned = path.join(root, 'node_modules/genesis-compiler');
   // genesis-compiler 1.10.19 predates the identity, quality and data passes: its skills folder holds these four.
@@ -336,25 +319,40 @@ test('a project pinned to an older compiler is planned the core skills its relea
   for (const name of release) {
     await cp(new URL(`../skills/${name}/`, import.meta.url), path.join(pinned, 'skills', name), { recursive: true });
   }
+  const own = await readFile(new URL('../skills/genesis-project/SKILL.md', import.meta.url), 'utf8');
+  await writeFile(path.join(pinned, 'skills/genesis-project/SKILL.md'), `${own}\nGuidance from the declared release.\n`);
   await writeFile(path.join(pinned, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '1.10.19' }));
-  await writeFile(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { 'genesis-compiler': '1.10.19' } }));
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'app', devDependencies: { 'genesis-compiler': '1.10.19' } }));
 
   const result = await syncSkills({ projectRoot: root });
-  assert.deepEqual(result.skills, release);
+  assert.deepEqual(result.skills, CORE_SKILLS);
   assert.equal(result.inspection.status, 'current');
   assert.deepEqual(result.inspection.diagnostics, []);
-  // The newer copies this compiler installed before the pin are released, never kept or borrowed.
-  const installed = await readdir(path.join(root, '.agents/skills'), { withFileTypes: true });
-  assert.deepEqual(installed.filter((entry) => entry.isDirectory()).map(({ name }) => name).sort(), release);
+  assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), own);
   const session = await projectSessionContext({ projectRoot: root });
   assert.deepEqual(session.warnings.filter(({ code }) => String(code).startsWith('AGENT_SKILL')), []);
-  const prompt = await generatePrompt({ projectRoot: root, task: 'deslop' });
-  assert.match(prompt.prompt, /`genesis-deslop` —/u);
-  assert.doesNotMatch(prompt.prompt, /genesis-identity-pass/u);
+  const prompt = await generatePrompt({ projectRoot: root, task: 'identity-pass' });
+  assert.match(prompt.prompt, /`genesis-identity-pass` —/u);
 
-  // A pinned package without its skills folder is a broken install, which preparation restores.
+  // The declared release never served the project, so removing it, or its skills, changes nothing.
   await rm(path.join(pinned, 'skills'), { recursive: true });
-  await assert.rejects(syncSkills({ projectRoot: root }), { code: 'AGENT_SKILL_UNAVAILABLE' });
+  assert.equal((await syncSkills({ projectRoot: root })).inspection.status, 'current');
+  await rm(pinned, { recursive: true });
+  assert.equal((await inspectSkills({ projectRoot: root })).status, 'current');
+});
+
+test("Genesis's own source repository is served its own skills", async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await cp(new URL('../skills/', import.meta.url), path.join(root, 'skills'), { recursive: true });
+  const location = path.join(root, 'skills/genesis-project/SKILL.md');
+  const expected = `${await readFile(location, 'utf8')}\nGuidance from this Genesis source.\n`;
+  await writeFile(location, expected);
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '9.9.9' }));
+
+  assert.equal((await inspectSkills({ projectRoot: root })).status, 'outdated');
+  const result = await syncSkills({ projectRoot: root });
+  assert.equal(result.inspection.status, 'current');
+  assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
 });
 
 // A project's core skills are its Genesis's skills folder, so this release's folder must hold exactly its own list.

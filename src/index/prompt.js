@@ -191,7 +191,7 @@ function sized(label, size) {
 
 // The runs a pass offers, each with the request Genesis writes for it: the whole app, always; while the commit of the
 // pass's last completed run is in HEAD's history, the changes since that commit judged against the whole app; and,
-// when the project's own Genesis runs it, the whole app deeply, item by item, sized in a listing by `size`. Every run
+// when the Genesis that serves the project runs it, the whole app deeply, item by item, sized in a listing by `size`. Every run
 // records the pass, so a whole or deep run followed by runs since the last one covers every change.
 function passRuns(pass, since, deep, size = null) {
   return [
@@ -349,7 +349,7 @@ function passRecordStep(task, committed) {
   ].join('\n');
 }
 
-// The passes a Master pass runs: every pass the project's own Genesis runs, in the Master order.
+// The passes a Master pass runs: every pass the Genesis that serves the project runs, in the Master order.
 function masterOffered(support) {
   return MASTER_PASS.order
     .map((task) => PASSES.find((pass) => pass.task === task))
@@ -637,10 +637,10 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * The passes a person can run, so a host lists them without naming any: each with its prompt task as `id`, a title,
  * a one-line description, a recommendation hint the host interprets itself, the pass's own request (the whole app),
  * its workflow skill, whether the selected Stack adds its own guidance to it, when it last finished (`lastRun`, a UTC
- * time from the pass record, or null), why the project's own Genesis cannot run it (`unavailable`, naming the
- * update, or null) and the runs it offers (`runs`, none when unavailable), each with a label and the request a host
+ * time from the pass record, or null), why the Genesis that serves the project cannot run it (`unavailable`, or
+ * null) and the runs it offers (`runs`, none when unavailable), each with a label and the request a host
  * sends for it as written. `sinceBase` holds the requests of a run over the changes since a base commit the host
- * chooses, `{base}` standing for the commit: `request`, and `deep` when the project's own Genesis runs Deep runs (or
+ * chooses, `{base}` standing for the commit: `request`, and `deep` when the Genesis that serves the project runs Deep runs (or
  * null); Genesis never records those runs. It is null when the pass cannot run there, except for a self-contained pass,
  * whose prompt needs nothing from that Genesis. The top-level `unavailable` says why that Genesis runs no pass at all,
  * or is null.
@@ -713,7 +713,7 @@ export async function generateProjectPrompt({
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
-  // A pass task's prompt sends the agent to the project's own Genesis skill for it, so that Genesis must have it; a
+  // A pass task's prompt sends the agent to the serving Genesis's skill for it, so that Genesis must have it; a
   // Master pass runs other passes deeply through that Genesis, so it must run them too. A self-contained pass's prompt
   // needs no skill, so without it the task still runs, with no run of its own but one over a base.
   const pass = PASSES.find((entry) => entry.task === task);

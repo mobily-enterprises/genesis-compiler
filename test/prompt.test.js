@@ -878,12 +878,13 @@ test('passes added since an older Genesis are recorded where it never reads them
   const { warnings } = await generatePrompt({ projectRoot: root, task: 'deslop', request: 'Deslop the whole app.' });
   const unknown = warnings.find(({ code }) => code === 'PASS_RECORD_UNKNOWN');
   assert.ok(unknown, 'a prompt warns about entries it does not know');
-  assert.match(unknown.message, /names passes this Genesis does not know: lint-pass \(genesis\/passes\.json\), spelling-pass \(genesis\/passes-added\.json\)\. A newer Genesis recorded them; they are kept as they are\. Update genesis-compiler to the release that has them to use those records\./u);
+  assert.match(unknown.message, /names passes this Genesis does not know: lint-pass \(genesis\/passes\.json\), spelling-pass \(genesis\/passes-added\.json\)\. A newer Genesis recorded them; they are kept as they are, and a Genesis release that has them uses those records\./u);
+  assert.doesNotMatch(unknown.message, /genesis-compiler/u);
   await recordPassDone({ projectRoot: root, pass: 'review', now: new Date('2026-03-03T09:00:00Z') });
   assert.equal(JSON.parse(await readFile(addedPath, 'utf8'))['spelling-pass'], '2026-03-02T09:00:00Z');
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'spelling-pass' }), (error) => {
     assert.equal(error.code, 'PASS_UNKNOWN');
-    assert.match(error.message, /^"spelling-pass" is not a pass this Genesis knows; use one of deslop, .*, or update genesis-compiler to the release that added it\.$/u);
+    assert.match(error.message, /^"spelling-pass" is not a pass this Genesis knows; use one of deslop, .*; a Genesis release that added it records it\.$/u);
     return true;
   });
   // A pass this Genesis knows, in the file where it does not belong, is refused with where it belongs.
@@ -1236,47 +1237,49 @@ test('one walk of the project\'s own source sizes every deep run and the Master 
   assert.equal(sizes[300].spawns, sizes[3].spawns);
 });
 
-// A project's Genesis is the release it declares: copies of this release's skills, and its package.json.
-async function pinGenesis(root, { version, skills, passRuns }) {
-  const pinned = path.join(root, 'node_modules/genesis-compiler');
-  await mkdir(path.join(pinned, 'skills'), { recursive: true });
+// Copies of this release's skills under a package.json saying which release they stand for.
+async function genesisRelease(directory, { version, skills, passRuns }) {
+  await rm(path.join(directory, 'skills'), { recursive: true, force: true });
+  await mkdir(path.join(directory, 'skills'), { recursive: true });
   for (const name of skills) {
-    await cp(new URL(`../skills/${name}/`, import.meta.url), path.join(pinned, 'skills', name), { recursive: true });
+    await cp(new URL(`../skills/${name}/`, import.meta.url), path.join(directory, 'skills', name), { recursive: true });
   }
-  await writeFile(path.join(pinned, 'package.json'), JSON.stringify({
+  await writeFile(path.join(directory, 'package.json'), JSON.stringify({
     name: 'genesis-compiler', version, ...(passRuns ? { genesisContracts: { passRuns } } : {}),
   }));
-  await writeFile(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { 'genesis-compiler': version } }));
 }
 
-test('a project gets exactly the passes its own Genesis runs and records, and is told the update for the rest', async (t) => {
-  const host = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
-  const update = `Update it to ${host} or later with npm install --save-dev genesis-compiler@${host}, then commit the change.`;
-
+test('a project that declares an older genesis-compiler runs every pass of the running Genesis', async (t) => {
   // genesis-compiler 1.10.15 predates passes: two pass skills, no `passes done`, no pass-run declaration.
-  const old = await testProject(t, { stack: [] });
-  await pinGenesis(old, { version: '1.10.15', skills: ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'] });
-  const oldListing = await inspectPasses({ projectRoot: old });
-  const reason = `This project's Genesis (genesis-compiler 1.10.15) cannot run passes. ${update}`;
-  assert.equal(oldListing.unavailable, reason);
-  for (const pass of oldListing.passes) {
-    assert.equal(pass.unavailable, reason, pass.id);
-    assert.deepEqual(pass.runs, [], pass.id);
-  }
-  // Its own tasks still render, but never ask for a `passes done` it lacks; a pass it lacks has no prompt.
-  const whole = await generatePrompt({ projectRoot: old, task: 'deslop', request: 'Deslop the whole app.' });
-  assert.match(whole.prompt, /PASS RUN/u);
-  assert.doesNotMatch(whole.prompt, PASS_RECORD);
-  assert.doesNotMatch((await generatePrompt({ projectRoot: old, task: 'ui-pass' })).prompt, PASS_RECORD);
-  await assert.rejects(generatePrompt({ projectRoot: old, task: 'identity-pass' }), { code: 'PASS_UNAVAILABLE', message: reason });
-  assert.deepEqual([oldListing.master.unavailable, oldListing.master.passes, oldListing.master.runs], [reason, [], []]);
-  await assert.rejects(generatePrompt({ projectRoot: old, task: 'master-pass' }), { code: 'PASS_UNAVAILABLE', message: reason });
-  // The review was a task before it was a pass, and its prompt needs no skill: it still runs, never recorded.
-  assert.doesNotMatch((await generatePrompt({ projectRoot: old, task: 'review' })).prompt, PASS_RECORD);
+  const root = await testProject(t, { stack: [] });
+  await genesisRelease(path.join(root, 'node_modules/genesis-compiler'), {
+    version: '1.10.15', skills: ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'],
+  });
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'app', devDependencies: { 'genesis-compiler': '1.10.15' } }));
 
-  // A release that runs passes but lacks one: only that pass is unavailable.
+  const listing = await inspectPasses({ projectRoot: root });
+  assert.equal(listing.unavailable, null);
+  for (const pass of listing.passes) {
+    assert.equal(pass.unavailable, null, pass.id);
+    assert.deepEqual(pass.runs.map(({ id }) => id), ['whole', 'deep'], pass.id);
+  }
+  assert.equal(listing.master.unavailable, null);
+  assert.deepEqual(listing.master.passes, [...MASTER_PASS.order]);
+  assert.doesNotMatch(JSON.stringify(listing), /npm install|genesis-compiler@|commit the change/u);
+  const identity = listing.passes.find(({ id }) => id === 'identity-pass');
+  assert.match((await generatePrompt({ projectRoot: root, task: 'identity-pass', request: identity.runs[0].request })).prompt, PASS_RECORD);
+  assert.match((await generatePrompt({ projectRoot: root, task: 'deslop', request: 'Deslop the whole app.' })).prompt, PASS_RECORD);
+
+  // Nor does it matter whether the declared release is installed.
+  await rm(path.join(root, 'node_modules/genesis-compiler'), { recursive: true });
+  assert.equal((await inspectPasses({ projectRoot: root })).unavailable, null);
+});
+
+test("Genesis's own source runs exactly the passes its source has, and is never told to install Genesis", async (t) => {
+  const host = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
+  // A Genesis source as 1.10.21 was: it runs passes, but has no data pass, Review or Master pass, and no Deep runs.
   const lacking = await testProject(t, { stack: [] });
-  await pinGenesis(lacking, {
+  await genesisRelease(lacking, {
     version: '1.10.21',
     passRuns: GENESIS_CONTRACTS.passRuns,
     skills: ['genesis-deslop', 'genesis-identity-pass', 'genesis-program', 'genesis-project', 'genesis-quality-pass', 'genesis-ui-pass'],
@@ -1284,25 +1287,27 @@ test('a project gets exactly the passes its own Genesis runs and records, and is
   const listing = await inspectPasses({ projectRoot: lacking });
   assert.equal(listing.unavailable, null);
   const byId = Object.fromEntries(listing.passes.map((pass) => [pass.id, pass]));
-  assert.equal(byId['data-pass'].unavailable, `This project's Genesis (genesis-compiler 1.10.21) has no Data pass. ${update}`);
+  assert.equal(byId['data-pass'].unavailable, 'This Genesis source (genesis-compiler 1.10.21) has no Data pass.');
   assert.deepEqual(byId['data-pass'].runs, []);
   for (const id of ['deslop', 'ui-pass', 'identity-pass', 'quality-pass']) {
     assert.equal(byId[id].unavailable, null, id);
     assert.deepEqual(byId[id].runs.map(({ id: run }) => run), ['whole'], id);
   }
   assert.match((await generatePrompt({ projectRoot: lacking, task: 'deslop', request: 'Deslop the whole app.' })).prompt, PASS_RECORD);
-  await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'data-pass' }), { code: 'PASS_UNAVAILABLE' });
+  await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'data-pass' }), {
+    code: 'PASS_UNAVAILABLE', message: 'This Genesis source (genesis-compiler 1.10.21) has no Data pass.',
+  });
   assert.equal(byId['data-pass'].sinceBase, null);
-  // Nor does it have the Review pass, which it predates; but the review, self-contained, still runs as a task and over a
-  // base, with no run of its own, no deep form and no record.
-  assert.equal(byId.review.unavailable, `This project's Genesis (genesis-compiler 1.10.21) has no Review. ${update}`);
+  // Nor does it have the Review pass; but the review, self-contained, still runs as a task and over a base, with no
+  // run of its own, no deep form and no record.
+  assert.equal(byId.review.unavailable, 'This Genesis source (genesis-compiler 1.10.21) has no Review.');
   assert.deepEqual(byId.review.runs, []);
   assert.deepEqual(byId.review.sinceBase, {
     request: 'Review: the changes since base commit {base}, judged against the whole app.',
     deep: null,
   });
   await writeFile(path.join(lacking, '.gitignore'), 'node_modules/\n.genesis/\n');
-  const base = await commitAll(lacking, 'A project');
+  const base = await commitAll(lacking, 'A Genesis source');
   const reviewFor = async (request) => (await generatePrompt({ projectRoot: lacking, task: 'review', request })).prompt;
   const reviewSince = await reviewFor(byId.review.sinceBase.request.replace('{base}', base));
   assert.match(reviewSince, new RegExp(`PASS RUN\n\nThis request is a Review run over the changes since commit ${base}, the base its request names`, 'u'));
@@ -1312,22 +1317,28 @@ test('a project gets exactly the passes its own Genesis runs and records, and is
     assert.doesNotMatch(prompt, /PASS RUN|DEEP RUN/u, String(request));
     assert.doesNotMatch(prompt, PASS_RECORD, String(request));
   }
-  // Nor does it run the Master pass, whose passes run deeply, which it predates.
-  const masterReason = `This project's Genesis (genesis-compiler 1.10.21) has no Master pass. ${update}`;
+  const masterReason = 'This Genesis source (genesis-compiler 1.10.21) has no Master pass.';
   assert.deepEqual([listing.master.unavailable, listing.master.passes, listing.master.runs], [masterReason, [], []]);
   await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'master-pass' }), { code: 'PASS_UNAVAILABLE', message: masterReason });
 
-  // A release that runs passes another way: no pass, and no `passes done` asked of it.
-  await pinGenesis(lacking, { version: '2.0.0', passRuns: 'genesis.pass-runs.v2', skills: ['genesis-deslop', 'genesis-program', 'genesis-project'] });
-  const other = await inspectPasses({ projectRoot: lacking });
-  assert.equal(other.unavailable, `This project's Genesis (genesis-compiler 2.0.0) runs passes differently from genesis-compiler ${host}. Update the older of the two.`);
+  // A source that predates passes runs none: its own tasks still render, but never ask for a `passes done` it lacks.
+  await genesisRelease(lacking, { version: '1.10.15', skills: ['genesis-deslop', 'genesis-program', 'genesis-project', 'genesis-ui-pass'] });
+  const old = await inspectPasses({ projectRoot: lacking });
+  const reason = 'This Genesis source (genesis-compiler 1.10.15) cannot run passes.';
+  assert.equal(old.unavailable, reason);
+  for (const pass of old.passes) {
+    assert.equal(pass.unavailable, reason, pass.id);
+    assert.deepEqual(pass.runs, [], pass.id);
+  }
   assert.doesNotMatch((await generatePrompt({ projectRoot: lacking, task: 'deslop', request: 'Deslop the whole app.' })).prompt, PASS_RECORD);
+  await assert.rejects(generatePrompt({ projectRoot: lacking, task: 'identity-pass' }), { code: 'PASS_UNAVAILABLE', message: reason });
 
-  // A project whose declared Genesis is not installed yet runs no pass until it is.
-  await rm(path.join(lacking, 'node_modules'), { recursive: true });
-  const uninstalled = await inspectPasses({ projectRoot: lacking });
-  assert.equal(uninstalled.unavailable, "This project's Genesis (genesis-compiler) is not installed. Install the project's dependencies with npm install.");
-  assert.ok(uninstalled.passes.every(({ unavailable, runs }) => unavailable === uninstalled.unavailable && runs.length === 0));
+  // A source that runs passes another way: no pass, and no `passes done` asked of it.
+  await genesisRelease(lacking, { version: '2.0.0', passRuns: 'genesis.pass-runs.v2', skills: ['genesis-deslop', 'genesis-program', 'genesis-project'] });
+  const other = await inspectPasses({ projectRoot: lacking });
+  assert.equal(other.unavailable, `This Genesis source (genesis-compiler 2.0.0) runs passes differently from genesis-compiler ${host}. Update the older of the two.`);
+  assert.doesNotMatch((await generatePrompt({ projectRoot: lacking, task: 'deslop', request: 'Deslop the whole app.' })).prompt, PASS_RECORD);
+  for (const listed of [listing, old, other]) assert.doesNotMatch(JSON.stringify(listed), /npm install|commit the change/u);
 });
 
 test('this release declares the pass-run contract it runs, and lists every prompt task', async () => {

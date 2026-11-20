@@ -45,7 +45,7 @@ A pass offers up to three runs, each with a request Genesis writes:
   commit, then judges them against the rest of the project's own source,
   because what they duplicate, what they should reuse and the checks they lack
   show only there. The diff is where the run starts, not its limit.
-- **Deep**, when the project's own Genesis runs it: the pass request with
+- **Deep**, when the Genesis that serves the project runs it: the pass request with
   `deeply` before its full stop, for example `Security pass the whole app
   deeply.` The whole app again, worked through item by item with a checklist;
   see [Deep runs](#deep-runs).
@@ -76,7 +76,7 @@ example after each completed plan. The listing gives each pass the requests as
   app.` The scope is that of a run since the last completed one, starting from
   `git diff <base>`.
 - `<Title> deeply: the changes since base commit {base}, judged against the
-  whole app.`, when the project's own Genesis runs Deep runs: the same changes
+  whole app.`, when the Genesis that serves the project runs Deep runs: the same changes
   worked through item by item as a [deep run](#deep-runs).
 
 Genesis adds the `PASS RUN` section (and the deep form's `DEEP RUN` section)
@@ -333,24 +333,27 @@ same object without `inspection`. `passes` lists every pass in a stable order:
   `recommend.when` to show which passes have not run for too long; it never
   reads the record file itself.
 - `runs` lists the runs the pass offers, in order: `whole`, then `since-last`
-  when it applies, then `deep` when the project's own Genesis runs it. Each has
+  when it applies, then `deep` when the Genesis that serves the project runs it. Each has
   a display `label` and the `request` a host sends as written; `since-last`
   also carries the record's `commit` (short id) and `commitsSince`, the commits
   on `HEAD` since it. `deep` also carries `files` and `lines`, the size of the
   project's own source its checklist starts from, which its label shows too.
   A host shows the runs it gets and adds none of its own.
-- `unavailable` is null when the project's own Genesis runs the pass. Otherwise
-  it says why, naming the update, and `runs` is empty. The top-level
-  `unavailable` is set when that Genesis runs no pass at all.
+- `unavailable` is null when the Genesis that serves the project runs the
+  pass, as the running Genesis runs every pass it has. Otherwise (only in
+  Genesis's own source repository; see [The Genesis that serves the
+  project](#the-genesis-that-serves-the-project)) it says why, and `runs` is
+  empty. The top-level `unavailable` is set when that Genesis runs no pass at
+  all.
 - `sinceBase` holds the requests of a [run over a base](#runs-over-a-base),
-  `{base}` standing for the commit: `request`, and `deep` when the project's own
-  Genesis runs Deep runs (otherwise null). It is null when the pass is
+  `{base}` standing for the commit: `request`, and `deep` when the Genesis that
+  serves the project runs Deep runs (otherwise null). It is null when the pass is
   unavailable, except for the review, whose prompt needs nothing from that
   Genesis. A host fills in `{base}` and sends it as written.
 - `master` is the [Master pass](#the-master-pass): its `passes`, the ids of the
   passes it runs, in the order it runs them; `lastRun` and `lastPasses`, when
   it last finished and which passes it ran then, or null; `unavailable`, set when
-  the project's own Genesis has no Master pass, with no passes or runs; and its
+  the Genesis that serves the project has no Master pass, with no passes or runs; and its
   `runs`, `whole` and, once a Master pass is committed, `since-last`. A host
   sends a run's `request` to run every pass, or its `selectedRequest` with the
   chosen passes' titles, separated by commas, in place of `{passes}`. Each
@@ -362,13 +365,19 @@ one Git listing and one read of each file, whatever the number of passes, so a
 listing costs what the project's files cost. The walk counts Git-visible text
 files outside Genesis's own files, the Stack's package folders and lockfiles.
 
-## The project's own Genesis
+## The Genesis that serves the project
 
-A pass's prompt sends the agent to the project's installed workflow skill, and
-its `PASS RECORD` step to the project's own `genesis passes done`. When the
-project declares `genesis-compiler`, those come from the release it declares,
-which may be older than the Genesis a host runs. That release alone decides
-what the project can run, from what it ships:
+A pass's prompt sends the agent to the installed workflow skill, and its
+`PASS RECORD` step to `genesis passes done`. Both come from the Genesis that
+serves the project: the running Genesis, for every project in every language,
+whatever `genesis-compiler` the project's `package.json` declares. A declared
+release serves only the project's own scripts, never the passes, so every
+project runs every pass the running Genesis has, and nothing asks a project to
+declare, install or update `genesis-compiler`.
+
+Genesis's own source repository, whose `package.json` is named
+`genesis-compiler`, is the one exception: it serves its own skills and its own
+`genesis passes done`, so it alone decides what it runs, from what it ships:
 
 - it runs passes when its `package.json` declares this pass-run contract,
   `"genesisContracts": { "passRuns": "genesis.pass-runs.v1" }`;
@@ -376,19 +385,16 @@ what the project can run, from what it ships:
   `genesis-<id>`;
 - it runs each pass's Deep run when its `package.json` also declares the
   deep-run contract, `"deepRuns": "genesis.deep-runs.v1"`, beside `passRuns`.
-  An older release offers the whole and since-last runs only.
+  Without it, it offers the whole and since-last runs only.
 
-A release without the declaration, such as any release before passes ran over
-the whole app, lists every pass as unavailable with one plain reason, for
-example `This project's Genesis (genesis-compiler 1.10.15) cannot run passes.
-Update it to 1.10.21 or later with npm install --save-dev
-genesis-compiler@1.10.21, then commit the change.` A release that lacks one pass
-lists only that pass as unavailable. Its prompt still renders a bare or narrowed
-task the release has, without a `PASS RECORD` step, and a task whose skill the
-release lacks fails with `PASS_UNAVAILABLE` and the same reason. A project that
-declares `genesis-compiler` without installing it runs no pass until its
-dependencies are installed, and every pass says so. Nothing stands in for the
-project's release: installing or updating it is the fix.
+A source without the pass-run declaration lists every pass as unavailable with
+one plain reason, `This Genesis source (genesis-compiler 1.10.15) cannot run
+passes.`, and one that declares another contract says it runs passes
+differently from the running Genesis. A source that lacks one pass lists only
+that pass as unavailable, for example `This Genesis source (genesis-compiler
+1.10.21) has no Data pass.` Its prompt still renders a bare or narrowed task
+the source has, without a `PASS RECORD` step, and a task whose skill the source
+lacks fails with `PASS_UNAVAILABLE` and the same reason.
 
 ## The pass record
 
