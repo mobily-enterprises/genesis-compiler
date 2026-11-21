@@ -63,7 +63,7 @@ test("django proposes exact setup, run, verification and deployment lines", asyn
     "- Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`",
     "- Build `Collect static files`: `.venv/bin/python` `manage.py` `collectstatic` `--noinput`",
     "- Migrate `Apply migrations`: `.venv/bin/python` `manage.py` `migrate` `--noinput`",
-    "- Serve `Start`: `.venv/bin/gunicorn`",
+    "- Serve `Start`: `.venv/bin/python` `-m` `gunicorn`",
   ]) {
     assert.ok(django.split("\n").includes(line), line);
   }

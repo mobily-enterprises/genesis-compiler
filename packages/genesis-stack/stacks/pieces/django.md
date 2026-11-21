@@ -81,7 +81,11 @@ https://docs.djangoproject.com/
   (read from the working directory by default) containing
   `wsgi_app = "<project>.wsgi"` and
   `bind = f"{os.environ.get('HOST', '127.0.0.1')}:{os.environ.get('PORT', '8000')}"`.
-  Add `gunicorn` and `whitenoise` to the requirements. Keep `DEBUG` off,
+  Start it as `.venv/bin/python -m gunicorn`, never `.venv/bin/gunicorn`: a
+  virtual environment's console scripts name its interpreter by the
+  environment's absolute path, so they fail once the app runs from another
+  folder than the one it was built in. Add `gunicorn` and `whitenoise` to the
+  requirements. Keep `DEBUG` off,
   enable `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` behind HTTPS, and
   review `manage.py check --deploy`. It rejects the console email backend that
   recent `startproject` templates configure (`MAILERS` or `EMAIL_BACKEND`), so
@@ -181,7 +185,7 @@ https://docs.djangoproject.com/
 - Prepare `Install dependencies`: `.venv/bin/python` `-m` `pip` `install` `-r` `requirements.txt`
 - Build `Collect static files`: `.venv/bin/python` `manage.py` `collectstatic` `--noinput`
 - Migrate `Apply migrations`: `.venv/bin/python` `manage.py` `migrate` `--noinput`
-- Serve `Start`: `.venv/bin/gunicorn`
+- Serve `Start`: `.venv/bin/python` `-m` `gunicorn`
 
 ## Deslop
 
