@@ -18,11 +18,11 @@ anything, on a realistic build at realistic sizes, using test databases and
 copies the run controls, never a development or production database or a
 production deployment. Never raise a time limit, add retries, or shrink
 realistic data or coverage to get faster. Query counts, narrowing and indexes
-belong to the data pass; hand those paths to it.
+follow the data pass's method; apply it to those paths.
 
 Report the resolved scope, each wait with how it was measured and its numbers
 before and after, each cause found and its fix, the whole test suite's wall
 time before and after with its phases and slowest files, the tests guarding
-each fix, the paths handed to the data pass, the areas that do not apply and
-why, files changed, checks actually run, and everything left unfixed with what
-it needs and who must act.
+each fix, the paths fixed with the data pass's method, the areas that do not
+apply and why, files changed, checks actually run, and what lies outside this
+scope, with what it needs and who must act.

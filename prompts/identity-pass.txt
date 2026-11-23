@@ -19,5 +19,4 @@ turn this into a feature change.
 
 Report the resolved scope, the look spec (style option, seed, content kinds
 and their motifs), what changed, files changed, the checks, contrast figures
-and screenshots actually taken, and any defect or gap deliberately left for
-follow-up.
+and screenshots actually taken, and what lies outside this scope.

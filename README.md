@@ -620,8 +620,9 @@ The whole dirty diff is not automatically the agent's work. Deslop preserves
 the user's and other agents' changes, including edits in the same files. With
 no changes of its own for the task, it reports that there is nothing to clean
 up; it does not silently select the latest commit. Its result is a normal
-uncommitted diff for review and a later commit. It never amends selected commits,
-silently fixes newly discovered defects, or runs as an automatic completion phase.
+uncommitted diff for review and a later commit. It never amends selected commits
+or runs as an automatic completion phase, and it fixes a defect it finds as a
+separate fix with its own test, never inside a cleanup.
 
 ### UI pass your changes, a section, or the whole app
 
@@ -709,13 +710,18 @@ the refusal it saw. It splits the work by subsystem across several agents where
 the host can run them, commits its own work in small steps, and opens its report
 with the count of items ticked. `genesis inspect passes` shows its size, the
 files and lines its checklist starts from. Every pass report, deep or not, says
-what it read in full and what it only searched.
+what it read in full and what it only searched, and every pass ends one of two
+ways: finished, with everything found in its scope fixed and proven, or with
+numbered questions for the person, each with a recommended answer, which it
+picks itself when the person said to. What lies outside its scope goes in one
+short "Outside this scope" list at the end.
 
 A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
 one order: review, security, data, quality, speed, user experience, visual
 identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
-with the whole test suite passing before the next starts; a ledger lets an
+with the whole test suite passing before the next starts; a pass with questions
+for the person stops it there until they are answered; a ledger lets an
 interrupted Master pass continue, and one combined report covers every pass.
 Once a Master pass is committed, it also runs over the changes since it: each
 pass checks every changed file, the code those changes call or replace, and the
@@ -841,8 +847,8 @@ The eight task types are deliberately explicit:
   It judges the tests too: the relevant ones run and pass, with what ran and
   what was not verified reported; changed behavior has tests; no test was
   weakened, skipped, deleted or loosened to pass; and the changed tests stay
-  fast against coarse sanity limits. It edits only tests, writing the missing
-  ones or reporting those it cannot.
+  fast against coarse sanity limits. For each defect it writes the test that
+  fails first, then fixes the code.
 
 Prompt generation is read-only. Missing external resources are reported in
 the prompt but do not prevent its generation. Genesis never invents values.

@@ -482,12 +482,16 @@ test('deslop prompt needs no Stack and delegates the default contract to its ski
   assert.match(skill, /Before editing, list the behaviors of the code in scope/u);
   assert.match(skill, /walk the list again: every item must still hold/u);
   assert.match(skill, /"Refactors\s+keep behavior" section of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
-  assert.match(skill, /A behavior no\s+test covers is a follow-up finding/u);
+  assert.match(skill, /A behavior no\s+test covers is a test gap, fixed as below, never permission to drop it\./u);
   assert.match(result.prompt, /the behaviors checked before\s+and after/u);
   assert.match(skill, /may not complete, correct, or extend\s+behavior/u);
-  assert.match(skill, /report it as a follow-up finding and leave it\s+unchanged/u);
-  assert.match(skill, /even when it\s+is inside a changed path/u);
-  assert.match(skill, /Do\s+not implement the finding or alter tests/u);
+  // Cleanups keep behaviour; a real defect it finds is fixed apart from them, its own test seen to fail first.
+  assert.match(skill, /A real defect found within the scope \(wrong or missing behavior, a\s+contract mismatch, a test gap\) is fixed as a separate fix, not a cleanup: its\s+own test, seen to fail first, then the fix, kept apart from the cleanups and\s+reported as a fix\./u);
+  assert.match(skill, /Never alter a test to accommodate a cleanup\./u);
+  assert.match(skill, /Deslop's limits hold in a deep run: cleanups keep behaviour as it is, and a\s+defect found is fixed in its own commit, with its own test, reported as a fix\./u);
+  assert.doesNotMatch(skill, /follow-up finding|left unchanged|leave it\s+unchanged/u);
+  assert.match(result.prompt, /each defect fixed apart from\s+the cleanups with its test, and what lies outside this scope\./u);
+  assert.doesNotMatch(result.prompt, /left for follow-up/u);
   assert.match(skill, /Leave the cleanup as ordinary uncommitted work/u);
   assert.match(skill, /Never amend or rewrite the selected commits/u);
   assert.match(skill, /Stack guidance enriches this contract/u);
@@ -528,12 +532,17 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(skill, /contains `GENESIS CONTEXT` whose task is\s+`ui-pass`/u);
   assert.match(skill, /prompt --task ui-pass/u);
   assert.match(skill, /Behavior stays as it is/u);
-  assert.match(skill, /follow-up finding, left\s+unchanged/u);
+  assert.match(skill, /A defect, missing behavior,\s+contract mismatch or test gap you notice within the scope is fixed as a\s+separate fix with its own test, reported as a fix\./u);
+  assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u);
+  assert.doesNotMatch(skill, /follow-up finding|left\s+unchanged/u);
+  assert.match(result.prompt, /what lies outside this scope\./u);
+  assert.doesNotMatch(result.prompt, /left for\s+follow-up/u);
   assert.match(skill, /must-fix \(such as navigation\s+rules\) are fixed at every scope/u);
   assert.match(skill, /390, 768\s+and 1280 pixels wide, in light and dark/u);
   assert.match(skill, /\*\*Count what renders\.\*\* When you count or report what is left/u);
   assert.match(skill, /count what the screen draws, not the props or attributes/u);
   assert.match(skill, /\*\*Quote the rule\.\*\* Before saying a choice was kept or made because the\s+project's rules require it, quote the rule/u);
+  assert.match(skill, /quote both and\s+ask the person which holds, recommending one, instead of quietly choosing\s+one\./u);
   assert.match(skill, /Never amend or rewrite the selected commits/u);
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-ui-pass/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-ui-pass to UI pass your own changes for the current task\."/u);
@@ -574,6 +583,12 @@ test('identity, quality, data, security, user experience and speed passes compos
     assert.match(skill, new RegExp(`prompt --task ${task}`, 'u'));
     assert.match(skill, /`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u);
     assert.match(skill, /Never amend or rewrite selected commits/u);
+    // It fixes what it finds within its scope: nothing found is left for later, and what lies outside goes in one list.
+    assert.doesNotMatch(skill, /follow-up finding|findings left unchanged|left unfixed|finding with a recommendation/u, task);
+    assert.match(skill, /what lies\s+outside\s+this\s+scope/u, task);
+    assert.doesNotMatch(composed.prompt, /left for\s+follow-up|left unfixed|findings left unchanged|hand those paths/u, task);
+    assert.match(composed.prompt, /what lies\s+outside\s+this\s+scope/u, task);
+    if (task !== 'security-pass') assert.match(skill, /\*\*Fix at the owner\.\*\*[^*]*?under\s+"Outside\s+this\s+scope"/u, task);
     const metadata = await readFile(path.join(bare, `.agents/skills/genesis-${task}/agents/openai.yaml`), 'utf8');
     assert.match(metadata, new RegExp(`default_prompt: "Use \\$genesis-${task} to `, 'u'));
   }
@@ -585,14 +600,19 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(identity, /\*\*Quiet tool\.\*\*/u);
   assert.match(identity, /function randomFor\(kind, seed\)/u);
   assert.match(identity, /Update the Blueprint with a short paragraph describing the look/u);
+  assert.match(identity, /A defect, missing behavior or test gap you notice\s+within the scope is fixed as a separate fix with its own test, reported as a\s+fix\./u);
+  assert.match(identity, /list the rest of the app, which does not have the identity yet, under "Outside\s+this scope"/u);
   const quality = await readFile(path.join(bare, '.agents/skills/genesis-quality-pass/SKILL.md'), 'utf8');
   assert.match(quality, /\*\*Every refusal explained\.\*\*/u);
   assert.match(quality, /A refusal stays\s+a refusal/u);
   assert.match(quality, /Verification is using the software as a person does/u);
+  assert.match(quality, /a fix that needs one is a question for the person\. A larger\s+gap within the scope is fixed like any other\./u);
+  assert.match(quality, /a slow or dropped connection\. Fix what breaks\.\n/u);
   const dataSkill = await readFile(path.join(bare, '.agents/skills/genesis-data-pass/SKILL.md'), 'utf8');
   assert.match(dataSkill, /\*\*Every constraint enforced, and each one tried\.\*\*/u);
   assert.match(dataSkill, /one that has run\s+anywhere is never edited/u);
   assert.match(dataSkill, /Add no speculative index/u);
+  assert.match(dataSkill, /A fix that needs a missing feature\s+is a question for the person\./u);
   const security = await readFile(path.join(bare, '.agents/skills/genesis-security-pass/SKILL.md'), 'utf8');
   for (const area of ['Authorization', 'Authentication and sessions', 'Input', 'Secrets', 'Production', 'Dependencies and outbound calls', 'Try each finding']) {
     assert.match(security, new RegExp(`^## ${area}$`, 'mu'));
@@ -604,6 +624,7 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(security, /Watch\s+it fail once without the fix/u);
   assert.match(security, /\*\*Never weaken a protection to make something pass\.\*\*/u);
   assert.match(security, /\*\*Report what it can't fix\.\*\*/u);
+  assert.match(security, /A product decision is a question for the\s+person, with a recommended answer\. A secret to replace at its issuer, a\s+hosting setting and a vulnerable dependency with no fix go under "Outside\s+this scope", each with what it needs and who must act\./u);
   assert.match(security, /Never probe a production deployment/u);
   const securityPrompt = await generatePrompt({ projectRoot: jskit, task: 'security-pass' });
   assert.match(securityPrompt.prompt, /Never weaken a protection\s+to make something pass\./u);
@@ -618,6 +639,9 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(ux, /\*\*Never trade safety for a step\.\*\*/u);
   assert.match(ux, /each task's counts\s+before and after/u);
   assert.match(ux, /a game shows its controls/u);
+  assert.match(ux, /a choice only the person can make\s+is a question for the person, with a recommended answer\./u);
+  assert.match(ux, /This pass does not search\s+for them, but fixes what it notices there within the scope\./u);
+  assert.doesNotMatch(ux, /findings for those passes/u);
   const uxPrompt = await generatePrompt({ projectRoot: jskit, task: 'ux-pass' });
   assert.match(uxPrompt.prompt, /Never remove a permission, a validation or the confirmation of an irreversible\s+action to save a step\./u);
   assert.match(uxPrompt.prompt, /`CrudDeleteAction`/u);
@@ -634,11 +658,15 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(speed, /\*\*Nothing runs without real use\.\*\*/u);
   assert.match(speed, /the data pass owns the cure/u);
   assert.match(speed, /`\.agents\/skills\/genesis-data-pass\/SKILL\.md`/u);
+  assert.match(speed, /or list the path\s+under "Outside this scope" when it lies beyond the scope/u);
+  assert.match(speed, /A product decision is a question for the\s+person, with a recommended answer; a slow outside service or a hosting limit\s+goes under "Outside this scope"/u);
+  assert.doesNotMatch(speed, /data pass finding|paths handed to the data pass/u);
   assert.match(speed, /\*\*Never weaken anything to get faster\.\*\*/u);
   assert.match(speed, /a game measures frame times/u);
   const speedPrompt = await generatePrompt({ projectRoot: jskit, task: 'speed-pass' });
   assert.match(speedPrompt.prompt, /Never raise a time limit, add retries, or shrink\s+realistic data or coverage to get faster\./u);
   assert.match(speedPrompt.prompt, /`V64_TEST_CONCURRENCY`/u);
+  assert.match(speedPrompt.prompt, /Query counts, narrowing and indexes\s+follow the data pass's method; apply it to those paths\./u);
 });
 
 test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
@@ -690,6 +718,8 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     assert.doesNotMatch(bare.prompt, /PASS RUN|PASS RECORD|passes done/u, task);
   }
   const byId = Object.fromEntries(listed.passes.map((pass) => [pass.id, pass]));
+  // The review fixes what it finds, each defect after its failing test, rather than changing only tests.
+  assert.match(byId.review.description, /fixing each defect after its failing test\.$/u);
   assert.equal(byId['identity-pass'].title, 'Visual identity');
   assert.deepEqual(byId['identity-pass'].recommend, { when: 'first-version', hint: 'once a first working version exists' });
   for (const id of ['quality-pass', 'data-pass']) {
@@ -723,21 +753,34 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   );
 });
 
-// What every report of a pass states, whatever its scope, so no report overstates its coverage.
+// What every report of a pass states, whatever its scope: one of two endings, the fixes of what it found within its
+// scope, what lies outside it in one list, and no more coverage than the run had.
 const PASS_REPORT = [
   /PASS REPORT\n\nA pass report is how the person learns what was checked, so it never claims\nmore coverage than the run had\./u,
+  // Two endings only.
+  /A pass ends in one of two ways:\n\n- \*\*Finished:\*\* everything found within the scope is fixed and proven, each\s+fix by a test seen to fail first/u,
+  /- \*\*Questions for the person:\*\* numbered, each with a recommended answer; the\s+pass finishes once they are answered\./u,
+  /Nothing else is an ending: not "partial", "for later", "not run here", "worth\s+knowing" or a follow-up left unchanged\./u,
+  /A pass that runs out of room says what\s+it has not covered yet and carries on in its next turn, a deep run from its\s+checklist\./u,
+  /A check that cannot run is made to run, or becomes a question; a\s+broken setup is a question that blocks the pass\./u,
+  /When the person said to pick\s+the recommendation, pick it, record the choice in the report and finish\s+without asking\./u,
+  // Fix what it finds within the scope; list only what lies outside it.
+  /The pass decides what it looks for, not what it may fix: fix what you find\s+within the scope\. In a run over the whole app, deep or not, almost everything\s+is in scope\./u,
+  /Only what lies outside it is left unchanged: in a run over\s+changes, what those changes neither touch nor cause; another repository; a\s+setting only the person can change\./u,
+  /Open with the ending reached, then list the fixes, the choices made for the\s+person, the questions, and last one short "Outside this scope" list, never\s+mixed in with the fixes\./u,
   /State the method: which parts of the scope you read in full, line by line,\s+and which you only searched or sampled, naming what each search looked for\./u,
   /State the coverage in numbers[\s\S]*?for example "41 of 107 files read in full;\s+the rest searched for/u,
-  /Call the run "whole app", "complete" or "full" only when every item in its\s+scope was covered\. Otherwise call it partial and name what was not covered/u,
+  /Call the run "whole app", "complete" or "full" only when every item in its\s+scope was covered\. Until then it is not finished: name what is still to\s+cover and carry on there\./u,
 ];
 
-test('every pass report states its method and coverage, and calls a run whole only when it covered all of it', async (t) => {
+test('every pass ends finished or with questions, fixes what it finds within its scope, lists what is outside it, and reports its method and coverage', async (t) => {
   const root = await testProject(t, { stack: [] });
   for (const pass of (await inspectPasses({ projectRoot: root })).passes) {
     // The pass's own run, the task's default request and a narrowed one alike.
     for (const request of [pass.request, undefined, `${pass.title} the Orders section`]) {
       const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request });
       for (const requirement of PASS_REPORT) assert.match(prompt, requirement, `${pass.id}: ${request}`);
+      assert.doesNotMatch(prompt, /call it partial/u, `${pass.id}: ${request}`);
     }
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS REPORT/u);
@@ -769,7 +812,7 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists\s+and runs in the final whole-suite run; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
-    assert.match(prompt, /An item not done stays unticked, with its reason\. Never tick an item to\s+finish the run\./u);
+    assert.match(prompt, /An item not done stays unticked, with its reason: work the run carries on\s+with in its next turn, or a question for the person\. Never tick an item to\s+finish the run\./u);
     assert.match(prompt, /Open with the checklist count, for example "212 of 212 items ticked with\s+evidence", then how many ticks rest on each kind of evidence/u);
     assert.match(prompt, /List every unticked item with its reason/u);
     // The refactor rule is referred to, not restated, and the pass keeps its own limits.
@@ -898,6 +941,8 @@ test('passes added since an older Genesis are recorded where it never reads them
 });
 
 const PASS_RECORD = /PASS RECORD|passes done/u;
+// A run over changes fixes what they need wherever the fix lands, and leaves what they neither touch nor cause.
+const SINCE_SCOPE = /fix what they need wherever the fix lands: the diff is where the run starts, and what those changes neither touch nor cause is outside this scope\./u;
 const git = (root, args) => execFileAsync('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root });
 const commitAll = async (root, message) => {
   await git(root, ['add', '-A']);
@@ -949,7 +994,8 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
   });
   const sincePrompt = await promptFor(since.request);
   assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app\\. Start from those changes: \`git diff ${commit}\``, 'u'));
-  assert.match(sincePrompt, /the diff is where the run starts, not its limit/u);
+  assert.match(sincePrompt, SINCE_SCOPE);
+  assert.doesNotMatch(sincePrompt, /not its limit|wherever that leads/u);
   assert.match(sincePrompt, PASS_RECORD);
   // A run since another commit is not a run Genesis offers now.
   assert.doesNotMatch(await promptFor('Deslop: the changes since commit 0000000, judged against the whole app.'), PASS_RECORD);
@@ -971,7 +1017,8 @@ test('a run since a base commit the host chose is scoped to that base, deep only
   for (const request of [ordinary, `[Host role: Senior.]\nAfter the plan.\n\n${ordinary}`]) {
     const prompt = await promptFor(request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a Security pass run over the changes since commit ${base}, the base its request names, judged against the whole app\\. Start from those changes: \`git diff ${base}\``, 'u'));
-    assert.match(prompt, /the diff is where the run starts, not its limit/u);
+    assert.match(prompt, SINCE_SCOPE);
+    assert.doesNotMatch(prompt, /not its limit|wherever that leads/u);
     assert.match(prompt, /PASS REPORT/u);
     assert.doesNotMatch(prompt, /DEEP RUN/u);
     assert.doesNotMatch(prompt, PASS_RECORD, request);
@@ -1047,6 +1094,12 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
     })));
     assert.match(prompt, /Keep the Master ledger at `[^`]+\/\.git\/genesis\/passes\/master-pass\.md`\./u);
     assert.match(prompt, /PASS REPORT\n\nA pass report is how the person learns what was checked/u);
+    // Each pass inside it ends as its own report says: questions stop the Master pass, unless told to pick.
+    for (const requirement of PASS_REPORT) assert.match(prompt, requirement, String(request));
+    assert.match(prompt, /Each pass\s+ends as its own PASS REPORT says: a pass with questions for the person stops\s+the Master pass there, unless the person said to pick the recommendation\./u);
+    assert.match(prompt, /Open the report with the ending reached\./u);
+    assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the final whole-suite\s+run, the questions, and one "Outside this scope" list for every pass\./u);
+    assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
     assert.ok(prompt.trimEnd().endsWith([
       'PASS RECORD',
       '',
@@ -1177,6 +1230,15 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.match(skill, /how the\s+work was split across agents \(or that it ran as one agent\)/u);
   // It is resumable from its ledger.
   assert.match(skill, /When a ledger for the same request is already there and not finished, continue\s+from it/u);
+  // Each pass ends finished or with questions: questions stop the Master pass there, unless the person said to pick.
+  assert.match(skill, /Each pass ends as its `PASS REPORT` says: finished, or with questions for the\s+person\. A pass with questions, including a blocker such as failing checks it\s+cannot fix, stops the Master pass there: mark it questions in the ledger,\s+report its questions, and do not start the next pass\./u);
+  assert.match(skill, /When\s+the person said to pick the recommendation, each pass picks it, records the\s+choice and finishes, and the Master pass goes on\./u);
+  assert.match(skill, /\(to do, running,\s+questions, done or skipped\)/u);
+  assert.match(skill, /a pass marked running or questions\s+continues its own checklist from its first unticked item/u);
+  assert.match(skill, /Open with the ending reached \(finished, or the\s+questions of the pass where it stopped\)/u);
+  assert.match(skill, /its unticked items and the choices it made for the\s+person\./u);
+  assert.match(skill, /then one "Outside this scope" list for\s+every pass\./u);
+  assert.doesNotMatch(skill, /findings left unchanged|A pass that cannot finish/u);
 });
 
 // A listing's work: the files under `directory` it reads, and the subprocesses it starts.
@@ -1452,7 +1514,7 @@ test('Blueprint prompt requires and preserves explicit user intent', async (t) =
   assert.equal(await readFile(path.join(root, 'genesis/blueprint.md'), 'utf8'), '# Blueprint\n\nPeople can list notes.\n');
 });
 
-test('review prompt compares intent, implementation, explanation, and tests and edits only tests', async (t) => {
+test('review prompt compares intent, implementation, explanation, and tests, and fixes each defect after its failing test', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People can list notes.',
     stack: ['vue'],
@@ -1461,7 +1523,16 @@ test('review prompt compares intent, implementation, explanation, and tests and 
   const result = await generatePrompt({ projectRoot: root, task: 'review' });
   assert.equal(result.task, 'review');
   assert.match(result.prompt, /recorded verification in both\s+directions/u);
-  assert.match(result.prompt, /Edit only tests: add or update the tests the changed behavior lacks/u);
+  // It fixes what it finds within the scope: each defect's failing test first, seen to fail, then the fix.
+  assert.match(result.prompt, /Fix what you find within the scope: for each defect, first write or update the\s+test that fails because of it and see it fail, then fix the code until it\s+passes, and correct explanation that misleads\./u);
+  assert.match(result.prompt, /the tests run and\s+written, and the fix for each finding\./u);
+  assert.match(result.prompt, /Fix missing, stale, or conflicting associations\./u);
+  assert.doesNotMatch(result.prompt, /Edit only tests|smallest sensible correction|without editing them|when that is not possible, report/u);
+  const skill = await readFile(path.join(root, '.agents/skills/genesis-review/SKILL.md'), 'utf8');
+  assert.match(skill, /It fixes what it finds within the\s+scope: for each defect it writes the test that fails because of it, sees it\s+fail, then fixes the code\./u);
+  assert.match(skill, /In a deep run too, each defect gets its failing test first, then its fix\./u);
+  assert.match(skill, /fixing each defect after writing the test that fails without the fix\. Use when/u);
+  assert.doesNotMatch(skill, /edits only tests|writes only tests|writing only tests|left unchanged|or the missing test written or\s+reported/u);
   assert.match(result.prompt, /focused checks; a failure is a finding\. Report what actually ran\s+and anything not verified/u);
   assert.match(result.prompt, /Write\s+the missing ones as part of this review/u);
   assert.match(result.prompt, /A test weakened, skipped, deleted or loosened just to make things pass is a\s+finding/u);

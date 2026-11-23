@@ -18,4 +18,4 @@ change. Prove the result by using the software through its real interface.
 Report the resolved scope, the states listed for each screen or flow with what
 was missing and what changed, the edge cases tried, the refusals reworded, the
 accessibility checks, files changed, the screenshots and tests actually taken
-and run, and any defect or gap deliberately left for follow-up.
+and run, and what lies outside this scope.

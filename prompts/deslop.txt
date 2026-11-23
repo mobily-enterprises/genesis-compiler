@@ -20,5 +20,5 @@ technology-specific cleanup, but it cannot broaden the resolved scope,
 weaken behavior preservation, or turn this into another implementation pass.
 
 Report the resolved scope, what became simpler, the behaviors checked before
-and after, files changed, checks actually run, and any defect or gap
-deliberately left for follow-up.
+and after, files changed, checks actually run, each defect fixed apart from
+the cleanups with its test, and what lies outside this scope.

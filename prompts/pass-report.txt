@@ -1,6 +1,31 @@
 A pass report is how the person learns what was checked, so it never claims
 more coverage than the run had.
 
+A pass ends in one of two ways:
+
+- **Finished:** everything found within the scope is fixed and proven, each
+  fix by a test seen to fail first (a change that keeps behaviour, such as a
+  cleanup, by the behaviours checked before and after).
+- **Questions for the person:** numbered, each with a recommended answer; the
+  pass finishes once they are answered.
+
+Nothing else is an ending: not "partial", "for later", "not run here", "worth
+knowing" or a follow-up left unchanged. A pass that runs out of room says what
+it has not covered yet and carries on in its next turn, a deep run from its
+checklist. A check that cannot run is made to run, or becomes a question; a
+broken setup is a question that blocks the pass. When the person said to pick
+the recommendation, pick it, record the choice in the report and finish
+without asking.
+
+The pass decides what it looks for, not what it may fix: fix what you find
+within the scope. In a run over the whole app, deep or not, almost everything
+is in scope. Only what lies outside it is left unchanged: in a run over
+changes, what those changes neither touch nor cause; another repository; a
+setting only the person can change.
+
+- Open with the ending reached, then list the fixes, the choices made for the
+  person, the questions, and last one short "Outside this scope" list, never
+  mixed in with the fixes.
 - State the method: which parts of the scope you read in full, line by line,
   and which you only searched or sampled, naming what each search looked for.
   A search finds only what it was told to look for; code harder to follow than
@@ -11,5 +36,5 @@ more coverage than the run had.
   the rest searched for repeated helpers, unused exports and direct storage
   calls".
 - Call the run "whole app", "complete" or "full" only when every item in its
-  scope was covered. Otherwise call it partial and name what was not covered
-  and why, so the next run can start there.
+  scope was covered. Until then it is not finished: name what is still to
+  cover and carry on there.

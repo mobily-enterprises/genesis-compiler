@@ -22,4 +22,4 @@ Report the resolved scope, the main tasks with who does them, each task's
 steps and decisions before and after, what changed and why, the test locking
 in each changed path and its failing run against the old path, the
 screenshots or transcripts taken, files changed, checks actually run, and
-findings left unchanged with what they need and who must decide.
+what lies outside this scope, with what it needs and who must act.

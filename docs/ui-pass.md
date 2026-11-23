@@ -39,7 +39,8 @@ not infer UI technology from component ids.
 ## Contract
 
 The pass changes how the UI looks and is laid out, never what the product does.
-Defects, missing behavior and test gaps become follow-up findings. Rules that
+A defect, missing behavior or test gap found within the scope is fixed as a
+separate fix with its own test. Rules that
 the Stack guidance marks as must-fix, such as JSKIT's navigation rules, are
 fixed at every scope. Framework defects are reported at their owner instead of
 being compensated in application code. The agent runs the conformance checks

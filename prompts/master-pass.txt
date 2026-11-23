@@ -7,11 +7,15 @@ MASTER PASS deeply, one after another in that order, each as that pass's own
 Deep run from its own prompt. The Master pass adds only the order, the
 checkpoint between passes, the ledger that lets an interrupted Master pass
 continue, and one combined report; each pass's Deep run says how that pass
-works, and each pass keeps its own limits on what it may change. Preserve
-unrelated edits and existing staging: each pass commits only its own work.
+works, and each pass keeps its own limits on what it may change. Each pass
+ends as its own PASS REPORT says: a pass with questions for the person stops
+the Master pass there, unless the person said to pick the recommendation.
+Preserve unrelated edits and existing staging: each pass commits only its own
+work.
 
-Report, for each pass in order, its checklist count, what changed (what now
-behaves differently, or, for a pass that keeps behaviour, that behaviour is
-unchanged and how that was proven), its commits and the findings left
-unchanged; then the passes skipped and why, how the work was split across
-agents, and the final whole-suite run.
+Open the report with the ending reached. Then report, for each pass in order,
+its checklist count, what changed (what now behaves differently, or, for a
+pass that keeps behaviour, that behaviour is unchanged and how that was
+proven), its commits and the choices made for the person; then the passes
+skipped and why, how the work was split across agents, the final whole-suite
+run, the questions, and one "Outside this scope" list for every pass.

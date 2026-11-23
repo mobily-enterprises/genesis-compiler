@@ -165,12 +165,13 @@ agent task. `review` is the generic review contract a host gives an agent after
 a piece of work. Besides comparing Blueprint, code, Program and tests, it has
 the agent judge the tests: the relevant ones run and pass, with what ran and
 what was not verified reported; changed behavior has new or updated tests,
-written in the review or reported when they cannot be; a test weakened,
+written in the review; a test weakened,
 skipped, deleted or loosened to pass is a finding; and the changed tests stay
 fast against coarse sanity limits (a suite never runs for hours, a test needing
 minutes is a smell, a test database is ready in seconds), never per-test
 budgets. It points at the project skill's verification section and the sanity
-checks guide rather than restating them, and edits only tests. The host owns
+checks guide rather than restating them, and fixes each defect after writing
+the test that fails without the fix. The host owns
 the agent and its interaction. Genesis owns only transparent prompt
 construction and deterministic project operations.
 

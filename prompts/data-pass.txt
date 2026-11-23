@@ -17,5 +17,5 @@ test databases only, never on a development or production database.
 
 Report the resolved scope, the data map, each path's counts before and after at
 a few rows and at a realistic size, the constraints, migrations and indexes
-added with their evidence, files changed, checks actually run, and any defect
-or gap deliberately left for follow-up.
+added with their evidence, files changed, checks actually run, and what lies
+outside this scope.

@@ -22,5 +22,5 @@ Report the resolved scope, the map of entry points, each finding with the
 input that broke it and the refusal seen after the fix, the test guarding each
 fix and its failing run without the fix, the protections tried that already
 held, the areas that do not apply and why, the dependency audit, files
-changed, checks actually run, and everything left unfixed with what it needs
-and who must act.
+changed, checks actually run, and what lies outside this scope, with what it
+needs and who must act.

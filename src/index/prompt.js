@@ -296,8 +296,9 @@ function passRunScope(title, run) {
   return `This request is a ${title} run over the changes since commit ${run.commit}, ${from}, judged against the `
     + `whole app. Start from those changes: \`git diff ${run.commit}\` and the files it touches. `
     + 'Then judge them against the rest of the project\'s own source, because what they duplicate, what they should '
-    + 'reuse and the checks they lack show only there, and make the pass\'s changes wherever that leads: the diff is '
-    + `where the run starts, not its limit. ${OWN_SOURCE}`;
+    + 'reuse and the checks they lack show only there, and fix what they need wherever the fix lands: the diff is '
+    + 'where the run starts, and what those changes neither touch nor cause is outside this scope. '
+    + `${OWN_SOURCE}`;
 }
 
 // Where a deep run keeps its checklist, and a Master pass its ledger: in Git's own directory for this worktree, which is

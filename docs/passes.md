@@ -15,7 +15,7 @@ for that (see [Runs over a base](#runs-over-a-base)). Genesis has nine:
 | Security pass | `security-pass` | `Security pass the whole app.` | Makes every way in refuse what it should, each fix proved by trying the attack. |
 | User experience pass | `ux-pass` | `User experience pass the whole app.` | Makes the main tasks short and clear, each walked before and after. |
 | Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes tests, screens and requests take the time their work needs, each wait measured before and after. |
-| Review | `review` | `Review the whole app.` | Checks the work and its tests against what the app should do, writing only tests. |
+| Review | `review` | `Review the whole app.` | Checks the work and its tests against what the app should do, writing each defect's failing test, then fixing it. |
 
 Each pass is also an ordinary prompt task that a request can narrow: a section
 (`Quality pass the Orders section`), the agent's own changes, or explicit
@@ -44,7 +44,9 @@ A pass offers up to three runs, each with a request Genesis writes:
   judged against the whole app.` The agent starts from the changes since that
   commit, then judges them against the rest of the project's own source,
   because what they duplicate, what they should reuse and the checks they lack
-  show only there. The diff is where the run starts, not its limit.
+  show only there, and fixes what they need wherever the fix lands. The diff is
+  where the run starts; what those changes neither touch nor cause is outside
+  its scope.
 - **Deep**, when the Genesis that serves the project runs it: the pass request with
   `deeply` before its full stop, for example `Security pass the whole app
   deeply.` The whole app again, worked through item by item with a checklist;
@@ -111,7 +113,7 @@ lens puts on the checklist, under its own `## Deep run`.
   runs in the final whole-suite run; a measurement or output file the run kept;
   a commit; or the command and the refusal it saw. Prose alone never ticks an
   item the pass asks to prove, and an item not done stays unticked with its
-  reason.
+  reason: work for the run's next turn, or a question for the person.
 - **Chunks and agents.** The run follows the subsystem map
   (`genesis/subsystems.md`, otherwise the top-level source folders), biggest
   files first. Where the host can run several agents, each chunk goes to its
@@ -120,7 +122,8 @@ lens puts on the checklist, under its own `## Deep run`.
   cross-subsystem pass, which each lens names, and the final whole-suite run. A
   host that runs one agent works through the chunks in turn.
 - **Changes.** The engineering approach's refactor rule applies, and each pass
-  keeps its own limits: Deslop still reports defects and leaves them unchanged.
+  keeps its own limits: Deslop's cleanups still keep behaviour, and a defect it
+  finds is a separate fix with its own test.
   The run commits its own work as it goes, one checklist item or concern per
   commit with a message saying what changed and why, leaves nothing
   uncommitted, and ends with one whole-suite run on the final tree. Its pass
@@ -135,16 +138,37 @@ lens puts on the checklist, under its own `## Deep run`.
 ## Reports
 
 Every pass task's prompt, whatever its request, carries a `PASS REPORT`
-section, so no report claims more coverage than the run had. The report states
-its method: what it read in full, line by line, and what it only searched or
-sampled, naming what each search looked for. It states its coverage in numbers
-of the items the pass works through, for example "41 of 107 files read in full;
-the rest searched for repeated helpers, unused exports and direct storage
-calls". It calls a run "whole app", "complete" or "full" only when every item
-in its scope was covered, and otherwise calls it partial and names what was not
-covered. A search finds only what it is told to look for: code harder to follow
-than it needs to be, oversized parts and one job written in different words
-show only when the code is read.
+section, so no report claims more coverage than the run had.
+
+A pass ends one of two ways: **finished**, with everything found within its
+scope fixed and proven, each fix by a test seen to fail first (a change that
+keeps behaviour, such as a cleanup, by the behaviours checked before and
+after); or **questions for the person**, numbered, each with a recommended
+answer, and the pass finishes once they are answered. "Partial", "for later",
+"not run here", "worth knowing" and a follow-up left unchanged are not
+endings: a pass that runs out of room says so and carries on in its next turn,
+a deep run from its checklist; a check that cannot run is made to run or
+becomes a question; and a broken setup is a question that blocks the pass.
+When the person said to pick the recommendation, the pass picks it, records
+the choice in its report and finishes without asking.
+
+The pass decides what it looks for, not what it may fix: it fixes what it
+finds within its scope, which in a run over the whole app is almost
+everything. Only what lies outside it is left unchanged: in a run over
+changes, what those changes neither touch nor cause; another repository; a
+setting only the person can change. The report opens with the ending reached,
+then lists the fixes, the choices made for the person, the questions, and last
+one short "Outside this scope" list, never mixed in with the fixes.
+
+The report also states its method: what it read in full, line by line, and
+what it only searched or sampled, naming what each search looked for. It
+states its coverage in numbers of the items the pass works through, for
+example "41 of 107 files read in full; the rest searched for repeated helpers,
+unused exports and direct storage calls". It calls a run "whole app",
+"complete" or "full" only when every item in its scope was covered; until then
+the pass is not finished. A search finds only what it is told to look for:
+code harder to follow than it needs to be, oversized parts and one job written
+in different words show only when the code is read.
 
 ## The Master pass
 
@@ -174,7 +198,9 @@ one committed and tested. It is explicit, like every pass.
   pass for software with no screens, is skipped with its reason.
 - **A checkpoint after each pass:** every change committed, in small commits,
   and the pass's whole-suite run passing on the committed tree, before the next
-  pass starts. A pass that cannot finish stops the Master pass there.
+  pass starts. A pass that ends with questions for the person, a blocker such
+  as failing checks it cannot fix among them, stops the Master pass there until
+  they are answered, unless the person said to pick the recommendation.
 - **A ledger** in Git's own directory (`.git/genesis/passes/master-pass.md` in
   an ordinary clone) records the request, each pass's status, its checklist's
   path, its commits and its checklist count, so an interrupted Master pass
@@ -183,11 +209,12 @@ one committed and tested. It is explicit, like every pass.
   since its last completed one starts there. The Master pass records itself
   last, with the passes it ran:
   `genesis passes done master-pass security-pass data-pass deslop`.
-- **One combined report:** for each pass, its checklist count and kinds of
-  evidence, what changed (what now behaves differently, or, for Deslop, that
-  behaviour is unchanged and how that was proven), its commits and the findings
-  left unchanged; then the passes skipped and why, how the work was split
-  across agents, and the final whole-suite run.
+- **One combined report:** the ending reached; for each pass, its checklist
+  count and kinds of evidence, what changed (what now behaves differently, or,
+  for Deslop, that behaviour is unchanged and how that was proven), its commits
+  and the choices made for the person; then the passes skipped and why, how the
+  work was split across agents, the final whole-suite run, the questions, and
+  one "Outside this scope" list for every pass.
 
 Once a Master pass is committed, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
@@ -488,8 +515,8 @@ from the trusted context and is decided before validation answers; a missing
 value, scope or collaborator refuses. Each finding is proved by sending the
 input that breaks it, against a copy the run controls, and seeing it refused
 once fixed, and each fix gets a test seen to fail without it. The pass never
-weakens a protection to make something pass, and reports what it cannot fix
-with what it needs and who must act.
+weakens a protection to make something pass, and lists what lies outside its
+scope with what it needs and who must act.
 
 ## The user experience pass
 
@@ -519,11 +546,12 @@ waiting for events rather than fixed sleeps; screens that load only the code
 they need, with requests batched and no duplicate fetches or needless polling;
 and servers that do each piece of unchanging work once, run nothing without
 real use and keep slow side effects out of the request. Query counts, narrowing
-and indexes stay the data pass's; the speed pass hands those paths to it and
-measures the whole wait end to end. It never raises a time limit, adds
-retries, or shrinks realistic data or coverage to get faster, and it reports
-each wait before and after in absolute numbers, with the whole suite's wall
-time, keeping a count-based test for each fix where a count can guard it.
+and indexes follow the data pass's method, which the speed pass applies to
+those paths, measuring the whole wait end to end. It never raises a time
+limit, adds retries, or shrinks realistic data or coverage to get faster, and
+it reports each wait before and after in absolute numbers, with the whole
+suite's wall time, keeping a count-based test for each fix where a count can
+guard it.
 
 ## The review
 
@@ -533,8 +561,8 @@ part of the work: each changed behavior has a test that would fail without it,
 none was weakened, skipped or loosened to pass, and none costs more than its
 work. It reports what makes requests or tests slower than their work, behavior
 a refactor dropped, and protections nothing enforces, and runs the tests the
-scope needs, reporting what actually ran. It writes only tests: every other
-finding is reported with the smallest sensible correction and left unchanged.
+scope needs, reporting what actually ran. It fixes what it finds: for each
+defect it writes the test that fails first, then fixes the code.
 Its Deep run puts every behavior the source exposes, every test file and every
 list, batch and write path on the checklist. The prompt is `prompts/review.txt`
 and the workflow skill `genesis-review`.

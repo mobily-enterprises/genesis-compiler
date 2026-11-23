@@ -64,9 +64,10 @@ technology guidance for an agent the person already uses.
 `speed-pass`, or the `master-pass` that runs passes deeply in turn.
 `review` judges the tests: it runs the relevant ones and reports what ran and
 what was not verified,
-writes missing tests for changed behavior or reports them, treats a test
+writes missing tests for changed behavior, treats a test
 weakened, skipped, deleted or loosened to pass as a finding, and checks the
-changed tests' cost against coarse sanity limits; it edits only tests. It also
+changed tests' cost against coarse sanity limits; for each defect it writes the
+failing test first, then fixes the code. It also
 asks for what makes requests or tests slower than their work, such as query
 counts that grow with the rows, history-sized access checks, paths never tested
 at realistic counts, test preparation that replays migrations, tests that share
@@ -76,7 +77,8 @@ declared constraints nothing enforces or access taken from client-sent ids, and
 for structure beyond the change (the project's lint and checks, a table without
 one owner that every query goes through, whole-population work inside a
 request), each judged against the project skill's sanity checks guide. `deslop`
-reports the behaviors it checked before and after the cleanup. `describe` asks an agent to
+reports the behaviors it checked before and after the cleanup and fixes a
+defect it finds as a separate fix with its own test. `describe` asks an agent to
 create or refresh the complete non-technical Blueprint and useful subsystem
 Program together. For a codebase too large for careful inspection in one pass,
 that prompt lets the agent choose and coordinate subagents while remaining
@@ -137,7 +139,12 @@ recording refuse with `PASS_RECORD_INVALID` when malformed; an entry this
 Genesis does not know is kept and unused, and a prompt warns with
 `PASS_RECORD_UNKNOWN`, naming the update (`inspectPassRecord()`). No other request, such as a bare Deslop or one commit, is recorded.
 Every pass task's prompt, whatever its request, carries `prompts/pass-report.txt`
-as its `PASS REPORT` section: the report states its method (what it read in
+as its `PASS REPORT` section: the pass ends finished (everything found within
+its scope fixed and proven, each fix by a test seen to fail first) or with
+numbered questions for the person, each with a recommended answer, which it
+picks itself when the person said to; it fixes what it finds within its scope
+and lists only what lies outside it, under "Outside this scope"; and the report
+opens with that ending, states its method (what it read in
 full and what it only searched or sampled), its coverage in numbers, and calls
 a run whole or complete only when every item in its scope was covered.
 `projectPassSupport()` reads what the Genesis that serves the project ships:
@@ -169,7 +176,9 @@ pass, each pass's request is `<pass title> deeply: the changes since commit
 <commit>, judged against the whole app.`, which that pass's prompt recognises
 as a deep run over those changes. `genesis passes done master-pass <pass...>`
 records it as `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`
-after each pass recorded itself.
+after each pass recorded itself. A pass that ends with questions for the person
+stops the Master pass there, unless the person said to pick the
+recommendation.
 The listing sizes each deep run and each Master run with `files` and `lines`,
 also in its label: `projectSourceLines()` walks the project's own source once
 per listing (one Git listing, one read per file, never a subprocess per file or

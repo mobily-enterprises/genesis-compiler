@@ -21,5 +21,4 @@ this into another implementation pass. Navigation rules that the Stack
 guidance marks as must-fix are fixed at every scope.
 
 Report the resolved scope, what changed, files changed, the checks and
-screenshots actually taken, and any defect or gap deliberately left for
-follow-up.
+screenshots actually taken, and what lies outside this scope.

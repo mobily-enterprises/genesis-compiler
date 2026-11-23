@@ -89,8 +89,8 @@ reported. The project skill ships
 examples and outer limits, and links it for data access, tests, refactors,
 screens and releases; initialization treats that file as a bootstrap path like
 the skill's `SKILL.md`. The Deslop skill lists the behaviors in
-scope with their tests before editing and confirms each afterwards, reporting
-an uncovered one as a follow-up finding.
+scope with their tests before editing and confirms each afterwards, fixing an
+uncovered one as a test gap with its own test.
 When Deslop is requested directly, its workflow skill generates the canonical
 Deslop prompt once in the same turn so selected Stack cleanup guidance and
 project customization are included; an already-rendered Deslop task is not

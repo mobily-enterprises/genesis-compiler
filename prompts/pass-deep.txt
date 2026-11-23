@@ -31,7 +31,8 @@ Ticks need evidence a reader can check
   kept; a commit; or the command run and the refusal it saw.
 - Prose alone, such as "checked, looks fine", never ticks an item the pass asks
   to prove.
-- An item not done stays unticked, with its reason. Never tick an item to
+- An item not done stays unticked, with its reason: work the run carries on
+  with in its next turn, or a question for the person. Never tick an item to
   finish the run.
 
 Chunks and several agents

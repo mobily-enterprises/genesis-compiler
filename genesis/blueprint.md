@@ -173,9 +173,10 @@ People can also generate a review prompt that asks their agent to compare
 Blueprint, code, Program, and tests, identify contradictions or gaps, and
 distinguish evidence from inference. It judges the tests: the relevant ones run
 and pass, with what ran and what was not verified reported; changed behavior has
-tests, which the review writes or reports when it cannot; a test weakened,
+tests, which the review writes; a test weakened,
 skipped, deleted or loosened to pass is a finding; and the changed tests stay
-fast against coarse sanity limits. The review edits only tests. It also reports
+fast against coarse sanity limits. The review fixes what it finds, writing each
+defect's failing test before the fix. It also reports
 what makes requests or tests slower than their work: query counts that grow with
 the rows, history-sized access checks, paths never tested at realistic counts,
 test preparation that replays migrations, tests that share drifting data, and
@@ -274,7 +275,8 @@ precedence regardless of authorship. The agent establishes ownership from task
 and edit history, preserves unrelated work and existing staging, and asks for
 scope when ownership is unclear. A dirty worktree is allowed; a prior commit
 is not required. Deslop preserves behavior, listing the behaviors in scope and
-their tests before editing and confirming each afterwards, and leaves reviewable
+their tests before editing and confirming each afterwards, fixes a defect it
+finds as a separate fix with its own test, and leaves reviewable
 uncommitted changes without rewriting history. Genesis owns that scope and invariant
 cleanup contract. Selected Stack Deslop fields and technology skills may improve the
 cleanup for the chosen technologies without broadening the scope or weakening
@@ -298,7 +300,12 @@ writes that request too and never records such a run, so it never moves the
 pass's last completed run.
 Every pass report, whatever its scope, says what it read in full and what it
 only searched or sampled, gives its coverage in numbers, and calls a run whole
-or complete only when it covered every item in its scope. Every pass also runs
+or complete only when it covered every item in its scope. A pass ends finished,
+with everything found within its scope fixed and proven, or with numbered
+questions for the person, each with a recommended answer, which it picks
+itself when the person said to; it never ends partial or leaves what it found
+for later, carries on in its next turn when it runs out of room, and lists
+only what lies outside its scope, apart from its fixes. Every pass also runs
 deeply over the whole app: the run first writes a checklist of every file of
 the project's own source and every item its lens adds, ticks each item only
 with evidence a reader can check, gives its chunks to several agents where the
@@ -307,7 +314,8 @@ with the count of items ticked; what a deep run means is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, deeply and one after another in a fixed order
 (the review first, then security, Deslop last), each committed with the whole test suite passing
-before the next starts; it keeps a ledger so an interrupted Master pass
+before the next starts and a pass's questions stopping it until they are
+answered; it keeps a ledger so an interrupted Master pass
 continues, records itself with the passes it ran, gives one combined report,
 and, once one has completed, also runs over the changes since it, each pass
 checking every changed file, the code around it and the whole app for what
@@ -322,7 +330,7 @@ way in refuse what it should, across authorization, sign-in and sessions,
 input, secrets, production settings, dependencies and outbound requests, proves
 each finding by sending the input that breaks it against a copy the run
 controls, keeps a test that fails without each fix, never weakens a protection
-to make something pass, and reports what it cannot fix. The user experience
+to make something pass, and lists what lies outside its scope. The user experience
 pass walks the main tasks the Blueprint names as a new and a returning person,
 cuts their steps and decisions, makes them easy to find and plainly worded,
 offers Undo where an action can be undone, and reports each task's steps before
@@ -331,8 +339,8 @@ The speed pass makes tests, screens and requests take the time their work
 needs: it measures each wait first on a realistic build at realistic sizes,
 fixes the cause (tests prepared once and run in parallel, waits for events,
 screens that load only what they need, requests batched, unchanging work done
-once, nothing running without use), leaves query counts and indexes to the
-data pass, measures again the same way, and never raises a limit, adds retries
+once, nothing running without use), fixes query counts and indexes with the
+data pass's method, measures again the same way, and never raises a limit, adds retries
 or shrinks data or coverage to get faster.
 Their contracts fit any software and point at the
 engineering approach and sanity checks guide; selected technologies add where

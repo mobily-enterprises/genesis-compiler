@@ -50,10 +50,11 @@ into another implementation pass.
   overlap instead of treating all uncommitted work as a blocker.
 
 Deslop reads the selected changes, the current source, its direct call
-sites, relevant tests, and the affected Genesis Program and Stack guidance. It
-may reorganize behavior already present in that scope. It must report defects,
-missing behavior, contract mismatches, and test gaps instead of fixing them as
-part of cleanup.
+sites, relevant tests, and the affected Genesis Program and Stack guidance. Its
+cleanups may reorganize behavior already present in that scope, never change
+it. A defect, missing behavior, contract mismatch or test gap it finds is fixed
+as a separate fix with its own test, seen to fail first, never folded into a
+cleanup.
 
 When an agent receives a direct request such as `Deslop`, the installed
 `genesis-deslop` skill generates the canonical `deslop` prompt once and follows
