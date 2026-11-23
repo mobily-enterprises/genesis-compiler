@@ -5,6 +5,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
+// The words of `text` in order, however the Markdown wraps them.
+const words = (text) => new RegExp(text.split(" ").map((word) => word.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&")).join("\\s+"), "u");
 
 test("genesis-stack is one static optional catalog containing every curated technology", async () => {
   const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
@@ -116,7 +118,15 @@ test("genesis-stack is one static optional catalog containing every curated tech
     const piece = await readFile(path.join(root, manifest.genesis.stackPieces, `${id}.md`), "utf8");
     assert.match(piece, new RegExp(`^## Connected development\\n\\n- Default package type: \`${type}\`$`, "mu"), id);
     assert.equal(piece.match(/^## Connected development$/gmu).length, 1, id);
+    // Vibe64 performs each typed treatment itself, so the default type alone is a complete section and the piece
+    // names what Vibe64 does, never a recipe for the project's own Prepare and Verify.
+    assert.match(piece, words(`that alone is complete: Vibe64 puts each connected \`${type}\` dependency in effect in the session and proves it`), id);
+    assert.match(piece, words("Declare a Sources file and Prepare/Verify entries only for what Vibe64 does not do"), id);
+    assert.match(piece, /^- Vibe64's [A-Za-z. ]+ treatment/mu, id);
+    assert.doesNotMatch(piece, /A proven [A-Za-z. ]+ treatment|Do not invent a working recipe/u, id);
   }
+  assert.match(await readFile(path.join(root, manifest.genesis.stackPieces, "kotlin.md"), "utf8"),
+    words("Do not set GRADLE_USER_HOME or -g in the project's launch or test commands."));
   for (const id of ["cpp", "shell", "vue", "jskit", "mysql", "postgresql", "sqlite", "redis", "bucket"]) {
     const piece = await readFile(path.join(root, manifest.genesis.stackPieces, `${id}.md`), "utf8");
     assert.doesNotMatch(piece, /^## Connected development$/mu, id);

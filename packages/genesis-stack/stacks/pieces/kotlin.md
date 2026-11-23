@@ -29,19 +29,18 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
 - The proposed host-owned `## Connected development` section names `gradle` as
-  the default package type. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An explicit `custom` connection
-  uses its project-defined script instead of `gradle` treatment. Do not invent a
-  working recipe from the component name.
-- A proven Gradle treatment: Prepare writes an ignored init script, such as
-  `.development/connected.init.gradle.kts`, containing
-  `settingsEvaluated { includeBuild("<source root>") }`, and connected launches
-  pass `-I <init script>`; Gradle substitutes the matching `group:name` with
-  the included build from source, so no tracked settings or lockfiles change.
-  Verify resolves `runtimeClasspath` and requires each connected artifact to
-  come from an included build inside its source root.
+  the default package type, and that alone is complete: Vibe64 puts each
+  connected `gradle` dependency in effect in the session and proves it, and Save
+  moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script.
+- Vibe64's Gradle treatment: the session gets its own Gradle user home whose
+  init.d includes each connected checkout as a composite build, and every
+  command of the session runs with that home, so the project's ordinary gradle
+  launch and test commands use the checkout with no flag and no tracked settings
+  or lockfiles change. Do not set GRADLE_USER_HOME or -g in the project's launch
+  or test commands.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   Spring Boot: set `server.address`/`server.port` from the supplied values and

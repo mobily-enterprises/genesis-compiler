@@ -29,20 +29,17 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
 - The proposed host-owned `## Connected development` section names `bundler` as
-  the default package type. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An explicit `custom` connection
-  uses its project-defined script instead of `bundler` treatment. Do not invent
-  a working recipe from the component name.
-- A proven Bundler treatment: Prepare writes an untracked `Gemfile.connected`
-  that switches each connected gem to `path: <source root>` and then
-  `eval_gemfile`s the tracked Gemfile, seeds `Gemfile.connected.lock` from
-  `Gemfile.lock`, and selects it with `bundle config set --local gemfile
-  Gemfile.connected`. The tracked `Gemfile` and `Gemfile.lock` stay unchanged.
-  Launch through `bundle exec` or export `BUNDLE_GEMFILE`: a plain
-  `require "bundler/setup"` launch ignores that setting. `local.<gem>` covers
-  only git sources. Verify that each spec loads from its source root.
+  the default package type, and that alone is complete: Vibe64 puts each
+  connected `bundler` dependency in effect in the session and proves it, and
+  Save moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script.
+- Vibe64's Bundler treatment: an untracked `Gemfile.connected` switches each
+  connected gem to its checkout with `path:` and is selected with `bundle config
+  set --local gemfile`; `Gemfile` and `Gemfile.lock` stay unchanged. Launch
+  through `bundle exec`: a plain `require "bundler/setup"` launch ignores that
+  setting.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   For Rails select `rails`; its piece owns the framework traps.

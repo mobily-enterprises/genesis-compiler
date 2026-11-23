@@ -28,19 +28,19 @@ Node.js package, command, module, dependency, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed host-owned `## Connected development` section names `npm` as
-  the default package type. It does not declare repositories or executable
-  preparation. When connected development is needed, preserve that default in
-  the complete project-owned section and declare the application's real source
-  map, preparation and verification commands. An explicit `custom` connection
-  uses its project-defined script instead of npm treatment. Do not invent a
-  working recipe from the component name.
-- A proven npm treatment: Prepare runs
-  `npm install --no-save --install-links=false <source root>...` for the
-  connected dependencies, which links each checkout into `node_modules` while
-  `package.json` and `package-lock.json` stay unchanged; Verify resolves each
-  package from the application root and fails unless it resolves to its
-  connected source root. An ordinary `npm ci` restores the published packages.
+- The proposed host-owned `## Connected development` section names `npm` as the
+  default package type, and that alone is complete: Vibe64 puts each connected
+  `npm` dependency in effect in the session and proves it, and Save moves the
+  project's manifest and lockfile to its version once that is published. Declare
+  a Sources file and Prepare/Verify entries only for what Vibe64 does not do: a
+  composition the project assembles (Verify required) or a `custom` connection's
+  script.
+- Vibe64's npm treatment: every installed copy of a connected package, nested
+  ones included, becomes exactly the files `npm pack` would publish from the
+  session's checkout, and a dependency it needs that the application lacks is
+  installed with `npm install --no-save`; `package.json` and `package-lock.json`
+  stay unchanged. Do not track `node_modules`. A development server that bundles
+  dependencies ahead, such as Vite, shows client changes once it restarts.
 - Publishing a library to npm: the host-owned `## Packaging` section declares
   the package (`npm` packer, its Workdir, `Version from: package.json`) only
   when a publishing target is added; the host builds with `npm pack` from the

@@ -29,20 +29,17 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
 - The proposed host-owned `## Connected development` section names `nuget` as
-  the default package type. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An explicit `custom` connection
-  uses its project-defined script instead of `nuget` treatment. Do not invent a
-  working recipe from the component name.
-- A proven NuGet treatment: Prepare writes an untracked, Git-excluded
-  `Directory.Build.targets` beside each consuming project that replaces the
-  connected `PackageReference` with a `ProjectReference` to the checkout's
-  project and moves the restore lock under `obj/`, so project files,
-  `nuget.config` and `packages.lock.json` stay unchanged and no shadow package
-  enters a NuGet cache. Do not restore in locked mode while connected. Verify
-  that `obj/project.assets.json` resolves each package as a project at its
-  source root.
+  the default package type, and that alone is complete: Vibe64 puts each
+  connected `nuget` dependency in effect in the session and proves it, and Save
+  moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script.
+- Vibe64's NuGet treatment: an untracked `Directory.Build.targets` beside each
+  consuming project turns the connected `PackageReference` into a
+  `ProjectReference` to the checkout and restores, so project files,
+  `nuget.config` and `packages.lock.json` stay unchanged. Do not restore in
+  locked mode while connected.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   ASP.NET Core: call `UseForwardedHeaders` with the loopback addresses in

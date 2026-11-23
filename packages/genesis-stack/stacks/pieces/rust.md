@@ -29,19 +29,16 @@ Rust module, public item, ownership, error, async, Cargo, and test conventions.
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
 - The proposed host-owned `## Connected development` section names `cargo` as
-  the default package type. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An explicit `custom` connection
-  uses its project-defined script instead of `cargo` treatment. Do not invent a
-  working recipe from the component name.
-- A proven Cargo treatment: Prepare writes an untracked, ignored
-  `.cargo/config.toml` with `[patch.crates-io]` (or `[patch."<git url>"]`)
-  `<crate> = { path = "<source root>" }` and `resolver.lockfile-path` pointing
-  at an untracked copy of `Cargo.lock`; a patch otherwise rewrites the tracked
-  lockfile. This requires Cargo 1.97 or later. Verify with
-  `cargo metadata --locked` that each crate resolves from its source root with
-  no registry source, then `cargo build --locked`.
+  the default package type, and that alone is complete: Vibe64 puts each
+  connected `cargo` dependency in effect in the session and proves it, and Save
+  moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script.
+- Vibe64's Cargo treatment: an untracked `.cargo/config.toml` patches each
+  connected crate to its checkout and points `resolver.lockfile-path` at a
+  derived lockfile, so `Cargo.toml` and `Cargo.lock` stay unchanged. It needs
+  Cargo 1.97 or later; do not track `.cargo/config.toml`.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   Take the listen address from an argument or environment variable rather than

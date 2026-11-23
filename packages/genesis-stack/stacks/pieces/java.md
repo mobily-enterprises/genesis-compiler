@@ -29,21 +29,17 @@ Java package, public type, dependency, lifecycle, and test conventions.
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
 - The proposed host-owned `## Connected development` section names `maven` as
-  the default package type. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An explicit `custom` connection
-  uses its project-defined script instead of `maven` treatment. Do not invent a
-  working recipe from the component name.
-- A proven Maven treatment (Maven 3.9.3+): Prepare installs each connected
-  checkout into an untracked project-local repository chained in front of the
-  user's, `mvn -f <source root> install -Dmaven.repo.local=<project
-  repository> -Dmaven.repo.local.tail=<user repository>`, and writes the same
-  two arguments to an ignored `.mvn/maven.config`, so ordinary `mvn` commands
-  resolve the connected build under unchanged coordinates and `pom.xml` stays
-  unchanged. Verify resolves the classpath through Maven and requires the jar
-  to match the checkout's freshly built one. Run Prepare again after editing
-  connected source.
+  the default package type, and that alone is complete: Vibe64 puts each
+  connected `maven` dependency in effect in the session and proves it, and Save
+  moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script.
+- Vibe64's Maven treatment (Maven 3.9.3 or later): each connected checkout is
+  installed into the untracked `.development/maven-connected-repository`,
+  chained in front of the user's Maven repository, and an untracked
+  `.mvn/maven.config` selects it for every `mvn` of the session, so `pom.xml`
+  stays unchanged; a save is installed again. Do not track `.mvn/maven.config`.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   For Spring Boot select `spring-boot`; its piece owns the framework traps.

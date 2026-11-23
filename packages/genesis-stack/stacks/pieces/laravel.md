@@ -72,21 +72,18 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   ordinary CLI outside the editor. Verify with native tests and controlled
   provider fixtures; no Node or JSKIT runtime is required for integrations.
 - The proposed host-owned `## Connected development` section names `composer` as
-  the default package type; because Laravel requires `php` and
-  `nodejs`, it supersedes their proposals. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An npm front-end repository can
-  set an explicit `npm` type for its connection, and an explicit `custom`
-  connection uses its project-defined script. Do not invent a working recipe
-  from the component name.
-- A proven Composer treatment: Prepare writes an untracked derived manifest,
-  such as `composer.connected.json`, that adds a first `path` repository
-  (`symlink: true`, locked version pinned) for each connected source, copies
-  `composer.lock` to the matching derived lock and runs
-  `COMPOSER=<derived manifest> composer update <connected packages>`. The
-  tracked `composer.json` and `composer.lock` stay unchanged. Verify checks
-  `InstalledVersions::getInstallPath()` against each source root.
+  the default package type; because Laravel requires `php` and `nodejs`, it
+  supersedes their proposals, and that alone is complete: Vibe64 puts each
+  connected `composer` dependency in effect in the session and proves it, and
+  Save moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script. An npm front-end repository can set an explicit
+  `npm` type for its connection.
+- Vibe64's Composer treatment: an untracked `composer.connected.json` and its
+  lock add a first symlinked `path` repository for each connected checkout, so
+  `vendor/<package>` links to it while `composer.json` and `composer.lock` stay
+  unchanged. Do not track the derived manifest or lock.
 - Sanity checks with Laravel. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Laravel's
   own tools:

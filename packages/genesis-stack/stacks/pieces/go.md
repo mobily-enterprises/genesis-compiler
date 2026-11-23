@@ -29,18 +29,16 @@ Go package, exported callable, interface, concurrency, resource, and test conven
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
 - The proposed host-owned `## Connected development` section names `gomod` as
-  the default package type. It does not declare repositories or
-  executable preparation. When connected development is needed, preserve that
-  default in the complete project-owned section and declare the application's
-  real Sources file and Prepare/Verify commands. An explicit `custom` connection
-  uses its project-defined script instead of `gomod` treatment. Do not invent a
-  working recipe from the component name.
-- A proven Go modules treatment: Prepare writes an untracked, ignored `go.work`
-  at the module root with `use . <source root>...` (also ignore
-  `go.work.sum`). Workspace modules replace the required versions, so `go.mod`
-  and `go.sum` stay unchanged. Verify `go env GOWORK` and that
-  `go list -deps ./...` loads each connected module from its source root, then
-  `go build ./...`. Do not set `-mod=mod` or run `go work sync` while connected.
+  the default package type, and that alone is complete: Vibe64 puts each
+  connected `gomod` dependency in effect in the session and proves it, and Save
+  moves the project's manifest and lockfile to its version once that is
+  published. Declare a Sources file and Prepare/Verify entries only for what
+  Vibe64 does not do: a composition the project assembles (Verify required) or a
+  `custom` connection's script.
+- Vibe64's Go modules treatment: an untracked `go.work` (`use . <checkout>`)
+  puts each connected module in place of its required version, so `go.mod` and
+  `go.sum` stay unchanged. Keep `go.work` and `go.work.sum` untracked, and do
+  not set `-mod=mod` or run `go work sync` while connected.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   Take the listen address from an argument or environment variable rather than

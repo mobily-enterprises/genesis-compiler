@@ -28,20 +28,18 @@ Python package, module, callable, dependency, and test conventions.
   supplied `extensions.payments` semantics and verify signatures, deduplication,
   entitlement transitions and transactional credits using controlled fixtures.
   Native implementation remains required; guidance is not a working connector.
-- The proposed host-owned `## Connected development` section names `pip` as
-  the default package type. It does not declare repositories or executable
-  preparation. When connected development is needed, preserve that default in
-  the complete project-owned section and declare the application's real Sources
-  file and Prepare/Verify commands. An explicit `custom` connection uses its
-  project-defined script instead of `pip` treatment. Do not invent a working
-  recipe from the component name.
-- A proven pip treatment: install into an untracked virtual environment in one
-  resolution, `pip install -r <requirements> -e <source root>...` (or uv's
-  `uv pip install --python .venv/bin/python ...`), so each editable checkout
-  satisfies the application's own requirement. Verify that each package's
-  PEP 610 `direct_url.json` is editable with the source root's `file:` URL and
-  that its modules import from there. Do not use `uv sync`, which needs tracked
-  `[tool.uv.sources]` and lockfile changes.
+- The proposed host-owned `## Connected development` section names `pip` as the
+  default package type, and that alone is complete: Vibe64 puts each connected
+  `pip` dependency in effect in the session and proves it, and Save moves the
+  project's manifest and lockfile to its version once that is published. Declare
+  a Sources file and Prepare/Verify entries only for what Vibe64 does not do: a
+  composition the project assembles (Verify required) or a `custom` connection's
+  script.
+- Vibe64's pip treatment: each connected checkout is installed editable into the
+  project's `.venv` in one resolution with an untracked
+  `requirements.connected.txt` (the tracked requirements without the connected
+  pins), so `requirements.txt` stays unchanged and edits are live. Run the
+  application and its tests with that `.venv`'s Python.
 - Publishing a library to PyPI: the host-owned `## Packaging` section declares
   the package (`python-dist` packer, `Runtimes: python`, its `dist` Output,
   `Version from: pyproject.toml`) only when a publishing target is added; the
