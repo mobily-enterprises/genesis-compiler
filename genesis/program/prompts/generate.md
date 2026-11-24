@@ -163,6 +163,15 @@ whole app.` or its deep form (`baseRequest()`, listed as each pass's
 `sinceBase`); it refuses a base that is not a commit with
 `PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
 `PASS RECORD` step, so the pass's last completed run never moves.
+A run over the changes since a commit (since-last, a base, their deep forms, or
+a Master pass since its last completed run) carries `scopedProgramContext()`:
+the subsystems and Program modules those changes touch (`changedSince()`) in
+full, a module when they touch its Program file or a cited source, a subsystem
+when they touch a project source in its directory (`subsystemOwning()`, the
+same deepest-directory rule as a module's main source) or one of its modules;
+every other subsystem only as its id and directory and every other module only
+as its path and subsystem, with a `scope` line giving the counts. A whole-app
+run carries the complete Program.
 The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
 runs passes deeply, one after another, in one fixed order (review, security,
 data, quality, speed, user experience, identity, UI, Deslop). The listing gives it as
@@ -251,6 +260,7 @@ or repeated prompt.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
+- `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
 - `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.
 - `passRecordCommit()` — finds with Git the commit that recorded a pass's last completed run, and the commits since.
 - `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.

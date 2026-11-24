@@ -301,7 +301,9 @@ The review was a task before it was a pass and still runs as one where the
 Genesis that serves the project predates its pass. A host may also run any pass over the
 changes since a base it chooses, such as where a piece of work started; Genesis
 writes that request too and never records such a run, so it never moves the
-pass's last completed run.
+pass's last completed run. A run over changes carries in full only the
+subsystems and Program explanations those changes touch and names every other
+one by its place, so its prompt stays the size of the change and loses nothing.
 Every pass report, whatever its scope, says what it read in full and what it
 only searched or sampled, gives its coverage in numbers, and calls a run whole
 or complete only when it covered every item in its scope. A pass ends finished,

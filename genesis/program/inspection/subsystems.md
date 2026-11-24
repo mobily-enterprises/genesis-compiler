@@ -38,8 +38,9 @@ indexed owner list; uncovered source is an actionable error, not a new owner.
 Every Program module requires exactly one `- Main:` bullet in Sources. This
 explicit main source is the implementation's reading anchor, not necessarily
 an executable entry point. It must belong to the Program's owning subsystem;
-the longest matching directory root decides ownership, so a nested subsystem's
-file cannot anchor its parent. Missing or multiple anchors, missing source files
+the longest matching directory root decides ownership (`subsystemOwning()`,
+which a prompt over changes also uses), so a nested subsystem's file cannot
+anchor its parent. Missing or multiple anchors, missing source files
 and ownership mismatches report actionable diagnostics. Other cited files may
 belong to shared subsystems. Genesis never guesses an anchor from list order.
 Program inspection and City facts expose the authored `mainSource` path to hosts.

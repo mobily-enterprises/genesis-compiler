@@ -8,6 +8,13 @@ import { normalizeRelative, sha256, stableJson } from './utils.js';
 export const SUBSYSTEMS_PATH = 'genesis/subsystems.md';
 export const EMPTY_SUBSYSTEMS_SOURCE = '# Subsystems\n\n- Nothing.\n';
 
+/** The subsystem whose directory holds `file`: the deepest Source directory containing it, `.` holding the rest. */
+export function subsystemOwning(subsystems, file) {
+  return subsystems
+    .filter((entry) => entry.sourceRoot === '.' || file.startsWith(`${entry.sourceRoot}/`))
+    .sort((left, right) => (right.sourceRoot === '.' ? 0 : right.sourceRoot.length) - (left.sourceRoot === '.' ? 0 : left.sourceRoot.length))[0];
+}
+
 // Table identities are declarations, never database queries or SQL identifiers.
 export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
   projectRoot = (await gitContext(projectRoot)).repositoryRoot;

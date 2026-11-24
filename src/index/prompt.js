@@ -25,6 +25,8 @@ import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { inspectProject } from './project-inspection.js';
 import { masterPassSection, masterRecordStep, masterSelection } from './master-pass.js';
+import { isProjectContentPath } from './paths.js';
+import { subsystemOwning } from './subsystems.js';
 import { baseRequest, deepRequest, MASTER_PASS, PASSES } from './passes.js';
 import { inspectPassRecord, passRecordCommit, passRecordPath, readPassRecord, unknownRecordMessage } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
@@ -101,6 +103,40 @@ function programContext(program) {
       subsystem,
     })),
     ...(program.diagnostic ? { diagnostic: program.diagnostic } : {}),
+  };
+}
+
+// A run over the changes since a commit gives in full only the subsystems and Program modules those changes touch, and
+// names every other one by its directory or path, so its prompt carries what the changes need and loses nothing. A
+// module is touched when the changes touch its Program file or a source it cites; a subsystem when they touch a file
+// of the project's own source in its directory, or one of its modules.
+function scopedProgramContext(program, commit, changed) {
+  const context = programContext(program);
+  const map = program.subsystemMap;
+  if (!map?.subsystems?.length) return context;
+  const files = new Set(changed);
+  const modules = new Set(program.modules
+    .filter((module) => files.has(module.path) || module.sources.some((source) => files.has(source)))
+    .map(({ path: modulePath }) => modulePath));
+  const subsystems = new Set([
+    ...changed.filter(isProjectContentPath).map((file) => subsystemOwning(map.subsystems, file)?.id),
+    ...program.modules.filter((module) => modules.has(module.path)).map(({ subsystem }) => subsystem),
+  ].filter(Boolean));
+  return {
+    ...context,
+    scope: `The changes since commit ${commit} touch ${subsystems.size} of `
+      + `${map.subsystems.length} subsystems and ${modules.size} of ${program.modules.length} Program modules, given here `
+      + 'in full; every other subsystem is named only by its id and directory, and every other module only by its path '
+      + `and subsystem. Read one in \`${map.path}\` or at its path when the work reaches it.`,
+    subsystemMap: {
+      ...map,
+      subsystems: map.subsystems.map((entry) => (subsystems.has(entry.id)
+        ? entry
+        : { id: entry.id, sourceRoot: entry.sourceRoot })),
+    },
+    modules: context.modules.map((module) => (modules.has(module.path)
+      ? module
+      : { path: module.path, subsystem: module.subsystem })),
   };
 }
 
@@ -365,6 +401,7 @@ async function masterPromptGuidance({ root, request, support }) {
   const offered = masterOffered(support);
   const { run, passes } = masterSelection(lastParagraph(request), masterRuns(await masterSince(root, record)), offered);
   return {
+    commit: run.commit ?? null,
     master: masterPassSection({ run, passes, ledger: await ledgerPath(root, MASTER_PASS.task) }),
     record: masterRecordStep(),
   };
@@ -890,6 +927,8 @@ export async function generateProjectPrompt({
     inspectProjectSkills({ projectRoot: root, stack }),
   ]);
   const { context: inputs, missing } = resourceInputs(environment, stack);
+  // A run over the changes since a commit, a pass's or a Master pass's, carries only the Program they touch.
+  const changesSince = run?.commit ?? masterGuidance?.commit ?? null;
   const warnings = [
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...missing,
@@ -903,7 +942,9 @@ export async function generateProjectPrompt({
     blueprint: { path: blueprint.path, description: blueprint.description },
     ...sessionPrompt.context,
     stack: stackPromptContext(stack),
-    program: programContext(program),
+    program: changesSince
+      ? scopedProgramContext(program, changesSince, await changedSince(root, changesSince))
+      : programContext(program),
     resourceInputs: inputs,
     verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     agentSkills: { status: projectSkills.status },

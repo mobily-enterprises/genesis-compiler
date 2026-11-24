@@ -1073,6 +1073,103 @@ test('a run since a base commit the host chose is scoped to that base, deep only
   assert.doesNotMatch(await promptFor(`Security pass the changes since base commit ${base}.`), /PASS RUN/u);
 });
 
+test('a run over changes gives in full only the subsystems and Program modules they touch and names every other one by path', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  // Three subsystems with one Program module each, and the project root's own; Orders also cites a source that lives in
+  // Billing's directory.
+  const modules = {
+    orders: ['place-order', ['src/orders/place.js', 'src/billing/rates.js']],
+    billing: ['charge', ['src/billing/charge.js']],
+    accounts: ['sign-in', ['src/accounts/sign-in.js']],
+  };
+  for (const [id, [name, sources]] of Object.entries(modules)) {
+    for (const source of sources) {
+      await mkdir(path.dirname(path.join(root, source)), { recursive: true });
+      await writeFile(path.join(root, source), 'export const value = 1;\n');
+    }
+    await mkdir(path.join(root, `genesis/program/${id}`), { recursive: true });
+    await writeFile(path.join(root, `genesis/program/${id}/${name}.md`), [
+      `# ${name}`, '', `Runs ${name}.`, '', '## Sources', '', `- Main: \`${sources[0]}\``,
+      ...sources.slice(1).map((source) => `- \`${source}\``), '', '## Public contract', '', `\`value\` is ${name}'s value.`,
+      '', '## Implementation map', '', '- `value` — the value.', '',
+    ].join('\n'));
+  }
+  await writeSubsystemMap(root, [
+    ['app', [], '.'],
+    ...Object.entries(modules).map(([id, [name]]) => [id, [`genesis/program/${id}/${name}.md`], `src/${id}`]),
+  ]);
+  const base = await commitAll(root, 'Where the work started');
+  await writeFile(path.join(root, 'src/orders/place.js'), 'export const value = 2;\n');
+  await commitAll(root, 'The work');
+  const security = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'security-pass');
+  const promptFor = async (task, request) => {
+    const { prompt } = await generatePrompt({ projectRoot: root, task, request });
+    return { prompt, program: promptContext(prompt).program };
+  };
+  const modulesOf = ({ modules: listed }) => Object.fromEntries(listed.map((module) => [module.path, module]));
+  const subsystemsOf = ({ subsystemMap }) => Object.fromEntries(subsystemMap.subsystems.map((entry) => [entry.id, entry]));
+  const everyModule = ['genesis/program/accounts/sign-in.md', 'genesis/program/billing/charge.md', 'genesis/program/orders/place-order.md'];
+  const pointer = { 'genesis/program/accounts/sign-in.md': 'accounts', 'genesis/program/billing/charge.md': 'billing', 'genesis/program/orders/place-order.md': 'orders' };
+
+  // One file of Orders changed: Orders and its module in full, the others named only by directory or path.
+  const small = await promptFor('security-pass', security.sinceBase.request.replace('{base}', base));
+  assert.match(small.program.scope, new RegExp(`^The changes since commit ${base} touch 1 of 4 subsystems and 1 of 3 Program modules, given here in full; every other subsystem is named only by its id and directory, and every other module only by its path and subsystem\\. Read one in \`genesis/subsystems\\.md\` or at its path when the work reaches it\\.$`, 'u'));
+  assert.deepEqual(modulesOf(small.program)['genesis/program/orders/place-order.md'], {
+    path: 'genesis/program/orders/place-order.md', name: 'place-order', sources: ['src/orders/place.js', 'src/billing/rates.js'], subsystem: 'orders',
+  });
+  for (const other of ['genesis/program/billing/charge.md', 'genesis/program/accounts/sign-in.md']) {
+    assert.deepEqual(modulesOf(small.program)[other], { path: other, subsystem: pointer[other] });
+  }
+  assert.equal(subsystemsOf(small.program).orders.description, 'Owns orders.');
+  assert.deepEqual(subsystemsOf(small.program).billing, { id: 'billing', sourceRoot: 'src/billing' });
+  assert.deepEqual(subsystemsOf(small.program).accounts, { id: 'accounts', sourceRoot: 'src/accounts' });
+  assert.deepEqual(subsystemsOf(small.program).app, { id: 'app', sourceRoot: '.' });
+  // Nothing is lost: every module and subsystem is still named.
+  assert.deepEqual([...small.program.files].sort(), everyModule);
+  assert.deepEqual([...small.program.subsystems].sort(), ['accounts', 'app', 'billing', 'orders']);
+  assert.doesNotMatch(small.prompt, /src\/billing\/charge\.js|src\/accounts\/sign-in\.js|Owns billing\.|Owns accounts\./u);
+
+  // A source of Billing's directory that Orders cites: Billing is touched by directory, its own module is not.
+  await writeFile(path.join(root, 'src/billing/rates.js'), 'export const value = 3;\n');
+  await commitAll(root, 'More work');
+  const wider = await promptFor('security-pass', security.sinceBase.request.replace('{base}', base));
+  assert.match(wider.program.scope, /touch 2 of 4 subsystems and 1 of 3 Program modules/u);
+  assert.equal(subsystemsOf(wider.program).billing.description, 'Owns billing.');
+  assert.deepEqual(modulesOf(wider.program)['genesis/program/billing/charge.md'], { path: 'genesis/program/billing/charge.md', subsystem: 'billing' });
+  // A changed Program file touches its module, and the deep form of the run is scoped the same way.
+  await writeFile(path.join(root, 'genesis/program/accounts/sign-in.md'), (await readFile(path.join(root, 'genesis/program/accounts/sign-in.md'), 'utf8')).replace('Runs sign-in.', 'Signs a person in.'));
+  await commitAll(root, 'Explain sign-in');
+  const deep = await promptFor('security-pass', security.sinceBase.deep.replace('{base}', base));
+  assert.match(deep.program.scope, /touch 3 of 4 subsystems and 2 of 3 Program modules/u);
+  assert.deepEqual(modulesOf(deep.program)['genesis/program/accounts/sign-in.md'].sources, ['src/accounts/sign-in.js']);
+
+  // The whole app, deeply or not, keeps every subsystem and module in full.
+  for (const request of [security.request, security.runs.find(({ id }) => id === 'deep').request]) {
+    const whole = await promptFor('security-pass', request);
+    assert.equal(whole.program.scope, undefined, request);
+    assert.deepEqual(Object.values(modulesOf(whole.program)).map(({ sources }) => Boolean(sources)), [true, true, true], request);
+    assert.deepEqual(Object.values(subsystemsOf(whole.program)).map(({ description }) => description).sort(), ['Owns accounts.', 'Owns app.', 'Owns billing.', 'Owns orders.'], request);
+  }
+
+  // A Master pass over the changes since its last completed run carries the same scoped Program.
+  await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['security-pass'], now: new Date('2026-03-01T12:00:00Z') });
+  await commitAll(root, 'Master pass the whole app');
+  await writeFile(path.join(root, 'src/accounts/sign-in.js'), 'export const value = 4;\n');
+  await commitAll(root, 'Later work');
+  const sinceMaster = (await inspectPasses({ projectRoot: root })).master.runs.find(({ id }) => id === 'since-last');
+  const master = await promptFor('master-pass', sinceMaster.request);
+  assert.match(master.program.scope, /touch 1 of 4 subsystems and 1 of 3 Program modules/u);
+  assert.equal(subsystemsOf(master.program).accounts.description, 'Owns accounts.');
+  assert.deepEqual(subsystemsOf(master.program).orders, { id: 'orders', sourceRoot: 'src/orders' });
+  // A file outside every subsystem's own directory is the project root's.
+  await writeFile(path.join(root, 'README.md'), '# Shop\n');
+  await commitAll(root, 'A README');
+  const rooted = await promptFor('master-pass', sinceMaster.request);
+  assert.match(rooted.program.scope, /touch 2 of 4 subsystems and 1 of 3 Program modules/u);
+  assert.equal(subsystemsOf(rooted.program).app.description, 'Owns app.');
+});
+
 // The Master pass runs every pass deeply, in one fixed order whatever order a request names them in.
 const MASTER_ORDER = ['review', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop'];
 const masterOf = async (root) => (await inspectPasses({ projectRoot: root })).master;

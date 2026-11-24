@@ -91,6 +91,20 @@ of the repository is refused with `PASS_REQUEST_INVALID`.
 genesis prompt --task review "Review: the changes since base commit a1b2c3d, judged against the whole app."
 ```
 
+## The Program a run over changes carries
+
+A run over the changes since a commit (since the last completed run, since a
+base, either deeply, or a Master pass since its last completed run) gives in
+full, in its `GENESIS CONTEXT`, only the subsystems and Program modules those
+changes touch, as `git diff <commit>` lists them: a module when they touch its
+Program file or a source it cites, a subsystem when they touch a file of the
+project's own source in its directory or one of its modules. Every other
+subsystem is named only by its id and directory, and every other module only by
+its path and subsystem, so nothing is lost, only referenced, and the agent reads
+one in `genesis/subsystems.md` or at its path when the work reaches it. The
+Program's `scope` says how many of each it carries. A run over the whole app,
+deep or not, carries them all.
+
 ## Deep runs
 
 A search for the usual kinds of mess finds only what it searches for; code

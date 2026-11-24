@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { inspectSubsystems } from './subsystems.js';
+import { inspectSubsystems, subsystemOwning } from './subsystems.js';
 import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
 import { normalizeRelative } from './utils.js';
@@ -184,9 +184,7 @@ export async function inspectProgram(projectRoot) {
         );
       }
     }
-    const mainOwner = subsystemMap.subsystems
-      .filter((entry) => entry.sourceRoot === '.' || contents.mainSource.startsWith(`${entry.sourceRoot}/`))
-      .sort((left, right) => (right.sourceRoot === '.' ? 0 : right.sourceRoot.length) - (left.sourceRoot === '.' ? 0 : left.sourceRoot.length))[0];
+    const mainOwner = subsystemOwning(subsystemMap.subsystems, contents.mainSource);
     if (mainOwner?.id !== assignments.get(programPath)) {
       throw new GenesisError(
         'PROGRAM_MAIN_OWNER',
