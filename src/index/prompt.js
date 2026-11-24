@@ -407,6 +407,23 @@ async function collaborationForPrompt(projectRoot) {
   }
 }
 
+// The declared resources' Env inputs, checked against the Env the host passes as the one the project's commands
+// receive. Without it Genesis cannot see that Env (its own process's is not it), so the inputs are unknown, never
+// missing.
+function resourceInputs(environment, stack) {
+  if (environment == null && stack.resources.length > 0) {
+    return { context: { status: 'unknown', reason: 'Env not visible to Genesis' }, missing: [] };
+  }
+  const missing = missingStackResources({
+    environment: withStackEnvironmentDefaults(environment ?? {}, stack.environmentDefaults),
+    resources: stack.resources,
+  });
+  return {
+    context: missing.length > 0 ? { status: 'missing', diagnostics: missing } : { status: 'present' },
+    missing,
+  };
+}
+
 async function generateAdoptionPrompt({ environment, instructions, program, request, root, sessionPrompt, stackPackages }) {
   const blueprint = await readBlueprint(root, { required: true });
   const stack = await readStack(root, { stackPackages });
@@ -416,10 +433,7 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
     listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
   ]);
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
-  const missing = missingStackResources({
-    environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
-    resources: stack.resources,
-  });
+  const { context: inputs, missing } = resourceInputs(environment, stack);
   return {
     status: 'ready',
     task: 'adopt',
@@ -435,9 +449,7 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
         stack: stackPromptContext(stack),
         availableStackPieces: stackCatalogContext(catalog),
         program: programContext(program),
-        resourceInputs: missing.length > 0
-          ? { status: 'missing', diagnostics: missing }
-          : { status: 'present' },
+        resourceInputs: inputs,
         codeIndex: codeIndexContext(index),
       },
       collaborationGuidance: sessionPrompt.collaborationGuidance,
@@ -700,8 +712,13 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
   };
 }
 
+/**
+ * A task's prompt. `environment` is the Env the project's commands receive, which only the caller knows: the CLI's own
+ * environment, or the one a host gives a session's commands. The declared resource inputs are checked against it, and
+ * reported unknown without it.
+ */
 export async function generateProjectPrompt({
-  environment = process.env,
+  environment = null,
   hiddenStackPieces = [],
   projectRoot,
   request = '',
@@ -872,10 +889,7 @@ export async function generateProjectPrompt({
     buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
     inspectProjectSkills({ projectRoot: root, stack }),
   ]);
-  const missing = missingStackResources({
-    environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
-    resources: stack.resources,
-  });
+  const { context: inputs, missing } = resourceInputs(environment, stack);
   const warnings = [
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...missing,
@@ -890,9 +904,7 @@ export async function generateProjectPrompt({
     ...sessionPrompt.context,
     stack: stackPromptContext(stack),
     program: programContext(program),
-    resourceInputs: missing.length > 0
-      ? { status: 'missing', diagnostics: missing }
-      : { status: 'present' },
+    resourceInputs: inputs,
     verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     agentSkills: { status: projectSkills.status },
     codeIndex: codeIndexContext(index),

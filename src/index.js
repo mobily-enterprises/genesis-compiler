@@ -103,12 +103,14 @@ export async function migrate({ projectRoot = process.cwd(), stackPackages = [] 
 }
 
 export async function adoptProject({
+  environment = null,
   projectRoot = process.cwd(),
   request = '',
   stackPackages = [],
 } = {}) {
   const initialized = await initializeWithIndex(projectRoot, stackPackages);
   const description = await generateProjectPrompt({
+    environment,
     projectRoot,
     request,
     stackPackages,

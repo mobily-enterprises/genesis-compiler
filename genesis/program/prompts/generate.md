@@ -85,7 +85,10 @@ that prompt lets the agent choose and coordinate subagents while remaining
 responsible for one coherent result and explicit uncertainties. Generation
 itself is read-only. Missing declared resource inputs and invalid optional
 Program material appear as warnings rather than invented values or model
-failures. Every task except the non-technical Blueprint task receives effective
+failures. Resource inputs are checked against the `environment` the caller
+passes as the Env the project's commands receive (the CLI passes its own);
+without one, `resourceInputs()` reports them `unknown` (`Env not visible to
+Genesis`) and warns of nothing missing. Every task except the non-technical Blueprint task receives effective
 selected Stack Guidance. Standalone prompts receive the universal engineering
 gate, selected versioned profile, and portable collaboration approach. A
 persistent host may declare that stable session context is already installed;
@@ -239,6 +242,7 @@ or repeated prompt.
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
+- `resourceInputs()` — checks declared resource inputs against the Env the caller says commands receive, or reports them unknown.
 - `passRuns()` — writes each pass's runs and their requests: the whole app, the changes since its last completed run, and the whole app deeply.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.

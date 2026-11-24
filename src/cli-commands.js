@@ -75,8 +75,10 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   if (command === 'passes') {
     return { action: 'done', ...await recordPassDone({ projectRoot, pass: operands[1], passes: operands.slice(2) }) };
   }
+  // adopt and prompt check resource inputs against the CLI's own environment: it runs in the shell whose
+  // commands the prompt is for, so that is the Env they receive.
   if (command === 'adopt') {
-    return adoptProject({ projectRoot, request: operands.join(' '), stackPackages });
+    return adoptProject({ environment: process.env, projectRoot, request: operands.join(' '), stackPackages });
   }
   if (command === 'codex') return installCodex();
   if (command === 'collaboration') {
@@ -134,6 +136,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   }
   if (command === 'prompt') {
     return generatePrompt({
+      environment: process.env,
       projectRoot,
       task: options.task || 'work',
       request: operands.join(' '),

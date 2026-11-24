@@ -13,6 +13,11 @@ import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
+// The GENESIS CONTEXT JSON a prompt carries.
+const promptContext = (prompt) => {
+  const start = prompt.indexOf('GENESIS CONTEXT\n\n```json\n') + 'GENESIS CONTEXT\n\n```json\n'.length;
+  return JSON.parse(prompt.slice(start, prompt.indexOf('\n```', start)));
+};
 
 test('work prompt combines request, explanations, Stack, Agent Skills, and concrete warnings', async (t) => {
   const root = await testProject(t, {
@@ -97,6 +102,32 @@ test('persistent hosts can omit stable engineering and collaboration guidance fr
   assert.doesNotMatch(result.prompt, /COLLABORATION APPROACH/u);
   assert.doesNotMatch(result.prompt, /"engineering":/u);
   assert.doesNotMatch(result.prompt, /"collaboration":/u);
+});
+
+test('a prompt checks resource inputs against the Env the host passes, and without one calls them unknown, never missing', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People keep notes.',
+    stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'],
+    files: { 'package.json': '{}\n' },
+  });
+  // A host that passes no Env: Genesis cannot see the one the project's commands receive, and its own process's
+  // environment is not it, so a work or pass prompt reports the inputs unknown and warns of nothing missing.
+  for (const task of ['work', 'security-pass']) {
+    const hidden = await generatePrompt({ projectRoot: root, task, sessionContextInstalled: true });
+    assert.deepEqual(promptContext(hidden.prompt).resourceInputs, { status: 'unknown', reason: 'Env not visible to Genesis' }, task);
+    assert.equal(hidden.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), false, task);
+  }
+  // The Env a host passes is the one checked: the session's managed database makes it present, and its absence missing.
+  const database = { DB_HOST: 'db', DB_PORT: '3306', DB_NAME: 'notes', DB_USER: 'notes', DB_PASSWORD: 'pw-7f3k9' };
+  const present = await generatePrompt({ environment: database, projectRoot: root, task: 'security-pass' });
+  assert.deepEqual(promptContext(present.prompt).resourceInputs, { status: 'present' });
+  assert.doesNotMatch(present.prompt, /pw-7f3k9/u);
+  const missing = await generatePrompt({ environment: {}, projectRoot: root, task: 'security-pass' });
+  assert.equal(promptContext(missing.prompt).resourceInputs.status, 'missing');
+  assert.equal(missing.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
+  // A Stack that declares no resource needs no Env to say nothing is missing.
+  const plain = await testProject(t, { blueprint: 'People keep notes.' });
+  assert.deepEqual(promptContext((await generatePrompt({ projectRoot: plain })).prompt).resourceInputs, { status: 'present' });
 });
 
 test('start prompt owns new-project questions and exposes the live Stack catalog', async (t) => {

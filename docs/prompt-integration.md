@@ -61,6 +61,16 @@ native placement. The driver never receives or rewrites `userMessage`, and
 Genesis supports only the one explicitly supplied driver—there is no discovery
 or plugin registry.
 
+A prompt's `resourceInputs` says whether the Stack's declared resources have
+their Env inputs, checked against `environment`: the Env the project's commands
+receive, which only the host knows. A host passes the Env it gives a session's
+commands, managed resources included, never its own process environment. The
+`genesis prompt` and `genesis adopt` commands pass their own environment,
+because they run in the shell whose commands the prompt is for. Without
+`environment`, Genesis cannot see that Env, so it reports `{ "status":
+"unknown", "reason": "Env not visible to Genesis" }` and warns of nothing
+missing; it never calls an input missing that it could not see.
+
 The normalized host-driver contribution may contain at most 32 KiB (32,768
 UTF-8 bytes) for a session and 512 bytes for a turn (`HOST_CONTEXT_MAX_BYTES`).
 An oversized contribution never costs the project its Genesis guidance: Genesis
