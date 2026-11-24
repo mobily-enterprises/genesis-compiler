@@ -311,7 +311,10 @@ with everything found within its scope fixed and proven, or with numbered
 questions for the person, each with a recommended answer, which it picks
 itself when the person said to; it never ends partial or leaves what it found
 for later, carries on in its next turn when it runs out of room, and lists
-only what lies outside its scope, apart from its fixes. Every pass also runs
+only what lies outside its scope, apart from its fixes. Its new tests are each
+seen to fail once; one locking in a protection that already held fails because
+the product was broken on purpose, and every such break is reverted, with the
+test seen passing again, before the pass ends. Every pass also runs
 deeply over the whole app: the run first writes a checklist of every file of
 the project's own source and every item its lens adds, ticks each item only
 with evidence a reader can check, gives its chunks to several agents where the

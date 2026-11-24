@@ -166,6 +166,16 @@ becomes a question; and a broken setup is a question that blocks the pass.
 When the person said to pick the recommendation, the pass picks it, records
 the choice in its report and finishes without asking.
 
+A new test is seen to fail once before it proves anything, and a test that
+locks in a protection which already held, the usual result of a security or
+data pass, is no exception: the expected method is to break the product on
+purpose (switch off a resource's ownership check, remove the guard, drop the
+unique key), see the test fail, then revert the break and see it pass again.
+Every such break is reverted, with its test seen passing, before the pass ends,
+and is never committed or left in the tree. This rule lives only in the
+`PASS REPORT` section, so every pass, including any added later, takes it from
+there rather than from a copy of its own.
+
 The pass decides what it looks for, not what it may fix: it fixes what it
 finds within its scope, which in a run over the whole app is almost
 everything. Only what lies outside it is left unchanged: in a run over

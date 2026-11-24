@@ -143,7 +143,10 @@ Genesis does not know is kept and unused, and a prompt warns with
 `PASS_RECORD_UNKNOWN`, naming the update (`inspectPassRecord()`). No other request, such as a bare Deslop or one commit, is recorded.
 Every pass task's prompt, whatever its request, carries `prompts/pass-report.txt`
 as its `PASS REPORT` section: the pass ends finished (everything found within
-its scope fixed and proven, each fix by a test seen to fail first) or with
+its scope fixed and proven, each fix by a test seen to fail first, and a test
+locking in a protection that already held seen to fail by breaking the product
+on purpose, each break reverted with the test seen passing again before the
+pass ends) or with
 numbered questions for the person, each with a recommended answer, which it
 picks itself when the person said to; it fixes what it finds within its scope
 and lists only what lies outside it, under "Outside this scope"; and the report

@@ -9,6 +9,14 @@ A pass ends in one of two ways:
 - **Questions for the person:** numbered, each with a recommended answer; the
   pass finishes once they are answered.
 
+A new test is seen to fail once before it proves anything. A test that locks
+in a protection which already held, the usual result of a security or data
+pass, is no exception: the expected method is to break the product on purpose
+(switch off a resource's ownership check, remove the guard, drop the unique
+key), run the test and see it fail, then revert the break and see the test pass
+again. Revert every such break, with its test seen passing, before the pass
+ends; a break is never committed or left in the tree.
+
 Nothing else is an ending: not "partial", "for later", "not run here", "worth
 knowing" or a follow-up left unchanged. A pass that runs out of room says what
 it has not covered yet and carries on in its next turn, a deep run from its

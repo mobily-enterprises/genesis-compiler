@@ -817,6 +817,27 @@ test('every pass ends finished or with questions, fixes what it finds within its
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS REPORT/u);
 });
 
+// A protection that already held is proved by breaking the product on purpose, and every break is reverted first.
+const BREAK_AND_REVERT = /A new test is seen to fail once before it proves anything\. A test that locks\s+in a protection which already held, the usual result of a security or data\s+pass, is no exception: the expected method is to break the product on purpose\s+\(switch off a resource's ownership check, remove the guard, drop the unique\s+key\), run the test and see it fail, then revert the break and see the test pass\s+again\. Revert every such break, with its test seen passing, before the pass\s+ends; a break is never committed or left in the tree\./gu;
+
+test('every pass proves a protection that already held by breaking the product on purpose and reverting it, a rule written once in PASS REPORT', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const { passes, master } = await inspectPasses({ projectRoot: root });
+  for (const pass of passes) {
+    for (const request of [pass.request, undefined, pass.runs.find(({ id }) => id === 'deep').request]) {
+      const { prompt } = await generatePrompt({ projectRoot: root, task: pass.id, request });
+      // Once, in the section every pass prompt carries, never copied into a pass's own text.
+      assert.equal(prompt.match(BREAK_AND_REVERT)?.length, 1, `${pass.id}: ${request}`);
+      assert.ok(prompt.search(BREAK_AND_REVERT) > prompt.indexOf('\nPASS REPORT\n'), `${pass.id}: ${request}`);
+    }
+    const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
+    assert.doesNotMatch(skill, /break the product on purpose/u, pass.id);
+  }
+  const masterRun = await generatePrompt({ projectRoot: root, task: 'master-pass', request: master.request });
+  assert.equal(masterRun.prompt.match(BREAK_AND_REVERT)?.length, 1);
+  assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /break the product on purpose/u);
+});
+
 // Each pass's Deep run prompt, with the pass and its installed skill. What a deep run means is written once, in the
 // shared DEEP RUN section, so every pass, including any added later, gets the same text.
 async function deepRuns(t) {
