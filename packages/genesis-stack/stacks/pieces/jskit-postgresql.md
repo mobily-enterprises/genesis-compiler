@@ -40,7 +40,11 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
         "url": "DATABASE_URL"
       }
     }
-  ]
+  ],
+  "optionalBindings": {
+    "browserTestDatabase": "BROWSER_TEST_DB_NAME",
+    "testDatabase": "TEST_DB_NAME"
+  }
 }
 ```
 

@@ -155,3 +155,31 @@ test("the redis and bucket pieces are technology guidance that declares nothing 
     assert.ok(plain.section("Deslop"), id);
   }
 });
+
+test("jskit's Outputs serve the app's browser suite on its own test database from the first commit, and each database piece binds it", async () => {
+  // A host's Data test target (Vibe64's vibe64-helper playwright --target test-app) runs one worker's server of the
+  // app's browserTestConfig() through JSKIT's own command, which every JSKIT app has.
+  const outputs = section("Outputs");
+  assert.ok(outputs.includes([
+    "### Target `test-app`: Test Preview",
+    "",
+    "- Mode: `interactive`",
+    "- Data: `test`",
+    "- Runtimes: `nodejs`",
+    "- Run `Serve on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}`",
+    "",
+    "#### Presentation",
+    "",
+    "- Kind: `web`",
+    "- URL path: `/`",
+    "- Ready when: `GET` `/api/health` returns `200`"
+  ].join("\n")), outputs);
+  assert.match(outputs, /### Target `app`: Run app\n\n- Default\./u, "the normal target stays the default");
+  assert.match(section("Resource estimates"), /### Output `test-app`\n\n- Startup typical MiB: `\d+`/u);
+  // An app with accounts signs both targets' suites in with the same Preview identity command.
+  assert.match(section("Guidance"), /`#### Preview identity` block[\s\S]*under each web `Outputs` target/u);
+  for (const id of ["jskit-postgresql", "jskit-mysql"]) {
+    const [database] = (await piece(id)).resources;
+    assert.deepEqual(database.optionalBindings, { browserTestDatabase: "BROWSER_TEST_DB_NAME", testDatabase: "TEST_DB_NAME" }, id);
+  }
+});

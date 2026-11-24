@@ -51,7 +51,15 @@ https://mobily-enterprises.github.io/jskit-ai/
   exact `#### Preview identity` block (Command `tools/preview-identity`,
   Protocol `vibe64.preview-identity.command.v1`, Identity types `email`
   `user-id`, Enabled environment `AUTH_DEV_BYPASS_ENABLED`, Secret environment
-  `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under the web `Outputs` target.
+  `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under each web `Outputs` target
+  (`app` and `test-app`).
+- The `test-app` Outputs target serves the app's browser suite on its own test
+  database: `jskit browser-test-server` runs one worker's server of the
+  `browserTestConfig()` in `playwright.config.mjs`, whose `prepare` module and
+  `env` choose that database and the test controls, so keep that config. Run a
+  suite that writes data against it (in a Vibe64 session,
+  `vibe64-helper playwright --target test-app npm-run test:e2e`), never against
+  the normal target, whose data is the person's.
   Which existing accounts the preview uses stays the person's choice; never
   create users for it.
 - Production mode is `NODE_ENV=production`. JSKIT and application code read
@@ -262,9 +270,29 @@ https://mobily-enterprises.github.io/jskit-ai/
 - URL path: `/`
 - Ready when: `GET` `/api/health` returns `200`
 
+### Target `test-app`: Test Preview
+
+- Mode: `interactive`
+- Data: `test`
+- Runtimes: `nodejs`
+- Run `Serve on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}`
+
+#### Presentation
+
+- Kind: `web`
+- URL path: `/`
+- Ready when: `GET` `/api/health` returns `200`
+
 ## Resource estimates
 
 ### Output `app`
+
+- Startup typical MiB: `1024`
+- Startup high MiB: `1536`
+- Running typical MiB: `768`
+- Running high MiB: `1536`
+
+### Output `test-app`
 
 - Startup typical MiB: `1024`
 - Startup high MiB: `1536`
