@@ -777,7 +777,8 @@ test('project Resources and Environment defaults can explicitly suppress compone
   assert.deepEqual(after.environmentDefaults, []);
 });
 
-// jskit-postgresql's resource, as `stack add` writes it into a project and the listing gives it.
+// jskit-postgresql's resource, as `stack add` writes it into a project and the listing gives it: its browser and
+// integration test databases are optional names, as jskit-mysql's are.
 const JSKIT_POSTGRESQL_DATABASE = {
   id: 'database',
   kind: 'postgresql',
@@ -795,6 +796,10 @@ const JSKIT_POSTGRESQL_DATABASE = {
     },
     { bindings: { url: 'DATABASE_URL' } },
   ],
+  optionalBindings: {
+    browserTestDatabase: 'BROWSER_TEST_DB_NAME',
+    testDatabase: 'TEST_DB_NAME',
+  },
 };
 // A project's own bucket, written on one line so any rewrite of the project's text shows.
 const PROJECT_BUCKET_LINES = [
@@ -917,10 +922,7 @@ test('the catalogue listing gives each resource its kind and Env names', async (
 
   assert.deepEqual(piece('jskit-postgresql').resources, ['database']);
   assert.deepEqual(piece('jskit-postgresql').resourceDeclarations, [JSKIT_POSTGRESQL_DATABASE]);
-  assert.deepEqual(piece('jskit-mysql').resourceDeclarations[0].optionalBindings, {
-    browserTestDatabase: 'BROWSER_TEST_DB_NAME',
-    testDatabase: 'TEST_DB_NAME',
-  });
+  assert.deepEqual(piece('jskit-mysql').resourceDeclarations[0].optionalBindings, JSKIT_POSTGRESQL_DATABASE.optionalBindings);
   assert.deepEqual(piece('jskit').resourceDeclarations, []);
 });
 
