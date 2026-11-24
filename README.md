@@ -1118,9 +1118,11 @@ the published compiler runtime.
 ```js
 import {
   ARCHITECTURE_OBSERVATIONS_SCHEMA,
+  HOST_CONTEXT_MAX_BYTES,
   SOURCE_EXPLANATION_PROMPT_VERSION,
   adoptProject,
   addStack,
+  boundedHostContext,
   check,
   connectArchitectureObservations,
   generatePrompt,
@@ -1191,7 +1193,11 @@ it: the context names the file, the line and the text Genesis found there, so
 the agent can repair it. That includes an Agent Skill source and an agent
 integration file such as `.claude/settings.json`. `projectTurnContext()` invokes that same optional
 driver for the separate untrusted turn lane without accepting user-message
-text.
+text. `HOST_CONTEXT_MAX_BYTES` gives each lane's bound for the host's part (32
+KiB for a session, 512 bytes for a turn); over it, Genesis cuts that part at a
+line, says so in the text, and warns with `HOST_CONTEXT_TRUNCATED`, and
+`boundedHostContext(text, scope)` applies the same bound to a contribution a
+host delivers alone.
 `getContext()` resolves source paths to the Program modules that cite them,
 the functions already declared there, selected Stack guidance, available Agent
 Skills, and verification commands. `indexCodebase()` regenerates or returns the

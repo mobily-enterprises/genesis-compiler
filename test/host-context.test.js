@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  HOST_CONTEXT_MAX_BYTES,
   projectSessionContext,
   projectTurnContext,
 } from '../src/index.js';
@@ -40,17 +41,49 @@ test('session context composes one explicitly supplied host-driver contribution'
   assert.deepEqual(calls, [input, input]);
 });
 
-test('session host guidance accepts 24 KiB of UTF-8 text and rejects overflow without truncation', async (t) => {
+test('session host guidance accepts 32 KiB of UTF-8 text whole', async (t) => {
   const root = await testProject(t);
-  for (const text of ['x'.repeat(24 * 1024), 'é'.repeat(12 * 1024)]) {
-    const options = { projectRoot: root, hostDriverInput: { scope: 'session' } };
-    const result = await projectSessionContext({ ...options, hostDriver: () => text });
+  assert.equal(HOST_CONTEXT_MAX_BYTES.session, 32 * 1024);
+  for (const text of ['x'.repeat(32 * 1024), 'é'.repeat(16 * 1024)]) {
+    const result = await projectSessionContext({ projectRoot: root, hostDriverInput: { scope: 'session' }, hostDriver: () => text });
     assert.ok(result.output.endsWith(`HOST CONTEXT\n\n${text}`));
-    await assert.rejects(
-      projectSessionContext({ ...options, hostDriver: () => `${text}x` }),
-      (error) => error.code === 'HOST_CONTEXT_INVALID' && /exceeds 24576 bytes/u.test(error.message),
-    );
+    assert.deepEqual(result.warnings, []);
   }
+});
+
+// A host contribution over its bound never costs the project its Genesis guidance (Vibe64's release 9 sessions lost
+// all of it when theirs passed 24 KiB): Genesis keeps its own composition whole and cuts only the host's part, at the
+// last whole line that fits, ending it with a line that says so, and warns with the sizes so the host can log them.
+test('an oversized session host contribution is cut at a line, says so, and leaves Genesis guidance whole', async (t) => {
+  const root = await testProject(t);
+  const options = { projectRoot: root, hostDriverInput: { scope: 'session' } };
+  const whole = await projectSessionContext({ ...options, hostDriver: () => 'Host rule.' });
+  const genesisPart = whole.output.slice(0, whole.output.indexOf('HOST CONTEXT'));
+  const lines = Array.from({ length: 40 }, (_, index) => `Rule ${index}: ${'é'.repeat(500)}`);
+  const text = lines.join('\n');
+  const bytes = Buffer.byteLength(text, 'utf8');
+  assert.ok(bytes > 32 * 1024);
+  const result = await projectSessionContext({ ...options, hostDriver: () => text });
+  assert.ok(result.output.startsWith(genesisPart), 'Genesis guidance is kept whole');
+  const host = result.output.slice(genesisPart.length + 'HOST CONTEXT\n\n'.length);
+  assert.ok(Buffer.byteLength(host, 'utf8') <= 32 * 1024);
+  const kept = host.split('\n');
+  const marker = kept.pop();
+  assert.ok(kept.length > 0 && kept.length < lines.length);
+  assert.deepEqual(kept, lines.slice(0, kept.length), 'whole lines, in order, from the start');
+  const keptBytes = Buffer.byteLength(kept.join('\n'), 'utf8');
+  assert.equal(marker, `[The host's guidance ends here: Genesis left out its last ${bytes - keptBytes} of ${bytes} bytes, `
+    + 'over the 32768 a session takes.]');
+  assert.deepEqual(result.warnings, [{
+    code: 'HOST_CONTEXT_TRUNCATED',
+    message: `The registered host driver's session contribution is ${bytes} bytes, over the 32768 Genesis takes: `
+      + `Genesis kept its first ${keptBytes} bytes, whole lines, and left out the rest.`,
+  }]);
+  // A first line too long to keep leaves only the line saying so.
+  const single = await projectSessionContext({ ...options, hostDriver: () => 'x'.repeat(40 * 1024) });
+  assert.ok(single.output.endsWith('HOST CONTEXT\n\n[The host\'s guidance ends here: Genesis left out its last 40960 of '
+    + '40960 bytes, over the 32768 a session takes.]'));
+  assert.equal(single.warnings[0].code, 'HOST_CONTEXT_TRUNCATED');
 });
 
 test('turn context accepts only the requested lane and labels driver output untrusted', async () => {
@@ -86,13 +119,16 @@ test('host-driver output is normalized and turn output is tightly bounded', asyn
   });
   assert.equal(empty.output, '');
 
-  await assert.rejects(
-    projectTurnContext({
-      hostDriver: () => 'x'.repeat(513),
-      hostDriverInput: { scope: 'turn' },
-    }),
-    (error) => error.code === 'HOST_CONTEXT_INVALID',
-  );
+  // Over its 512 bytes, a turn's host part is cut the same way, with the same warning.
+  assert.equal(HOST_CONTEXT_MAX_BYTES.turn, 512);
+  const cut = await projectTurnContext({
+    hostDriver: () => `First line.\n${'x'.repeat(600)}`,
+    hostDriverInput: { scope: 'turn' },
+  });
+  assert.equal(cut.output, "First line.\n[The host's guidance ends here: Genesis left out its last 601 of 612 bytes, over the "
+    + '512 a turn takes.]');
+  assert.deepEqual(cut.warnings.map(({ code }) => code), ['HOST_CONTEXT_TRUNCATED']);
+  assert.equal(empty.warnings, undefined, 'a turn within its bound carries no warnings');
   await assert.rejects(
     projectTurnContext({
       hostDriver: () => ({ output: 'not text' }),

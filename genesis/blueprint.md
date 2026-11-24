@@ -255,8 +255,10 @@ sanity checks guide.
 A persistent host may add one stable host-owned contribution to that session
 guide and one separate untrusted contribution to selected real user turns. The
 host owns the contribution's meaning and provider-native placement; Genesis
-only invokes the one explicitly supplied driver, accepts up to 24 KiB of UTF-8
-session contribution with an explicit error above that limit, and never
+only invokes the one explicitly supplied driver, accepts up to 32 KiB of UTF-8
+session contribution, cuts a larger one after its last whole line that fits
+with a line saying so and a warning naming its size, keeps its own guidance
+whole whatever the host's size, and never
 passes it the authored user message. The turn contribution is deliberately
 small and contains none of the stable project guidance. When the installed
 session adapter and host driver are in different processes, one explicitly

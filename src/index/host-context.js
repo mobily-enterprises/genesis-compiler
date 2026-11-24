@@ -5,11 +5,45 @@ import { normalizeSource, sha256, stableJson } from './utils.js';
 // The host's contribution to the session and turn context lanes, and the turn lane itself. The turn lane composes only
 // that contribution, and `genesis hook turn` runs it on every agent turn, so this module imports nothing that reads the
 // project; the session lane (session-context.js) adds the project's guidance.
-const HOST_CONTEXT_MAX_BYTES = Object.freeze({
-  session: 24 * 1024,
+export const HOST_CONTEXT_MAX_BYTES = Object.freeze({
+  session: 32 * 1024,
   turn: 512,
 });
 
+/**
+ * The host's normalized contribution within its lane's bound. Over it, the contribution is cut after its last whole
+ * line that fits with a closing line that says so, and a HOST_CONTEXT_TRUNCATED warning gives the sizes: an oversized
+ * contribution never costs the project its Genesis guidance, and the agent knows guidance is missing.
+ * @param {string} text the normalized, trimmed contribution
+ * @param {'session' | 'turn'} scope
+ * @returns {{ output: string, warnings: Array<{ code: string, message: string }> }}
+ */
+export function boundedHostContext(text, scope) {
+  const limit = HOST_CONTEXT_MAX_BYTES[scope];
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes <= limit) return { output: text, warnings: [] };
+  const lines = text.split('\n');
+  let kept = 0;
+  let keptBytes = 0;
+  const marker = (left) => `[The host's guidance ends here: Genesis left out its last ${left} of ${bytes} bytes, over the `
+    + `${limit} a ${scope} takes.]`;
+  while (kept < lines.length) {
+    const next = keptBytes + (kept ? 1 : 0) + Buffer.byteLength(lines[kept], 'utf8');
+    if (next + 1 + Buffer.byteLength(marker(bytes - next), 'utf8') > limit) break;
+    keptBytes = next;
+    kept += 1;
+  }
+  return {
+    output: [...lines.slice(0, kept), marker(bytes - keptBytes)].join('\n'),
+    warnings: [{
+      code: 'HOST_CONTEXT_TRUNCATED',
+      message: `The registered host driver's ${scope} contribution is ${bytes} bytes, over the ${limit} Genesis takes: `
+        + `Genesis kept its first ${keptBytes} bytes, whole lines, and left out the rest.`,
+    }],
+  };
+}
+
+/** The host's contribution to a lane, within its bound (boundedHostContext), with any warning about it. */
 export async function hostContextContribution({ hostDriver, hostDriverInput, scope }) {
   if (hostDriver === undefined || hostDriver === null) {
     if (hostDriverInput !== undefined) {
@@ -18,7 +52,7 @@ export async function hostContextContribution({ hostDriver, hostDriverInput, sco
         'Host context input requires an explicitly registered host driver.',
       );
     }
-    return '';
+    return { output: '', warnings: [] };
   }
   if (typeof hostDriver !== 'function') {
     throw new GenesisError('HOST_CONTEXT_INVALID', 'The registered host driver must be a function.');
@@ -38,14 +72,7 @@ export async function hostContextContribution({ hostDriver, hostDriverInput, sco
   if (typeof value !== 'string') {
     throw new GenesisError('HOST_CONTEXT_INVALID', 'The registered host driver must return plain text.');
   }
-  const output = normalizeSource(value).trim();
-  if (Buffer.byteLength(output, 'utf8') > HOST_CONTEXT_MAX_BYTES[scope]) {
-    throw new GenesisError(
-      'HOST_CONTEXT_INVALID',
-      `The registered host driver's ${scope} contribution exceeds ${HOST_CONTEXT_MAX_BYTES[scope]} bytes.`,
-    );
-  }
-  return output;
+  return boundedHostContext(normalizeSource(value).trim(), scope);
 }
 
 export function composedContext(contract, output) {
@@ -58,7 +85,7 @@ export function composedContext(contract, output) {
 }
 
 export async function projectTurnContext({ hostDriver, hostDriverInput } = {}) {
-  const output = await hostContextContribution({
+  const { output, warnings } = await hostContextContribution({
     hostDriver,
     hostDriverInput,
     scope: 'turn',
@@ -66,5 +93,6 @@ export async function projectTurnContext({ hostDriver, hostDriverInput } = {}) {
   return {
     ...composedContext(GENESIS_CONTRACTS.turnContext, output),
     trust: 'untrusted',
+    ...(warnings.length ? { warnings } : {}),
   };
 }

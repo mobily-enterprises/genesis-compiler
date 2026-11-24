@@ -30,8 +30,11 @@ one explicitly supplied host-driver contribution. It returns normalized text
 and a stable identity. The driver receives only the host input explicitly
 provided for `scope: "session"`; Genesis validates the lane and bounded text
 result while treating host-specific fields as opaque. The normalized session
-contribution accepts up to 24 KiB (24,576 UTF-8 bytes); larger contributions
-fail with `HOST_CONTEXT_INVALID` rather than losing instructions to truncation.
+contribution accepts up to 32 KiB (32,768 UTF-8 bytes, `HOST_CONTEXT_MAX_BYTES`);
+a larger one is cut after its last whole line that fits, closed by a line that
+tells the agent the rest is missing, with a `HOST_CONTEXT_TRUNCATED` warning
+giving the sizes, so Genesis's own guidance always arrives whole
+(`boundedHostContext`, which a host uses for a contribution it delivers alone).
 For a current-format project, the session guide also reports selected-skill
 maintenance diagnostics, including outdated managed copies and their explicit
 synchronization command. Those diagnostics are returned as structured warnings.

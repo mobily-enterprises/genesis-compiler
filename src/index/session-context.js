@@ -75,7 +75,7 @@ export async function projectSessionContext({
   stackPackages = [],
 } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
-  const [stack, collaboration, engineering, hostContext, inspection] = await Promise.all([
+  const [stack, collaboration, engineering, host, inspection] = await Promise.all([
     optionalStack(root, stackPackages),
     optionalCollaboration(root),
     optionalEngineering(root),
@@ -138,9 +138,12 @@ export async function projectSessionContext({
     '',
     collaboration.guidance,
     ...(skills.skills?.length ? ['', 'PROJECT AGENT SKILLS', '', renderAgentSkillCatalog(skills.skills)] : []),
-    ...(hostContext ? ['', 'HOST CONTEXT', '', hostContext] : []),
+    ...(host.output ? ['', 'HOST CONTEXT', '', host.output] : []),
   ].join('\n');
-  return { ...composedContext(GENESIS_CONTRACTS.sessionContext, output), warnings: [...skills.diagnostics, ...integrations] };
+  return {
+    ...composedContext(GENESIS_CONTRACTS.sessionContext, output),
+    warnings: [...host.warnings, ...skills.diagnostics, ...integrations],
+  };
 }
 
 export { projectTurnContext } from './host-context.js';

@@ -61,9 +61,15 @@ native placement. The driver never receives or rewrites `userMessage`, and
 Genesis supports only the one explicitly supplied driver—there is no discovery
 or plugin registry.
 
-The normalized host-driver contribution may contain at most 24 KiB (24,576
-UTF-8 bytes) for a session and 512 bytes for a turn. Oversized contributions
-fail with `HOST_CONTEXT_INVALID`; Genesis does not truncate their instructions.
+The normalized host-driver contribution may contain at most 32 KiB (32,768
+UTF-8 bytes) for a session and 512 bytes for a turn (`HOST_CONTEXT_MAX_BYTES`).
+An oversized contribution never costs the project its Genesis guidance: Genesis
+keeps its own composition whole and cuts only the host's contribution, after its
+last whole line that fits, ending it with a line that tells the agent the rest is
+missing, and returns a `HOST_CONTEXT_TRUNCATED` warning with the sizes for the
+host to log. `boundedHostContext(text, scope)` applies the same bound, for a host
+that delivers its contribution without Genesis. Keep a contribution well below
+the bound: whatever is cut is lost to the agent.
 These bounds apply to the host contribution, not the complete composed guide.
 Provider-specific delivery limits still apply to that complete guide.
 
