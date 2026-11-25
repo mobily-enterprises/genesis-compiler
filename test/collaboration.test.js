@@ -171,8 +171,8 @@ test('a chosen Long checks option reaches session guidance and prompts without t
       assert.ok(output.includes(expected));
       assert.match(output, /Bound each long check by a time limit/u);
       // Whatever the choice, a long check stays in the session, and the whole suite runs only with the person's OK.
-      assert.match(output, /Run it in this session, never detached \(`nohup`, `setsid`, a background service\) to outlive it\./u);
-      assert.match(output, /Run the whole suite, or another broad or final check, only with the person's explicit OK, asked at the end, once the work is complete and its focused checks pass, saying what will run and roughly how long/u);
+      assert.match(output, /write its full output and exit status to a local file; never detach it from the session\./u);
+      assert.match(output, /Run the whole suite or other broad checks only on the person's OK at the end, and as project policy says\./u);
       assert.doesNotMatch(output, /has not chosen how agents handle long checks/u);
       for (const [other, guidance] of LONG_CHECKS_CHOICES) {
         if (other !== longChecks) assert.equal(output.includes(guidance), false);

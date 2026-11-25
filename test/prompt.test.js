@@ -1763,7 +1763,7 @@ test('review prompt compares intent, implementation, explanation, and tests, and
   assert.match(skill, /In a deep run too, each defect gets its failing test first, then its fix\./u);
   assert.match(skill, /fixing each defect after writing the test that fails without the fix\. Use when/u);
   assert.doesNotMatch(skill, /edits only tests|writes only tests|writing only tests|left unchanged|or the missing test written or\s+reported/u);
-  assert.match(result.prompt, /focused checks; a failure is a finding\. Report what actually ran\s+and anything not verified/u);
+  assert.match(result.prompt, /Run the focused tests relevant to the change; a failure is a finding\. The\s+whole suite waits for the person's OK at the end, as PASS REPORT says\. Report\s+what actually ran and anything not verified/u);
   assert.match(result.prompt, /Write\s+the missing ones as part of this review/u);
   assert.match(result.prompt, /A test weakened, skipped, deleted or loosened just to make things pass is a\s+finding/u);
   assert.match(result.prompt, /never per-test budgets: a whole suite never runs\s+for hours, one test that needs minutes is a smell, and a test database is\s+ready in seconds/u);
