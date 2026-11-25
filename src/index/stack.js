@@ -471,13 +471,13 @@ export function readLegacyStack(projectRoot, { stackPackages = [] } = {}) {
   });
 }
 
+// A prompt's Stack context names each component; its Guidance reaches the prompt once, in SELECTED STACK GUIDANCE
+// (and its Adoption guidance only in the adoption workflow's own section), never again here.
 export function stackPromptContext(stack) {
   return {
     components: stack.components.map((piece) => ({
       id: piece.id,
       description: piece.description,
-      ...(piece.guidance ? { guidance: piece.guidance } : {}),
-      ...(piece.adoption ? { adoption: piece.adoption } : {}),
       requires: piece.requires,
     })),
     cityExclusions: stack.cityExclusions,

@@ -365,4 +365,7 @@ selected component's Description, Guidance, Adoption, Post-change, and Deslop
 fields. Effective Guidance is used by work, review, Program, describe, Deslop,
 and path-context generation. Effective Post-change work is composed into the
 implementation prompt, while Deslop guidance remains cleanup-only. Effective
-Adoption guidance is included only in the adoption workflow.
+Adoption guidance is included only in the adoption workflow. Each reaches a
+prompt once, in its own section (`SELECTED STACK GUIDANCE`, `SELECTED STACK
+ADOPTION GUIDANCE`); the JSON context names the components by id, description
+and requirements without repeating their text.

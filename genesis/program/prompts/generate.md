@@ -89,7 +89,9 @@ failures. Resource inputs are checked against the `environment` the caller
 passes as the Env the project's commands receive (the CLI passes its own);
 without one, `resourceInputs()` reports them `unknown` (`Env not visible to
 Genesis`) and warns of nothing missing. Every task except the non-technical Blueprint task receives effective
-selected Stack Guidance. Standalone prompts receive the universal engineering
+selected Stack Guidance, once, in its `SELECTED STACK GUIDANCE` section: the JSON `stack.components`
+(`stackPromptContext()`) name each component by id, description and requirements without repeating its
+Guidance, and Adoption guidance reaches only the adoption workflow's own section. Standalone prompts receive the universal engineering
 gate, selected versioned profile, and portable collaboration approach. A
 persistent host may declare that stable session context is already installed;
 Genesis then omits the Engineering and Collaboration blocks and their JSON
@@ -254,6 +256,7 @@ or repeated prompt.
 ## Implementation map
 
 - `requestText()` — validates and supplies the task's explicit/default request.
+- `stackPromptContext()` — the JSON Stack facts: components without their guidance text, sections, defaults, resources, files and extensions.
 - `resourceInputs()` — checks declared resource inputs against the Env the caller says commands receive, or reports them unknown.
 - `passRuns()` — writes each pass's runs and their requests: the whole app, the changes since its last completed run, and the whole app deeply.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.

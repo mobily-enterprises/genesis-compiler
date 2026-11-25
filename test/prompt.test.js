@@ -319,6 +319,31 @@ test('existing start keeps full selected guidance once and labels every contribu
   assert.doesNotMatch(result.prompt, /AVAILABLE AGENT SKILLS/u);
 });
 
+test('work, pass and adoption prompts carry each component\'s guidance once, in its section, and adoption guidance only when adopting', async (t) => {
+  const stack = ['jskit-mysql', 'vue'];
+  const root = await testProject(t, { blueprint: 'People keep a private collection of records.', stack });
+  const adopting = await testProject(t, { blueprint: '', stack });
+  const security = PASSES.find(({ task }) => task === 'security-pass');
+  const prompts = {
+    work: await generatePrompt({ environment: {}, projectRoot: root, request: 'Add filtering.' }),
+    'security-pass': await generatePrompt({ environment: {}, projectRoot: root, task: 'security-pass', request: security.request }),
+    adopt: await generatePrompt({ environment: {}, projectRoot: adopting, task: 'adopt', request: 'Continue the approved import.' }),
+  };
+  for (const [label, { prompt }] of Object.entries(prompts)) {
+    // The context names each component; its guidance is not repeated there.
+    for (const component of promptContext(prompt).stack.components) {
+      assert.deepEqual(Object.keys(component).sort(), ['description', 'id', 'requires'], `${label}: ${component.id}`);
+    }
+    assert.equal(prompt.match(/one smallest JSKIT lane/gu)?.length, 1, label);
+    assert.ok(prompt.indexOf('one smallest JSKIT lane') > prompt.indexOf('\nSELECTED STACK GUIDANCE\n'), label);
+    if (label === 'adopt') {
+      assert.ok(prompt.indexOf('existing-application-migration') > prompt.indexOf('\nSELECTED STACK ADOPTION GUIDANCE\n'), label);
+    } else {
+      assert.doesNotMatch(prompt, /existing-application-migration/u, label);
+    }
+  }
+});
+
 test('start classifies existing content without depending on a selected structural indexer', async (t) => {
   const root = await testProject(t, {
     blueprint: 'People keep custom records.',
