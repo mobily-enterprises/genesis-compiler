@@ -58,11 +58,41 @@ Options:
   --json                 Emit one machine-readable result
   --claude-part <1-4>    Emit one bounded Claude session-hook part
   -h, --help             Show this help
+`;
+
+// Whole names on each line, so a field such as `UI pass` never splits across two.
+function wrappedNames(label, names, indent, width = 80) {
+  const lines = [`${indent}${label}`];
+  names.forEach((name, index) => {
+    const item = `${name}${index === names.length - 1 ? '.' : ','}`;
+    if (lines.at(-1).length + 1 + item.length > width) lines.push(`${indent}${item}`);
+    else lines[lines.length - 1] += ` ${item}`;
+  });
+  return lines.join('\n');
+}
+
+// The fields are the customization parser's own list. It loads only for help: `genesis hook turn` stays light.
+async function usage() {
+  const { STACK_CUSTOMIZATION_FIELD_NAMES } = await import('./index/stack-piece.js');
+  return `${USAGE}
+Project customization:
+  Change a selected Stack component's guidance or pass text for this project
+  in genesis/stack/<id>.md, never in the installed Stack package:
+    # Stack customization: <id>
+    ## Override    replaces the installed text of each field below it
+    ## Add         appends to the installed or overridden text
+    ### <field>    its text follows; at most one of each section and field
+${wrappedNames('Fields:', STACK_CUSTOMIZATION_FIELD_NAMES, '  ')}
+  See the result in the prompt that uses it: genesis prompt for Guidance and
+  Post-change, genesis prompt --task ui-pass for UI pass (each pass its own
+  task), genesis context <path...> for Description and Guidance. genesis check
+  names what a malformed file must change.
 
 Genesis generates prompts; it never starts or manages an AI agent. Give the
 prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.
 `;
+}
 
 const COMMANDS = new Set(['adopt', 'check', 'codex', 'collaboration', 'context', 'engineering', 'hook', 'index', 'init', 'inspect', 'migrate', 'parsers', 'passes', 'prompt', 'skills', 'stack', 'templates', 'verify']);
 
@@ -520,7 +550,7 @@ export async function runCli(argv = process.argv.slice(2)) {
   try {
     const parsed = parseCommand(argv);
     if (parsed.command === 'help') {
-      process.stdout.write(USAGE);
+      process.stdout.write(await usage());
       return 0;
     }
     options = parsed.options;

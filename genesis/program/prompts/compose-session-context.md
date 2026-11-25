@@ -58,6 +58,10 @@ There is no driver discovery, contributor list, ordering API, plugin manifest,
 or provider-specific branch. Genesis behaves normally when no driver is
 provided.
 
+The session guide names `genesis/stack/<id>.md` as where a project changes a
+selected component's guidance or pass text, and `genesis --help` for its
+grammar.
+
 The session guide keeps Deslop explicit and behavior-preserving. Its default
 scope is the invoking agent's own current-task changes, committed or uncommitted;
 explicit commits or ranges take precedence. Existing staging and unrelated work

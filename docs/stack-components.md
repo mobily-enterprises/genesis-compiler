@@ -313,9 +313,11 @@ A selected component may have one prose-only customization at
 
 Customizations may add or override only Description, Guidance, Adoption,
 Post-change, and the pass sections (Deslop, UI pass, Identity pass, Quality
-pass, Data pass, Security pass, User experience pass and Speed pass). They cannot mutate selection, resources,
+pass, Data pass, Security pass, User experience pass, Speed pass and Review),
+the list `genesis --help` shows under Project customization. They cannot mutate selection, resources,
 environment declarations, Verification, Agent Skill ownership, indexers, or
-opaque consumer sections.
+opaque consumer sections. A malformed customization is refused with a message
+naming its file and what to change.
 
 ## Public inspection
 

@@ -778,9 +778,12 @@ A replacement for the installed JSKIT description.
 Every field is optional. For each field, Genesis uses the installed value,
 replaces it when `Override` supplies that field, then appends the corresponding
 `Add` content. Customization affects only `Description`, `Guidance`,
-`Adoption`, `Post-change`, and `Deslop`; component dependencies, Agent Skill
-source, resources, and verification commands retain their installed contracts.
-`genesis stack add` preserves these matching customization files.
+`Adoption`, `Post-change` and the pass fields (`Deslop`, `UI pass`, `Identity
+pass`, `Quality pass`, `Data pass`, `Security pass`, `User experience pass`,
+`Speed pass` and `Review`), the list `genesis --help` shows under Project
+customization; component dependencies, Agent Skill source, resources, and
+verification commands retain their installed contracts. `genesis stack add`
+preserves these matching customization files.
 
 Prompt generation remains available for other agents and explicit tasks:
 

@@ -52,8 +52,11 @@ until the project decides.
 Unknown, cyclic, or conflicting selections fail with a concrete diagnostic. The
 CLI exposes the operation as `genesis stack add`. A matching
 `genesis/stack/<component>.md` may add to or override only the selected
-component's Description, Guidance, Adoption, Post-change, and Deslop prose.
-Effective Guidance, Adoption, Post-change, and Deslop prose composes
+component's Description, Guidance, Adoption, Post-change, and pass prose, the
+fields `STACK_CUSTOMIZATION_FIELD_NAMES` lists and `genesis --help` shows. A
+malformed one is refused with `STACK_PIECE_INVALID`, its message naming the
+file, what to change, and `genesis --help`.
+Effective Guidance, Adoption, Post-change, and pass prose composes
 dependency-first in deterministic selected Stack order. Every contributing
 component retains its complete prose beneath a component heading; Genesis does
 not blend, summarize, or semantically deduplicate those instructions. Declared

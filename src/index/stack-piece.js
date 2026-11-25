@@ -18,7 +18,9 @@ const STACK_CUSTOMIZATION_FIELDS = new Map([
   ['Post-change', 'postChange'],
   ...PASSES.map(({ section, field }) => [section, field]),
 ]);
-const CUSTOMIZATION_FIELD_LIST = [...STACK_CUSTOMIZATION_FIELDS.keys()]
+/** The `### <field>` headings a project customization takes, in order: the parser's own list, which `genesis --help` shows. */
+export const STACK_CUSTOMIZATION_FIELD_NAMES = Object.freeze([...STACK_CUSTOMIZATION_FIELDS.keys()]);
+const CUSTOMIZATION_FIELD_LIST = STACK_CUSTOMIZATION_FIELD_NAMES
   .map((name, index, names) => (index === names.length - 1 ? `or ${name}` : name))
   .join(', ');
 const STACK_PIECE_SECTIONS = new Set([
@@ -57,6 +59,11 @@ function invalid(piecePath, message, details = {}) {
   throw new GenesisError('STACK_PIECE_INVALID', message, { path: piecePath, ...details });
 }
 
+// A customization is the project's own file: each refusal names it, what to change, and where the grammar is.
+function invalidCustomization(piecePath, message) {
+  invalid(piecePath, `${piecePath}: ${message} See Project customization in \`genesis --help\`.`);
+}
+
 function sections(source) {
   const lines = source.split('\n');
   const result = new Map();
@@ -85,7 +92,9 @@ function customizationSections(source, piecePath) {
   function finishField() {
     if (!field) return;
     const value = content.join('\n').trim();
-    if (!value) invalid(piecePath, `Stack customization ${mode} ${field} must not be empty.`);
+    if (!value) {
+      invalidCustomization(piecePath, `\`### ${field}\` under \`## ${mode}\` is empty; write its text below it or remove the heading.`);
+    }
     result[mode.toLowerCase()][STACK_CUSTOMIZATION_FIELDS.get(field)] = value;
     field = null;
     content = [];
@@ -96,8 +105,11 @@ function customizationSections(source, piecePath) {
     const modeHeading = line.match(/^##\s+(.+?)\s*$/u);
     if (modeHeading) {
       finishField();
-      if (!['Add', 'Override'].includes(modeHeading[1]) || seenModes.has(modeHeading[1])) {
-        invalid(piecePath, `Unknown or duplicate customization section: ${modeHeading[1]}.`);
+      if (!['Add', 'Override'].includes(modeHeading[1])) {
+        invalidCustomization(piecePath, `\`## ${modeHeading[1]}\` is not a customization section; use \`## Override\` or \`## Add\`.`);
+      }
+      if (seenModes.has(modeHeading[1])) {
+        invalidCustomization(piecePath, `has \`## ${modeHeading[1]}\` twice; keep one, with each field below it once.`);
       }
       mode = modeHeading[1];
       seenModes.add(mode);
@@ -106,25 +118,32 @@ function customizationSections(source, piecePath) {
     const fieldHeading = line.match(/^###\s+(.+?)\s*$/u);
     if (fieldHeading) {
       finishField();
-      if (!mode || !STACK_CUSTOMIZATION_FIELDS.has(fieldHeading[1])) {
-        invalid(piecePath, `Unknown or misplaced customization field: ${fieldHeading[1]}.`);
+      if (!mode) {
+        invalidCustomization(piecePath, `\`### ${fieldHeading[1]}\` must be below \`## Override\` or \`## Add\`.`);
+      }
+      if (!STACK_CUSTOMIZATION_FIELDS.has(fieldHeading[1])) {
+        invalidCustomization(piecePath, `\`### ${fieldHeading[1]}\` is not a customization field; use ${CUSTOMIZATION_FIELD_LIST}.`);
       }
       const key = STACK_CUSTOMIZATION_FIELDS.get(fieldHeading[1]);
       if (Object.hasOwn(result[mode.toLowerCase()], key)) {
-        invalid(piecePath, `Duplicate ${mode} ${fieldHeading[1]} customization.`);
+        invalidCustomization(piecePath, `has \`### ${fieldHeading[1]}\` twice under \`## ${mode}\`; merge them into one.`);
       }
       field = fieldHeading[1];
       continue;
     }
-    if (/^#{1,3}\s+/u.test(line)) invalid(piecePath, `Unknown customization heading: ${line.trim()}.`);
+    if (/^#{1,3}\s+/u.test(line)) {
+      invalidCustomization(piecePath, `Unknown customization heading \`${line.trim()}\`: after its one \`# Stack customization: <id>\` `
+        + 'title come only `## Override` and `## Add`, each with `### <field>` headings.');
+    }
     if (field) content.push(line);
     else if (line.trim()) {
-      invalid(piecePath, `Customization content must be below ${CUSTOMIZATION_FIELD_LIST}.`);
+      invalidCustomization(piecePath, `has text outside a field, ${JSON.stringify(line.trim())}; put it below a \`### <field>\` `
+        + 'heading in `## Override` or `## Add`.');
     }
   }
   finishField();
   if (Object.values(result).every((values) => Object.keys(values).length === 0)) {
-    invalid(piecePath, `Stack customization must add or override ${CUSTOMIZATION_FIELD_LIST}.`);
+    invalidCustomization(piecePath, 'adds or overrides nothing; put `### <field>` text below `## Override` or `## Add`, or delete the file.');
   }
   return result;
 }
@@ -398,9 +417,13 @@ export function parseStackPieceCustomizationSource(value, {
   const titles = source.split('\n')
     .map((line) => line.match(STACK_CUSTOMIZATION_TITLE))
     .filter(Boolean);
-  if (titles.length !== 1) invalid(piecePath, 'Stack customization needs `# Stack customization: piece-id`.');
+  if (titles.length !== 1) {
+    invalidCustomization(piecePath, `needs exactly one title line, \`# Stack customization: ${expectedId || '<id>'}\`.`);
+  }
   const id = normalizeStackPieceId(titles[0][1]);
-  if (expectedId && id !== expectedId) invalid(piecePath, `Stack customization id must be ${expectedId}.`);
+  if (expectedId && id !== expectedId) {
+    invalidCustomization(piecePath, `must be titled \`# Stack customization: ${expectedId}\`, the component it is named for, not ${id}.`);
+  }
   return {
     id,
     ...customizationSections(source, piecePath),
