@@ -18,8 +18,7 @@ import { asDiagnostic, GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
-import { missingStackResources } from './stack-preflight.js';
-import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
+import { stackResourceInputs } from './stack-preflight.js';
 import { stableJson } from './utils.js';
 import { classifyProjectKind } from './project-files.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
@@ -448,17 +447,9 @@ async function collaborationForPrompt(projectRoot) {
 // receive. Without it Genesis cannot see that Env (its own process's is not it), so the inputs are unknown, never
 // missing.
 function resourceInputs(environment, stack) {
-  if (environment == null && stack.resources.length > 0) {
-    return { context: { status: 'unknown', reason: 'Env not visible to Genesis' }, missing: [] };
-  }
-  const missing = missingStackResources({
-    environment: withStackEnvironmentDefaults(environment ?? {}, stack.environmentDefaults),
-    resources: stack.resources,
-  });
-  return {
-    context: missing.length > 0 ? { status: 'missing', diagnostics: missing } : { status: 'present' },
-    missing,
-  };
+  const { status, missing } = stackResourceInputs({ environment, stack });
+  if (status === 'unknown') return { context: { status, reason: 'Env not visible to Genesis' }, missing };
+  return { context: status === 'missing' ? { status, diagnostics: missing } : { status }, missing };
 }
 
 async function generateAdoptionPrompt({ environment, instructions, program, request, root, sessionPrompt, stackPackages }) {

@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { inspectEnvironment } from '../src/index.js';
+import { check, inspectEnvironment } from '../src/index.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import {
   composeStackEnvironmentDefaults,
@@ -11,7 +11,7 @@ import {
   withStackEnvironmentDefaults,
 } from '../src/index/stack-environment-defaults.js';
 import { parseStackEnvironmentFileLines } from '../src/index/stack-environment-files.js';
-import { testProject } from './helpers.js';
+import { runCliInProcess, testProject } from './helpers.js';
 
 test('JSKIT declares its environment requirements without reading or writing values', async (t) => {
   const root = await testProject(t, { stack: ['jskit'] });
@@ -95,6 +95,40 @@ test('environment inspection reports resource inputs without exposing their valu
   assert.equal(ready.status, 'ready');
   assert.deepEqual(ready.diagnostics, []);
   assert.equal(JSON.stringify(ready).includes('super-secret'), false);
+});
+
+test('check and environment inspection take only the Env their caller passes, call the inputs unknown without one, and the CLI passes its own', async (t) => {
+  const root = await testProject(t, { stack: ['jskit-mysql'] });
+  // Genesis's own process environment is not the Env the project's commands receive: without one, nothing is missing.
+  const inspected = await inspectEnvironment({ projectRoot: root });
+  assert.equal(inspected.status, 'unknown');
+  assert.deepEqual(inspected.diagnostics, []);
+  assert.equal(inspected.resources[0].resource.id, 'database');
+  const checked = await check({ projectRoot: root });
+  assert.equal(checked.resources, 'unknown');
+  assert.equal(checked.environment, 'unknown');
+  assert.equal(checked.diagnostics.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), false);
+  // An Env the caller passes is checked.
+  assert.equal((await inspectEnvironment({ environment: {}, projectRoot: root })).status, 'missing-inputs');
+  assert.equal((await check({ environment: {}, projectRoot: root })).resources, 'missing');
+  // A Stack that declares no resource has no input to be unsure of.
+  const plain = await testProject(t, { stack: ['nodejs'], environmentDefaults: ['- Default `APP_MODE`: `development`'] });
+  assert.equal((await inspectEnvironment({ projectRoot: plain })).status, 'ready');
+  assert.equal((await check({ projectRoot: plain })).resources, 'inputs-present');
+
+  // The CLI runs in the shell whose commands it checks, so it passes that Env.
+  const unset = Object.fromEntries(['DATABASE_URL', 'DB_CLIENT', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']
+    .map((name) => [name, undefined]));
+  const supplied = { ...unset, DATABASE_URL: 'mysql://user:super-secret@example.test/database' };
+  const cli = async (args, environment) => {
+    const result = await runCliInProcess([...args, '--project-root', root, '--json'], { environment });
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.equal((await cli(['check'], unset)).resources, 'missing');
+  assert.equal((await cli(['inspect', 'environment'], unset)).status, 'missing-inputs');
+  assert.equal((await cli(['check'], supplied)).resources, 'inputs-present');
+  assert.equal((await cli(['inspect', 'environment'], supplied)).status, 'ready');
 });
 
 test('database integration defaults complete the selected driver without overriding the host', async (t) => {

@@ -86,11 +86,12 @@ export async function initialize({ projectRoot = process.cwd(), stackPackages = 
       : 'Open your agent to continue. Session startup does not run application verification.'}` };
 }
 
-export async function migrate({ projectRoot = process.cwd(), stackPackages = [] } = {}) {
+/** Migrates the project's format; its check reads resource inputs against `environment`, as `check()` does. */
+export async function migrate({ environment = null, projectRoot = process.cwd(), stackPackages = [] } = {}) {
   const migrated = await migrateProject({ projectRoot, stackPackages });
   const index = await buildProjectIndex({ allowUnresolvedSections: true, projectRoot, stackPackages });
   const result = withIndexResult(migrated, index);
-  const checked = await checkProject({ projectRoot, stackPackages });
+  const checked = await checkProject({ environment, projectRoot, stackPackages });
   return {
     ...result,
     projectFormat: checked.projectFormat,

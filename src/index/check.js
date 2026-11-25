@@ -6,8 +6,7 @@ import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
-import { missingStackResources } from './stack-preflight.js';
-import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
+import { stackResourceInputs } from './stack-preflight.js';
 import { inspectProjectEnvironment } from './environment-files.js';
 import { readEngineering } from './engineering.js';
 import {
@@ -61,8 +60,12 @@ function formatMismatchResult(projectFormat) {
   };
 }
 
+/**
+ * The project's structural state. `environment` is the Env the project's commands receive, which only the caller
+ * knows (the CLI passes its own); the declared resource inputs are checked against it, and are `unknown` without it.
+ */
 export async function checkProject({
-  environment = process.env,
+  environment = null,
   projectRoot,
   stackPackages = [],
 } = {}) {
@@ -114,10 +117,8 @@ export async function checkProject({
   } catch (error) {
     skills = { status: 'invalid', diagnostics: [asDiagnostic(error)], skills: [] };
   }
-  const missingResources = missingStackResources({
-    environment: withStackEnvironmentDefaults(environment, stack.environmentDefaults),
-    resources: stack.resources,
-  });
+  const resourceInputs = stackResourceInputs({ environment, stack });
+  const missingResources = resourceInputs.missing;
   const verification = await inspectVerification({ projectRoot: root, stack });
   const projectEnvironment = await inspectProjectEnvironment({
     environment,
@@ -169,7 +170,7 @@ export async function checkProject({
     program: program.status,
     environment: projectEnvironment.status,
     extensions: stack.extensions.length > 0 ? 'ready' : 'unconfigured',
-    resources: missingResources.length > 0 ? 'missing' : 'inputs-present',
+    resources: { unknown: 'unknown', missing: 'missing', present: 'inputs-present' }[resourceInputs.status],
     verification: verification.status,
     programFiles: program.files,
     subsystems: program.subsystems,

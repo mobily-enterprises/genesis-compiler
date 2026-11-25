@@ -56,6 +56,11 @@ For a compatible format, `check()` reports Blueprint, Collaboration,
 Engineering, and Stack validity, Program structural state, selected Agent Skill
 state, declared environment-input presence, and verification evidence as
 current, stale, missing, invalid, or unconfigured.
+Environment inputs are checked against the `environment` the caller passes as
+the Env the project's commands receive; `genesis check` and `genesis migrate`
+pass the CLI's own shell's. Without one, a Stack that declares resources reports
+`resources` and `environment` as `unknown` and no `STACK_RESOURCE_MISSING`,
+since Genesis's own process environment is not that Env.
 It also reports whether consumer-owned Stack sections compose unambiguously,
 without validating their private schemas. Proposals that selected
 components make but the project has not adopted require attention as

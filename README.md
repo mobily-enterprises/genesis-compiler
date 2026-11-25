@@ -1067,8 +1067,9 @@ genesis check
 - Blueprint, engineering approach, and Stack validity;
 - selected Agent Skill presence and structural validity;
 - Program presence and structural validity;
-- environment declarations as `ready`, `missing-inputs`, or honestly
-  `unconfigured`, and consumer-owned Stack extensions as `ready` or
+- environment declarations as `ready`, `missing-inputs`, `unknown` (a library
+  caller passed no `environment`, the Env the project's commands receive; the
+  CLI passes its own shell's), or honestly `unconfigured`, and consumer-owned Stack extensions as `ready` or
   `unconfigured` (an undecided competing section makes the Stack invalid with
   `STACK_SECTION_AMBIGUOUS` until the project authors it);
 - missing Stack-declared environment inputs (without claiming the service is

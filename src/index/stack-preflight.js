@@ -1,3 +1,5 @@
+import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
+
 function present(environment, name, allowEmpty = false) {
   if (!Object.hasOwn(environment, name) || typeof environment[name] !== 'string') return false;
   const value = environment[name].trim();
@@ -6,7 +8,7 @@ function present(environment, name, allowEmpty = false) {
 }
 
 /** Core reports declarations; each Stack component defines their meaning. */
-export function missingStackResources({ environment = process.env, resources = [] } = {}) {
+export function missingStackResources({ environment, resources = [] } = {}) {
   if (!environment || typeof environment !== 'object' || !Array.isArray(resources)) {
     throw new TypeError('Stack resource inspection requires an environment object and resource declarations.');
   }
@@ -32,4 +34,18 @@ export function missingStackResources({ environment = process.env, resources = [
       details: { component, resource: resource.id, alternatives, missing },
     }];
   });
+}
+
+/**
+ * The Stack's declared resource inputs, checked against `environment`, the Env the project's commands receive, with
+ * the Stack's defaults beneath it. Only the caller knows that Env (Genesis's own process's is not it), so without one
+ * the inputs of declared resources are `unknown`, never `missing`.
+ */
+export function stackResourceInputs({ environment = null, stack }) {
+  if (environment == null && stack.resources.length > 0) return { status: 'unknown', missing: [] };
+  const missing = missingStackResources({
+    environment: withStackEnvironmentDefaults(environment ?? {}, stack.environmentDefaults),
+    resources: stack.resources,
+  });
+  return { status: missing.length > 0 ? 'missing' : 'present', missing };
 }

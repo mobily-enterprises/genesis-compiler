@@ -70,13 +70,13 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     const templateOptions = { projectRoot, stackPackages, templateSources: options.templateSources };
     return operands[0] === 'list' ? listTemplates(templateOptions) : applyTemplate({ ...templateOptions, templateId: operands[1] });
   }
-  if (command === 'migrate') return migrate({ projectRoot, stackPackages });
+  if (command === 'migrate') return migrate({ environment: process.env, projectRoot, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
   if (command === 'passes') {
     return { action: 'done', ...await recordPassDone({ projectRoot, pass: operands[1], passes: operands.slice(2) }) };
   }
-  // adopt and prompt check resource inputs against the CLI's own environment: it runs in the shell whose
-  // commands the prompt is for, so that is the Env they receive.
+  // adopt, prompt, check, migrate and inspect environment check resource inputs against the CLI's own environment: it
+  // runs in the shell whose commands they are about, so that is the Env those commands receive.
   if (command === 'adopt') {
     return adoptProject({ environment: process.env, projectRoot, request: operands.join(' '), stackPackages });
   }
@@ -158,7 +158,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
     }
     const inspections = {
       subsystems: inspectSubsystems,
-      environment: inspectEnvironment,
+      environment: (options) => inspectEnvironment({ ...options, environment: process.env }),
       project: inspectProject,
       skills: inspectSkills,
       passes: inspectPasses,
@@ -194,7 +194,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
       },
     });
   }
-  if (command === 'check') return check({ projectRoot, stackPackages });
+  if (command === 'check') return check({ environment: process.env, projectRoot, stackPackages });
   fail('CLI_UNKNOWN_COMMAND', `Unknown command: ${command}`);
 }
 
