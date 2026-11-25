@@ -6,6 +6,7 @@ import test from 'node:test';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection, listStackPieces, listTemplates } from '../src/index.js';
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
+import { PASSES } from '../src/index/passes.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
 import { testProject } from './helpers.js';
 
@@ -1190,8 +1191,46 @@ test('project Stack customization must match the selected component', async (t) 
 `);
   await assert.rejects(
     readStack(root),
-    (error) => error.code === 'STACK_PIECE_INVALID' && /must be nodejs/u.test(error.message),
+    (error) => error.code === 'STACK_PIECE_INVALID' && error.message.startsWith(
+      'genesis/stack/nodejs.md: must be titled `# Stack customization: nodejs`, the component it is named for, not mysql.',
+    ),
   );
+  const result = await check({ projectRoot: root });
+  assert.equal(result.stack, 'invalid');
+  assert.match(result.diagnostics[0].message, /^genesis\/stack\/nodejs\.md: .* See Project customization in `genesis --help`\.$/u);
+});
+
+// The file is the project's own: each refusal names it, what to change, and where the grammar is.
+test('a malformed project Stack customization is refused naming its file, the fix and the grammar', async () => {
+  const { parseStackPieceCustomizationSource } = await import('../src/index/stack-piece.js');
+  const file = 'genesis/stack/nodejs.md';
+  const title = '# Stack customization: nodejs\n\n';
+  const fields = ['Description', 'Guidance', 'Adoption', 'Post-change', ...PASSES.map(({ section }) => section)];
+  const fieldList = `${fields.slice(0, -1).join(', ')}, or ${fields.at(-1)}`;
+  for (const [source, fix] of [
+    ['## Add\n\n### Guidance\n\nText.\n', 'needs exactly one title line, `# Stack customization: nodejs`.'],
+    [`${title}${title}## Add\n\n### Guidance\n\nText.\n`, 'needs exactly one title line, `# Stack customization: nodejs`.'],
+    [`${title}## Replace\n\n### Guidance\n\nText.\n`, '`## Replace` is not a customization section; use `## Override` or `## Add`.'],
+    [`${title}## Add\n\n### Guidance\n\nText.\n\n## Add\n\n### Deslop\n\nText.\n`, 'has `## Add` twice; keep one, with each field below it once.'],
+    [`${title}### Guidance\n\nText.\n`, '`### Guidance` must be below `## Override` or `## Add`.'],
+    [`${title}## Override\n\n### Colours\n\nText.\n`, `\`### Colours\` is not a customization field; use ${fieldList}.`],
+    [`${title}## Add\n\n### Guidance\n\nOne.\n\n### Guidance\n\nTwo.\n`, 'has `### Guidance` twice under `## Add`; merge them into one.'],
+    [`${title}## Add\n\n### Guidance\n\n## Override\n\n### Deslop\n\nText.\n`, '`### Guidance` under `## Add` is empty; write its text below it or remove the heading.'],
+    [`${title}# Notes\n\n## Add\n\n### Guidance\n\nText.\n`, 'Unknown customization heading `# Notes`: after its one `# Stack customization: <id>` title come only `## Override` and `## Add`, each with `### <field>` headings.'],
+    [`${title}Use the brand colours.\n\n## Add\n\n### Guidance\n\nText.\n`, 'has text outside a field, "Use the brand colours."; put it below a `### <field>` heading in `## Override` or `## Add`.'],
+    [`${title}## Add\n`, 'adds or overrides nothing; put `### <field>` text below `## Override` or `## Add`, or delete the file.'],
+  ]) {
+    assert.throws(
+      () => parseStackPieceCustomizationSource(source, { expectedId: 'nodejs', path: file }),
+      (error) => {
+        assert.equal(error.code, 'STACK_PIECE_INVALID');
+        assert.equal(error.message, `${file}: ${fix} See Project customization in \`genesis --help\`.`);
+        assert.equal(error.details.path, file);
+        return true;
+      },
+      source,
+    );
+  }
 });
 
 test('project Stack customization rejects malformed title-like headings', async (t) => {

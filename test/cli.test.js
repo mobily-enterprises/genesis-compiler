@@ -29,6 +29,38 @@ test('CLI exposes prompt generation and deterministic project operations', async
   assert.match(stdout, /blueprint\|describe\|review/u);
 });
 
+test('CLI help shows how to customize a selected Stack component, naming every field the parser takes', async () => {
+  const {
+    STACK_CUSTOMIZATION_FIELD_NAMES,
+    parseStackPieceCustomizationSource,
+  } = await import('../src/index/stack-piece.js');
+  const { stdout } = await succeeds(['stack', '--help']);
+  const section = stdout.split('\nProject customization:\n')[1]?.split('\n\n')[0];
+  assert.ok(section, stdout);
+  assert.ok(section.split('\n').every((line) => line.length <= 80), section);
+  const text = section.replace(/\s+/gu, ' ');
+  for (const expected of [
+    'genesis/stack/<id>.md',
+    '# Stack customization: <id>',
+    '## Override replaces the installed text of each field below it',
+    '## Add appends to the installed or overridden text',
+    '### <field>',
+    'genesis prompt --task ui-pass for UI pass',
+    'genesis context <path...>',
+    'genesis check',
+  ]) assert.ok(text.includes(expected), `${expected}\n${section}`);
+  const fields = text.match(/ Fields: (.+?)\. /u)?.[1].split(', ');
+  assert.deepEqual(fields, STACK_CUSTOMIZATION_FIELD_NAMES);
+  for (const field of ['Description', 'Guidance', 'Post-change', 'UI pass', 'Review']) assert.ok(fields.includes(field), field);
+  for (const field of fields) {
+    const customization = parseStackPieceCustomizationSource(
+      `# Stack customization: jskit\n\n## Override\n\n### ${field}\n\nProject text.\n`,
+      { expectedId: 'jskit' },
+    );
+    assert.deepEqual(Object.values(customization.override), ['Project text.'], field);
+  }
+});
+
 test('CLI Deslop defaults to the agent task and preserves explicit commit requests', async (t) => {
   const root = await testProject(t, { stack: [] });
   for (const [operands, expected] of [

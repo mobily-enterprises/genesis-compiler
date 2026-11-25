@@ -289,6 +289,9 @@ test('session guidance refreshes project context without turn coordination', asy
   assert.match(result.output, /run `genesis stack add <piece\.\.\.>` and follow its returned preparation prompt/u);
   assert.match(result.output, /then use `genesis context` and any installed technology skill/u);
   assert.match(result.output, /durable application contract/u);
+  assert.ok(result.output.includes('\n- To change a selected Stack component\'s guidance or pass text for this project '
+    + '(its UI rules, say), write `genesis/stack/<id>.md`, never the installed Stack package; see Project customization '
+    + 'in `genesis --help`.\n'), result.output);
   assert.match(result.output, /Never infer dependency commands from a component id/u);
   assert.match(result.output, /If declined or unmatched, continue/u);
   assert.match(result.output, /without inventing a component/u);
