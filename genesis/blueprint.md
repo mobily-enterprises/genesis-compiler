@@ -101,7 +101,8 @@ succeeds, and the agent writes the one section the application chooses rather
 than Genesis guessing or merging. External-resource requirements remain declarations rather
 than provisioning instructions. A prompt checks them against the Env the host says the
 project's commands receive, and reports them unknown, never missing, when it cannot see
-that Env. A Stack may also declare project-relative
+that Env, and pending, created at the session's first command, when the host says it has
+not created that resource yet. A Stack may also declare project-relative
 environment files that a host can materialize from its own resolved values.
 Genesis returns only their formats and paths; it never reads values, writes
 environment files, invents credentials, or stores secrets.

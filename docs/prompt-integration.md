@@ -69,7 +69,12 @@ commands, managed resources included, never its own process environment. The
 because they run in the shell whose commands the prompt is for. Without
 `environment`, Genesis cannot see that Env, so it reports `{ "status":
 "unknown", "reason": "Env not visible to Genesis" }` and warns of nothing
-missing; it never calls an input missing that it could not see.
+missing; it never calls an input missing that it could not see. A host that
+creates a declared resource only at the session's first command (a managed
+database not created yet) names it in `pendingResources` (`[{ component, id }]`):
+its inputs are not in that Env yet, so the prompt reports it `pending`, with a
+message saying it is created at the session's first command, and warns of
+nothing missing. Inputs the Env already holds are present whatever the host names.
 
 The normalized host-driver contribution may contain at most 32 KiB (32,768
 UTF-8 bytes) for a session and 512 bytes for a turn (`HOST_CONTEXT_MAX_BYTES`).

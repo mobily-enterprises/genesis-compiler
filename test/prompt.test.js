@@ -130,6 +130,42 @@ test('a prompt checks resource inputs against the Env the host passes, and witho
   assert.deepEqual(promptContext((await generatePrompt({ projectRoot: plain })).prompt).resourceInputs, { status: 'present' });
 });
 
+test('a resource the host creates at the session\'s first command is pending in the prompt, never missing', async (t) => {
+  const root = await testProject(t, {
+    blueprint: 'People keep notes.',
+    stack: ['nodejs', 'jskit', 'mysql', 'jskit-mysql'],
+    files: { 'package.json': '{}\n' },
+  });
+  // A project's Stack owns its resources once selected, so a host names them as the Stack reports them.
+  const created = [{ component: 'project', id: 'database' }];
+  // The session's database is declared but not created yet: the Env its commands receive has no DB_* until the first
+  // command creates it, so the prompt says when it comes and warns of nothing missing.
+  for (const task of ['work', 'security-pass', 'adopt']) {
+    const result = await generatePrompt({ environment: {}, pendingResources: created, projectRoot: root, task });
+    assert.deepEqual(promptContext(result.prompt).resourceInputs, {
+      status: 'pending',
+      pending: [{
+        component: 'project',
+        resource: 'database',
+        message: 'The Stack\'s database resource is created at the session\'s first command, which then receives its inputs.',
+      }],
+    }, task);
+    assert.equal(result.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), false, task);
+  }
+  // Only a named resource is pending: the database stays missing when the host names another.
+  const other = await generatePrompt({
+    environment: {}, pendingResources: [{ component: 'project', id: 'cache' }], projectRoot: root, task: 'security-pass',
+  });
+  assert.equal(promptContext(other.prompt).resourceInputs.status, 'missing');
+  assert.equal(Object.hasOwn(promptContext(other.prompt).resourceInputs, 'pending'), false);
+  assert.equal(other.warnings.some(({ code }) => code === 'STACK_RESOURCE_MISSING'), true);
+  // Inputs the Env already holds are present, whatever the host names.
+  const database = { DB_HOST: 'db', DB_PORT: '3306', DB_NAME: 'notes', DB_USER: 'notes', DB_PASSWORD: 'pw' };
+  const present = await generatePrompt({ environment: database, pendingResources: created, projectRoot: root });
+  assert.deepEqual(promptContext(present.prompt).resourceInputs, { status: 'present' });
+  await assert.rejects(generatePrompt({ environment: {}, pendingResources: ['database'], projectRoot: root }), TypeError);
+});
+
 test('start prompt owns new-project questions and exposes the live Stack catalog', async (t) => {
   const root = await testProject(t, { blueprint: '', stack: [] });
   const instructions = [

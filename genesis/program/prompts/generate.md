@@ -88,7 +88,9 @@ Program material appear as warnings rather than invented values or model
 failures. Resource inputs are checked against the `environment` the caller
 passes as the Env the project's commands receive (the CLI passes its own);
 without one, `resourceInputs()` reports them `unknown` (`Env not visible to
-Genesis`) and warns of nothing missing. Every task except the non-technical Blueprint task receives effective
+Genesis`) and warns of nothing missing. A resource the host names in
+`pendingResources` as created at the session's first command is `pending`, with
+that message, never missing. Every task except the non-technical Blueprint task receives effective
 selected Stack Guidance, once, in its `SELECTED STACK GUIDANCE` section: the JSON `stack.components`
 (`stackPromptContext()`) name each component by id, description and requirements without repeating its
 Guidance, and Adoption guidance reaches only the adoption workflow's own section. Standalone prompts receive the universal engineering
@@ -257,7 +259,7 @@ or repeated prompt.
 
 - `requestText()` — validates and supplies the task's explicit/default request.
 - `stackPromptContext()` — the JSON Stack facts: components without their guidance text, sections, defaults, resources, files and extensions.
-- `resourceInputs()` — checks declared resource inputs against the Env the caller says commands receive, or reports them unknown.
+- `resourceInputs()` — checks declared resource inputs against the Env the caller says commands receive, or reports them unknown; a resource the host creates at the session's first command is pending.
 - `passRuns()` — writes each pass's runs and their requests: the whole app, the changes since its last completed run, and the whole app deeply.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.

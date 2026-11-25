@@ -445,14 +445,28 @@ async function collaborationForPrompt(projectRoot) {
 
 // The declared resources' Env inputs, checked against the Env the host passes as the one the project's commands
 // receive. Without it Genesis cannot see that Env (its own process's is not it), so the inputs are unknown, never
-// missing.
-function resourceInputs(environment, stack) {
-  const { status, missing } = stackResourceInputs({ environment, stack });
-  if (status === 'unknown') return { context: { status, reason: 'Env not visible to Genesis' }, missing };
-  return { context: status === 'missing' ? { status, diagnostics: missing } : { status }, missing };
+// missing. A resource the host names as not created yet, created at the session's first command, has no inputs in
+// that Env until then: it is pending, never missing.
+function resourceInputs(environment, stack, pendingResources) {
+  const { status, missing: unmet } = stackResourceInputs({ environment, stack });
+  if (status === 'unknown') return { context: { status, reason: 'Env not visible to Genesis' }, missing: unmet };
+  const created = new Set(pendingResources.map(({ component, id }) => `${component}\0${id}`));
+  const isPending = ({ details }) => created.has(`${details.component}\0${details.resource}`);
+  const missing = unmet.filter((diagnostic) => !isPending(diagnostic));
+  const pending = unmet.filter(isPending).map(({ details: { component, resource } }) => ({
+    component,
+    resource,
+    message: `The Stack's ${resource} resource is created at the session's first command, which then receives its inputs.`,
+  }));
+  const context = missing.length > 0
+    ? { status: 'missing', diagnostics: missing }
+    : { status: pending.length > 0 ? 'pending' : 'present' };
+  return { context: pending.length > 0 ? { ...context, pending } : context, missing };
 }
 
-async function generateAdoptionPrompt({ environment, instructions, program, request, root, sessionPrompt, stackPackages }) {
+async function generateAdoptionPrompt({
+  environment, instructions, pendingResources, program, request, root, sessionPrompt, stackPackages,
+}) {
   const blueprint = await readBlueprint(root, { required: true });
   const stack = await readStack(root, { stackPackages });
   const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
@@ -461,7 +475,7 @@ async function generateAdoptionPrompt({ environment, instructions, program, requ
     listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
   ]);
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
-  const { context: inputs, missing } = resourceInputs(environment, stack);
+  const { context: inputs, missing } = resourceInputs(environment, stack, pendingResources);
   return {
     status: 'ready',
     task: 'adopt',
@@ -743,10 +757,12 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
 /**
  * A task's prompt. `environment` is the Env the project's commands receive, which only the caller knows: the CLI's own
  * environment, or the one a host gives a session's commands. The declared resource inputs are checked against it, and
- * reported unknown without it.
+ * reported unknown without it. `pendingResources` names the declared resources ({ component, id }) the host has not
+ * created yet and creates at the session's first command: their inputs are pending, not missing.
  */
 export async function generateProjectPrompt({
   environment = null,
+  pendingResources = [],
   hiddenStackPieces = [],
   projectRoot,
   request = '',
@@ -756,6 +772,10 @@ export async function generateProjectPrompt({
 } = {}) {
   if (!TASKS.has(task)) {
     throw new GenesisError('PROMPT_TASK_INVALID', `Prompt task must be one of: ${[...TASKS].join(', ')}.`);
+  }
+  if (!Array.isArray(pendingResources)
+    || pendingResources.some((entry) => typeof entry?.component !== 'string' || typeof entry?.id !== 'string')) {
+    throw new TypeError('pendingResources lists the resources the host creates later, each as { component, id }.');
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const userRequest = requestText(request, task);
@@ -864,6 +884,7 @@ export async function generateProjectPrompt({
     return generateAdoptionPrompt({
       environment,
       instructions,
+      pendingResources,
       program,
       request: userRequest,
       root,
@@ -917,7 +938,7 @@ export async function generateProjectPrompt({
     buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
     inspectProjectSkills({ projectRoot: root, stack }),
   ]);
-  const { context: inputs, missing } = resourceInputs(environment, stack);
+  const { context: inputs, missing } = resourceInputs(environment, stack, pendingResources);
   // A run over the changes since a commit, a pass's or a Master pass's, carries only the Program they touch.
   const changesSince = run?.commit ?? masterGuidance?.commit ?? null;
   const warnings = [
