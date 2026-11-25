@@ -9,6 +9,17 @@ A pass ends in one of two ways:
 - **Questions for the person:** numbered, each with a recommended answer; the
   pass finishes once they are answered.
 
+The whole test suite runs once, at the end, and only with the person's OK.
+Run focused checks during the pass. Once the work is complete and they pass,
+ask the person whether to run the whole suite, saying what will run and
+roughly how long; run it only on their explicit OK, in this session, never
+detached to outlive it. That question is the person's alone: picking the
+recommendation never answers it. Explain every failure; never call one
+pre-existing or environmental: a missing tool or an environment's refusal is
+a defect to fix, reported with what is missing. Record the pass done only
+after that run passed, or after the person explicitly accepted finishing
+without it, which the report states.
+
 A new test is seen to fail once before it proves anything. A test that locks
 in a protection which already held, the usual result of a security or data
 pass, is no exception: the expected method is to break the product on purpose

@@ -26,8 +26,8 @@ Checklist first
 Ticks need evidence a reader can check
 
 - Tick an item only when it says what was read and checked and points to
-  evidence someone else can verify: a test, by its file and name, that exists
-  and runs in the final whole-suite run; a measurement or output file the run
+  evidence someone else can verify: a test, by its file and name, that exists,
+  is part of the whole suite and passed; a measurement or output file the run
   kept; a commit; or the command run and the refusal it saw.
 - Prose alone, such as "checked, looks fine", never ticks an item the pass asks
   to prove.
@@ -44,8 +44,9 @@ Chunks and several agents
   each chunk to its own agent, as many at once as the host's test budget and
   limits allow, with the checklist as their shared record: one chunk at a time
   takes far longer than the work needs. Coordinate them yourself, and do the
-  cross-subsystem pass and the final whole-suite run yourself, because only
-  the coordinator sees every chunk.
+  cross-subsystem pass and the end of the run (the whole-suite question, and
+  the run if the person allows it) yourself, because only the coordinator sees
+  every chunk. The agents run focused checks only, never the whole suite.
 - A host that runs one agent works through the chunks in turn and still
   completes the whole checklist.
 - After the chunks, make one cross-subsystem pass for what no chunk alone can
@@ -63,7 +64,8 @@ Changes and commits
   people's edits.
 - Nothing of this run stays uncommitted at the end; this replaces the skill's
   instruction to leave the pass as uncommitted work.
-- End with one whole-suite run on the final committed tree.
+- End with focused checks passing on the final committed tree, then ask the
+  person about one whole-suite run, as PASS REPORT says.
 
 Report
 

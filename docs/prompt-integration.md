@@ -338,7 +338,11 @@ Genesis recognises its own run requests, adds the run's `PASS RUN` scope and
 `PASS RECORD` step, and records nothing else. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
-run whole only when it covered all of its scope. A deep run's prompt also
+run whole only when it covered all of its scope. It also runs the whole test
+suite once, at the end, only with the person's OK, and records the pass only
+after that run passed or the person explicitly accepted finishing without it.
+A host that chains passes, as the Master pass does, asks once, after the last
+one, and has each pass recorded only after that answer. A deep run's prompt also
 carries the shared `DEEP RUN` section. A pass the Genesis that serves the
 project cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
 request, and its deep form, of a run over the changes since a base commit the

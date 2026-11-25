@@ -84,8 +84,9 @@ If the scope is ambiguous, ask which section or changes.
 - The prompt says what a review judges. It fixes what it finds within the
   scope: for each defect it writes the test that fails because of it, sees it
   fail, then fixes the code.
-- Run the tests relevant to the scope; report what actually ran and what was not
-  verified, and never report an unrun check as passing.
+- Run the focused tests relevant to the scope; the whole suite waits for the
+  person's OK at the end. Report what actually ran and what was not verified,
+  and never report an unrun check as passing.
 
 Leave the review as ordinary uncommitted work for a later normal commit. Never
 amend or rewrite selected commits.
@@ -96,7 +97,10 @@ an uncommitted change that lands in the review's own commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so a review
 of a section, commits, a base or the current work is never recorded as the
 pass; neither is a review that stopped early, was abandoned or still has
-failing checks.
+failing checks. Take it only after the whole-suite run, asked for once at the
+end, passed with the person's OK, or after the person explicitly accepted
+finishing without it, as `PASS REPORT` says; until the end, run focused checks
+only.
 
 ## Deep run
 

@@ -63,6 +63,11 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /Before changing code, list what it does/u);
   assert.match(inspection.guidance, /A failing test is a defect to explain/u);
   assert.match(inspection.guidance, /A final run is one run of the whole suite on the tree that is pushed/u);
+  // A failure is never waved through as pre-existing or environmental, and the whole suite waits for the person's OK.
+  assert.match(inspection.guidance, /never noise, a "pre-existing" baseline or "environmental"/u);
+  assert.match(inspection.guidance, /A missing tool or an environment's refusal is a defect to fix too: report it, naming what is missing\./u);
+  assert.match(inspection.guidance, /only with the person's explicit OK, asked at the end, once the work is complete and its focused checks pass/u);
+  assert.match(inspection.guidance, /never detached \(`nohup`, `setsid`, a background service\) to outlive it/u);
   assert.match(inspection.guidance, /send one input that breaks each/u);
   assert.match(inspection.guidance, /Never, whatever the context: cap a read its callers treat as complete, or narrow a broad or capped read in code;/u);
   assert.match(inspection.guidance, /A read asks the store for exactly the rows the code uses: filters, sorting, limits, existence checks and counts go in the query, and pickers and lookups search on the server\./u);

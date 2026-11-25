@@ -792,7 +792,9 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     assert.equal(requestOf(prompt), pass.request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a ${pass.title} run over the whole app: the project's own source`, 'u'));
     assert.ok(prompt.trimEnd().endsWith('PASS RECORD\n\n' + [
-      'Only once this pass has finished, make your last step the Genesis',
+      'Only once this pass has finished, and its whole-suite run passed with the',
+      'person\'s OK or the person explicitly accepted finishing without it (the',
+      'report says which), make your last step the Genesis',
       `\`passes done ${pass.id}\` operation, invoked as`,
       `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time in`,
       `\`${pass.id === 'review' ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; leave that change uncommitted with the pass's other`,
@@ -801,6 +803,8 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     ].join('\n')), `${pass.id} ends with its record step`);
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
     assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes${pass.id === 'review' ? '-added' : ''}\\.json\``, 'u'));
+    // Every pass's skill records it only after the whole-suite run the person allowed, or their OK to finish without it.
+    assert.ok(skill.replace(/\s+/gu, ' ').includes("Take it only after the whole-suite run, asked for once at the end, passed with the person's OK, or after the person explicitly accepted finishing without it, as `PASS REPORT` says; until the end, run focused checks only."), pass.id);
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS RECORD|passes done/u);
   // A bare Deslop or UI pass keeps the task's own default, the agent's own changes, and is not the pass.
@@ -856,6 +860,11 @@ const PASS_REPORT = [
   /A pass that runs out of room says what\s+it has not covered yet and carries on in its next turn, a deep run from its\s+checklist\./u,
   /A check that cannot run is made to run, or becomes a question; a\s+broken setup is a question that blocks the pass\./u,
   /When the person said to pick\s+the recommendation, pick it, record the choice in the report and finish\s+without asking\./u,
+  // The whole suite runs once, at the end, only with the person's OK, and the pass is recorded only after it.
+  /The whole test suite runs once, at the end, and only with the person's OK\.\s+Run focused checks during the pass\. Once the work is complete and they pass,\s+ask the person whether to run the whole suite, saying what will run and\s+roughly how long; run it only on their explicit OK, in this session, never\s+detached to outlive it\./u,
+  /That question is the person's alone: picking the\s+recommendation never answers it\./u,
+  /Explain every failure; never call one\s+pre-existing or environmental: a missing tool or an environment's refusal is\s+a defect to fix, reported with what is missing\./u,
+  /Record the pass done only\s+after that run passed, or after the person explicitly accepted finishing\s+without it, which the report states\./u,
   // Fix what it finds within the scope; list only what lies outside it.
   /The pass decides what it looks for, not what it may fix: fix what you find\s+within the scope\. In a run over the whole app, deep or not, almost everything\s+is in scope\./u,
   /Only what lies outside it is left unchanged: in a run over\s+changes, what those changes neither touch nor cause; another repository; a\s+setting only the person can change\./u,
@@ -923,14 +932,15 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     assert.match(prompt, /Before changing anything, write the checklist to the file named above/u);
     assert.match(prompt, /Its items are every file of the project's own source in the scope that\s+PASS RUN states, each read in full, line by line, plus what this pass's skill\s+adds under "Deep run" for its lens\./u);
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
-    assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists\s+and runs in the final whole-suite run; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
+    assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
     assert.match(prompt, /An item not done stays unticked, with its reason: work the run carries on\s+with in its next turn, or a question for the person\. Never tick an item to\s+finish the run\./u);
     assert.match(prompt, /Open with the checklist count, for example "212 of 212 items ticked with\s+evidence", then how many ticks rest on each kind of evidence/u);
     assert.match(prompt, /List every unticked item with its reason/u);
     // The refactor rule is referred to, not restated, and the pass keeps its own limits.
     assert.match(prompt, /The engineering approach's refactor rule, and the "Refactors keep behavior"\s+section of the sanity checks guide, apply to every change\. The pass keeps its\s+own limits on what it may change\./u);
-    assert.match(prompt, /End with one whole-suite run on the final committed tree\./u);
+    assert.match(prompt, /End with focused checks passing on the final committed tree, then ask the\s+person about one whole-suite run, as PASS REPORT says\./u);
+    assert.doesNotMatch(prompt, /End with one whole-suite run/u);
     // The pass's own skill adds only its lens: its items and its cross-subsystem item.
     const lens = skill.slice(skill.indexOf('\n## Deep run\n'));
     assert.match(lens, /^\n## Deep run\n\nWhen the prompt has a `DEEP RUN` section, follow it/u, pass.id);
@@ -960,7 +970,8 @@ test('a deep run gives its chunks to several agents where the host can, and comp
   for (const { pass, prompt } of await deepRuns(t)) {
     assert.match(prompt, /Work in chunks that follow the subsystem map \(`genesis\/subsystems\.md` where\s+the project has one, otherwise its top-level source folders\), the biggest\s+files first/u, pass.id);
     assert.match(prompt, /Where your host can run several agents \(subagents or parallel workers\), give\s+each chunk to its own agent, as many at once as the host's test budget and\s+limits allow, with the checklist as their shared record/u, pass.id);
-    assert.match(prompt, /Coordinate them yourself, and do the\s+cross-subsystem pass and the final whole-suite run yourself/u, pass.id);
+    assert.match(prompt, /Coordinate them yourself, and do the\s+cross-subsystem pass and the end of the run \(the whole-suite question, and\s+the run if the person allows it\) yourself/u, pass.id);
+    assert.match(prompt, /The agents run focused checks only, never the whole suite\./u, pass.id);
     assert.match(prompt, /A host that runs one agent works through the chunks in turn and still\s+completes the whole checklist\./u, pass.id);
     assert.match(prompt, /Say how the run was done: with several agents \(how many, over which chunks\),\s+or as one agent working through the chunks in turn\./u, pass.id);
   }
@@ -1306,14 +1317,18 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
     assert.match(prompt, /PASS REPORT\n\nA pass report is how the person learns what was checked/u);
     // Each pass inside it ends as its own report says: questions stop the Master pass, unless told to pick.
     for (const requirement of PASS_REPORT) assert.match(prompt, requirement, String(request));
-    assert.match(prompt, /Each pass\s+ends as its own PASS REPORT says: a pass with questions for the person stops\s+the Master pass there, unless the person said to pick the recommendation\./u);
+    assert.match(prompt, /Each pass\s+ends as its own PASS REPORT says: a pass with\s+questions for the person stops the Master pass there, unless the person said\s+to pick the recommendation\./u);
+    // Its passes run focused checks; the one whole-suite question, and every record, wait for its end.
+    assert.match(prompt, /Its passes run focused checks and never\s+ask about the whole suite or record themselves: the Master pass asks once, at\s+its end, as PASS REPORT says, then takes each finished pass's PASS RECORD\s+step, in order, before its own\./u);
     assert.match(prompt, /Open the report with the ending reached\./u);
-    assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the final whole-suite\s+run, the questions, and one "Outside this scope" list for every pass\./u);
+    assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the whole-suite run\s+at the end \(or the person's choice to finish without it\), the questions, and\s+one "Outside this scope" list for every pass\./u);
     assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
     assert.ok(prompt.trimEnd().endsWith([
       'PASS RECORD',
       '',
-      'Only once every listed pass has finished or been skipped, make your last step the',
+      'Only once every listed pass has finished or been skipped, and the whole-suite run',
+      'at its end passed with the person\'s OK or the person explicitly accepted finishing',
+      'without it (the report says which), make your last step the',
       'Genesis `passes done master-pass <pass id...>` operation, naming the passes it ran',
       'and leaving out those it skipped, invoked as `.agents/skills/genesis-master-pass/SKILL.md`',
       'says. It records the time and those passes in `genesis/passes-added.json`; commit that change',
@@ -1430,8 +1445,13 @@ test('the Master pass commits each pass before the next starts and gives each pa
   const root = await testProject(t, { stack: [] });
   const skill = await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8');
   // Commits as it goes: each pass committed before the next starts, nothing left uncommitted, each pass's commits reported.
-  assert.match(skill, /Checkpoint before the next pass starts: every change of this pass is\s+committed, in small commits of one checklist item or concern each with\s+messages that say what changed and why; nothing is left uncommitted; and the\s+pass's final whole-suite run passed on the committed tree\./u);
-  assert.match(skill, /commit that change as its last commit, so nothing is\s+left uncommitted/u);
+  assert.match(skill, /Checkpoint before the next pass starts: every change of this pass is\s+committed, in small commits of one checklist item or concern each with\s+messages that say what changed and why; nothing is left uncommitted; and the\s+pass's focused checks pass on the committed tree\./u);
+  assert.match(skill, /commit that change as its last\s+commit, so nothing is left uncommitted/u);
+  // No pass runs the whole suite on its own: the Master pass asks once, at its end, and records every pass after it.
+  assert.match(skill, /A pass is done in the ledger once its work is committed\s+and its focused checks pass; no pass needs a whole run of its own\./u);
+  assert.match(skill, /once every pass\s+is done or skipped it continues at the whole-suite question\./u);
+  assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Only after that run passed, or after the person\s+explicitly accepted finishing without it, record: take each finished pass's\s+own `PASS RECORD` step, in order, each as its own commit, then the prompt's\s+`PASS RECORD` step/u);
+  assert.doesNotMatch(skill, /final whole-suite run passed|committed and tested/u);
   assert.match(skill, /its checklist count and how many ticks rest on each kind of evidence,\s+what changed, its commits,/u);
   assert.match(skill, /A pass that changes behaviour on purpose, such as the security, data or\s+quality pass, states plainly what now behaves differently; a pass that keeps\s+behaviour, such as Deslop, states that behaviour is unchanged and how that was\s+proven\./u);
   // Several agents: each pass's chunks go to them, the passes run one after another, and the report says how.

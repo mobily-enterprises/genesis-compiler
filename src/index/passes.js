@@ -107,16 +107,17 @@ export const PASSES = Object.freeze([
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
 
 /**
- * The Master pass: the passes run deeply, one after another, each as its own Deep run, committed and tested before the
- * next starts. It runs every pass the project offers, or the ones a request names, always in `order`, whatever order
- * they were named in: the review first, so every later pass starts from tested work, then security, so later passes
- * build on the access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a place
- * in `order`; a pass added later takes one there.
+ * The Master pass: the passes run deeply, one after another, each as its own Deep run, committed with its focused checks
+ * passing before the next starts, and one whole-suite run at its end, only with the person's OK. It runs every pass the
+ * project offers, or the ones a request names, always in `order`, whatever order they were named in: the review first,
+ * so every later pass starts from tested work, then security, so later passes build on the access it fixes, and Deslop
+ * last, so it cleans up after what the others changed. Every pass has a place in `order`; a pass added later takes one
+ * there.
  */
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
   title: 'Master pass',
-  description: 'Runs every pass deeply, one after another, or the passes you choose, committing and running the whole test suite after each.',
+  description: 'Runs every pass deeply, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
     'review', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop',

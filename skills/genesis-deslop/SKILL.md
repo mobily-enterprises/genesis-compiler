@@ -165,8 +165,8 @@ create a second architecture or perform unrelated rewrites.
 
 Leave the cleanup as ordinary uncommitted work for review and a later normal
 commit. Never amend or rewrite the selected commits. Run focused checks when
-useful. Final declared checks remain available through the Genesis `verify`
-operation. Summarize the resolved scope and any selected commit identities,
+useful. Final declared checks, through the Genesis `verify` operation, run only
+with the person's OK, at the end. Summarize the resolved scope and any selected commit identities,
 what became simpler, the behaviors checked before and after, files changed,
 checks actually run, each defect fixed apart from the cleanups with its test,
 and what lies outside this scope.
@@ -177,7 +177,9 @@ an uncommitted change that lands in the pass's own commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so a Deslop
 of your own changes, a section or commits is never recorded as the pass;
 neither is a pass that stopped early, was abandoned or still has failing
-checks.
+checks. Take it only after the whole-suite run, asked for once at the end,
+passed with the person's OK, or after the person explicitly accepted finishing
+without it, as `PASS REPORT` says; until the end, run focused checks only.
 
 ## Deep run
 

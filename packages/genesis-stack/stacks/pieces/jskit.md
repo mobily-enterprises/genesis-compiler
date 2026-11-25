@@ -385,8 +385,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   completely: where loading, empty, error and refused states live in a JSKIT
   app, how each refusal carries its own code to `useJskitText()`'s
   `serverMessage()`, and how Playwright forces each state.
-- Run `npm run verify` and the focused Vitest and Playwright tests of the
-  affected screens.
+- Run the focused Vitest and Playwright tests of the affected screens;
+  `npm run verify` is the whole run the pass asks the person about at its end.
 
 ## Data pass
 
@@ -409,8 +409,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   another workspace's rows, `rateLimit` and `config.auth.rateLimits`, the
   first account's setup code, and what `NODE_ENV=production` requires, such as
   `AUTH_LOCAL_SESSION_SECRET`.
-- Try each refusal through `app.inject` on the test server, then run
-  `npm run verify`.
+- Try each refusal through `app.inject` on the test server; `npm run verify`
+  is the whole run the pass asks the person about at its end.
 
 ## User experience pass
 
@@ -421,8 +421,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   one filled next step, a new form's `initialValue` or `createModel`,
   `saveSuccess` for where Save lands, `CrudDeleteAction`'s confirmation, Undo
   in the snackbar, and the app's words through `useJskitText()`.
-- Walk each main task in the host's managed Preview or a Playwright spec, then
-  run `npm run verify`.
+- Walk each main task in the host's managed Preview or a Playwright spec;
+  `npm run verify` is the whole run the pass asks the person about at its end.
 
 ## Speed pass
 
@@ -437,8 +437,9 @@ https://mobily-enterprises.github.io/jskit-ai/
   records with `include` and its selected values by `filter[id]` in one
   request.
 - Compare the whole `npm test` wall time, its slowest files and the build's
-  chunk sizes before and after, then leave `npx jskit check` and
-  `npm run verify` passing.
+  chunk sizes before and after, each whole run only with the person's OK as the
+  speed pass says, and leave `npx jskit check` passing; `npm run verify` is the
+  whole run the pass asks the person about at its end.
 
 ## Verification
 

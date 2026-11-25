@@ -49,8 +49,12 @@ checked by a digest, with the full-history proof kept as one separate check,
 and test files own their data, ports and files so they run in parallel within
 the machine's test budget and identical runs agree. A refactor lists its
 behaviors and their tests first and walks the list again afterwards. A
-failing test is a defect to explain, never rerun, skipped, loosened or carried
-as a baseline, and a final run is one whole run of the pushed tree. Declared
+failing test is a defect to explain, never rerun, skipped, loosened, carried
+as a baseline or called environmental (a missing tool or an environment's
+refusal is a defect to fix, named), and a final run is one whole run of the
+pushed tree, run only with the person's explicit OK, asked at the end once the
+work is complete and its focused checks pass, in the session, never detached
+to outlive it. Declared
 constraints and protections are each tried with an input that breaks them,
 authorization comes from the trusted context before validation answers, and a
 change others depend on fails loudly where the old shape remains. One closing

@@ -327,8 +327,8 @@ unrelated behavior staying unchanged.
 
 The Long checks choice sets how agents handle test suites, builds and other long
 checks. `conservative` runs each one as a single unattended, time-limited
-command that writes its output to a local file and ends with one completion
-signal; the agent does not watch it while it runs and passes this on to agents
+command in the session, never detached to outlive it, that writes its output to
+a local file and ends with one completion signal; the agent does not watch it while it runs and passes this on to agents
 it delegates checks to. It saves the most tokens, and results arrive only when
 each check ends. `normal` lets the agent follow a check's progress and stop a
 clearly broken run early, reacting sooner for more tokens. Both keep the
@@ -384,7 +384,11 @@ each test file independent so files run in parallel and two identical runs
 agree. A refactor lists the behaviors and tests before changing code and walks
 the list again afterwards.
 A failing test is a defect to explain, never noise to rerun, skip or call
-pre-existing, and a final run is one whole run of the pushed tree. Each declared
+pre-existing or environmental (a missing tool or an environment's refusal is a
+defect to fix, naming what is missing), and a final run is one whole run of the
+pushed tree, run only with the person's explicit OK, asked at the end once the
+work is complete and its focused checks pass, in the session, never detached to
+outlive it. Each declared
 constraint and protection is tried with one input that breaks it, access comes
 from the trusted context, and a change others depend on fails loudly where the
 old shape is still used. A short list names what is wrong in any context, such
@@ -696,7 +700,10 @@ their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished and the runs
 it offers, each with the request to send: a pass run's last step, `genesis
 passes done <pass>`, records that in the committed `genesis/passes.json` (for a
-pass added since Genesis 1.10.21, `genesis/passes-added.json`). Every project
+pass added since Genesis 1.10.21, `genesis/passes-added.json`), only after the
+whole-suite run the person allowed at the end passed, or after the person
+explicitly accepted finishing without it; during a pass the agent runs focused
+checks only. Every project
 gets every pass the running Genesis has, whatever `genesis-compiler` it
 declares. See
 [docs/passes.md](docs/passes.md).
@@ -704,8 +711,8 @@ declares. See
 A deep run, such as `Security pass the whole app deeply.`, first writes a
 checklist of every file of the project's own source plus what the pass's lens
 adds (every way in for the security pass, every screen for the UI pass), then
-ticks each item only with evidence a reader can check: a named test in the
-final whole-suite run, a kept measurement or output, a commit, or a command and
+ticks each item only with evidence a reader can check: a named test of the
+whole suite that passed, a kept measurement or output, a commit, or a command and
 the refusal it saw. It splits the work by subsystem across several agents where
 the host can run them, commits its own work in small steps, and opens its report
 with the count of items ticked. `genesis inspect passes` shows its size, the
@@ -720,7 +727,9 @@ A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
 one order: review, security, data, quality, speed, user experience, visual
 identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
-with the whole test suite passing before the next starts; a pass with questions
+with its focused checks passing before the next starts; the whole test suite
+runs once, at the end, only with the person's OK, and every pass is recorded
+after it; a pass with questions
 for the person stops it there until they are answered; a ledger lets an
 interrupted Master pass continue, and one combined report covers every pass.
 Once a Master pass is committed, it also runs over the changes since it: each

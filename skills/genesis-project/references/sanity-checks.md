@@ -292,10 +292,14 @@ old form. A new mechanism replaces the one already doing the job.
 
 **Good:** a failing test is a defect with an owner, in the product or in the
 test. Red CI on the main branch stops the line. A final run is one whole run on
-the tree that is pushed.
+the tree that is pushed, run only with the person's explicit OK, asked at the
+end once the work is complete and its focused checks pass, in the session,
+never detached to outlive it.
 
 **Check:** name each failure's cause; never rerun until green, skip or loosen
-to finish. Compare the tested commit with the pushed one. List every skip with
+to finish, and never call one pre-existing or environmental: a missing tool or
+an environment's refusal is a defect to fix, reported with what is missing.
+Compare the tested commit with the pushed one. List every skip with
 its reason and the run that covers it, against the last run's count. See each
 new test fail once. Diagnosis runs may stop early; a final run runs everything
 and reports what did not run. Report a speed win with its absolute number.
@@ -306,6 +310,9 @@ and reports what did not run. Report a speed win with its absolute number.
   the run reported success (shell).
 - A suite kept a set of "known" failures as a baseline until they hid a new
   regression.
+- An agent reran a half-hour suite on its own several times, detached it to
+  outlive the session, called 27 failures pre-existing and environmental, and
+  was about to record its pass done.
 
 **Outer limit:** a red test on main nobody owns, a suite that needs reruns to
 look green, or dozens of skips nobody can place.

@@ -124,7 +124,7 @@ lens puts on the checklist, under its own `## Deep run`.
   (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
   committed or pushed and survives an interrupted run, which continues it.
 - **Ticks need evidence a reader can check:** a test, by its file and name, that
-  runs in the final whole-suite run; a measurement or output file the run kept;
+  is part of the whole suite and passed; a measurement or output file the run kept;
   a commit; or the command and the refusal it saw. Prose alone never ticks an
   item the pass asks to prove, and an item not done stays unticked with its
   reason: work for the run's next turn, or a question for the person.
@@ -132,16 +132,17 @@ lens puts on the checklist, under its own `## Deep run`.
   (`genesis/subsystems.md`, otherwise the top-level source folders), biggest
   files first. Where the host can run several agents, each chunk goes to its
   own agent, as many as the host's test budget and limits allow, with the
-  checklist as their shared record; the coordinating agent does the
-  cross-subsystem pass, which each lens names, and the final whole-suite run. A
-  host that runs one agent works through the chunks in turn.
+  checklist as their shared record; the agents run focused checks only, and the
+  coordinating agent does the cross-subsystem pass, which each lens names, and
+  the end of the run: the whole-suite question, and the run if the person allows
+  it. A host that runs one agent works through the chunks in turn.
 - **Changes.** The engineering approach's refactor rule applies, and each pass
   keeps its own limits: Deslop's cleanups still keep behaviour, and a defect it
   finds is a separate fix with its own test.
   The run commits its own work as it goes, one checklist item or concern per
   commit with a message saying what changed and why, leaves nothing
-  uncommitted, and ends with one whole-suite run on the final tree. Its pass
-  record lands in its last commit.
+  uncommitted, and ends with focused checks passing on the final tree and the
+  question about one whole-suite run. Its pass record lands in its last commit.
 - **Report.** It opens with the checklist count, for example "212 of 212 items
   ticked with evidence", says how many ticks rest on each kind of evidence,
   lists every unticked item with its reason and every commit, says whether it
@@ -165,6 +166,16 @@ a deep run from its checklist; a check that cannot run is made to run or
 becomes a question; and a broken setup is a question that blocks the pass.
 When the person said to pick the recommendation, the pass picks it, records
 the choice in its report and finishes without asking.
+
+The whole test suite runs once, at the end, only with the person's OK. During
+the pass the agent runs focused checks; once the work is complete and they
+pass, it asks the person whether to run the whole suite, saying what will run
+and roughly how long, and runs it in the session, never detached to outlive
+it. Picking the recommendation never answers that question. Every failure is
+explained, never called pre-existing or environmental: a missing tool or an
+environment's refusal is a defect to fix, reported with what is missing. The
+pass is recorded only after that run passed, or after the person explicitly
+accepted finishing without it, which the report states.
 
 A new test is seen to fail once before it proves anything, and a test that
 locks in a protection which already held, the usual result of a security or
@@ -198,7 +209,8 @@ in different words show only when the code is read.
 
 The Master pass (task `master-pass`) runs passes deeply, one after another, so
 a person can ask for every pass at once and get software that came out of each
-one committed and tested. It is explicit, like every pass.
+one committed, with its focused checks passing, and one whole-suite run at the
+end, only with the person's OK. It is explicit, like every pass.
 
 - **Which passes.** `Master pass the whole app.` runs every pass the project's
   own Genesis offers. Naming passes in brackets after "Master pass" runs only
@@ -221,24 +233,31 @@ one committed and tested. It is explicit, like every pass.
   one committed. A pass that does not apply to the software, such as the UI
   pass for software with no screens, is skipped with its reason.
 - **A checkpoint after each pass:** every change committed, in small commits,
-  and the pass's whole-suite run passing on the committed tree, before the next
-  pass starts. A pass that ends with questions for the person, a blocker such
-  as failing checks it cannot fix among them, stops the Master pass there until
-  they are answered, unless the person said to pick the recommendation.
+  and the pass's focused checks passing on the committed tree, before the next
+  pass starts. No pass runs the whole suite or asks about it. A pass that ends
+  with questions for the person, a blocker such as failing checks it cannot fix
+  among them, stops the Master pass there until they are answered, unless the
+  person said to pick the recommendation.
 - **A ledger** in Git's own directory (`.git/genesis/passes/master-pass.md` in
   an ordinary clone) records the request, each pass's status, its checklist's
-  path, its commits and its checklist count, so an interrupted Master pass
-  continues where it stopped.
-- **Records.** Each pass records itself as it finishes, so its own next run
-  since its last completed one starts there. The Master pass records itself
-  last, with the passes it ran:
-  `genesis passes done master-pass security-pass data-pass deslop`.
+  path, its commits and its checklist count, and at the end the whole-suite
+  question and its answer, so an interrupted Master pass continues where it
+  stopped, at that question once every pass is done.
+- **One whole-suite run, at the end.** Once every pass is done or skipped, the
+  agent asks the person whether to run the whole suite, saying what will run and
+  roughly how long, and runs it only on their OK.
+- **Records.** Only after that run passed, or after the person explicitly
+  accepted finishing without it, each finished pass records itself, in order,
+  then the Master pass records itself last, with the passes it ran:
+  `genesis passes done master-pass security-pass data-pass deslop`. Each pass's
+  own next run since its last completed one starts there.
 - **One combined report:** the ending reached; for each pass, its checklist
   count and kinds of evidence, what changed (what now behaves differently, or,
   for Deslop, that behaviour is unchanged and how that was proven), its commits
   and the choices made for the person; then the passes skipped and why, how the
-  work was split across agents, the final whole-suite run, the questions, and
-  one "Outside this scope" list for every pass.
+  work was split across agents, the whole-suite run at the end (or the
+  person's choice to finish without it), the questions, and one "Outside this
+  scope" list for every pass.
 
 Once a Master pass is committed, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
@@ -331,7 +350,7 @@ genesis inspect passes --json
   "master": {
     "id": "master-pass",
     "title": "Master pass",
-    "description": "Runs every pass deeply, one after another, or the passes you choose, committing and running the whole test suite after each.",
+    "description": "Runs every pass deeply, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
     "request": "Master pass the whole app.",
     "skill": "genesis-master-pass",
     "lastRun": "2026-03-01T12:00:00Z",

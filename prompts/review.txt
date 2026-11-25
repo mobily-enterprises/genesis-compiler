@@ -9,9 +9,10 @@ evidence from inference and state questions that require human intent.
 
 Judge the tests as part of the work, with the project skill's "Verify and
 report" section and the test sections of the sanity checks guide:
-- Run the tests relevant to the change, through the Stack's verification
-  commands or focused checks; a failure is a finding. Report what actually ran
-  and anything not verified; never report an unrun check as passing.
+- Run the focused tests relevant to the change; a failure is a finding. The
+  whole suite waits for the person's OK at the end, as PASS REPORT says. Report
+  what actually ran and anything not verified; never report an unrun check as
+  passing.
 - Changed behavior has tests, new or updated, that would fail without it. Write
   the missing ones as part of this review.
 - A test weakened, skipped, deleted or loosened just to make things pass is a

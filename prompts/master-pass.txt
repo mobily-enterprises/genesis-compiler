@@ -6,16 +6,20 @@ This is an explicitly requested Master pass. It runs the passes listed under
 MASTER PASS deeply, one after another in that order, each as that pass's own
 Deep run from its own prompt. The Master pass adds only the order, the
 checkpoint between passes, the ledger that lets an interrupted Master pass
-continue, and one combined report; each pass's Deep run says how that pass
-works, and each pass keeps its own limits on what it may change. Each pass
-ends as its own PASS REPORT says: a pass with questions for the person stops
-the Master pass there, unless the person said to pick the recommendation.
-Preserve unrelated edits and existing staging: each pass commits only its own
-work.
+continue, one whole-suite question at its end, and one combined report; each
+pass's Deep run says how that pass works, and each pass keeps its own limits
+on what it may change. Each pass ends as its own PASS REPORT says: a pass with
+questions for the person stops the Master pass there, unless the person said
+to pick the recommendation. Preserve unrelated edits and existing staging:
+each pass commits only its own work. Its passes run focused checks and never
+ask about the whole suite or record themselves: the Master pass asks once, at
+its end, as PASS REPORT says, then takes each finished pass's PASS RECORD
+step, in order, before its own.
 
 Open the report with the ending reached. Then report, for each pass in order,
 its checklist count, what changed (what now behaves differently, or, for a
 pass that keeps behaviour, that behaviour is unchanged and how that was
 proven), its commits and the choices made for the person; then the passes
-skipped and why, how the work was split across agents, the final whole-suite
-run, the questions, and one "Outside this scope" list for every pass.
+skipped and why, how the work was split across agents, the whole-suite run
+at the end (or the person's choice to finish without it), the questions, and
+one "Outside this scope" list for every pass.

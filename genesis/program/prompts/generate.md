@@ -132,13 +132,15 @@ deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: its checklist path in Git's own directory for the worktree and the
 shared `prompts/pass-deep.txt` guidance (checklist first, ticks only with
 evidence a reader can check, chunks given to several agents where the host can
-run them, small commits, one final whole-suite run, a report that opens with
-the checklist count); each pass skill's own `## Deep run` adds only its lens's
+run them, small commits, focused checks then one whole-suite run only with the
+person's OK at the end, a report that opens with the checklist count); each pass skill's own `## Deep run` adds only its lens's
 items. Its `PASS RECORD` step commits the record as the run's last commit. A prompt whose
 request is one of them, alone or as its last paragraph, gets a `PASS RUN`
 scope section and, when the Genesis that serves the project runs and records passes, a
-`PASS RECORD` step: once the pass has finished, `genesis passes done <pass>`
-writes the UTC time to the committed `genesis/passes.json` for the passes
+`PASS RECORD` step: once the pass has finished and its whole-suite run passed
+with the person's OK, or the person explicitly accepted finishing without it
+(the shared `prompts/pass-report.txt` asks that question once, at the end),
+`genesis passes done <pass>` writes the UTC time to the committed `genesis/passes.json` for the passes
 Genesis 1.10.21 knew, which it reads, and to `genesis/passes-added.json` for
 every pass added since (`passRecordPath()`), so an older Genesis never meets a
 record it would refuse. Both are objects of pass ids and times that listing and
@@ -195,7 +197,8 @@ pass, each pass's request is `<pass title> deeply: the changes since commit
 <commit>, judged against the whole app.`, which that pass's prompt recognises
 as a deep run over those changes. `genesis passes done master-pass <pass...>`
 records it as `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`
-after each pass recorded itself. A pass that ends with questions for the person
+after each pass recorded itself; its passes run focused checks only, and it asks
+once, at its end, about the whole-suite run, recording every pass after it. A pass that ends with questions for the person
 stops the Master pass there, unless the person said to pick the
 recommendation.
 The listing sizes each deep run and each Master run with `files` and `lines`,

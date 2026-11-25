@@ -368,10 +368,13 @@ function passPromptGuidance({ pass, stack, run, support, report, deep }) {
 }
 
 // A pass's prompt ends with recording the pass, so the record lands in the pass's own commit: with its other changes,
-// left uncommitted, or, for a deep run, which commits its work as it goes, as the run's last commit.
+// left uncommitted, or, for a deep run, which commits its work as it goes, as the run's last commit. Only after the
+// whole-suite run the person allowed passed, or the person accepted finishing without it, as PASS REPORT says.
 function passRecordStep(task, committed) {
   return [
-    'Only once this pass has finished, make your last step the Genesis',
+    'Only once this pass has finished, and its whole-suite run passed with the',
+    'person\'s OK or the person explicitly accepted finishing without it (the',
+    'report says which), make your last step the Genesis',
     `\`passes done ${task}\` operation, invoked as`,
     `\`.agents/skills/genesis-${task}/SKILL.md\` says. It records the time in`,
     ...(committed ? [

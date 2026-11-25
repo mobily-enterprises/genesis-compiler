@@ -54,8 +54,11 @@ their work needs: suite and slowest-file timings are read, test databases are
 prepared once per run, usually from a stored snapshot checked by a digest, with
 one separate full-history check, and test files stay independent so identical
 runs agree. A refactor lists its behaviors and their tests first and walks the
-list again afterwards. A failing test is a defect to explain, not noise or a
-baseline, and a final run is one whole run of the pushed tree. Declared
+list again afterwards. A failing test is a defect to explain, not noise, a
+baseline or "environmental" (a missing tool or an environment's refusal is a
+defect to fix, named), and a final run is one whole run of the pushed tree,
+run only with the person's explicit OK, asked at the end once the work is
+complete and its focused checks pass, in the session, never detached. Declared
 constraints and protections are each tried with an input that breaks them,
 access comes from the trusted context, and a change others depend on fails
 loudly where the old shape remains. A short list names what is wrong in any
@@ -71,8 +74,8 @@ piece names its stack's tools for applying them.
 The person may also choose a project-wide collaboration approach: tone, answer
 length, assumed experience, explanation style, how agents handle long checks,
 and additional authored requirements. For long checks the person chooses
-between conservative handling, where each check runs unattended and reports
-once when it ends, saving the most tokens, and normal handling, where agents
+between conservative handling, where each check runs unattended in the
+session, never detached to outlive it, and reports once when it ends, saving the most tokens, and normal handling, where agents
 follow a check's progress and stop a clearly broken run sooner at a higher
 token cost. Until the person has chosen, the agent asks them once, early,
 before its first long check, records the answer, and works conservatively in
@@ -323,10 +326,12 @@ host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; what a deep run means is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, deeply and one after another in a fixed order
-(the review first, then security, Deslop last), each committed with the whole test suite passing
+(the review first, then security, Deslop last), each committed with its focused checks passing
 before the next starts and a pass's questions stopping it until they are
-answered; it keeps a ledger so an interrupted Master pass
-continues, records itself with the passes it ran, gives one combined report,
+answered; the whole test suite runs once, at its end, only with the person's
+OK; it keeps a ledger so an interrupted Master pass
+continues, records every pass and itself only after that run passed or the
+person accepted finishing without it, gives one combined report,
 and, once one has completed, also runs over the changes since it, each pass
 checking every changed file, the code around it and the whole app for what
 those changes duplicate or leave dead.

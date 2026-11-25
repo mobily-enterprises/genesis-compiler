@@ -176,7 +176,11 @@ need is a finding too, since it lets the next slowdown pass unseen.
 Prove it with the whole suite's wall time before and after, on the same
 machine under the same load, with each phase and the slowest files, and the
 same tests and assertions passing. A faster suite that proves less is not
-faster.
+faster. The whole suite runs only with the person's OK: take the time before
+from its last whole run (CI's, or one the person allowed), and when there is
+none, ask before running it, saying it is the measurement before and roughly
+how long it takes; the time after is the timed whole run at the end. During
+the work, time single files and phases.
 
 ## Client speed
 
@@ -286,8 +290,8 @@ For each wait:
    fix. Assert counts rather than tight times, which change with the machine;
    a time bound, where one is needed, is a generous outer limit set from the
    measured need.
-5. Run the checks the Stack guidance names, and finish with one whole run of
-   the suite, timed.
+5. Run the checks the Stack guidance names; then ask the person about one
+   whole run of the suite, timed, as `PASS REPORT` says.
 
 ## Boundaries
 
@@ -338,7 +342,9 @@ an uncommitted change that lands in the pass's own commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so a speed
 pass of a section, commits or your own changes is never recorded as the pass;
 neither is a pass that stopped early, was abandoned or still has failing
-checks.
+checks. Take it only after the whole-suite run, asked for once at the end,
+passed with the person's OK, or after the person explicitly accepted finishing
+without it, as `PASS REPORT` says; until the end, run focused checks only.
 
 ## Deep run
 

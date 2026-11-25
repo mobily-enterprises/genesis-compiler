@@ -63,10 +63,13 @@ export function masterPassSection({ run, passes, ledger }) {
   ].join('\n');
 }
 
-// A Master pass's prompt ends with recording it, with the passes it ran, as its last commit.
+// A Master pass's prompt ends with recording it, with the passes it ran, as its last commit: after its one whole-suite
+// run, at its end, passed with the person's OK, or the person accepted finishing without it.
 export function masterRecordStep() {
   return [
-    'Only once every listed pass has finished or been skipped, make your last step the',
+    'Only once every listed pass has finished or been skipped, and the whole-suite run',
+    'at its end passed with the person\'s OK or the person explicitly accepted finishing',
+    'without it (the report says which), make your last step the',
     `Genesis \`passes done ${MASTER_PASS.task} <pass id...>\` operation, naming the passes it ran`,
     `and leaving out those it skipped, invoked as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\``,
     `says. It records the time and those passes in \`${ADDED_PASS_RECORD_PATH}\`; commit that change`,
