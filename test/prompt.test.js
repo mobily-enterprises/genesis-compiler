@@ -395,6 +395,37 @@ test('start classifies existing content without depending on a selected structur
   assert.doesNotMatch(result.prompt, /what is being built/u);
 });
 
+test('composing a prompt never builds or reads the code index, so its work does not grow with the codebase', async (t) => {
+  const files = { 'package.json': '{}\n' };
+  for (let index = 0; index < 12; index++) {
+    files[`src/area${index}/records.js`] = `export function listRecords${index}() { return []; }\n`;
+  }
+  const root = await testProject(t, { blueprint: 'People keep records.', files });
+  await writeSubsystemMap(root, [['records', ['genesis/program/records/list-records.md'], '.']]);
+  await mkdir(path.join(root, 'genesis/program/records'), { recursive: true });
+  await writeFile(path.join(root, 'genesis/program/records/list-records.md'), [
+    '# List records', '', 'Lists records.', '', '## Sources', '', '- Main: `src/area0/records.js`', '',
+    '## Public contract', '', '`listRecords0()` returns records.', '', '## Implementation map', '',
+    '- `listRecords0()` — returns the records.', '',
+  ].join('\n'));
+  const tasks = ['work', 'review', 'security-pass', 'describe', 'program', 'adopt'];
+  const compose = (task) => generatePrompt({ projectRoot: root, request: 'Add record filtering.', task });
+  const expected = {
+    machineCity: { path: '.genesis/machine-city.json', indexers: ['javascript'] },
+    programCity: { path: '.genesis/program-city.json', status: 'valid', operations: 1 },
+    query: 'Genesis index operation: <function-or-path...>',
+  };
+  const contexts = [];
+  for (const task of tasks) contexts.push(promptContext((await compose(task)).prompt).codeIndex);
+  // Building the index extracts each source file into the repository's extraction cache: no prompt extracted one.
+  await assert.rejects(access(path.join(root, '.git/genesis-cache')), { code: 'ENOENT' });
+  tasks.forEach((task, index) => assert.deepEqual(contexts[index], expected, task));
+  // Nor does a prompt open the Machine City, which on a large project is tens of megabytes: one no read can open
+  // changes nothing.
+  await mkdir(path.join(root, '.genesis/machine-city.json'), { recursive: true });
+  for (const task of tasks) assert.deepEqual(promptContext((await compose(task)).prompt).codeIndex, expected, task);
+});
+
 test('start prompt owns adoption guidance for an existing uninitialized project', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-start-existing-'));
   t.after(() => rm(root, { recursive: true, force: true }));
