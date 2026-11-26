@@ -117,6 +117,20 @@ Inspection returns per-skill status for valid copies and diagnostics for missing
 or invalid copies; aggregate precedence is invalid, missing, outdated,
 customized (including unmanaged), then current.
 
+The manifest also records, as `genesisVersion`, the `genesis-compiler` release
+of the Genesis that last synchronized the copies (the one that serves the
+project); a manifest written before that has none and is read as before.
+Genesis never downgrades: when the recorded release is newer than its own,
+synchronization installs, replaces and removes nothing (deselected skills and
+Claude links included) and leaves the manifest as it is, and inspection reads
+the copies against that manifest alone, without this Genesis's selection: each
+is current while it is as recorded, customized once changed, missing once gone
+(only that release or a newer one restores it), with an
+`AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
+running an older Genesis, after a platform release pinned a newer one, never
+undoes the newer copies. A recorded release no newer than its own, or none, is
+synchronized as always, and the synchronization records its own release.
+
 The running compiler's package supplies the core skills to every project, in
 every language, whatever `genesis-compiler` its `package.json` declares: a
 declared release serves only the project's own scripts, and Genesis reads the
