@@ -1066,6 +1066,14 @@ The project owns the commands in `genesis/stack.md`:
 - Verify `build`: `npm` `run` `build`
 ```
 
+A host that needs those commands without running them, for example to
+recognise one of them when it is asked to run it, calls
+`inspectVerification({ projectRoot })`. It returns
+`{ contract: "genesis.verification-inspection.v1", stackHash, commands }`, each
+command `{ label, argv }`, from one Stack read: the commands and Stack identity
+`verify` records. It runs, writes and checks nothing, and is no substitute for
+`verify`'s evidence.
+
 ## Inspection
 
 ```bash
@@ -1148,6 +1156,7 @@ import {
   inspectProjectFormat,
   inspectSkills,
   inspectStackSection,
+  inspectVerification,
   installCodex,
   listEngineeringProfiles,
   listStackPieces,
@@ -1277,8 +1286,8 @@ an ownership rejection reports `GIT_REPOSITORY_UNTRUSTED`.
 Normalized results identify their stable public contract in the `contract`
 field: `genesis.collaboration.v1`, `genesis.engineering.v1`,
 `genesis.environment.v2`, `genesis.session-context.v1`,
-`genesis.stack-section.v1`, `genesis.turn-context.v1`, or
-`genesis.verification.v1`. A consumer defines any schema embedded inside the
+`genesis.stack-section.v1`, `genesis.turn-context.v1`,
+`genesis.verification.v1`, or `genesis.verification-inspection.v1`. A consumer defines any schema embedded inside the
 opaque section body.
 
 A host can send the generated prompt to its existing agent:

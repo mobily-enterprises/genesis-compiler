@@ -15,4 +15,5 @@ export const GENESIS_CONTRACTS = Object.freeze({
   stackSection: 'genesis.stack-section.v1',
   turnContext: 'genesis.turn-context.v1',
   verification: 'genesis.verification.v1',
+  verificationInspection: 'genesis.verification-inspection.v1',
 });

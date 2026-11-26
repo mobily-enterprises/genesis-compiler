@@ -28,7 +28,7 @@ import { listStackCatalogPieces } from './index/stack-catalog.js';
 import { addStackPieces, readStack } from './index/stack.js';
 import { uniqueSorted } from './index/utils.js';
 import { inspectProject } from './index/project-inspection.js';
-import { verifyProject } from './index/verification.js';
+import { inspectProjectVerification, verifyProject } from './index/verification.js';
 import { projectSessionContext, projectTurnContext } from './index/session-context.js';
 import { withTrustedGitRepository } from './index/process.js';
 
@@ -240,6 +240,10 @@ export function inspectDerivedArtifacts() {
 
 export function verify(options) {
   return verifyProject(options);
+}
+
+export function inspectVerification(options) {
+  return inspectProjectVerification(options);
 }
 
 export function check(options) {

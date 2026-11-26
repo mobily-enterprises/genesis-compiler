@@ -1,6 +1,6 @@
 import { runProcess } from './process.js';
 import { asDiagnostic } from './errors.js';
-import { gitContext } from './git.js';
+import { gitContext, inspectionRoot } from './git.js';
 import { clearVerification, writeVerification } from './project-state.js';
 import { withStackEnvironmentDefaults } from './stack-environment-defaults.js';
 import { missingStackResources } from './stack-preflight.js';
@@ -95,4 +95,22 @@ export async function verifyProject({
       diagnostics: [asDiagnostic(error)],
     };
   }
+}
+
+/**
+ * The Stack's declared Verification commands, in order, and the Stack identity verify records with them, from one Stack
+ * read. It runs, writes and checks nothing: a host reads it to recognise a declared check, never in place of verify.
+ */
+export async function inspectProjectVerification({
+  projectRoot,
+  rootMode = 'repository',
+  stackPackages = [],
+} = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Verification' });
+  const stack = await readStack(root, { stackPackages });
+  return {
+    contract: GENESIS_CONTRACTS.verificationInspection,
+    stackHash: stack.identityHash,
+    commands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
+  };
 }

@@ -24,9 +24,16 @@ failed run clears prior passing evidence. The Stack identity covers selected
 components, declarations, Verification commands, and opaque consumer sections,
 not Description, Guidance, Adoption, Post-change, Deslop, or Agent Skill prose.
 
+`inspectVerification()` returns the same declared commands, each `{ label, argv }`
+in order, and the Stack identity `verify()` records with them, from one Stack
+read under the `genesis.verification-inspection.v1` contract. It runs, writes
+and checks nothing, so a host can recognise a declared check without composing
+a prompt or indexing the codebase.
+
 ## Implementation map
 
 - `missingStackResources()` — checks generic alternatives declared by Stack data.
 - `withStackEnvironmentDefaults()` — resolves public defaults beneath explicit environment values.
 - `runProcess()` — executes one bounded command without a shell.
 - `writeVerification()` — atomically records passing evidence.
+- `inspectProjectVerification()` — the declared commands and Stack identity, without running them.
