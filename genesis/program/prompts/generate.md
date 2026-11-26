@@ -127,7 +127,8 @@ one without naming them. A pass offers up to three runs, each with a request
 Genesis writes: the whole app; while the commit that recorded its last
 completed run is in `HEAD`'s history, the changes since that commit judged
 against the whole app (`passRecordCommits()` finds every pass's commit with
-Git, in one walk of each record file's history); and,
+Git, in one walk of each record file's history back to a day before the oldest
+recorded run, since a run is committed after its time is recorded); and,
 when the Genesis that serves the project declares the deep-run contract, the whole app
 deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: its checklist path in Git's own directory for the worktree and the

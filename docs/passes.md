@@ -445,7 +445,9 @@ names each file Git knows unchanged by its blob id, whose line count Genesis
 keeps in the repository's Genesis cache, so a listing reads only the files
 changed since Git's index and content it has never counted: a listing costs
 what the changes cost, not the codebase. One walk of each pass record file's
-history finds the commit of every pass's last completed run.
+history finds the commit of every pass's last completed run; it goes back to a
+day before the oldest recorded run, since a run is committed after its time is
+recorded.
 
 ## The Genesis that serves the project
 
