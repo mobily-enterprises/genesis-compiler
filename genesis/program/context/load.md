@@ -27,7 +27,10 @@ catalog, and configured verification commands. This exposes durable setup,
 output, resource, verification, and other consumer operations on demand without
 bloating permanent session guidance. An unmapped path is reported without
 inventing a subsystem. The operation reads project material but changes
-nothing.
+nothing. Only the requested paths' files are indexed, with the Stack the
+context reads; files elsewhere are neither read nor extracted, and `warnings`
+carry those files' extraction diagnostics, never the whole index's, which
+`genesis index` reports.
 Skill freshness and ownership diagnostics remain available in `warnings` and
 the CLI's stderr; outdated copies name the explicit skill synchronization command.
 
@@ -36,7 +39,7 @@ the CLI's stderr; outdated copies name the explicit skill synchronization comman
 - `contextForProjectPaths()` — normalizes paths, selects citing modules, and renders one context document.
 - `inspectProgram()` — supplies the validated source-to-Program relationships.
 - `inspectProjectSkills()` — validates and lists progressively loadable project skills.
-- `buildProjectIndex()` — derives current path-local function facts without writing the City cache.
+- `indexedFunctions()` — extracts (or takes from the extraction cache) the functions of the requested paths' files alone, never the whole index, so a context costs what its paths cost.
 
 Subsystem identities, responsibilities, Program membership, and table associations
 come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;

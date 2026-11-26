@@ -379,6 +379,27 @@ export function stackIndexers(stack) {
   return [...new Set(stack.components.flatMap((component) => component.indexers || []))].sort();
 }
 
+/**
+ * The indexed functions declared under `paths` (repository-relative; '' is the whole project), each as the code index
+ * lists it, with the extraction diagnostics of those paths' files, from those files alone: cached extractions, and the
+ * rest extracted now. Nothing else of the index is built or written, so the work follows the paths asked about, never
+ * the codebase.
+ * @param {{ root: string, stack: object, paths: string[], signal?: AbortSignal }} options
+ */
+export async function indexedFunctions({ root, stack, paths, signal }) {
+  const packageRoots = stackPackageRoots(stack);
+  const includePath = (filePath) => paths.some((target) => !target || filePath === target || filePath.startsWith(`${target}/`))
+    && isProjectContentPath(filePath) && !packageRoots.some((directory) => filePath === directory || filePath.startsWith(`${directory}/`));
+  const files = [...await gitVisibleFileStates(root, { includePath })]
+    .filter(([filePath, state]) => state.exists && !state.symlink && !state.special && state.hash
+      && !cityPathExcluded(filePath, stack.cityExclusions))
+    .map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
+  const { contributions, diagnostics } = await extractCodeIndexes({
+    indexers: stackIndexers(stack), files, projectRoot: root, signal, cacheRoot: await extractionCacheRoot(root, 'extractions'),
+  });
+  return { functions: mergeIndexedFiles(contributions).functions, diagnostics };
+}
+
 export async function buildProjectIndex({
   allowUnresolvedSections = false,
   projectRoot,

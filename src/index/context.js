@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
-import { buildProjectIndex } from './code-index.js';
+import { indexedFunctions } from './code-index.js';
 import { asDiagnostic, GenesisError } from './errors.js';
 import { readEngineering } from './engineering.js';
 import { gitContext } from './git.js';
@@ -60,10 +60,6 @@ function stackContracts(stack) {
   ];
 }
 
-function pathMatchesTarget(filePath, target) {
-  return !target || filePath === target || filePath.startsWith(`${target}/`);
-}
-
 export async function contextForProjectPaths({ paths, projectRoot, stackPackages = [] } = {}) {
   if (!Array.isArray(paths) || paths.length === 0) {
     throw new GenesisError('CONTEXT_PATH_REQUIRED', 'Genesis context requires at least one project path.');
@@ -86,10 +82,8 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     source: await readFile(path.join(root, module.path), 'utf8'),
   })));
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
-  const index = await buildProjectIndex({ projectRoot: root, write: false });
-  const functions = index.functions.filter((entry) => (
-    targets.some((target) => pathMatchesTarget(entry.path, target))
-  ));
+  // Only the requested paths' files are indexed, so the context costs what those paths cost.
+  const { functions, diagnostics: indexDiagnostics } = await indexedFunctions({ root, stack, paths: targets });
   const skills = renderAgentSkillCatalog(projectSkills.skills);
   let programDetails;
   if (program.diagnostic) {
@@ -159,7 +153,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),
       ...projectSkills.diagnostics,
-      ...index.diagnostics,
+      ...indexDiagnostics,
     ],
     functions,
     context: output,
