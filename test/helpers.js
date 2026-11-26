@@ -18,6 +18,9 @@ const usageWebFixtures = path.resolve('test/fixtures/usage-web');
 let emptyRepository;
 
 /** Make `root` an empty Git repository by copying one `git init` made once per test process. */
+// A saved architecture symbol's start: its own where its declaration starts elsewhere, else its line and column.
+export const symbolStart = symbol => symbol.start ?? { line: symbol.line, column: symbol.column };
+
 export async function initGitRepository(root) {
   emptyRepository ??= (async () => {
     const template = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-repository-'));

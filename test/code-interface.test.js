@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { indexCodebase } from '../src/index.js';
-import { testProject } from './helpers.js';
+import { symbolStart, testProject } from './helpers.js';
 
 test('public interfaces retain complete Unicode-safe declarations across every existing language family', async t => {
   const cases = [
@@ -30,15 +30,15 @@ test('public interfaces retain complete Unicode-safe declarations across every e
   const root = await testProject(t, { stack: ['nodejs', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'], sections: [{ name: 'Connected development', lines: ['- Default package type: `npm`'] }], files: Object.fromEntries(cases.map(({ path, source }) => [path, source])) });
   const result = await indexCodebase({ projectRoot: root });
   for (const fixture of cases) await t.test(fixture.path, () => {
-    const symbols = result.machine.architecture.symbols.filter(symbol => symbol.path === fixture.path);
+    const symbols = result.machine.architecture.symbols.filter(symbol => symbol.fileId === `file:${fixture.path}`);
     for (const [name, expected] of fixture.declarations) {
       const symbol = symbols.find(symbol => symbol.name === name);
       assert.ok(symbol, `${name} must be present`);
       assert.equal(symbol.visibility, 'public', name);
-      assert.equal(symbol.rangeAvailable, true, name);
-      const lines = fixture.source.split('\n').slice(symbol.start.line - 1, symbol.end.line);
+      assert.ok(symbol.end, `${name} has a range`);
+      const lines = fixture.source.split('\n').slice(symbolStart(symbol).line - 1, symbol.end.line);
       lines[lines.length - 1] = lines.at(-1).slice(0, symbol.end.column - 1);
-      lines[0] = lines[0].slice(symbol.start.column - 1);
+      lines[0] = lines[0].slice(symbolStart(symbol).column - 1);
       assert.equal(lines.join('\n'), expected, name);
     }
     for (const name of fixture.internal || []) assert.equal(symbols.find(symbol => symbol.name === name)?.visibility, 'internal', name);

@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { getContext, indexCodebase, initialize, validateCityDocument } from '../src/index.js';
 import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from '../src/index/code-index.js';
 import { stableJson, stableJsonParts } from '../src/index/utils.js';
-import { testProject, writeSubsystemMap } from './helpers.js';
+import { symbolStart, testProject, writeSubsystemMap } from './helpers.js';
 
 const exec = promisify(execFile);
 const STACK = ['nodejs','python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell'];
@@ -208,8 +208,73 @@ test('the saved Machine City keeps each function and declaration once, so its si
   assert.deepEqual([...records].filter(([, count]) => count !== 1), [], 'each function and declaration is saved once');
   // Its readers keep every record: the City validates, and the build lists each function and declaration for queries.
   assert.equal(validateCityDocument(saved, 'machine'), saved);
-  assert.equal(saved.schemaVersion, 2);
+  assert.equal(saved.schemaVersion, 3);
   assert.deepEqual([...result.functions, ...result.symbols].map(({ id }) => id).sort(), [...records.keys()].sort());
+});
+
+test('the saved Machine City keeps each file once and each symbol without what its file or its own fields already say', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: {
+      'src/notes.js': '// Notes\nexport const LIMIT = 10;\nexport function listNotes() { return []; }\nexport class Shelf { count() { return 1; } }\n',
+      'src/shelf.js': 'export const shelve = (note) => note;\n',
+      'notes.txt': 'Not indexed.\n',
+    },
+  });
+  const result = await indexCodebase({ projectRoot: root });
+  const saved = JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8'));
+  // Every saved record of a file, by its id; lists of ids that refer to files are not records.
+  const records = new Map();
+  (function collect(value) {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') {
+      if (typeof value.id === 'string' && value.id.startsWith('file:')) records.set(value.id, (records.get(value.id) ?? 0) + 1);
+      Object.values(value).forEach(collect);
+    }
+  })(saved);
+  for (const id of ['file:src/notes.js', 'file:src/shelf.js', 'file:notes.txt']) assert.ok(records.has(id), id);
+  assert.deepEqual([...records].filter(([, count]) => count !== 1), [], 'each file is saved once');
+  assert.equal(saved.buildings, undefined);
+  // A symbol saves no field its file has, nor one its other fields give.
+  const { symbols } = saved.architecture;
+  assert.ok(symbols.length >= 5, 'the source declares values, a function, a class and a method');
+  assert.deepEqual(symbols.filter(symbol => ['path', 'language', 'extractor', 'rangeAvailable'].some(field => field in symbol)).map(({ id }) => id), []);
+  assert.deepEqual(symbols.filter(symbol => symbol.start && symbol.start.line === symbol.line && symbol.start.column === symbol.column).map(({ id }) => id), []);
+  // Nothing is lost: each symbol's file gives what the build's whole record says, and its start and range are the same.
+  const files = new Map(saved.architecture.files.map(file => [file.id, file]));
+  const whole = new Map([...result.functions, ...result.symbols].map(entry => [entry.id, entry]));
+  assert.deepEqual([...whole.keys()].sort(), symbols.map(({ id }) => id).sort());
+  for (const symbol of symbols) {
+    const entry = whole.get(symbol.id);
+    const file = files.get(symbol.fileId);
+    assert.deepEqual([file.path, file.language, file.extractors.includes(entry.extractor)], [entry.path, entry.language, true], symbol.id);
+    assert.deepEqual([symbolStart(symbol), symbol.end], [entry.start ?? { line: entry.line, column: entry.column }, entry.end], symbol.id);
+  }
+  assert.ok(symbols.some(symbol => symbol.start), 'a declaration starting before its name keeps its start');
+  assert.equal(saved.schemaVersion, 3);
+  assert.equal(validateCityDocument(saved, 'machine'), saved);
+  // A copy stored again is refused: a top-level file list, or a symbol's file path.
+  assert.throws(() => validateCityDocument({ ...saved, buildings: [] }, 'machine'), /top-level buildings, functions and symbols must be absent/u);
+  const withPath = structuredClone(saved);
+  withPath.architecture.symbols[0].path = files.get(withPath.architecture.symbols[0].fileId).path;
+  assert.throws(() => validateCityDocument(withPath, 'machine'), { code: 'ARCHITECTURE_INVALID' });
+
+  // A version 2 City, its indexed files also listed as buildings and each symbol whole, still reads.
+  const version2 = {
+    ...saved,
+    schemaVersion: 2,
+    buildings: saved.architecture.files.filter(file => file.analysis !== 'unsupported').map(({ subsystemId: _subsystemId, ...file }) => file),
+    architecture: {
+      ...saved.architecture,
+      schema: 'genesis.architecture.v1',
+      symbols: symbols.map(symbol => ({ ...symbol, path: whole.get(symbol.id).path, language: whole.get(symbol.id).language,
+        extractor: whole.get(symbol.id).extractor, start: symbolStart(symbol), rangeAvailable: Boolean(symbol.end) })),
+    },
+  };
+  assert.equal(validateCityDocument(version2, 'machine'), version2);
+  const pathless = structuredClone(version2);
+  delete pathless.architecture.symbols[0].path;
+  assert.throws(() => validateCityDocument(pathless, 'machine'), { code: 'ARCHITECTURE_INVALID' });
 });
 
 test('City documents are written in parts with the bytes of one stable document', async (t) => {
@@ -349,7 +414,7 @@ test('a project City exclusion leaves example fixtures out of Machine City and i
     machine.architecture.entryPoints.filter(({ kind }) => kind === 'cli-command').map(({ file }) => file),
     ['run.sh'],
   );
-  assert.equal(machine.buildings.some(({ path: filePath }) => filePath.startsWith('examples/')), false);
+  assert.equal(machine.architecture.files.some(({ path: filePath }) => filePath.startsWith('examples/')), false);
 });
 
 test('JSKIT emits exact Machine City regions and package campuses without host inference', async (t) => {
@@ -408,8 +473,8 @@ test('JSKIT emits exact Machine City regions and package campuses without host i
   }, {
     path: 'src/testing', regionId: 'source',
   }]);
-  const byPath = new Map(machine.buildings.map((building) => [building.path, building]));
-  assert.equal(machine.buildings.some(({ path: filePath }) => (
+  const byPath = new Map(machine.architecture.files.map((file) => [file.path, file]));
+  assert.equal(machine.architecture.files.some(({ path: filePath }) => (
     filePath.includes('.test.') || filePath.includes('.spec.') || filePath.startsWith('tests/')
   )), false);
   assert.equal(functions.some(({ name }) => name.endsWith('TestOnly')), false);

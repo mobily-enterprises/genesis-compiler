@@ -50,10 +50,12 @@ test('City documents validate and are returned unchanged', () => {
 
 test('City validation rejects wrong schemas, corrupt fields and broken references', () => {
   rejects({ ...machineCity(), schema: 'genesis.machine-city.v0' }, 'machine', /^Machine City schema must be genesis\.machine-city\.v1\.$/u);
-  rejects({ ...machineCity(), schemaVersion: 3 }, 'machine', /schemaVersion must be 1 or 2\./u);
-  assert.equal(CITY_SCHEMA_VERSION, 2);
+  rejects({ ...machineCity(), schemaVersion: 4 }, 'machine', /schemaVersion must be 1 or 2 or 3\./u);
+  assert.equal(CITY_SCHEMA_VERSION, 3);
   // Version 2 keeps each function once, among the architecture's symbols: a top-level copy is refused.
   rejects({ ...machineCity(), schemaVersion: 2 }, 'machine', /top-level functions and symbols must be absent/u);
+  // Version 3 also keeps each file once, among the architecture's files: top-level buildings are refused.
+  rejects({ ...machineCity(), schemaVersion: 3, functions: undefined }, 'machine', /top-level buildings, functions and symbols must be absent/u);
   rejects(programCity(), 'machine', /schema must be/u);
   const unknownFunction = machineCity();
   unknownFunction.buildings[0].functionIds = ['function:missing'];

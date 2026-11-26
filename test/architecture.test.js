@@ -5,7 +5,7 @@ import test from 'node:test';
 import { indexCodebase, inspectSubsystems } from '../src/index.js';
 import { parseUiDiscovery } from '../src/index/stack-ui-discovery.js';
 import { buildArchitectureFacts, validateArchitectureFacts } from '../src/index/architecture.js';
-import { testProject } from './helpers.js';
+import { symbolStart, testProject } from './helpers.js';
 
 const map = root => `# Subsystems\n\n## \`importer\` Importer\n\nImports customer data.\n\n### Source\n- Directory \`${root}\`\n\n### Program\n- Nothing.\n\n### Data owned\n- Nothing.\n\n### Data used\n- Nothing.\n`;
 
@@ -35,9 +35,9 @@ test('callable ranges include the full declaration and are editor columns with U
   const graph = (await indexCodebase({ projectRoot: root })).machine.architecture;
   const symbol = graph.symbols.find(entry => entry.name === 'café');
   assert.equal(symbol.visibility, 'public');
-  assert.deepEqual(symbol.start, { line: 2, column: 8 });
+  assert.deepEqual(symbolStart(symbol), { line: 2, column: 8 });
   assert.deepEqual(symbol.end, { line: 2, column: 34 });
-  assert.equal(source.split('\n')[1].slice(symbol.start.column - 1, symbol.end.column - 1), 'const café = (x) => x + 1;');
+  assert.equal(source.split('\n')[1].slice(symbolStart(symbol).column - 1, symbol.end.column - 1), 'const café = (x) => x + 1;');
   assert.ok(graph.symbols.some(entry => entry.name === 'Receipt' && entry.kind === 'class' && entry.visibility === 'public'));
 });
 
@@ -69,11 +69,11 @@ test('inline Vue script declaration ranges include the opening-tag column offset
   const graph = (await indexCodebase({ projectRoot: root })).machine.architecture;
   const component = graph.symbols.find(entry => entry.kind === 'component');
   assert.equal(component.visibility, 'public');
-  assert.deepEqual(component.start, { line: 1, column: 1 });
+  assert.deepEqual(symbolStart(component), { line: 1, column: 1 });
   assert.deepEqual(component.end, { line: 3, column: 1 });
   const symbol = graph.symbols.find(entry => entry.name === 'inline');
-  assert.deepEqual(symbol.start, { line: 2, column: 19 });
-  assert.equal(source.split('\n')[1].slice(symbol.start.column - 1, symbol.end.column - 1), 'const inline = () => 7;');
+  assert.deepEqual(symbolStart(symbol), { line: 2, column: 19 });
+  assert.equal(source.split('\n')[1].slice(symbolStart(symbol).column - 1, symbol.end.column - 1), 'const inline = () => 7;');
 });
 
 test('explicit type dependencies retain source evidence without classifying value imports as type-only', async t => {
@@ -119,7 +119,7 @@ test('multiple same-line Vue scripts retain distinct callable identities and ful
   assert.equal(symbols.length, 2);
   assert.equal(new Set(symbols.map(symbol => symbol.id)).size, 2);
   assert.deepEqual(symbols.map(symbol => symbol.column), [source.indexOf('function run() { return "😀"; }') + 1, source.indexOf('function run() { return 2; }') + 1]);
-  for (const [index, symbol] of symbols.entries()) assert.equal(source.slice(symbol.start.column - 1, symbol.end.column - 1), index ? 'function run() { return 2; }' : 'function run() { return "😀"; }');
+  for (const [index, symbol] of symbols.entries()) assert.equal(source.slice(symbolStart(symbol).column - 1, symbol.end.column - 1), index ? 'function run() { return 2; }' : 'function run() { return "😀"; }');
   assert.equal(validateArchitectureFacts(graph), graph);
 });
 
