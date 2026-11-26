@@ -54,9 +54,11 @@ https://mobily-enterprises.github.io/jskit-ai/
   `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under each web `Outputs` target
   (`app` and `test-app`).
 - The `test-app` Outputs target serves the app's browser suite on its own test
-  database: `jskit browser-test-server` runs one worker's server of the
-  `browserTestConfig()` in `playwright.config.mjs`, whose `prepare` module and
-  `env` choose that database and the test controls, so keep that config. Run a
+  database: `jskit browser-test-server` runs the servers of the
+  `browserTestConfig()` in `playwright.config.mjs`, as many as the host's
+  `{workers}` asks for (worker *i* on `{port}`+*i*, each on its own copy of the
+  test database), whose `prepare` module and `env` choose that database and
+  the test controls, so keep that config. Run a
   suite that writes data against it (in a Vibe64 session,
   `vibe64-helper playwright --target test-app npm-run test:e2e`), never against
   the normal target, whose data is the person's.
@@ -275,7 +277,7 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Mode: `interactive`
 - Data: `test`
 - Runtimes: `nodejs`
-- Run `Serve on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}`
+- Run `Serve on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}` `{workers}`
 
 #### Presentation
 
