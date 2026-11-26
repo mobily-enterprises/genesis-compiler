@@ -188,6 +188,30 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
   assert.equal(second.program.programHash, first.program.programHash);
 });
 
+test('the saved Machine City keeps each function and declaration once, so its size follows the code', async (t) => {
+  const root = await testProject(t, {
+    stack: ['nodejs'],
+    files: { 'src/notes.js': 'export const LIMIT = 10;\nexport function listNotes() { const notes = []; return notes; }\nfunction normalizeNote(note) { return note; }\nexport class Shelf { count() { return 1; } }\n' },
+  });
+  const result = await indexCodebase({ projectRoot: root });
+  const saved = JSON.parse(await readFile(path.join(root, MACHINE_CITY_PATH), 'utf8'));
+  // Every saved record of a function or declaration, by its id; lists of ids that refer to them are not records.
+  const records = new Map();
+  (function collect(value) {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') {
+      if (typeof value.id === 'string' && /^(?:function|symbol):/u.test(value.id)) records.set(value.id, (records.get(value.id) ?? 0) + 1);
+      Object.values(value).forEach(collect);
+    }
+  })(saved);
+  assert.ok(records.size >= 5, 'the source declares functions, a method, a class and values');
+  assert.deepEqual([...records].filter(([, count]) => count !== 1), [], 'each function and declaration is saved once');
+  // Its readers keep every record: the City validates, and the build lists each function and declaration for queries.
+  assert.equal(validateCityDocument(saved, 'machine'), saved);
+  assert.equal(saved.schemaVersion, 2);
+  assert.deepEqual([...result.functions, ...result.symbols].map(({ id }) => id).sort(), [...records.keys()].sort());
+});
+
 test('City documents are written in parts with the bytes of one stable document', async (t) => {
   const value = { b: [1, undefined, () => 1, { z: 1, a: [{ y: 2, x: undefined }] }], 10: 'ten', 9: 'nine', a: { d: { c: [[1, 2]], b: null }, skip: undefined }, e: 'é ☃' };
   assert.equal([...stableJsonParts(value)].join(''), stableJson(value, { space: 0 }));
