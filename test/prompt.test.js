@@ -1527,9 +1527,10 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.doesNotMatch(skill, /findings left unchanged|A pass that cannot finish/u);
 });
 
-// A listing's work: the files under `directory` it reads, and the subprocesses it starts.
+// A listing's work: the files under `directory` it reads, and the subprocesses it starts, with their arguments.
 async function listingWork(root, directory) {
   const reads = [];
+  const commands = [];
   let spawns = 0;
   const { readFile: read } = fsPromises;
   const { spawn } = ChildProcess.prototype;
@@ -1539,11 +1540,12 @@ async function listingWork(root, directory) {
   };
   ChildProcess.prototype.spawn = function countedSpawn(...args) {
     spawns += 1;
+    commands.push(args[0]?.args ?? []);
     return spawn.apply(this, args);
   };
   syncBuiltinESMExports();
   try {
-    return { listing: await inspectPasses({ projectRoot: root }), reads, spawns };
+    return { listing: await inspectPasses({ projectRoot: root }), reads, spawns, commands };
   } finally {
     fsPromises.readFile = read;
     ChildProcess.prototype.spawn = spawn;
@@ -1584,6 +1586,66 @@ test('one walk of the project\'s own source sizes every deep run and the Master 
   // subprocesses do not grow with the files.
   assert.deepEqual([sizes[0].reads, sizes[3].reads, sizes[300].reads], [0, 4, 301]);
   assert.equal(sizes[300].spawns, sizes[3].spawns);
+});
+
+test('a pass listing reads no file Git knows unchanged once its content is counted, and finds every recorded pass in one walk of each record file\'s history', async (t) => {
+  const work = {};
+  for (const count of [3, 300]) {
+    const root = await realpath(await testProject(t, { stack: [] }));
+    const source = path.join(root, 'src');
+    await mkdir(source);
+    for (let index = 0; index < count; index += 1) await writeFile(path.join(source, `part${index}.js`), 'one\ntwo\nthree');
+    await writeFile(path.join(source, 'logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x0a]));
+    await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+    await commitAll(root, 'A project');
+    // Every pass and then the Master pass recorded in its own commit, as a Master pass commits them, then more work.
+    const recorded = {};
+    const ids = [...PASSES.map(({ task }) => task), MASTER_PASS.task];
+    for (const [index, pass] of ids.entries()) {
+      await recordPassDone({
+        projectRoot: root, pass, now: new Date(Date.UTC(2026, 2, 1, 10, index)),
+        ...(pass === MASTER_PASS.task ? { passes: PASSES.map(({ task }) => task) } : {}),
+      });
+      recorded[pass] = (await git(root, ['rev-parse', '--short', await commitAll(root, `${pass} done`)])).stdout.trim();
+    }
+    await commitAll(root, 'Later work');
+    const first = await listingWork(root, root + path.sep);
+    const warm = await listingWork(root, root + path.sep);
+    // A changed, an untracked and a deleted file: only the first two are read.
+    await writeFile(path.join(source, 'part0.js'), 'one\ntwo\nthree\nfour');
+    await writeFile(path.join(source, 'new.js'), 'one');
+    await rm(path.join(source, 'part1.js'));
+    const changed = await listingWork(root, root + path.sep);
+    const sourceReads = ({ reads }) => reads.filter((file) => file.startsWith(source + path.sep)).map((file) => path.relative(root, file)).sort();
+    const whole = ({ listing }) => (({ files, lines }) => ({ files, lines }))(listing.master.runs[0]);
+    work[count] = {
+      first: sourceReads(first).length,
+      warm: sourceReads(warm),
+      changed: sourceReads(changed),
+      sizes: [whole(first), whole(warm), whole(changed)],
+      historyWalks: warm.commands.filter((argv) => argv.includes('log')).length,
+    };
+    // Each pass's run since its last completed one starts from the commit that recorded it.
+    for (const pass of [...warm.listing.passes, warm.listing.master]) {
+      const since = pass.runs.find(({ id }) => id === 'since-last');
+      const expected = ids.length - ids.indexOf(pass.id);
+      assert.deepEqual({ commit: since?.commit, commitsSince: since?.commitsSince }, { commit: recorded[pass.id], commitsSince: expected }, pass.id);
+    }
+  }
+  for (const count of [3, 300]) {
+    const { first, warm, changed, sizes, historyWalks } = work[count];
+    // The first listing counts each file's content once (the binary file too, to find it binary); later ones read only
+    // the files changed since Git's index, however many files are unchanged.
+    assert.equal(first, count + 1, `${count} files`);
+    assert.deepEqual(warm, [], `${count} files`);
+    assert.deepEqual(changed, ['src/new.js', 'src/part0.js'], `${count} files`);
+    // The sizes follow the files: a line more in one, a new file of one line, and three lines and a file fewer.
+    assert.deepEqual(sizes[1], sizes[0], `${count} files`);
+    assert.deepEqual(sizes[2], { files: sizes[0].files, lines: sizes[0].lines - 1 }, `${count} files`);
+    // One walk of history for each of the two record files, whatever the number of passes recorded.
+    assert.equal(historyWalks, 2, `${count} files`);
+  }
+  assert.deepEqual([work[300].sizes[0].files - work[3].sizes[0].files, work[300].sizes[0].lines - work[3].sizes[0].lines], [297, 891]);
 });
 
 // Copies of this release's skills under a package.json saying which release they stand for.
