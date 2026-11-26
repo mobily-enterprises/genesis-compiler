@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import fsPromises, { access, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { GENESIS_CONTRACTS, check, inspectEnvironment, inspectVerification, verify } from '../src/index.js';
 import { GenesisError } from '../src/index/errors.js';
@@ -99,6 +102,55 @@ test('failed verification clears prior passing evidence', async (t) => {
   });
   assert.equal(result.status, 'failed');
   await assert.rejects(access(path.join(root, '.genesis/verification.json')));
+});
+
+const git = (root, ...args) => promisify(execFile)('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: root });
+
+// The project files `operation` opens itself, outside Genesis's own files and Git's.
+async function projectFilesOpened(root, operation) {
+  const opened = new Set();
+  const { open, readFile: read } = fsPromises;
+  const record = (file) => {
+    const relative = path.relative(root, path.resolve(String(file)));
+    if (!relative.startsWith('..') && !/^(?:\.git|\.genesis|genesis|\.agents)(?:\/|$)/u.test(relative)) opened.add(relative);
+  };
+  fsPromises.open = function countedOpen(file, ...rest) { record(file); return open.call(this, file, ...rest); };
+  fsPromises.readFile = function countedRead(file, ...rest) { record(file); return read.call(this, file, ...rest); };
+  syncBuiltinESMExports();
+  try {
+    return { result: await operation(), opened: [...opened].sort() };
+  } finally {
+    fsPromises.open = open;
+    fsPromises.readFile = read;
+    syncBuiltinESMExports();
+  }
+}
+
+test('checking verification evidence reads no file Git knows unchanged, so its work follows the changes, not the codebase, and staging or committing keeps it current', async (t) => {
+  for (const count of [3, 300]) {
+    const files = {};
+    for (let index = 0; index < count; index += 1) files[`src/part${index}.js`] = `export const part${index} = ${index};\n`;
+    const root = await realpath(await testProject(t, { commands: ['- Verify `focused`: `node` `test.js`'], files }));
+    await git(root, 'add', '-A');
+    await git(root, 'commit', '-qm', 'Start');
+    await verify({ projectRoot: root, processRunner: async () => {} });
+    const verification = async () => (await check({ projectRoot: root })).verification;
+    const { result, opened } = await projectFilesOpened(root, verification);
+    assert.equal(result, 'current');
+    assert.deepEqual(opened.filter((file) => file.startsWith('src/')), [], `${count} files`);
+
+    await writeFile(path.join(root, 'src/part0.js'), 'export const part0 = -1;\n');
+    assert.equal(await verification(), 'stale');
+    await git(root, 'add', '-A');
+    assert.equal(await verification(), 'stale', 'staging a change does not verify it');
+    await verify({ projectRoot: root, processRunner: async () => {} });
+    await git(root, 'commit', '-qm', 'Change');
+    assert.equal(await verification(), 'current', 'committing verified code keeps it verified');
+    await writeFile(path.join(root, 'src/added.js'), 'export const added = true;\n');
+    assert.equal(await verification(), 'stale', 'an untracked file is code');
+    await rm(path.join(root, 'src/added.js'));
+    assert.equal(await verification(), 'current');
+  }
 });
 
 test('verification applies Stack defaults beneath explicit environment values', async (t) => {
