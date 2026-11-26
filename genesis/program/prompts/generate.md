@@ -207,7 +207,12 @@ per listing (one Git listing, one read per file, never a subprocess per file or
 a walk per pass), counting Git-visible text files outside Genesis's own files,
 the Stack's package folders (`stackPackageRoots()`, which the code index uses
 too) and lockfiles; a Master run since its last completion counts the files
-`git diff <commit>` touches.
+`git diff <commit>` touches. A host whose app is built from other repositories
+(its copies of connected repositories) passes their absolute roots as
+`connectedRoots` to the listing and the prompt alike: the walk counts each
+one's files too, named from the project's root (`connectedSourceNames()`:
+`../connected/<name>/<file>`), and `passRunScope()` names them in a whole or
+deep run's scope, so a deep run's checklist lists their files.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. Generated instructions name Genesis operations
@@ -267,7 +272,8 @@ or repeated prompt.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
 - `masterPassSection()` — lists a Master pass's passes with each one's Deep run request and the Master ledger.
-- `projectSourceLines()` — walks the project's own source once, giving each text file's line count for run sizes.
+- `projectSourceLines()` — walks the project's own source once, and each repository the app is built from, giving each text file's line count for run sizes.
+- `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.

@@ -386,6 +386,14 @@ same object without `inspection`. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
 `security-pass`, `ux-pass`, `speed-pass`, `review`.
 
+A host whose app is built from other repositories beside the project, such as
+its copies of connected repositories, passes their absolute roots as
+`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike. The deep
+runs and the Master pass are then sized over their source too (named from the
+project's root, `../connected/<name>/<file>`), and a run over the whole app,
+deep or not, names them in its PASS RUN scope, so its checklist lists their
+files.
+
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   <run request>` or `generatePrompt({ task: id, request: run.request })`.
 - `title` and `description` are short display text.

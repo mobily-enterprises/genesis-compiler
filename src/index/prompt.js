@@ -29,7 +29,7 @@ import { subsystemOwning } from './subsystems.js';
 import { baseRequest, deepRequest, MASTER_PASS, PASSES } from './passes.js';
 import { inspectPassRecord, passRecordCommit, passRecordPath, readPassRecord, unknownRecordMessage } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
-import { changedSince, projectSourceLines, sourceSize } from './source-size.js';
+import { changedSince, connectedSourceNames, projectSourceLines, sourceSize } from './source-size.js';
 import { runGitText } from './process.js';
 
 const TASKS = new Set([
@@ -208,7 +208,7 @@ function renderPrompt({
     ...(skills ? ['', 'AVAILABLE AGENT SKILLS', '', skills] : []),
     ...(postChange ? ['', 'SELECTED STACK POST-CHANGE GUIDANCE', '', postChange] : []),
     ...(passGuidance?.text ? ['', passGuidance.heading, '', passGuidance.text] : []),
-    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run)] : []),
+    ...(passGuidance?.run ? ['', 'PASS RUN', '', passRunScope(passGuidance.title, passGuidance.run, passGuidance.connected)] : []),
     ...(passGuidance?.deep ? ['', 'DEEP RUN', '', passGuidance.deep] : []),
     ...(passGuidance?.master ? ['', 'MASTER PASS', '', passGuidance.master] : []),
     ...(passGuidance?.report ? ['', 'PASS REPORT', '', passGuidance.report.trim()] : []),
@@ -307,15 +307,25 @@ async function baseRun(root, pass, request, deep) {
 const OWN_SOURCE = 'Generated output, build artifacts, vendored or copied third-party code, dependency directories and '
   + 'lockfiles are never part of it. This scope replaces the task\'s default scope.';
 
-// What a pass run covers, for every pass alike.
-function passRunScope(title, run) {
+// The repositories the app is built from beside the project's own, which a run over the whole app covers too.
+function builtFrom(connected = []) {
+  if (!connected.length) return '';
+  const named = connected.map((name) => `\`${name}\``);
+  const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
+  return `, and the source of the ${named.length > 1 ? 'repositories' : 'repository'} it is built from, ${list}, `
+    + 'every file of it the app takes';
+}
+
+// What a pass run covers, for every pass alike; `connected` names the repositories the app is built from.
+function passRunScope(title, run, connected = []) {
   if (run.id === 'whole') {
-    return `This request is a ${title} run over the whole app: the project's own source in every subsystem, whoever `
-      + `changed it and whenever. ${OWN_SOURCE}`;
+    return `This request is a ${title} run over the whole app: the project's own source in every subsystem`
+      + `${builtFrom(connected)}, whoever changed it and whenever. ${OWN_SOURCE}`;
   }
   if (run.id === 'deep') {
-    return `This request is a deep ${title} run over the whole app: the project's own source in every subsystem, `
-      + `whoever changed it and whenever, worked through item by item as DEEP RUN says. ${OWN_SOURCE}`;
+    return `This request is a deep ${title} run over the whole app: the project's own source in every subsystem`
+      + `${builtFrom(connected)}, whoever changed it and whenever, worked through item by item as DEEP RUN says. `
+      + OWN_SOURCE;
   }
   const from = {
     'since-last': 'the commit of its last completed run',
@@ -353,7 +363,7 @@ async function deepRunGuidance(root, task) {
 // guidance, what every report of the pass states (whatever its scope, so no report overstates its coverage), and its
 // record step: only for one of the pass's own runs, never a run over a base a host chose, and only when the project's
 // own Genesis runs and records it. Null for other tasks.
-function passPromptGuidance({ pass, stack, run, support, report, deep }) {
+function passPromptGuidance({ pass, stack, run, support, report, deep, connected }) {
   if (!pass) return null;
   const recorded = run && !['base', 'deep-base'].includes(run.id) && support.unavailableFor(pass) === null;
   return {
@@ -361,6 +371,7 @@ function passPromptGuidance({ pass, stack, run, support, report, deep }) {
     heading: pass.heading,
     text: stack[pass.field],
     run,
+    connected,
     deep,
     report,
     record: recorded ? passRecordStep(pass.task, Boolean(deep)) : '',
@@ -704,9 +715,12 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * or is null.
  * `master` is the Master pass: the passes it runs, in its order, when it last finished and with which passes, why it
  * cannot run, and its runs, each with the request for every pass and `selectedRequest` for the passes a person chooses.
+ * `connectedRoots`, as for a prompt, are the repositories the app is built from: the deep runs and the Master pass are
+ * sized over their source too.
  */
-export async function inspectProjectPasses({ projectRoot, stackPackages = [] } = {}) {
+export async function inspectProjectPasses({ projectRoot, stackPackages = [], connectedRoots = [] } = {}) {
   const root = (await gitContext(projectRoot)).repositoryRoot;
+  connectedSourceNames(root, connectedRoots);
   const [stack, record, support] = await Promise.all([
     readStack(root, { stackPackages }),
     readPassRecord(root),
@@ -714,8 +728,9 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
   ]);
   const masterUnavailable = support.unavailableFor(MASTER_PASS);
   const masterRecord = record[MASTER_PASS.task] ?? null;
-  // One walk of the project's own source sizes every deep run and the Master pass.
-  const sources = support.deep ? await projectSourceLines(root, stack) : null;
+  // One walk of the project's own source, and of the repositories it is built from, sizes every deep run and the
+  // Master pass.
+  const sources = support.deep ? await projectSourceLines(root, stack, connectedRoots) : null;
   const whole = sources && sourceSize(sources);
   const since = masterUnavailable ? null : await masterSince(root, record);
   const changed = since && sources && sourceSize(sources, await changedSince(root, since.commit));
@@ -761,9 +776,12 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [] } =
  * A task's prompt. `environment` is the Env the project's commands receive, which only the caller knows: the CLI's own
  * environment, or the one a host gives a session's commands. The declared resource inputs are checked against it, and
  * reported unknown without it. `pendingResources` names the declared resources ({ component, id }) the host has not
- * created yet and creates at the session's first command: their inputs are pending, not missing.
+ * created yet and creates at the session's first command: their inputs are pending, not missing. `connectedRoots` are
+ * the absolute roots of the repositories the app is built from beside the project's own (a host's copies of its
+ * connected repositories): a pass's run over the whole app, deep or not, covers their source too.
  */
 export async function generateProjectPrompt({
+  connectedRoots = [],
   environment = null,
   pendingResources = [],
   hiddenStackPieces = [],
@@ -985,6 +1003,7 @@ export async function generateProjectPrompt({
       support: passSupport,
       report: passReport,
       deep: deepGuidance,
+      connected: connectedSourceNames(root, connectedRoots),
     }),
   });
   return {

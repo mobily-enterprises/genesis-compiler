@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import * as genesis from '../src/index.js';
 import { GENESIS_CONTRACTS, generatePrompt, inspectPasses, inspectPromptTasks, recordPassDone } from '../src/index.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
-import { testProject, writeSubsystemMap } from './helpers.js';
+import { initGitRepository, testProject, writeSubsystemMap } from './helpers.js';
 
 const execFileAsync = promisify(execFile);
 // The GENESIS CONTEXT JSON a prompt carries.
@@ -1274,6 +1274,31 @@ const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task 
 test('the Master pass has a place for every pass, the review first, then security, and Deslop last', () => {
   assert.deepEqual(MASTER_PASS.order, MASTER_ORDER);
   assert.deepEqual([...MASTER_PASS.order].sort(), PASSES.map(({ task }) => task).sort(), 'a pass added later takes a place in the order');
+});
+
+test('the repositories the app is built from are in the whole app: deep runs are sized over them and the scope names them', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const copies = path.join(path.dirname(root), `${path.basename(root)}-connected`);
+  t.after(() => rm(copies, { recursive: true, force: true }));
+  const kit = path.join(copies, 'kit');
+  await mkdir(path.join(kit, 'src'), { recursive: true });
+  await initGitRepository(kit);
+  await writeFile(path.join(kit, 'src/screen.js'), 'export const screen = 1;\nexport const more = 2;\n');
+  await writeFile(path.join(kit, 'package-lock.json'), '{}\n');
+  const name = `../${path.basename(copies)}/kit`;
+  const own = (await inspectPasses({ projectRoot: root })).passes[0];
+  const built = (await inspectPasses({ projectRoot: root, connectedRoots: [kit] })).passes[0];
+  const deep = (pass) => pass.runs.find(({ id }) => id === 'deep');
+  // The copy's one source file, never its lockfile, joins the deep run's size, and the Master pass's.
+  assert.deepEqual([deep(built).files - deep(own).files, deep(built).lines - deep(own).lines], [1, 2]);
+  const master = (await inspectPasses({ projectRoot: root, connectedRoots: [kit] })).master.runs[0];
+  assert.deepEqual([master.files, master.lines], [deep(built).files, deep(built).lines]);
+  for (const request of [own.request, deep(own).request]) {
+    const { prompt } = await generatePrompt({ projectRoot: root, task: own.id, request, connectedRoots: [kit] });
+    assert.match(prompt, new RegExp(`the project's own source in every subsystem, and the source of the repository it is built from, \`${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\`, every file of it the app takes, whoever changed it`, 'u'));
+    assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: own.id, request })).prompt, /the source of the repository it is built from/u);
+  }
+  await assert.rejects(inspectPasses({ projectRoot: root, connectedRoots: ['connected/kit'] }), TypeError);
 });
 
 test('the passes listing offers the Master pass with the passes it runs in its order, and its runs', async (t) => {
