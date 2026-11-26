@@ -157,8 +157,9 @@ test("the redis and bucket pieces are technology guidance that declares nothing 
 });
 
 test("jskit's Outputs serve the app's browser suite on its own test database from the first commit, and each database piece binds it", async () => {
-  // A host's Data test target (Vibe64's vibe64-helper playwright --target test-app) runs one worker's server of the
-  // app's browserTestConfig() through JSKIT's own command, which every JSKIT app has.
+  // A host's Data test target (Vibe64's vibe64-helper playwright --target test-app) runs the app's browserTestConfig()
+  // servers through JSKIT's own command, which every JSKIT app has: as many as the host's {workers} asks for, each on
+  // its own copy of the test database.
   const outputs = section("Outputs");
   assert.ok(outputs.includes([
     "### Target `test-app`: Test Preview",
@@ -166,7 +167,7 @@ test("jskit's Outputs serve the app's browser suite on its own test database fro
     "- Mode: `interactive`",
     "- Data: `test`",
     "- Runtimes: `nodejs`",
-    "- Run `Serve on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}`",
+    "- Run `Serve on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}` `{workers}`",
     "",
     "#### Presentation",
     "",
