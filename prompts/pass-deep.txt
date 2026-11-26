@@ -64,8 +64,9 @@ Changes and commits
   people's edits.
 - Nothing of this run stays uncommitted at the end; this replaces the skill's
   instruction to leave the pass as uncommitted work.
-- End with focused checks passing on the final committed tree, then ask the
-  person about one whole-suite run, as PASS REPORT says.
+- End with lint and the tests covering the pass's changes passing, in one run,
+  on the final committed tree, then ask the person about one whole-suite run,
+  as PASS REPORT says.
 
 Report
 

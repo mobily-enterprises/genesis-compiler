@@ -141,8 +141,9 @@ lens puts on the checklist, under its own `## Deep run`.
   finds is a separate fix with its own test.
   The run commits its own work as it goes, one checklist item or concern per
   commit with a message saying what changed and why, leaves nothing
-  uncommitted, and ends with focused checks passing on the final tree and the
-  question about one whole-suite run. Its pass record lands in its last commit.
+  uncommitted, and ends with lint and the tests covering its changes passing,
+  in one run, on the final tree, and the question about one whole-suite run.
+  Its pass record lands in its last commit.
 - **Report.** It opens with the checklist count, for example "212 of 212 items
   ticked with evidence", says how many ticks rest on each kind of evidence,
   lists every unticked item with its reason and every commit, says whether it
@@ -168,8 +169,11 @@ When the person said to pick the recommendation, the pass picks it, records
 the choice in its report and finishes without asking.
 
 The whole test suite runs once, at the end, only with the person's OK. During
-the pass the agent runs focused checks; once the work is complete and they
-pass, it asks the person whether to run the whole suite, saying what will run
+the pass the agent runs focused checks; once the work is complete, it runs lint
+and the tests covering what the pass changed in one run, as the engineering
+approach's "Your own test loop" says after each pass (after a Data pass, the
+database tests too). Once they pass, it asks the person whether to run the
+whole suite, saying what will run
 and roughly how long, and runs it in the session, never detached to outlive
 it. Picking the recommendation never answers that question. Every failure is
 explained, never called pre-existing or environmental: a missing tool or an
@@ -213,7 +217,8 @@ total time and its longest single run, so the cost of its own test loop shows.
 
 The Master pass (task `master-pass`) runs passes deeply, one after another, so
 a person can ask for every pass at once and get software that came out of each
-one committed, with its focused checks passing, and one whole-suite run at the
+one committed, with lint and the tests covering its changes passing in one
+run, and one whole-suite run at the
 end, only with the person's OK. It is explicit, like every pass.
 
 - **Which passes.** `Master pass the whole app.` runs every pass the project's
@@ -238,7 +243,8 @@ end, only with the person's OK. It is explicit, like every pass.
   pass for software with no screens, is skipped with its reason; none is
   skipped, shortened or lightened because it is long, hard or slow.
 - **A checkpoint after each pass:** every change committed, in small commits,
-  and the pass's focused checks passing on the committed tree, before the next
+  and lint and the tests covering the pass's changes passing on the committed
+  tree, in one run (after a Data pass, the database tests too), before the next
   pass starts. No pass runs the whole suite or asks about it. A pass that ends
   with questions for the person, a blocker such as failing checks it cannot fix
   among them, stops the Master pass there until they are answered, unless the

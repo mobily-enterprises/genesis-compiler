@@ -10,9 +10,11 @@ A pass ends in one of two ways:
   pass finishes once they are answered.
 
 The whole test suite runs once, at the end, and only with the person's OK.
-Run focused checks during the pass. Once the work is complete and they pass,
-ask the person whether to run the whole suite, saying what will run and
-roughly how long; run it only on their explicit OK, in this session, never
+Run focused checks during the pass. Once the work is complete, run lint and the
+tests covering what it changed in one run, as the engineering approach's "Your
+own test loop" says after each pass. Once they pass, ask the person whether to
+run the whole suite, saying what will run and roughly how long; run it only on
+their explicit OK, in this session, never
 detached to outlive it. That question is the person's alone: picking the
 recommendation never answers it. Explain every failure; never call one
 pre-existing or environmental: a missing tool or an environment's refusal is

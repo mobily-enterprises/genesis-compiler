@@ -11,10 +11,10 @@ pass's Deep run says how that pass works, and each pass keeps its own limits
 on what it may change. Each pass ends as its own PASS REPORT says: a pass with
 questions for the person stops the Master pass there, unless the person said
 to pick the recommendation. Preserve unrelated edits and existing staging:
-each pass commits only its own work. Its passes run focused checks and never
-ask about the whole suite or record themselves: the Master pass asks once, at
-its end, as PASS REPORT says, then takes each finished pass's PASS RECORD
-step, in order, before its own.
+each pass commits only its own work. Its passes end with lint and the tests
+covering their changes in one run, and never ask about the whole suite or
+record themselves: the Master pass asks once, at its end, as PASS REPORT says,
+then takes each finished pass's PASS RECORD step, in order, before its own.
 
 Open the report with the ending reached. Then report, for each pass in order,
 its checklist count, what changed (what now behaves differently, or, for a

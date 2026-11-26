@@ -134,8 +134,8 @@ deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: its checklist path in Git's own directory for the worktree and the
 shared `prompts/pass-deep.txt` guidance (checklist first, ticks only with
 evidence a reader can check, chunks given to several agents where the host can
-run them, small commits, focused checks then one whole-suite run only with the
-person's OK at the end, a report that opens with the checklist count); each pass skill's own `## Deep run` adds only its lens's
+run them, small commits, lint and the tests covering the pass's changes in one
+run, then one whole-suite run only with the person's OK at the end, a report that opens with the checklist count); each pass skill's own `## Deep run` adds only its lens's
 items. Its `PASS RECORD` step commits the record as the run's last commit. A prompt whose
 request is one of them, alone or as its last paragraph, gets a `PASS RUN`
 scope section and, when the Genesis that serves the project runs and records passes, a
@@ -199,8 +199,8 @@ pass, each pass's request is `<pass title> deeply: the changes since commit
 <commit>, judged against the whole app.`, which that pass's prompt recognises
 as a deep run over those changes. `genesis passes done master-pass <pass...>`
 records it as `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`
-after each pass recorded itself; its passes run focused checks only, and it asks
-once, at its end, about the whole-suite run, recording every pass after it. A pass that ends with questions for the person
+after each pass recorded itself; its passes end with lint and the tests covering
+their changes in one run, and it asks once, at its end, about the whole-suite run, recording every pass after it. A pass that ends with questions for the person
 stops the Master pass there, unless the person said to pick the
 recommendation.
 The listing sizes each deep run and each Master run with `files` and `lines`,

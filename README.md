@@ -400,7 +400,10 @@ the same rules, in the baseline's "Your own test loop" section, which the
 session's opening list and every pass point to: it makes all of a step's
 changes before one run of the narrowest test that covers them, sees new tests
 fail in one batch, and reuses one started server and prepared database across
-runs. A check of its own that is slow, runs files one at a time, rebuilds its
+runs. After each pass it runs lint and only the tests covering that pass's
+changes, in one run (after a Data pass, the database tests too), and the whole
+suite once, at the end. A check of its own that is slow, runs files one at a
+time, rebuilds its
 database each run or needs reruns is a defect it fixes first, or reports at
 once with the numbers when that lies outside the task, and it never skips,
 shortens or lightens a pass, plan step or requested check to save time. Coarse
@@ -741,7 +744,8 @@ A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
 one order: review, security, data, quality, speed, user experience, visual
 identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
-with its focused checks passing before the next starts; the whole test suite
+with lint and the tests covering its changes passing, in one run, before the
+next starts; the whole test suite
 runs once, at the end, only with the person's OK, and every pass is recorded
 after it; a pass with questions
 for the person stops it there until they are answered; a ledger lets an

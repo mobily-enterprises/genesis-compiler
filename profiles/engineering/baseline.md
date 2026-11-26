@@ -8,6 +8,7 @@
 ### Your own test loop
 
 - Make all of a step's changes, then run once, never after each small edit: even fast tests take ages rerun at every change. While iterating, run only the narrowest test that covers the change, and its browser or wider checks once, when the step is done. Run the whole suite or other broad checks only on the person's OK at the end, and as project policy says. See each new test fail once, all in one run: break several behaviors or revert the fix once. Reuse one started server, prepared database and fixtures across runs, preserving required coverage and isolation.
+- After each pass, run lint and only the tests that cover what it changed, batched into one run; after a Data pass, the database tests too, since it changes queries and migrations. The whole suite runs once, at the end: after a Master pass's last pass, or at a single pass's end.
 - When a check fails on one mismatch after another, find them all, from the code under test or every failure of one run, and fix them together before rerunning.
 - A check you rerun that takes minutes, runs files one at a time, rebuilds its database each run or reruns for a flaky helper or the environment is a defect, as in the suite: fix it first, timed before and after, or, outside the task, tell the person at once with its cause and numbers, never paying it silently run after run. Never skip, shorten or lighten a pass, plan step or requested check to save time.
 

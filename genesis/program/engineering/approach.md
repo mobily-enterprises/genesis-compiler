@@ -69,14 +69,18 @@ loop" section, which the session guide's opening list, the project skill, every
 pass skill, the Master pass and `PASS REPORT` point to, says the agent's own
 working checks follow the same rules: it iterates in few runs (all of a step's
 changes, then one run of the narrowest covering test; new tests seen failing in
-one batch; one started server and prepared database reused across runs). A
+one batch; one started server and prepared database reused across runs). Its
+one rule for passes: after each pass, lint and only the tests covering that
+pass's changes, in one run (after a Data pass, the database tests too, since it
+changes queries and migrations), and the whole suite once, at the end, after a
+Master pass's last pass or a single pass's end. A
 check of its own that is slow, runs files one at a time, rebuilds its database
 each run or needs reruns is a defect it fixes first, or reports at once with
 the numbers when that lies outside the task, and no pass, plan step or
 requested check is skipped, shortened or lightened to save time. A last line
 points to the genesis-project skill's
 `references/sanity-checks.md`, which gives each check's examples and outer
-limits on demand, so the always-loaded baseline takes at most 7.6 KB of the
+limits on demand, so the always-loaded baseline takes at most 7.9 KB of the
 36,000-character session guide. Stack pieces name each stack's tools for the
 checks; the baseline and guide stay stack-neutral.
 Project policy and explicit user requests still govern broad and final checks.

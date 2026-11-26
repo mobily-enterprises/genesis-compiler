@@ -326,8 +326,8 @@ host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; what a deep run means is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, deeply and one after another in a fixed order
-(the review first, then security, Deslop last), each committed with its focused checks passing
-before the next starts and a pass's questions stopping it until they are
+(the review first, then security, Deslop last), each committed with lint and the tests covering
+its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's
 OK; it keeps a ledger so an interrupted Master pass
 continues, records every pass and itself only after that run passed or the

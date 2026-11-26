@@ -24,8 +24,8 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   const baseline = await readFile(new URL('../profiles/engineering/baseline.md', import.meta.url), 'utf8');
   // 6,656 until the rules on fixing one mismatch after another together and on a test slow to get ready added 226;
   // 6,882 until the "Your own test loop" section, which took in the focused-checks rule and two new ones, and the
-  // "Sanity checks" heading brought it to 7,599.
-  assert.ok(baseline.length <= 7599,
+  // "Sanity checks" heading brought it to 7,599; 7,879 with the rule for testing after each pass.
+  assert.ok(baseline.length <= 7879,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
@@ -85,6 +85,9 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /## Universal complexity gate\n\n- Every implementation must be easy to reason about/u);
   assert.match(inspection.guidance, /stop before writing it\.[^\n]*\n\n### Your own test loop\n\n- Make all of a step's changes, then run once, never after each small edit: even fast tests take ages rerun at every change\. While iterating, run only the narrowest test that covers the change, and its browser or wider checks once, when the step is done\. Run the whole suite or other broad checks only on the person's OK at the end, and as project policy says\./u);
   assert.match(inspection.guidance, /See each new test fail once, all in one run: break several behaviors or revert the fix once\. Reuse one started server, prepared database and fixtures across runs, preserving required coverage and isolation\.\n/u);
+  // The one rule for testing during passes: lint and the tests covering a pass's changes in one run after each pass,
+  // the database tests too after a Data pass, and the whole suite once, at the end.
+  assert.match(inspection.guidance, /isolation\.\n- After each pass, run lint and only the tests that cover what it changed, batched into one run; after a Data pass, the database tests too, since it changes queries and migrations\. The whole suite runs once, at the end: after a Master pass's last pass, or at a single pass's end\.\n/u);
   assert.match(inspection.guidance, /- A check you rerun that takes minutes, runs files one at a time, rebuilds its database each run or reruns for a flaky helper or the environment is a defect, as in the suite: fix it first, timed before and after, or, outside the task, tell the person at once with its cause and numbers, never paying it silently run after run\. Never skip, shorten or lighten a pass, plan step or requested check to save time\.\n\n### Sanity checks\n\n- A request, job or test costs/u);
   assert.match(inspection.guidance, /Support offline field work/u);
 });

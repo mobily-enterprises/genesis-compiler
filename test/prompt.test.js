@@ -839,8 +839,12 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     // Its report ends with what its own test loop cost, so an agent that reruns after every edit shows it.
     const who = { deslop: 'cleanup', review: 'review' }[pass.id] || 'pass';
     assert.ok(skill.replace(/\s+/gu, ' ').includes(`End the report with one line: how many test runs the ${who} made, their total time and its longest single run.`), pass.id);
-    // Where every pass says how it runs its checks, it points at the engineering approach's own test loop.
-    assert.ok(skill.replace(/\s+/gu, ' ').includes('run focused checks only. Work as the engineering approach\'s "Your own test loop" says: fix in groups, run the narrow files that cover each group once, and leave the full run to the pass\'s end.'), pass.id);
+    // Where every pass says how it runs its checks, it points at the engineering approach's own test loop: after the
+    // pass, lint and the tests covering its changes in one run, a Data pass's database tests among them.
+    const after = pass.id === 'data-pass'
+      ? 'then lint, the tests covering the pass\'s changes and the database tests in one run'
+      : 'then lint and the tests covering the pass\'s changes in one run';
+    assert.ok(skill.replace(/\s+/gu, ' ').includes(`run focused checks only. Work as the engineering approach's "Your own test loop" says: fix in groups, run the narrow files that cover each group once, ${after}, and leave the full run to the pass's end.`), pass.id);
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS RECORD|passes done/u);
   // A bare Deslop or UI pass keeps the task's own default, the agent's own changes, and is not the pass.
@@ -897,7 +901,7 @@ const PASS_REPORT = [
   /A check that cannot run is made to run, or becomes a question; a\s+broken setup is a question that blocks the pass\./u,
   /When the person said to pick\s+the recommendation, pick it, record the choice in the report and finish\s+without asking\./u,
   // The whole suite runs once, at the end, only with the person's OK, and the pass is recorded only after it.
-  /The whole test suite runs once, at the end, and only with the person's OK\.\s+Run focused checks during the pass\. Once the work is complete and they pass,\s+ask the person whether to run the whole suite, saying what will run and\s+roughly how long; run it only on their explicit OK, in this session, never\s+detached to outlive it\./u,
+  /The whole test suite runs once, at the end, and only with the person's OK\.\s+Run focused checks during the pass\. Once the work is complete, run lint and the\s+tests covering what it changed in one run, as the engineering approach's "Your\s+own test loop" says after each pass\. Once they pass, ask the person whether to\s+run the whole suite, saying what will run and roughly how long; run it only on\s+their explicit OK, in this session, never\s+detached to outlive it\./u,
   /That question is the person's alone: picking the\s+recommendation never answers it\./u,
   /Explain every failure; never call one\s+pre-existing or environmental: a missing tool or an environment's refusal is\s+a defect to fix, reported with what is missing\./u,
   /Record the pass done only\s+after that run passed, or after the person explicitly accepted finishing\s+without it, which the report states\./u,
@@ -979,7 +983,7 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     assert.match(prompt, /List every unticked item with its reason/u);
     // The refactor rule is referred to, not restated, and the pass keeps its own limits.
     assert.match(prompt, /The engineering approach's refactor rule, and the "Refactors keep behavior"\s+section of the sanity checks guide, apply to every change\. The pass keeps its\s+own limits on what it may change\./u);
-    assert.match(prompt, /End with focused checks passing on the final committed tree, then ask the\s+person about one whole-suite run, as PASS REPORT says\./u);
+    assert.match(prompt, /End with lint and the tests covering the pass's changes passing, in one run,\s+on the final committed tree, then ask the person about one whole-suite run,\s+as PASS REPORT says\./u);
     assert.doesNotMatch(prompt, /End with one whole-suite run/u);
     // The pass's own skill adds only its lens: its items and its cross-subsystem item.
     const lens = skill.slice(skill.indexOf('\n## Deep run\n'));
@@ -1383,8 +1387,8 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
     // Each pass inside it ends as its own report says: questions stop the Master pass, unless told to pick.
     for (const requirement of PASS_REPORT) assert.match(prompt, requirement, String(request));
     assert.match(prompt, /Each pass\s+ends as its own PASS REPORT says: a pass with\s+questions for the person stops the Master pass there, unless the person said\s+to pick the recommendation\./u);
-    // Its passes run focused checks; the one whole-suite question, and every record, wait for its end.
-    assert.match(prompt, /Its passes run focused checks and never\s+ask about the whole suite or record themselves: the Master pass asks once, at\s+its end, as PASS REPORT says, then takes each finished pass's PASS RECORD\s+step, in order, before its own\./u);
+    // Its passes end with lint and their tests in one run; the one whole-suite question, and every record, wait for its end.
+    assert.match(prompt, /Its passes end with lint and the tests\s+covering their changes in one run, and never ask about the whole suite or\s+record themselves: the Master pass asks once, at its end, as PASS REPORT says,\s+then takes each finished pass's PASS RECORD step, in order, before its own\./u);
     assert.match(prompt, /Open the report with the ending reached\./u);
     assert.match(prompt, /its commits and the choices made for the person; then the passes\s+skipped and why, how the work was split across agents, the whole-suite run\s+at the end \(or the person's choice to finish without it\), the questions, and\s+one "Outside this scope" list for every pass\./u);
     assert.doesNotMatch(prompt, /findings left\s+unchanged/u);
@@ -1510,10 +1514,10 @@ test('the Master pass commits each pass before the next starts and gives each pa
   const root = await testProject(t, { stack: [] });
   const skill = await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8');
   // Commits as it goes: each pass committed before the next starts, nothing left uncommitted, each pass's commits reported.
-  assert.match(skill, /Checkpoint before the next pass starts: every change of this pass is\s+committed, in small commits of one checklist item or concern each with\s+messages that say what changed and why; nothing is left uncommitted; and the\s+pass's focused checks pass on the committed tree\./u);
+  assert.match(skill, /Checkpoint before the next pass starts: every change of this pass is\s+committed, in small commits of one checklist item or concern each with\s+messages that say what changed and why; nothing is left uncommitted; and\s+lint and the tests covering this pass's changes pass on the committed tree,\s+in one run, as the engineering approach's "Your own test loop" says after\s+each pass \(after a Data pass, the database tests too\)\./u);
   assert.match(skill, /commit that change as its last\s+commit, so nothing is left uncommitted/u);
   // No pass runs the whole suite on its own: the Master pass asks once, at its end, and records every pass after it.
-  assert.match(skill, /A pass is done in the ledger once its work is committed\s+and its focused checks pass; no pass needs a whole run of its own\./u);
+  assert.match(skill, /A pass is done in the ledger once its work is committed\s+and its run of lint and its tests passes; no pass needs a whole run of its own\./u);
   // Each pass works in the engineering approach's own test loop, and none is lightened because it is slow.
   assert.match(skill, /It works as the engineering approach's "Your own test\s+loop" says: it fixes in groups, runs the narrow files that cover each group\s+once, and leaves the full run to the Master pass's end\./u);
   assert.match(skill, /Never skip, shorten or lighten a pass because it is long, hard or\s+slow: a slow check is a defect to fix first, as the engineering approach says\./u);
