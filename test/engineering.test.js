@@ -22,7 +22,8 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   assert.match(profiles[0].description, /Small, direct changes/u);
   assert.match(profiles[2].guidance, /threat model/u);
   const baseline = await readFile(new URL('../profiles/engineering/baseline.md', import.meta.url), 'utf8');
-  assert.ok(baseline.length <= 6656,
+  // 6,656 until the rules on fixing one mismatch after another together and on a test slow to get ready added 226.
+  assert.ok(baseline.length <= 6882,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
@@ -72,6 +73,10 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /A read asks the store for exactly the rows the code uses: filters, sorting, limits, existence checks and counts go in the query, and pickers and lookups search on the server\./u);
   assert.doesNotMatch(inspection.guidance, /fails above a fixed query or time budget/u);
   assert.match(inspection.guidance, /A time limit catches a hang; it does not fix slowness/u);
+  // A check failing on one mismatch after another is fixed a round at a time, and a test slow to get ready is measured
+  // before it runs again, not rerun one fix at a time.
+  assert.match(inspection.guidance, /When a check fails on one mismatch after another, find them all, from the code under test or every failure of one run, and fix them together before rerunning\./u);
+  assert.match(inspection.guidance, /slower than its work needs, as when one test takes minutes to get ready, measure where the time goes before its next run and fix the cause; never raise a time limit/u);
   assert.match(inspection.guidance, /Support offline field work/u);
 });
 
