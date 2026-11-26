@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-import { check, verify } from '../src/index.js';
+import { GENESIS_CONTRACTS, check, inspectEnvironment, inspectVerification, verify } from '../src/index.js';
 import { GenesisError } from '../src/index/errors.js';
 import { testProject, writeSubsystemMap } from './helpers.js';
 
@@ -47,6 +47,42 @@ Project implementation advice.
 
   await writeFile(path.join(root, 'src/value.js'), 'export const value = 2;\n');
   assert.equal((await check({ projectRoot: root })).verification, 'stale');
+});
+
+// A host reads the declared checks to recognise one (a placement, a label), not to run them: one Stack read, the same
+// commands and Stack identity verify records, and nothing run or written.
+test('inspectVerification returns the declared Verification commands and the Stack identity, running nothing', async (t) => {
+  const root = await testProject(t, {
+    stack: [],
+    commands: ['- Verify `tests`: `npm` `test`', '- Verify `browser`: `npx` `playwright` `test` `--project=chromium`'],
+  });
+  const inspection = await inspectVerification({ projectRoot: root });
+  assert.deepEqual(inspection, {
+    contract: GENESIS_CONTRACTS.verificationInspection,
+    stackHash: (await inspectEnvironment({ projectRoot: root })).stackHash,
+    commands: [
+      { label: 'tests', argv: ['npm', 'test'] },
+      { label: 'browser', argv: ['npx', 'playwright', 'test', '--project=chromium'] },
+    ],
+  });
+  assert.equal(GENESIS_CONTRACTS.verificationInspection, 'genesis.verification-inspection.v1');
+  assert.match(inspection.stackHash, /^sha256:[0-9a-f]{64}$/u);
+  await assert.rejects(access(path.join(root, '.genesis/verification.json')), { code: 'ENOENT' });
+
+  // The Stack's identity follows its Verification section, as verify's evidence does.
+  const stackPath = path.join(root, 'genesis/stack.md');
+  await writeFile(stackPath, (await readFile(stackPath, 'utf8')).replace(/\n- Verify `browser`:[^\n]*/u, ''));
+  const changed = await inspectVerification({ projectRoot: root });
+  assert.deepEqual(changed.commands, [{ label: 'tests', argv: ['npm', 'test'] }]);
+  assert.notEqual(changed.stackHash, inspection.stackHash);
+  assert.equal(changed.stackHash, (await inspectEnvironment({ projectRoot: root })).stackHash);
+
+  const none = await testProject(t, { stack: [] });
+  assert.deepEqual(await inspectVerification({ projectRoot: none }), {
+    contract: GENESIS_CONTRACTS.verificationInspection,
+    stackHash: (await inspectEnvironment({ projectRoot: none })).stackHash,
+    commands: [],
+  });
 });
 
 test('failed verification clears prior passing evidence', async (t) => {

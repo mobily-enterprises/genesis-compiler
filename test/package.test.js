@@ -43,6 +43,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'inspectStackSection',
     'inspectStackSections',
     'inspectSubsystems',
+    'inspectVerification',
     'installCodex',
     'installParsers',
     'listEngineeringProfiles',
