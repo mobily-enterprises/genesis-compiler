@@ -88,6 +88,22 @@ ${wrappedNames('Fields:', STACK_CUSTOMIZATION_FIELD_NAMES, '  ')}
   task), genesis context <path...> for Description and Guidance. genesis check
   names what a malformed file must change.
 
+Program modules:
+  Each genesis/program/<path>/<operation>.md explains one public operation:
+    # <operation name>
+    <why the boundary exists>
+    ## Sources
+    - Main: \`path/to/source\`    the one file to start reading, in the
+                                 module's own subsystem
+    - \`path/to/source\`          each other source, once
+    ## Public contract
+    <inputs, outputs, effects, failures and guarantees>
+  Each Sources bullet is a project file path alone in backticks, with nothing
+  after it: name functions in the Public contract or in an optional
+  ## Implementation map. genesis/subsystems.md assigns each module to one
+  subsystem. genesis check names the file and line of a malformed module and
+  what to change.
+
 Genesis generates prompts; it never starts or manages an AI agent. Give the
 prompt to the agent you already use. Review all edits through the ordinary Git
 diff, then run genesis verify for the Stack's concrete checks.

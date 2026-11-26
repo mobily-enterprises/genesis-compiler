@@ -13,7 +13,8 @@ const CONCEPT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const SOURCE_FORM = 'Each Sources bullet is a project file path alone in backticks, - `path/to/source`, '
   + 'and exactly one of them is the reading anchor, - Main: `path/to/source`; only these bullets sit between '
   + '`## Sources` and `## Public contract`.';
-const PROGRAM_GUIDE = 'See the Program module format in .agents/skills/genesis-program/SKILL.md.';
+// Every consumer has `genesis --help`; a skill's installed copy exists only after a skill sync.
+const PROGRAM_GUIDE = 'See Program modules in `genesis --help`.';
 
 // A Program module is the project's own file: each refusal names it, the line when there is one, what to change and
 // where the format is.

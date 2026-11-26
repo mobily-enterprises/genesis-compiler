@@ -44,6 +44,6 @@ anchor its parent. Missing or multiple anchors, missing source files
 and ownership mismatches report actionable diagnostics. Every Program refusal
 names the module and, where there is one, its line (`path:line:`), says what to
 change and the form allowed (a Sources bullet is a backticked path alone, one of
-them `- Main:`), and points to the genesis-program skill's module format. Other cited files may
+them `- Main:`), and points to Program modules in `genesis --help`, which states that form. Other cited files may
 belong to shared subsystems. Genesis never guesses an anchor from list order.
 Program inspection and City facts expose the authored `mainSource` path to hosts.

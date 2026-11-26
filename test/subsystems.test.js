@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
+import { mkdir, rename, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { inspectSubsystems, getContext, indexCodebase, generatePrompt, initialize, inspectProject } from '../src/index.js';
@@ -176,7 +176,7 @@ test('a project-root owner cannot take a one-letter subsystem anchor', async t =
 
 test('every Program refusal names the module, its line, what to change and where the format is', async t => {
   const root = await fixture(t);
-  const guide = '.agents/skills/genesis-program/SKILL.md';
+  const guide = 'See Program modules in `genesis --help`.';
   const module = (sources, contract = 'Returns a form.') => `# Render\n\nRenders forms.\n\n## Sources\n${sources}\n\n## Public contract\n${contract}\n`;
   const cases = [
     // A session stopped at "needs distinct backticked source bullets" for function names after the paths.
@@ -198,14 +198,10 @@ test('every Program refusal names the module, its line, what to change and where
       assert.ok(error.message.startsWith(line === undefined ? `${file}: ` : `${file}:${line}: `), error.message);
       assert.equal(error.details.line, line, error.message);
       for (const phrase of phrases) assert.ok(error.message.includes(phrase), `${error.message}\nlacks: ${phrase}`);
-      assert.ok(error.message.endsWith(`See the Program module format in ${guide}.`), error.message);
+      assert.ok(error.message.endsWith(guide), error.message);
       return true;
     });
   }
-  // The guide the refusals name states the Sources form.
-  const skill = await readFile(new URL('../skills/genesis-program/SKILL.md', import.meta.url), 'utf8');
-  assert.match(skill, /nothing after the path/u);
-
   // A Main source outside the module's subsystem names that line and the directory it must come from.
   await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``), entry('library').replace('- Directory `library`', '- Directory `src/nested`')));
   await mkdir(path.join(root, 'src/nested'));

@@ -61,6 +61,24 @@ test('CLI help shows how to customize a selected Stack component, naming every f
   }
 });
 
+test('CLI help states the Program module form that every Program refusal points to', async () => {
+  const { stdout } = await succeeds(['--help']);
+  const section = stdout.split('\nProgram modules:\n')[1]?.split('\n\n')[0];
+  assert.ok(section, stdout);
+  assert.ok(section.split('\n').every((line) => line.length <= 80), section);
+  const text = section.replace(/\s+/gu, ' ');
+  for (const expected of [
+    'genesis/program/',
+    '## Sources',
+    '- Main: `path/to/source`',
+    '- `path/to/source`',
+    '## Public contract',
+    '## Implementation map',
+    'a project file path alone in backticks, with nothing after it',
+    'genesis check',
+  ]) assert.ok(text.includes(expected), `${expected}\n${section}`);
+});
+
 test('CLI Deslop defaults to the agent task and preserves explicit commit requests', async (t) => {
   const root = await testProject(t, { stack: [] });
   for (const [operands, expected] of [
