@@ -40,14 +40,13 @@ function blobId(format, content) {
 const STATUS_PATH_FIELD = { 1: 8, 2: 9, u: 10 };
 
 /**
- * The identity of each ordinary Git-visible file at `projectRoot` (a repository root), as `git add` would record it:
- * `{ oid, mode }`, or both null for a folder or special file. A file Git's status shows unchanged takes its index entry,
- * which Git keeps current from the file's metadata without reading it; a changed or untracked file is hashed by
- * `git hash-object` as Git would store it, so staging or committing a file never changes its identity. The work follows
- * the changed files, never the size of the codebase. Sorted by path, like `visiblePaths()`.
- * @returns {Promise<Map<string, { oid: string | null, mode: number | null }>>}
+ * The Git-visible files at `projectRoot` (a repository root) that `includePath` accepts, as Git's status sees them:
+ * `unchanged`, each file whose working copy Git knows matches its index entry, with that entry's `{ oid, mode }`,
+ * which Git keeps current from the file's metadata without reading it; and `changed`, the others (modified, added,
+ * untracked, deleted or unmerged), sorted. Two Git processes, whatever the size of the codebase.
+ * @returns {Promise<{ unchanged: Map<string, { oid: string, mode: number }>, changed: string[] }>}
  */
-export async function gitVisibleFileIdentities(projectRoot, { includePath = () => true } = {}) {
+export async function gitVisibleFileChanges(projectRoot, { includePath = () => true } = {}) {
   const [index, status] = await Promise.all([
     runGit(projectRoot, ['ls-files', '-z', '--stage', '--', '.']),
     // Status compares the index with the working tree; it never rewrites the index here.
@@ -55,13 +54,13 @@ export async function gitVisibleFileIdentities(projectRoot, { includePath = () =
       env: { GIT_OPTIONAL_LOCKS: '0' },
     }),
   ]);
-  const identities = new Map();
+  const unchanged = new Map();
   for (const entry of index.stdout.toString('utf8').split('\0')) {
     const tab = entry.indexOf('\t');
     if (tab < 0) continue;
     const [mode, oid] = entry.slice(0, tab).split(' ');
     const file = entry.slice(tab + 1);
-    if (includePath(file)) identities.set(file, { oid, mode: Number.parseInt(mode, 8) });
+    if (includePath(file)) unchanged.set(file, { oid, mode: Number.parseInt(mode, 8) });
   }
   const changed = new Set();
   const entries = status.stdout.toString('utf8').split('\0');
@@ -75,10 +74,23 @@ export async function gitVisibleFileIdentities(projectRoot, { includePath = () =
       if (entry[0] === '2') position += 1;
     }
   }
+  for (const file of changed) unchanged.delete(file);
+  return { unchanged, changed: [...changed].filter(includePath).sort() };
+}
+
+/**
+ * The identity of each ordinary Git-visible file at `projectRoot` (a repository root), as `git add` would record it:
+ * `{ oid, mode }`, or both null for a folder or special file. A file Git's status shows unchanged takes its index entry,
+ * which Git keeps current from the file's metadata without reading it; a changed or untracked file is hashed by
+ * `git hash-object` as Git would store it, so staging or committing a file never changes its identity. The work follows
+ * the changed files, never the size of the codebase. Sorted by path, like `visiblePaths()`.
+ * @returns {Promise<Map<string, { oid: string | null, mode: number | null }>>}
+ */
+export async function gitVisibleFileIdentities(projectRoot, { includePath = () => true } = {}) {
+  const { unchanged: identities, changed } = await gitVisibleFileChanges(projectRoot, { includePath });
   const hashed = [];
   let format = null;
-  for (const file of [...changed].filter(includePath)) {
-    identities.delete(file);
+  for (const file of changed) {
     const location = path.join(projectRoot, file);
     let info;
     try { info = await lstat(location); }

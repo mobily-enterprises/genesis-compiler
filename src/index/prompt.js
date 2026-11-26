@@ -27,7 +27,7 @@ import { masterPassSection, masterRecordStep, masterSelection } from './master-p
 import { isProjectContentPath } from './paths.js';
 import { subsystemOwning } from './subsystems.js';
 import { baseRequest, deepRequest, MASTER_PASS, PASSES } from './passes.js';
-import { inspectPassRecord, passRecordCommit, passRecordPath, readPassRecord, unknownRecordMessage } from './pass-record.js';
+import { inspectPassRecord, passRecordCommit, passRecordCommits, passRecordPath, readPassRecord, unknownRecordMessage } from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
 import { changedSince, connectedSourceNames, projectSourceLines, sourceSize } from './source-size.js';
 import { runGitText } from './process.js';
@@ -725,12 +725,17 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [], co
   // Master pass.
   const sources = support.deep ? await projectSourceLines(root, stack, connectedRoots) : null;
   const whole = sources && sourceSize(sources);
-  const since = masterUnavailable ? null : await masterSince(root, record);
+  // One walk of the pass record's history finds the commit of every pass's last completed run.
+  const commits = await passRecordCommits(root, [
+    ...PASSES.filter((pass) => !support.unavailableFor(pass)).map((pass) => [pass.task, record[pass.task] ?? null]),
+    ...(masterUnavailable ? [] : [[MASTER_PASS.task, masterRecord?.lastRun ?? null]]),
+  ]);
+  const since = commits.get(MASTER_PASS.task) ?? null;
   const changed = since && sources && sourceSize(sources, await changedSince(root, since.commit));
   return {
     contract: GENESIS_CONTRACTS.passes,
     unavailable: support.unavailable,
-    passes: await Promise.all(PASSES.map(async (pass) => {
+    passes: PASSES.map((pass) => {
       const lastRun = record[pass.task] ?? null;
       const unavailable = support.unavailableFor(pass);
       return {
@@ -743,13 +748,13 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [], co
         stackGuidance: Boolean(stack[pass.field]),
         lastRun,
         unavailable,
-        runs: unavailable ? [] : await projectPassRuns(root, pass, lastRun, support.deep, whole),
+        runs: unavailable ? [] : passRuns(pass, commits.get(pass.task), support.deep, whole),
         sinceBase: unavailable && !pass.selfContained ? null : {
           request: baseRequest(pass),
           deep: !unavailable && support.deep ? baseRequest(pass, true) : null,
         },
       };
-    })),
+    }),
     master: {
       id: MASTER_PASS.task,
       title: MASTER_PASS.title,

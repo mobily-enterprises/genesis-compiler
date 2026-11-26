@@ -438,10 +438,14 @@ files.
   run carries `files` and `lines`, in its label too: the whole app's own source
   for `whole`, and for `since-last` the files its changes touch.
 
-One walk of the project's own source sizes every deep run and the Master pass:
-one Git listing and one read of each file, whatever the number of passes, so a
-listing costs what the project's files cost. The walk counts Git-visible text
-files outside Genesis's own files, the Stack's package folders and lockfiles.
+One walk of the project's own source sizes every deep run and the Master pass,
+whatever the number of passes. The walk counts Git-visible text files outside
+Genesis's own files, the Stack's package folders and lockfiles. Git's index
+names each file Git knows unchanged by its blob id, whose line count Genesis
+keeps in the repository's Genesis cache, so a listing reads only the files
+changed since Git's index and content it has never counted: a listing costs
+what the changes cost, not the codebase. One walk of each pass record file's
+history finds the commit of every pass's last completed run.
 
 ## The Genesis that serves the project
 

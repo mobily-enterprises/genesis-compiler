@@ -1,9 +1,11 @@
 import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { extractionCacheRoot } from './extraction-cache.js';
 import { isProjectContentPath } from './paths.js';
 import { runGit } from './process.js';
-import { visiblePaths } from './project-files.js';
+import { gitVisibleFileChanges } from './project-files.js';
+import { writeFileAtomic } from './utils.js';
 
 // Written by package managers, never the project's own source.
 const LOCKFILES = new Set([
@@ -25,19 +27,73 @@ function lineCount(content) {
   return content.length > 0 && content.at(-1) !== 10 ? lines + 1 : lines;
 }
 
+// A file's line count, or null for a binary file, which is not source an agent reads line by line.
+const fileLines = (content) => (content.includes(0) ? null : lineCount(content));
+const REGULAR_FILE_MODES = new Set([0o100644, 0o100755]);
+// Failures to keep the counts for the next listing, which then counts those files again.
+const UNWRITABLE = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT']);
+
+// Line counts by Git blob id, which names a file's content, so a count never goes stale. Kept in the Genesis cache of
+// the project's repository (never listed by Git, shared by its worktrees): `{ "<blob id>": <lines> | null }`.
+async function readLineCounts(root) {
+  const location = path.join(await extractionCacheRoot(root, 'source-lines'), 'lines.json');
+  try {
+    const counts = JSON.parse(await readFile(location, 'utf8'));
+    if (counts && typeof counts === 'object' && !Array.isArray(counts)) return { location, counts, used: new Set(), added: 0 };
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+  }
+  return { location, counts: {}, used: new Set(), added: 0 };
+}
+
+// Keeps the new counts, with the earlier ones while they are no more than the current source's, so the file follows
+// the code while worktrees on other commits keep most of theirs.
+async function writeLineCounts({ location, counts, used, added }) {
+  if (added === 0) return;
+  const kept = Object.keys(counts).length - used.size <= used.size ? counts
+    : Object.fromEntries([...used].map((oid) => [oid, counts[oid]]));
+  try { await writeFileAtomic(location, JSON.stringify(kept)); }
+  catch (error) {
+    if (!UNWRITABLE.has(error?.code)) throw error;
+  }
+}
+
 // One repository's Git-visible text files outside Genesis's own files, the package folders and lockfiles, each with
-// its line count, named from `prefix`.
-async function repositorySourceLines(root, packageRoots, prefix, lines) {
-  const files = (await visiblePaths(root)).filter((file) => isProjectContentPath(file)
-    && !LOCKFILES.has(path.posix.basename(file))
-    && !packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`)));
-  for (let index = 0; index < files.length; index += BATCH) {
-    await Promise.all(files.slice(index, index + BATCH).map(async (file) => {
+// its line count, named from `prefix`. A file Git knows unchanged is counted by its blob id, read only the first time
+// that content is seen; a changed or untracked file is read, so a listing reads the files changed since the index.
+async function repositorySourceLines(root, packageRoots, prefix, lines, cache) {
+  const { unchanged, changed } = await gitVisibleFileChanges(root, {
+    includePath: (file) => isProjectContentPath(file)
+      && !LOCKFILES.has(path.posix.basename(file))
+      && !packageRoots.some((directory) => file === directory || file.startsWith(`${directory}/`)),
+  });
+  const name = (file) => (prefix ? path.posix.join(prefix, file) : file);
+  const reads = changed.map((file) => ({ file, oid: null }));
+  for (const [file, { oid, mode }] of unchanged) {
+    // A link or submodule is not source an agent reads line by line.
+    if (!REGULAR_FILE_MODES.has(mode)) continue;
+    cache.used.add(oid);
+    if (!Object.hasOwn(cache.counts, oid)) reads.push({ file, oid });
+    else if (cache.counts[oid] !== null) lines.set(name(file), cache.counts[oid]);
+  }
+  for (let index = 0; index < reads.length; index += BATCH) {
+    await Promise.all(reads.slice(index, index + BATCH).map(async ({ file, oid }) => {
       const full = path.join(root, file);
-      // A link, folder or binary file is not source an agent reads line by line.
-      if (!(await lstat(full)).isFile()) return;
-      const content = await readFile(full);
-      if (!content.includes(0)) lines.set(prefix ? path.posix.join(prefix, file) : file, lineCount(content));
+      let info;
+      try { info = await lstat(full); }
+      catch (error) {
+        // A deleted file is no longer source.
+        if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return;
+        throw error;
+      }
+      // A link or folder is not source an agent reads line by line.
+      if (!info.isFile()) return;
+      const count = fileLines(await readFile(full));
+      if (oid) {
+        cache.counts[oid] = count;
+        cache.added += 1;
+      }
+      if (count !== null) lines.set(name(file), count);
     }));
   }
 }
@@ -58,16 +114,19 @@ export function connectedSourceNames(root, connectedRoots = []) {
 /**
  * The source a pass covers, each file with its line count: the project's own (Git-visible text files outside
  * Genesis's own files, the Stack's package folders and lockfiles) and each repository the app is built from
- * (`connectedRoots`), whose files are named from the project's root (`../connected/<name>/<file>`). One walk, one Git
- * listing and one read per file, whatever is sized from it, so a listing costs what the files cost, never that times
- * its passes.
+ * (`connectedRoots`), whose files are named from the project's root (`../connected/<name>/<file>`). One walk, whatever
+ * is sized from it, two Git processes per repository, and a read of each file changed since Git's index or whose
+ * content was never counted before, so a listing costs what the changed files cost, never the codebase or its passes.
  * @returns {Promise<Map<string, number>>}
  */
 export async function projectSourceLines(root, stack, connectedRoots = []) {
   const names = connectedSourceNames(root, connectedRoots);
   const lines = new Map();
-  await repositorySourceLines(root, stackPackageRoots(stack), '', lines);
-  for (const [index, connected] of connectedRoots.entries()) await repositorySourceLines(connected, [], names[index], lines);
+  // A blob id names the same content in any repository, so the project's counts serve its connected repositories too.
+  const cache = await readLineCounts(root);
+  await repositorySourceLines(root, stackPackageRoots(stack), '', lines, cache);
+  for (const [index, connected] of connectedRoots.entries()) await repositorySourceLines(connected, [], names[index], lines, cache);
+  await writeLineCounts(cache);
   return new Map([...lines].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 

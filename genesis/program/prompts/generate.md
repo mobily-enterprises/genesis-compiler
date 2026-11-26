@@ -126,7 +126,8 @@ the Genesis that serves the project cannot run it (`unavailable`) and its runs
 one without naming them. A pass offers up to three runs, each with a request
 Genesis writes: the whole app; while the commit that recorded its last
 completed run is in `HEAD`'s history, the changes since that commit judged
-against the whole app (`passRecordCommit()` finds that commit with Git); and,
+against the whole app (`passRecordCommits()` finds every pass's commit with
+Git, in one walk of each record file's history); and,
 when the Genesis that serves the project declares the deep-run contract, the whole app
 deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: its checklist path in Git's own directory for the worktree and the
@@ -203,8 +204,8 @@ stops the Master pass there, unless the person said to pick the
 recommendation.
 The listing sizes each deep run and each Master run with `files` and `lines`,
 also in its label: `projectSourceLines()` walks the project's own source once
-per listing (one Git listing, one read per file, never a subprocess per file or
-a walk per pass), counting Git-visible text files outside Genesis's own files,
+per listing (Git's index and status, never a subprocess per file or a walk per
+pass), counting Git-visible text files outside Genesis's own files,
 the Stack's package folders (`stackPackageRoots()`, which the code index uses
 too) and lockfiles; a Master run since its last completion counts the files
 `git diff <commit>` touches. A host whose app is built from other repositories
@@ -212,7 +213,12 @@ too) and lockfiles; a Master run since its last completion counts the files
 `connectedRoots` to the listing and the prompt alike: the walk counts each
 one's files too, named from the project's root (`connectedSourceNames()`:
 `../connected/<name>/<file>`), and `passRunScope()` names them in a whole or
-deep run's scope, so a deep run's checklist lists their files.
+deep run's scope, so a deep run's checklist lists their files. A file Git's
+status shows unchanged is counted by its blob id, from line counts kept in the
+repository's Genesis cache (`<git-common-dir>/genesis-cache/source-lines/`),
+so its content is read only the first time it is seen; a changed or untracked
+file is read, so a listing reads only the files changed since Git's index.
+Kept counts beyond the current source's are dropped once they outnumber it.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. They take Machine City's indexers from the Stack and
@@ -283,7 +289,7 @@ or repeated prompt.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
 - `deepRunGuidance()` — gives a deep run its checklist path in Git's own directory and the shared `DEEP RUN` guidance.
-- `passRecordCommit()` — finds with Git the commit that recorded a pass's last completed run, and the commits since.
+- `passRecordCommits()` — finds with Git, in one walk of each record file's history, the commit that recorded each pass's last completed run, and the commits since.
 - `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.
 - `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.

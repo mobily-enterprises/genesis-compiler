@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fail } from './errors.js';
 import { gitContext } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { runGitText } from './process.js';
+import { runGit, runGitText } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { stableJson, writeFileAtomic } from './utils.js';
 
@@ -138,26 +138,62 @@ export async function recordProjectPassDone({ projectRoot, pass, passes = [], no
 }
 
 /**
- * The commit that recorded a pass's last completed run, which is the pass's own commit, and the commits since it on
- * HEAD; null when the run is not committed or that commit is no longer in HEAD's history. Git keeps it: the commit
- * that added this exact entry to the pass's record file (for the Master pass, its time), so nothing else is stored.
+ * The commit that recorded each pass's last completed run, which is the pass's own commit, and the commits since it on
+ * HEAD; null when the run is not committed or that commit is no longer in HEAD's history. Git keeps it: the latest
+ * commit that changed how often the pass's exact entry (for the Master pass, its time) appears in its record file, as
+ * `git log -S` finds it, so nothing else is stored. One walk of each record file's history serves every pass in it.
  * @param {string} root the project's repository root
- * @param {string} pass the pass id
- * @param {string | null} lastRun the run's UTC time, from readPassRecord
- * @returns {Promise<{ commit: string, commitsSince: number } | null>}
+ * @param {[string, string | null][]} runs each pass id with its last run's UTC time, from readPassRecord
+ * @returns {Promise<Map<string, { commit: string, commitsSince: number } | null>>} by pass id
  */
-export async function passRecordCommit(root, pass, lastRun) {
-  if (!lastRun) return null;
+export async function passRecordCommits(root, runs) {
+  const found = new Map(runs.map(([pass]) => [pass, null]));
+  const recorded = runs.filter(([, lastRun]) => lastRun);
+  if (recorded.length === 0) return found;
   try {
     await runGitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
   } catch (error) {
     // A repository without commits has no history to find the run in.
-    if (error?.code === 'GIT_EXEC_FAILED') return null;
+    if (error?.code === 'GIT_EXEC_FAILED') return found;
     throw error;
   }
-  const entry = pass === MASTER_PASS.task ? `"lastRun": "${lastRun}"` : `"${pass}": "${lastRun}"`;
-  const commit = await runGitText(root, ['log', '-1', '--format=%h', `-S${entry}`, 'HEAD', '--', passRecordPath(pass)]);
-  if (!commit) return null;
-  const commitsSince = Number(await runGitText(root, ['rev-list', '--count', `${commit}..HEAD`]));
-  return { commit, commitsSince };
+  const commits = new Map();
+  for (const file of [PASS_RECORD_PATH, ADDED_PASS_RECORD_PATH]) {
+    const entries = recorded.filter(([pass]) => passRecordPath(pass) === file)
+      .map(([pass, lastRun]) => [pass, pass === MASTER_PASS.task ? `"lastRun": "${lastRun}"` : `"${pass}": "${lastRun}"`]);
+    if (entries.length === 0) continue;
+    // Newest first, each commit's changed lines of the file; an entry never spans lines, so its count in the file
+    // changes exactly when its count among the added and removed lines differs.
+    const { stdout } = await runGit(root, [
+      'log', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--format=%x00%h', 'HEAD', '--', file,
+    ]);
+    for (const block of stdout.toString('utf8').split('\0').slice(1)) {
+      const [commit, ...lines] = block.split('\n');
+      let hunk = false;
+      const change = new Map();
+      for (const line of lines) {
+        if (line.startsWith('diff --git ')) hunk = false;
+        else if (line.startsWith('@@')) hunk = true;
+        else if (hunk && (line[0] === '+' || line[0] === '-')) {
+          for (const [pass, entry] of entries) {
+            const count = line.split(entry).length - 1;
+            if (count && !commits.has(pass)) change.set(pass, (change.get(pass) ?? 0) + (line[0] === '+' ? count : -count));
+          }
+        }
+      }
+      for (const [pass, delta] of change) if (delta !== 0) commits.set(pass, commit.trim());
+      if (entries.every(([pass]) => commits.has(pass))) break;
+    }
+  }
+  const since = new Map();
+  for (const commit of new Set(commits.values())) {
+    since.set(commit, Number(await runGitText(root, ['rev-list', '--count', `${commit}..HEAD`])));
+  }
+  for (const [pass, commit] of commits) found.set(pass, { commit, commitsSince: since.get(commit) });
+  return found;
+}
+
+/** The commit that recorded one pass's last completed run, and the commits since it, as passRecordCommits finds it. */
+export async function passRecordCommit(root, pass, lastRun) {
+  return (await passRecordCommits(root, [[pass, lastRun]])).get(pass);
 }
