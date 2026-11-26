@@ -445,9 +445,10 @@ export async function buildProjectIndex({
     for (const file of extracted) delete file.callSites;
     callSites.extracted = extracted.length;
   }
-  // Machine City keeps each function and declaration once, in its architecture's symbols. The flat lists serve this
-  // build (architecture, entry points, the call web, function queries) and its caller, and are never saved twice.
-  const { functions, symbols, ...machine } = machineCity({
+  // Machine City keeps each file once, in its architecture's files, and each function and declaration once, in its
+  // symbols. The flat lists serve this build (architecture, entry points, the call web, function queries) and its
+  // caller, and are never saved twice.
+  const { functions, symbols, buildings, ...machine } = machineCity({
     cityRegions: stack.cityRegions,
     components: stack.components.map(({ id }) => id),
     contributions,
@@ -475,7 +476,7 @@ export async function buildProjectIndex({
     cacheLocations.push(...inspected.cacheLocations);
   }
   const previous = observations || observationReader ? undefined : await previousArchitecture(root);
-  const facts = { ...machine, functions, symbols };
+  const facts = { ...machine, functions, symbols, buildings };
   machine.architecture = buildArchitectureFacts({ machine: facts, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, previous, inventory: files, cityRegions: stack.cityRegions });
   if (observationReader) {
     signal?.throwIfAborted();
@@ -540,14 +541,14 @@ export async function buildProjectIndex({
     status: allDiagnostics.length > 0 ? 'completed-with-warning' : 'ready',
     summary: [
       `Indexed ${formatCount(functions.length, 'function')}`,
-      `in ${formatCount(machine.buildings.length, 'file')}`,
+      `in ${formatCount(buildings.length, 'file')}`,
       `and ${formatCount(program.buildings.length, 'Program operation')}.`,
     ].join(' '),
     paths: { machine: MACHINE_CITY_PATH, program: PROGRAM_CITY_PATH, ...(callWebDocument ? { callWeb: CALL_WEB_PATH } : {}) },
     changedFiles,
     diagnostics: allDiagnostics,
     functionCount: functions.length,
-    fileCount: machine.buildings.length,
+    fileCount: buildings.length,
     operationCount: program.buildings.length,
     totalMatches: allMatches.length,
     matches: allMatches.slice(0, 200),

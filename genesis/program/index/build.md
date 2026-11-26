@@ -130,11 +130,13 @@ so a field change here and its validation change together.
 
 Machine City contains physical directories and files, size weights, public and
 internal functions or methods, signatures, language, source/test role, and
-extractor provenance. Its `schemaVersion` 2 saves each function and declaration
-once, among its architecture's `symbols`; version 1 also listed them in
-top-level `functions` and `symbols`, nearly doubling the file. The build still
-returns both flat lists, which function queries, `context`, entry points and
-the call web use, and readers accept either version. Program City contains conceptual subsystem districts,
+extractor provenance. Its `schemaVersion` 3 saves each file once, among its
+architecture's `files`, and each function and declaration once, among its
+architecture's `symbols`. Version 1 also listed the functions in top-level
+`functions` and `symbols`, nearly doubling the file, and versions 1 and 2 also
+listed the indexed files as top-level `buildings`. The build still returns the
+flat function and declaration lists, which function queries, `context`, entry
+points and the call web use, and readers accept every version. Program City contains conceptual subsystem districts,
 public Program-operation buildings, informational helper maps, and links to
 cited implementation files.
 The files are derived navigation data: warnings are reported without blocking
@@ -194,7 +196,7 @@ Program directories never supply inferred ownership. Relevant context and
 maintenance prompts carry this authored map alongside Program.
 
 
-Machine's additive `architecture` field has schema `genesis.architecture.v1`.
+Machine's additive `architecture` field has schema `genesis.architecture.v2`.
 It retains complete callable declaration ranges in one-based UTF-16 editor
 columns (end exclusive), non-callable public declarations where supported,
 and syntax-based source dependency references. Same-line Vue script blocks keep
@@ -203,6 +205,11 @@ Literal relative imports are
 resolved only against known files. A configured package inspector can resolve
 bare imports to declared package boundaries; alias and build-context references
 otherwise remain unresolved. Source dependencies are distinct from runtime call direction.
+A version 2 symbol keeps only its own facts: its file has its path, language
+and extractor, its `start` is its `line` and `column` unless the declaration
+starts elsewhere, and it has a range exactly when it has an `end`. Version 1
+also stored the path, language, extractor, `rangeAvailable` and every `start`;
+`validateArchitectureFacts()` reads both.
 Symbol and dependency coverage is partial and must be presented as such.
 Framework inspectors may supply optional `imports` observations with hashed source
 ranges, resolved target files and imported names. Genesis joins those names to

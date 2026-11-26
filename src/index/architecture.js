@@ -35,6 +35,11 @@ function resolveReference(file, reference, filesByPath, packages) {
   return { ...reference, targetFileId: target ? filesByPath.get(target).id : null, resolution: target ? 'resolved' : 'unresolved', reason: target ? '' : 'Target requires external package, alias, build or language resolution context.' };
 }
 
+// Version 2 saves each symbol without its file's path, language and extractor, without its range availability, which
+// its end gives, and with its start only where it differs from its line and column. Readers accept version 1 too.
+export const ARCHITECTURE_SCHEMA = 'genesis.architecture.v2';
+const READABLE_ARCHITECTURE_SCHEMAS = Object.freeze(['genesis.architecture.v1', ARCHITECTURE_SCHEMA]);
+
 // Membership is one root per subsystem, regardless of language or UI role.
 // A ready authored map is the sole owner list. Stack campuses only aid an
 // unexplained project's initial inventory; they never split an authored owner.
@@ -80,7 +85,11 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
   const relations = files.flatMap(file => (file.dependencies || []).map((reference, index) => ({
     id: `dependency:${file.id}:${index}`, fromFileId: file.id, ...resolveReference(file, reference, filesByPath, packages), evidence: { path: file.path, hash: file.hash, start: reference.start, end: reference.end },
   })));
-  const symbols = [...machine.functions, ...(machine.symbols || [])].map(symbol => ({ ...symbol, start: symbol.start || { line: symbol.line, column: symbol.column }, rangeAvailable: Boolean(symbol.end) }));
+  // A symbol keeps only its own facts: its file has its path, language and extractor, its line and column are its start
+  // unless its declaration starts elsewhere, and its end says whether its range is known.
+  const symbols = [...machine.functions, ...(machine.symbols || [])].map(({ path: _path, language: _language, extractor: _extractor, start, ...symbol }) => ({
+    ...symbol, ...(start && (start.line !== symbol.line || start.column !== symbol.column) ? { start } : {}),
+  }));
   const sourceHash = sha256(stableJson(files.map(file => ({ path: file.path, hash: file.hash, mode: file.mode }))));
   let ui = observations ? withoutCallTables(connectArchitectureObservations(observations, files, packages)) : null;
   if (!observations && previous?.ui) {
@@ -118,7 +127,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
     modules: program.buildings.map(module => ({ ...module, subsystemId: visibleSubsystems.find(owner => owner.authoredId === module.subsystem)?.id || null })) } : null;
   const snapshotId = sha256(stableJson({ sourceHash, stackHash, subsystemIdentity: subsystemMap?.identity || null, programHash: program?.programHash, packages, observations: ui }));
   return {
-    schema: 'genesis.architecture.v1', snapshotId, codeHash: machine.codeHash, sourceHash, stackHash,
+    schema: ARCHITECTURE_SCHEMA, snapshotId, codeHash: machine.codeHash, sourceHash, stackHash,
     subsystems: visibleSubsystems.sort((a, b) => a.root.localeCompare(b.root)), files, symbols, relations,
     ui, packages, packageIdentity, program: programFacts,
     uiDiscovery: uiDiscovery || { status: 'unconfigured', discoveries: [] },
@@ -130,7 +139,7 @@ export function buildArchitectureFacts({ machine, subsystemMap, program = null, 
 
 export function validateArchitectureFacts(snapshot) {
   const check = (condition, message) => { if (!condition) throw new GenesisError('ARCHITECTURE_INVALID', message); };
-  check(snapshot?.schema === 'genesis.architecture.v1' && typeof snapshot.snapshotId === 'string' && snapshot.snapshotId.length > 0, 'Invalid architecture schema or snapshot identity.');
+  check(READABLE_ARCHITECTURE_SCHEMAS.includes(snapshot?.schema) && typeof snapshot.snapshotId === 'string' && snapshot.snapshotId.length > 0, 'Invalid architecture schema or snapshot identity.');
   const records = name => {
     check(Array.isArray(snapshot[name]), `${name} must be an array.`);
     const map = new Map();
@@ -186,11 +195,20 @@ export function validateArchitectureFacts(snapshot) {
     check(!Number.isInteger(file.lines) || (start.line <= file.lines && (end.line <= file.lines || (end.line === file.lines + 1 && end.column === 1))), `${label} range exceeds its source.`);
   }
   for (const symbol of snapshot.symbols) {
-    check(files.has(symbol.fileId) && files.get(symbol.fileId).path === symbol.path, 'Symbol references an unknown file.');
     check(typeof symbol.name === 'string' && typeof symbol.visibility === 'string', 'Invalid public symbol.');
     check(symbol.visibilityScope === undefined || (typeof symbol.visibilityScope === 'string' && symbol.visibilityScope.length > 0), 'Invalid symbol visibility scope.');
-    check(typeof symbol.rangeAvailable === 'boolean' && symbol.rangeAvailable === Boolean(symbol.end), 'Symbol range availability disagrees with its declaration.');
-    if (symbol.rangeAvailable) range(symbol.start, symbol.end, files.get(symbol.fileId), 'Symbol');
+    if (snapshot.schema === ARCHITECTURE_SCHEMA) {
+      check(files.has(symbol.fileId), 'Symbol references an unknown file.');
+      check(symbol.path === undefined && symbol.language === undefined && symbol.extractor === undefined && symbol.rangeAvailable === undefined,
+        "A symbol keeps its file's path, language and extractor on its file, and its range availability in its end.");
+      check(symbol.start === undefined || symbol.start.line !== symbol.line || symbol.start.column !== symbol.column,
+        'A symbol saves its start only where it differs from its line and column.');
+      if (symbol.end) range(symbol.start ?? { line: symbol.line, column: symbol.column }, symbol.end, files.get(symbol.fileId), 'Symbol');
+    } else {
+      check(files.has(symbol.fileId) && files.get(symbol.fileId).path === symbol.path, 'Symbol references an unknown file.');
+      check(typeof symbol.rangeAvailable === 'boolean' && symbol.rangeAvailable === Boolean(symbol.end), 'Symbol range availability disagrees with its declaration.');
+      if (symbol.rangeAvailable) range(symbol.start, symbol.end, files.get(symbol.fileId), 'Symbol');
+    }
   }
   for (const dependency of packages.values()) {
     const owner = subsystems.get(dependency.subsystemId);

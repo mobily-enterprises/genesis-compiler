@@ -530,8 +530,11 @@ reusing or consolidating behavior.
 `genesis index` regenerates two deterministic projections. Machine City is the
 detailed physical view: indexed files, line and byte weights, public and
 internal functions or methods, signatures, source/test role, language, and
-extractor provenance, each function and declaration saved once, among its
-architecture's symbols. Program City is intentionally smaller: conceptual
+extractor provenance, each file saved once, among its architecture's files,
+and each function and declaration once, among its symbols. A symbol leaves its
+path, language and extractor to its file, and saves its `start` only where it
+differs from its `line` and `column`; it has a range exactly when it has an
+`end`. Program City is intentionally smaller: conceptual
 subsystems, Program operations, informational helper maps, and links to their
 implementing source files.
 Both are derived JSON, not receipts, authority, or correctness claims. An
