@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, rename, writeFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { inspectSubsystems, getContext, indexCodebase, generatePrompt, initialize, inspectProject } from '../src/index.js';
@@ -172,4 +172,46 @@ test('a project-root owner cannot take a one-letter subsystem anchor', async t =
   await writeFile(path.join(root, 'genesis/subsystems.md'), `# Subsystems\n\n${entry('project').replace('- Directory `project`', '- Directory `.`')}\n${entry('forms', `- \`${file}\``).replace('- Directory `src`', '- Directory `a`')}`);
   await writeFile(path.join(root, file), '# Render\n\n## Sources\n- Main: `a/forms.js`\n\n## Public contract\nReturns a form.\n');
   assert.equal((await inspectProgram(root)).modules[0].mainSource, 'a/forms.js');
+});
+
+test('every Program refusal names the module, its line, what to change and where the format is', async t => {
+  const root = await fixture(t);
+  const guide = '.agents/skills/genesis-program/SKILL.md';
+  const module = (sources, contract = 'Returns a form.') => `# Render\n\nRenders forms.\n\n## Sources\n${sources}\n\n## Public contract\n${contract}\n`;
+  const cases = [
+    // A session stopped at "needs distinct backticked source bullets" for function names after the paths.
+    [module('- Main: `src/forms.js`\n- `src/library/render.js` render(), validate()'), 'PROGRAM_INVALID', 7, ['"render(), validate()" after its path', '- `path/to/source`', '- Main: `path/to/source`']],
+    [module('- Main: `src/forms.js`\n* `src/library/render.js`'), 'PROGRAM_INVALID', 7, ['"* `src/library/render.js`" is not a Sources bullet', '- `path/to/source`']],
+    [module('- Main: `src/forms.js`\n- `src/forms.js`'), 'PROGRAM_INVALID', 7, ['cites `src/forms.js` again (first on line 6)']],
+    [module('- `src/forms.js`'), 'PROGRAM_MAIN_REQUIRED', 5, ['has no Main source bullet', '- Main: `path/to/source`']],
+    [module('- Main: `src/forms.js`\n- Main: `src/forms.js`'), 'PROGRAM_MAIN_REQUIRED', 7, ['second Main source bullet (the first is on line 6)', '- Main:']],
+    [module('- Main: `src/forms.js`', ''), 'PROGRAM_INVALID', 8, ['`## Public contract` is empty']],
+    [module('- Main: `src/forms.js`\n- `src/missing.js`'), 'PROGRAM_SOURCE_MISSING', 7, ['cites `src/missing.js`, which is not a file in the project']],
+    ['# Render\n\n# Again\n\n## Sources\n- Main: `src/forms.js`\n\n## Public contract\nReturns a form.\n', 'PROGRAM_INVALID', 3, ['second `# ` title (the first is on line 1)']],
+    ['# Render\n\n## Public contract\nReturns a form.\n\n## Sources\n- Main: `src/forms.js`\n', 'PROGRAM_INVALID', 6, ['`## Sources` comes after `## Public contract` (line 3)']],
+    ['# Render\n\n## Sources\n- Main: `src/forms.js`\n', 'PROGRAM_INVALID', undefined, ['has no `## Public contract` heading']],
+  ];
+  for (const [source, code, line, phrases] of cases) {
+    await writeFile(path.join(root, file), source);
+    await assert.rejects(inspectProgram(root), (error) => {
+      assert.equal(error.code, code, source);
+      assert.ok(error.message.startsWith(line === undefined ? `${file}: ` : `${file}:${line}: `), error.message);
+      assert.equal(error.details.line, line, error.message);
+      for (const phrase of phrases) assert.ok(error.message.includes(phrase), `${error.message}\nlacks: ${phrase}`);
+      assert.ok(error.message.endsWith(`See the Program module format in ${guide}.`), error.message);
+      return true;
+    });
+  }
+  // The guide the refusals name states the Sources form.
+  const skill = await readFile(new URL('../skills/genesis-program/SKILL.md', import.meta.url), 'utf8');
+  assert.match(skill, /nothing after the path/u);
+
+  // A Main source outside the module's subsystem names that line and the directory it must come from.
+  await writeFile(path.join(root, 'genesis/subsystems.md'), map(entry('forms', `- \`${file}\``), entry('library').replace('- Directory `library`', '- Directory `src/nested`')));
+  await mkdir(path.join(root, 'src/nested'));
+  await writeFile(path.join(root, 'src/nested/helper.py'), 'def helper(): pass\n');
+  await writeFile(path.join(root, file), module('- `src/forms.js`\n- Main: `src/nested/helper.py`'));
+  await assert.rejects(inspectProgram(root), (error) => error.code === 'PROGRAM_MAIN_OWNER'
+    && error.message.startsWith(`${file}:7: its Main source \`src/nested/helper.py\` belongs to subsystem \`library\``)
+    && error.message.includes('which owns directory `src`'));
 });

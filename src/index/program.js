@@ -7,7 +7,24 @@ import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
 import { normalizeRelative } from './utils.js';
 
 const SOURCE_LINE = /^- (Main: )?`([^`]+)`$/u;
+// A source bullet with more after its path, such as function names: the commonest malformed Sources line.
+const SOURCE_LINE_WITH_MORE = /^- (?:Main: )?`[^`]+`(.+)$/u;
 const CONCEPT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const SOURCE_FORM = 'Each Sources bullet is a project file path alone in backticks, - `path/to/source`, '
+  + 'and exactly one of them is the reading anchor, - Main: `path/to/source`; only these bullets sit between '
+  + '`## Sources` and `## Public contract`.';
+const PROGRAM_GUIDE = 'See the Program module format in .agents/skills/genesis-program/SKILL.md.';
+
+// A Program module is the project's own file: each refusal names it, the line when there is one, what to change and
+// where the format is.
+function refuse(code, programPath, line, message, details = {}) {
+  const where = line === undefined ? programPath : `${programPath}:${line}`;
+  throw new GenesisError(code, `${where}: ${message} ${PROGRAM_GUIDE}`, {
+    path: programPath,
+    ...(line === undefined ? {} : { line }),
+    ...details,
+  });
+}
 
 async function markdownFiles(projectRoot) {
   const root = path.join(projectRoot, PROGRAM_ROOT);
@@ -31,10 +48,8 @@ async function markdownFiles(projectRoot) {
       if (entry.isDirectory()) await visit(child, childRelative);
       else if (entry.isFile() && entry.name.endsWith('.md')) files.push(`${PROGRAM_ROOT}/${childRelative}`);
       else {
-        throw new GenesisError(
-          'PROGRAM_INVALID',
-          `Program may contain only directories and Markdown modules: ${PROGRAM_ROOT}/${childRelative}.`,
-        );
+        refuse('PROGRAM_INVALID', `${PROGRAM_ROOT}/${childRelative}`, undefined,
+          `Program holds only directories and Markdown modules (.md); move this file out of ${PROGRAM_ROOT}/ or delete it.`);
       }
     }
   }
@@ -56,16 +71,73 @@ function moduleIdentity(programPath) {
   const relative = programPath.slice(`${PROGRAM_ROOT}/`.length, -3);
   const normalized = normalizeRelative(relative);
   const segments = normalized.split('/');
-  if (segments.some((segment) => !CONCEPT_NAME.test(segment))) {
-    throw new GenesisError(
-      'PROGRAM_INVALID',
-      `Program module needs lowercase path names: ${programPath}.`,
-      { path: programPath },
-    );
+  const invalidSegment = segments.find((segment) => !CONCEPT_NAME.test(segment));
+  if (invalidSegment !== undefined) {
+    refuse('PROGRAM_INVALID', programPath, undefined, `\`${invalidSegment}\` in its path is not a plain lowercase name; name `
+      + `each folder and the file with lowercase letters, digits and single hyphens, such as ${PROGRAM_ROOT}/billing/create-invoice.md.`);
   }
   return {
     name: segments.at(-1),
   };
+}
+
+// The one `## Sources` and the one `## Public contract` after it, or the refusal that says which is missing or extra.
+function moduleSections(headings, programPath) {
+  const sourcesHeading = headings.filter(({ line }) => line === '## Sources');
+  const contractHeading = headings.filter(({ line }) => line === '## Public contract');
+  const sectionForm = 'a module has one `## Sources` listing its source files, then one `## Public contract`.';
+  if (sourcesHeading.length !== 1) {
+    refuse('PROGRAM_INVALID', programPath, sourcesHeading[1] && sourcesHeading[1].index + 1, sourcesHeading.length
+      ? `has a second \`## Sources\` (the first is on line ${sourcesHeading[0].index + 1}); ${sectionForm}`
+      : `has no \`## Sources\` heading; ${sectionForm}`);
+  }
+  if (contractHeading.length !== 1) {
+    refuse('PROGRAM_INVALID', programPath, contractHeading[1] && contractHeading[1].index + 1, contractHeading.length
+      ? `has a second \`## Public contract\` (the first is on line ${contractHeading[0].index + 1}); ${sectionForm}`
+      : `has no \`## Public contract\` heading; ${sectionForm}`);
+  }
+  if (sourcesHeading[0].index >= contractHeading[0].index) {
+    refuse('PROGRAM_INVALID', programPath, sourcesHeading[0].index + 1,
+      `\`## Sources\` comes after \`## Public contract\` (line ${contractHeading[0].index + 1}); ${sectionForm}`);
+  }
+  return { sources: sourcesHeading[0].index, contract: contractHeading[0].index };
+}
+
+// Each Sources bullet with its line, checked against the one allowed form, with exactly one Main and each path once.
+function moduleSources(lines, sections, programPath) {
+  const entries = [];
+  for (let index = sections.sources + 1; index < sections.contract; index += 1) {
+    const text = lines[index];
+    if (!text.trim()) continue;
+    const line = index + 1;
+    const match = text.match(SOURCE_LINE);
+    if (!match) {
+      const more = text.match(SOURCE_LINE_WITH_MORE)?.[1];
+      refuse('PROGRAM_INVALID', programPath, line, more === undefined
+        ? `${JSON.stringify(text.trim())} is not a Sources bullet. ${SOURCE_FORM}`
+        : `this Sources bullet has ${JSON.stringify(more.trim())} after its path; keep the path alone and name functions `
+          + `in the Public contract or an \`## Implementation map\`. ${SOURCE_FORM}`,
+      { observed: text });
+    }
+    entries.push({ main: Boolean(match[1]), sourcePath: match[2], line });
+  }
+  const mains = entries.filter(({ main }) => main);
+  if (mains.length !== 1) {
+    refuse('PROGRAM_MAIN_REQUIRED', programPath, mains.length ? mains[1].line : sections.sources + 1, mains.length
+      ? `has a second Main source bullet (the first is on line ${mains[0].line}); keep exactly one - Main: \`path/to/source\`, `
+        + 'the reading anchor, and make the others - `path/to/source`.'
+      : `\`## Sources\` ${entries.length ? 'has no Main source bullet' : 'lists no source'}; mark the file to start reading `
+        + 'as - Main: `path/to/source`, chosen in its owning subsystem.');
+  }
+  const firstLine = new Map();
+  for (const { sourcePath, line } of entries) {
+    if (firstLine.has(sourcePath)) {
+      refuse('PROGRAM_INVALID', programPath, line, `cites \`${sourcePath}\` again (first on line ${firstLine.get(sourcePath)}); `
+        + 'cite each source once.');
+    }
+    firstLine.set(sourcePath, line);
+  }
+  return { entries, main: mains[0] };
 }
 
 function moduleContents(source, programPath) {
@@ -74,57 +146,22 @@ function moduleContents(source, programPath) {
   const headings = lines
     .map((line, index) => ({ line, index }))
     .filter(({ line }) => /^##\s+/u.test(line));
-  const sourcesHeading = headings.filter(({ line }) => line === '## Sources');
-  const contractHeading = headings.filter(({ line }) => line === '## Public contract');
-  if (
-    sourcesHeading.length !== 1
-    || contractHeading.length !== 1
-    || sourcesHeading[0].index >= contractHeading[0].index
-  ) {
-    throw new GenesisError(
-      'PROGRAM_INVALID',
-      `Program module needs one Sources section before one Public contract: ${programPath}.`,
-      { path: programPath },
-    );
-  }
-  const sourceLines = lines
-    .slice(sourcesHeading[0].index + 1, contractHeading[0].index)
-    .filter((line) => line.trim());
-  const sourceMatches = sourceLines.map((line) => line.match(SOURCE_LINE));
-  const sources = sourceMatches.map((match) => match?.[2]);
-  const mainSources = sourceMatches.filter((match) => match?.[1]).map((match) => match[2]);
-  if (mainSources.length !== 1) {
-    throw new GenesisError(
-      'PROGRAM_MAIN_REQUIRED',
-      `Program module needs exactly one Main source bullet (- Main: \`path/to/source\`): ${programPath}. Choose the reading anchor in its owning subsystem.`,
-      { path: programPath },
-    );
-  }
-  const nextHeading = headings.find(({ index }) => index > contractHeading[0].index);
+  const sections = moduleSections(headings, programPath);
+  const { entries, main } = moduleSources(lines, sections, programPath);
+  const nextHeading = headings.find(({ index }) => index > sections.contract);
   const contractLines = lines
-    .slice(contractHeading[0].index + 1, nextHeading?.index ?? lines.length);
-  if (
-    sources.length === 0
-    || sources.some((sourcePath) => sourcePath === undefined)
-    || new Set(sources).size !== sources.length
-    || !contractLines.some((line) => line.trim())
-  ) {
-    throw new GenesisError(
-      'PROGRAM_INVALID',
-      `Program module needs distinct backticked source bullets and a non-empty public contract: ${programPath}.`,
-      { path: programPath },
-    );
+    .slice(sections.contract + 1, nextHeading?.index ?? lines.length);
+  if (!contractLines.some((line) => line.trim())) {
+    refuse('PROGRAM_INVALID', programPath, sections.contract + 1, '`## Public contract` is empty; describe below it the '
+      + "operation's meaningful inputs, outputs, effects, failures and guarantees.");
   }
   const implementationHeading = headings.filter(({ line }) => line === '## Implementation map');
   if (implementationHeading.length > 1) {
-    throw new GenesisError(
-      'PROGRAM_INVALID',
-      `Program module has duplicate Implementation maps: ${programPath}.`,
-      { path: programPath },
-    );
+    refuse('PROGRAM_INVALID', programPath, implementationHeading[1].index + 1, 'has a second `## Implementation map` '
+      + `(the first is on line ${implementationHeading[0].index + 1}); merge them into one.`);
   }
   const description = lines
-    .slice(lines.findIndex((line) => /^#\s+\S/u.test(line)) + 1, sourcesHeading[0].index)
+    .slice(lines.findIndex((line) => /^#\s+\S/u.test(line)) + 1, sections.sources)
     .join('\n')
     .trim();
   let implementationMap = '';
@@ -136,8 +173,10 @@ function moduleContents(source, programPath) {
   return {
     title,
     description,
-    sources: sources.map((sourcePath) => normalizeRelative(sourcePath)),
-    mainSource: normalizeRelative(mainSources[0]),
+    sources: entries.map(({ sourcePath }) => normalizeRelative(sourcePath)),
+    sourceLines: entries.map(({ line }) => line),
+    mainSource: normalizeRelative(main.sourcePath),
+    mainLine: main.line,
     publicContract: contractLines.join('\n').trim(),
     implementationMap,
   };
@@ -147,8 +186,11 @@ export async function inspectProgram(projectRoot) {
   const { files, found } = await markdownFiles(projectRoot);
   const subsystemMap = await inspectSubsystems({ projectRoot });
   const assignments = new Map(subsystemMap.subsystems.flatMap((entry) => entry.program.map((file) => [file, entry.id])));
-  for (const file of assignments.keys()) {
-    if (!files.includes(file)) throw new GenesisError('SUBSYSTEMS_PROGRAM_MISSING', `Subsystem cites missing Program module: ${file}.`);
+  for (const [file, subsystem] of assignments) {
+    if (!files.includes(file)) {
+      throw new GenesisError('SUBSYSTEMS_PROGRAM_MISSING', `genesis/subsystems.md: subsystem \`${subsystem}\` lists ${file} under `
+        + `\`### Program\`, but there is no such module; write it, or remove that bullet. ${PROGRAM_GUIDE}`, { path: file, subsystem });
+    }
   }
   if (!found || files.length === 0) {
     return { status: subsystemMap.status === 'valid' ? 'valid' : 'missing', files: [], modules: [], subsystems: subsystemMap.subsystems.map(({ id }) => id), subsystemMap };
@@ -161,14 +203,19 @@ export async function inspectProgram(projectRoot) {
   const modules = [];
   for (const programPath of files) {
     const source = await readFile(path.join(projectRoot, programPath), 'utf8');
-    if ((source.match(/^#\s+\S.*$/gmu) || []).length !== 1) {
-      throw new GenesisError('PROGRAM_INVALID', `Program module has an invalid explanatory format: ${programPath}.`, {
-        path: programPath,
-      });
+    const titleLines = source.replace(/\r\n?/gu, '\n').split('\n')
+      .flatMap((line, index) => (/^#\s+\S/u.test(line) ? [index + 1] : []));
+    if (titleLines.length !== 1) {
+      refuse('PROGRAM_INVALID', programPath, titleLines[1], titleLines.length
+        ? `has a second \`# \` title (the first is on line ${titleLines[0]}); keep one title and make its sections \`## \` headings.`
+        : 'has no title; start it with one `# <operation name>` line.');
     }
     const identity = moduleIdentity(programPath);
     const contents = moduleContents(source, programPath);
-    if (!assignments.has(programPath)) throw new GenesisError('SUBSYSTEMS_PROGRAM_UNASSIGNED', `Program module has no declared subsystem: ${programPath}.`);
+    if (!assignments.has(programPath)) {
+      refuse('SUBSYSTEMS_PROGRAM_UNASSIGNED', programPath, undefined, 'no subsystem lists this module; add '
+        + `- \`${programPath}\` under one subsystem's \`### Program\` in genesis/subsystems.md.`);
+    }
     const { sources } = contents;
     // A module cites dozens of sources; check them all at once and report the first problem in citation order.
     const checks = await Promise.allSettled(sources.map((sourcePath) => (
@@ -177,20 +224,19 @@ export async function inspectProgram(projectRoot) {
     for (const [index, sourcePath] of sources.entries()) {
       if (checks[index].status === 'rejected') throw checks[index].reason;
       if (!checks[index].value) {
-        throw new GenesisError(
-          'PROGRAM_SOURCE_MISSING',
-          `Program module cites a missing or ineligible source file: ${sourcePath}.`,
-          { path: programPath, sourcePath },
-        );
+        refuse('PROGRAM_SOURCE_MISSING', programPath, contents.sourceLines[index], isProjectContentPath(sourcePath)
+          ? `cites \`${sourcePath}\`, which is not a file in the project; cite an existing source file by its path from the project root.`
+          : `cites \`${sourcePath}\`, which is Genesis or agent material, not a project source; cite the application's own files.`,
+        { sourcePath });
       }
     }
     const mainOwner = subsystemOwning(subsystemMap.subsystems, contents.mainSource);
     if (mainOwner?.id !== assignments.get(programPath)) {
-      throw new GenesisError(
-        'PROGRAM_MAIN_OWNER',
-        `Program main source must belong to its owning subsystem: ${contents.mainSource} in ${programPath}. Choose an owned source or correct the Program assignment.`,
-        { path: programPath, mainSource: contents.mainSource, subsystem: assignments.get(programPath) },
-      );
+      const owner = subsystemMap.subsystems.find(({ id }) => id === assignments.get(programPath));
+      refuse('PROGRAM_MAIN_OWNER', programPath, contents.mainLine, `its Main source \`${contents.mainSource}\` belongs to `
+        + `${mainOwner ? `subsystem \`${mainOwner.id}\`` : 'no subsystem'}, but genesis/subsystems.md assigns this module to `
+        + `\`${owner.id}\`, which owns directory \`${owner.sourceRoot}\`; choose a Main source there, or move the module to `
+        + 'the subsystem that owns its Main source.', { mainSource: contents.mainSource, subsystem: owner.id });
     }
     modules.push({
       path: programPath,

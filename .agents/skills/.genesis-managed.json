@@ -18,7 +18,7 @@
       "source": "genesis:skills/genesis-master-pass"
     },
     "genesis-program": {
-      "hash": "sha256:3641fc1ae2b9688f4acffa1034b07bbb1607e74aa4f4aea4da91d1441d4b2653",
+      "hash": "sha256:7b934be74f415e733203fa9a6244857de36a4e000f3ee53a535b32761b14c2df",
       "source": "genesis:skills/genesis-program"
     },
     "genesis-project": {
