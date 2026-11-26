@@ -424,7 +424,9 @@ export async function buildProjectIndex({
     for (const file of extracted) delete file.callSites;
     callSites.extracted = extracted.length;
   }
-  const machine = machineCity({
+  // Machine City keeps each function and declaration once, in its architecture's symbols. The flat lists serve this
+  // build (architecture, entry points, the call web, function queries) and its caller, and are never saved twice.
+  const { functions, symbols, ...machine } = machineCity({
     cityRegions: stack.cityRegions,
     components: stack.components.map(({ id }) => id),
     contributions,
@@ -452,16 +454,17 @@ export async function buildProjectIndex({
     cacheLocations.push(...inspected.cacheLocations);
   }
   const previous = observations || observationReader ? undefined : await previousArchitecture(root);
-  machine.architecture = buildArchitectureFacts({ machine, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, previous, inventory: files, cityRegions: stack.cityRegions });
+  const facts = { ...machine, functions, symbols };
+  machine.architecture = buildArchitectureFacts({ machine: facts, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, previous, inventory: files, cityRegions: stack.cityRegions });
   if (observationReader) {
     signal?.throwIfAborted();
     observations = await observationReader(machine.architecture);
     signal?.throwIfAborted();
     if (!observations) throw new GenesisError('ARCHITECTURE_OBSERVATIONS_INVALID', 'An architecture inspector must return its observation document.');
-    machine.architecture = buildArchitectureFacts({ machine, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, inventory: files, cityRegions: stack.cityRegions });
+    machine.architecture = buildArchitectureFacts({ machine: facts, subsystemMap, program, uiDiscovery: stack.uiDiscovery, packageDiscovery: stack.packageDiscovery, packages, stackHash: stack.identityHash, diagnostics: architectureDiagnostics, observations, inventory: files, cityRegions: stack.cityRegions });
   }
   const architecture = machine.architecture;
-  const discovered = await discoverEntryPoints({ projectRoot: root, architecture, functions: machine.functions, program });
+  const discovered = await discoverEntryPoints({ projectRoot: root, architecture, functions, program });
   architecture.diagnostics.push(...discovered.diagnostics, ...callWebDiagnostics, ...cityDiagnostics);
   architecture.capabilities.entryPoints = discovered.capability;
   let callWebDocument = null;
@@ -469,7 +472,7 @@ export async function buildProjectIndex({
   architecture.callWeb = null;
   if (callSites) {
     const extractions = await readCallSites(root, indexers, files, callSites, signal);
-    const built = buildCallWeb({ architecture, extractions, machineFunctions: machine.functions, observations, sourceIdentity: architecture.sourceHash });
+    const built = buildCallWeb({ architecture, extractions, machineFunctions: functions, observations, sourceIdentity: architecture.sourceHash });
     callWebDocument = built.document;
     callWebSource = stableJson(callWebDocument, { space: 0 });
     architecture.callWeb = { path: CALL_WEB_PATH, identity: sha256(callWebSource), sourceIdentity: architecture.sourceHash, counts: built.counts, coverage: built.coverage };
@@ -509,25 +512,27 @@ export async function buildProjectIndex({
     await pruneExtractions(extractionRoot, cacheLocations);
     if (callSites) await pruneExtractions(callSites.cacheRoot, callSites.candidates.map(entry => entry.location));
   }
-  const allMatches = machine.functions.filter((entry) => functionMatches(entry, queries));
+  const allMatches = functions.filter((entry) => functionMatches(entry, queries));
   // Entry-point, call-web and tracked-City diagnostics are already part of the architecture's.
   const allDiagnostics = [...diagnostics, ...program.diagnostics, ...architectureDiagnostics];
   return {
     status: allDiagnostics.length > 0 ? 'completed-with-warning' : 'ready',
     summary: [
-      `Indexed ${formatCount(machine.functions.length, 'function')}`,
+      `Indexed ${formatCount(functions.length, 'function')}`,
       `in ${formatCount(machine.buildings.length, 'file')}`,
       `and ${formatCount(program.buildings.length, 'Program operation')}.`,
     ].join(' '),
     paths: { machine: MACHINE_CITY_PATH, program: PROGRAM_CITY_PATH, ...(callWebDocument ? { callWeb: CALL_WEB_PATH } : {}) },
     changedFiles,
     diagnostics: allDiagnostics,
-    functionCount: machine.functions.length,
+    functionCount: functions.length,
     fileCount: machine.buildings.length,
     operationCount: program.buildings.length,
     totalMatches: allMatches.length,
     matches: allMatches.slice(0, 200),
     machine,
+    functions,
+    symbols,
     program,
     ...(callWebDocument ? { callWeb: callWebDocument, callSites: { extracted: callSites.extracted, cached: callSites.candidates.length - callSites.misses.length } } : {}),
   };

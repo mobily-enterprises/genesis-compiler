@@ -274,7 +274,7 @@ test('CLI writes both City projections and queries existing functions', async (t
   assert.match(stdout, /Machine City: \.genesis\/machine-city\.json/u);
   assert.match(stdout, /Program City: \.genesis\/program-city\.json/u);
   assert.match(stdout, /internal normalizeNote\(\) — src\/notes\.js:2/u);
-  assert.equal(JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).functions.length, 2);
+  assert.equal(JSON.parse(await readFile(path.join(root, '.genesis/machine-city.json'), 'utf8')).architecture.symbols.filter(({ kind }) => kind === 'function').length, 2);
 });
 
 test('CLI index --call-web also writes the ignored call web', async (t) => {

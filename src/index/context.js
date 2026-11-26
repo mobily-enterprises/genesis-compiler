@@ -87,7 +87,7 @@ export async function contextForProjectPaths({ paths, projectRoot, stackPackages
   })));
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const index = await buildProjectIndex({ projectRoot: root, write: false });
-  const functions = index.machine.functions.filter((entry) => (
+  const functions = index.functions.filter((entry) => (
     targets.some((target) => pathMatchesTarget(entry.path, target))
   ));
   const skills = renderAgentSkillCatalog(projectSkills.skills);

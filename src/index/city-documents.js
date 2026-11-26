@@ -6,7 +6,10 @@ import { validateArchitectureFacts } from './architecture.js';
 // reading a saved City calls validateCityDocument instead of keeping a copy.
 export const MACHINE_CITY_SCHEMA = 'genesis.machine-city.v1';
 export const PROGRAM_CITY_SCHEMA = 'genesis.program-city.v1';
-export const CITY_SCHEMA_VERSION = 1;
+// Version 2 keeps each function and declaration once, in Machine City's architecture symbols, where version 1 also
+// listed them in top-level functions and symbols. Readers accept both; Genesis writes the current version.
+export const CITY_SCHEMA_VERSION = 2;
+const READABLE_CITY_SCHEMA_VERSIONS = Object.freeze([1, CITY_SCHEMA_VERSION]);
 
 const CITY_KINDS = Object.freeze({
   machine: Object.freeze({ schema: MACHINE_CITY_SCHEMA, title: 'Machine City' }),
@@ -78,6 +81,19 @@ function validateMachineCity(city) {
     v.count(building.internalFunctionCount, `${label}.internalFunctionCount`);
   });
 
+  if (city.schemaVersion !== 1) {
+    // Each function is saved once, among the architecture's symbols, which the architecture's own validation checks.
+    v.check(city.functions === undefined && city.symbols === undefined, 'keeps each function and declaration once, in architecture.symbols: top-level functions and symbols must be absent.');
+    v.record(city.architecture, 'architecture');
+    validateArchitectureFacts(city.architecture);
+    const symbolIds = new Set(city.architecture.symbols.map(({ id }) => id));
+    city.buildings.forEach((building, index) => {
+      for (const functionId of building.functionIds) {
+        v.check(symbolIds.has(functionId), `buildings[${index}].functionIds contains an unknown function id.`);
+      }
+    });
+    return;
+  }
   v.array(city.functions, 'functions');
   const functionIds = v.uniqueIds(city.functions, 'functions');
   city.functions.forEach((entry, index) => {
@@ -140,7 +156,7 @@ export function validateCityDocument(city, kind) {
   const v = checker(kind);
   v.record(city, 'document');
   v.check(city.schema === CITY_KINDS[kind].schema, `schema must be ${CITY_KINDS[kind].schema}.`);
-  v.check(city.schemaVersion === CITY_SCHEMA_VERSION, `schemaVersion must be ${CITY_SCHEMA_VERSION}.`);
+  v.check(READABLE_CITY_SCHEMA_VERSIONS.includes(city.schemaVersion), `schemaVersion must be ${READABLE_CITY_SCHEMA_VERSIONS.join(' or ')}.`);
   v.string(city.status, 'status');
   if (kind === 'machine') validateMachineCity(city);
   else validateProgramCity(city);

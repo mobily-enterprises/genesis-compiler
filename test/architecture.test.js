@@ -184,7 +184,7 @@ test('an observation callback joins one scan and rejects inspection races before
   const result = await indexCodebase({ projectRoot: root, observations: async facts => { calls++; return observation(facts); } });
   assert.equal(calls, 1);
   assert.equal(result.machine.architecture.ui.pages[0].fileId, 'file:index.js');
-  assert.deepEqual(result.machine.functions, initial.machine.functions);
+  assert.deepEqual(result.functions, initial.functions);
   validateArchitectureFacts(result.machine.architecture);
   const artifact = path.join(root, '.genesis/machine-city.json');
   const saved = await readFile(artifact, 'utf8');

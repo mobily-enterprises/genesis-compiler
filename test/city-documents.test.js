@@ -3,9 +3,10 @@ import test from 'node:test';
 
 import { CITY_SCHEMA_VERSION, MACHINE_CITY_SCHEMA, PROGRAM_CITY_SCHEMA, validateCityDocument } from '../src/index.js';
 
+// A Machine City as Genesis saved it before version 2, its functions listed at the top level; readers still accept it.
 function machineCity() {
   return {
-    schema: MACHINE_CITY_SCHEMA, schemaVersion: CITY_SCHEMA_VERSION, status: 'current', codeHash: 'machine-code-hash',
+    schema: MACHINE_CITY_SCHEMA, schemaVersion: 1, status: 'current', codeHash: 'machine-code-hash',
     stackComponents: ['nodejs'], indexers: ['javascript'], diagnostics: [],
     districts: [{ id: 'directory:.', path: '', title: 'Project', parentId: null }],
     buildings: [{
@@ -49,7 +50,10 @@ test('City documents validate and are returned unchanged', () => {
 
 test('City validation rejects wrong schemas, corrupt fields and broken references', () => {
   rejects({ ...machineCity(), schema: 'genesis.machine-city.v0' }, 'machine', /^Machine City schema must be genesis\.machine-city\.v1\.$/u);
-  rejects({ ...machineCity(), schemaVersion: 2 }, 'machine', /schemaVersion must be 1/u);
+  rejects({ ...machineCity(), schemaVersion: 3 }, 'machine', /schemaVersion must be 1 or 2\./u);
+  assert.equal(CITY_SCHEMA_VERSION, 2);
+  // Version 2 keeps each function once, among the architecture's symbols: a top-level copy is refused.
+  rejects({ ...machineCity(), schemaVersion: 2 }, 'machine', /top-level functions and symbols must be absent/u);
   rejects(programCity(), 'machine', /schema must be/u);
   const unknownFunction = machineCity();
   unknownFunction.buildings[0].functionIds = ['function:missing'];

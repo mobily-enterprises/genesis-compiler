@@ -130,7 +130,11 @@ so a field change here and its validation change together.
 
 Machine City contains physical directories and files, size weights, public and
 internal functions or methods, signatures, language, source/test role, and
-extractor provenance. Program City contains conceptual subsystem districts,
+extractor provenance. Its `schemaVersion` 2 saves each function and declaration
+once, among its architecture's `symbols`; version 1 also listed them in
+top-level `functions` and `symbols`, nearly doubling the file. The build still
+returns both flat lists, which function queries, `context`, entry points and
+the call web use, and readers accept either version. Program City contains conceptual subsystem districts,
 public Program-operation buildings, informational helper maps, and links to
 cited implementation files.
 The files are derived navigation data: warnings are reported without blocking

@@ -76,7 +76,7 @@ test('source extraction is reused per content, grammar and extractor identity', 
   const cached = JSON.parse(await readFile(location, 'utf8'));
   cached.record.functions[0].name = 'cachedFormat';
   await writeFile(location, JSON.stringify(cached));
-  const names = result => result.machine.functions.filter(entry => entry.path === 'other.js').map(entry => entry.name);
+  const names = result => result.functions.filter(entry => entry.path === 'other.js').map(entry => entry.name);
   assert.deepEqual(names(await indexCodebase({ projectRoot: root })), ['cachedFormat']);
 
   // Another extractor identity, or changed content, is extracted again.

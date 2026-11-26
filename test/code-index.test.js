@@ -37,8 +37,8 @@ async function writeProgramModule(root) {
   ].join('\n'));
 }
 
-function findFunction(machine, language, name, container = null) {
-  return machine.functions.find((entry) => (
+function findFunction(index, language, name, container = null) {
+  return index.functions.find((entry) => (
     entry.language === language && entry.name === name && (container === null || entry.container === container)
   ));
 }
@@ -129,51 +129,51 @@ test('Stack-selected indexers create detailed Machine City and simple Program Ci
     toId: 'file:src/catalog.js',
   }]);
 
-  assert.equal(findFunction(first.machine, 'javascript', 'listItems').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'javascript', 'normalizeItem').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'javascript', 'nested').kind, 'function');
-  assert.equal(findFunction(first.machine, 'javascript', 'nested').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'javascript', 'publicMethod').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'javascript', 'methodHelper').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'javascript', 'localCallback').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'javascript', 'open', 'TypedCatalog').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'javascript', 'close', 'TypedCatalog').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'javascript', 'guard', 'TypedCatalog').visibility, 'internal');
-  assert.equal(first.machine.symbols.find(symbol => symbol.name === 'localState').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'javascript', 'listed').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'javascript', 'created').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'python', 'list_items').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'python', 'list_items').kind, 'function');
-  assert.equal(findFunction(first.machine, 'python', 'list_items').container, null);
-  assert.equal(findFunction(first.machine, 'python', '_normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'python', 'method', 'Catalog').kind, 'method');
-  assert.equal(findFunction(first.machine, 'python', '_load').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'python', '_more').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'python', 'hidden_public_name').visibility, 'internal');
-  assert.equal(first.machine.symbols.find(symbol => symbol.name === 'READY').visibility, 'public');
-  assert.equal(first.machine.symbols.find(symbol => symbol.name === 'Visible').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'java', 'listItems').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'java', 'normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'java', 'packageOnly').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'csharp', 'ListItems').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'csharp', 'Normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'csharp', 'AssemblyOnly').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'cpp', 'list_items').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'cpp', 'list_items').static, false);
-  assert.equal(findFunction(first.machine, 'cpp', 'normalize').static, true);
-  assert.equal(findFunction(first.machine, 'cpp', 'normalize', 'Catalog').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'php', 'list_items').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'php', 'normalize', 'Catalog').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'go', 'ListItems').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'go', 'normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'rust', 'list_items').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'rust', 'normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'ruby', 'normalize', 'Catalog').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'kotlin', 'listItems').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'kotlin', 'normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'shell', 'list_items').visibility, 'public');
-  assert.equal(findFunction(first.machine, 'shell', '_normalize').visibility, 'internal');
-  assert.equal(findFunction(first.machine, 'shell', 'release_project').path, 'bin/release');
+  assert.equal(findFunction(first, 'javascript', 'listItems').visibility, 'public');
+  assert.equal(findFunction(first, 'javascript', 'normalizeItem').visibility, 'internal');
+  assert.equal(findFunction(first, 'javascript', 'nested').kind, 'function');
+  assert.equal(findFunction(first, 'javascript', 'nested').visibility, 'internal');
+  assert.equal(findFunction(first, 'javascript', 'publicMethod').visibility, 'public');
+  assert.equal(findFunction(first, 'javascript', 'methodHelper').visibility, 'internal');
+  assert.equal(findFunction(first, 'javascript', 'localCallback').visibility, 'internal');
+  assert.equal(findFunction(first, 'javascript', 'open', 'TypedCatalog').visibility, 'public');
+  assert.equal(findFunction(first, 'javascript', 'close', 'TypedCatalog').visibility, 'internal');
+  assert.equal(findFunction(first, 'javascript', 'guard', 'TypedCatalog').visibility, 'internal');
+  assert.equal(first.symbols.find(symbol => symbol.name === 'localState').visibility, 'internal');
+  assert.equal(findFunction(first, 'javascript', 'listed').visibility, 'public');
+  assert.equal(findFunction(first, 'javascript', 'created').visibility, 'public');
+  assert.equal(findFunction(first, 'python', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first, 'python', 'list_items').kind, 'function');
+  assert.equal(findFunction(first, 'python', 'list_items').container, null);
+  assert.equal(findFunction(first, 'python', '_normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'python', 'method', 'Catalog').kind, 'method');
+  assert.equal(findFunction(first, 'python', '_load').visibility, 'public');
+  assert.equal(findFunction(first, 'python', '_more').visibility, 'public');
+  assert.equal(findFunction(first, 'python', 'hidden_public_name').visibility, 'internal');
+  assert.equal(first.symbols.find(symbol => symbol.name === 'READY').visibility, 'public');
+  assert.equal(first.symbols.find(symbol => symbol.name === 'Visible').visibility, 'public');
+  assert.equal(findFunction(first, 'java', 'listItems').visibility, 'public');
+  assert.equal(findFunction(first, 'java', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'java', 'packageOnly').visibility, 'internal');
+  assert.equal(findFunction(first, 'csharp', 'ListItems').visibility, 'public');
+  assert.equal(findFunction(first, 'csharp', 'Normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'csharp', 'AssemblyOnly').visibility, 'internal');
+  assert.equal(findFunction(first, 'cpp', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first, 'cpp', 'list_items').static, false);
+  assert.equal(findFunction(first, 'cpp', 'normalize').static, true);
+  assert.equal(findFunction(first, 'cpp', 'normalize', 'Catalog').visibility, 'internal');
+  assert.equal(findFunction(first, 'php', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first, 'php', 'normalize', 'Catalog').visibility, 'internal');
+  assert.equal(findFunction(first, 'go', 'ListItems').visibility, 'public');
+  assert.equal(findFunction(first, 'go', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'rust', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first, 'rust', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'ruby', 'normalize', 'Catalog').visibility, 'internal');
+  assert.equal(findFunction(first, 'kotlin', 'listItems').visibility, 'public');
+  assert.equal(findFunction(first, 'kotlin', 'normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'shell', 'list_items').visibility, 'public');
+  assert.equal(findFunction(first, 'shell', '_normalize').visibility, 'internal');
+  assert.equal(findFunction(first, 'shell', 'release_project').path, 'bin/release');
 
   assert.ok(first.totalMatches >= 8);
   assert.ok(first.matches.every((entry) => (
@@ -232,9 +232,9 @@ test('dynamic and conditional Python exports retain explicit partial coverage', 
   const result = await indexCodebase({ projectRoot: root });
   assert.equal(result.status, 'completed-with-warning');
   assert.deepEqual(result.diagnostics.filter(entry => entry.code === 'CODE_INDEX_PYTHON_EXPORTS_PARTIAL').map(entry => entry.path).sort(), ['conditional.py', 'dynamic.py']);
-  assert.equal(findFunction(result.machine, 'python', 'ordinary_name').visibility, 'public');
-  assert.equal(findFunction(result.machine, 'python', '_conditional').visibility, 'internal');
-  assert.equal(findFunction(result.machine, 'python', 'not_exported').visibility, 'internal');
+  assert.equal(findFunction(result, 'python', 'ordinary_name').visibility, 'public');
+  assert.equal(findFunction(result, 'python', '_conditional').visibility, 'internal');
+  assert.equal(findFunction(result, 'python', 'not_exported').visibility, 'internal');
 });
 
 test('context exposes only indexed functions in the requested source path', async (t) => {
@@ -267,7 +267,7 @@ test('an empty Stack still produces a useful Program City without claiming code 
 
   assert.equal(result.machine.status, 'unconfigured');
   assert.deepEqual(result.machine.indexers, []);
-  assert.deepEqual(result.machine.functions, []);
+  assert.deepEqual(result.functions, []);
   assert.equal(result.program.status, 'valid');
   assert.equal(result.program.buildings.length, 1);
 });
@@ -376,7 +376,7 @@ test('JSKIT emits exact Machine City regions and package campuses without host i
     },
   });
 
-  const { machine } = await indexCodebase({ projectRoot: root });
+  const { machine, functions } = await indexCodebase({ projectRoot: root });
 
   assert.deepEqual(machine.presentationRegions.map(({ id, title, pathPrefix, fallback }) => ({
     id, title, pathPrefix, fallback,
@@ -412,7 +412,7 @@ test('JSKIT emits exact Machine City regions and package campuses without host i
   assert.equal(machine.buildings.some(({ path: filePath }) => (
     filePath.includes('.test.') || filePath.includes('.spec.') || filePath.startsWith('tests/')
   )), false);
-  assert.equal(machine.functions.some(({ name }) => name.endsWith('TestOnly')), false);
+  assert.equal(functions.some(({ name }) => name.endsWith('TestOnly')), false);
   assert.equal(byPath.has('src/testing/runtime.js'), true);
   assert.equal(byPath.get('packages/accounts/src/client.js').presentationRegionId, 'packages');
   assert.equal(
