@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import fsPromises, { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -99,4 +100,29 @@ test('context exposes exact durable project Stack contracts on demand', async (t
   assert.match(result.context, /### `## Verification`/u);
   assert.match(result.context, /### `## Outputs`/u);
   assert.match(result.context, /Genesis executes only Verification/u);
+});
+
+test('context indexes only the requested paths, so it reads no file elsewhere however many there are', async (t) => {
+  const outside = {};
+  for (const count of [3, 300]) {
+    const files = { 'src/catalog/list.js': 'export function listItems() {}\nfunction normalizeItem() {}\n' };
+    for (let index = 0; index < count; index += 1) files[`src/other/part${index}.js`] = `export function part${index}() {}\n`;
+    const root = await realpath(await testProject(t, { stack: ['nodejs'], files }));
+    const opened = [];
+    const { open, readFile } = fsPromises;
+    const record = (file) => { if (String(file).startsWith(path.join(root, 'src', 'other') + path.sep)) opened.push(String(file)); };
+    fsPromises.open = function countedOpen(file, ...rest) { record(file); return open.call(this, file, ...rest); };
+    fsPromises.readFile = function countedRead(file, ...rest) { record(file); return readFile.call(this, file, ...rest); };
+    syncBuiltinESMExports();
+    let result;
+    try { result = await getContext({ projectRoot: root, paths: ['src/catalog'] }); }
+    finally {
+      fsPromises.open = open;
+      fsPromises.readFile = readFile;
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual(result.functions.map(({ name }) => name), ['listItems', 'normalizeItem']);
+    outside[count] = opened.length;
+  }
+  assert.deepEqual(outside, { 3: 0, 300: 0 });
 });
