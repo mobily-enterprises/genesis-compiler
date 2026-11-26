@@ -374,6 +374,11 @@ function formatCount(value, singular) {
   return `${value} ${singular}${value === 1 ? '' : 's'}`;
 }
 
+/** The structural indexers the Stack's components select, sorted: none leaves Machine City unconfigured. */
+export function stackIndexers(stack) {
+  return [...new Set(stack.components.flatMap((component) => component.indexers || []))].sort();
+}
+
 export async function buildProjectIndex({
   allowUnresolvedSections = false,
   projectRoot,
@@ -401,7 +406,7 @@ export async function buildProjectIndex({
       && !cityPathExcluded(filePath, stack.cityExclusions)
     ))
     .map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
-  const indexers = [...new Set(stack.components.flatMap((component) => component.indexers || []))].sort();
+  const indexers = stackIndexers(stack);
   const callWebDiagnostics = [];
   let callSites = null;
   if (callWeb) {

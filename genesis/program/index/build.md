@@ -176,6 +176,7 @@ management nor indexing edits project package manifests or lockfiles.
 
 - `astGrepCodeIndexers` — supplies one shared Tree-sitter-backed engine with small language definitions.
 - `machineCity()` — combines selected extractor contributions into the detailed physical projection.
+- `stackIndexers()` — lists the structural indexers the selected Stack's components choose, which a prompt names without building the index.
 - `programCity()` — projects validated explanatory modules without re-extracting functions.
 - `validateCityDocument()` — checks a Machine or Program City document's schema, fields and internal references.
 - `functionMatches()` — searches the canonical Machine City function inventory.

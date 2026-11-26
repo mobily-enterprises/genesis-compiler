@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { readInstalledAsset } from './assets.js';
 import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
-import { buildProjectIndex, MACHINE_CITY_PATH, PROGRAM_CITY_PATH } from './code-index.js';
+import { MACHINE_CITY_PATH, PROGRAM_CITY_PATH, stackIndexers } from './code-index.js';
 import { BLUEPRINT_SKELETON_SOURCE, readBlueprint } from './blueprint.js';
 import { defaultCollaboration, readCollaboration } from './collaboration.js';
 import {
@@ -160,18 +160,19 @@ async function startInstructions(instructions, projectKind) {
   return `${instructions.trim()}\n\n${specific.trim()}`;
 }
 
-function codeIndexContext(index) {
+// Where the Cities are, which indexers Machine City uses and the Program City's operations, from the Stack and the
+// Program the prompt already read. A prompt never builds or reads the code index, so composing one does not grow with
+// the codebase; the index operation searches and refreshes it and reports its diagnostics.
+function codeIndexContext(stack, program) {
   return {
     machineCity: {
       path: MACHINE_CITY_PATH,
-      status: index.machine.status,
-      files: index.fileCount,
-      functions: index.functionCount,
+      indexers: stackIndexers(stack),
     },
     programCity: {
       path: PROGRAM_CITY_PATH,
-      status: index.program.status,
-      operations: index.operationCount,
+      status: program.status,
+      operations: program.modules.length,
     },
     query: 'Genesis index operation: <function-or-path...>',
   };
@@ -484,10 +485,7 @@ async function generateAdoptionPrompt({
   const blueprint = await readBlueprint(root, { required: true });
   const stack = await readStack(root, { stackPackages });
   const availableStackPackages = [...new Set([...stack.stackPackages, ...stackPackages])];
-  const [index, catalog] = await Promise.all([
-    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
-    listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages }),
-  ]);
+  const catalog = await listStackCatalogPieces({ projectRoot: root, stackPackages: availableStackPackages });
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const { context: inputs, missing } = resourceInputs(environment, stack, pendingResources);
   return {
@@ -506,7 +504,7 @@ async function generateAdoptionPrompt({
         availableStackPieces: stackCatalogContext(catalog),
         program: programContext(program),
         resourceInputs: inputs,
-        codeIndex: codeIndexContext(index),
+        codeIndex: codeIndexContext(stack, program),
       },
       collaborationGuidance: sessionPrompt.collaborationGuidance,
       engineeringGuidance: sessionPrompt.engineeringGuidance,
@@ -518,7 +516,6 @@ async function generateAdoptionPrompt({
       ...(program.diagnostic ? [program.diagnostic] : []),
       ...missing,
       ...projectSkills.diagnostics,
-      ...index.diagnostics,
     ],
     verificationCommands: [],
   };
@@ -529,10 +526,7 @@ async function generateExplanationPrompt({ instructions, program, request, root,
     required: true,
     requireDescription: task === 'program',
   });
-  const [stack, index] = await Promise.all([
-    readStack(root, { stackPackages }),
-    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
-  ]);
+  const stack = await readStack(root, { stackPackages });
   const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const blueprintContext = task === 'describe'
     ? { path: blueprint.path, source: blueprint.source }
@@ -550,7 +544,7 @@ async function generateExplanationPrompt({ instructions, program, request, root,
         ...sessionPrompt.context,
         stack: stackPromptContext(stack),
         program: programContext(program),
-        codeIndex: codeIndexContext(index),
+        codeIndex: codeIndexContext(stack, program),
       },
       collaborationGuidance: sessionPrompt.collaborationGuidance,
       engineeringGuidance: sessionPrompt.engineeringGuidance,
@@ -560,7 +554,6 @@ async function generateExplanationPrompt({ instructions, program, request, root,
     warnings: [
       ...(program.diagnostic ? [program.diagnostic] : []),
       ...projectSkills.diagnostics,
-      ...index.diagnostics,
     ],
     verificationCommands: [],
   };
@@ -955,10 +948,7 @@ export async function generateProjectPrompt({
 
   const blueprint = await readBlueprint(root, { required: true, requireDescription: true });
   stack ||= await readStack(root, { stackPackages });
-  const [index, projectSkills] = await Promise.all([
-    buildProjectIndex({ projectRoot: root, stackPackages, write: false }),
-    inspectProjectSkills({ projectRoot: root, stack }),
-  ]);
+  const projectSkills = await inspectProjectSkills({ projectRoot: root, stack });
   const { context: inputs, missing } = resourceInputs(environment, stack, pendingResources);
   // A run over the changes since a commit, a pass's or a Master pass's, carries only the Program they touch.
   const changesSince = run?.commit ?? masterGuidance?.commit ?? null;
@@ -966,7 +956,6 @@ export async function generateProjectPrompt({
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...missing,
     ...projectSkills.diagnostics,
-    ...index.diagnostics,
     ...passWarnings,
   ];
   const context = {
@@ -981,7 +970,7 @@ export async function generateProjectPrompt({
     resourceInputs: inputs,
     verificationCommands: stack.verificationCommands.map(({ label, argv }) => ({ label, argv })),
     agentSkills: { status: projectSkills.status },
-    codeIndex: codeIndexContext(index),
+    codeIndex: codeIndexContext(stack, program),
   };
   if (task === 'review') {
     const verification = await inspectVerification({ projectRoot: root, stack });

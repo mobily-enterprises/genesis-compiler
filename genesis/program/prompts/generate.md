@@ -215,7 +215,11 @@ one's files too, named from the project's root (`connectedSourceNames()`:
 deep run's scope, so a deep run's checklist lists their files.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
-operation is introduced. Generated instructions name Genesis operations
+operation is introduced. They take Machine City's indexers from the Stack and
+Program City's status and operation count from the Program they already read:
+composing a prompt never builds or reads the code index, so its work does not
+grow with the codebase, and the index's diagnostics belong to `index`, which
+builds it. Generated instructions name Genesis operations
 independently of a machine-global executable; project session guidance and
 installed workflow skills supply the invocation: the `genesis` on `PATH`, or
 `npm exec --no -- genesis` in Genesis's own source repository.
@@ -289,7 +293,7 @@ or repeated prompt.
 - `observeProgram()` — makes fallible Program material safe prompt context.
 - `renderPrompt()` — assembles instructions, request, structured context, effective collaboration, engineering, and Stack guidance, skills, same-turn Post-change guidance, and cleanup-only overlays.
 - `inspectProjectSkills()` — validates and lists the project skill entrypoints.
-- `codeIndexContext()` — exposes bounded City counts and identifies the function-query operation.
+- `codeIndexContext()` — names both City files, Machine City's indexers and Program City's operations, and identifies the function-query operation, without building or reading the index.
 
 Subsystem identities, responsibilities, Program membership, and table associations
 come from `genesis/subsystems.md`. Missing or inconsistent mappings are reported;
