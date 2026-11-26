@@ -45,7 +45,7 @@ test('configured source inspectors resolve aliases and join only evidenced impor
   assert.equal(joined.length, 1);
   assert.equal(joined[0].targetFileId, target.id);
   assert.deepEqual(joined[0].importedNames, ['run']);
-  assert.deepEqual(joined[0].importedSymbolIds, [graph.symbols.find(symbol => symbol.path === target.path && symbol.name === 'run').id]);
+  assert.deepEqual(joined[0].importedSymbolIds, [graph.symbols.find(symbol => symbol.fileId === target.id && symbol.name === 'run').id]);
   validateArchitectureFacts(graph);
   joined[0].importedSymbolIds = [graph.symbols.find(symbol => symbol.name === 'unused').id, 'missing'];
   assert.throws(() => validateArchitectureFacts(graph), { code: 'ARCHITECTURE_INVALID' });
