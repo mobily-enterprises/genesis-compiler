@@ -1047,7 +1047,8 @@ evaluates generic resource declarations, and runs each declared Verification
 command without a shell. A complete successful run writes only
 `.genesis/verification.json`, recording:
 
-- the exact Git-visible code hash;
+- the exact Git-visible code identity, each file by its Git object id, which
+  Git answers for unchanged files without reading them;
 - the selected Stack hash;
 - the commands that passed.
 

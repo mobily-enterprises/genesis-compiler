@@ -153,6 +153,17 @@ test('checking verification evidence reads no file Git knows unchanged, so its w
   }
 });
 
+test('verification evidence an older Genesis recorded is stale, never malformed, until verification runs again', async (t) => {
+  const root = await testProject(t, { commands: ['- Verify `focused`: `node` `test.js`'] });
+  await verify({ projectRoot: root, processRunner: async () => {} });
+  const location = path.join(root, '.genesis/verification.json');
+  const evidence = JSON.parse(await readFile(location, 'utf8'));
+  await writeFile(location, JSON.stringify({ ...evidence, schemaVersion: 1 }));
+  assert.equal((await check({ projectRoot: root })).verification, 'stale');
+  await verify({ projectRoot: root, processRunner: async () => {} });
+  assert.equal((await check({ projectRoot: root })).verification, 'current');
+});
+
 test('verification applies Stack defaults beneath explicit environment values', async (t) => {
   const root = await testProject(t, {
     stack: ['jskit-mysql'],

@@ -10,6 +10,7 @@ passed.
 - `src/cli-commands.js`
 - Main: `src/index/verification.js`
 - `src/index/project-state.js`
+- `src/index/project-files.js`
 - `src/index/process.js`
 - `src/index/stack-environment-defaults.js`
 - `src/index/stack-preflight.js`
@@ -23,6 +24,14 @@ writes `.genesis/verification.json` for the exact code, Stack, and commands; a
 failed run clears prior passing evidence. The Stack identity covers selected
 components, declarations, Verification commands, and opaque consumer sections,
 not Description, Guidance, Adoption, Post-change, Deslop, or Agent Skill prose.
+The code identity names each of the project's own Git-visible files by its Git
+object id and mode: Git answers for every file its status shows unchanged
+without reading it, and `git hash-object` names a changed or untracked file as
+Git would store it, so recording or checking evidence reads only the files
+changed since the last commit or staging, and staging or committing verified
+code keeps it verified. Evidence an older Genesis recorded by content hashes
+(`schemaVersion` 1) reads as stale, never malformed, until verification runs
+again.
 
 `inspectVerification()` returns the same declared commands, each `{ label, argv }`
 in order, and the Stack identity `verify()` records with them, from one Stack
@@ -36,4 +45,5 @@ a prompt or indexing the codebase.
 - `withStackEnvironmentDefaults()` — resolves public defaults beneath explicit environment values.
 - `runProcess()` — executes one bounded command without a shell.
 - `writeVerification()` — atomically records passing evidence.
+- `gitVisibleFileIdentities()` — names each Git-visible file by its Git object id, reading only the files Git does not know unchanged.
 - `inspectProjectVerification()` — the declared commands and Stack identity, without running them.

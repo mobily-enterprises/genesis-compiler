@@ -2,23 +2,24 @@ import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { isProjectContentPath, VERIFICATION_PATH } from './paths.js';
-import { gitVisibleFileStates } from './project-files.js';
+import { gitVisibleFileIdentities } from './project-files.js';
 import { sha256, stableJson, writeFileAtomic } from './utils.js';
 
-const SCHEMA_VERSION = 1;
+// Version 2 names each file by its Git object id; evidence version 1 recorded the code by content hashes it can no
+// longer be compared with, so it reads as stale until verification runs again.
+const SCHEMA_VERSION = 2;
+const STALE_SCHEMA_VERSIONS = new Set([1]);
 const HASH = /^sha256:[0-9a-f]{64}$/u;
 
 function commandRecords(stack) {
   return stack.verificationCommands.map(({ label, argv }) => ({ label, argv }));
 }
 
+// The project's own files by their Git identities: Git answers for every file it knows unchanged without reading it,
+// so checking the evidence reads only the files changed since the last commit or staging, however large the codebase.
 async function codebaseHash(projectRoot) {
-  const states = await gitVisibleFileStates(projectRoot, { includePath: isProjectContentPath });
-  return sha256(stableJson([...states].map(([file, state]) => ({
-    path: file,
-    hash: state.hash,
-    mode: state.mode,
-  }))));
+  const identities = await gitVisibleFileIdentities(projectRoot, { includePath: isProjectContentPath });
+  return sha256(stableJson([...identities].map(([file, { oid, mode }]) => ({ path: file, oid, mode }))));
 }
 
 async function readEvidence(projectRoot) {
@@ -38,7 +39,7 @@ async function readEvidence(projectRoot) {
     ));
     if (
       !exactFields
-      || value.schemaVersion !== SCHEMA_VERSION
+      || (value.schemaVersion !== SCHEMA_VERSION && !STALE_SCHEMA_VERSIONS.has(value.schemaVersion))
       || !HASH.test(value.codeHash)
       || !HASH.test(value.stackHash)
       || !validCommands
@@ -55,6 +56,7 @@ export async function inspectVerification({ projectRoot, stack }) {
   if (stack.verificationCommands.length === 0) return { status: 'unconfigured', evidence: null };
   const saved = await readEvidence(projectRoot);
   if (saved.status !== 'recorded') return saved;
+  if (saved.evidence.schemaVersion !== SCHEMA_VERSION) return { status: 'stale', evidence: saved.evidence };
   const expected = {
     codeHash: await codebaseHash(projectRoot),
     stackHash: stack.identityHash,
