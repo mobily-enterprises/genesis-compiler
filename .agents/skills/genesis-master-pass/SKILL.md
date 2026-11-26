@@ -102,7 +102,9 @@ For each listed pass, in order:
    pass the whole app deeply."`, and follow that prompt in full as this pass's
    instructions, except its end: it runs focused checks, never the whole suite,
    and leaves its whole-suite question and its `PASS RECORD` step to the end of
-   the Master pass.
+   the Master pass. It works as the engineering approach's "Your own test
+   loop" says: it fixes in groups, runs the narrow files that cover each group
+   once, and leaves the full run to the Master pass's end.
 3. Where the host can run several agents, the pass gives its chunks to them as
    its `DEEP RUN` says, as many as the host's test budget and limits allow, and
    you coordinate them. The passes themselves run one after another, never at
@@ -123,7 +125,8 @@ choice and finishes, and the Master pass goes on.
 
 Skip a pass that does not apply to this software, such as the UI or identity
 pass where the software has no screens, and write the reason in the ledger and
-the report. Never skip a pass because it is long or hard.
+the report. Never skip, shorten or lighten a pass because it is long, hard or
+slow: a slow check is a defect to fix first, as the engineering approach says.
 
 ## Record and report
 
@@ -150,4 +153,6 @@ behaviour, such as Deslop, states that behaviour is unchanged and how that was
 proven. For a run since the last Master pass, say which files each pass read in
 full and which it only searched against the whole app. Close with the
 whole-suite run on the committed tree, or the person's choice to finish without
-it, then one "Outside this scope" list for every pass.
+it, then one "Outside this scope" list for every pass. End it with one line: how
+many test runs the Master pass made across every pass, their total time and its
+longest single run.

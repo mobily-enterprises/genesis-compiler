@@ -395,6 +395,10 @@ test('hook CLI exposes only discovery, session, and turn context', async (t) => 
   const session = await runCli(root, ['hook', 'session']);
   assert.equal(session.code, 0);
   assert.match(session.stdout, /This is a Genesis-enriched project/u);
+  // Every agent's opening list leads with its own test loop, which the engineering approach then gives in full.
+  const loop = session.stdout.indexOf('\n- Your own test loop: make all of a step\'s changes, then run once, never after each small edit; the engineering approach\'s "Your own test loop" has the rest.\n');
+  assert.ok(loop > 0 && loop < session.stdout.indexOf('\nENGINEERING APPROACH\n'));
+  assert.ok(session.stdout.indexOf('\n### Your own test loop\n') > session.stdout.indexOf('\nENGINEERING APPROACH\n'));
 
   for (const obsolete of ['authorize', 'begin', 'stop', 'end']) {
     const result = await runCli(root, ['hook', obsolete]);

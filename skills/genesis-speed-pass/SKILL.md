@@ -329,12 +329,13 @@ For each wait:
 
 Leave the pass as ordinary uncommitted work for review and a later normal
 commit. Never amend or rewrite selected commits. Summarize the resolved scope,
-each wait with how it was measured and its numbers before and after, each
-cause found and its fix, the whole suite's wall time before and after with its
-phases and slowest files, the tests guarding each fix and their failing run
-without it, the paths fixed with the data pass's method, the areas that do not
-apply and why, files changed, checks actually run, and what lies outside this
-scope, with what it needs and who must act.
+each wait with how it was measured and its numbers before and after, each cause
+found and its fix, the whole suite's wall time before and after with its phases
+and slowest files, the tests guarding each fix and their failing run without
+it, the paths fixed with the data pass's method, the areas that do not apply
+and why, files changed, checks actually run, and what lies outside this scope,
+with what it needs and who must act. End the report with one line: how many
+test runs the pass made, their total time and its longest single run.
 
 When the prompt ends with a `PASS RECORD` step, take it once the pass has
 finished: the Genesis `passes done speed-pass` operation records it in `genesis/passes.json`,
@@ -345,6 +346,9 @@ neither is a pass that stopped early, was abandoned or still has failing
 checks. Take it only after the whole-suite run, asked for once at the end,
 passed with the person's OK, or after the person explicitly accepted finishing
 without it, as `PASS REPORT` says; until the end, run focused checks only.
+Work as the engineering approach's "Your own test loop" says: fix in groups,
+run the narrow files that cover each group once, and leave the full run to the
+pass's end.
 
 ## Deep run
 

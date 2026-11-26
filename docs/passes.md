@@ -183,9 +183,11 @@ data pass, is no exception: the expected method is to break the product on
 purpose (switch off a resource's ownership check, remove the guard, drop the
 unique key), see the test fail, then revert the break and see it pass again.
 Every such break is reverted, with its test seen passing, before the pass ends,
-and is never committed or left in the tree. This rule lives only in the
-`PASS REPORT` section, so every pass, including any added later, takes it from
-there rather than from a copy of its own.
+and is never committed or left in the tree. Such tests are seen to fail in one
+run where they can, several breaks at once or one revert of a fix for all its
+new tests, as the engineering approach's "Your own test loop" says. This rule
+lives only in the `PASS REPORT` section, so every pass, including any added
+later, takes it from there rather than from a copy of its own.
 
 The pass decides what it looks for, not what it may fix: it fixes what it
 finds within its scope, which in a run over the whole app is almost
@@ -203,7 +205,9 @@ unused exports and direct storage calls". It calls a run "whole app",
 "complete" or "full" only when every item in its scope was covered; until then
 the pass is not finished. A search finds only what it is told to look for:
 code harder to follow than it needs to be, oversized parts and one job written
-in different words show only when the code is read.
+in different words show only when the code is read. Each pass's skill, and the
+Master pass's, ends the report with one line: how many test runs it made, their
+total time and its longest single run, so the cost of its own test loop shows.
 
 ## The Master pass
 
@@ -231,7 +235,8 @@ end, only with the person's OK. It is explicit, like every pass.
   chunks go to several agents where the host can run them; the passes
   themselves run one after another, because each starts from the tree the last
   one committed. A pass that does not apply to the software, such as the UI
-  pass for software with no screens, is skipped with its reason.
+  pass for software with no screens, is skipped with its reason; none is
+  skipped, shortened or lightened because it is long, hard or slow.
 - **A checkpoint after each pass:** every change committed, in small commits,
   and the pass's focused checks passing on the committed tree, before the next
   pass starts. No pass runs the whole suite or asks about it. A pass that ends

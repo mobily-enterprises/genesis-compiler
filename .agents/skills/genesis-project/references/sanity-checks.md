@@ -372,6 +372,33 @@ whose time is mostly its own setup, for a check that a cheaper level or an
 existing test could make, is not acceptable: every run, by every person and
 agent, pays for it for as long as it exists.
 
+## Tests: your own loop
+
+**Good:** the checks an agent runs while it works follow the suite's rules,
+since even fast tests take ages when rerun at every change. It makes all of a
+step's changes, then runs once, never after each small edit. While iterating it
+runs only the narrowest test that covers the change, and the browser or wider
+checks for it once, when the step is done. New tests are seen to fail in one
+batch: several behaviors broken, or the fix reverted once, in one run. One
+started server, prepared database and set of fixtures serve several runs.
+
+**Check:** count your own runs and what each costs. A check rerun after each
+small edit, or one that takes minutes, runs files one at a time, rebuilds its
+database each run or needs reruns for a flaky helper or the environment, is a
+defect: fix it first, timed before and after, or, when that lies outside the
+task, tell the person at once with its cause and numbers. Never skip, shorten
+or lighten a pass, plan step or requested check to save time.
+
+**Examples:**
+- A plan's automatic passes took 566 tool calls and about 95 minutes, almost
+  all test runs: browser tests one at a time at about a minute each, one
+  deliberate break per run to see each new test fail, and a 25 s test database
+  restore several times per break. The agent then proposed lightening the
+  remaining passes instead of fixing its loop.
+
+**Outer limit:** an agent's own check that takes minutes and runs again after
+every change, or a pass whose time is mostly reruns of the same check.
+
 ## Tests: each owns what it uses
 
 **Good:** each test creates and signs in as what it asserts, and each file owns

@@ -395,7 +395,16 @@ old shape is still used. A short list names what is wrong in any context, such
 as a silently capped read, a read narrowed in code, an edited migration that has
 run, an edited generated file, or tests against a real database. A time limit
 catches a hang; a slow check is measured and its cause fixed, never hidden by a
-longer limit, retries or smaller data. Coarse outer limits, such as a list
+longer limit, retries or smaller data. The agent's own working checks follow
+the same rules, in the baseline's "Your own test loop" section, which the
+session's opening list and every pass point to: it makes all of a step's
+changes before one run of the narrowest test that covers them, sees new tests
+fail in one batch, and reuses one started server and prepared database across
+runs. A check of its own that is slow, runs files one at a time, rebuilds its
+database each run or needs reruns is a defect it fixes first, or reports at
+once with the numbers when that lies outside the task, and it never skips,
+shortens or lightens a pass, plan step or requested check to save time. Coarse
+outer limits, such as a list
 making hundreds of queries or a suite running for hours, mark what is clearly
 broken; they are not targets. The baseline is the short form: the
 genesis-project skill's sanity checks guide (`references/sanity-checks.md`)
@@ -725,7 +734,8 @@ what it read in full and what it only searched, and every pass ends one of two
 ways: finished, with everything found in its scope fixed and proven, or with
 numbered questions for the person, each with a recommended answer, which it
 picks itself when the person said to. What lies outside its scope goes in one
-short "Outside this scope" list at the end.
+short "Outside this scope" list at the end, and the report's last line says how
+many test runs the pass made, their total time and its longest single run.
 
 A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in

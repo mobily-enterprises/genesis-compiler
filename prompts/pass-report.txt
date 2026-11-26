@@ -26,7 +26,9 @@ pass, is no exception: the expected method is to break the product on purpose
 (switch off a resource's ownership check, remove the guard, drop the unique
 key), run the test and see it fail, then revert the break and see the test pass
 again. Revert every such break, with its test seen passing, before the pass
-ends; a break is never committed or left in the tree.
+ends; a break is never committed or left in the tree. See such tests fail in
+one run where they can: several breaks at once, or one revert of a fix for all
+its new tests, as the engineering approach's "Your own test loop" says.
 
 Nothing else is an ending: not "partial", "for later", "not run here", "worth
 knowing" or a follow-up left unchanged. A pass that runs out of room says what

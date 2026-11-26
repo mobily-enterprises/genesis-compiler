@@ -836,6 +836,11 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes${pass.id === 'review' ? '-added' : ''}\\.json\``, 'u'));
     // Every pass's skill records it only after the whole-suite run the person allowed, or their OK to finish without it.
     assert.ok(skill.replace(/\s+/gu, ' ').includes("Take it only after the whole-suite run, asked for once at the end, passed with the person's OK, or after the person explicitly accepted finishing without it, as `PASS REPORT` says; until the end, run focused checks only."), pass.id);
+    // Its report ends with what its own test loop cost, so an agent that reruns after every edit shows it.
+    const who = { deslop: 'cleanup', review: 'review' }[pass.id] || 'pass';
+    assert.ok(skill.replace(/\s+/gu, ' ').includes(`End the report with one line: how many test runs the ${who} made, their total time and its longest single run.`), pass.id);
+    // Where every pass says how it runs its checks, it points at the engineering approach's own test loop.
+    assert.ok(skill.replace(/\s+/gu, ' ').includes('run focused checks only. Work as the engineering approach\'s "Your own test loop" says: fix in groups, run the narrow files that cover each group once, and leave the full run to the pass\'s end.'), pass.id);
   }
   assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: 'work' })).prompt, /PASS RECORD|passes done/u);
   // A bare Deslop or UI pass keeps the task's own default, the agent's own changes, and is not the pass.
@@ -921,6 +926,8 @@ test('every pass ends finished or with questions, fixes what it finds within its
 // A protection that already held is proved by breaking the product on purpose, and every break is reverted first.
 const BREAK_AND_REVERT = /A new test is seen to fail once before it proves anything\. A test that locks\s+in a protection which already held, the usual result of a security or data\s+pass, is no exception: the expected method is to break the product on purpose\s+\(switch off a resource's ownership check, remove the guard, drop the unique\s+key\), run the test and see it fail, then revert the break and see the test pass\s+again\. Revert every such break, with its test seen passing, before the pass\s+ends; a break is never committed or left in the tree\./gu;
 
+const BREAK_IN_ONE_RUN = /See such tests fail in\s+one run where they can: several breaks at once, or one revert of a fix for all\s+its new tests, as the engineering approach's "Your own test loop" says\./gu;
+
 test('every pass proves a protection that already held by breaking the product on purpose and reverting it, a rule written once in PASS REPORT', async (t) => {
   const root = await testProject(t, { stack: [] });
   const { passes, master } = await inspectPasses({ projectRoot: root });
@@ -930,6 +937,8 @@ test('every pass proves a protection that already held by breaking the product o
       // Once, in the section every pass prompt carries, never copied into a pass's own text.
       assert.equal(prompt.match(BREAK_AND_REVERT)?.length, 1, `${pass.id}: ${request}`);
       assert.ok(prompt.search(BREAK_AND_REVERT) > prompt.indexOf('\nPASS REPORT\n'), `${pass.id}: ${request}`);
+      // Those proofs are batched: one run sees several breaks, or one revert of a fix, fail.
+      assert.equal(prompt.match(BREAK_IN_ONE_RUN)?.length, 1, `${pass.id}: ${request}`);
     }
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
     assert.doesNotMatch(skill, /break the product on purpose/u, pass.id);
@@ -1505,6 +1514,10 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.match(skill, /commit that change as its last\s+commit, so nothing is left uncommitted/u);
   // No pass runs the whole suite on its own: the Master pass asks once, at its end, and records every pass after it.
   assert.match(skill, /A pass is done in the ledger once its work is committed\s+and its focused checks pass; no pass needs a whole run of its own\./u);
+  // Each pass works in the engineering approach's own test loop, and none is lightened because it is slow.
+  assert.match(skill, /It works as the engineering approach's "Your own test\s+loop" says: it fixes in groups, runs the narrow files that cover each group\s+once, and leaves the full run to the Master pass's end\./u);
+  assert.match(skill, /Never skip, shorten or lighten a pass because it is long, hard or\s+slow: a slow check is a defect to fix first, as the engineering approach says\./u);
+  assert.match(skill, /End it with one line: how\s+many test runs the Master pass made across every pass, their total time and its\s+longest single run\.\n/u);
   assert.match(skill, /once every pass\s+is done or skipped it continues at the whole-suite question\./u);
   assert.match(skill, /Once every listed pass is done or skipped, ask the person about one whole-suite\s+run on the committed tree, as `PASS REPORT` says, and note the question and the\s+answer in the ledger\. Only after that run passed, or after the person\s+explicitly accepted finishing without it, record: take each finished pass's\s+own `PASS RECORD` step, in order, each as its own commit, then the prompt's\s+`PASS RECORD` step/u);
   assert.doesNotMatch(skill, /final whole-suite run passed|committed and tested/u);

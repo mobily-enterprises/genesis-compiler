@@ -163,8 +163,10 @@ with the Genesis `index` operation.
 
 ## Verify and report
 
-During implementation, select the checks relevant to the change and run
-focused checks. Run the whole test suite, or the Stack's declared final checks
+During implementation, select the checks relevant to the change and run focused
+checks as the engineering approach's "Your own test loop" says: make all of a
+step's changes, then run the narrowest test that covers them once, never after
+each small edit. Run the whole test suite, or the Stack's declared final checks
 through Genesis `verify`, only with the person's explicit OK, asked at the end,
 once the work is complete and its focused checks pass, saying what will run and
 roughly how long; follow the project's verification policy too, and run them
