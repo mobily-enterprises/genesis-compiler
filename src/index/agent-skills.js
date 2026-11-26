@@ -26,6 +26,8 @@ const SKILLS_ROOT = '.agents/skills';
 const MANIFEST_PATH = `${SKILLS_ROOT}/.genesis-managed.json`;
 const MANIFEST_VERSION = 1;
 const HASH = /^sha256:[0-9a-f]{64}$/u;
+// A release version, as a Genesis's package.json gives it: major.minor.patch, an optional prerelease and build.
+const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
 const SKILL_FIELDS = new Set([
   'name',
   'description',
@@ -382,6 +384,71 @@ export async function projectSkillPlan(stack, { projectRoot } = {}) {
   return [...skills.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
+/**
+ * Whether release version `left` is newer (1), older (-1) or the same (0) as `right`, by semantic versioning's
+ * precedence: a prerelease comes before its release, and build data is ignored.
+ */
+function compareVersions(left, right) {
+  const [, ...leftParts] = VERSION.exec(left);
+  const [, ...rightParts] = VERSION.exec(right);
+  for (let index = 0; index < 3; index += 1) {
+    const difference = Number(leftParts[index]) - Number(rightParts[index]);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  const [leftPre, rightPre] = [leftParts[3], rightParts[3]];
+  if (leftPre === rightPre) return 0;
+  if (leftPre === undefined) return 1;
+  if (rightPre === undefined) return -1;
+  const leftIds = leftPre.split('.');
+  const rightIds = rightPre.split('.');
+  for (let index = 0; index < Math.max(leftIds.length, rightIds.length); index += 1) {
+    const [a, b] = [leftIds[index], rightIds[index]];
+    if (a === undefined) return -1;
+    if (b === undefined) return 1;
+    if (a === b) continue;
+    const [numericA, numericB] = [/^\d+$/u.test(a), /^\d+$/u.test(b)];
+    if (numericA && numericB) return Math.sign(Number(a) - Number(b));
+    if (numericA !== numericB) return numericA ? -1 : 1;
+    return a < b ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * The genesis-compiler release of the Genesis that serves the project (projectGenesis), which a sync records in the
+ * manifest as the writer of the copies; null when its package.json names no release version.
+ */
+async function servingGenesisVersion(projectRoot) {
+  const { root } = await projectGenesis({ projectRoot });
+  let version;
+  try {
+    ({ version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')));
+  } catch (error) {
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR'].includes(error?.code)) return null;
+    throw error;
+  }
+  return typeof version === 'string' && VERSION.test(version) ? version : null;
+}
+
+/**
+ * The release a newer Genesis than this one recorded as the writer of the project's copies, or null. An older Genesis
+ * leaves those copies as they are: a project's copies follow the newest Genesis that served it (after a platform
+ * release pins a new Genesis, a machine still on the previous release would otherwise undo them at its next sync).
+ */
+function newerGenesisWriter(manifest, running) {
+  const written = manifest.value.genesisVersion;
+  return written && running && compareVersions(written, running) > 0 ? written : null;
+}
+
+function newerGenesisDiagnostic(written, running) {
+  return {
+    code: 'AGENT_SKILL_NEWER_GENESIS',
+    message: `Project Agent Skills were written by genesis-compiler ${written}, newer than this Genesis `
+      + `(${running}); Genesis leaves them as they are.`,
+    details: { written, running },
+  };
+}
+
 async function readManifest(projectRoot) {
   const location = path.join(projectRoot, MANIFEST_PATH);
   let value;
@@ -391,10 +458,13 @@ async function readManifest(projectRoot) {
     }
     throw new GenesisError('AGENT_SKILLS_MANIFEST_INVALID', `${MANIFEST_PATH} is invalid: ${error.message}.`);
   }
+  // genesisVersion, the release that wrote the copies, is optional: a manifest written before it was recorded has none.
   const valid = value
     && typeof value === 'object'
     && !Array.isArray(value)
     && value.schemaVersion === MANIFEST_VERSION
+    && (!Object.hasOwn(value, 'genesisVersion')
+      || (typeof value.genesisVersion === 'string' && VERSION.test(value.genesisVersion)))
     && value.skills
     && typeof value.skills === 'object'
     && !Array.isArray(value.skills)
@@ -468,11 +538,24 @@ function skillStatus(installed, managed, expected) {
   return 'current';
 }
 
-/** Installs only Genesis-owned or authoritative Stack-declared skills. */
+/**
+ * Installs only Genesis-owned or authoritative Stack-declared skills, and records this Genesis's release as the
+ * copies' writer. Copies a newer Genesis wrote are left as they are: nothing is installed, replaced or removed.
+ */
 export async function syncProjectSkills({ projectRoot, stack } = {}) {
+  const manifest = await readManifest(projectRoot);
+  const running = await servingGenesisVersion(projectRoot);
+  const newer = newerGenesisWriter(manifest, running);
+  if (newer) {
+    return {
+      status: 'unchanged',
+      changedFiles: [],
+      diagnostics: [newerGenesisDiagnostic(newer, running)],
+      skills: Object.keys(manifest.value.skills).sort(),
+    };
+  }
   const desired = await projectSkillPlan(stack, { projectRoot });
   const desiredNames = new Set(desired.map(({ name }) => name));
-  const manifest = await readManifest(projectRoot);
   const changedFiles = [];
   const diagnostics = [];
 
@@ -531,6 +614,7 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
     delete manifest.value.skills[name];
   }
 
+  if (running) manifest.value.genesisVersion = running;
   const rendered = stableJson(manifest.value);
   let previous = null;
   try { previous = await readFile(manifest.location, 'utf8'); } catch (error) {
@@ -551,10 +635,64 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
   };
 }
 
+/**
+ * Inspects copies a newer Genesis wrote, against the manifest that Genesis recorded: each one current while it is as
+ * written, customized when changed since, missing when gone (only that Genesis or a newer one restores it).
+ */
+async function inspectNewerGenesisCopies({ projectRoot, manifest, written, running }) {
+  const diagnostics = [newerGenesisDiagnostic(written, running)];
+  const skills = [];
+  let invalid = false;
+  let missing = false;
+  let customized = false;
+  for (const [name, record] of Object.entries(manifest.value.skills).sort(([left], [right]) => left.localeCompare(right))) {
+    let installed;
+    try { installed = await describeSkill(path.join(projectRoot, SKILLS_ROOT, name), `project:${name}`); } catch (error) {
+      invalid = true;
+      diagnostics.push(asDiagnostic(error));
+      continue;
+    }
+    if (!installed) {
+      missing = true;
+      diagnostics.push({
+        code: 'AGENT_SKILL_MISSING',
+        message: `Project Agent Skill is missing: ${SKILLS_ROOT}/${name}/SKILL.md. genesis-compiler ${written} or newer `
+          + 'restores it with `genesis skills sync`.',
+        details: { name },
+      });
+      continue;
+    }
+    const status = installed.hash === record.hash ? 'current' : 'customized';
+    if (status === 'customized') {
+      customized = true;
+      diagnostics.push({
+        code: 'AGENT_SKILL_CUSTOMIZED',
+        message: `Project Agent Skill ${name} differs from its Genesis-managed source.`,
+        details: { name, path: `${SKILLS_ROOT}/${name}/SKILL.md` },
+      });
+    }
+    skills.push({
+      name: installed.name,
+      description: installed.description,
+      path: `${SKILLS_ROOT}/${installed.name}/SKILL.md`,
+      component: null,
+      status,
+    });
+  }
+  return {
+    status: invalid ? 'invalid' : missing ? 'missing' : customized ? 'customized' : 'current',
+    diagnostics,
+    skills,
+  };
+}
+
 /** Inspects the exact project copies without changing them. */
 export async function inspectProjectSkills({ projectRoot, stack } = {}) {
-  const desired = await projectSkillPlan(stack, { projectRoot });
   const manifest = await readManifest(projectRoot);
+  const running = await servingGenesisVersion(projectRoot);
+  const written = newerGenesisWriter(manifest, running);
+  if (written) return inspectNewerGenesisCopies({ projectRoot, manifest, written, running });
+  const desired = await projectSkillPlan(stack, { projectRoot });
   const diagnostics = [];
   const skills = [];
   let customized = false;

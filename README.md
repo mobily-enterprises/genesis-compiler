@@ -223,9 +223,13 @@ A piece's optional `## Guidance` is concise supplemental
 project-work guidance; it does not create or replace a generic technology
 skill.
 
-`.agents/skills/.genesis-managed.json` records only copies Genesis owns.
+`.agents/skills/.genesis-managed.json` records only copies Genesis owns, and
+the `genesis-compiler` release that last synchronized them (`genesisVersion`).
 Genesis never overwrites an unmanaged skill and preserves locally modified
-managed skills. `genesis check` and `genesis inspect skills` distinguish outdated
+managed skills. It never downgrades either: a Genesis older than the recorded
+release leaves every copy as it is (`genesis skills sync` changes nothing) and
+reports `AGENT_SKILL_NEWER_GENESIS`, so a machine still on an older release
+never undoes a newer one's skills. `genesis check` and `genesis inspect skills` distinguish outdated
 managed copies from local customizations. After updating Genesis or a selected
 skill package, run `genesis skills sync` to refresh only those skill directories
 and their ownership manifest. Repeating it makes no changes. It does not install

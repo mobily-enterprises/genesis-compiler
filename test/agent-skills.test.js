@@ -355,6 +355,94 @@ test("Genesis's own source repository is served its own skills", async (t) => {
   assert.equal(await readFile(path.join(root, '.agents/skills/genesis-project/SKILL.md'), 'utf8'), expected);
 });
 
+// Every file under the project's .agents/skills, by path, with its text.
+async function skillFiles(root) {
+  const files = {};
+  async function visit(relative) {
+    const location = path.join(root, relative);
+    if ((await lstat(location)).isDirectory()) {
+      for (const entry of (await readdir(location)).sort()) await visit(path.join(relative, entry));
+    } else {
+      files[relative] = await readFile(location, 'utf8');
+    }
+  }
+  await visit('.agents/skills');
+  return files;
+}
+
+test('an older Genesis leaves the copies a newer Genesis wrote as they are, and says so', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
+  const own = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
+  assert.equal(JSON.parse(await readFile(manifestPath, 'utf8')).genesisVersion, own, 'a sync records the release that wrote the copies');
+
+  // A newer Genesis (a Genesis source repository at 99.0.0 serves its own skills) rewrites one skill, drops one and
+  // adds one of its own.
+  await cp(new URL('../skills/', import.meta.url), path.join(root, 'skills'), { recursive: true });
+  const newer = `${await readFile(path.join(root, 'skills/genesis-project/SKILL.md'), 'utf8')}\nGuidance only the newer Genesis has.\n`;
+  await writeFile(path.join(root, 'skills/genesis-project/SKILL.md'), newer);
+  await rm(path.join(root, 'skills/genesis-ux-pass'), { recursive: true });
+  await cp(path.join(root, 'skills/genesis-review'), path.join(root, 'skills/genesis-future-pass'), { recursive: true });
+  const future = path.join(root, 'skills/genesis-future-pass/SKILL.md');
+  await writeFile(future, (await readFile(future, 'utf8')).replace(/^name: genesis-review$/mu, 'name: genesis-future-pass'));
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'genesis-compiler', version: '99.0.0' }));
+  const written = await syncSkills({ projectRoot: root });
+  assert.equal(written.inspection.status, 'current');
+  const newerManifest = await readFile(manifestPath, 'utf8');
+  assert.equal(JSON.parse(newerManifest).genesisVersion, '99.0.0');
+
+  // This Genesis serves the project again (it is no longer a Genesis source), older than the copies' writer: it
+  // installs, replaces and removes nothing, and its inspection lists the copies as that Genesis wrote them.
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'app' }));
+  const before = await skillFiles(root);
+  const inspected = await inspectSkills({ projectRoot: root });
+  assert.equal(inspected.status, 'current');
+  assert.deepEqual(inspected.diagnostics.map(({ code }) => code), ['AGENT_SKILL_NEWER_GENESIS']);
+  assert.equal(inspected.diagnostics[0].message, `Project Agent Skills were written by genesis-compiler 99.0.0, newer than this `
+    + `Genesis (${own}); Genesis leaves them as they are.`);
+  const listed = inspected.skills.map(({ name }) => name);
+  assert.equal(listed.includes('genesis-future-pass'), true);
+  assert.equal(listed.includes('genesis-ux-pass'), false);
+  assert.equal(inspected.skills.every(({ status }) => status === 'current'), true);
+  const synced = await syncSkills({ projectRoot: root });
+  assert.equal(synced.status, 'unchanged');
+  assert.deepEqual(synced.changedFiles, []);
+  assert.deepEqual(synced.diagnostics.map(({ code }) => code), ['AGENT_SKILL_NEWER_GENESIS']);
+  assert.equal(synced.inspection.status, 'current');
+  assert.deepEqual(await skillFiles(root), before);
+  assert.equal(await readFile(manifestPath, 'utf8'), newerManifest);
+  assert.equal((await checkProject({ projectRoot: root })).skills, 'current');
+  const session = await projectSessionContext({ projectRoot: root });
+  assert.equal(session.output.includes('Path: `.agents/skills/genesis-future-pass/SKILL.md`'), true);
+
+  // A copy changed since the newer Genesis wrote it is the project's own, as ever.
+  const projectSkill = path.join(root, '.agents/skills/genesis-project/SKILL.md');
+  await writeFile(projectSkill, `${newer}\nA project rule.\n`);
+  assert.equal((await inspectSkills({ projectRoot: root })).status, 'customized');
+  await writeFile(projectSkill, newer);
+
+  // A writer no newer than this Genesis, or none recorded (a manifest written before it was recorded), is inspected and
+  // synced as always (this Genesis's genesis-ux-pass is missing), and the sync records this Genesis.
+  for (const recorded of [own, '1.0.0', undefined]) {
+    const manifest = JSON.parse(newerManifest);
+    if (recorded === undefined) delete manifest.genesisVersion;
+    else manifest.genesisVersion = recorded;
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    assert.equal((await inspectSkills({ projectRoot: root })).status, 'missing', `recorded ${recorded}`);
+  }
+  const resynced = await syncSkills({ projectRoot: root });
+  assert.equal(resynced.status, 'updated');
+  assert.equal(resynced.inspection.status, 'current');
+  assert.equal(JSON.parse(await readFile(manifestPath, 'utf8')).genesisVersion, own);
+  assert.equal(await readFile(projectSkill, 'utf8'), await readFile(new URL('../skills/genesis-project/SKILL.md', import.meta.url), 'utf8'));
+  await access(path.join(root, '.agents/skills/genesis-ux-pass/SKILL.md'));
+  await assert.rejects(access(path.join(root, '.agents/skills/genesis-future-pass')), { code: 'ENOENT' });
+
+  // A recorded writer that names no release is a malformed manifest.
+  await writeFile(manifestPath, `${JSON.stringify({ ...JSON.parse(newerManifest), genesisVersion: 'next' }, null, 2)}\n`);
+  await assert.rejects(inspectSkills({ projectRoot: root }), { code: 'AGENT_SKILLS_MANIFEST_INVALID' });
+});
+
 // A project's core skills are its Genesis's skills folder, so this release's folder must hold exactly its own list.
 test('this compiler\'s skills folder holds exactly its core skills', async () => {
   assert.deepEqual([...CORE_SKILL_NAMES].sort(), CORE_SKILLS);
