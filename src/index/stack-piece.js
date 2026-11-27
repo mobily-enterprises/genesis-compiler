@@ -196,8 +196,13 @@ function skill(all, piecePath) {
   };
 }
 
+/**
+ * A Stack section's resources. A piece's (`piece`) may also fix bindings: the semantics its framework's code reads from
+ * exactly the environment names the piece binds them to, which genesis check holds a project's resource to.
+ */
 export function parseStackResourceLines(lines, {
   path: resourcePath = 'stack resources',
+  piece = false,
 } = {}) {
   if (lines === undefined) return [];
   const source = lines.join('\n').trim();
@@ -222,6 +227,7 @@ export function parseStackResourceLines(lines, {
         'id',
         'kind',
         'optionalBindings',
+        ...(piece ? ['fixedBindings'] : []),
       ].includes(name))
       || typeof resource.id !== 'string'
       || !STACK_PIECE_ID_PATTERN.test(resource.id)
@@ -290,11 +296,21 @@ export function parseStackResourceLines(lines, {
         semanticByEnvironment.set(name, semantic);
       }
     }
+    const fixedBindings = resource.fixedBindings === undefined ? [] : resource.fixedBindings;
+    if (!Array.isArray(fixedBindings) || new Set(fixedBindings).size !== fixedBindings.length) {
+      invalid(resourcePath, `Stack resource ${resource.id} has invalid fixed bindings.`);
+    }
+    for (const semantic of fixedBindings) {
+      if (![...semanticByEnvironment.values()].includes(semantic)) {
+        invalid(resourcePath, `Stack resource ${resource.id} fixes ${semantic}, which it does not bind.`);
+      }
+    }
     return {
       id: resource.id,
       kind: resource.kind,
       environmentAlternatives,
       optionalBindings,
+      ...(piece ? { fixedBindings: [...fixedBindings].sort() } : {}),
     };
   });
   if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
@@ -349,6 +365,7 @@ function normalizeResourceBindings(value, resourcePath, resourceId, {
 function resources(all, piecePath) {
   return parseStackResourceLines(all.has('Resources') ? all.get('Resources') : undefined, {
     path: piecePath,
+    piece: true,
   });
 }
 

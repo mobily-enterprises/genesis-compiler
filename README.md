@@ -480,6 +480,13 @@ the project's own declarations as written; an id the project already declares
 with another kind stops the selection with `STACK_RESOURCE_CONFLICT`. The
 result's `addedResources`, and each piece's `resourceDeclarations` in
 `genesis stack list --json`, name every such resource's kind and Env names.
+A piece's resource may also list `fixedBindings`: the semantics its
+framework's code reads from exactly the names the piece binds them to, such
+as JSKIT's `testDatabase` (`TEST_DB_NAME`) and `browserTestDatabase`
+(`BROWSER_TEST_DB_NAME`). They stay the piece's, never copied into the
+project; `genesis check` reports `STACK_RESOURCE_BINDING_CHANGED`, with its
+fix, for each one the project's resource of the same id binds to another name
+or leaves unbound.
 Genesis reports public defaults, resource declarations,
 value-free missing-input diagnostics, and paths. It never returns supplied
 environment values, writes files, stores secrets, or decides which resolved

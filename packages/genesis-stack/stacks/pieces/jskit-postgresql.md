@@ -44,7 +44,8 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   "optionalBindings": {
     "browserTestDatabase": "BROWSER_TEST_DB_NAME",
     "testDatabase": "TEST_DB_NAME"
-  }
+  },
+  "fixedBindings": ["browserTestDatabase", "testDatabase"]
 }
 ```
 
@@ -60,7 +61,8 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
 - A project Resource contract that replaces this one keeps `testDatabase`
   bound to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly
   `BROWSER_TEST_DB_NAME`: JSKIT's test runs read those names only, so a
-  binding to another name leaves the tests without their databases.
+  binding to another name leaves the tests without their databases, and
+  `genesis check` names it.
 
 ## Guidance
 

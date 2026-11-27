@@ -6,7 +6,7 @@ import { asDiagnostic } from './errors.js';
 import { gitContext } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
-import { stackResourceInputs } from './stack-preflight.js';
+import { changedFixedBindings, stackResourceInputs } from './stack-preflight.js';
 import { inspectProjectEnvironment } from './environment-files.js';
 import { readEngineering } from './engineering.js';
 import {
@@ -119,6 +119,7 @@ export async function checkProject({
   }
   const resourceInputs = stackResourceInputs({ environment, stack });
   const missingResources = resourceInputs.missing;
+  const changedBindings = changedFixedBindings(stack);
   const verification = await inspectVerification({ projectRoot: root, stack });
   const projectEnvironment = await inspectProjectEnvironment({
     environment,
@@ -131,6 +132,7 @@ export async function checkProject({
     ...(program.diagnostic ? [program.diagnostic] : []),
     ...skills.diagnostics,
     ...missingResources,
+    ...changedBindings,
     ...(verification.status === 'invalid' ? [{
       code: 'VERIFICATION_EVIDENCE_INVALID',
       message: 'Saved verification evidence is malformed.',
@@ -146,6 +148,7 @@ export async function checkProject({
   if (missingResources.length > 0) {
     guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
   }
+  guidance.push(...changedBindings.map(({ message }) => message));
   if (['missing', 'stale'].includes(verification.status)) guidance.push('Run genesis verify to refresh concrete evidence.');
   if (verification.status === 'unconfigured') guidance.push('Add project verification commands to genesis/stack.md.');
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
@@ -155,6 +158,7 @@ export async function checkProject({
     || engineering.status === 'defaulted'
     || ['missing', 'outdated'].includes(skills.status)
     || missingResources.length > 0
+    || changedBindings.length > 0
     || ['missing', 'stale', 'unconfigured'].includes(verification.status);
 
   return {
