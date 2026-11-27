@@ -1476,7 +1476,7 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
   // An unknown name is refused, naming the passes it can run; so is any other request.
   await assert.rejects(masterPrompt(root, 'Master pass (security, spelling) the whole app.'), (error) => {
     assert.equal(error.code, 'PASS_UNKNOWN');
-    assert.match(error.message, /^The Master pass cannot run "spelling"\. Name any of: Review \(review\), Security pass \(security-pass\), Data pass \(data-pass\), /u);
+    assert.match(error.message, /^The Master pass cannot run "spelling"\. Name any of: Review \(review\), Test pass \(test-pass\), Security pass \(security-pass\), Data pass \(data-pass\), /u);
     assert.match(error.message, /Deslop \(deslop\)\.$/u);
     return true;
   });
