@@ -332,9 +332,22 @@ reaches that screen, and a new browser test file is for a new flow. The app's
 own delays (retry backoff, debounce, polling) run on a fake clock, never in
 real time. A test's own time limit covers only its own work: what it needs
 is loaded when its file loads, not inside the timed test, so a slow first load
-on a busy machine cannot fail it.
+on a busy machine cannot fail it. Work is not repeated: a behavior checked at
+several widths, locales, themes, roles or providers runs once, with only the
+checks that vary repeated, and a parametrized test's variants share their
+unchanged setup. A test's fixed cost before its first check is paid once per
+file or worker, and fixtures are prepared once per run, never by a real install,
+clone or build per test. No file holds a large share of the run's wall time,
+and the files of every package share one pool.
 
-**Check:** after every run, read the suite time, each phase's time
+**Check:** to fix a slow or failing suite, first run it whole, keeping each
+file's and test's time and the full output, and read that run; fix from its
+evidence, never from guesses or partial runs, and prove each fix against its
+numbers. Rank the run's time by file and by parametrized test, and say where
+each top item's time goes. Measure each test's time before its first check, the
+time it repeats per variant, and any install, clone or build it runs. Read the
+whole-run script and CI for a suite, build or check that runs twice. After
+every run, read the suite time, each phase's time
 (preparation, import, sign-in, tests) and the slowest files. A wall time close
 to the sum of the files' times means they ran one at a time: find why. In a
 slow file, find where the time goes: repeated preparation, replayed
@@ -364,6 +377,15 @@ advance the clock instead, unless another test already proves that path.
 - A test loaded its modules inside its 20 s limit, and on a busy machine
   after a fresh install the loading alone used it up; loading them with the
   file moved about 9 s out of the test, which then took under a second.
+- A browser suite ran 108 behaviors in full at two or three widths; 25 of its
+  92 minutes repeated checks that did not depend on the width.
+- One parametrized test rebuilt its whole setup for each variant and took 46%
+  of all browser time.
+- Every browser test paid about 2 s of app load before its first check.
+- Test files of 14,000 lines ran their 245 tests in turn and set the whole
+  run's floor.
+- Unit tests ran a real package install.
+- A monorepo's test command ran its 53 packages one after another.
 
 **Outer limit:** a suite running for hours (a small app's for an hour),
 preparation in minutes, or a limit ten times the measured need. A new test
@@ -401,6 +423,8 @@ or lighten a pass, plan step or requested check to save time.
   database suite and browser specs, after each one: hours of the same run.
   Each pass needed lint and its own tests; the whole suite runs once, at the
   end.
+- Agents reran checks that had already passed on the same tree, and ran a
+  preliminary check that the whole run then repeated.
 
 **Outer limit:** an agent's own check that takes minutes and runs again after
 every change, or a pass whose time is mostly reruns of the same check.

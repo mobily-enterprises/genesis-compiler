@@ -119,7 +119,11 @@ Take these numbers from one whole run of each part of the suite, its files in
 parallel at the machine's real test budget: its per-file times are the
 baseline table. Record for each part its wall time, each file's time, the
 slowest files and tests, each preparation phase and its time, and the counts of
-tests passed, failed and skipped. Compare the wall time with the sum of the
+tests passed, failed and skipped. From that run, rank the time by file and by
+parametrized test (a test's variants summed), and say where each top item's
+time goes; list the tests repeated per variant (width, locale, theme, role,
+provider) with the minutes in their repeated parts; and take each test's time
+before its first check. Compare the wall time with the sum of the
 files' times divided by the budget: a wall time near the plain sum means the
 files ran one after another, so find why (a forced concurrency of one, files
 that collide on a shared resource, files marked to run alone without a
@@ -224,6 +228,32 @@ after, and the parts do not run again.
   unchanged: a build step that writes a generated file among the build's own
   inputs makes every run rebuild, so the generated file goes elsewhere. Browser
   tests run on the built app, never on a development server.
+- **Variants repeat only what varies.** A test that covers several widths,
+  locales, themes, roles or providers runs its behavior once and repeats only
+  the checks that depend on the variant, and a parametrized test's variants
+  share the setup they don't change. Prove it with the minutes in repeated
+  parts, from the run before and the run after.
+- **The cost before the first check is paid once.** App start, page load,
+  sign-in and fixture builds that are most of a test's time are paid once per
+  file or worker. Prove it with each test's time before its first check, before
+  and after.
+- **No real installs, clones or builds per test.** Tests use fixtures prepared
+  once per run. Prove it: no test file or helper runs a package install, a
+  clone or a build (search them for the commands), and the run's preparation
+  names each fixture once.
+- **Split the file that bounds the run.** A file's tests run in turn, so the
+  slowest file sets the run's floor: one that holds a large share of the wall
+  time is split at its real seams. Prove it with that file's share and the
+  run's wall time, before and after.
+- **One pool across packages.** In a repository of several packages, every
+  package's test files share one parallel pool, never package after package.
+  Prove it: the run's wall time is near the sum of all its files' times divided
+  by the budget, not the sum of the packages' runs.
+- **Nothing runs twice.** The project's scripts and continuous integration run
+  no suite, build or check twice in one run, a preliminary check repeats
+  nothing the run after it covers, and a check that passed on the exact tree is
+  never run again. Prove it: read the scripts and jobs, and see each suite,
+  build and check start once in one whole run's output.
 - **Run files in parallel within the machine's test budget.** The test runner
   sizes the concurrency from the machine's budget; no script or configuration
   hard-codes a worker count or a concurrency. Isolate what files would share
@@ -370,8 +400,19 @@ end.
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, chunks, commits and report work for every pass. This pass adds to the
-checklist:
+evidence, chunks, commits and report work for every pass.
+
+A deep run starts by running the whole suite once, as the project's final run
+runs it (its commands, environment and test budget, every part even after one
+fails), keeping each file's and each test's time and the run's full output in a
+file; this run is the pass's measurement before. Then read that run to find
+what is wrong: the slowest files and parametrized tests and where their time
+goes, tests repeated per variant, each test's time before its first check,
+files or packages run one after another, failures, skips with no covering run,
+and guard or warning lines. Fix from that run's evidence, never from guesses or
+partial runs, and prove each fix against its numbers.
+
+This pass adds to the checklist:
 
 - every test file, read in full: what it proves, its level, its time, what it
   owns and what it shares, and every test in it weakened, skipped, retried,

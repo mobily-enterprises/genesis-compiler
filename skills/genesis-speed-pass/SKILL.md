@@ -62,8 +62,9 @@ section; follow it with "Deep run" below.
 
 The test suite's time is not this pass's: the Test pass owns it
 (`.agents/skills/genesis-test-pass/SKILL.md`), with the suite's preparation,
-parallel runs, sleeps and the level of each test. A slow suite goes under
-"Outside this scope", naming the Test pass.
+parallel runs, sleeps and the level of each test, starting from one whole run
+of the suite, read for where its time goes. A slow suite goes under "Outside
+this scope", naming the Test pass.
 
 If the scope is ambiguous, ask which section or changes.
 

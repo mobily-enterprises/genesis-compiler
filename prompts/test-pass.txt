@@ -22,8 +22,10 @@ raised time limit, loosened assertion or smaller realistic data.
 Query counts follow the data pass's method.
 
 Report the resolved scope, the suite's map, each part's run before and after
-(its wall time, each file's time, the slowest files and the test counts), each
-finding with its fix and the test seen to fail first, the run with outbound
-network refused, the failing part the run scripts were seen to name, every
-guidance change with its reason, files changed, checks actually run, and
+(its wall time, each file's time, the slowest files and parametrized tests, the
+minutes repeated across variants and spent before tests' first checks, and the
+test counts), each finding with its fix and the test seen to fail first, the
+run with outbound network refused, the failing part the run scripts were seen
+to name, every guidance change with its reason, files changed, checks actually
+run, and
 what lies outside this scope, with what it needs and who must act.
