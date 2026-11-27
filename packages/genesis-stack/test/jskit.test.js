@@ -243,6 +243,41 @@ test("nodejs and jskit state one test concurrency rule: the host's budget, else 
   assert.match(speed, /`createPackageTestKnex\(\)`/u, "a file that needs an empty scratch database of its own has a supported way");
 });
 
+const RECIPES_URL = "https://mobily-enterprises.github.io/jskit-ai/guide/recipes/";
+
+test("jskit routes each kind of common ask to its JSKIT recipe, simple way first", () => {
+  const guidance = flat(section("Guidance"));
+  for (const recipe of [
+    "installable-app",
+    "offline-study",
+    "usefulness-study",
+    "payments-and-subscriptions",
+    "invite-people-with-roles",
+    "file-uploads-and-images",
+    "reminders-and-digests",
+    "another-language"
+  ]) {
+    assert.ok(guidance.includes(`${RECIPES_URL}${recipe}`), `jskit routes to the ${recipe} recipe`);
+  }
+  assert.match(guidance, /propose the simple way first, then say there are other options if you want to discuss/u);
+});
+
+test("jskit answers \"install on my phone\" with the website install first and Capacitor packaging as the other option", () => {
+  const guidance = flat(section("Guidance"));
+  const phones = guidance.slice(guidance.indexOf("Shipping the app to phones"));
+  assert.ok(phones.length > 0 && phones.indexOf(`${RECIPES_URL}installable-app`) >= 0, "the phone bullet routes to the installable app");
+  assert.ok(phones.indexOf(`${RECIPES_URL}installable-app`) < phones.indexOf("`## Packaging`"), "the website install comes first");
+  assert.match(phones, /other option/u);
+  // The Capacitor details stay as they were.
+  for (const kept of ["`web-bundle`", "`capacitor`", "`Content: package <that id>`", "`Platforms: android`", "1024x1024 PNG `Icon`",
+    "`Version from: package.json`", "never commit `android/`, `ios/`, `capacitor.config.*`", "Capacitor 8", "`Deep link scheme from`",
+    "`App link domains from`", "`APP_URL_SCHEME`", "https://mobily-enterprises.github.io/jskit-ai/guide/app-extras/mobile-capacitor"]) {
+    assert.ok(phones.includes(kept), `the phone bullet keeps ${kept}`);
+  }
+  // @jskit-ai/mobile-capacitor depends on Capacitor 8 since jskit-catalog 0.1.293.
+  assert.doesNotMatch(phones, /still on Capacitor 7/u);
+});
+
 test("jskit's Verification declares each section of the whole suite once, the browser suite on the production build included", () => {
   assert.deepEqual(lines("Verification"), [
     "- Verify `jskit check`: `npm` `run` `jskit:check`",
