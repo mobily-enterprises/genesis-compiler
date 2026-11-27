@@ -672,6 +672,9 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
 });
 
 const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
+// A pass prompt's own Stack guidance: the text under its heading, up to the pass run, report or record.
+const passSection = (prompt, heading) => prompt.split(`\n${heading}\n\n`)[1]
+  .split(/\n\n(?:PASS RUN|DEEP RUN|MASTER PASS|PASS REPORT|PASS RECORD)\n\n/u)[0];
 // A run's label with its size, as a listing writes it.
 const sizedLabel = (label, { files, lines }) => `${label} (${files.toLocaleString('en-US')} files, ${lines.toLocaleString('en-US')} lines)`;
 
@@ -793,7 +796,8 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.match(speed, /a game measures frame times/u);
   const speedPrompt = await generatePrompt({ projectRoot: jskit, task: 'speed-pass' });
   assert.match(speedPrompt.prompt, /Never raise a time limit, add retries, or shrink\s+realistic data or coverage to get faster\./u);
-  assert.doesNotMatch(speedPrompt.prompt, /`V64_TEST_CONCURRENCY`/u);
+  // The test budget is the Test pass's guidance; the Node.js piece's general guidance still names it for every task.
+  assert.doesNotMatch(passSection(speedPrompt.prompt, 'SELECTED STACK SPEED PASS GUIDANCE'), /`V64_TEST_CONCURRENCY`/u);
   assert.match(speedPrompt.prompt, /The test suite's time is the Test pass's/u);
   const tests = await readFile(path.join(bare, '.agents/skills/genesis-test-pass/SKILL.md'), 'utf8');
   for (const area of [
@@ -833,7 +837,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   }
   assert.doesNotMatch(tests, /vibe64-helper|jskit/iu, 'the Test pass skill is portable');
   const testPrompt = await generatePrompt({ projectRoot: jskit, task: 'test-pass' });
-  assert.match(testPrompt.prompt, /`V64_TEST_CONCURRENCY`/u);
+  assert.match(passSection(testPrompt.prompt, 'SELECTED STACK TEST PASS GUIDANCE'), /`V64_TEST_CONCURRENCY`/u);
   assert.match(testPrompt.prompt, /Never weaken a test to make it pass or to make it faster/u);
   assert.match(speedPrompt.prompt, /Query counts, narrowing and indexes\s+follow the data pass's method; apply it to those paths\./u);
   assert.match(testPrompt.prompt, /Query counts follow the data pass's method/u);
