@@ -8,6 +8,7 @@ import { addStack, check, inspectPasses, inspectPromptTasks, inspectStackSection
 import { listStackCatalogPieces } from '../src/index/stack-catalog.js';
 import { PASSES } from '../src/index/passes.js';
 import { missingStackResources } from '../src/index/stack-preflight.js';
+import { parseStackResourceLines } from '../src/index/stack-piece.js';
 import { testProject } from './helpers.js';
 
 const VUE_GUIDANCE = `- Read the authoritative Vue documentation index at \`https://vuejs.org/\` and
@@ -568,6 +569,53 @@ test('common language Stack pieces select shared structural indexers', async (t)
   assert.deepEqual(stack.components.flatMap(({ indexers }) => indexers), [
     'javascript', 'python', 'java', 'csharp', 'cpp', 'php', 'go', 'rust', 'ruby', 'kotlin', 'shell',
   ]);
+});
+
+// A framework's code reads some names directly, whatever the project declares (JSKIT's test runs read TEST_DB_NAME
+// and BROWSER_TEST_DB_NAME only): its piece fixes them, and check names a project resource that binds them elsewhere.
+test('genesis check names a project resource that binds a name its component reads exactly to another variable', async (t) => {
+  const resource = (kind, optionalBindings) => ['```json genesis-resource', JSON.stringify({
+    id: 'database',
+    kind,
+    environmentAlternatives: [{ bindings: { url: 'DATABASE_URL' }, preferred: true }],
+    optionalBindings,
+  }, null, 2), '```'];
+  const changed = (checked) => checked.diagnostics
+    .filter(({ code }) => code === 'STACK_RESOURCE_BINDING_CHANGED')
+    .map(({ message }) => message);
+  for (const [kind, piece] of [['mysql', 'jskit-mysql'], ['postgresql', 'jskit-postgresql']]) {
+    const pieces = ['nodejs', 'jskit', kind, piece];
+    const kept = await testProject(t, { stack: pieces });
+    assert.deepEqual(changed(await check({ projectRoot: kept })), [], piece);
+    // The fixed names stay the piece's: the project's own Resources are written as before.
+    assert.doesNotMatch(await readFile(path.join(kept, 'genesis/stack.md'), 'utf8'), /fixedBindings/u);
+
+    const moved = await testProject(t, { stack: pieces, resources: resource(kind, { testDatabase: 'WHS2_TEST_DB_NAME' }) });
+    const checked = await check({ projectRoot: moved });
+    assert.deepEqual(changed(checked), [
+      `Stack component ${piece} reads \`browserTestDatabase\` from exactly \`BROWSER_TEST_DB_NAME\`, but the project's `
+        + '`database` resource does not bind it: bind it to `BROWSER_TEST_DB_NAME` in genesis/stack.md `## Resources`.',
+      `Stack component ${piece} reads \`testDatabase\` from exactly \`TEST_DB_NAME\`, but the project's \`database\` `
+        + 'resource binds it to `WHS2_TEST_DB_NAME`: bind it to `TEST_DB_NAME` in genesis/stack.md `## Resources`.',
+    ], piece);
+    assert.match(checked.guidance, /reads `testDatabase` from exactly `TEST_DB_NAME`/u);
+  }
+});
+
+test('a Stack piece fixes only names it binds, and a project resource declares none', () => {
+  const lines = (fixedBindings) => ['```json genesis-resource', JSON.stringify({
+    id: 'database',
+    kind: 'mysql',
+    environmentAlternatives: [{ bindings: { url: 'DATABASE_URL' }, preferred: true }],
+    optionalBindings: { testDatabase: 'TEST_DB_NAME' },
+    fixedBindings,
+  }), '```'];
+  assert.deepEqual(parseStackResourceLines(lines(['url', 'testDatabase']), { path: 'piece.md', piece: true })[0].fixedBindings,
+    ['testDatabase', 'url']);
+  assert.throws(() => parseStackResourceLines(lines(['browserTestDatabase']), { path: 'piece.md', piece: true }),
+    /Stack resource database fixes browserTestDatabase, which it does not bind\./u);
+  assert.throws(() => parseStackResourceLines(lines(['testDatabase']), { path: 'genesis/stack.md' }),
+    /A Stack resource needs an id, kind, and at least one environment alternative\./u);
 });
 
 test('generic preflight evaluates component-declared alternatives without database code', async (t) => {
