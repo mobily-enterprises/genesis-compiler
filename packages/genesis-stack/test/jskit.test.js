@@ -64,7 +64,8 @@ test("jskit's pass sections point at JSKIT's own pages, and each database piece 
     ["Data pass", "data-pass"],
     ["Security pass", "security-pass"],
     ["User experience pass", "ux-pass"],
-    ["Speed pass", "speed-pass"]
+    ["Speed pass", "speed-pass"],
+    ["Test pass", "test-pass"]
   ]) {
     assert.ok(
       section(name).includes(`https://mobily-enterprises.github.io/jskit-ai/guide/framework/${page}`),
@@ -75,7 +76,11 @@ test("jskit's pass sections point at JSKIT's own pages, and each database piece 
   assert.match(section("Data pass"), /`expectFlatQueries\(\)`/u);
   assert.match(section("Security pass"), /`expectScoped\(\)`[\s\S]*`config\.auth\.rateLimits`[\s\S]*`AUTH_LOCAL_SESSION_SECRET`/u);
   assert.match(section("User experience pass"), /`shell\.primary-nav`[\s\S]*`saveSuccess`[\s\S]*`CrudDeleteAction`/u);
-  assert.match(section("Speed pass"), /`jskit test`[\s\S]*`V64_TEST_CONCURRENCY`[\s\S]*`--test-global-setup`[\s\S]*`filter\[id\]`/u);
+  // The test suite's speed, isolation and run belong to the Test pass; the speed pass keeps the app's client and server.
+  assert.match(section("Speed pass"), /`filter\[id\]`/u);
+  assert.doesNotMatch(section("Speed pass"), /`jskit test`|`V64_TEST_CONCURRENCY`|`--test-global-setup`/u);
+  assert.match(section("Test pass"), /`jskit test --databases`[\s\S]*`V64_TEST_CONCURRENCY`[\s\S]*`--test-global-setup`/u);
+  assert.match(section("Test pass"), /`jskit migration-history`[\s\S]*`npx jskit check`/u);
   for (const [piece, anchor] of [["jskit-postgresql", "postgresql"], ["jskit-mysql", "mysql"]]) {
     const pieceSource = await readFile(new URL(`../stacks/pieces/${piece}.md`, import.meta.url), "utf8");
     assert.ok(
@@ -238,9 +243,9 @@ test("nodejs and jskit state one test concurrency rule: the host's budget, else 
   assert.match(sanity, /Playwright half that many workers, at least 1/u);
   assert.match(sanity, /The host sets the budget/u);
   assert.doesNotMatch(sanity, /Playwright runs test files in parallel on half the logical cores/u);
-  const speed = flat(section("Speed pass"));
-  assert.match(speed, /`browserTestWorkers\(\)`, half that budget, at least one/u);
-  assert.match(speed, /`createPackageTestKnex\(\)`/u, "a file that needs an empty scratch database of its own has a supported way");
+  const tests = flat(section("Test pass"));
+  assert.match(tests, /`browserTestWorkers\(\)`, half that budget, at least one/u);
+  assert.match(tests, /`createPackageTestKnex\(\)`/u, "a file that needs an empty scratch database of its own has a supported way");
 });
 
 test("jskit's Verification declares each section of the whole suite once, the browser suite on the production build included", () => {

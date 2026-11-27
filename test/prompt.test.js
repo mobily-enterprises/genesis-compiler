@@ -675,7 +675,7 @@ const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGEN
 // A run's label with its size, as a listing writes it.
 const sizedLabel = (label, { files, lines }) => `${label} (${files.toLocaleString('en-US')} files, ${lines.toLocaleString('en-US')} lines)`;
 
-test('identity, quality, data, security, user experience and speed passes compose their own Stack guidance and take their scope as request text', async (t) => {
+test('identity, quality, data, security, user experience, speed and test passes compose their own Stack guidance and take their scope as request text', async (t) => {
   const jskit = await testProject(t, { stack: ['jskit-postgresql'] });
   const bare = await testProject(t, { stack: [] });
   for (const [task, heading, request, page] of [
@@ -685,6 +685,7 @@ test('identity, quality, data, security, user experience and speed passes compos
     ['security-pass', 'SELECTED STACK SECURITY PASS GUIDANCE', 'Security pass the whole app.', 'security-pass'],
     ['ux-pass', 'SELECTED STACK UX PASS GUIDANCE', 'User experience pass the whole app.', 'ux-pass'],
     ['speed-pass', 'SELECTED STACK SPEED PASS GUIDANCE', 'Speed pass the whole app.', 'speed-pass'],
+    ['test-pass', 'SELECTED STACK TEST PASS GUIDANCE', 'Test pass the whole app.', 'test-pass'],
   ]) {
     const composed = await generatePrompt({ projectRoot: jskit, task });
     assert.equal(composed.task, task);
@@ -769,24 +770,16 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(uxPrompt.prompt, /Never remove a permission, a validation or the confirmation of an irreversible\s+action to save a step\./u);
   assert.match(uxPrompt.prompt, /`CrudDeleteAction`/u);
   const speed = await readFile(path.join(bare, '.agents/skills/genesis-speed-pass/SKILL.md'), 'utf8');
-  for (const area of ['Measure first', 'Test speed', 'Client speed', 'Server speed', 'Measure again, and keep it']) {
+  for (const area of ['Measure first', 'Client speed', 'Server speed', 'Measure again, and keep it']) {
     assert.match(speed, new RegExp(`^## ${area}$`, 'mu'));
   }
-  assert.match(speed, /\*\*Prepare once per run\.\*\*/u);
-  assert.match(speed, /\*\*Run files in parallel within the machine's test budget\.\*\*/u);
-  assert.match(speed, /\*\*Wait for events, not time\.\*\*/u);
-  // Timings come from whole parallel runs of each part on the test machine, never from single files run in turn.
-  for (const phrase of [
-    "Take these numbers from one whole run of each part of the suite",
-    "its files in parallel at the machine's real test budget: its per-file times are the baseline table",
-    "A single-file run is for one change's red and green, never the way to take a baseline or a before-and-after table",
-    "never one of serial runs queued one after another",
-    "Run where the project's test machine runs (inside Vibe64, `vibe64-helper check`), not on a shared development host",
-    "a time taken while other work loads the machine is reported as such and never used as a baseline"
-  ]) {
-    assert.match(speed, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&').replaceAll(' ', '\\s+'), 'u'), phrase);
-  }
-  assert.doesNotMatch(speed, /time single files and phases/u);
+  // The test suite's speed moved to the Test pass, which one pass owns; the speed pass points there.
+  assert.doesNotMatch(speed, /^## Test speed$/mu);
+  assert.doesNotMatch(speed, /\*\*Prepare once per run\.\*\*|\*\*Run files in parallel within the machine's test budget\.\*\*/u);
+  assert.match(speed, /the Test pass owns/u);
+  assert.match(speed, /`\.agents\/skills\/genesis-test-pass\/SKILL\.md`/u);
+  // Portable guidance names no host's own command.
+  assert.doesNotMatch(speed, /vibe64-helper/u);
   assert.match(speed, /Never raise a time limit, add retries, or shrink realistic data or coverage to\s+get faster/u);
   assert.match(speed, /\*\*Load what the screen needs\.\*\*/u);
   assert.match(speed, /\*\*Drop needless polling\.\*\*/u);
@@ -800,16 +793,61 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(speed, /a game measures frame times/u);
   const speedPrompt = await generatePrompt({ projectRoot: jskit, task: 'speed-pass' });
   assert.match(speedPrompt.prompt, /Never raise a time limit, add retries, or shrink\s+realistic data or coverage to get faster\./u);
-  assert.match(speedPrompt.prompt, /`V64_TEST_CONCURRENCY`/u);
+  assert.doesNotMatch(speedPrompt.prompt, /`V64_TEST_CONCURRENCY`/u);
+  assert.match(speedPrompt.prompt, /The test suite's time is the Test pass's/u);
+  const tests = await readFile(path.join(bare, '.agents/skills/genesis-test-pass/SKILL.md'), 'utf8');
+  for (const area of [
+    'Map the suite', 'Measure the run', 'Each test proves a behavior', 'Each file owns what it uses',
+    'Each run takes the time its work needs', 'Every run reports every failure', 'The guidance says how the suite runs',
+  ]) {
+    assert.match(tests, new RegExp(`^## ${area}$`, 'mu'), area);
+  }
+  const flatTests = tests.replace(/\s+/gu, ' ');
+  for (const phrase of [
+    // Correctness: each behavior's test fails without it, seen by breaking the behavior.
+    'break the behavior',
+    'A test whose double answers what the test then asserts proves only the double',
+    'A test that is mostly its own setup around one check',
+    // Isolation is proved by running, not by reading code.
+    'one run of each part with outbound network refused',
+    "never the whole environment of the shell that started them",
+    // Speed, moved from the speed pass.
+    '**Prepare once per run.**',
+    "**Run files in parallel within the machine's test budget.**",
+    '**Wait for events, not time.**',
+    "Take these numbers from one whole run of each part of the suite, its files in parallel at the machine's real test budget",
+    "A single-file run is for one change's red and green, never the way to take a baseline or a before-and-after table",
+    'never one of serial runs queued one after another',
+    "the host's test machine, when the host offers one",
+    'a time taken while other work loads the machine is reported as such and never used as a baseline',
+    'Never raise a time limit, add retries, or shrink realistic data or coverage to get faster',
+    // The run fails on any failed part and names it, proved by failing one on purpose.
+    'exits non-zero when any part fails and names the part',
+    // The whole-suite rule, stated exactly: the pass's own per-part measurement is the pass; a final whole run needs the OK.
+    "The pass's own measurement, one run of each part before the work and one after, is part of the pass the person asked for",
+    "A final whole-suite run needs the person's OK",
+    // Guidance and tooling.
+    'committed copies of agent skills match the Genesis that serves the project',
+  ]) {
+    assert.ok(flatTests.includes(phrase), phrase);
+  }
+  assert.doesNotMatch(tests, /vibe64-helper|jskit/iu, 'the Test pass skill is portable');
+  const testPrompt = await generatePrompt({ projectRoot: jskit, task: 'test-pass' });
+  assert.match(testPrompt.prompt, /`V64_TEST_CONCURRENCY`/u);
+  assert.match(testPrompt.prompt, /Never weaken a test to make it pass or to make it faster/u);
   assert.match(speedPrompt.prompt, /Query counts, narrowing and indexes\s+follow the data pass's method; apply it to those paths\./u);
+  assert.match(testPrompt.prompt, /Query counts follow the data pass's method/u);
 });
+
+// The passes added since genesis-compiler 1.10.21, recorded in genesis/passes-added.json.
+const ADDED_PASSES = ['review', 'test-pass'];
 
 test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
   // The project's own source, which every deep run sizes.
   const root = await testProject(t, { stack: ['jskit'], files: { 'src/main.js': 'export const answer = 42;\n' } });
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.contract, 'genesis.passes.v1');
-  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review']);
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass']);
   assert.equal(listed.unavailable, null);
   for (const pass of listed.passes) {
     assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun', 'unavailable', 'runs', 'sinceBase']);
@@ -840,12 +878,12 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       'report says which), make your last step the Genesis',
       `\`passes done ${pass.id}\` operation, invoked as`,
       `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time in`,
-      `\`${pass.id === 'review' ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; leave that change uncommitted with the pass's other`,
+      `\`${ADDED_PASSES.includes(pass.id) ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; leave that change uncommitted with the pass's other`,
       'changes, so the record lands in the same commit. Do not run it for a pass that',
       'stopped early, was abandoned, or still has failing checks.',
     ].join('\n')), `${pass.id} ends with its record step`);
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
-    assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes${pass.id === 'review' ? '-added' : ''}\\.json\``, 'u'));
+    assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes${ADDED_PASSES.includes(pass.id) ? '-added' : ''}\\.json\``, 'u'));
     // Every pass's skill records it only after the whole-suite run the person allowed, or their OK to finish without it.
     assert.ok(skill.replace(/\s+/gu, ' ').includes("Take it only after the whole-suite run, asked for once at the end, passed with the person's OK, or after the person explicitly accepted finishing without it, as `PASS REPORT` says; until the end, run focused checks only."), pass.id);
     // Its report ends with what its own test loop cost, so an agent that reruns after every edit shows it.
@@ -892,7 +930,13 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   assert.equal(byId['speed-pass'].request, 'Speed pass the whole app.');
   assert.deepEqual(byId['speed-pass'].recommend, {
     when: 'periodic',
-    hint: 'after a stretch of changes, about every few weeks of active work, and whenever tests, pages or saves feel slow',
+    hint: 'after a stretch of changes, about every few weeks of active work, and whenever pages, saves or startup feel slow',
+  });
+  assert.equal(byId['test-pass'].title, 'Test pass');
+  assert.equal(byId['test-pass'].request, 'Test pass the whole app.');
+  assert.deepEqual(byId['test-pass'].recommend, {
+    when: 'periodic',
+    hint: 'after a stretch of changes, about every few weeks of active work, and whenever tests are slow, flaky or hard to trust',
   });
   const nodejs = await inspectPasses({ projectRoot: await testProject(t, { stack: ['nodejs'] }) });
   assert.deepEqual(
@@ -1060,6 +1104,7 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
     'ux-pass': null,
     'speed-pass': null,
     review: null,
+    'test-pass': null,
   });
 
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'work' }), { code: 'PASS_UNKNOWN' });
@@ -1320,14 +1365,14 @@ test('a run over changes gives in full only the subsystems and Program modules t
 });
 
 // The Master pass runs every pass deeply, in one fixed order whatever order a request names them in.
-const MASTER_ORDER = ['review', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop'];
+const MASTER_ORDER = ['review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop'];
 const masterOf = async (root) => (await inspectPasses({ projectRoot: root })).master;
 const masterPrompt = async (root, request) => (await generatePrompt({ projectRoot: root, task: 'master-pass', request })).prompt;
 // The `MASTER PASS` section's numbered passes: each pass's title and the request of its own Deep run.
 const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "(.+)"`$/gmu)]
   .map(([, title, task, request]) => ({ title, task, request }));
 
-test('the Master pass has a place for every pass, the review first, then security, and Deslop last', () => {
+test('the Master pass has a place for every pass, the review first, then the tests, then security, and Deslop last', () => {
   assert.deepEqual(MASTER_PASS.order, MASTER_ORDER);
   assert.deepEqual([...MASTER_PASS.order].sort(), PASSES.map(({ task }) => task).sort(), 'a pass added later takes a place in the order');
 });
@@ -1785,15 +1830,15 @@ test('this release declares the pass-run contract it runs, and lists every promp
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.deepEqual(manifest.genesisContracts, { passRuns: GENESIS_CONTRACTS.passRuns, deepRuns: GENESIS_CONTRACTS.deepRuns });
   assert.equal(GENESIS_CONTRACTS.passRuns, 'genesis.pass-runs.v1');
-  assert.deepEqual(genesis.PROMPT_TASKS, ['start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'master-pass', 'program', 'blueprint', 'describe']);
+  assert.deepEqual(genesis.PROMPT_TASKS, ['start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass', 'master-pass', 'program', 'blueprint', 'describe']);
 });
 
 test('prompt tasks report which tasks the selected Stack adds its own guidance to', async (t) => {
   const withUi = await inspectPromptTasks({ projectRoot: await testProject(t, { stack: ['vue'] }) });
   assert.equal(withUi.contract, 'genesis.prompt-tasks.v1');
   assert.deepEqual(withUi.tasks.map(({ task }) => task), [
-    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'master-pass',
-    'program', 'blueprint', 'describe',
+    'start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass',
+    'master-pass', 'program', 'blueprint', 'describe',
   ]);
   assert.equal(withUi.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);
   assert.equal(withUi.tasks.find(({ task }) => task === 'start').stackGuidance, false);

@@ -29,6 +29,7 @@ const CORE_SKILLS = [
   'genesis-review',
   'genesis-security-pass',
   'genesis-speed-pass',
+  'genesis-test-pass',
   'genesis-ui-pass',
   'genesis-ux-pass',
 ];
@@ -238,10 +239,13 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   assert.equal(inspection.status, 'outdated');
   assert.equal(inspection.skills.find(({ name }) => name === 'example-framework').status, 'outdated');
   assert.equal(inspection.diagnostics[0].code, 'AGENT_SKILL_OUTDATED');
+  // Committed copies that are not this Genesis's fail the check: they went stale silently while it only asked for
+  // attention (nine projects held copies from genesis-compiler 1.10.12 to 1.10.31 beside newer pins).
   const checked = await checkProject({ projectRoot: root });
   assert.equal(checked.skills, 'outdated');
-  assert.equal(checked.status, 'attention');
+  assert.equal(checked.status, 'failed');
   assert.match(checked.guidance, /genesis skills sync/u);
+  assert.match(checked.guidance, /commit the refreshed `\.agents\/skills` copies/u);
   const context = await getContext({ paths: ['.'], projectRoot: root });
   const session = await projectSessionContext({ projectRoot: root });
   for (const result of [context, session]) {
@@ -250,7 +254,7 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   assert.match(session.output, /genesis skills sync/u);
   for (const command of [['check'], ['inspect', 'skills'], ['context', '.']]) {
     const plain = await runCliInProcess([...command, '--project-root', root]);
-    assert.equal(plain.code, 0, plain.stderr);
+    assert.equal(plain.code, command[0] === 'check' ? 2 : 0, plain.stderr);
     assert.match(plain.stdout + plain.stderr, /AGENT_SKILL_OUTDATED/u);
     assert.match(plain.stdout + plain.stderr, /genesis skills sync/u);
   }
@@ -282,6 +286,23 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   for (const absent of ['.genesis', '.codex', '.opencode', 'verification-ran']) {
     await assert.rejects(access(path.join(root, absent)), { code: 'ENOENT' });
   }
+});
+
+test('check fails when a selected managed skill this Genesis ships is missing, and passes on customized copies', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await rm(path.join(root, '.agents/skills/genesis-review'), { recursive: true, force: true });
+  const missing = await checkProject({ projectRoot: root });
+  assert.equal(missing.skills, 'missing');
+  assert.equal(missing.status, 'failed');
+  assert.match(missing.guidance, /genesis skills sync/u);
+  assert.equal((await runCliInProcess(['check', '--project-root', root])).code, 2);
+  await syncSkills({ projectRoot: root });
+  // A copy the project changed on purpose is its own, and the check keeps it.
+  const location = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
+  await writeFile(location, `${await readFile(location, 'utf8')}\nProject cleanup rule.\n`);
+  const customized = await checkProject({ projectRoot: root });
+  assert.equal(customized.skills, 'customized');
+  assert.notEqual(customized.status, 'failed');
 });
 
 test('upgrading a skill package preserves both customized and unmanaged project copies', async (t) => {
