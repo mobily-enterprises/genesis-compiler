@@ -269,7 +269,7 @@ files alone does not refresh its existing context.
 | `genesis inspect passes` | Lists every pass with its title, description, recommendation hint, Stack guidance, last run, the runs it offers, and why the Genesis that serves the project cannot run it, if it cannot (only Genesis's own source can lack one). |
 | `genesis inspect section <name>` | Returns one exact consumer-owned Stack section without interpreting or executing it. |
 | `genesis prompt [request...]` | Generates the ordinary implementation prompt. Use `--task` for opening, adoption, Deslop, explanation, review, and other explicit prompt tasks. |
-| `genesis verify` | Executes only the ordered finite commands in `## Verification` and records exact evidence. |
+| `genesis verify` | Executes only the ordered finite commands in `## Verification`, reports each one's wall time, and records exact evidence. |
 | `genesis check` | Performs a read-only structural check of project format, Blueprint, Stack, skills, Program, resources, and verification evidence. |
 | `genesis migrate` | Advances recognized older Genesis project files deterministically and refreshes managed skills, hooks, and indexes. |
 
@@ -1048,7 +1048,9 @@ Enforcement deliberately stops at ownership boundaries:
   reports verification evidence as current, stale, missing, or unconfigured.
 - `genesis verify` executes only the exact argv recorded under
   `## Verification`, without a shell, and records the passing code and Stack
-  identity.
+  identity. It reports each command's wall time as it passes (`durationMs` in
+  its result) and in its summary; when one fails, the summary names it, its
+  time and those of the commands that passed.
 - Consumer-owned sections are intentionally opaque to Genesis. The consumer
   that names `Workspace setup`, `Outputs`, `Deployment`, packaging, signing, or
   another operation owns its grammar, execution, and proof.

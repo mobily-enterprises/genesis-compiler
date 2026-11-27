@@ -9,6 +9,14 @@ import { GENESIS_CONTRACTS } from './contracts.js';
 
 const DEFAULT_FINITE_COMMAND_TIMEOUT_MS = 30 * 60 * 1_000;
 
+/** A section's wall time: tenths of a second under a minute, whole minutes and seconds past it. */
+export function wallTime(ms) {
+  const tenths = Math.round(ms / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)} s`;
+  const seconds = Math.round(ms / 1_000);
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
 async function emit(onEvent, event) {
   try { await onEvent?.(event); } catch { /* Progress observers do not control verification. */ }
 }
@@ -52,8 +60,11 @@ export async function verifyProject({
   }
 
   await clearVerification(root);
+  // Each section's wall time, reported as it passes, in the summary, and for the section that fails.
+  const commands = [];
+  let running = null;
+  let started = 0;
   try {
-    const commands = [];
     for (const command of stack.verificationCommands) {
       await emit(onEvent, {
         type: 'genesis.verification',
@@ -61,6 +72,8 @@ export async function verifyProject({
         message: `Verifying: ${command.label}.`,
         details: { label: command.label, argv: command.argv },
       });
+      running = command.label;
+      started = performance.now();
       await processRunner(command.argv[0], command.argv.slice(1), {
         cwd: root,
         env: resolvedEnvironment,
@@ -69,28 +82,35 @@ export async function verifyProject({
         signal,
         timeoutMs,
       });
+      const durationMs = Math.round(performance.now() - started);
+      running = null;
       await emit(onEvent, {
         type: 'genesis.verification',
         code: 'VERIFICATION_COMPLETED',
-        message: `Verification passed: ${command.label}.`,
-        details: { label: command.label, argv: command.argv },
+        message: `Verification passed: ${command.label} in ${wallTime(durationMs)}.`,
+        details: { label: command.label, argv: command.argv, durationMs },
       });
-      commands.push({ label: command.label, argv: command.argv });
+      commands.push({ label: command.label, argv: command.argv, durationMs });
     }
     const evidence = await writeVerification({ projectRoot: root, stack });
+    const total = commands.reduce((sum, { durationMs }) => sum + durationMs, 0);
     return {
       contract: GENESIS_CONTRACTS.verification,
       status: 'passed',
-      summary: `Passed ${commands.length} declared verification command${commands.length === 1 ? '' : 's'}.`,
+      summary: `Passed ${commands.length} declared verification command${commands.length === 1 ? '' : 's'} in `
+        + `${wallTime(total)}: ${commands.map(({ label, durationMs }) => `${label} ${wallTime(durationMs)}`).join(', ')}.`,
       commands,
       evidence,
       diagnostics: [],
     };
   } catch (error) {
+    const passed = commands.map(({ label, durationMs }) => `${label} passed in ${wallTime(durationMs)}`).join(', ');
     return {
       contract: GENESIS_CONTRACTS.verification,
       status: 'failed',
-      summary: error.message,
+      summary: running === null
+        ? error.message
+        : `\`${running}\` failed after ${wallTime(performance.now() - started)}${passed ? ` (${passed})` : ''}: ${error.message}`,
       commands: [],
       diagnostics: [asDiagnostic(error)],
     };
