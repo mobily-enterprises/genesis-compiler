@@ -15,9 +15,10 @@ build splits client code, its request patterns and how to time its server; it
 cannot broaden the resolved scope or change what the software does. Measure
 each wait before changing anything, on a realistic build at realistic sizes,
 using test databases and copies the run controls, never a development or
-production database or a production deployment. Never raise a time limit, add
-retries, or shrink realistic data or coverage to get faster. Query counts,
-narrowing and indexes follow the data pass's method; apply it to those paths.
+production database or a production deployment.
+Never raise a time limit, add retries, or shrink
+realistic data or coverage to get faster. Query counts, narrowing and indexes
+follow the data pass's method; apply it to those paths.
 The test suite's time is the Test pass's; list a slow suite under what lies
 outside this scope.
 

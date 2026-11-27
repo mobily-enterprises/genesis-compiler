@@ -16,9 +16,10 @@ runner and the machine's test budget, its test databases and their
 preparation, its browser test harness and its mechanical checks; it cannot
 broaden the resolved scope or change what the software does. Run every test on
 databases and copies the run creates, never a development or production
-database, and with no real outside service. Never weaken a test to make it pass
-or to make it faster: no skip, retry, raised time limit, loosened assertion or
-smaller realistic data. Query counts follow the data pass's method.
+database, and with no real outside service.
+Never weaken a test to make it pass or to make it faster: no skip, retry,
+raised time limit, loosened assertion or smaller realistic data.
+Query counts follow the data pass's method.
 
 Report the resolved scope, the suite's map, each part's run before and after
 (its wall time, each file's time, the slowest files and the test counts), each
