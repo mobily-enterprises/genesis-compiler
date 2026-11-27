@@ -187,12 +187,15 @@ test('verification applies Stack defaults beneath explicit environment values', 
   assert.equal(observed[0].DB_CLIENT, 'mysql2');
   assert.equal(observed[0].DB_HOST, '127.0.0.1');
 
+  // The Stack declares several verification commands; each one gets the same environment.
+  const explicit = [];
   await verify({
     environment: { ...environment, DB_CLIENT: 'explicit' },
-    processRunner: async (_command, _args, options) => observed.push(options.env),
+    processRunner: async (_command, _args, options) => explicit.push(options.env),
     projectRoot: root,
   });
-  assert.equal(observed[1].DB_CLIENT, 'explicit');
+  assert.ok(explicit.length > 0);
+  assert.ok(explicit.every((env) => env.DB_CLIENT === 'explicit'));
 });
 
 test('check validates Program structure without claiming semantic currency', async (t) => {

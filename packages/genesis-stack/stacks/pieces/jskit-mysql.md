@@ -57,6 +57,10 @@ JSKIT MySQL runtime, live-schema CRUD generation, and persistence conventions.
   package-owned migration, preserves the existing ledger, orders cross-package
   constraints safely, and invokes an app-owned idempotent seed. Do not execute
   it during adoption.
+- A project Resource contract that replaces this one keeps `testDatabase`
+  bound to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly
+  `BROWSER_TEST_DB_NAME`: JSKIT's test runs read those names only, so a
+  binding to another name leaves the tests without their databases.
 
 ## Guidance
 

@@ -59,18 +59,25 @@ Node.js package, command, module, dependency, and test conventions.
 - Sanity checks with Node.js. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Node's and
   Playwright's own tools:
-  - `node --test` runs test files in parallel: `--test-concurrency` defaults to
-    `os.availableParallelism() - 1`, and a shared machine passes its budget as
-    `--test-concurrency=<n>`. Never force `--test-concurrency=1` to hide a
-    collision between files; fix their isolation. A file that truly cannot run
-    beside others runs in its own command, which states why.
+  - Test concurrency follows one rule, the machine's test budget:
+    `V64_TEST_CONCURRENCY` when the host running the tests sets it (a runner
+    sharing a machine sets it for each run), otherwise half the CPUs the
+    process may use, at least 1. `node --test` runs that many files at once
+    (`--test-concurrency=<budget>`), Vitest that many workers, and Playwright
+    half that many workers, at least 1, since each drives a browser and often
+    its own app server. Their own defaults (`os.availableParallelism() - 1`
+    files, half the logical cores for Playwright) ignore a shared machine and
+    the browsers' cost. The host sets the budget; a framework that computes it
+    (the selected framework piece names its helper) is how scripts and configs
+    read it; none fixes a number. Never force `--test-concurrency=1` to hide a
+    collision between files, or `workers: 1`; fix their isolation. A file that
+    truly cannot run beside others runs in its own command, which states why.
   - The default `--test-timeout` is `Infinity`, so a hung file never fails: set
     one. `--test-force-exit` hides what keeps a file alive; find and release it
     instead.
-  - Playwright runs test files in parallel on half the logical cores, and a
-    file's tests in order unless `fullyParallel` is set. Never set `workers: 1`
-    to hide a collision. Its default test timeout is 30 seconds, and
-    `maxFailures` defaults to 0, no cap: set a low cap only on a diagnosis run.
+  - Playwright runs a file's tests in order unless `fullyParallel` is set. Its
+    default test timeout is 30 seconds, and `maxFailures` defaults to 0, no
+    cap: set a low cap only on a diagnosis run.
   - Count a list's queries at a few rows and at a realistic number through the
     database client's query event or log.
   - Narrow in the database client's query (its `where`, `limit` and count),

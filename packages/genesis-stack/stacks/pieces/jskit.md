@@ -53,15 +53,21 @@ https://mobily-enterprises.github.io/jskit-ai/
   `user-id`, Enabled environment `AUTH_DEV_BYPASS_ENABLED`, Secret environment
   `AUTH_DEV_BYPASS_SECRET`, Runtimes `nodejs`) under each web `Outputs` target
   (`app` and `test-app`).
-- The `test-app` Outputs target serves the app's browser suite on its own test
-  database: `jskit browser-test-server` runs the servers of the
-  `browserTestConfig()` in `playwright.config.mjs`, as many as the host's
-  `{workers}` asks for (worker *i* on `{port}`+*i*, each on its own copy of the
-  test database), whose `prepare` module and `env` choose that database and
-  the test controls, so keep that config. Run a
-  suite that writes data against it (in a Vibe64 session,
-  `vibe64-helper playwright --target test-app npm-run test:e2e`), never against
-  the normal target, whose data is the person's.
+- The whole browser suite is `npm run test:e2e`: the `browserTestConfig()` in
+  `playwright.config.mjs` builds the production frontend once and starts one
+  app server and one copy of `BROWSER_TEST_DB_NAME` per Playwright worker, so
+  run it that way on a developer machine, a test machine and in CI, and keep
+  that config. The `test-app` Outputs target is for interactive checks (Test
+  Preview) and managed runs: in a Vibe64 session, where browser suites run
+  through the host, `vibe64-helper playwright --target test-app npm-run test:e2e`
+  runs the same suite against it, never against the normal target, whose data
+  is the person's. Its Run line, `jskit browser-test-server` `{host}` `{port}`
+  `{workers}`, serves as many servers of that config as the host's `{workers}`
+  asks for (worker *i* on `{port}`+*i*, each on its own copy of the test
+  database). It needs `@jskit-ai/jskit-catalog` 0.2.107 or later: 0.2.104 to
+  0.2.106 serve one server and refuse `{workers}` (their Run line ends at
+  `{port}`), and earlier releases have no such command, so move the project
+  with `npm run jskit:update` before declaring the target.
   Which existing accounts the preview uses stays the person's choice; never
   create users for it.
 - Production mode is `NODE_ENV=production`. JSKIT and application code read
@@ -92,14 +98,34 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Keep resource-load and field errors in context, but route transient
   user-command failures through JSKIT's shared non-layout-shifting action
   feedback/snackbar path.
-- When declared, `TEST_DB_NAME` is the exact disposable integration database and
-  `BROWSER_TEST_DB_NAME` is a separate reusable browser-fixture database whose
-  migration ledger survives routine runs. Never reset `DB_NAME`, share these
-  identities, or point a test runner's `DB_NAME` elsewhere to pass safety checks.
-  Routine browser-test startup reuses the isolated test schema, applies only
-  pending migrations and resets fixtures deterministically; it does not drop or
-  rebuild the database or run a production frontend build per check. Keep
-  fresh-schema migration checks separate.
+- Test databases have two names, the only ones JSKIT reads: `TEST_DB_NAME`
+  for Node test files and `BROWSER_TEST_DB_NAME` for browser workers, each
+  different from `DB_NAME`, `STAGING_DB_NAME`, `PRODUCTION_DB_NAME` and the
+  other. The Stack's database Resource binds `testDatabase` to exactly
+  `TEST_DB_NAME` and `browserTestDatabase` to exactly
+  `BROWSER_TEST_DB_NAME`; a binding to any other name is never read. A run
+  gives each test file, and each browser worker, a database of its own: the
+  named one, then copies `<name>_1`, `<name>_2`, ... up to the machine's test
+  budget, each restored from one stored snapshot of the schema and rows the
+  migrations build, which is rebuilt only when a migration or
+  `package-lock.json` changes. A browser run's `prepare` module then seeds each
+  copy, and `browserTestConfig()` builds the production frontend once per run,
+  reused while the files it read are unchanged. So the database user creates,
+  uses and drops `<name>_N`: on MySQL or MariaDB grant it `<name>` and
+  `<name>\_%` (a grant reads an unescaped `_` as any character), on
+  PostgreSQL `CREATEDB`. A run that cannot make its copies runs fewer files at
+  once and says why. Never reset `DB_NAME`, share these names, or point a test
+  runner's `DB_NAME` elsewhere to pass safety checks. Only the full-history
+  migration check replays every migration, as its own step.
+- Verification declares each section of the whole suite as its own entry,
+  cheapest first: `jskit check`, lint, the Node tests (`npm test`: unit and
+  database files), the client tests, then the browser suite on the production
+  build (`npm run test:e2e`, which runs `npm run build` first, so a separate
+  build entry would build twice). `npm run verify` runs exactly these sections,
+  in the same order, browser included: it is the whole suite a pass or a
+  person runs at the end. Each section takes its concurrency from the machine's
+  test budget and ends with its slowest files (`jskit test`, Vitest and
+  `browserTestConfig()` print them); a slow section is fixed, never dropped.
 - Sanity checks with JSKIT. Apply the engineering baseline's checks and
   `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's
   mechanics, described at
@@ -432,8 +458,10 @@ https://mobily-enterprises.github.io/jskit-ai/
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass`
   completely: `jskit test` runs test files in parallel within the machine's
   test budget (`V64_TEST_CONCURRENCY`, else half the CPUs) and ends with its
-  slowest files, `jskit test --databases` restores a stored snapshot for each
-  file, a fixture every file only reads is made once in a
+  slowest files, Playwright runs `browserTestWorkers()`, half that budget, at
+  least one, `jskit test --databases` restores a stored snapshot for each
+  file, a file that needs an empty scratch database of its own claims one with
+  `createPackageTestKnex()`, a fixture every file only reads is made once in a
   `--test-global-setup` module, a client provider exported by its own subpath
   keeps screens out of every page's first load, and a list reads its related
   records with `include` and its selected values by `filter[id]` in one
@@ -445,4 +473,8 @@ https://mobily-enterprises.github.io/jskit-ai/
 
 ## Verification
 
-- Verify `application`: `npm` `run` `verify`
+- Verify `jskit check`: `npm` `run` `jskit:check`
+- Verify `lint`: `npm` `run` `lint`
+- Verify `node tests`: `npm` `test`
+- Verify `client tests`: `npm` `run` `test:client`
+- Verify `browser tests on the production build`: `npm` `run` `test:e2e`
