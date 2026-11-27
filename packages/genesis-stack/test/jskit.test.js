@@ -93,6 +93,18 @@ async function piece(id) {
   return { source: pieceSource, section: pieceSection, resources };
 }
 
+test("each JSKIT database piece declares the full-history migration check, which test runs never replay, as a Verification entry of its own", async () => {
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const database = await piece(id);
+    assert.deepEqual(database.section("Verification")?.split("\n").filter((line) => line.trim()), [
+      "- Verify `migration history`: `node_modules/.bin/jskit` `migration-history`"
+    ], id);
+    assert.match(flat(database.section("Guidance")), /`jskit migration-history`, this piece's Verification entry and the last section of `npm run verify`/u, id);
+  }
+  assert.match(flat(section("Guidance")), /Only the full-history migration check, `jskit migration-history`, replays every migration/u);
+  assert.match(flat(section("Guidance")), /`npm run verify` runs exactly these sections, in the same order, browser included, and with a database piece `jskit migration-history` last/u);
+});
+
 test("jskit-redis gives JSKIT's realtime its Redis by REALTIME_REDIS_URL, and points at JSKIT's own pages", async () => {
   const redis = await piece("jskit-redis");
   assert.deepEqual(redis.section("Requires").split("\n").filter((line) => line.trim()), ["- `jskit`", "- `redis`"]);
