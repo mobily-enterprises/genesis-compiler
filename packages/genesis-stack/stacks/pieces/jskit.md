@@ -168,7 +168,34 @@ https://mobily-enterprises.github.io/jskit-ai/
   input fields never grant administrator access. Verify the requested provider
   outcomes and denied access with controlled fixtures. Genesis transports
   guidance and opaque declarations; it does not execute integrations or payments.
-- Shipping the app to phones ("install on my phone"): the host-owned
+- Common asks have a JSKIT recipe, a ready plan naming JSKIT's own owners:
+  read it before planning, propose the simple way first, then say there are
+  other options if you want to discuss. The app on a phone, an icon, push
+  notifications or sharing in:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/installable-app`;
+  working offline:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/offline-study`;
+  whether the app is useful, what is missing or what to build next:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/usefulness-study`;
+  charging, plans or credits:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/payments-and-subscriptions`;
+  inviting a team, or roles:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/invite-people-with-roles`;
+  photos and files:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/file-uploads-and-images`;
+  reminders, scheduled emails or digests:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/reminders-and-digests`;
+  another language:
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/another-language`.
+  A study recipe changes nothing and ends in a plan.
+- Shipping the app to phones ("install on my phone"): propose the installable
+  web app first,
+  `https://mobily-enterprises.github.io/jskit-ai/guide/recipes/installable-app`:
+  people install it from its website and get push notifications, an unread
+  badge and sharing in, with no store. The other option, when the person
+  wants to discuss it, is a native store app through Capacitor
+  (`https://mobily-enterprises.github.io/jskit-ai/guide/app-extras/mobile-capacitor`):
+  the host-owned
   `## Packaging` section is written only when the person adds a mobile target.
   It declares a separate `web-bundle` package whose Build produces the bundled
   client (Output its build folder) with the absolute HTTPS API base the client
@@ -180,9 +207,10 @@ https://mobily-enterprises.github.io/jskit-ai/
   `android/`, `ios/`, `capacitor.config.*`, Gradle files, build numbers or
   signing keys. Native plugins are ordinary client dependencies at the exact
   versions in `package-lock.json`, and the host's shell is Capacitor 8; it
-  blocks a lockfile mismatch or another major. `@jskit-ai/mobile-capacitor` is
-  still on Capacitor 7, so propose mobile packaging for a JSKIT client only
-  once its Capacitor dependencies are 8.x. A deep-link scheme and app-link
+  blocks a lockfile mismatch or another major. `@jskit-ai/mobile-capacitor`
+  depends on Capacitor 8 since jskit-catalog 0.1.293; a project on an older
+  JSKIT release moves with `npm run jskit:update` before its client is
+  packaged. A deep-link scheme and app-link
   domains live once in `## Environment defaults` (for example `APP_URL_SCHEME`,
   `APP_LINK_DOMAINS`) and Packaging names them with `Deep link scheme from` and
   `App link domains from`; the server's CORS and OAuth callbacks must accept
