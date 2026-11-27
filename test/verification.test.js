@@ -4,6 +4,7 @@ import fsPromises, { access, mkdir, readFile, realpath, rm, writeFile } from 'no
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import { GENESIS_CONTRACTS, check, inspectEnvironment, inspectVerification, verify } from '../src/index.js';
@@ -86,6 +87,51 @@ test('inspectVerification returns the declared Verification commands and the Sta
     stackHash: (await inspectEnvironment({ projectRoot: none })).stackHash,
     commands: [],
   });
+});
+
+// Each declared section's wall time, as it passes and in the summary, so a slow section shows without a timer of its
+// own; when one fails, the summary names it, its time and the times of those that passed.
+test('verify reports each section\'s wall time as it passes and in its summary, and when one fails, which and after how long', async (t) => {
+  const root = await testProject(t, {
+    commands: ['- Verify `lint`: `node` `lint.js`', '- Verify `node tests`: `node` `test.js`'],
+  });
+  const waits = { 'lint.js': 20, 'test.js': 60 };
+  const messages = [];
+  const passed = await verify({
+    projectRoot: root,
+    onEvent: (event) => { messages.push(event.message); },
+    processRunner: (command, args) => delay(waits[args[0]]),
+  });
+  assert.equal(passed.status, 'passed');
+  assert.deepEqual(passed.commands.map(({ label, argv }) => ({ label, argv })), [
+    { label: 'lint', argv: ['node', 'lint.js'] },
+    { label: 'node tests', argv: ['node', 'test.js'] },
+  ]);
+  assert.ok(passed.commands[0].durationMs >= 20 && passed.commands[1].durationMs >= 60, JSON.stringify(passed.commands));
+  assert.match(messages.join('\n'),
+    /^Verifying: lint\.\nVerification passed: lint in \d+\.\d s\.\nVerifying: node tests\.\nVerification passed: node tests in \d+\.\d s\.$/u);
+  assert.match(passed.summary, /^Passed 2 declared verification commands in \d+\.\d s: lint \d+\.\d s, node tests \d+\.\d s\.$/u);
+
+  const failed = await verify({
+    projectRoot: root,
+    processRunner: async (command, args) => {
+      await delay(waits[args[0]]);
+      if (args[0] === 'test.js') throw new GenesisError('VERIFICATION_FAILED', 'node test.js exited 1');
+    },
+  });
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.summary, /^`node tests` failed after \d+\.\d s \(lint passed in \d+\.\d s\): node test\.js exited 1$/u);
+  const first = await verify({
+    projectRoot: root,
+    processRunner: async () => { throw new GenesisError('VERIFICATION_FAILED', 'node lint.js exited 1'); },
+  });
+  assert.match(first.summary, /^`lint` failed after \d+\.\d s: node lint\.js exited 1$/u);
+});
+
+test('a section\'s wall time reads in seconds under a minute and in minutes and seconds past it', async () => {
+  const { wallTime } = await import('../src/index/verification.js');
+  assert.deepEqual([0, 49, 59_940, 60_000, 432_400, 3_600_000].map(wallTime),
+    ['0.0 s', '0.0 s', '59.9 s', '1 min 0 s', '7 min 12 s', '60 min 0 s']);
 });
 
 test('failed verification clears prior passing evidence', async (t) => {
