@@ -78,7 +78,7 @@ const DIMENSIONS = {
     conservative: {
       name: 'Conservative',
       description: 'Saves the most tokens; results arrive only when each check ends.',
-      guidance: 'Run each long check as one unattended command in this session, never detached to outlive it, bounded by a time limit, that writes its complete output to a local file and exits with its status, so it ends with a single completion signal. Do not watch it while it runs: no progress monitors, log tails, repeated status checks or interim reports. Pass this on to any agent you delegate checks to.',
+      guidance: 'Run each long check as one unattended command, never detached without a way to follow and stop it, bounded by a time limit, that writes its complete output to a local file and exits with its status, so it ends with a single completion signal. Do not watch it while it runs: no progress monitors, log tails, repeated status checks or interim reports. Pass this on to any agent you delegate checks to.',
     },
     normal: {
       name: 'Normal',

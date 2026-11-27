@@ -3,7 +3,7 @@
 A pass is an operation a person asks for by name over the whole app. It never
 runs because an agent turn finished; a host may run one over the changes since a
 base it chooses, such as where a piece of work started, when the person asked
-for that (see [Runs over a base](#runs-over-a-base)). Genesis has nine:
+for that (see [Runs over a base](#runs-over-a-base)). Genesis has ten:
 
 | Pass | Task | Pass request | What it does |
 |---|---|---|---|
@@ -14,8 +14,9 @@ for that (see [Runs over a base](#runs-over-a-base)). Genesis has nine:
 | Data pass | `data-pass` | `Data pass the whole app.` | Makes queries, constraints, migrations and indexes hold up at real sizes. |
 | Security pass | `security-pass` | `Security pass the whole app.` | Makes every way in refuse what it should, each fix proved by trying the attack. |
 | User experience pass | `ux-pass` | `User experience pass the whole app.` | Makes the main tasks short and clear, each walked before and after. |
-| Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes tests, screens and requests take the time their work needs, each wait measured before and after. |
+| Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes screens, requests, jobs and startup take the time their work needs, each wait measured before and after. |
 | Review | `review` | `Review the whole app.` | Checks the work and its tests against what the app should do, writing each defect's failing test, then fixing it. |
+| Test pass | `test-pass` | `Test pass the whole app.` | Makes the test suite prove what the app does, quickly: each behavior's test fails without it, each file owns its data and reaches no outside service, the suite runs in parallel from a snapshot, every run names every failure, and the guidance says how it runs. Owns the tests' speed. |
 
 Each pass is also an ordinary prompt task that a request can narrow: a section
 (`Quality pass the Orders section`), the agent's own changes, or explicit
@@ -119,7 +120,8 @@ lens puts on the checklist, under its own `## Deep run`.
   full, plus the lens's items (every way in for the security pass, every query,
   migration and constraint for the data pass, every screen for the UI and
   identity passes, every main task for the user experience pass, every slow
-  test, screen and request for the speed pass). It keeps the checklist in Git's
+  screen and request for the speed pass, every test file and part of the suite
+  for the Test pass). It keeps the checklist in Git's
   own directory for the worktree, at the path the prompt names
   (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
   committed or pushed and survives an interrupted run, which continues it.
@@ -174,8 +176,7 @@ and the tests covering what the pass changed in one run, as the engineering
 approach's "Your own test loop" says after each pass (after a Data pass, the
 database tests too). Once they pass, it asks the person whether to run the
 whole suite, saying what will run
-and roughly how long, and runs it in the session, never detached to outlive
-it. Picking the recommendation never answers that question. Every failure is
+and roughly how long, and runs it never detached without a way to follow and stop it. Picking the recommendation never answers that question. Every failure is
 explained, never called pre-existing or environmental: a missing tool or an
 environment's refusal is a defect to fix, reported with what is missing. The
 pass is recorded only after that run passed, or after the person explicitly
@@ -227,11 +228,12 @@ end, only with the person's OK. It is explicit, like every pass.
   pass's id or title works, with or without "pass", separated by commas or
   "and". A name no offered pass has is refused with `PASS_UNKNOWN`, naming the
   passes it can run; any other request is refused with `PASS_REQUEST_INVALID`.
-- **In one order**, whatever order they were named in: review, security, data,
-  quality, speed, user experience, visual identity, UI, Deslop. The review
-  comes first so every later pass starts from tested work, security next so
-  later passes build on the access it fixes, and Deslop last so it cleans up
-  after the others. An agent that sees a reason in a project for
+- **In one order**, whatever order they were named in: review, test, security,
+  data, quality, speed, user experience, visual identity, UI, Deslop. The
+  review comes first so every later pass starts from tested work, the Test pass
+  next so every later pass's own checks and the final whole run use a correct,
+  fast suite, security next so later passes build on the access it fixes, and
+  Deslop last so it cleans up after the others. An agent that sees a reason in a project for
   another order says so in its report rather than changing it.
 - **Each pass is its own Deep run.** The prompt's `MASTER PASS` section lists
   each selected pass with the exact request of its Deep run; the agent
@@ -296,7 +298,8 @@ contracts fit any software, a web app, a command-line program or a game, and
 point at the engineering approach and the sanity checks guide rather than
 repeating them. A selected Stack component adds its technology's half under
 the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`,
-`## Security pass`, `## User experience pass`, `## Speed pass`, `## Review`), normally a
+`## Security pass`, `## User experience pass`, `## Speed pass`, `## Review`,
+`## Test pass`), normally a
 pointer to the technology's own documentation, composed into the prompt as `SELECTED STACK
 IDENTITY PASS GUIDANCE` and so on. A project may add to or override that prose
 in `genesis/stack/<component>.md`.
@@ -307,7 +310,8 @@ genesis prompt --task quality-pass "Quality pass the Orders section"
 genesis prompt --task data-pass "Data pass the last commit"
 genesis prompt --task security-pass "Security pass the billing section"
 genesis prompt --task ux-pass "User experience pass the checkout"
-genesis prompt --task speed-pass "Speed pass the test suite"
+genesis prompt --task speed-pass "Speed pass the checkout"
+genesis prompt --task test-pass "Test pass the browser tests"
 ```
 
 ## Listing the passes
@@ -367,7 +371,7 @@ genesis inspect passes --json
     "lastRun": "2026-03-01T12:00:00Z",
     "lastPasses": ["security-pass", "data-pass", "deslop"],
     "unavailable": null,
-    "passes": ["review", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
+    "passes": ["review", "test-pass", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
     "runs": [
       {
         "id": "whole",
@@ -395,7 +399,7 @@ genesis inspect passes --json
 The library call `inspectPasses({ projectRoot, stackPackages })` returns the
 same object without `inspection`. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
-`security-pass`, `ux-pass`, `speed-pass`, `review`.
+`security-pass`, `ux-pass`, `speed-pass`, `review`, `test-pass`.
 
 A host whose app is built from other repositories beside the project, such as
 its copies of connected repositories, passes their absolute roots as
@@ -604,22 +608,48 @@ the quality pass.
 
 ## The speed pass
 
-The agent lists where people and developers wait (the test suite and each of
-its phases, the first screen and each navigation, the main actions, routes,
-commands and jobs, startup, and work that runs while nobody asks for anything)
-and measures each one first, on a realistic build at realistic sizes, with
-counts where they answer the question. It then fixes the cause: tests prepared
-once per run, isolated to run in parallel within the machine's test budget and
-waiting for events rather than fixed sleeps; screens that load only the code
-they need, with requests batched and no duplicate fetches or needless polling;
-and servers that do each piece of unchanging work once, run nothing without
-real use and keep slow side effects out of the request. Query counts, narrowing
-and indexes follow the data pass's method, which the speed pass applies to
-those paths, measuring the whole wait end to end. It never raises a time
-limit, adds retries, or shrinks realistic data or coverage to get faster, and
-it reports each wait before and after in absolute numbers, with the whole
-suite's wall time, keeping a count-based test for each fix where a count can
-guard it.
+The agent lists where people wait (the first screen and each navigation, the
+main actions, routes, commands and jobs, startup, and work that runs while
+nobody asks for anything) and measures each one first, on a realistic build at
+realistic sizes, with counts where they answer the question. It then fixes the
+cause: screens that load only the code they need, with requests batched and no
+duplicate fetches or needless polling; and servers that do each piece of
+unchanging work once, run nothing without real use and keep slow side effects
+out of the request. Query counts, narrowing and indexes follow the data pass's
+method, which the speed pass applies to those paths, measuring the whole wait
+end to end. It never raises a time limit, adds retries, or shrinks realistic
+data or coverage to get faster, and it reports each wait before and after in
+absolute numbers, keeping a count-based test for each fix where a count can
+guard it. The test suite's time belongs to the Test pass.
+
+## The Test pass
+
+The agent maps the suite (each part, its command, runner, concurrency and
+preparation, each test file and what it proves, what runs the parts together
+and in continuous integration, and every piece of guidance about tests), runs
+the Stack's mechanical checks, and measures one whole run of each part, its
+files in parallel at the machine's real test budget, on the host's test
+machine when the host offers one. That measurement, before and after, is part
+of the pass; a final whole-suite run still needs the person's OK. It then makes
+each behavior's test fail without it (breaking behaviors to see), restores
+every weakened, skipped, retried or loosened test, rewrites assertions that
+prove nothing and tests of mocks, moves each check to the cheapest level that
+proves it, and merges duplicates. It makes each file own its data, ports, files
+and database, with names given by the run, and proves that no test reaches a
+development or production database or a real outside service by running with
+outbound network refused. It prepares databases and fixtures once per run from
+a snapshot, keeps the full migration history as one separate check, builds and
+starts servers once, runs browser tests on the built app, replaces fixed sleeps
+with waits for the condition, and runs files in parallel within the budget. It
+makes every part's command run its files in one parallel run, and the whole-run
+script exit non-zero naming any failed part, seen once with a part failed on
+purpose. It makes the project's guidance, Stack Verification, scripts, test
+configuration and continuous integration describe the same suite, removes
+rotten instructions, keeps the test tooling current and the committed agent
+skill copies matching the Genesis that serves the project. Each fix to
+behavior is proved red first, and each speed change with its part's time before
+and after. The prompt is `prompts/test-pass.txt` and the workflow skill
+`genesis-test-pass`.
 
 ## The review
 

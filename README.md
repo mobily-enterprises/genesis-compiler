@@ -189,11 +189,11 @@ type a command. It never runs adoption without approval and does nothing in an
 empty or already-adopted project.
 
 `genesis init` creates an empty Blueprint, a focused engineering approach, an
-empty optional Stack, the current `genesis/version`, twelve project Agent Skills,
+empty optional Stack, the current `genesis/version`, thirteen project Agent Skills,
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
-`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass` and `genesis-review`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
+`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass`, `genesis-review` and `genesis-test-pass`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
 `agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -230,7 +230,11 @@ managed skills. It never downgrades either: a Genesis older than the recorded
 release leaves every copy as it is (`genesis skills sync` changes nothing) and
 reports `AGENT_SKILL_NEWER_GENESIS`, so a machine still on an older release
 never undoes a newer one's skills. `genesis check` and `genesis inspect skills` distinguish outdated
-managed copies from local customizations. After updating Genesis or a selected
+managed copies from local customizations, and `genesis check` fails (status `failed`, exit 2) while a
+selected managed copy is missing or outdated against the Genesis that runs it, so committed copies never
+go stale beside a newer pin. Where agents start without `genesis` on `PATH`, the project's agent hooks
+load the `genesis-compiler` the project installs: declare it at the version the project pins and install
+it, or sessions start without Genesis's guidance. After updating Genesis or a selected
 skill package, run `genesis skills sync` to refresh only those skill directories
 and their ownership manifest. Repeating it makes no changes. It does not install
 packages, initialize project files, migrate contracts, rebuild indexes, or run
@@ -331,7 +335,7 @@ unrelated behavior staying unchanged.
 
 The Long checks choice sets how agents handle test suites, builds and other long
 checks. `conservative` runs each one as a single unattended, time-limited
-command in the session, never detached to outlive it, that writes its output to
+command, never detached without a way to follow and stop it, that writes its output to
 a local file and ends with one completion signal; the agent does not watch it while it runs and passes this on to agents
 it delegates checks to. It saves the most tokens, and results arrive only when
 each check ends. `normal` lets the agent follow a check's progress and stop a
@@ -391,8 +395,7 @@ A failing test is a defect to explain, never noise to rerun, skip or call
 pre-existing or environmental (a missing tool or an environment's refusal is a
 defect to fix, naming what is missing), and a final run is one whole run of the
 pushed tree, run only with the person's explicit OK, asked at the end once the
-work is complete and its focused checks pass, in the session, never detached to
-outlive it. Each declared
+work is complete and its focused checks pass, never detached without a way to follow and stop it. Each declared
 constraint and protection is tried with one input that breaks it, access comes
 from the trusted context, and a change others depend on fails loudly where the
 old shape is still used. A short list names what is wrong in any context, such
@@ -677,9 +680,9 @@ prose of the selected Stack components, which names the technology's design
 rules and method. Defects become findings; screenshots at 390, 768 and 1280
 pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md).
 
-### Identity, quality, data, security, user experience and speed passes
+### Identity, quality, data, security, user experience, speed and test passes
 
-Six more passes run only when asked, over the whole app unless the request
+Seven more passes run only when asked, over the whole app unless the request
 names a section or your changes. Every pass, Deslop and the UI pass included,
 runs as a pass over the whole app, over the changes since its last completed
 run judged against the whole app, or deeply over the whole app, item by item,
@@ -692,6 +695,7 @@ Data pass the Orders section
 Security pass
 User experience pass the checkout
 Speed pass
+Test pass
 ```
 
 ```bash
@@ -701,6 +705,7 @@ genesis prompt --task data-pass "Data pass the Orders section"
 genesis prompt --task security-pass
 genesis prompt --task ux-pass "User experience pass the checkout"
 genesis prompt --task speed-pass
+genesis prompt --task test-pass
 genesis inspect passes --json
 ```
 
@@ -717,11 +722,16 @@ the input that breaks it and keeping a test that fails without the fix. The
 user experience pass makes the main things people do short and clear (fewer
 steps and decisions, easy to find, plain words, a quick first use, Undo where
 it can be undone), walking each main task before and after and counting the
-steps. The speed pass makes tests, screens and requests take the
-time their work needs (tests prepared once and run in parallel, screens that
-load only what they need, requests batched and work done once), measuring each
-wait before and after and never raising a limit, adding retries or shrinking
-data or coverage to get there. Each skill holds the portable method and points at the
+steps. The speed pass makes screens, requests, jobs and startup take the
+time their work needs (screens that load only what they need, requests batched
+and work done once), measuring each wait before and after and never raising a
+limit, adding retries or shrinking data or coverage to get there. The test pass
+makes the test suite prove what the software does, quickly: each behavior's
+test fails without it, nothing is weakened, each file owns its data and reaches
+no outside service (proved with outbound network refused), preparation happens
+once per run and files run in parallel within the machine's test budget, every
+run names every failed part, and the project's guidance says exactly how the
+suite runs; it owns the tests' speed. Each skill holds the portable method and points at the
 sanity checks guide; selected Stack components add where each piece lives in
 their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished and the runs
@@ -753,8 +763,8 @@ many test runs the pass made, their total time and its longest single run.
 
 A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
-one order: review, security, data, quality, speed, user experience, visual
-identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
+one order: review, test, security, data, quality, speed, user experience,
+visual identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
 with lint and the tests covering its changes passing, in one run, before the
 next starts; the whole test suite
 runs once, at the end, only with the person's OK, and every pass is recorded
@@ -818,7 +828,7 @@ replaces it when `Override` supplies that field, then appends the corresponding
 `Add` content. Customization affects only `Description`, `Guidance`,
 `Adoption`, `Post-change` and the pass fields (`Deslop`, `UI pass`, `Identity
 pass`, `Quality pass`, `Data pass`, `Security pass`, `User experience pass`,
-`Speed pass` and `Review`), the list `genesis --help` shows under Project
+`Speed pass`, `Review` and `Test pass`), the list `genesis --help` shows under Project
 customization; component dependencies, Agent Skill source, resources, and
 verification commands retain their installed contracts. `genesis stack add`
 preserves these matching customization files.
@@ -1117,7 +1127,10 @@ genesis check
 - whether the project format is current, outdated, unversioned, newer than the
   running CLI, or invalid;
 - Blueprint, engineering approach, and Stack validity;
-- selected Agent Skill presence and structural validity;
+- selected Agent Skill presence and structural validity, failing (status
+  `failed`, exit 2) while a selected managed copy is missing or outdated
+  against the running Genesis: run `genesis skills sync` and commit the
+  refreshed `.agents/skills` copies;
 - Program presence and structural validity;
 - environment declarations as `ready`, `missing-inputs`, `unknown` (a library
   caller passed no `environment`, the Env the project's commands receive; the

@@ -59,7 +59,17 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
   for (const name of CORE_SKILLS) {
     const source = await readFile(path.join(root, `.agents/skills/${name}/SKILL.md`), 'utf8');
     assert.match(source, new RegExp(`^---\\nname: ${name}\\n`, 'u'));
-    if (name !== 'genesis-program') {
+    if (name !== 'genesis-program' && name !== 'genesis-project') {
+      // One invocation rule, in genesis-project: every other skill points at it instead of keeping a copy that drifts.
+      assert.match(source, /Run Genesis operations as the "Run Genesis commands" section of\s+`\.agents\/skills\/genesis-project\/SKILL\.md` says/u);
+      assert.doesNotMatch(source, /command -v genesis|npm exec/u);
+      assert.match(source, /Follow the configured Collaboration approach for user-facing updates/u);
+    }
+    if (name === 'genesis-project') {
+      assert.match(source, /Every Genesis skill runs Genesis operations as this section says/u);
+      // Committed copies pass both Genesis versions that check them: the one on PATH and the project's own.
+      assert.match(source, /refresh the copies with\s+`genesis skills sync` and then `npm exec --no -- genesis skills sync`/u);
+      assert.match(source, /Run no other operation\s+through the project's own `genesis-compiler`/u);
       assert.match(source, /Read the repository-root `package\.json`/u);
       assert.match(source, /manifest's `name` is `genesis-compiler`/u);
       assert.match(source, /npm exec --no -- genesis\s+<arguments>/u);

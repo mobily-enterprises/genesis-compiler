@@ -30,8 +30,8 @@ unchanged. Process and scope explanations remain available when requested or
 relevant to a decision or blocker, in the configured style.
 
 The Long checks choice sets how agents run test suites, builds and other long checks.
-`conservative` runs each as one unattended, time-limited command in the
-session, never detached to outlive it, whose complete output goes to a local file and which ends with a single completion
+`conservative` runs each as one unattended, time-limited command, never
+detached without a way to follow and stop it, whose complete output goes to a local file and which ends with a single completion
 signal; agents do not watch it while it runs and pass this on to delegated
 agents. `normal` lets agents follow progress and stop a clearly broken run
 early while still keeping full output in files. The rules both share stay in the

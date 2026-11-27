@@ -21,6 +21,7 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-security-pass/SKILL.md`
 - `skills/genesis-ux-pass/SKILL.md`
 - `skills/genesis-speed-pass/SKILL.md`
+- `skills/genesis-test-pass/SKILL.md`
 - `skills/genesis-review/SKILL.md`
 - `skills/genesis-master-pass/SKILL.md`
 
@@ -115,7 +116,9 @@ current. Customized and unmanaged copies remain preserved. Outdated ownership
 metadata for an already-current copy is repaired without replacing its files.
 Inspection returns per-skill status for valid copies and diagnostics for missing
 or invalid copies; aggregate precedence is invalid, missing, outdated,
-customized (including unmanaged), then current.
+customized (including unmanaged), then current. `genesis check` fails, with status `failed`
+and exit 2, while that aggregate is missing or outdated, so committed copies
+never go stale silently beside a newer pin; customized copies pass.
 
 The manifest also records, as `genesisVersion`, the `genesis-compiler` release
 of the Genesis that last synchronized the copies (the one that serves the

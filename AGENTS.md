@@ -1,0 +1,39 @@
+# Genesis Agent Notes
+
+Genesis is a public, portable project companion. Its own Blueprint, Stack and
+Program are in `genesis/`; this file adds only how to work in this repository.
+
+## Git and releases
+
+- Work on a branch from `origin/main`, in small commits whose messages say what
+  changes and why. Never force push, rewrite pushed history or skip hooks; push
+  only when the person asks.
+- `genesis-compiler` (this repository) and `genesis-stack`
+  (`packages/genesis-stack`) are published only by the person, as part of the
+  platform release. Never bump their versions, tag or run `npm publish`.
+- Genesis is public: name no private repository, host, customer or product other
+  than the public ones its guidance already names.
+
+## Tests
+
+- `npm test` runs every test file of the root suite, in parallel; one file is
+  `node --test test/<name>.test.js` (`npm test -- <file>` would run every file
+  as well). `genesis-stack` runs its own: `cd packages/genesis-stack && node --test`.
+- Run them where the person's setup says, on their test hosts when they have
+  them. The whole suite runs once, at the end, with the person's OK; during the
+  work, run the files that cover the change.
+
+## Skills, prompts and the baseline
+
+- `skills/` is the source of every project's managed Agent Skill copies. A
+  change there reaches every project at the next release, and each project's
+  `genesis check` fails until it runs `genesis skills sync` and commits the
+  refreshed copies; say so in the commit when a change needs projects to act.
+- This repository keeps its own managed copies in `.agents/skills` (with
+  `.claude/skills` links): refresh them in the same commit with
+  `npm exec --no -- genesis skills sync`, never by hand.
+- `profiles/engineering/baseline.md` stays within the character cap
+  `test/engineering.test.js` sets; details belong in the sanity checks guide
+  (`skills/genesis-project/references/sanity-checks.md`).
+- The invocation rule lives once, in `skills/genesis-project/SKILL.md` "Run
+  Genesis commands"; other skills point at it.

@@ -86,8 +86,8 @@ export const PASSES = Object.freeze([
   {
     task: 'speed-pass',
     title: 'Speed pass',
-    description: 'Makes the app and its tests fast: tests prepared once and run in parallel, screens that load only what they need, and requests that do each piece of work once, each wait measured before and after with nothing weakened.',
-    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and whenever tests, pages or saves feel slow' },
+    description: 'Makes the app fast: screens that load only what they need, and requests, jobs and startup that do each piece of work once, each wait measured before and after with nothing weakened. The Test pass owns the tests\' speed.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and whenever pages, saves or startup feel slow' },
     request: 'Speed pass the whole app.',
     section: 'Speed pass',
     field: 'speedPass',
@@ -104,15 +104,26 @@ export const PASSES = Object.freeze([
     heading: 'SELECTED STACK REVIEW GUIDANCE',
     selfContained: true,
   },
+  {
+    task: 'test-pass',
+    title: 'Test pass',
+    description: 'Makes the test suite prove what the app does, quickly: a test that fails without each behavior, every file owning its data and reaching no outside service, preparation once per run and files in parallel, every failure named by the run, and guidance that says exactly how the suite runs.',
+    recommend: { when: 'periodic', hint: 'after a stretch of changes, about every few weeks of active work, and whenever tests are slow, flaky or hard to trust' },
+    request: 'Test pass the whole app.',
+    section: 'Test pass',
+    field: 'testPass',
+    heading: 'SELECTED STACK TEST PASS GUIDANCE',
+  },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
 
 /**
  * The Master pass: the passes run deeply, one after another, each as its own Deep run, committed with lint and the
  * tests covering its changes passing in one run before the next starts, and one whole-suite run at its end, only with
  * the person's OK. It runs every pass the project offers, or the ones a request names, always in `order`, whatever
- * order they were named in: the review first, so every later pass starts from tested work, then security, so later
- * passes build on the access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a
- * place in `order`; a pass added later takes one there.
+ * order they were named in: the review first, so every later pass starts from tested work, then the Test pass, so every
+ * later pass's own checks and the final whole run use a correct, fast suite, then security, so later passes build on the
+ * access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a place in `order`; a
+ * pass added later takes one there.
  */
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
@@ -120,7 +131,8 @@ export const MASTER_PASS = Object.freeze({
   description: 'Runs every pass deeply, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
-    'review', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop',
+    'review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass',
+    'deslop',
   ]),
 });
 

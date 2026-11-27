@@ -71,7 +71,7 @@ test('engineering selection preserves project requirements and is idempotent', a
   // A failure is never waved through as pre-existing or environmental, and the whole suite waits for the person's OK.
   assert.match(inspection.guidance, /never noise, "pre-existing" or "environmental": do not rerun it/u);
   assert.match(inspection.guidance, /Run the whole suite or other broad checks only on the person's OK at the end, and as project policy says\./u);
-  assert.match(inspection.guidance, /never detach it from the session/u);
+  assert.match(inspection.guidance, /never detach it without a way to follow and stop it/u);
   assert.match(inspection.guidance, /send one input that breaks each/u);
   assert.match(inspection.guidance, /Never, whatever the context: cap a read its callers treat as complete, or narrow a broad or capped read in code;/u);
   assert.match(inspection.guidance, /A read asks the store for exactly the rows the code uses: filters, sorting, limits, existence checks and counts go in the query, and pickers and lookups search on the server\./u);

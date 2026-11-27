@@ -13,9 +13,11 @@ import { runCliInProcess, testProject } from './helpers.js';
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../bin/genesis.js', import.meta.url));
 const LIGHT_PROJECT = Object.freeze({ stack: [], stackPackages: [], syncSkills: false });
+// A checked project has its Agent Skills: missing ones fail the check, which these tests do not test.
+const CHECKED_PROJECT = Object.freeze({ stack: [], stackPackages: [] });
 
 test('check exposes the project format state and required host action', async (t) => {
-  const currentRoot = await testProject(t, LIGHT_PROJECT);
+  const currentRoot = await testProject(t, CHECKED_PROJECT);
   const current = await check({ projectRoot: currentRoot });
   assert.deepEqual(current.projectFormat, {
     path: 'genesis/version',
@@ -26,7 +28,7 @@ test('check exposes the project format state and required host action', async (t
   });
 
   const unversionedRoot = await testProject(t, {
-    ...LIGHT_PROJECT,
+    ...CHECKED_PROJECT,
     projectFormatVersion: null,
   });
   const unversioned = await check({ projectRoot: unversionedRoot });
@@ -36,7 +38,7 @@ test('check exposes the project format state and required host action', async (t
   assert.equal(unversioned.diagnostics[0].code, 'PROJECT_FORMAT_UNVERSIONED');
 
   const outdatedRoot = await testProject(t, {
-    ...LIGHT_PROJECT,
+    ...CHECKED_PROJECT,
     projectFormatVersion: 0,
   });
   const outdated = await check({ projectRoot: outdatedRoot });
@@ -46,7 +48,7 @@ test('check exposes the project format state and required host action', async (t
   assert.equal(outdated.diagnostics[0].code, 'PROJECT_FORMAT_OUTDATED');
 
   const newerRoot = await testProject(t, {
-    ...LIGHT_PROJECT,
+    ...CHECKED_PROJECT,
     projectFormatVersion: 4,
   });
   const newer = await check({ projectRoot: newerRoot });
@@ -55,7 +57,7 @@ test('check exposes the project format state and required host action', async (t
   assert.equal(newer.projectFormat.action, 'update-genesis');
   assert.equal(newer.diagnostics[0].code, 'PROJECT_FORMAT_NEWER');
 
-  const invalidRoot = await testProject(t, LIGHT_PROJECT);
+  const invalidRoot = await testProject(t, CHECKED_PROJECT);
   await writeFile(path.join(invalidRoot, 'genesis/version'), 'not-a-version\n');
   const invalid = await check({ projectRoot: invalidRoot });
   assert.equal(invalid.status, 'invalid');
@@ -197,7 +199,7 @@ test('init rejects an existing unversioned project before writing', async (t) =>
 
 test('CLI warns consistently and gives JSON hosts a migration signal', async (t) => {
   const root = await testProject(t, {
-    ...LIGHT_PROJECT,
+    ...CHECKED_PROJECT,
     projectFormatVersion: 0,
   });
 

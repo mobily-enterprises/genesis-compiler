@@ -143,7 +143,9 @@ export async function checkProject({
   if (program.status === 'missing') guidance.push('Generate an explanatory Program prompt with genesis prompt --task program.');
   if (engineering.status === 'defaulted') guidance.push('Run genesis init or genesis engineering set focused.v1 to record the default engineering approach.');
   if (program.status === 'invalid') guidance.push('Repair the Program with genesis prompt --task program.');
-  if (['missing', 'outdated'].includes(skills.status)) guidance.push('Run genesis skills sync to refresh selected project Agent Skills.');
+  if (['missing', 'outdated'].includes(skills.status)) {
+    guidance.push('Run genesis skills sync with this Genesis and commit the refreshed `.agents/skills` copies.');
+  }
   if (skills.status === 'invalid') guidance.push('Repair the reported Agent Skill or managed-skill manifest.');
   if (missingResources.length > 0) {
     guidance.push(`${missingResources.map(({ message }) => message).join(' ')} Prompt generation remains available.`);
@@ -153,10 +155,12 @@ export async function checkProject({
   if (verification.status === 'unconfigured') guidance.push('Add project verification commands to genesis/stack.md.');
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
 
+  // Committed skill copies that are not this Genesis's fail the check, so they never go stale silently beside a newer
+  // pin; a copy the project customized is its own and passes.
+  const staleSkills = ['missing', 'outdated'].includes(skills.status);
   const needsAttention = pendingStack.length > 0
     || program.status === 'missing'
     || engineering.status === 'defaulted'
-    || ['missing', 'outdated'].includes(skills.status)
     || missingResources.length > 0
     || changedBindings.length > 0
     || ['missing', 'stale', 'unconfigured'].includes(verification.status);
@@ -164,7 +168,7 @@ export async function checkProject({
   return {
     status: program.status === 'invalid' || skills.status === 'invalid' || verification.status === 'invalid'
       ? 'invalid'
-      : needsAttention ? 'attention' : 'ok',
+      : staleSkills ? 'failed' : needsAttention ? 'attention' : 'ok',
     projectFormat,
     blueprint: 'valid',
     collaboration: collaboration.status,

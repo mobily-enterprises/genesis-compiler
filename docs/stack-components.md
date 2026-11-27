@@ -134,9 +134,17 @@ Concise technology context.
 
 ## Speed pass
 
-- How this technology runs tests in parallel and prepares them once, splits
-  client code, batches requests and times its server, usually a pointer to its
-  own guidance.
+- How this technology splits client code, batches requests and times its
+  server, usually a pointer to its own guidance.
+
+## Test pass
+
+- The command, file or check that proves each item of the test pass in this
+  technology: how its test runner runs files in parallel within the machine's
+  test budget, prepares databases once from a snapshot, isolates each file and
+  refuses outside connections, runs browser tests on the built app, replays the
+  migration history as its own check, and which mechanical checks find the
+  rest, usually a pointer to its own guidance.
 
 ## Consumer operation
 
@@ -150,7 +158,8 @@ Concise technology context.
 
 `Description`, `Guidance`, `Adoption`, `Post-change`, and each pass's section
 (`Deslop`, `UI pass`, `Identity pass`, `Quality pass`, `Data pass`,
-`Security pass`, `User experience pass`, `Speed pass`, `Review`) are prose.
+`Security pass`, `User experience pass`, `Speed pass`, `Review`, `Test pass`)
+are prose.
 `Requires` and `Conflicts` define component selection. `Skill` names one
 complete authoritative Agent Skill directory. `Indexers` selects installed
 structural adapters.
@@ -313,7 +322,8 @@ A selected component may have one prose-only customization at
 
 Customizations may add or override only Description, Guidance, Adoption,
 Post-change, and the pass sections (Deslop, UI pass, Identity pass, Quality
-pass, Data pass, Security pass, User experience pass, Speed pass and Review),
+pass, Data pass, Security pass, User experience pass, Speed pass, Review and
+Test pass),
 the list `genesis --help` shows under Project customization. They cannot mutate selection, resources,
 environment declarations, Verification, Agent Skill ownership, indexers, or
 opaque consumer sections. A malformed customization is refused with a message

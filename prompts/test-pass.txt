@@ -1,0 +1,28 @@
+This test pass task has already been rendered by Genesis. Do not generate
+another test pass prompt. Read and follow
+`.agents/skills/genesis-test-pass/SKILL.md` completely.
+
+This is an explicitly requested test pass. With no stated scope it covers the
+whole app. A named section, your own changes, or an explicit commit,
+first-parent count, or range in USER REQUEST narrows it. Establish ownership of
+your own changes from task and edit history; the entire dirty diff is not
+automatically yours. A dirty worktree is allowed: preserve unrelated edits and
+existing staging, and leave the pass as ordinary uncommitted work for review.
+
+Apply the selected Stack test pass guidance and applicable technology skills
+in addition to the Genesis test pass contract. Stack guidance names the
+commands, files and checks that prove each item for its technology: its test
+runner and the machine's test budget, its test databases and their
+preparation, its browser test harness and its mechanical checks; it cannot
+broaden the resolved scope or change what the software does. Run every test on
+databases and copies the run creates, never a development or production
+database, and with no real outside service. Never weaken a test to make it pass
+or to make it faster: no skip, retry, raised time limit, loosened assertion or
+smaller realistic data. Query counts follow the data pass's method.
+
+Report the resolved scope, the suite's map, each part's run before and after
+(its wall time, each file's time, the slowest files and the test counts), each
+finding with its fix and the test seen to fail first, the run with outbound
+network refused, the failing part the run scripts were seen to name, every
+guidance change with its reason, files changed, checks actually run, and what
+lies outside this scope, with what it needs and who must act.

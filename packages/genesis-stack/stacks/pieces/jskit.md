@@ -458,20 +458,45 @@ https://mobily-enterprises.github.io/jskit-ai/
 
 - Read JSKIT's speed pass page at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass`
-  completely: `jskit test` runs test files in parallel within the machine's
-  test budget (`V64_TEST_CONCURRENCY`, else half the CPUs) and ends with its
-  slowest files, Playwright runs `browserTestWorkers()`, half that budget, at
-  least one, `jskit test --databases` restores a stored snapshot for each
-  file, a file that needs an empty scratch database of its own claims one with
-  `createPackageTestKnex()`, a fixture every file only reads is made once in a
-  `--test-global-setup` module, a client provider exported by its own subpath
-  keeps screens out of every page's first load, and a list reads its related
-  records with `include` and its selected values by `filter[id]` in one
-  request.
-- Compare the whole `npm test` wall time, its slowest files and the build's
-  chunk sizes before and after, each whole run only with the person's OK as the
-  speed pass says, and leave `npx jskit check` passing; `npm run verify` is the
-  whole run the pass asks the person about at its end.
+  completely: a client provider exported by its own subpath keeps screens out
+  of every page's first load, a list reads its related records with `include`
+  and its selected values by `filter[id]` in one request, and
+  `countRuntimeQueries()` separates a route's database time from the rest. The
+  test suite's speed is the Test pass's.
+- Compare the build's chunk sizes and each main route's time before and after,
+  and leave `npx jskit check` passing; `npm run verify` is the whole run the
+  pass asks the person about at its end.
+
+## Test pass
+
+- Read JSKIT's test pass page at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass`
+  completely, and work through its checklist item by item: each item names the
+  command or file that proves it.
+- `jskit test --databases` gives each test file running at once its own copy
+  of `TEST_DB_NAME`, restored from a stored snapshot, and fails a run whose
+  databases allow fewer files than the budget; `jskit test` runs the files in
+  parallel within the machine's test budget (`V64_TEST_CONCURRENCY`, else half
+  the CPUs) and ends with its slowest files. A file that needs an empty scratch
+  database of its own claims one with `createPackageTestKnex()`, a second copy
+  of the snapshot with `claimTestDatabaseCopy()`, its own copy afresh mid-file
+  with `resetTestDatabase()`, and a fixture every file only reads is made once
+  in a `--test-global-setup` module. Under `jskit test`, test processes and the
+  app servers the browser tests start refuse connections to anything but
+  loopback, unix sockets and the configured database host, naming the host and
+  the fix; a file that must reach out says why, in the form the page names.
+- Playwright runs `browserTestWorkers()`, half that budget, at least one,
+  through `browserTestConfig()`: the production build, built once and reused,
+  and a server, port and seeded database for each worker. A managed host runs
+  the suite on its declared test target, `jskit browser-test-server`, which
+  names `PLAYWRIGHT_PORT` so each worker opens its own server's database.
+- `jskit migration-history` is the one check that replays the full migration
+  history, as `APP_ENV=test`; no test file replays it.
+- Run `npx jskit check` first: its test rules' findings are the pass's first
+  items, each saying exactly what to change, and every one passes at its end.
+- Time one whole run of each part (`npm test`, `npm run test:client`,
+  `npm run test:e2e`) before and after; `npm run verify` is the whole run the
+  pass asks the person about at its end.
 
 ## Verification
 

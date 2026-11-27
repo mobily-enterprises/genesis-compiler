@@ -58,7 +58,7 @@ list again afterwards. A failing test is a defect to explain, not noise, a
 baseline or "environmental" (a missing tool or an environment's refusal is a
 defect to fix, named), and a final run is one whole run of the pushed tree,
 run only with the person's explicit OK, asked at the end once the work is
-complete and its focused checks pass, in the session, never detached. Declared
+complete and its focused checks pass, never detached without a way to follow and stop it. Declared
 constraints and protections are each tried with an input that breaks them,
 access comes from the trusted context, and a change others depend on fails
 loudly where the old shape remains. A short list names what is wrong in any
@@ -75,7 +75,7 @@ The person may also choose a project-wide collaboration approach: tone, answer
 length, assumed experience, explanation style, how agents handle long checks,
 and additional authored requirements. For long checks the person chooses
 between conservative handling, where each check runs unattended in the
-session, never detached to outlive it, and reports once when it ends, saving the most tokens, and normal handling, where agents
+session or a host's check runner, never detached without a way to follow and stop it, and reports once when it ends, saving the most tokens, and normal handling, where agents
 follow a check's progress and stop a clearly broken run sooner at a higher
 token cost. Until the person has chosen, the agent asks them once, early,
 before its first long check, records the answer, and works conservatively in
@@ -118,8 +118,9 @@ and explicitly refresh them without reinitializing the project. That refresh
 uses the running Genesis's skills for every project, whatever `genesis-compiler`
 the project declares (Genesis's own source repository uses its own), preserves
 local customizations, and does not install packages or run application commands.
-Read-only guidance reports outdated copies; an existing assistant still needs
-its normal context refresh to use changed instructions.
+Read-only guidance reports outdated copies, and the project check fails while
+a selected managed copy is missing or outdated; an existing assistant still
+needs its normal context refresh to use changed instructions.
 Concise Stack Guidance applies across implementation,
 explanation, review, and cleanup whether or not the piece declares a Skill,
 without becoming verification evidence. The generated work prompt may use an
@@ -292,7 +293,7 @@ behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
-Deslop is one of nine passes a person asks for by name, each with its own
+Deslop is one of ten passes a person asks for by name, each with its own
 workflow skill and Stack field. A pass covers the whole app: it runs over the
 project's own source, never generated, vendored or dependency files, or over
 the changes since its last completed run judged against the whole app, each
@@ -326,7 +327,7 @@ host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; what a deep run means is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, deeply and one after another in a fixed order
-(the review first, then security, Deslop last), each committed with lint and the tests covering
+(the review first, then the tests, then security, Deslop last), each committed with lint and the tests covering
 its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's
 OK; it keeps a ledger so an interrupted Master pass
@@ -350,13 +351,18 @@ pass walks the main tasks the Blueprint names as a new and a returning person,
 cuts their steps and decisions, makes them easy to find and plainly worded,
 offers Undo where an action can be undone, and reports each task's steps before
 and after, changing the path but never the product's rules or protections.
-The speed pass makes tests, screens and requests take the time their work
-needs: it measures each wait first on a realistic build at realistic sizes,
-fixes the cause (tests prepared once and run in parallel, waits for events,
-screens that load only what they need, requests batched, unchanging work done
-once, nothing running without use), fixes query counts and indexes with the
-data pass's method, measures again the same way, and never raises a limit, adds retries
-or shrinks data or coverage to get faster.
+The speed pass makes screens, requests, jobs and startup take the time their
+work needs: it measures each wait first on a realistic build at realistic
+sizes, fixes the cause (screens that load only what they need, requests
+batched, unchanging work done once, nothing running without use), fixes query
+counts and indexes with the data pass's method, measures again the same way,
+and never raises a limit, adds retries or shrinks data or coverage to get
+faster. The test pass makes the test suite prove what the software does,
+quickly: a test that fails without each behavior, nothing weakened, each file
+owning its data and reaching no outside service (proved with outbound network
+refused), preparation once per run, files in parallel within the machine's
+test budget, every failed part named by the run, and guidance that says exactly
+how the suite runs; it owns the tests' speed.
 Their contracts fit any software and point at the
 engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a

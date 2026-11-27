@@ -450,7 +450,6 @@ test('current-format reads offer unadopted component contracts as pending propos
   const root = await testProject(t, {
     stack: ['jskit'],
     materializeContracts: false,
-    syncSkills: false,
   });
 
   const stack = await readStack(root);

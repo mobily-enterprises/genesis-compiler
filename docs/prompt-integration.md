@@ -329,7 +329,7 @@ generates the canonical `ui-pass` prompt once, like Deslop's. A host offers it
 only when `inspectPromptTasks()` reports Stack guidance for `ui-pass`; see
 [UI pass](ui-pass.md).
 
-The identity, quality, data, security, user experience and speed passes are
+The identity, quality, data, security, user experience, speed and test passes are
 explicit prompt tasks of the same family, whose default scope is the whole
 app. A host lists every pass, with its title, description, recommendation hint, last run
 and the runs it offers, through `inspectPasses()` or `genesis inspect passes

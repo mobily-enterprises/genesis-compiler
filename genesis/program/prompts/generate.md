@@ -48,6 +48,8 @@ technology guidance for an agent the person already uses.
 - `skills/genesis-ux-pass/SKILL.md`
 - `prompts/speed-pass.txt`
 - `skills/genesis-speed-pass/SKILL.md`
+- `prompts/test-pass.txt`
+- `skills/genesis-test-pass/SKILL.md`
 - `prompts/master-pass.txt`
 - `skills/genesis-master-pass/SKILL.md`
 - `prompts/program.txt`
@@ -60,8 +62,9 @@ technology guidance for an agent the person already uses.
 
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
-`identity-pass`, `quality-pass`, `data-pass`, `security-pass`, `ux-pass` or
-`speed-pass`, or the `master-pass` that runs passes deeply in turn.
+`identity-pass`, `quality-pass`, `data-pass`, `security-pass`, `ux-pass`,
+`speed-pass` or `test-pass`, or the `master-pass` that runs passes deeply in
+turn.
 `review` judges the tests: it runs the relevant ones and reports what ran and
 what was not verified,
 writes missing tests for changed behavior, treats a test

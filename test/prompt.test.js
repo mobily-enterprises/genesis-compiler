@@ -957,7 +957,7 @@ const PASS_REPORT = [
   /A check that cannot run is made to run, or becomes a question; a\s+broken setup is a question that blocks the pass\./u,
   /When the person said to pick\s+the recommendation, pick it, record the choice in the report and finish\s+without asking\./u,
   // The whole suite runs once, at the end, only with the person's OK, and the pass is recorded only after it.
-  /The whole test suite runs once, at the end, and only with the person's OK\.\s+Run focused checks during the pass\. Once the work is complete, run lint and the\s+tests covering what it changed in one run, as the engineering approach's "Your\s+own test loop" says after each pass\. Once they pass, ask the person whether to\s+run the whole suite, saying what will run and roughly how long; run it only on\s+their explicit OK, in this session, never\s+detached to outlive it\./u,
+  /The whole test suite runs once, at the end, and only with the person's OK\.\s+Run focused checks during the pass\. Once the work is complete, run lint and the\s+tests covering what it changed in one run, as the engineering approach's "Your\s+own test loop" says after each pass\. Once they pass, ask the person whether to\s+run the whole suite, saying what will run and roughly how long; run it only on\s+their explicit OK, never detached without a way to follow and stop\s+it\./u,
   /That question is the person's alone: picking the\s+recommendation never answers it\./u,
   /Explain every failure; never call one\s+pre-existing or environmental: a missing tool or an environment's refusal is\s+a defect to fix, reported with what is missing\./u,
   /Record the pass done only\s+after that run passed, or after the person explicitly accepted finishing\s+without it, which the report states\./u,
@@ -1656,7 +1656,7 @@ test('one walk of the project\'s own source sizes every deep run and the Master 
   // Three and then 297 more files of three lines; the lockfile and the binary file are not counted.
   assert.deepEqual([sizes[3].files - sizes[0].files, sizes[3].lines - sizes[0].lines], [3, 9]);
   assert.deepEqual([sizes[300].files - sizes[3].files, sizes[300].lines - sizes[3].lines], [297, 891]);
-  // Every file is read once for nine passes and the Master pass (the binary file too, to find it binary), and the
+  // Every file is read once for every pass and the Master pass (the binary file too, to find it binary), and the
   // subprocesses do not grow with the files.
   assert.deepEqual([sizes[0].reads, sizes[3].reads, sizes[300].reads], [0, 4, 301]);
   assert.equal(sizes[300].spawns, sizes[3].spawns);

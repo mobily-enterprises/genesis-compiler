@@ -293,8 +293,7 @@ old form. A new mechanism replaces the one already doing the job.
 **Good:** a failing test is a defect with an owner, in the product or in the
 test. Red CI on the main branch stops the line. A final run is one whole run on
 the tree that is pushed, run only with the person's explicit OK, asked at the
-end once the work is complete and its focused checks pass, in the session,
-never detached to outlive it.
+end once the work is complete and its focused checks pass, never detached without a way to follow and stop it.
 
 **Check:** name each failure's cause; never rerun until green, skip or loosen
 to finish, and never call one pre-existing or environmental: a missing tool or
@@ -310,8 +309,8 @@ and reports what did not run. Report a speed win with its absolute number.
   the run reported success (shell).
 - A suite kept a set of "known" failures as a baseline until they hid a new
   regression.
-- An agent reran a half-hour suite on its own several times, detached it to
-  outlive the session, called 27 failures pre-existing and environmental, and
+- An agent reran a half-hour suite on its own several times, detached it with
+  no way to follow or stop it, called 27 failures pre-existing and environmental, and
   was about to record its pass done.
 
 **Outer limit:** a red test on main nobody owns, a suite that needs reruns to
@@ -412,9 +411,12 @@ every change, or a pass whose time is mostly reruns of the same check.
 its data, system-picked ports, directories and caches. A skip caused by the
 environment is a failure.
 
-**Check:** run a file twice, beside another, reversed and shuffled, and two
-suites at once; the result does not change. Run at a fake time near midnight,
-in another time zone and in a clean environment. Each seed names what needs it;
+**Check:** where a file's isolation is in doubt (it shares a name, port,
+directory or row with another, or fails only beside others), run it twice,
+beside another, reversed and shuffled; the result does not change. Two whole
+suites at once only when the doubt is between runs, and only on the person's OK
+like any whole run. Run at a fake time near midnight, in another time zone and
+in a clean environment. Each seed names what needs it;
 volume fixtures belong to the volume tests. A disposable test database server
 may relax durability; each run drops what it made.
 
