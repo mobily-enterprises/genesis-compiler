@@ -24,8 +24,9 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   const baseline = await readFile(new URL('../profiles/engineering/baseline.md', import.meta.url), 'utf8');
   // 6,656 until the rules on fixing one mismatch after another together and on a test slow to get ready added 226;
   // 6,882 until the "Your own test loop" section, which took in the focused-checks rule and two new ones, and the
-  // "Sanity checks" heading brought it to 7,599; 7,879 with the rule for testing after each pass.
-  assert.ok(baseline.length <= 7879,
+  // "Sanity checks" heading brought it to 7,599; 7,879 with the rule for testing after each pass; 7,976 with timings
+  // taken from one whole parallel run per part on the test machine.
+  assert.ok(baseline.length <= 7976,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
