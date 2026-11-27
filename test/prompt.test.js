@@ -780,6 +780,8 @@ test('identity, quality, data, security, user experience, speed and test passes 
   assert.doesNotMatch(speed, /^## Test speed$/mu);
   assert.doesNotMatch(speed, /\*\*Prepare once per run\.\*\*|\*\*Run files in parallel within the machine's test budget\.\*\*/u);
   assert.match(speed, /the Test pass owns/u);
+  // The Test pass starts a slow suite's fix from one whole run of it; the speed pass's pointer says so.
+  assert.match(speed, /starting\s+from\s+one\s+whole\s+run\s+of\s+the\s+suite,\s+read\s+for\s+where\s+its\s+time\s+goes/u);
   assert.match(speed, /`\.agents\/skills\/genesis-test-pass\/SKILL\.md`/u);
   // Portable guidance names no host's own command.
   assert.doesNotMatch(speed, /vibe64-helper/u);
@@ -832,6 +834,20 @@ test('identity, quality, data, security, user experience, speed and test passes 
     "A final whole-suite run needs the person's OK",
     // Guidance and tooling.
     'committed copies of agent skills match the Genesis that serves the project',
+    // The run is read for repeated work, and each cut has its proof.
+    'From that run, rank the time by file and by parametrized test (a test\'s variants summed)',
+    'take each test\'s time before its first check',
+    '**Variants repeat only what varies.**',
+    '**The cost before the first check is paid once.**',
+    '**No real installs, clones or builds per test.**',
+    '**Split the file that bounds the run.**',
+    '**One pool across packages.**',
+    '**Nothing runs twice.**',
+    'Prove it with the minutes in repeated parts, from the run before and the run after',
+    'see each suite, build and check start once in one whole run\'s output',
+    // A deep run starts from one whole run, read for what is wrong, and fixes from its evidence.
+    'A deep run starts by running the whole suite once, as the project\'s final run runs it',
+    'Fix from that run\'s evidence, never from guesses or partial runs, and prove each fix against its numbers',
   ]) {
     assert.ok(flatTests.includes(phrase), phrase);
   }
@@ -839,6 +855,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
   const testPrompt = await generatePrompt({ projectRoot: jskit, task: 'test-pass' });
   assert.match(passSection(testPrompt.prompt, 'SELECTED STACK TEST PASS GUIDANCE'), /`V64_TEST_CONCURRENCY`/u);
   assert.match(testPrompt.prompt, /Never weaken a test to make it pass or to make it faster/u);
+  assert.match(testPrompt.prompt, /the\s+slowest\s+files\s+and\s+parametrized\s+tests,\s+the\s+minutes\s+repeated\s+across\s+variants\s+and\s+spent\s+before\s+tests'\s+first\s+checks,\s+and\s+the\s+test\s+counts/u);
   assert.match(speedPrompt.prompt, /Query counts, narrowing and indexes\s+follow the data pass's method; apply it to those paths\./u);
   assert.match(testPrompt.prompt, /Query counts follow the data pass's method/u);
 });

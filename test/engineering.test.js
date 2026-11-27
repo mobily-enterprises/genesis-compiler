@@ -25,8 +25,10 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // 6,656 until the rules on fixing one mismatch after another together and on a test slow to get ready added 226;
   // 6,882 until the "Your own test loop" section, which took in the focused-checks rule and two new ones, and the
   // "Sanity checks" heading brought it to 7,599; 7,879 with the rule for testing after each pass; 7,976 with timings
-  // taken from one whole parallel run per part on the test machine.
-  assert.ok(baseline.length <= 7976,
+  // taken from one whole parallel run per part on the test machine; 8,926 with running a slow or failing suite whole
+  // before fixing it and the rules on repeated test work, when the largest session guide measured (public Vibe64's)
+  // went from 24,831 to 25,790 characters of its 36,000.
+  assert.ok(baseline.length <= 8926,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
@@ -61,7 +63,21 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /they are not targets, and code is never bent to reach a number/u);
   assert.match(inspection.guidance, /rather than by replaying migrations/u);
   assert.match(inspection.guidance, /files run in parallel within the machine's test budget/u);
-  assert.match(inspection.guidance, /slowest files \(from one whole parallel run per part on the project's test machine, never single files in turn\)/u);
+  // To fix a suite, run it whole first and read that run; then repeated work is found and cut where it hides: per
+  // variant, before each test's first check, in a real install, in the slowest file, package after package, and in
+  // checks run twice.
+  assert.match(inspection.guidance, /To fix a slow or failing suite, first run it whole, keeping each file's and test's time, and read that run \(one parallel run per part on the project's test machine, never single files in turn\)/u);
+  for (const rule of [
+    'Repeated work is cost. A test that covers several widths, locales, themes, roles or providers runs its behavior once and repeats only the checks that depend on the variant',
+    "a parametrized test's variants share the setup they don't change",
+    "A test's fixed cost before its first check (app start, page load, sign-in, fixture build) is paid once per file or worker when it is most of the test's time",
+    'instead of a real install, clone or build per test',
+    "A file's tests run in turn, so the slowest file bounds the run: split one that holds a large share of the wall time at its real seams",
+    "every package's test files share one parallel pool, never package after package",
+    'A check that passed on the exact tree is never run again, and a preliminary check never repeats what the run after it covers',
+  ]) {
+    assert.ok(inspection.guidance.includes(rule), rule);
+  }
   assert.match(inspection.guidance, /edit a generated file instead of its source/u);
   assert.match(inspection.guidance, /stop a process by name or pattern \(`pkill`, `killall`, `kill \$\(pgrep \.\.\.\)`\) instead of the pid you started/u);
   assert.match(inspection.guidance, /\.agents\/skills\/genesis-project\/references\/sanity-checks\.md/u);

@@ -189,6 +189,21 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /An explicit lock is for a race that would silently leave wrong data\s+that\s+matters: stock or quantities, money or balances, sequential document\s+numbers, a capacity limit \(two bookings of the last place\), or a\s+check-then-act on a shared resource/u);
   assert.match(sanityChecks, /An ordinary edit needs neither a lock nor a\s+two-writer test\./u);
   assert.doesNotMatch(sanityChecks, /Run two writers on the same records/u);
+  // A slow or failing suite is fixed from one whole run of it, and the repeated work that run shows is cut.
+  const flatSanity = sanityChecks.replace(/\s+/gu, ' ');
+  for (const phrase of [
+    'Work is not repeated: a behavior checked at several widths, locales, themes, roles or providers runs once, with only the checks that vary repeated',
+    "A test's fixed cost before its first check is paid once per file or worker",
+    'never by a real install, clone or build per test',
+    "No file holds a large share of the run's wall time, and the files of every package share one pool",
+    "**Check:** to fix a slow or failing suite, first run it whole, keeping each file's and test's time and the full output, and read that run; fix from its evidence, never from guesses or partial runs, and prove each fix against its numbers",
+    "Rank the run's time by file and by parametrized test",
+    'A browser suite ran 108 behaviors in full at two or three widths',
+    'One parametrized test rebuilt its whole setup for each variant and took 46% of all browser time',
+    'Agents reran checks that had already passed on the same tree',
+  ]) {
+    assert.ok(flatSanity.includes(phrase), phrase);
+  }
   assert.match(projectSkill, /Search the changed reads, pickers and\s+lookups included, for rows filtered, found, sliced or tested in code and for a\s+capped read used as if complete/u);
   assert.doesNotMatch(sanityChecks, /\bJSKIT\b|\bGenesis\b/u);
 });
