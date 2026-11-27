@@ -775,6 +775,18 @@ test('identity, quality, data, security, user experience and speed passes compos
   assert.match(speed, /\*\*Prepare once per run\.\*\*/u);
   assert.match(speed, /\*\*Run files in parallel within the machine's test budget\.\*\*/u);
   assert.match(speed, /\*\*Wait for events, not time\.\*\*/u);
+  // Timings come from whole parallel runs of each part on the test machine, never from single files run in turn.
+  for (const phrase of [
+    "Take these numbers from one whole run of each part of the suite",
+    "its files in parallel at the machine's real test budget: its per-file times are the baseline table",
+    "A single-file run is for one change's red and green, never the way to take a baseline or a before-and-after table",
+    "never one of serial runs queued one after another",
+    "Run where the project's test machine runs (inside Vibe64, `vibe64-helper check`), not on a shared development host",
+    "a time taken while other work loads the machine is reported as such and never used as a baseline"
+  ]) {
+    assert.match(speed, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&').replaceAll(' ', '\\s+'), 'u'), phrase);
+  }
+  assert.doesNotMatch(speed, /time single files and phases/u);
   assert.match(speed, /Never raise a time limit, add retries, or shrink realistic data or coverage to\s+get faster/u);
   assert.match(speed, /\*\*Load what the screen needs\.\*\*/u);
   assert.match(speed, /\*\*Drop needless polling\.\*\*/u);

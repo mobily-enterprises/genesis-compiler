@@ -60,6 +60,7 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /they are not targets, and code is never bent to reach a number/u);
   assert.match(inspection.guidance, /rather than by replaying migrations/u);
   assert.match(inspection.guidance, /files run in parallel within the machine's test budget/u);
+  assert.match(inspection.guidance, /slowest files \(from one whole parallel run per part on the project's test machine, never single files in turn\)/u);
   assert.match(inspection.guidance, /edit a generated file instead of its source/u);
   assert.match(inspection.guidance, /stop a process by name or pattern \(`pkill`, `killall`, `kill \$\(pgrep \.\.\.\)`\) instead of the pid you started/u);
   assert.match(inspection.guidance, /\.agents\/skills\/genesis-project\/references\/sanity-checks\.md/u);
