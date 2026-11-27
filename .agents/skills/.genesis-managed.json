@@ -42,7 +42,7 @@
       "source": "genesis:skills/genesis-speed-pass"
     },
     "genesis-test-pass": {
-      "hash": "sha256:e5979c3daff2a322daa10b05d70670094bf1d82a76b0892a10c0caa82c7f7fd6",
+      "hash": "sha256:97360cba0cec5aa260104929bca922dfff26186e7fcaa952ab770f1c8a952311",
       "source": "genesis:skills/genesis-test-pass"
     },
     "genesis-ui-pass": {

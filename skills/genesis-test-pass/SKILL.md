@@ -348,10 +348,10 @@ the suite's map, each part's run before and after (wall time, the slowest
 files, the test counts, and whether it ran in parallel), each finding with its
 fix and the test seen to fail first, the run with outbound network refused and
 what it found, the failing part the whole-run script was seen to name, every
-guidance change with its reason, files changed, checks actually run, and what
-lies outside this scope, with what it needs and who must act. End the report
-with one line: how many test runs the pass made, their total time and its
-longest single run.
+guidance change with its reason, files changed, checks actually run, and
+what lies outside this scope, with what it needs and who must act. End the
+report with one line: how many test runs the pass made, their total time and
+its longest single run.
 
 When the prompt ends with a `PASS RECORD` step, take it once the pass has
 finished: the Genesis `passes done test-pass` operation records it in `genesis/passes-added.json`,
