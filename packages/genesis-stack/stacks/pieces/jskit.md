@@ -113,18 +113,20 @@ https://mobily-enterprises.github.io/jskit-ai/
   reused while the files it read are unchanged. So the database user creates,
   uses and drops `<name>_N`: on MySQL or MariaDB grant it `<name>` and
   `<name>\_%` (a grant reads an unescaped `_` as any character), on
-  PostgreSQL `CREATEDB`. A run that cannot make its copies runs fewer files at
-  once and says why. Never reset `DB_NAME`, share these names, or point a test
-  runner's `DB_NAME` elsewhere to pass safety checks. Only the full-history
-  migration check replays every migration, as its own step.
+  PostgreSQL `CREATEDB`. A run that cannot make its copies says why at its
+  start and end, and fails. Never reset `DB_NAME`, share these names, or point
+  a test runner's `DB_NAME` elsewhere to pass safety checks. Only the
+  full-history migration check, `jskit migration-history`, replays every
+  migration, as its own step, which each JSKIT database piece declares.
 - Verification declares each section of the whole suite as its own entry,
   cheapest first: `jskit check`, lint, the Node tests (`npm test`: unit and
   database files), the client tests, then the browser suite on the production
   build (`npm run test:e2e`, which runs `npm run build` first, so a separate
   build entry would build twice). `npm run verify` runs exactly these sections,
-  in the same order, browser included: it is the whole suite a pass or a
-  person runs at the end. Each section takes its concurrency from the machine's
-  test budget and ends with its slowest files (`jskit test`, Vitest and
+  in the same order, browser included, and with a database piece `jskit
+  migration-history` last: it is the whole suite a pass or a person runs at
+  the end. Each section takes its concurrency from the machine's test budget
+  and ends with its slowest files (`jskit test`, Vitest and
   `browserTestConfig()` print them); a slow section is fixed, never dropped.
 - Sanity checks with JSKIT. Apply the engineering baseline's checks and
   `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's

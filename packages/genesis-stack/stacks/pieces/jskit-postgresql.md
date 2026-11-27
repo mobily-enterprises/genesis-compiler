@@ -78,6 +78,17 @@ JSKIT PostgreSQL runtime, live-schema CRUD generation, and persistence conventio
   correctness; provider calls and app authorization remain outside the database.
 - Sanity checks with JSKIT and PostgreSQL: the jskit and postgresql pieces'
   checks apply.
+- The full-history migration check is `jskit migration-history`, this piece's
+  Verification entry and the last section of `npm run verify`. Test runs
+  restore a stored snapshot and never replay the migrations, so it is what
+  proves that every migration still builds, from empty on PostgreSQL, the schema
+  the tests run on; it fails, naming what differs, when a migration builds
+  something else on each replay. An older `@jskit-ai/jskit-catalog` without the
+  command prints its usage and fails: run `jskit update`.
+
+## Verification
+
+- Verify `migration history`: `node_modules/.bin/jskit` `migration-history`
 
 ## Deslop
 
