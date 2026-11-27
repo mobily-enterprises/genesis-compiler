@@ -70,7 +70,7 @@ test('stack add stores dependency closure and materializes project operation con
   assert.match(source, /"testDatabase": "TEST_DB_NAME"/u);
   assert.match(source, /## Environment defaults\n\n- Default `DB_CLIENT`: `mysql2`/u);
   assert.match(source, /## Environment files\n\n- Dotenv `.env`/u);
-  assert.match(source, /## Verification\n\n- Verify `application`: `npm` `run` `verify`/u);
+  assert.match(source, /## Verification\n\n- Verify `jskit check`: `npm` `run` `jskit:check`\n- Verify `lint`: `npm` `run` `lint`\n[\s\S]*- Verify `browser tests on the production build`: `npm` `run` `test:e2e`/u);
   assert.match(source, /## Workspace setup\n\n- Prepare `Install dependencies`/u);
   assert.match(source, /## Outputs\n\n### Target `app`: Run app/u);
   assert.match(source, /## Deployment\n\n- Runtimes: `nodejs`/u);

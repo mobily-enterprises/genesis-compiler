@@ -184,3 +184,62 @@ test("jskit's Outputs serve the app's browser suite on its own test database fro
     assert.deepEqual(database.optionalBindings, { browserTestDatabase: "BROWSER_TEST_DB_NAME", testDatabase: "TEST_DB_NAME" }, id);
   }
 });
+
+// Guidance as one line: a rule's words, whatever its wrapping.
+const flat = (text) => String(text).replace(/\s+/gu, " ");
+
+test("jskit's test databases are exactly TEST_DB_NAME and BROWSER_TEST_DB_NAME, each copied per file or worker from one snapshot", async () => {
+  const guidance = flat(section("Guidance"));
+  // A binding to any other name (whs2 bound TEST_DB_NAMES) is never read by JSKIT.
+  assert.match(guidance, /binds `testDatabase` to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly `BROWSER_TEST_DB_NAME`/u);
+  assert.match(guidance, /`<name>_1`, `<name>_2`, \.\.\. up to the machine's test budget/u);
+  assert.match(guidance, /restored from one stored snapshot/u);
+  assert.match(guidance, /browser run's `prepare` module then seeds each copy/u);
+  assert.match(guidance, /`browserTestConfig\(\)` builds the production frontend once per run/u);
+  // The copies are the database user's to make: MySQL reads `_` in a GRANT's database name as any one character.
+  assert.ok(guidance.includes("`<name>\\_%`"), "the MySQL grant escapes the copies' underscore");
+  assert.match(guidance, /PostgreSQL `CREATEDB`/u);
+  for (const retired of [/reusable browser-fixture database/u, /migration ledger survives/u, /applies only pending migrations/u,
+    /run a production frontend build per check/u]) {
+    assert.doesNotMatch(flat(source), retired);
+  }
+  for (const id of ["jskit-mysql", "jskit-postgresql"]) {
+    const adoption = flat((await piece(id)).section("Adoption"));
+    assert.match(adoption, /`testDatabase` bound to exactly `TEST_DB_NAME` and `browserTestDatabase` to exactly `BROWSER_TEST_DB_NAME`/u, id);
+  }
+});
+
+test("jskit runs the whole browser suite as plain npm run test:e2e, and its test-app target names the JSKIT release it needs", () => {
+  const guidance = flat(section("Guidance"));
+  assert.match(guidance, /The whole browser suite is `npm run test:e2e`/u);
+  assert.match(guidance, /one app server and one copy of `BROWSER_TEST_DB_NAME` per Playwright worker/u);
+  assert.match(guidance, /`test-app` Outputs target is for interactive checks \(Test Preview\) and managed runs/u);
+  assert.match(guidance, /`@jskit-ai\/jskit-catalog` 0\.2\.107 or later/u);
+  assert.match(guidance, /0\.2\.104 to 0\.2\.106 serve one server and refuse `\{workers\}`/u);
+  assert.match(guidance, /`npm run jskit:update`/u);
+});
+
+test("nodejs and jskit state one test concurrency rule: the host's budget, else half the CPUs, and half of it for Playwright", async () => {
+  const sanity = flat((await piece("nodejs")).section("Guidance"));
+  assert.match(sanity, /`V64_TEST_CONCURRENCY` when the host running the tests sets it/u);
+  assert.match(sanity, /otherwise half the CPUs the process may use, at least 1/u);
+  assert.match(sanity, /Playwright half that many workers, at least 1/u);
+  assert.match(sanity, /The host sets the budget/u);
+  assert.doesNotMatch(sanity, /Playwright runs test files in parallel on half the logical cores/u);
+  const speed = flat(section("Speed pass"));
+  assert.match(speed, /`browserTestWorkers\(\)`, half that budget, at least one/u);
+  assert.match(speed, /`createPackageTestKnex\(\)`/u, "a file that needs an empty scratch database of its own has a supported way");
+});
+
+test("jskit's Verification declares each section of the whole suite once, the browser suite on the production build included", () => {
+  assert.deepEqual(lines("Verification"), [
+    "- Verify `jskit check`: `npm` `run` `jskit:check`",
+    "- Verify `lint`: `npm` `run` `lint`",
+    "- Verify `node tests`: `npm` `test`",
+    "- Verify `client tests`: `npm` `run` `test:client`",
+    "- Verify `browser tests on the production build`: `npm` `run` `test:e2e`"
+  ]);
+  const guidance = flat(section("Guidance"));
+  assert.match(guidance, /`npm run verify` runs exactly these sections, in the same order, browser included/u);
+  assert.match(guidance, /a separate build entry would build twice/u);
+});

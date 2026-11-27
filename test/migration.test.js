@@ -105,7 +105,7 @@ test('format 1 migration snapshots effective component operations as project con
   assert.match(stack, /## Resources\n\n```json genesis-resource/u);
   assert.match(stack, /"database": "DB_NAME"/u);
   assert.match(stack, /## Environment defaults\n\n- Default `DB_CLIENT`: `mysql2`/u);
-  assert.match(stack, /## Verification\n\n- Verify `application`: `npm` `run` `verify`/u);
+  assert.match(stack, /## Verification\n\n- Verify `jskit check`: `npm` `run` `jskit:check`\n[\s\S]*- Verify `browser tests on the production build`: `npm` `run` `test:e2e`/u);
   assert.match(stack, /## Outputs\n\n### Target `app`: Run app/u);
   assert.doesNotMatch(stack, /db:prepare/u);
   assert.equal(result.changedFiles.includes('genesis/stack.md'), true);
