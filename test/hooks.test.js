@@ -414,6 +414,11 @@ test('hook CLI exposes only discovery, session, and turn context', async (t) => 
   const loop = session.stdout.indexOf('\n- Your own test loop: make all of a step\'s changes, then run once, never after each small edit; the engineering approach\'s "Your own test loop" has the rest.\n');
   assert.ok(loop > 0 && loop < session.stdout.indexOf('\nENGINEERING APPROACH\n'));
   assert.ok(session.stdout.indexOf('\n### Your own test loop\n') > session.stdout.indexOf('\nENGINEERING APPROACH\n'));
+  // Every session guide tells the agent to remove a task's copies and share installed dependencies, so they never fill
+  // a disk.
+  const taskCopies = session.stdout.indexOf('\n- A copy made for a task (a worktree, a clone, a scratch build or install) is removed as soon as its work lands or is dropped; its branch stays.');
+  assert.ok(taskCopies > session.stdout.indexOf('\nENGINEERING APPROACH\n')
+    && taskCopies < session.stdout.indexOf('\nCOLLABORATION APPROACH\n'));
 
   for (const obsolete of ['authorize', 'begin', 'stop', 'end']) {
     const result = await runCli(root, ['hook', obsolete]);

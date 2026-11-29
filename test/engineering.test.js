@@ -27,8 +27,9 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // "Sanity checks" heading brought it to 7,599; 7,879 with the rule for testing after each pass; 7,976 with timings
   // taken from one whole parallel run per part on the test machine; 8,926 with running a slow or failing suite whole
   // before fixing it and the rules on repeated test work, when the largest session guide measured (public Vibe64's)
-  // went from 24,831 to 25,790 characters of its 36,000.
-  assert.ok(baseline.length <= 8926,
+  // went from 24,831 to 25,790 characters of its 36,000; 9,362 with the rule that a task's copies are removed and
+  // share installed dependencies, which adds 436 characters to every session guide.
+  assert.ok(baseline.length <= 9362,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
@@ -97,6 +98,11 @@ test('engineering selection preserves project requirements and is idempotent', a
   // before it runs again, not rerun one fix at a time.
   assert.match(inspection.guidance, /When a check fails on one mismatch after another, find them all, from the code under test or every failure of one run, and fix them together before rerunning\./u);
   assert.match(inspection.guidance, /slower than its work needs, as when one test takes minutes to get ready, measure where the time goes before its next run and fix the cause; never raise a time limit/u);
+  // A task's copies never fill a disk: one project's agent made a worktree per task, each installing its own
+  // dependencies, removed none, and its 120 copies took 73 GB and filled the machine's disk. The rule is
+  // stack-neutral and sits among the agent's working rules, after the time-limit rule.
+  const taskCopies = "- A copy made for a task (a worktree, a clone, a scratch build or install) is removed as soon as its work lands or is dropped; its branch stays. Copies share the project's installed dependencies instead of each installing its own; before making another, remove those you no longer need and check the disk has room. A project's own working state stays the size its work needs: copies left behind fill the disk and stop everything on it.";
+  assert.ok(inspection.guidance.includes(`shrink realistic data or coverage to make it pass.\n${taskCopies}\n- For browser verification,`), taskCopies);
   // The agent's own test loop has its own section right after the complexity rules, led by its first rule: all of a
   // step's changes, then one run of the narrowest test; one batch of failing proofs; one prepared setup reused. A slow
   // or flaky check of its own is fixed first or reported, and no pass is lightened.
