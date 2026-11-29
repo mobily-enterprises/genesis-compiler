@@ -64,7 +64,10 @@ access comes from the trusted context, and a change others depend on fails
 loudly where the old shape remains. A short list names what is wrong in any
 context, such as a silently capped read, a read narrowed in code, or tests
 against a real database. A time limit only catches a hang: a slow check is
-diagnosed and fixed, never given a longer limit. Coarse outer limits, such as a
+diagnosed and fixed, never given a longer limit. A copy made for a task, such as
+a worktree, shares the project's installed dependencies and is removed once its
+work lands or is dropped, so the project's working state stays the size its
+work needs and never fills a disk. Coarse outer limits, such as a
 list making hundreds of queries or a suite running for hours, mark what is
 clearly broken, not targets. Test files run in parallel, and a generated file is
 changed only through its source. A sanity checks guide shipped with the project

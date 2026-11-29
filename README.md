@@ -402,7 +402,11 @@ old shape is still used. A short list names what is wrong in any context, such
 as a silently capped read, a read narrowed in code, an edited migration that has
 run, an edited generated file, or tests against a real database. A time limit
 catches a hang; a slow check is measured and its cause fixed, never hidden by a
-longer limit, retries or smaller data. The agent's own working checks follow
+longer limit, retries or smaller data. A copy made for a task (a worktree, a
+clone, a scratch build or install) shares the project's installed dependencies
+and is removed as soon as its work lands or is dropped, its branch kept; before
+making another, the agent removes those it no longer needs and checks the disk
+has room. The agent's own working checks follow
 the same rules, in the baseline's "Your own test loop" section, which the
 session's opening list and every pass point to: it makes all of a step's
 changes before one run of the narrowest test that covers them, sees new tests

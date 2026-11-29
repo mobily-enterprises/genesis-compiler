@@ -64,7 +64,11 @@ instead of its source, or stopping a process by name or pattern rather than the
 pid the agent started. A
 time limit catches a hang only: a slower-than-needed check is measured and its
 cause fixed, never absorbed by a raised limit, retries, repeated calls or
-smaller data. Right after the complexity rules, the baseline's "Your own test
+smaller data. A copy made for a task (a worktree, a clone, a scratch build or
+install) shares the project's installed dependencies and is removed as soon as
+its work lands or is dropped, its branch kept; before making another, the agent
+removes those it no longer needs and checks the disk has room, so a project's
+own working state stays the size its work needs. Right after the complexity rules, the baseline's "Your own test
 loop" section, which the session guide's opening list, the project skill, every
 pass skill, the Master pass and `PASS REPORT` point to, says the agent's own
 working checks follow the same rules: it iterates in few runs (all of a step's
@@ -80,7 +84,7 @@ the numbers when that lies outside the task, and no pass, plan step or
 requested check is skipped, shortened or lightened to save time. A last line
 points to the genesis-project skill's
 `references/sanity-checks.md`, which gives each check's examples and outer
-limits on demand, so the always-loaded baseline takes at most 7.9 KB of the
+limits on demand, so the always-loaded baseline takes at most 9.4 KB of the
 36,000-character session guide. Stack pieces name each stack's tools for the
 checks; the baseline and guide stay stack-neutral.
 Project policy and explicit user requests still govern broad and final checks.
