@@ -13,8 +13,9 @@ const NAMED = new RegExp(`^${MASTER_PASS.title} \\(([^()]*)\\)(.*)$`, 'su');
 /**
  * The run and the passes a Master pass request asks for. The request is one of the runs Genesis writes (`runs`),
  * optionally naming the passes in brackets after "Master pass", such as `Master pass (security, data, deslop) the whole
- * app.`; without names it runs every pass the project offers. The passes run in the Master order, whatever order they
- * were named in. Any other request, or a name the project offers no pass for, is refused, naming what it accepts.
+ * app.`; without names it runs every pass the project offers but those that run only when named, which it returns as
+ * `left`. The passes run in the Master order, whatever order they were named in. Any other request, or a name the
+ * project offers no pass for, is refused, naming what it accepts.
  * @param {string} request the request's last paragraph, after any framing a host put before it
  * @param {{ request: string }[]} runs the Master pass's runs
  * @param {{ task: string, title: string }[]} offered the passes the project offers, in the Master order
@@ -26,7 +27,9 @@ export function masterSelection(request, runs, offered) {
     throw new GenesisError('PASS_REQUEST_INVALID', `A ${MASTER_PASS.title} request is ${runs.map(({ request: text }) => `"${text}"`).join(' or ')}, `
       + `naming the passes to run, if not all, in brackets after "${MASTER_PASS.title}", such as "${MASTER_PASS.title} (security, data, deslop) the whole app."`);
   }
-  if (!named) return { run, passes: offered };
+  if (!named) {
+    return { run, passes: offered.filter((pass) => !pass.onlyWhenNamed), left: offered.filter((pass) => pass.onlyWhenNamed) };
+  }
   const chosen = new Set();
   for (const name of named[1].split(/,|\s+and\s+/u).map((part) => part.trim()).filter(Boolean)) {
     const pass = offered.find((entry) => passNames(entry).includes(name.toLowerCase()));
@@ -37,17 +40,18 @@ export function masterSelection(request, runs, offered) {
     chosen.add(pass);
   }
   if (chosen.size === 0) {
-    throw new GenesisError('PASS_REQUEST_INVALID', `The ${MASTER_PASS.title} request names no pass in its brackets; leave them out to run every pass.`);
+    throw new GenesisError('PASS_REQUEST_INVALID', `The ${MASTER_PASS.title} request names no pass in its brackets; leave them out to run every pass but those that run only when named.`);
   }
-  return { run, passes: offered.filter((pass) => chosen.has(pass)) };
+  return { run, passes: offered.filter((pass) => chosen.has(pass)), left: [] };
 }
 
 /**
  * The prompt's MASTER PASS section: the run's scope, the passes to run in order, each with the request of its own
- * Deep run, and where the Master ledger lives. The Master pass adds only this sequence: each pass's Deep run says how
- * that pass works, from that pass's own prompt, and is never copied here.
+ * Deep run, the passes it leaves out because they run only when a request names them, and where the Master ledger
+ * lives. The Master pass adds only this sequence: each pass's Deep run says how that pass works, from that pass's own
+ * prompt, and is never copied here.
  */
-export function masterPassSection({ run, passes, ledger }) {
+export function masterPassSection({ run, passes, left = [], ledger }) {
   const scope = run.commit
     ? `over the changes since commit ${run.commit}, the commit of its last completed run, judged against the whole app`
     : 'over the whole app';
@@ -59,6 +63,10 @@ export function masterPassSection({ run, passes, ledger }) {
     '',
     ...passes.map((pass, index) => `${index + 1}. ${pass.title}: \`prompt --task ${pass.task} "${deepRequest(pass, run.commit)}"\``),
     '',
+    ...(left.length ? [
+      `It leaves out ${left.map(({ title }) => `the ${title}`).join(' and ')}, which ${left.length === 1 ? 'runs' : 'run'} only when a request names ${left.length === 1 ? 'it' : 'them'}.`,
+      '',
+    ] : []),
     `Keep the Master ledger at \`${ledger}\`.`,
   ].join('\n');
 }

@@ -353,6 +353,14 @@ the Master pass: a host sends its run's `request` for every pass, or its
 `master-pass` prompt lists each pass's own Deep run request in its `MASTER PASS`
 section; see [Passes](passes.md).
 
+The UI masterclass pass (`ui-masterclass-pass`) runs only when a person asks for
+it by name: its `recommend.when` is `on-request`, which a host never suggests
+or schedules, its `sinceBase` is null and its base requests are refused, so a
+host never runs it after a plan, and the Master pass's `passes` leave it out,
+listing it under `master.onlyWhenNamed`, so a host's "every pass" never
+includes it. A host offers it only for a person to ask for; see
+[UI masterclass pass](ui-masterclass-pass.md).
+
 Once Codex identifies relevant source, `genesis context <path...>` returns only
 Program modules citing those paths plus the effective engineering approach,
 concise selected Stack guidance, exact project-owned Stack contracts, the

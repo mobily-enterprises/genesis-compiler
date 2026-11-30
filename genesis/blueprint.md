@@ -296,14 +296,14 @@ behavior preservation. A direct Deslop request in a skill-aware agent resolves
 the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
-Deslop is one of ten passes a person asks for by name, each with its own
+Deslop is one of eleven passes a person asks for by name, each with its own
 workflow skill and Stack field. A pass covers the whole app: it runs over the
 project's own source, never generated, vendored or dependency files, or over
 the changes since its last completed run judged against the whole app, each
 with a request Genesis writes. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
-experience and speed tasks default to their pass, and any of them can be
+experience, speed, test and UI masterclass tasks default to their pass, and any of them can be
 narrowed to a section or explicit commits; only a pass's own runs are recorded.
 The review was a task before it was a pass and still runs as one where the
 Genesis that serves the project predates its pass. A host may also run any pass over the
@@ -366,6 +366,16 @@ owning its data and reaching no outside service (proved with outbound network
 refused), preparation once per run, files in parallel within the machine's
 test budget, every failed part named by the run, and guidance that says exactly
 how the suite runs; it owns the tests' speed.
+The UI masterclass pass is the UI pass's deep, expensive big brother: a
+whole-app rebuild of the UI and UX to the design system's own standard, run as
+one plan to completion, in which two fresh expert agents review every screen,
+shared and generated screens first, at four widths in light and dark, until
+both find nothing, with the work committed screen by screen and every choice
+kept in a decision ledger. It is rare, long and costly, so it runs only when a
+person names it: it is never recommended on a schedule, offers no run over a
+base a host chooses, and a Master pass that names no passes leaves it out. Its
+skill holds the method for any design system; the selected Stack supplies the
+design system's official values, Material 3's for JSKIT.
 Their contracts fit any software and point at the
 engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a

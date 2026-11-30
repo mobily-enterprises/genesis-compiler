@@ -111,7 +111,7 @@ const MATERIAL_3_VALUES = [
 ];
 
 test("jskit's and vue's UI masterclass pass sections give Material 3's official values, in step, and point at JSKIT's own pages", async () => {
-  const flat = (text) => text.replace(/\s+/gu, " ");
+  const flat = (text) => text.replace(/\s+/gu, " ").trim();
   const vue = await piece("vue");
   for (const [id, text] of [["jskit", section("UI masterclass pass")], ["vue", vue.section("UI masterclass pass")]]) {
     assert.ok(text, `${id} declares ## UI masterclass pass`);

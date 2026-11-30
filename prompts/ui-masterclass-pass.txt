@@ -1,0 +1,28 @@
+This UI masterclass pass task has already been rendered by Genesis. Do not
+generate another UI masterclass pass prompt. Read and follow
+`.agents/skills/genesis-ui-masterclass-pass/SKILL.md` completely.
+
+This is a UI masterclass pass a person asked for by name: a rare, long and
+costly rebuild of the UI and UX to the design system's own standard, run as
+one plan to completion. With no stated scope it covers the whole app. A named
+section, your own changes, or an explicit commit, first-parent count, or range
+in USER REQUEST narrows it. Establish ownership of your own changes from task
+and edit history; the entire dirty diff is not automatically yours. A dirty
+worktree is allowed: preserve unrelated edits and existing staging. The pass
+commits its own work as it goes, one screen or small group of screens per
+step, and stages only its own changes.
+
+Apply the selected Stack UI masterclass pass guidance and applicable technology
+skills in addition to the Genesis UI masterclass pass contract. Stack guidance
+names the design system, its official guidelines and their real values, the
+check prefix of its rubric, the shell parts and the framework's own UI checks;
+it cannot broaden the resolved scope or change what the product does. Without
+it, take the design system the project already uses and that design system's
+official guidelines, as the skill says. Keep only behaviour, permissions, data
+and customer/user configuration; everything else on a screen may change.
+
+Report the resolved scope, the rubric and briefs, the screen inventory with
+each screen's tick (the round it reached zero and both experts' outputs), what
+changed and why, the test proving each fix and its failing run, the screenshots
+taken, every commit, the decision ledger, files changed, checks actually run,
+and what lies outside this scope, with what it needs and who must act.

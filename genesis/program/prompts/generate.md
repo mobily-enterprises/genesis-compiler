@@ -50,6 +50,8 @@ technology guidance for an agent the person already uses.
 - `skills/genesis-speed-pass/SKILL.md`
 - `prompts/test-pass.txt`
 - `skills/genesis-test-pass/SKILL.md`
+- `prompts/ui-masterclass-pass.txt`
+- `skills/genesis-ui-masterclass-pass/SKILL.md`
 - `prompts/master-pass.txt`
 - `skills/genesis-master-pass/SKILL.md`
 - `prompts/program.txt`
@@ -63,8 +65,8 @@ technology guidance for an agent the person already uses.
 `generatePrompt()` returns a directly usable prompt for `start`, `work`,
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
 `identity-pass`, `quality-pass`, `data-pass`, `security-pass`, `ux-pass`,
-`speed-pass` or `test-pass`, or the `master-pass` that runs passes deeply in
-turn.
+`speed-pass`, `test-pass` or `ui-masterclass-pass`, or the `master-pass` that
+runs passes deeply in turn.
 `review` judges the tests: it runs the relevant ones and reports what ran and
 what was not verified,
 writes missing tests for changed behavior, treats a test
@@ -177,6 +179,14 @@ whole app.` or its deep form (`baseRequest()`, listed as each pass's
 `sinceBase`); it refuses a base that is not a commit with
 `PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
 `PASS RECORD` step, so the pass's last completed run never moves.
+A pass marked `onlyWhenNamed`, the UI masterclass pass, runs only when a person
+names it: its `recommend.when` is `on-request`, its `sinceBase` is null and
+`baseRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
+runs it after a plan, and a Master pass that names no passes leaves it out
+(`masterSelection()` returns it as `left`, and `masterPassSection()` says so).
+A pass marked `commitsAsItGoes`, the same pass, commits its work in every run,
+so `passRecordStep()` commits its record as the run's last commit, as a deep
+run's.
 A run over the changes since a commit (since-last, a base, their deep forms, or
 a Master pass since its last completed run) carries `scopedProgramContext()`:
 the subsystems and Program modules those changes touch (`changedSince()`) in
@@ -187,10 +197,11 @@ every other subsystem only as its id and directory and every other module only
 as its path and subsystem, with a `scope` line giving the counts. A whole-app
 run carries the complete Program.
 The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
-runs passes deeply, one after another, in one fixed order (review, security,
-data, quality, speed, user experience, identity, UI, Deslop). The listing gives it as
-`master`: the passes the Genesis that serves the project offers it, in that order, its
-last run and the passes it ran, and its runs, the whole app and, once a Master
+runs passes deeply, one after another, in one fixed order (review, test,
+security, data, quality, speed, user experience, identity, UI masterclass, UI,
+Deslop). The listing gives it as `master`: the passes the Genesis that serves
+the project offers it, in that order, as `passes`, but those that run only when
+named, which it lists apart as `onlyWhenNamed`; its last run and the passes it ran, and its runs, the whole app and, once a Master
 pass is committed, the changes since it, each with `request` for every pass and
 `selectedRequest`, which names the chosen passes in brackets after "Master
 pass". `masterSelection()` reads that request and refuses any other, or a name

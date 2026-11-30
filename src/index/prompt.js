@@ -282,13 +282,18 @@ function requestedRun(runs, request) {
 
 // A run over the changes since a base commit a host chooses: the request is the pass's base request, or its deep form
 // when `deep`, with a commit hash in place of `{base}`, alone or as the last paragraph after a host's own framing. A
-// base that is not a commit of this repository is refused, so the run never starts from nothing.
+// base that is not a commit of this repository is refused, so the run never starts from nothing. A pass that runs only
+// when named has no such run, since a host runs it after a plan, and its base requests are refused.
 async function baseRun(root, pass, request, deep) {
   const last = lastParagraph(request);
-  const templates = [['base', baseRequest(pass)], ...(deep ? [['deep-base', baseRequest(pass, true)]] : [])];
+  const templates = [['base', baseRequest(pass)], ...(deep || pass.onlyWhenNamed ? [['deep-base', baseRequest(pass, true)]] : [])];
   for (const [id, template] of templates) {
     const [before, after] = template.split('{base}');
     if (!last.startsWith(before) || !last.endsWith(after) || last.length < before.length + after.length) continue;
+    if (pass.onlyWhenNamed) {
+      throw new GenesisError('PASS_REQUEST_INVALID', `The ${pass.title} runs only when a person asks for it by name, so it `
+        + 'has no run over a base a host chooses; ask for it over the whole app, a section or named changes.', { pass: pass.task });
+    }
     const commit = last.slice(before.length, last.length - after.length);
     const found = /^[0-9a-f]{7,64}$/u.test(commit) && await runGitText(root, [
       'rev-parse', '--verify', '--quiet', `${commit}^{commit}`,
@@ -375,13 +380,14 @@ function passPromptGuidance({ pass, stack, run, support, report, deep, connected
     connected,
     deep,
     report,
-    record: recorded ? passRecordStep(pass.task, Boolean(deep)) : '',
+    record: recorded ? passRecordStep(pass.task, Boolean(deep) || Boolean(pass.commitsAsItGoes)) : '',
   };
 }
 
 // A pass's prompt ends with recording the pass, so the record lands in the pass's own commit: with its other changes,
-// left uncommitted, or, for a deep run, which commits its work as it goes, as the run's last commit. Only after the
-// whole-suite run the person allowed passed, or the person accepted finishing without it, as PASS REPORT says.
+// left uncommitted, or, for a deep run or a pass that commits its work as it goes in every run, as the run's last
+// commit. Only after the whole-suite run the person allowed passed, or the person accepted finishing without it, as
+// PASS REPORT says.
 function passRecordStep(task, committed) {
   return [
     'Only once this pass has finished, and its whole-suite run passed with the',
@@ -413,10 +419,10 @@ function masterOffered(support) {
 async function masterPromptGuidance({ root, request, support }) {
   const record = await readPassRecord(root);
   const offered = masterOffered(support);
-  const { run, passes } = masterSelection(lastParagraph(request), masterRuns(await masterSince(root, record)), offered);
+  const { run, passes, left } = masterSelection(lastParagraph(request), masterRuns(await masterSince(root, record)), offered);
   return {
     commit: run.commit ?? null,
-    master: masterPassSection({ run, passes, ledger: await ledgerPath(root, MASTER_PASS.task) }),
+    master: masterPassSection({ run, passes, left, ledger: await ledgerPath(root, MASTER_PASS.task) }),
     record: masterRecordStep(),
   };
 }
@@ -704,10 +710,12 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * sends for it as written. `sinceBase` holds the requests of a run over the changes since a base commit the host
  * chooses, `{base}` standing for the commit: `request`, and `deep` when the Genesis that serves the project runs Deep runs (or
  * null); Genesis never records those runs. It is null when the pass cannot run there, except for a self-contained pass,
- * whose prompt needs nothing from that Genesis. The top-level `unavailable` says why that Genesis runs no pass at all,
- * or is null.
- * `master` is the Master pass: the passes it runs, in its order, when it last finished and with which passes, why it
- * cannot run, and its runs, each with the request for every pass and `selectedRequest` for the passes a person chooses.
+ * whose prompt needs nothing from that Genesis, and for a pass that runs only when a person names it (recommended
+ * `on-request`), which a host never runs over a base. The top-level `unavailable` says why that Genesis runs no pass at
+ * all, or is null.
+ * `master` is the Master pass: the passes it runs, in its order, when its request names none; the passes it runs only
+ * when its request names them (`onlyWhenNamed`); when it last finished and with which passes, why it cannot run, and
+ * its runs, each with the request for every pass and `selectedRequest` for the passes a person chooses.
  * `connectedRoots`, as for a prompt, are the repositories the app is built from: the deep runs and the Master pass are
  * sized over their source too.
  */
@@ -749,7 +757,7 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [], co
         lastRun,
         unavailable,
         runs: unavailable ? [] : passRuns(pass, commits.get(pass.task), support.deep, whole),
-        sinceBase: unavailable && !pass.selfContained ? null : {
+        sinceBase: pass.onlyWhenNamed || (unavailable && !pass.selfContained) ? null : {
           request: baseRequest(pass),
           deep: !unavailable && support.deep ? baseRequest(pass, true) : null,
         },
@@ -764,7 +772,8 @@ export async function inspectProjectPasses({ projectRoot, stackPackages = [], co
       lastRun: masterRecord?.lastRun ?? null,
       lastPasses: masterRecord?.passes ?? null,
       unavailable: masterUnavailable,
-      passes: masterUnavailable ? [] : masterOffered(support).map(({ task }) => task),
+      passes: masterUnavailable ? [] : masterOffered(support).filter((pass) => !pass.onlyWhenNamed).map(({ task }) => task),
+      onlyWhenNamed: masterUnavailable ? [] : masterOffered(support).filter((pass) => pass.onlyWhenNamed).map(({ task }) => task),
       runs: masterUnavailable ? [] : masterRuns(since, whole, changed),
     },
   };

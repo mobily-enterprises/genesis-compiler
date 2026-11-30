@@ -146,6 +146,14 @@ Concise technology context.
   migration history as its own check, and which mechanical checks find the
   rest, usually a pointer to its own guidance.
 
+## UI masterclass pass
+
+- The design system a UI masterclass pass holds the app to: where its official
+  guidelines live and their real values (sizes, type and colour roles, shapes,
+  state layers, window classes and their navigation, touch targets, contrast),
+  the prefix of the rubric's design-system checks, the shell's parts, the
+  theming specifics and the framework's own UI checks.
+
 ## Consumer operation
 
 ```json example.consumer-operation.v1
@@ -158,8 +166,8 @@ Concise technology context.
 
 `Description`, `Guidance`, `Adoption`, `Post-change`, and each pass's section
 (`Deslop`, `UI pass`, `Identity pass`, `Quality pass`, `Data pass`,
-`Security pass`, `User experience pass`, `Speed pass`, `Review`, `Test pass`)
-are prose.
+`Security pass`, `User experience pass`, `Speed pass`, `Review`, `Test pass`,
+`UI masterclass pass`) are prose.
 `Requires` and `Conflicts` define component selection. `Skill` names one
 complete authoritative Agent Skill directory. `Indexers` selects installed
 structural adapters.
@@ -322,8 +330,8 @@ A selected component may have one prose-only customization at
 
 Customizations may add or override only Description, Guidance, Adoption,
 Post-change, and the pass sections (Deslop, UI pass, Identity pass, Quality
-pass, Data pass, Security pass, User experience pass, Speed pass, Review and
-Test pass),
+pass, Data pass, Security pass, User experience pass, Speed pass, Review, Test
+pass and UI masterclass pass),
 the list `genesis --help` shows under Project customization. They cannot mutate selection, resources,
 environment declarations, Verification, Agent Skill ownership, indexers, or
 opaque consumer sections. A malformed customization is refused with a message

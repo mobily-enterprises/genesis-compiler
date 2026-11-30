@@ -526,6 +526,58 @@ https://mobily-enterprises.github.io/jskit-ai/
   `npm run test:e2e`) before and after; `npm run verify` is the whole run the
   pass asks the person about at its end.
 
+## UI masterclass pass
+
+- The design system is Material 3. The order of authority: Google's official
+  Material 3 guidelines at `https://m3.material.io/`, plus the Android
+  Material 3 and material-web component docs where the site only renders in a
+  browser; then JSKIT's Material 3 rules at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
+  and its UI pass method at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-pass`; then
+  the project's own UI rules where they agree. Read them all completely before
+  writing the rubric.
+- The rubric's official values are Material 3's: dp sizes, the type roles
+  (display, headline, title, body and label, each large, medium and small),
+  the colour roles, the shape scale, the state layers, the window classes
+  (compact under 600, medium 600–839, expanded 840–1199, large from 1200), the
+  navigation per window class (navigation bar, rail, drawer: as JSKIT's shell
+  places them), 48dp touch targets, and contrast of 4.5:1 for text and 3:1 for
+  UI, in light and dark. Number its design-system checks `M3-01`….
+- The design-system expert is a Material 3 expert who reads Google's guidance
+  first, then JSKIT's; a finding cites the Material 3 page or JSKIT rule it
+  breaks.
+- The shell's shared parts are JSKIT's: `ShellLayout` with its navigation bar,
+  rail and drawer, the top app bar with `ShellUpButton` (Up) and a page's
+  `close`, `ShellPageActions` and its "More actions" overflow,
+  `ShellPrimaryAction`, and snackbars through `ShellErrorHost`. Screens built
+  from a CRUD screen set (list, create, view, edit) are the app's shared and
+  generated screens. A limit in a JSKIT component is fixed at JSKIT, under
+  "Outside this scope".
+- Theming: brand colours and type only through `src/theme/index.js` (its seed,
+  `icons` and `typography`), never `font-family`, an opacity-made colour or
+  `!important` in app CSS. The type roles title-medium, title-small and the
+  labels use a real 500 weight: if the font stack has none, self-host a font
+  that does, with its licence, and name it first in `typography`. Every colour
+  role is defined for light and dark, including `inverse-surface`,
+  `inverse-on-surface`, `inverse-primary` for snackbars and tooltips; status
+  and risk colours come from the container roles (`success-container` with
+  `on-success-container`, and the same for warning, info and error), and a
+  test checks their contrast in both schemes. One icon per meaning across the
+  app, enforced by a test; the active navigation destination uses the filled
+  icon (the `Filled` variant). Margins of 16dp on compact and 24dp from medium,
+  breakpoints at the window classes read from `useShellWindowSizeClass()`,
+  a 4/8 rhythm for spacing, and corners from the shape scale only.
+- Navigation and Up are must-fix (#241). After each step run
+  `npx jskit check m3` on the step's UI files until it reports nothing and
+  `npx jskit check` until it passes, with the focused tests of what changed.
+- Take the screenshots as JSKIT's UI pass method does (`emulateMedia` for the
+  colour scheme, the managed browser or a temporary Playwright spec kept out of
+  the repository), at 390, 768, 1024 and 1280 wide, full page; the checks
+  cannot see layout, spacing or contrast.
+- `npm run verify` is the whole run the pass asks the person about at its end,
+  with the browser tests that changed in it.
+
 ## Verification
 
 - Verify `jskit check`: `npm` `run` `jskit:check`

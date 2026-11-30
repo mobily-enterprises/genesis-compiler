@@ -11,6 +11,10 @@
  * those runs, so they never move the pass's last completed run.
  * `selfContained` marks a pass whose prompt carries all its instructions, without its skill: it was a task before it
  * was a pass, so it still runs as that task, and over a base, where the Genesis that serves the project lacks the pass.
+ * `onlyWhenNamed` marks a pass that runs only when a person asks for it by name: its recommendation is `on-request`,
+ * never a schedule; it has no run over a base, which a host runs after a plan; and a Master pass that names no passes
+ * leaves it out. `commitsAsItGoes` marks a pass that commits its own work step by step in every run, as a deep run
+ * does, so its record lands as its run's last commit.
  */
 export const PASSES = Object.freeze([
   {
@@ -114,6 +118,18 @@ export const PASSES = Object.freeze([
     field: 'testPass',
     heading: 'SELECTED STACK TEST PASS GUIDANCE',
   },
+  {
+    task: 'ui-masterclass-pass',
+    title: 'UI masterclass pass',
+    description: 'Rebuilds the whole app\'s UI and UX to the design system\'s own standard, screen by screen, shared and generated screens first, until two fresh experts find nothing on each: rare, long and costly, so it runs only when you ask for it by name.',
+    recommend: { when: 'on-request', hint: 'only when a person asks for it by name: it is rare, long and costly' },
+    request: 'UI masterclass pass the whole app.',
+    section: 'UI masterclass pass',
+    field: 'uiMasterclassPass',
+    heading: 'SELECTED STACK UI MASTERCLASS PASS GUIDANCE',
+    onlyWhenNamed: true,
+    commitsAsItGoes: true,
+  },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
 
 /**
@@ -123,7 +139,8 @@ export const PASSES = Object.freeze([
  * order they were named in: the review first, so every later pass starts from tested work, then the Test pass, so every
  * later pass's own checks and the final whole run use a correct, fast suite, then security, so later passes build on the
  * access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a place in `order`; a
- * pass added later takes one there.
+ * pass added later takes one there. A pass that runs only when named keeps its place, and a Master pass runs it there
+ * only when its request names it: the UI masterclass pass just before the UI pass, which then checks what it built.
  */
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
@@ -131,8 +148,8 @@ export const MASTER_PASS = Object.freeze({
   description: 'Runs every pass deeply, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
-    'review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass',
-    'deslop',
+    'review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass',
+    'ui-masterclass-pass', 'ui-pass', 'deslop',
   ]),
 });
 

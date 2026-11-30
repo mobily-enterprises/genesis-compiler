@@ -72,6 +72,41 @@ conventions. Authoritative framework documentation: https://vuejs.org/
 - With another component library, keep that library and the project's design
   system, and apply the same scopes and evidence.
 
+## UI masterclass pass
+
+- In a JSKIT application the `jskit` component's UI masterclass pass guidance
+  governs.
+- For a Vue application on Vuetify, the design system is Material 3. The order
+  of authority: Google's official Material 3 guidelines at
+  `https://m3.material.io/`, plus the Android Material 3 and material-web
+  component docs where the site only renders in a browser; then JSKIT's
+  Material 3 rules at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`,
+  as far as they apply outside JSKIT, and Vuetify's own documentation for how
+  it builds them; then the project's own UI rules where they agree. JSKIT's
+  shell, navigation and `jskit check` apply only to JSKIT applications.
+- The rubric's official values are Material 3's: dp sizes, the type roles,
+  the colour roles, the shape scale, the state layers, the window classes
+  (compact under 600, medium 600–839, expanded 840–1199, large from 1200), the
+  navigation per window class (navigation bar, rail, drawer), 48dp touch
+  targets, and contrast of 4.5:1 for text and 3:1 for UI, in light and dark.
+  Number its design-system checks `M3-01`…. The design-system expert is a
+  Material 3 expert who reads Google's guidance first.
+- Theming: brand colours and type only through the Vuetify theme, never
+  `font-family`, an opacity-made colour or `!important` in app CSS. Labels and
+  the smaller titles use a real 500 weight: if the font stack has none,
+  self-host a font that does, with its licence, and put it first. Every colour
+  role is defined for light and dark, including `inverse-surface`,
+  `inverse-on-surface`, `inverse-primary` for snackbars and tooltips; status
+  and risk colours come from the container roles, and a test checks their
+  contrast in both schemes. One icon per meaning, enforced by a test; the
+  active navigation destination uses the filled icon. Margins of 16dp on
+  compact and 24dp from medium, breakpoints at the window classes, a 4/8
+  rhythm for spacing, and corners from the shape scale only.
+- With another component library, keep that library and its design system:
+  the rubric takes that design system's official guidelines and their real
+  values, with a check prefix of its own, and the same method and evidence.
+
 ## Adoption
 
 - Identify the real client entrypoint, router, build tool, development command,

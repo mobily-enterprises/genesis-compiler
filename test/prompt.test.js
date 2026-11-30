@@ -1465,7 +1465,7 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
   const root = await testProject(t, { stack: [] });
   const listing = await inspectPasses({ projectRoot: root });
   const byId = Object.fromEntries(listing.passes.map((pass) => [pass.id, pass]));
-  // No request, or the whole run's request, runs every pass the project offers.
+  // No request, or the whole run's request, runs every pass the project offers but those that run only when named.
   for (const request of [undefined, 'Master pass the whole app.', '[Host role: Senior.]\n\nMaster pass the whole app.']) {
     const prompt = await masterPrompt(root, request);
     assert.match(prompt, /MASTER PASS\n\nThis request is a Master pass over the whole app\. It runs these passes deeply, one after another, in this\norder, each as that pass's own Deep run/u);

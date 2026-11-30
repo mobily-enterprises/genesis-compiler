@@ -3,7 +3,7 @@
 A pass is an operation a person asks for by name over the whole app. It never
 runs because an agent turn finished; a host may run one over the changes since a
 base it chooses, such as where a piece of work started, when the person asked
-for that (see [Runs over a base](#runs-over-a-base)). Genesis has ten:
+for that (see [Runs over a base](#runs-over-a-base)). Genesis has eleven:
 
 | Pass | Task | Pass request | What it does |
 |---|---|---|---|
@@ -17,13 +17,14 @@ for that (see [Runs over a base](#runs-over-a-base)). Genesis has ten:
 | Speed pass | `speed-pass` | `Speed pass the whole app.` | Makes screens, requests, jobs and startup take the time their work needs, each wait measured before and after. |
 | Review | `review` | `Review the whole app.` | Checks the work and its tests against what the app should do, writing each defect's failing test, then fixing it. |
 | Test pass | `test-pass` | `Test pass the whole app.` | Makes the test suite prove what the app does, quickly: each behavior's test fails without it, each file owns its data and reaches no outside service, the suite runs in parallel from a snapshot, every run names every failure, and the guidance says how it runs. Owns the tests' speed. |
+| UI masterclass pass | `ui-masterclass-pass` | `UI masterclass pass the whole app.` | Rebuilds the whole app's UI and UX to the design system's own standard, two fresh experts per screen until both find nothing. Rare, long and costly: it runs only when a person names it. See [UI masterclass pass](ui-masterclass-pass.md). |
 
 Each pass is also an ordinary prompt task that a request can narrow: a section
 (`Quality pass the Orders section`), the agent's own changes, or explicit
 commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
 keeps its task's default, the agent's own changes for the current task, and a
 bare `Review` keeps its own, the relationship between Blueprint, code, Program
-and tests; the other six tasks default to their pass request. Only a pass's own
+and tests; the other seven tasks default to their pass request. Only a pass's own
 runs are the pass, and only they are recorded. The
 [Master pass](#the-master-pass) runs them deeply, one after another.
 
@@ -31,6 +32,13 @@ The review was a task before it was a pass, and its prompt carries all its
 instructions (`selfContained` in `src/index/passes.js`). A project whose own
 Genesis predates the Review pass still runs the review task and its runs over a
 base; it has no Review run of its own, Deep run or record until it updates.
+
+The UI masterclass pass runs only when a person asks for it by name
+(`onlyWhenNamed` in `src/index/passes.js`): its recommendation is `on-request`,
+it offers no run over a base, so a host never runs it after a plan, and a
+Master pass runs it only when its request names it. It commits its own work as
+it goes in every run (`commitsAsItGoes`), so its record step commits the record
+as the run's last commit. See [the UI masterclass pass](ui-masterclass-pass.md).
 
 ## Runs
 
@@ -87,6 +95,10 @@ and never a `PASS RECORD` step: a run over a base is not one of the pass's own
 runs, so it never moves the pass's last completed run, which stays with the
 whole, deep and since-last runs a person starts. A base that is not a commit
 of the repository is refused with `PASS_REQUEST_INVALID`.
+
+A pass that runs only when named, the UI masterclass pass, has no run over a
+base: its `sinceBase` is null and its base requests are refused with
+`PASS_REQUEST_INVALID`, so no host runs it after a plan.
 
 ```bash
 genesis prompt --task review "Review: the changes since base commit a1b2c3d, judged against the whole app."
@@ -223,17 +235,20 @@ run, and one whole-suite run at the
 end, only with the person's OK. It is explicit, like every pass.
 
 - **Which passes.** `Master pass the whole app.` runs every pass the project's
-  own Genesis offers. Naming passes in brackets after "Master pass" runs only
+  own Genesis offers, except a pass that runs only when named, the UI
+  masterclass pass, which it leaves out and says so. Naming passes in brackets after "Master pass" runs only
   those, for example `Master pass (security, data, deslop) the whole app.`: a
   pass's id or title works, with or without "pass", separated by commas or
   "and". A name no offered pass has is refused with `PASS_UNKNOWN`, naming the
   passes it can run; any other request is refused with `PASS_REQUEST_INVALID`.
 - **In one order**, whatever order they were named in: review, test, security,
-  data, quality, speed, user experience, visual identity, UI, Deslop. The
+  data, quality, speed, user experience, visual identity, UI masterclass (when
+  named), UI, Deslop. The
   review comes first so every later pass starts from tested work, the Test pass
   next so every later pass's own checks and the final whole run use a correct,
   fast suite, security next so later passes build on the access it fixes, and
-  Deslop last so it cleans up after the others. An agent that sees a reason in a project for
+  Deslop last so it cleans up after the others; the UI masterclass pass comes
+  just before the UI pass, which then checks what it built. An agent that sees a reason in a project for
   another order says so in its report rather than changing it.
 - **Each pass is its own Deep run.** The prompt's `MASTER PASS` section lists
   each selected pass with the exact request of its Deep run; the agent
@@ -299,7 +314,7 @@ point at the engineering approach and the sanity checks guide rather than
 repeating them. A selected Stack component adds its technology's half under
 the pass's own section (`## Identity pass`, `## Quality pass`, `## Data pass`,
 `## Security pass`, `## User experience pass`, `## Speed pass`, `## Review`,
-`## Test pass`), normally a
+`## Test pass`, `## UI masterclass pass`), normally a
 pointer to the technology's own documentation, composed into the prompt as `SELECTED STACK
 IDENTITY PASS GUIDANCE` and so on. A project may add to or override that prose
 in `genesis/stack/<component>.md`.
@@ -312,6 +327,7 @@ genesis prompt --task security-pass "Security pass the billing section"
 genesis prompt --task ux-pass "User experience pass the checkout"
 genesis prompt --task speed-pass "Speed pass the checkout"
 genesis prompt --task test-pass "Test pass the browser tests"
+genesis prompt --task ui-masterclass-pass "UI masterclass pass the Orders section"
 ```
 
 ## Listing the passes
@@ -372,6 +388,7 @@ genesis inspect passes --json
     "lastPasses": ["security-pass", "data-pass", "deslop"],
     "unavailable": null,
     "passes": ["review", "test-pass", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
+    "onlyWhenNamed": ["ui-masterclass-pass"],
     "runs": [
       {
         "id": "whole",
@@ -399,7 +416,8 @@ genesis inspect passes --json
 The library call `inspectPasses({ projectRoot, stackPackages })` returns the
 same object without `inspection`. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
-`security-pass`, `ux-pass`, `speed-pass`, `review`, `test-pass`.
+`security-pass`, `ux-pass`, `speed-pass`, `review`, `test-pass`,
+`ui-masterclass-pass`.
 
 A host whose app is built from other repositories beside the project, such as
 its copies of connected repositories, passes their absolute roots as
@@ -414,8 +432,10 @@ files.
 - `title` and `description` are short display text.
 - `recommend.when` is `after-change` (Deslop, the UI pass and the review), `first-version`
   (identity) or `periodic` (quality, data, security, user experience and
-  speed); `recommend.hint` says it in words. Both are hints, never a schedule:
-  the host decides when to suggest a pass.
+  speed), or `on-request` (the UI masterclass pass), which a host never
+  suggests or schedules: it offers the pass for a person to ask for by name;
+  `recommend.hint` says it in words. Both are hints, never a schedule: the
+  host decides when to suggest a pass.
 - `request` is the pass request, the whole app; it is the whole run's request.
 - `skill` is the pass's workflow skill, installed in every project whose own
   Genesis has the pass.
@@ -442,9 +462,12 @@ files.
   `{base}` standing for the commit: `request`, and `deep` when the Genesis that
   serves the project runs Deep runs (otherwise null). It is null when the pass is
   unavailable, except for the review, whose prompt needs nothing from that
-  Genesis. A host fills in `{base}` and sends it as written.
+  Genesis, and always null for a pass that runs only when named. A host fills
+  in `{base}` and sends it as written.
 - `master` is the [Master pass](#the-master-pass): its `passes`, the ids of the
-  passes it runs, in the order it runs them; `lastRun` and `lastPasses`, when
+  passes it runs, in the order it runs them, when its request names none;
+  `onlyWhenNamed`, the ids of the passes it runs only when its request names
+  them, in their place in that order; `lastRun` and `lastPasses`, when
   it last finished and which passes it ran then, or null; `unavailable`, set when
   the Genesis that serves the project has no Master pass, with no passes or runs; and its
   `runs`, `whole` and, once a Master pass is committed, `since-last`. A host
@@ -501,7 +524,8 @@ Two committed files record when each pass last finished, so every clone and
 every host sees the same times. `genesis/passes.json` records the passes
 genesis-compiler 1.10.21 knew (Deslop, UI, identity, quality, data, security,
 user experience and speed); `genesis/passes-added.json` records every pass
-added since, the review and the Master pass among them:
+added since, the review, the Test pass, the UI masterclass pass and the Master
+pass among them:
 
 ```json
 {
@@ -534,7 +558,8 @@ genesis passes done <id>
 
 which writes the time and leaves the file changed beside the pass's other
 changes, so the record lands in the pass's own commit; a deep run, which commits
-as it goes, commits it as its last commit. A pass that stopped
+as it goes, commits it as its last commit, and so does every run of the UI
+masterclass pass, which commits as it goes too. A pass that stopped
 early, was abandoned or still has failing checks is never recorded, and
 neither is one whose changes are discarded. Because the record lands in the
 pass's own commit, Git keeps which commit completed each run: the commit that
@@ -664,3 +689,21 @@ defect it writes the test that fails first, then fixes the code.
 Its Deep run puts every behavior the source exposes, every test file and every
 list, batch and write path on the checklist. The prompt is `prompts/review.txt`
 and the workflow skill `genesis-review`.
+
+## The UI masterclass pass
+
+The UI pass's deep, expensive big brother: a whole-app rebuild of the UI and
+UX to the design system's own standard, run as one plan to completion, with no
+questions unless absolutely necessary. The agent writes a rubric (the order of
+authority, the official values, numbered design-system and UX checks, what zero
+findings means, and the project's rules checked against the official
+guidance) and two expert briefs, builds the screen inventory, then has two
+fresh expert agents review every screen, shared and generated screens first,
+at 390, 768, 1024 and 1280 wide in light and dark, fixing every finding
+between rounds until a brand-new pair finds zero. It commits screen by screen,
+in parallel worktrees, and keeps a decision ledger and progress notes with the
+plan. Rare, long and costly, it runs only when a person names it. The method is
+the workflow skill `genesis-ui-masterclass-pass` and the prompt
+`prompts/ui-masterclass-pass.txt`; the design system's values come from the
+Stack's `## UI masterclass pass` section. See
+[UI masterclass pass](ui-masterclass-pass.md).

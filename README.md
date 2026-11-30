@@ -193,7 +193,7 @@ empty optional Stack, the current `genesis/version`, thirteen project Agent Skil
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
-`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass`, `genesis-review` and `genesis-test-pass`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
+`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass`, `genesis-review`, `genesis-test-pass` and `genesis-ui-masterclass-pass`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
 `agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -684,6 +684,32 @@ prose of the selected Stack components, which names the technology's design
 rules and method. Defects become findings; screenshots at 390, 768 and 1280
 pixels in light and dark are the evidence. See [docs/ui-pass.md](docs/ui-pass.md).
 
+### The UI masterclass pass, only when you name it
+
+The UI masterclass pass is the UI pass's deep, expensive big brother: a
+whole-app rebuild of the UI and UX to the design system's own standard, run as
+one plan to completion. Two fresh expert agents review every screen, shared and
+generated screens first, at 390, 768, 1024 and 1280 pixels in light and dark,
+round after round, until both find nothing; the agent commits screen by screen
+and keeps a decision ledger instead of asking questions. It is rare, long and
+costly, so it runs only when a person asks for it by name: never recommended
+on a schedule, never after a plan, and in a Master pass only when named.
+
+```text
+UI masterclass pass
+UI masterclass pass the Orders section
+Master pass (UI masterclass, deslop) the whole app.
+```
+
+```bash
+genesis prompt --task ui-masterclass-pass
+```
+
+The skill holds the portable method; the selected Stack's
+`UI masterclass pass` prose names the design system and its official values
+(JSKIT's gives Material 3's). See
+[docs/ui-masterclass-pass.md](docs/ui-masterclass-pass.md).
+
 ### Identity, quality, data, security, user experience, speed and test passes
 
 Seven more passes run only when asked, over the whole app unless the request
@@ -768,7 +794,8 @@ many test runs the pass made, their total time and its longest single run.
 A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
 one order: review, test, security, data, quality, speed, user experience,
-visual identity, UI and Deslop. Each pass is its own Deep run from its own prompt, and is committed
+visual identity, UI masterclass, UI and Deslop. Without names it leaves out the
+UI masterclass pass, which runs only when named. Each pass is its own Deep run from its own prompt, and is committed
 with lint and the tests covering its changes passing, in one run, before the
 next starts; the whole test suite
 runs once, at the end, only with the person's OK, and every pass is recorded
@@ -832,7 +859,7 @@ replaces it when `Override` supplies that field, then appends the corresponding
 `Add` content. Customization affects only `Description`, `Guidance`,
 `Adoption`, `Post-change` and the pass fields (`Deslop`, `UI pass`, `Identity
 pass`, `Quality pass`, `Data pass`, `Security pass`, `User experience pass`,
-`Speed pass`, `Review` and `Test pass`), the list `genesis --help` shows under Project
+`Speed pass`, `Review`, `Test pass` and `UI masterclass pass`), the list `genesis --help` shows under Project
 customization; component dependencies, Agent Skill source, resources, and
 verification commands retain their installed contracts. `genesis stack add`
 preserves these matching customization files.

@@ -22,6 +22,7 @@ shadowing or overwriting skills owned by the user, host, or another package.
 - `skills/genesis-ux-pass/SKILL.md`
 - `skills/genesis-speed-pass/SKILL.md`
 - `skills/genesis-test-pass/SKILL.md`
+- `skills/genesis-ui-masterclass-pass/SKILL.md`
 - `skills/genesis-review/SKILL.md`
 - `skills/genesis-master-pass/SKILL.md`
 

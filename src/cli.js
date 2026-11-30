@@ -43,7 +43,7 @@ const USAGE = `Usage:
   genesis inspect passes
   genesis inspect section <name>
   genesis prompt [request...]
-  genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|test-pass|master-pass|program|blueprint|describe|review> [request...]
+  genesis prompt --task <start|adopt|work|deslop|ui-pass|identity-pass|quality-pass|data-pass|security-pass|ux-pass|speed-pass|test-pass|ui-masterclass-pass|master-pass|program|blueprint|describe|review> [request...]
   genesis verify
   genesis check
 
@@ -369,7 +369,10 @@ function writeResult(command, result) {
     const { master } = result;
     line(process.stdout, `${master.id}: ${master.title} — ${master.description}`);
     if (master.unavailable) line(process.stdout, `  unavailable: ${master.unavailable}`);
-    else line(process.stdout, `  runs, in order: ${master.passes.join(', ')}; last run: ${master.lastRun ?? 'never'}`);
+    else {
+      const named = master.onlyWhenNamed.length ? `; only when named: ${master.onlyWhenNamed.join(', ')}` : '';
+      line(process.stdout, `  runs, in order: ${master.passes.join(', ')}${named}; last run: ${master.lastRun ?? 'never'}`);
+    }
     return;
   }
   if (command === 'passes') {

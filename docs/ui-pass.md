@@ -53,3 +53,12 @@ genesis prompt --task ui-pass "UI pass the last commit"
 genesis prompt --task ui-pass "UI pass the Suppliers section"
 genesis prompt --task ui-pass "UI pass the whole app"
 ```
+
+## The UI masterclass pass
+
+The [UI masterclass pass](ui-masterclass-pass.md) is the UI pass's deep,
+expensive big brother: a whole-app rebuild of the UI and UX to the design
+system's own standard, reviewed by two fresh experts per screen until both find
+nothing. It is a pass of its own that runs only when a person asks for it by
+name. A request for a UI pass, of any scope or depth, is always the UI pass, and
+a host's automatic UI pass after a plan never runs it.
