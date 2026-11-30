@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { rmSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -12,6 +13,9 @@ import { CURRENT_PROJECT_FORMAT_VERSION } from '../src/index/project-format.js';
 import { addStackPieces, readStack } from '../src/index/stack.js';
 
 const exec = promisify(execFile);
+// Node's own spawn, kept when this module loads: a test that refuses Node's process starts still runs its host
+// starters' commands with it.
+const nodeSpawn = spawn;
 const catalogRoot = path.resolve('packages/genesis-stack');
 const externalSkillStackFixture = path.resolve('test/fixtures/external-skill-stack');
 const usageWebFixtures = path.resolve('test/fixtures/usage-web');
@@ -29,6 +33,36 @@ export async function initGitRepository(root) {
     return path.join(template, '.git');
   })();
   await cp(await emptyRepository, path.join(root, '.git'), { recursive: true, verbatimSymlinks: true });
+}
+
+/** A host's starter as setProcessStarter describes it, recording each call: Node's spawn behind Genesis's handle. */
+export function hostStarter(calls = [], { leadsGroup = true } = {}) {
+  const starter = (command, args, options) => {
+    calls.push({ command, args, options });
+    const handle = new EventEmitter();
+    const child = nodeSpawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: options.stdio,
+      detached: leadsGroup && process.platform !== 'win32',
+    });
+    Object.defineProperty(handle, 'pid', { get: () => child.pid });
+    handle.kills = [];
+    handle.kill = (signal) => {
+      handle.kills.push(signal);
+      return child.kill(signal);
+    };
+    starter.handles.push(handle);
+    child.stdout.on('data', (chunk) => handle.emit('stdout', chunk));
+    child.stderr.on('data', (chunk) => handle.emit('stderr', chunk));
+    child.on('error', (error) => handle.emit('error', error));
+    child.once('close', (status, signal) => handle.emit('close', status, signal));
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(options.input);
+    return handle;
+  };
+  starter.handles = [];
+  return starter;
 }
 
 const cliOutput = new AsyncLocalStorage();

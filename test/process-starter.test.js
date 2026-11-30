@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
@@ -8,42 +7,10 @@ import test from 'node:test';
 
 import * as genesis from '../src/index.js';
 import { runProcess } from '../src/index/process.js';
-import { runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
+import { hostStarter, runCliInProcess, testProject, writeSubsystemMap } from './helpers.js';
 
 const childProcess = createRequire(import.meta.url)('node:child_process');
-// Node's own spawn, kept before any test refuses it: the host starters below run their commands with it.
-const nodeSpawn = childProcess.spawn;
 const STARTERS = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'];
-
-/** A host's starter as setProcessStarter describes it, recording each call: Node's spawn behind Genesis's handle. */
-function hostStarter(calls = [], { leadsGroup = true } = {}) {
-  const starter = (command, args, options) => {
-    calls.push({ command, args, options });
-    const handle = new EventEmitter();
-    const child = nodeSpawn(command, args, {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: options.stdio,
-      detached: leadsGroup && process.platform !== 'win32',
-    });
-    Object.defineProperty(handle, 'pid', { get: () => child.pid });
-    handle.kills = [];
-    handle.kill = (signal) => {
-      handle.kills.push(signal);
-      return child.kill(signal);
-    };
-    starter.handles.push(handle);
-    child.stdout.on('data', (chunk) => handle.emit('stdout', chunk));
-    child.stderr.on('data', (chunk) => handle.emit('stderr', chunk));
-    child.on('error', (error) => handle.emit('error', error));
-    child.once('close', (status, signal) => handle.emit('close', status, signal));
-    child.stdin?.on('error', () => {});
-    child.stdin?.end(options.input);
-    return handle;
-  };
-  starter.handles = [];
-  return starter;
-}
 
 function useStarter(t, starter) {
   const previous = genesis.setProcessStarter(starter);
