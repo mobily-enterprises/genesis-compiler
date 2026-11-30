@@ -89,6 +89,14 @@ test('inspectVerification returns the declared Verification commands and the Sta
   });
 });
 
+// A fake section that lasts at least `ms` by performance.now(), the clock verify times sections with. A timer of `ms`
+// alone may not: Node counts timers on libuv's whole-millisecond loop clock, so delay(60) can resolve 59.1 ms after a
+// performance.now() read just before it, which verify rightly reports as 59.
+async function lastAtLeast(ms) {
+  const until = performance.now() + ms;
+  while (performance.now() < until) await delay(until - performance.now());
+}
+
 // Each declared section's wall time, as it passes and in the summary, so a slow section shows without a timer of its
 // own; when one fails, the summary names it, its time and the times of those that passed.
 test('verify reports each section\'s wall time as it passes and in its summary, and when one fails, which and after how long', async (t) => {
@@ -100,7 +108,7 @@ test('verify reports each section\'s wall time as it passes and in its summary, 
   const passed = await verify({
     projectRoot: root,
     onEvent: (event) => { messages.push(event.message); },
-    processRunner: (command, args) => delay(waits[args[0]]),
+    processRunner: (command, args) => lastAtLeast(waits[args[0]]),
   });
   assert.equal(passed.status, 'passed');
   assert.deepEqual(passed.commands.map(({ label, argv }) => ({ label, argv })), [
@@ -115,7 +123,7 @@ test('verify reports each section\'s wall time as it passes and in its summary, 
   const failed = await verify({
     projectRoot: root,
     processRunner: async (command, args) => {
-      await delay(waits[args[0]]);
+      await lastAtLeast(waits[args[0]]);
       if (args[0] === 'test.js') throw new GenesisError('VERIFICATION_FAILED', 'node test.js exited 1');
     },
   });
