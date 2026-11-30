@@ -129,6 +129,24 @@ test("jskit's and vue's UI masterclass pass sections give Material 3's official 
   assert.match(outside, /With another component library, keep that library and its design system/u);
 });
 
+// Rules alone let screens that broke none of them stay text on one grey surface: each UI section holds a screen to
+// JSKIT's A finished screen, and the always-loaded guidance says such a screen is unfinished.
+test("jskit's and vue's UI guidance hold every screen to JSKIT's A finished screen, not only to the rules", async () => {
+  const flat = (text) => text.replace(/\s+/gu, " ").trim();
+  const vue = await piece("vue");
+  const finished = "https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen";
+  for (const [id, text] of [
+    ["jskit UI pass", section("UI pass")],
+    ["jskit UI masterclass pass", section("UI masterclass pass")],
+    ["vue UI pass", vue.section("UI pass")],
+    ["vue UI masterclass pass", vue.section("UI masterclass pass")]
+  ]) {
+    assert.ok(text.includes(finished), id);
+    assert.match(flat(text), /flat or text-only/u, id);
+  }
+  assert.match(flat(section("Guidance")), /A screen of text on neutral surfaces, with no icons, no colour role carrying meaning and no focal point, is unfinished, even when it breaks no rule\./u);
+});
+
 async function piece(id) {
   const pieceSource = await readFile(new URL(`../stacks/pieces/${id}.md`, import.meta.url), "utf8");
   const pieceSection = (name) => pieceSource.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "mu"))?.[1];

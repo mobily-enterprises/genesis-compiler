@@ -667,6 +667,10 @@ test('ui-pass prompt composes Stack UI pass guidance and passes its scope as req
   assert.match(skill, /\*\*Quote the rule\.\*\* Before saying a choice was kept or made because the\s+project's rules require it, quote the rule/u);
   assert.match(skill, /quote both and\s+ask the person which holds, recommending one, instead of quietly choosing\s+one\./u);
   assert.match(skill, /Never amend or rewrite the selected commits/u);
+  // Visual quality as well as compliance: a screen that breaks no rule can still be flat, lifeless or text-only.
+  assert.match(skill, /\*\*Finished, not only compliant\.\*\* A screen that follows every rule but looks\s+flat, lifeless or text-only is a finding, fixed like any other: one neutral\s+surface everywhere, no icons, no colour role carrying hierarchy, identity or\s+state, no focal point, or plainer than a well-made app on the same design\s+system\./u);
+  assert.match(skill, /Judge every screenshot for visual quality as well as compliance/u);
+  assert.match(skill, /the Stack's UI guidance says how its design system carries these/u);
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-ui-pass/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-ui-pass to UI pass your own changes for the current task\."/u);
 });
