@@ -69,8 +69,9 @@ let startProcess = startOwnProcess;
  *   then ended) and `'ignore'` otherwise; `input` is present only with a piped stdin.
  * The starter returns a handle at once and may throw instead for a call it refuses. The handle is an EventEmitter:
  * - `'stdout'` and `'stderr'`, each with a chunk of output as a Buffer;
- * - `'error'` with an Error when the command cannot start or its input cannot be written (the command may still
- *   `'close'`); a start's error carries the system's code, such as ENOENT;
+ * - `'error'` with an Error when the command cannot start (the command may still `'close'`), carrying the system's
+ *   code, such as ENOENT; a starter may report a failed write of the command's input the same way, as Genesis's own
+ *   does unless the command stopped reading (EPIPE), and otherwise the command's exit status decides;
  * - `'close'` once, with the exit status (null when a signal ended it) and the signal (or null), after its output;
  * - `kill(signal)` sends the command a signal, `'SIGTERM'` or `'SIGKILL'`;
  * - `pid`, once the command started, if the starter knows it.

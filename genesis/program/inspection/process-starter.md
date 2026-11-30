@@ -25,8 +25,10 @@ absolute and `env` is the command's complete environment. `stdio` is
 (a string or bytes, written and then ended), and `'ignore'` otherwise, when
 `input` is absent. The starter returns an EventEmitter at once, or throws for a
 call it refuses, which fails only that command. The handle emits `'stdout'` and
-`'stderr'` with Buffer chunks, `'error'` when the command cannot start or take
-its input (a start's error carries the system's code, such as `ENOENT`), and
+`'stderr'` with Buffer chunks, `'error'` when the command cannot start
+(carrying the system's code, such as `ENOENT`) and, if the starter reports it,
+when its input cannot be written, as Genesis's own does unless the command
+stopped reading (`EPIPE`; otherwise the exit status decides), and
 `'close'` once, after its output, with the exit status and signal. It has
 `kill(signal)` and, once known, `pid`.
 

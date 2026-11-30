@@ -1378,8 +1378,9 @@ with an absolute `cwd`, the command's complete `env`, and `stdio`
 `[stdin, 'pipe', 'pipe']`, stdin `'pipe'` with `input` (a string or bytes to
 write and end) or `'ignore'` without it. The starter returns an EventEmitter at
 once, or throws for a call it refuses: `'stdout'` and `'stderr'` with Buffer
-chunks, `'error'` when the command cannot start or take its input (a start's
-error carries the system's code, such as `ENOENT`), `'close'` once with the
+chunks, `'error'` when the command cannot start (carrying the system's code,
+such as `ENOENT`) and, if the starter reports it, when its input cannot be
+written (Genesis's own does unless the command stopped reading), `'close'` once with the
 exit status and signal, `kill(signal)`, and `pid` once known. Output limits,
 timeouts, cancellation and errors stay Genesis's: it ends a command by
 signalling its process group when the handle's `pid` leads one, as Genesis's
