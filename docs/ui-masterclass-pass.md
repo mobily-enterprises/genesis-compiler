@@ -70,7 +70,11 @@ skill `genesis-ui-masterclass-pass` and the prompt
   screens, shared building blocks), then bespoke pages, then every variant,
   then a closing consistency sweep, the decision ledger and removing the
   development data; shared parts fixed once, for everyone, with differences
-  declared in each variant's own configuration;
+  declared in each variant's own configuration. When the host keeps a plan of
+  its own that the person sees, that is the plan, with no second copy;
+  otherwise it is a file in Git's own directory. Its working files (the
+  rubric, the briefs, the experts' outputs and the screenshots) always stay in
+  the folder beside that file;
 - the theming and visual rules every design system shares, and how it is
   executed: a screenshot routine, discrete committed steps that never leave the
   app broken, parallel worktrees sharing dependencies, proof per step with

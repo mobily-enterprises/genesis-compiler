@@ -133,10 +133,13 @@ lens puts on the checklist, under its own `## Deep run`.
   migration and constraint for the data pass, every screen for the UI and
   identity passes, every main task for the user experience pass, every slow
   screen and request for the speed pass, every test file and part of the suite
-  for the Test pass). It keeps the checklist in Git's
-  own directory for the worktree, at the path the prompt names
+  for the Test pass). When the host keeps a plan of its own that the person
+  sees, the checklist is that plan, with no second copy; otherwise it is the
+  file the prompt names in Git's own directory for the worktree
   (`.git/genesis/passes/<pass>.md` in an ordinary clone), which is never
-  committed or pushed and survives an interrupted run, which continues it.
+  committed or pushed. Either way an interrupted run continues it. The run's
+  working files, such as the measurements and output it keeps, always stay in
+  the folder beside that file (`.git/genesis/passes/<pass>/`).
 - **Ticks need evidence a reader can check:** a test, by its file and name, that
   is part of the whole suite and passed; a measurement or output file the run kept;
   a commit; or the command and the refusal it saw. Prose alone never ticks an
@@ -267,8 +270,10 @@ end, only with the person's OK. It is explicit, like every pass.
   among them, stops the Master pass there until they are answered, unless the
   person said to pick the recommendation.
 - **A ledger** in Git's own directory (`.git/genesis/passes/master-pass.md` in
-  an ordinary clone) records the request, each pass's status, its checklist's
-  path, its commits and its checklist count, and at the end the whole-suite
+  an ordinary clone), the Master pass's resume state rather than a plan, so it
+  stays there even when the host keeps a plan the person sees, records the
+  request, each pass's status, where its checklist is, its commits and its
+  checklist count, and at the end the whole-suite
   question and its answer, so an interrupted Master pass continues where it
   stopped, at that question once every pass is done.
 - **One whole-suite run, at the end.** Once every pass is done or skipped, the

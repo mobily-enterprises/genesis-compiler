@@ -4,8 +4,8 @@ a report can be trusted only item by item.
 
 Checklist first
 
-- Before changing anything, write the checklist to the file named above, which
-  lives outside the project's tracked files and survives an interrupted run.
+- Before changing anything, write the checklist in the plan or file named above,
+  never in the project's tracked files, so an interrupted run finds it again.
   Start it with this run's request and the commit it starts from.
 - Its items are every file of the project's own source in the scope that
   PASS RUN states, each read in full, line by line, plus what this pass's skill
@@ -19,9 +19,9 @@ Checklist first
   can duplicate, contradict or bypass code it never touches, so it needs
   evidence like any other item. The report says plainly which files were read
   in full and which were only searched against the whole app.
-- A checklist already in that file for the same request that is not finished
-  is continued from its first unticked item rather than started again; any
-  other is replaced.
+- A checklist already there for the same request that is not finished is
+  continued from its first unticked item rather than started again; any other
+  is replaced.
 
 Ticks need evidence a reader can check
 
