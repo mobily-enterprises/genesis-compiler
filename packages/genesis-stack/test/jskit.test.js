@@ -352,3 +352,16 @@ test("jskit's Verification declares each section of the whole suite once, the br
   assert.match(guidance, /`npm run verify` runs exactly these sections, in the same order, browser included/u);
   assert.match(guidance, /a separate build entry would build twice/u);
 });
+
+// JSKIT's guide owns its size limits (files under 1,200 lines from JSKIT 0.2.137, 750 before): a number restated here
+// goes stale and has agents squeeze files to it.
+test("jskit's Deslop holds server code to JSKIT's Size limits section and states no file, function or line limit of its own", () => {
+  assert.ok(
+    section("Deslop").includes("`https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#size-limits`"),
+    "jskit's Deslop points at JSKIT's Size limits section"
+  );
+  assert.doesNotMatch(
+    flat(source),
+    /\b\d[\d,]*[- ](?:lines?|characters|columns)\b|\b(?:files?|functions?|lines?) (?:\w+ ){0,2}(?:under|below|over|at most|within) \d/iu
+  );
+});
