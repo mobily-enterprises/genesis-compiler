@@ -1,0 +1,40 @@
+# Start commands through a host's starter
+
+A long-lived host whose process is large starts every command Genesis runs from
+a small process of its own, so Genesis never stalls it while a command starts.
+
+## Sources
+
+- Main: `src/index/process.js`
+- `src/index.js`
+- `src/index/host-context-resolver.js`
+
+## Public contract
+
+`setProcessStarter(starter)` sets, for the whole process, the function every
+command Genesis runs is started with: Git, a Stack's Verification commands, the
+code indexing worker, parser installs, Codex and a host context resolver.
+`null` restores Genesis's own starter, Node's `spawn` in the calling process,
+each command leading its own process group outside Windows. Anything else that
+is not a function is a `TypeError`. It returns the starter it replaces, or null
+for Genesis's own.
+
+Genesis calls `starter(command, args, { cwd, env, stdio, input })`. `cwd` is
+absolute and `env` is the command's complete environment. `stdio` is
+`[stdin, 'pipe', 'pipe']`: stdin is `'pipe'` when the command receives `input`
+(a string or bytes, written and then ended), and `'ignore'` otherwise, when
+`input` is absent. The starter returns an EventEmitter at once, or throws for a
+call it refuses, which fails only that command. The handle emits `'stdout'` and
+`'stderr'` with Buffer chunks, `'error'` when the command cannot start or take
+its input (a start's error carries the system's code, such as `ENOENT`), and
+`'close'` once, after its output, with the exit status and signal. It has
+`kill(signal)` and, once known, `pid`.
+
+The run's rules are Genesis's, whatever starts the command: the output limit,
+timeout, cancellation, termination grace and the diagnostics a failure reports
+(`PROCESS_TIMEOUT`, `PROCESS_ABORTED`, the caller's failure code with the exit
+status, signal, cause and bounded output). Genesis ends a command by
+signalling its process group when the handle's `pid` leads one, so what the
+command started ends with it, and through `kill(signal)` otherwise; `SIGKILL`
+follows `SIGTERM` after the grace. Only `src/index/process.js` imports
+`node:child_process`.

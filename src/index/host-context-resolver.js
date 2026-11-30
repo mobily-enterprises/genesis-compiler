@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process';
-
 import { GenesisError } from './errors.js';
+import { runProcess } from './process.js';
 
 export const HOST_CONTEXT_RESOLVER_ENV = 'GENESIS_HOST_CONTEXT_RESOLVER';
 export const HOST_CONTEXT_RESOLVER_DATA_ENV = 'GENESIS_HOST_CONTEXT_RESOLVER_DATA';
@@ -29,26 +28,19 @@ function resolverData(environment) {
   }
 }
 
-function runResolver({ command, input, projectRoot, environment }) {
-  const source = `${JSON.stringify(input)}\n`;
-  return new Promise((resolve, reject) => {
-    const child = execFile(command, [], {
+async function runResolver({ command, input, projectRoot, environment }) {
+  try {
+    const { stdout } = await runProcess(command, [], {
       cwd: projectRoot,
-      encoding: 'utf8',
       env: environment,
-      maxBuffer: RESOLVER_OUTPUT_MAX_BYTES,
-      timeout: RESOLVER_TIMEOUT_MS,
-      windowsHide: true,
-    }, (error, stdout) => {
-      if (error) {
-        reject(resolverError(`The configured host context resolver failed: ${error.message}`));
-        return;
-      }
-      resolve(stdout);
+      input: `${JSON.stringify(input)}\n`,
+      maxBytes: RESOLVER_OUTPUT_MAX_BYTES,
+      timeoutMs: RESOLVER_TIMEOUT_MS,
     });
-    child.stdin.on('error', () => {});
-    child.stdin.end(source);
-  });
+    return stdout.toString('utf8');
+  } catch (error) {
+    throw resolverError(`The configured host context resolver failed: ${error.message}`);
+  }
 }
 
 export async function resolveConfiguredHostContext({

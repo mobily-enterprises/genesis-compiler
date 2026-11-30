@@ -18,6 +18,7 @@ Owns portable project contracts, explanatory Program, context and prompt composi
 - `genesis/program/engineering/approach.md`
 - `genesis/program/index/build.md`
 - `genesis/program/inspection/check.md`
+- `genesis/program/inspection/process-starter.md`
 - `genesis/program/inspection/shared-worktree.md`
 - `genesis/program/inspection/subsystems.md`
 - `genesis/program/prompts/compose-session-context.md`

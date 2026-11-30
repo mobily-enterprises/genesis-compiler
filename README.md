@@ -1246,6 +1246,7 @@ import {
   projectTurnContext,
   setCollaboration,
   setEngineeringProfile,
+  setProcessStarter,
   sourceExplanationGuidance,
   sourceExplanationReviewGuidance,
   syncSkills,
@@ -1358,6 +1359,27 @@ context. Concurrent and nested operations remain isolated; it does not change
 global Git configuration, repository ownership, or filesystem permissions.
 Without this explicit host grant, Git's ownership check remains in force and
 an ownership rejection reports `GIT_REPOSITORY_UNTRUSTED`.
+
+Every command Genesis runs (Git, a Stack's Verification commands, the code
+indexing worker, parser installs, Codex and a host context resolver) is started
+by one function, Node's `spawn` in the calling process unless a host sets its
+own with `setProcessStarter(starter)`. Starting a command from a large process
+stalls it while the process's memory map is copied, so a long-lived host with a
+big heap can pass a starter that starts commands from a small process of its
+own. The setting holds for the whole process; `setProcessStarter(null)` restores
+Genesis's own, and each call returns the starter it replaces (null for
+Genesis's own). Genesis calls `starter(command, args, { cwd, env, stdio, input })`
+with an absolute `cwd`, the command's complete `env`, and `stdio`
+`[stdin, 'pipe', 'pipe']`, stdin `'pipe'` with `input` (a string or bytes to
+write and end) or `'ignore'` without it. The starter returns an EventEmitter at
+once, or throws for a call it refuses: `'stdout'` and `'stderr'` with Buffer
+chunks, `'error'` when the command cannot start or take its input (a start's
+error carries the system's code, such as `ENOENT`), `'close'` once with the
+exit status and signal, `kill(signal)`, and `pid` once known. Output limits,
+timeouts, cancellation and errors stay Genesis's: it ends a command by
+signalling its process group when the handle's `pid` leads one, as Genesis's
+own starter starts each command outside Windows, and through `kill()`
+otherwise.
 
 Normalized results identify their stable public contract in the `contract`
 field: `genesis.collaboration.v1`, `genesis.engineering.v1`,

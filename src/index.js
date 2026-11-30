@@ -30,7 +30,7 @@ import { uniqueSorted } from './index/utils.js';
 import { inspectProject } from './index/project-inspection.js';
 import { inspectProjectVerification, verifyProject } from './index/verification.js';
 import { projectSessionContext, projectTurnContext } from './index/session-context.js';
-import { withTrustedGitRepository } from './index/process.js';
+import { setProcessStarter, withTrustedGitRepository } from './index/process.js';
 
 export { inspectProject };
 export { inspectProjectFormat } from './index/project-format.js';
@@ -55,6 +55,7 @@ export {
   SESSION_CONTEXT_INSTALLED_ENV,
   projectSessionContext,
   projectTurnContext,
+  setProcessStarter,
   withTrustedGitRepository,
 };
 
