@@ -84,8 +84,8 @@ the numbers when that lies outside the task, and no pass, plan step or
 requested check is skipped, shortened or lightened to save time. A last line
 points to the genesis-project skill's
 `references/sanity-checks.md`, which gives each check's examples and outer
-limits on demand, so the always-loaded baseline takes at most 9.4 KB of the
-36,000-character session guide. Stack pieces name each stack's tools for the
+limits on demand, so the always-loaded baseline takes at most 11,000 characters
+of the 36,000-character session guide. Stack pieces name each stack's tools for the
 checks; the baseline and guide stay stack-neutral.
 Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
