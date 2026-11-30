@@ -370,7 +370,9 @@ The UI masterclass pass is the UI pass's deep, expensive big brother: a
 whole-app rebuild of the UI and UX to the design system's own standard, run as
 one plan to completion, in which two fresh expert agents review every screen,
 shared and generated screens first, at four widths in light and dark, until
-both find nothing, with the work committed screen by screen and every choice
+both find nothing, judging visual quality as well as compliance (a screen that
+keeps every rule but is flat or text-only is a finding), with the work
+committed screen by screen and every choice
 kept in a decision ledger. It is rare, long and costly, so it runs only when a
 person names it: it is never recommended on a schedule, offers no run over a
 base a host chooses, and a Master pass that names no passes leaves it out. Its

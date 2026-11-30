@@ -64,8 +64,10 @@ skill `genesis-ui-masterclass-pass` and the prompt
   screenshot (390, 768, 1024 and 1280 wide, light and dark), write one finding
   per line as
   `<rubric id> · <screenshot> · <exact place> · what is wrong · the concrete fix (file)`
-  and end with `FINDINGS: <count>`; a screen's tick is a brand-new pair finding
-  zero;
+  and end with `FINDINGS: <count>`; they judge visual quality as well as
+  compliance, so a screen that keeps every rule but looks flat, lifeless or
+  text-only is a finding, a rubric check of its own; a screen's tick is a
+  brand-new pair finding zero;
 - one plan: set-up, shared parts first (the shell, shared and generated
   screens, shared building blocks), then bespoke pages, then every variant,
   then a closing consistency sweep, the decision ledger and removing the

@@ -82,7 +82,9 @@ https://mobily-enterprises.github.io/jskit-ai/
 - Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
   contract at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
-  completely.
+  completely. A screen of text on neutral surfaces, with no icons, no colour
+  role carrying meaning and no focal point, is unfinished, even when it breaks
+  no rule.
 - Implement Material 3 through JSKIT patterns, shared screens, shell and
   placement seams, app-owned theme configuration, and supported Vuetify APIs.
 - Use geometry-preserving Material skeletons for content that is still
@@ -420,7 +422,9 @@ https://mobily-enterprises.github.io/jskit-ai/
   directory, or no paths for the whole app) until it reports nothing, and
   `npx jskit check` until it passes.
 - The checks cannot see layout, spacing or contrast; look at every screenshot
-  for those.
+  for those. A flat or text-only screen is a finding the pass fixes as JSKIT's
+  A finished screen at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen` says.
 
 ## Identity pass
 
@@ -568,6 +572,11 @@ https://mobily-enterprises.github.io/jskit-ai/
   icon (the `Filled` variant). Margins of 16dp on compact and 24dp from medium,
   breakpoints at the window classes read from `useShellWindowSizeClass()`,
   a 4/8 rhythm for spacing, and corners from the shape scale only.
+- The rubric has a design-system check of its own for JSKIT's A finished screen
+  at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen`:
+  a flat or text-only screen, with no icons, no colour role carrying meaning
+  or no focal point, is a finding however many rules it keeps.
 - Navigation and Up are must-fix (#241). After each step run
   `npx jskit check m3` on the step's UI files until it reports nothing and
   `npx jskit check` until it passes, with the focused tests of what changed.

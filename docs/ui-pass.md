@@ -43,7 +43,10 @@ A defect, missing behavior or test gap found within the scope is fixed as a
 separate fix with its own test. Rules that
 the Stack guidance marks as must-fix, such as JSKIT's navigation rules, are
 fixed at every scope. Framework defects are reported at their owner instead of
-being compensated in application code. The agent runs the conformance checks
+being compensated in application code. A screen that follows every rule but
+looks flat, lifeless or text-only (one neutral surface, no icons, no colour role
+carrying meaning, no focal point) is a finding the pass fixes. The agent runs
+the conformance checks
 the Stack guidance names, takes screenshots at 390, 768 and 1280 pixels wide in
 light and dark, looks at them, and reports what it changed and proved.
 

@@ -66,9 +66,12 @@ conventions. Authoritative framework documentation: https://vuejs.org/
   and the scopes of its UI pass method at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-pass`, as far
   as they apply outside JSKIT: the Material 3 foundation, exact sizes, colour,
-  lists, records and forms, adaptive layout, and one Up arrow without
-  history-based back links. JSKIT's shell, navigation and `jskit check` apply
-  only to JSKIT applications.
+  a finished screen, lists, records and forms, adaptive layout, and one Up
+  arrow without history-based back links.
+  JSKIT's shell, navigation and `jskit check` apply only to JSKIT applications.
+  A flat or text-only screen is a finding the pass fixes as JSKIT's A finished
+  screen at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen` says.
 - With another component library, keep that library and the project's design
   system, and apply the same scopes and evidence.
 
@@ -91,7 +94,10 @@ conventions. Authoritative framework documentation: https://vuejs.org/
   navigation per window class (navigation bar, rail, drawer), 48dp touch
   targets, and contrast of 4.5:1 for text and 3:1 for UI, in light and dark.
   Number its design-system checks `M3-01`…. The design-system expert is a
-  Material 3 expert who reads Google's guidance first.
+  Material 3 expert who reads Google's guidance first. One check is JSKIT's A
+  finished screen at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3#a-finished-screen`:
+  a flat or text-only screen is a finding however many rules it keeps.
 - Theming: brand colours and type only through the Vuetify theme, never
   `font-family`, an opacity-made colour or `!important` in app CSS. Labels and
   the smaller titles use a real 500 weight: if the font stack has none,
