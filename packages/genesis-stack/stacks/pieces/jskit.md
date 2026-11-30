@@ -385,7 +385,9 @@ https://mobily-enterprises.github.io/jskit-ai/
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features`
   and leave `npm run lint` without findings: collaborators required and typed,
   actions one line from `create<Name>Actions`, refusals with their own code,
-  the environment from the caller, files under 750 lines.
+  the environment from the caller, files and functions within the guide's
+  size limits at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#size-limits`.
 - For affected JSKIT client code (Vue components, composables, client
   providers), apply the client features guide at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/client-features`,
