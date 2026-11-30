@@ -28,8 +28,12 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // taken from one whole parallel run per part on the test machine; 8,926 with running a slow or failing suite whole
   // before fixing it and the rules on repeated test work, when the largest session guide measured (public Vibe64's)
   // went from 24,831 to 25,790 characters of its 36,000; 9,362 with the rule that a task's copies are removed and
-  // share installed dependencies, which adds 436 characters to every session guide.
-  assert.ok(baseline.length <= 9362,
+  // share installed dependencies, which adds 436 characters to every session guide. The cap then sat at the baseline's
+  // own length, and rules had been cut to stay under it (the whole suite's OK in full, a missing tool as a defect and
+  // the detach examples, cut to fit 6,656 characters, and "expanding only when needed", cut to fit 7,976). They are
+  // back, at 9,835 characters, and the cap is 11,000, about 10% above it, which the owner approved on 30 Nov 2026 for
+  // richer guidance rather than squeezing it: the largest session guide measured stays well under its 36,000.
+  assert.ok(baseline.length <= 11000,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
 
@@ -89,6 +93,12 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /never noise, "pre-existing" or "environmental": do not rerun it/u);
   assert.match(inspection.guidance, /Run the whole suite or other broad checks only on the person's OK at the end, and as project policy says\./u);
   assert.match(inspection.guidance, /never detach it without a way to follow and stop it/u);
+  // What a cap once cut: the OK asked for once the work is done, a missing tool as a defect, the detach examples, and
+  // failure output expanded only when needed.
+  assert.match(inspection.guidance, /Ask for that explicit OK once the work is complete and its focused checks pass, saying what will run and roughly how long; a final check waits for it too, and never repeat such a run just because an item finishes or a session resumes\./u);
+  assert.match(inspection.guidance, /A missing tool or an environment's refusal is a defect to fix too: report it, naming what is missing\./u);
+  assert.match(inspection.guidance, /Run it in this session, never under `nohup`, `setsid` or a background service of your own that outlives it\./u);
+  assert.match(inspection.guidance, /failure excerpts, expanding only when needed; never load full passing reports into context/u);
   assert.match(inspection.guidance, /send one input that breaks each/u);
   assert.match(inspection.guidance, /Never, whatever the context: cap a read its callers treat as complete, or narrow a broad or capped read in code;/u);
   assert.match(inspection.guidance, /A read asks the store for exactly the rows the code uses: filters, sorting, limits, existence checks and counts go in the query, and pickers and lookups search on the server\./u);
