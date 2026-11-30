@@ -1058,9 +1058,8 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     assert.equal(deep.request, `${pass.request.slice(0, -1)} deeply.`);
     assert.equal(requestOf(prompt), deep.request);
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a deep ${pass.title} run over the whole app: the project's own source in every subsystem`, 'u'));
-    // The checklist comes first, in Git's own directory for the worktree, where an interrupted run finds it again.
-    assert.match(prompt, new RegExp(`DEEP RUN\n\nKeep this run's checklist at \`[^\`]+/\\.git/genesis/passes/${pass.id}\\.md\`\\.`, 'u'));
-    assert.match(prompt, /Before changing anything, write the checklist to the file named above/u);
+    // The checklist comes first, where DEEP RUN opens by saying it lives, and an interrupted run finds it again.
+    assert.match(prompt, /Before changing anything, write the checklist in the plan or file named above,\s+never in the project's tracked files, so an interrupted run finds it again\./u);
     assert.match(prompt, /Its items are every file of the project's own source in the scope that\s+PASS RUN states, each read in full, line by line, plus what this pass's skill\s+adds under "Deep run" for its lens\./u);
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
@@ -1082,6 +1081,30 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     const whole = await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request });
     assert.doesNotMatch(whole.prompt, /DEEP RUN/u, pass.id);
   }
+});
+
+// 2026-11-30: a UI masterclass pass's skill kept its plan in a file in Git's own directory while its host said every
+// plan is the one the person sees; the agent split the two itself and wrote the split into the project's AGENTS.md.
+// Every place that says where a pass's plan lives gives one rule: the host's own plan first, with no second copy,
+// otherwise the file in Git's own directory; the working files always in the folder beside it, the Master ledger too.
+test('a pass\'s checklist is the plan the host keeps for the person, when it keeps one, and its working files stay in Git\'s own directory', async (t) => {
+  const flat = (text) => text.replace(/\s+/gu, ' ');
+  const runs = await deepRuns(t);
+  for (const { pass, prompt } of runs) {
+    const deep = flat(prompt.split('\nDEEP RUN\n\n')[1]);
+    assert.ok(deep.startsWith('When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no second copy; '), pass.id);
+    assert.match(deep, new RegExp(`^[^\`]*otherwise it is the file \`[^\`]+/\\.git/genesis/passes/${pass.id}\\.md\`\\. Its working files, such as the measurements and output it keeps, always stay in the folder \`[^\`]+/\\.git/genesis/passes/${pass.id}\`\\.`, 'u'), pass.id);
+    assert.doesNotMatch(deep, /Keep this run's checklist at|to the file named above|already in that file/u, pass.id);
+  }
+  const skill = async (name) => flat(await readFile(path.join(runs[0].root, `.agents/skills/genesis-${name}/SKILL.md`), 'utf8'));
+  const masterclass = await skill('ui-masterclass-pass');
+  assert.ok(masterclass.includes('When the host keeps a plan of its own that the person sees, this pass\'s plan is that plan, with no second copy; otherwise it is the file `git rev-parse --git-path genesis/passes/ui-masterclass-pass.md` names'));
+  assert.ok(masterclass.includes('Its working files always stay in the folder `git rev-parse --git-path genesis/passes/ui-masterclass-pass` names, never in the repository\'s tracked files: the rubric, the briefs, every expert\'s output and the screenshots.'));
+  assert.doesNotMatch(masterclass, /Keep the plan in the file|in the plan file|the plan's path/u);
+  const master = await skill('master-pass');
+  assert.ok(master.includes('It is the Master pass\'s own resume state, not a plan, so it stays there even when the host keeps a plan the person sees.'));
+  assert.ok(master.includes('where its checklist is (as its `DEEP RUN` says)'));
+  assert.doesNotMatch(master, /the path of its checklist/u);
 });
 
 test('a deep run commits its own work as it goes and says what now behaves differently', async (t) => {
