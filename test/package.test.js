@@ -59,6 +59,7 @@ test('public surface is prompt generation plus deterministic project operations'
     'recordPassDone',
     'setCollaboration',
     'setEngineeringProfile',
+    'setProcessStarter',
     'sourceExplanationGuidance',
     'sourceExplanationReviewGuidance',
     'syncAgentIntegrations',
