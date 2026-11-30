@@ -84,7 +84,9 @@ adds production mode or the generated secret itself, as its Adoption guidance sa
 
 ## Implementation map
 
-- `readStackCatalog()` — loads and validates explicitly selected npm Stack packages.
+- `readStackCatalog()` — loads and validates explicitly selected npm Stack packages; it reads every piece on each
+  call and parses one again only when its text differs from the text it was parsed from, which it compares rather
+  than hashes.
 - `stackPackageDirectory()` — finds a Stack package beside the running Genesis first, and the project's copy only for one Genesis has none of.
 - `installedFirstPartyStackPackages()` — exposes the one optional first-party bootstrap catalog only when installed.
 - `parseStackPieceSource()` — interprets the concise component Markdown format.

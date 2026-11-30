@@ -4,9 +4,13 @@ import path from 'node:path';
 import { inspectSubsystemsAtRoot, subsystemOwning } from './subsystems.js';
 import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
-import { normalizeRelative } from './utils.js';
+import { normalizeRelative, textCache } from './utils.js';
 
 const SOURCE_LINE = /^- (Main: )?`([^`]+)`$/u;
+const TITLE_LINE = /^#\s+\S/u;
+// The latest texts seen at each Program path, with what they parse to: an unchanged module is not parsed again on the
+// next inspection, an edited one is, and one that fails to parse is never kept.
+const parsedModules = textCache({ keys: 1024 });
 // A source bullet with more after its path, such as function names: the commonest malformed Sources line.
 const SOURCE_LINE_WITH_MORE = /^- (?:Main: )?`[^`]+`(.+)$/u;
 const CONCEPT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -59,13 +63,42 @@ async function markdownFiles(projectRoot) {
   return { files, found };
 }
 
-async function sourceExists(projectRoot, sourcePath) {
+async function statIsFile(location) {
   try {
-    return (await stat(path.join(projectRoot, sourcePath))).isFile();
+    return (await stat(location)).isFile();
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return false;
     throw error;
   }
+}
+
+/**
+ * Whether a cited source is a file, as `stat` says, from one listing of each folder the citations sit in rather than a
+ * `stat` per citation: Programs cite thousands of sources from a few hundred folders. A name the listing shows as a
+ * file is one and a folder or special file is not; a link, a name the listing does not show (on a filesystem that
+ * ignores case, `stat` may still find it), a path ending in a separator and a folder that cannot be listed are left to
+ * `stat`. A folder that does not exist holds no file.
+ */
+function citedFiles(projectRoot) {
+  const listings = new Map();
+  const listing = (directory) => {
+    if (!listings.has(directory)) {
+      listings.set(directory, readdir(directory, { withFileTypes: true }).then(
+        (entries) => new Map(entries.map((entry) => [entry.name, entry])),
+        (error) => (['ENOENT', 'ENOTDIR'].includes(error?.code) ? new Map() : null),
+      ));
+    }
+    return listings.get(directory);
+  };
+  return async (sourcePath) => {
+    const location = path.join(projectRoot, sourcePath);
+    if (location.endsWith(path.sep)) return statIsFile(location);
+    const entries = await listing(path.dirname(location));
+    if (entries?.size === 0) return false;
+    const entry = entries?.get(path.basename(location));
+    if (entry && !entry.isSymbolicLink()) return entry.isFile();
+    return statIsFile(location);
+  };
 }
 
 function moduleIdentity(programPath) {
@@ -141,12 +174,10 @@ function moduleSources(lines, sections, programPath) {
   return { entries, main: mains[0] };
 }
 
-function moduleContents(source, programPath) {
-  const lines = source.replace(/\r\n?/gu, '\n').split('\n');
-  const title = lines.find((line) => /^#\s+\S/u.test(line))?.replace(/^#\s+/u, '').trim() || '';
-  const headings = lines
-    .map((line, index) => ({ line, index }))
-    .filter(({ line }) => /^##\s+/u.test(line));
+function moduleContents(lines, titleIndex, programPath) {
+  const title = lines[titleIndex].replace(/^#\s+/u, '').trim();
+  const headings = [];
+  for (const [index, line] of lines.entries()) if (line.startsWith('##') && /^##\s+/u.test(line)) headings.push({ line, index });
   const sections = moduleSections(headings, programPath);
   const { entries, main } = moduleSources(lines, sections, programPath);
   const nextHeading = headings.find(({ index }) => index > sections.contract);
@@ -162,7 +193,7 @@ function moduleContents(source, programPath) {
       + `(the first is on line ${implementationHeading[0].index + 1}); merge them into one.`);
   }
   const description = lines
-    .slice(lines.findIndex((line) => /^#\s+\S/u.test(line)) + 1, sections.sources)
+    .slice(titleIndex + 1, sections.sources)
     .join('\n')
     .trim();
   let implementationMap = '';
@@ -181,6 +212,19 @@ function moduleContents(source, programPath) {
     publicContract: contractLines.join('\n').trim(),
     implementationMap,
   };
+}
+
+// One module's parse, or its refusal: its one title, its path's identity and its sections.
+function parseModule(source, programPath) {
+  const lines = source.replace(/\r\n?/gu, '\n').split('\n');
+  const titleLines = [];
+  for (const [index, line] of lines.entries()) if (line.startsWith('#') && TITLE_LINE.test(line)) titleLines.push(index + 1);
+  if (titleLines.length !== 1) {
+    refuse('PROGRAM_INVALID', programPath, titleLines[1], titleLines.length
+      ? `has a second \`# \` title (the first is on line ${titleLines[0]}); keep one title and make its sections \`## \` headings.`
+      : 'has no title; start it with one `# <operation name>` line.');
+  }
+  return { identity: moduleIdentity(programPath), contents: moduleContents(lines, titleLines[0] - 1, programPath) };
 }
 
 export async function inspectProgram(projectRoot) {
@@ -203,17 +247,10 @@ export async function inspectProgram(projectRoot) {
   }
 
   const modules = [];
+  const isCitedFile = citedFiles(projectRoot);
   for (const programPath of files) {
     const source = await readFile(path.join(projectRoot, programPath), 'utf8');
-    const titleLines = source.replace(/\r\n?/gu, '\n').split('\n')
-      .flatMap((line, index) => (/^#\s+\S/u.test(line) ? [index + 1] : []));
-    if (titleLines.length !== 1) {
-      refuse('PROGRAM_INVALID', programPath, titleLines[1], titleLines.length
-        ? `has a second \`# \` title (the first is on line ${titleLines[0]}); keep one title and make its sections \`## \` headings.`
-        : 'has no title; start it with one `# <operation name>` line.');
-    }
-    const identity = moduleIdentity(programPath);
-    const contents = moduleContents(source, programPath);
+    const { identity, contents } = parsedModules(programPath, source, () => parseModule(source, programPath));
     if (!assignments.has(programPath)) {
       refuse('SUBSYSTEMS_PROGRAM_UNASSIGNED', programPath, undefined, 'no subsystem lists this module; add '
         + `- \`${programPath}\` under one subsystem's \`### Program\` in genesis/subsystems.md.`);
@@ -221,7 +258,7 @@ export async function inspectProgram(projectRoot) {
     const { sources } = contents;
     // A module cites dozens of sources; check them all at once and report the first problem in citation order.
     const checks = await Promise.allSettled(sources.map((sourcePath) => (
-      sourcePath && isProjectContentPath(sourcePath) && sourceExists(projectRoot, sourcePath)
+      sourcePath && isProjectContentPath(sourcePath) && isCitedFile(sourcePath)
     )));
     for (const [index, sourcePath] of sources.entries()) {
       if (checks[index].status === 'rejected') throw checks[index].reason;
@@ -243,7 +280,7 @@ export async function inspectProgram(projectRoot) {
     modules.push({
       path: programPath,
       name: identity.name,
-      sources,
+      sources: [...sources],
       mainSource: contents.mainSource,
       subsystem: assignments.get(programPath) ?? null,
       title: contents.title,

@@ -38,6 +38,8 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
   '.agents/skills/genesis-project/references/sanity-checks.md',
 ]);
 const bootstrapPaths = new Set(GENESIS_BOOTSTRAP_PATHS);
+// A path with a node_modules folder anywhere in it.
+const NODE_MODULES_SEGMENT = /(?:^|\/)node_modules(?:\/|$)/u;
 // Genesis creates .gitignore only to ignore its Cities; any other content is the project's.
 // Earlier releases wrote fewer derived-artifact lines; any such subset is still Genesis's.
 async function isBootstrapGitignore(projectRoot, paths) {
@@ -108,7 +110,7 @@ async function classifyContent(projectRoot, visible, deleted, ignored) {
   const gitignoreBootstrap = await isBootstrapGitignore(projectRoot, paths);
   const existingPaths = paths.filter((file) => !bootstrapPaths.has(file) &&
     !(gitignoreBootstrap && file === '.gitignore') &&
-    !opencodeBootstrap.includes(file) && !file.split('/').includes('node_modules'));
+    !opencodeBootstrap.includes(file) && !NODE_MODULES_SEGMENT.test(file));
   return {
     kind: existingPaths.length ? 'existing' : paths.length ? 'bootstrap' : 'empty',
     existingPaths,

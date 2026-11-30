@@ -9,7 +9,7 @@ import {
   parseStackPieceSource,
   stackResourceDeclaration,
 } from './stack-piece.js';
-import { sha256 } from './utils.js';
+import { textCache } from './utils.js';
 
 const require = createRequire(import.meta.url);
 const PACKAGE_NAME = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/u;
@@ -18,10 +18,10 @@ const FIRST_PARTY_STACK_PACKAGE = 'genesis-stack';
 // Parsed catalogue pieces by source text. One operation reads the catalogue several times (the Stack, then the code
 // index, context and prompts each read it again), and every read parsed every piece. A parse depends only on the text,
 // the expected id and the path its errors name, so each distinct piece is parsed once per process; the result is
-// frozen so no reader can change what another reads. Every read still reads each file, so an edited piece is parsed
-// again, and a piece that fails to parse is never kept.
-const MAX_PARSED_PIECES = 512;
-const parsedPieces = new Map();
+// frozen so no reader can change what another reads. Every read still reads each file, and compares it with the text
+// that piece was parsed from, never hashing it, so an edited piece is parsed again, and a piece that fails to parse is
+// never kept.
+const parsedPieces = textCache({ keys: 512 });
 
 function deepFreeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -32,14 +32,9 @@ function deepFreeze(value) {
 }
 
 function parsedStackPiece(source, expectedId, piecePath) {
-  const key = `${sha256(source)}\0${expectedId}\0${piecePath}`;
-  let piece = parsedPieces.get(key);
-  if (!piece) {
-    piece = deepFreeze(parseStackPieceSource(source, { expectedId, path: piecePath }));
-    if (parsedPieces.size >= MAX_PARSED_PIECES) parsedPieces.delete(parsedPieces.keys().next().value);
-    parsedPieces.set(key, piece);
-  }
-  return piece;
+  return parsedPieces(`${expectedId}\0${piecePath}`, source, () => (
+    deepFreeze(parseStackPieceSource(source, { expectedId, path: piecePath }))
+  ));
 }
 
 export function normalizeStackPackageName(value) {

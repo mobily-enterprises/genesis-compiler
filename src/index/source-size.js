@@ -5,7 +5,7 @@ import { extractionCacheRoot } from './extraction-cache.js';
 import { isProjectContentPath } from './paths.js';
 import { runGit } from './process.js';
 import { gitVisibleFileChanges } from './project-files.js';
-import { writeFileAtomic } from './utils.js';
+import { textCache, writeFileAtomic } from './utils.js';
 
 // Written by package managers, never the project's own source.
 const LOCKFILES = new Set([
@@ -33,23 +33,38 @@ const REGULAR_FILE_MODES = new Set([0o100644, 0o100755]);
 // Failures to keep the counts for the next listing, which then counts those files again.
 const UNWRITABLE = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT']);
 
+// The counts files read so far, parsed, by their text: a listing parses the file again only when its text changed. Every
+// listing shares them, so they are frozen; a listing's new counts stay its own (`added`) until it writes them.
+const parsedLineCounts = textCache({ keys: 64, versions: 1 });
+
 // Line counts by Git blob id, which names a file's content, so a count never goes stale. Kept in the Genesis cache of
 // the project's repository (never listed by Git, shared by its worktrees): `{ "<blob id>": <lines> | null }`.
 async function readLineCounts(root) {
   const location = path.join(await extractionCacheRoot(root, 'source-lines'), 'lines.json');
+  let counts = {};
   try {
-    const counts = JSON.parse(await readFile(location, 'utf8'));
-    if (counts && typeof counts === 'object' && !Array.isArray(counts)) return { location, counts, used: new Set(), added: 0 };
+    const text = await readFile(location, 'utf8');
+    counts = parsedLineCounts(location, text, () => {
+      const parsed = JSON.parse(text);
+      return Object.freeze(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
+    });
   } catch (error) {
     if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
   }
-  return { location, counts: {}, used: new Set(), added: 0 };
+  return { location, counts, added: {}, used: new Set() };
+}
+
+// A content's known line count (null for a binary file), or undefined when it was never counted.
+function knownLines({ counts, added }, oid) {
+  if (Object.hasOwn(added, oid)) return added[oid];
+  return Object.hasOwn(counts, oid) ? counts[oid] : undefined;
 }
 
 // Keeps the new counts, with the earlier ones while they are no more than the current source's, so the file follows
 // the code while worktrees on other commits keep most of theirs.
-async function writeLineCounts({ location, counts, used, added }) {
-  if (added === 0) return;
+async function writeLineCounts({ location, counts: read, used, added }) {
+  if (Object.keys(added).length === 0) return;
+  const counts = { ...read, ...added };
   const kept = Object.keys(counts).length - used.size <= used.size ? counts
     : Object.fromEntries([...used].map((oid) => [oid, counts[oid]]));
   try { await writeFileAtomic(location, JSON.stringify(kept)); }
@@ -73,8 +88,9 @@ async function repositorySourceLines(root, packageRoots, prefix, lines, cache) {
     // A link or submodule is not source an agent reads line by line.
     if (!REGULAR_FILE_MODES.has(mode)) continue;
     cache.used.add(oid);
-    if (!Object.hasOwn(cache.counts, oid)) reads.push({ file, oid });
-    else if (cache.counts[oid] !== null) lines.set(name(file), cache.counts[oid]);
+    const known = knownLines(cache, oid);
+    if (known === undefined) reads.push({ file, oid });
+    else if (known !== null) lines.set(name(file), known);
   }
   for (let index = 0; index < reads.length; index += BATCH) {
     await Promise.all(reads.slice(index, index + BATCH).map(async ({ file, oid }) => {
@@ -89,10 +105,7 @@ async function repositorySourceLines(root, packageRoots, prefix, lines, cache) {
       // A link or folder is not source an agent reads line by line.
       if (!info.isFile()) return;
       const count = fileLines(await readFile(full));
-      if (oid) {
-        cache.counts[oid] = count;
-        cache.added += 1;
-      }
+      if (oid) cache.added[oid] = count;
       if (count !== null) lines.set(name(file), count);
     }));
   }

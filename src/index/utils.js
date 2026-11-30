@@ -13,6 +13,26 @@ export function sha256(source) {
   return `sha256:${createHash('sha256').update(source).digest('hex')}`;
 }
 
+/**
+ * What `compute(text)` returned for the latest texts seen at each key, so equal text at a key is computed once. The text
+ * itself decides, by equality, never a digest or a time: a value never outlives the text it came from. A computation
+ * that throws keeps nothing. At most `keys` keys are kept, the oldest dropped first, each with its `versions` latest
+ * texts, such as two projects' different releases of one Stack package.
+ */
+export function textCache({ keys, versions = 2 }) {
+  const entries = new Map();
+  return (key, text, compute) => {
+    const kept = entries.get(key) ?? [];
+    const hit = kept.find((entry) => entry.text === text);
+    if (hit) return hit.value;
+    const value = compute(text);
+    entries.delete(key);
+    entries.set(key, [{ text, value }, ...kept].slice(0, versions));
+    if (entries.size > keys) entries.delete(entries.keys().next().value);
+    return value;
+  };
+}
+
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object') {
@@ -75,7 +95,7 @@ export async function writeFileAtomic(filePath, source, { mode = 0o666 } = {}) {
 }
 
 function toPosix(value) {
-  return value.split(path.sep).join('/');
+  return path.sep === '/' ? value : value.split(path.sep).join('/');
 }
 
 export function normalizeRelative(value) {

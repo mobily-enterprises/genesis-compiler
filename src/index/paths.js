@@ -8,7 +8,8 @@ export const VERIFICATION_PATH = '.genesis/verification.json';
 export const OPENCODE_PLUGIN_PATH = '.opencode/plugins/genesis-project-guidance.js';
 
 export function isProjectContentPath(file) {
-  const first = file.split('/')[0];
+  const slash = file.indexOf('/');
+  const first = slash === -1 ? file : file.slice(0, slash);
   if (file === '.agents/skills' || file.startsWith('.agents/skills/')) return false;
   return !['.codex', '.genesis', 'genesis'].includes(first);
 }

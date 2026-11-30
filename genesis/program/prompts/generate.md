@@ -234,6 +234,8 @@ repository's Genesis cache (`<git-common-dir>/genesis-cache/source-lines/`),
 so its content is read only the first time it is seen; a changed or untracked
 file is read, so a listing reads only the files changed since Git's index.
 Kept counts beyond the current source's are dropped once they outnumber it.
+The counts file is read on each listing and parsed again only when its text
+changed.
 Code-aware prompts identify both derived City files and the Genesis `index`
 operation for finding an existing function before another helper or public
 operation is introduced. They take Machine City's indexers from the Stack and

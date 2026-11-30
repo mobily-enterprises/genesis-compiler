@@ -50,3 +50,8 @@ change and the form allowed (a Sources bullet is a backticked path alone, one of
 them `- Main:`), and points to Program modules in `genesis --help`, which states that form. Other cited files may
 belong to shared subsystems. Genesis never guesses an anchor from list order.
 Program inspection and City facts expose the authored `mainSource` path to hosts.
+Program inspection reads every module on each call and parses one again only
+when its text changed (`textCache()`, by equality of the text, never a digest
+or a time). It checks cited sources as `stat` would, from one listing of each
+folder they sit in, leaving links, names a listing does not show and folders
+it cannot list to `stat`.
