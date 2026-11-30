@@ -168,6 +168,7 @@ test('an initialized Stack may intentionally select no technology', async (t) =>
   assert.equal(stack.securityPass, '');
   assert.equal(stack.uxPass, '');
   assert.equal(stack.speedPass, '');
+  assert.equal(stack.uiMasterclassPass, '');
   assert.deepEqual(await listStackCatalogPieces({ projectRoot: root }), []);
 });
 
@@ -188,6 +189,11 @@ test('Vue catalog guidance links its version-appropriate authoritative documenta
   assert.match(vue.uiPass, /\/guide\/framework\/material-3/u);
   assert.match(vue.uiPass, /JSKIT's shell, navigation and `jskit check` apply\s+only to JSKIT applications/u);
   assert.equal(stack.uiPass, `### \`vue\`\n\n${vue.uiPass}`);
+  // The UI masterclass pass takes its Material 3 standard from the same piece, deferring to jskit in a JSKIT app.
+  assert.equal(nodejs.uiMasterclassPass, '');
+  assert.match(vue.uiMasterclassPass, /`jskit` component's UI masterclass pass guidance\s+governs/u);
+  assert.match(vue.uiMasterclassPass, /https:\/\/m3\.material\.io\//u);
+  assert.equal(stack.uiMasterclassPass, `### \`vue\`\n\n${vue.uiMasterclassPass}`);
   const listed = (await listStackCatalogPieces({
     projectRoot: root,
     stackPackages: stack.stackPackages,
@@ -229,6 +235,10 @@ test('JSKIT is an ordinary framework piece that links its authoritative document
   assert.match(jskit.uiPass, /must-fix at every scope \(#241\)/u);
   assert.match(jskit.uiPass, /`npx jskit check m3`/u);
   assert.match(stack.uiPass, /### `jskit`/u);
+  assert.match(jskit.uiMasterclassPass, /https:\/\/m3\.material\.io\//u);
+  assert.match(jskit.uiMasterclassPass, /\/guide\/framework\/material-3/u);
+  assert.match(jskit.uiMasterclassPass, /`npx jskit check m3`/u);
+  assert.match(stack.uiMasterclassPass, /### `jskit`/u);
   assert.match(jskit.identityPass, /\/guide\/framework\/visual-identity/u);
   assert.match(jskit.identityPass, /`src\/theme\/palettes\.js`/u);
   assert.match(jskit.qualityPass, /\/guide\/framework\/quality-pass/u);
@@ -1199,6 +1209,10 @@ test('project Stack customization guides a pass its piece does not', async (t) =
 ### Test pass
 
 - Run the import tests with the importer's sandbox too.
+
+### UI masterclass pass
+
+- Review the import screens with a ten-thousand-row file too.
 `);
   const stack = await readStack(root);
   assert.equal(stack.dataPass, '### `nodejs`\n\n- Count the queries of the import job too.');
@@ -1206,12 +1220,14 @@ test('project Stack customization guides a pass its piece does not', async (t) =
   assert.equal(stack.uxPass, '### `nodejs`\n\n- Walk the import from the upload screen to the imported list.');
   assert.equal(stack.speedPass, '### `nodejs`\n\n- Time the import job at ten thousand rows too.');
   assert.equal(stack.testPass, '### `nodejs`\n\n- Run the import tests with the importer\'s sandbox too.');
+  assert.equal(stack.uiMasterclassPass, '### `nodejs`\n\n- Review the import screens with a ten-thousand-row file too.');
   const passes = await inspectPasses({ projectRoot: root });
   assert.equal(passes.passes.find(({ id }) => id === 'data-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'security-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'ux-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'speed-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'test-pass').stackGuidance, true);
+  assert.equal(passes.passes.find(({ id }) => id === 'ui-masterclass-pass').stackGuidance, true);
   assert.equal(passes.passes.find(({ id }) => id === 'identity-pass').stackGuidance, false);
 });
 

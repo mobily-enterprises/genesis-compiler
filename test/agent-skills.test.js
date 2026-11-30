@@ -30,6 +30,7 @@ const CORE_SKILLS = [
   'genesis-security-pass',
   'genesis-speed-pass',
   'genesis-test-pass',
+  'genesis-ui-masterclass-pass',
   'genesis-ui-pass',
   'genesis-ux-pass',
 ];

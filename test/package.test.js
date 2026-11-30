@@ -111,6 +111,7 @@ test('package manifest publishes prompts, skills, and the shared structural inde
     'prompts/start-new.txt',
     'prompts/start.txt',
     'prompts/test-pass.txt',
+    'prompts/ui-masterclass-pass.txt',
     'prompts/ui-pass.txt',
     'prompts/ux-pass.txt',
     'prompts/work.txt',

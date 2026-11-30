@@ -90,6 +90,45 @@ test("jskit's pass sections point at JSKIT's own pages, and each database piece 
   }
 });
 
+// Material 3's official values, which the UI masterclass pass's portable method leaves to the Stack: jskit's section and
+// vue's, for a Vue application on Vuetify outside JSKIT, state the same ones.
+const MATERIAL_3_VALUES = [
+  "https://m3.material.io/",
+  "the Android Material 3 and material-web component docs where the site only renders in a browser",
+  "compact under 600, medium 600–839, expanded 840–1199, large from 1200",
+  "navigation bar, rail, drawer",
+  "48dp touch targets",
+  "4.5:1 for text and 3:1 for UI",
+  "`M3-01`",
+  "Google's guidance first",
+  "a real 500 weight",
+  "`inverse-surface`, `inverse-on-surface`, `inverse-primary`",
+  "container roles",
+  "filled icon",
+  "16dp on compact and 24dp from medium",
+  "a 4/8 rhythm",
+  "the shape scale"
+];
+
+test("jskit's and vue's UI masterclass pass sections give Material 3's official values, in step, and point at JSKIT's own pages", async () => {
+  const flat = (text) => text.replace(/\s+/gu, " ");
+  const vue = await piece("vue");
+  for (const [id, text] of [["jskit", section("UI masterclass pass")], ["vue", vue.section("UI masterclass pass")]]) {
+    assert.ok(text, `${id} declares ## UI masterclass pass`);
+    for (const value of MATERIAL_3_VALUES) assert.ok(flat(text).includes(value), `${id}: ${value}`);
+    assert.ok(text.includes("https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3"), id);
+  }
+  const jskit = flat(section("UI masterclass pass"));
+  assert.match(jskit, /`npx jskit check m3`[^.]*`npx jskit check`/u);
+  assert.match(jskit, /`src\/theme\/index\.js`/u);
+  assert.match(jskit, /`ShellLayout`/u);
+  assert.match(jskit, /`npm run verify` is the whole run the pass asks the person about at its end/u);
+  const outside = flat(vue.section("UI masterclass pass"));
+  assert.match(outside, /^- In a JSKIT application the `jskit` component's UI masterclass pass guidance governs\./u);
+  assert.match(outside, /JSKIT's shell, navigation and `jskit check` apply only to JSKIT applications/u);
+  assert.match(outside, /With another component library, keep that library and its design system/u);
+});
+
 async function piece(id) {
   const pieceSource = await readFile(new URL(`../stacks/pieces/${id}.md`, import.meta.url), "utf8");
   const pieceSection = (name) => pieceSource.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "mu"))?.[1];

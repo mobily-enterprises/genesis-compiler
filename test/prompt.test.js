@@ -861,14 +861,19 @@ test('identity, quality, data, security, user experience, speed and test passes 
 });
 
 // The passes added since genesis-compiler 1.10.21, recorded in genesis/passes-added.json.
-const ADDED_PASSES = ['review', 'test-pass'];
+const ADDED_PASSES = ['review', 'test-pass', 'ui-masterclass-pass'];
+// The passes that run only when a person names them: recommended on request alone, with no run over a base a host
+// chooses, and left out of a Master pass that names no passes.
+const ONLY_WHEN_NAMED = ['ui-masterclass-pass'];
+// The passes that commit their work as they go in every run, so their record lands in their last commit.
+const COMMITS_AS_IT_GOES = ['ui-masterclass-pass'];
 
 test('passes list each pass with its metadata and whether the selected Stack guides it', async (t) => {
   // The project's own source, which every deep run sizes.
   const root = await testProject(t, { stack: ['jskit'], files: { 'src/main.js': 'export const answer = 42;\n' } });
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.contract, 'genesis.passes.v1');
-  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass']);
+  assert.deepEqual(listed.passes.map(({ id }) => id), ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass', 'ui-masterclass-pass']);
   assert.equal(listed.unavailable, null);
   for (const pass of listed.passes) {
     assert.deepEqual(Object.keys(pass), ['id', 'title', 'description', 'recommend', 'request', 'skill', 'stackGuidance', 'lastRun', 'unavailable', 'runs', 'sinceBase']);
@@ -877,11 +882,11 @@ test('passes list each pass with its metadata and whether the selected Stack gui
     assert.equal(pass.stackGuidance, pass.id !== 'review');
     assert.equal(pass.lastRun, null);
     assert.equal(pass.unavailable, null);
-    assert.deepEqual(pass.sinceBase, {
+    assert.deepEqual(pass.sinceBase, ONLY_WHEN_NAMED.includes(pass.id) ? null : {
       request: `${pass.title}: the changes since base commit {base}, judged against the whole app.`,
       deep: `${pass.title} deeply: the changes since base commit {base}, judged against the whole app.`,
-    });
-    assert.ok(['after-change', 'first-version', 'periodic'].includes(pass.recommend.when));
+    }, pass.id);
+    assert.ok((ONLY_WHEN_NAMED.includes(pass.id) ? ['on-request'] : ['after-change', 'first-version', 'periodic']).includes(pass.recommend.when), pass.id);
     // A pass names the whole app, and a project with no completed run offers the whole run and the deep run.
     assert.match(pass.request, /the whole app/u);
     const { files, lines } = pass.runs[1];
@@ -899,8 +904,13 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       'report says which), make your last step the Genesis',
       `\`passes done ${pass.id}\` operation, invoked as`,
       `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time in`,
-      `\`${ADDED_PASSES.includes(pass.id) ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; leave that change uncommitted with the pass's other`,
-      'changes, so the record lands in the same commit. Do not run it for a pass that',
+      ...(COMMITS_AS_IT_GOES.includes(pass.id) ? [
+        `\`${ADDED_PASSES.includes(pass.id) ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; commit that change as the run's last commit, so the`,
+        'record lands in the run\'s own history. Do not run it for a pass that',
+      ] : [
+        `\`${ADDED_PASSES.includes(pass.id) ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; leave that change uncommitted with the pass's other`,
+        'changes, so the record lands in the same commit. Do not run it for a pass that',
+      ]),
       'stopped early, was abandoned, or still has failing checks.',
     ].join('\n')), `${pass.id} ends with its record step`);
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
@@ -1126,6 +1136,7 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
     'speed-pass': null,
     review: null,
     'test-pass': null,
+    'ui-masterclass-pass': null,
   });
 
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'work' }), { code: 'PASS_UNKNOWN' });
@@ -1386,7 +1397,9 @@ test('a run over changes gives in full only the subsystems and Program modules t
 });
 
 // The Master pass runs every pass deeply, in one fixed order whatever order a request names them in.
-const MASTER_ORDER = ['review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-pass', 'deslop'];
+const MASTER_ORDER = ['review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass', 'ui-masterclass-pass', 'ui-pass', 'deslop'];
+// The passes a Master pass that names none runs: every pass but those that run only when named.
+const MASTER_UNNAMED = MASTER_ORDER.filter((id) => !ONLY_WHEN_NAMED.includes(id));
 const masterOf = async (root) => (await inspectPasses({ projectRoot: root })).master;
 const masterPrompt = async (root, request) => (await generatePrompt({ projectRoot: root, task: 'master-pass', request })).prompt;
 // The `MASTER PASS` section's numbered passes: each pass's title and the request of its own Deep run.
@@ -1426,7 +1439,7 @@ test('the repositories the app is built from are in the whole app: deep runs are
 test('the passes listing offers the Master pass with the passes it runs in its order, and its runs', async (t) => {
   const root = await testProject(t, { stack: [] });
   const master = await masterOf(root);
-  assert.deepEqual(Object.keys(master), ['id', 'title', 'description', 'request', 'skill', 'lastRun', 'lastPasses', 'unavailable', 'passes', 'runs']);
+  assert.deepEqual(Object.keys(master), ['id', 'title', 'description', 'request', 'skill', 'lastRun', 'lastPasses', 'unavailable', 'passes', 'onlyWhenNamed', 'runs']);
   assert.equal(master.id, 'master-pass');
   assert.equal(master.title, 'Master pass');
   assert.equal(master.request, 'Master pass the whole app.');
@@ -1434,7 +1447,8 @@ test('the passes listing offers the Master pass with the passes it runs in its o
   assert.equal(master.lastRun, null);
   assert.equal(master.lastPasses, null);
   assert.equal(master.unavailable, null);
-  assert.deepEqual(master.passes, MASTER_ORDER);
+  assert.deepEqual(master.passes, MASTER_UNNAMED);
+  assert.deepEqual(master.onlyWhenNamed, ONLY_WHEN_NAMED);
   // Sized like each pass's deep run, over the same files.
   const { files, lines } = (await inspectPasses({ projectRoot: root })).passes[0].runs.find(({ id }) => id === 'deep');
   assert.deepEqual(master.runs, [{
@@ -1455,7 +1469,7 @@ test('a Master pass runs each selected pass as that pass\'s own deep run, in the
   for (const request of [undefined, 'Master pass the whole app.', '[Host role: Senior.]\n\nMaster pass the whole app.']) {
     const prompt = await masterPrompt(root, request);
     assert.match(prompt, /MASTER PASS\n\nThis request is a Master pass over the whole app\. It runs these passes deeply, one after another, in this\norder, each as that pass's own Deep run/u);
-    assert.deepEqual(masterList(prompt), MASTER_ORDER.map((id) => ({
+    assert.deepEqual(masterList(prompt), MASTER_UNNAMED.map((id) => ({
       title: byId[id].title,
       task: id,
       request: byId[id].runs.find(({ id: run }) => run === 'deep').request,
@@ -1554,7 +1568,7 @@ test('a Master pass records itself with the passes it ran, and then offers a run
   const prompt = await masterPrompt(root, since.request);
   assert.match(prompt, new RegExp(`This request is a Master pass over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app\\.`, 'u'));
   const listed = masterList(prompt);
-  assert.deepEqual(listed.map(({ task }) => task), MASTER_ORDER);
+  assert.deepEqual(listed.map(({ task }) => task), MASTER_UNNAMED);
   for (const { title, task, request } of listed) {
     assert.equal(request, `${title} deeply: the changes since commit ${commit}, judged against the whole app.`);
     const pass = (await generatePrompt({ projectRoot: root, task, request })).prompt;
@@ -1770,7 +1784,7 @@ test('a project that declares an older genesis-compiler runs every pass of the r
     assert.deepEqual(pass.runs.map(({ id }) => id), ['whole', 'deep'], pass.id);
   }
   assert.equal(listing.master.unavailable, null);
-  assert.deepEqual(listing.master.passes, [...MASTER_PASS.order]);
+  assert.deepEqual(listing.master.passes, MASTER_PASS.order.filter((id) => !ONLY_WHEN_NAMED.includes(id)));
   assert.doesNotMatch(JSON.stringify(listing), /npm install|genesis-compiler@|commit the change/u);
   const identity = listing.passes.find(({ id }) => id === 'identity-pass');
   assert.match((await generatePrompt({ projectRoot: root, task: 'identity-pass', request: identity.runs[0].request })).prompt, PASS_RECORD);
@@ -1851,7 +1865,7 @@ test('this release declares the pass-run contract it runs, and lists every promp
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.deepEqual(manifest.genesisContracts, { passRuns: GENESIS_CONTRACTS.passRuns, deepRuns: GENESIS_CONTRACTS.deepRuns });
   assert.equal(GENESIS_CONTRACTS.passRuns, 'genesis.pass-runs.v1');
-  assert.deepEqual(genesis.PROMPT_TASKS, ['start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass', 'master-pass', 'program', 'blueprint', 'describe']);
+  assert.deepEqual(genesis.PROMPT_TASKS, ['start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass', 'ui-masterclass-pass', 'master-pass', 'program', 'blueprint', 'describe']);
 });
 
 test('prompt tasks report which tasks the selected Stack adds its own guidance to', async (t) => {
@@ -1859,7 +1873,7 @@ test('prompt tasks report which tasks the selected Stack adds its own guidance t
   assert.equal(withUi.contract, 'genesis.prompt-tasks.v1');
   assert.deepEqual(withUi.tasks.map(({ task }) => task), [
     'start', 'adopt', 'work', 'deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass', 'review', 'test-pass',
-    'master-pass', 'program', 'blueprint', 'describe',
+    'ui-masterclass-pass', 'master-pass', 'program', 'blueprint', 'describe',
   ]);
   assert.equal(withUi.tasks.find(({ task }) => task === 'ui-pass').stackGuidance, true);
   assert.equal(withUi.tasks.find(({ task }) => task === 'start').stackGuidance, false);
