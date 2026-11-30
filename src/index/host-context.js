@@ -5,8 +5,10 @@ import { normalizeSource, sha256, stableJson } from './utils.js';
 // The host's contribution to the session and turn context lanes, and the turn lane itself. The turn lane composes only
 // that contribution, and `genesis hook turn` runs it on every agent turn, so this module imports nothing that reads the
 // project; the session lane (session-context.js) adds the project's guidance.
+// The session's 40 KiB (32 KiB until 30 Nov 2026, when the owner chose richer host guidance over squeezing it) keeps a
+// host's rules in its always-loaded guidance rather than moved out to fit.
 export const HOST_CONTEXT_MAX_BYTES = Object.freeze({
-  session: 32 * 1024,
+  session: 40 * 1024,
   turn: 512,
 });
 
