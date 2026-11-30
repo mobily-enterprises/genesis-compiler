@@ -11,7 +11,7 @@ import { runGit, runGitText } from './process.js';
 import { listTemplates, resolveTemplate } from './template-catalog.js';
 import { readGitSnapshot } from './template-source.js';
 import { materializeProjectStackContracts, readStack } from './stack.js';
-import { inspectSubsystems } from './subsystems.js';
+import { inspectSubsystemsAtRoot } from './subsystems.js';
 import { writeFileAtomic } from './utils.js';
 import { claudeSkillLinkTarget } from './claude-hooks.js';
 
@@ -114,7 +114,7 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
       if (previous === null || name.startsWith('.genesis/') || name === '.gitignore') continue;
       const { contents, linkTarget } = previous;
       if (name === 'genesis/blueprint.md' && !parseBlueprintSource(contents.toString('utf8')).description) continue;
-      if (name === 'genesis/subsystems.md' && (await inspectSubsystems({ projectRoot: root })).status === 'empty') continue;
+      if (name === 'genesis/subsystems.md' && (await inspectSubsystemsAtRoot(root)).status === 'empty') continue;
       let value = contents;
       if (name === 'genesis/stack.md') value = mergeTemplateStack(stackFile.contents.toString('utf8'), contents.toString('utf8'));
       const location = path.join(stagingRoot, name);

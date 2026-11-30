@@ -413,8 +413,10 @@ genesis inspect passes --json
 }
 ```
 
-The library call `inspectPasses({ projectRoot, stackPackages })` returns the
-same object without `inspection`. `passes` lists every pass in a stable order:
+The library call `inspectPasses({ projectRoot, rootMode, stackPackages })`
+returns the same object without `inspection`; `rootMode: "directory"` takes an
+explicit absolute `projectRoot` the host knows is its worktree's root, without
+asking Git for it. `passes` lists every pass in a stable order:
 `deslop`, `ui-pass`, `identity-pass`, `quality-pass`, `data-pass`,
 `security-pass`, `ux-pass`, `speed-pass`, `review`, `test-pass`,
 `ui-masterclass-pass`.

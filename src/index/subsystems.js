@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { readStack } from './stack.js';
 import { GenesisError } from './errors.js';
 import { normalizeRelative, sha256, stableJson } from './utils.js';
@@ -15,9 +15,16 @@ export function subsystemOwning(subsystems, file) {
     .sort((left, right) => (right.sourceRoot === '.' ? 0 : right.sourceRoot.length) - (left.sourceRoot === '.' ? 0 : left.sourceRoot.length))[0];
 }
 
-// Table identities are declarations, never database queries or SQL identifiers.
-export async function inspectSubsystems({ projectRoot = process.cwd() } = {}) {
-  projectRoot = (await gitContext(projectRoot)).repositoryRoot;
+/**
+ * The project's subsystem map. The default `rootMode: 'repository'` discovers the enclosing Git worktree; `'directory'`
+ * reads an explicit absolute directory the caller knows is the project root, starting no Git process.
+ */
+export async function inspectSubsystems({ projectRoot = process.cwd(), rootMode = 'repository' } = {}) {
+  return inspectSubsystemsAtRoot(await inspectionRoot({ projectRoot, rootMode, subject: 'Subsystems' }));
+}
+
+/** The subsystem map of a resolved project root. Table identities are declarations, never database queries or SQL identifiers. */
+export async function inspectSubsystemsAtRoot(projectRoot) {
   let source;
   try { source = await readFile(path.join(projectRoot, SUBSYSTEMS_PATH), 'utf8'); }
   catch (error) {

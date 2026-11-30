@@ -9,7 +9,7 @@ import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering } from './engineering.js';
 import { asDiagnostic } from './errors.js';
-import { gitContext } from './git.js';
+import { inspectionRoot } from './git.js';
 import { inspectProjectFormatAtRoot, projectFormatDiagnostic } from './project-format.js';
 import { inspectProgram } from './program.js';
 import { runGit } from './process.js';
@@ -116,9 +116,13 @@ async function classifyContent(projectRoot, visible, deleted, ignored) {
   };
 }
 
-/** Read-only opening inspection: no index generation, verification, or application execution. */
-export async function inspectProject({ projectRoot, stackPackages = [] } = {}) {
-  return inspectProjectAtRoot((await gitContext(projectRoot)).repositoryRoot, { stackPackages });
+/**
+ * Read-only opening inspection: no index generation, verification, or application execution. The default
+ * `rootMode: 'repository'` discovers the enclosing Git worktree; `'directory'` takes an explicit absolute directory the
+ * caller knows is the root of a Git worktree, without asking Git for it.
+ */
+export async function inspectProject({ projectRoot, rootMode = 'repository', stackPackages = [] } = {}) {
+  return inspectProjectAtRoot(await inspectionRoot({ projectRoot, rootMode, subject: 'Project inspection' }), { stackPackages });
 }
 
 /** The same inspection of a resolved repository root; without `count`, content reports only its kind. */

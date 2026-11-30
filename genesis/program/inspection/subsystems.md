@@ -13,9 +13,12 @@ making a host infer ownership from source directories or database names.
 
 ## Public contract
 
-`inspectSubsystems({ projectRoot })` and `genesis inspect subsystems --json`
+`inspectSubsystems({ projectRoot, rootMode })` and `genesis inspect subsystems --json`
 return the `genesis.subsystems.v0` declaration, status, normalized entries and
-identity. A missing map is explicit and preserves existing Program access with unassigned
+identity. `rootMode: "directory"` reads an explicit absolute project root
+without asking Git for it; the default discovers the worktree. Program
+inspection reads the map at the root its caller resolved, never discovering it
+again. A missing map is explicit and preserves existing Program access with unassigned
 operations. The next implementation prompt asks the agent to author the map. Invalid grammar, duplicate ownership,
 undeclared resources and invalid cross-subsystem data use fail with a diagnostic.
 No database connection or application command is executed. Program inspection

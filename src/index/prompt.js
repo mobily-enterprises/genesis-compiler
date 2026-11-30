@@ -15,7 +15,7 @@ import { listStackCatalogPieces } from './stack-catalog.js';
 import { normalizeStackPieceId } from './stack-piece.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { asDiagnostic, GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { gitContext, inspectionRoot } from './git.js';
 import { inspectProgram } from './program.js';
 import { inspectVerification } from './project-state.js';
 import { stackResourceInputs } from './stack-preflight.js';
@@ -718,9 +718,11 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
  * its runs, each with the request for every pass and `selectedRequest` for the passes a person chooses.
  * `connectedRoots`, as for a prompt, are the repositories the app is built from: the deep runs and the Master pass are
  * sized over their source too.
+ * The default `rootMode: 'repository'` discovers the enclosing Git worktree; `'directory'` takes an explicit absolute
+ * directory the caller knows is the root of a Git worktree, without asking Git for it.
  */
-export async function inspectProjectPasses({ projectRoot, stackPackages = [], connectedRoots = [] } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
+export async function inspectProjectPasses({ projectRoot, rootMode = 'repository', stackPackages = [], connectedRoots = [] } = {}) {
+  const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass inspection' });
   connectedSourceNames(root, connectedRoots);
   const [stack, record, support] = await Promise.all([
     readStack(root, { stackPackages }),

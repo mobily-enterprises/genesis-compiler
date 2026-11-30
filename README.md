@@ -1342,7 +1342,12 @@ Git ownership or discovery errors. `inspectEnvironment()` and
 `inspectProjectFormat()` accept the same `rootMode` with the same rules. A host
 that already knows the project root and inspects it on every request, such as a
 preview status poll, can pass `rootMode: "directory"` to all three and start no
-Git process.
+Git process. `inspectProject()`, `inspectPasses()`, `inspectCollaboration()`
+and `inspectSubsystems()` accept the same `rootMode`: `"directory"` skips Git's
+root discovery for an explicit absolute directory the caller knows is the root
+of a Git worktree, whose files `inspectProject()` and `inspectPasses()` still
+list through Git. Their default stays `"repository"`, which discovers the root
+once per call.
 
 `inspectStackSections({ names, projectRoot, rootMode, stackPackages })` returns
 an array of those same section results in the requested order. Names must be
@@ -1460,7 +1465,7 @@ Hosts resolve table references against their inspected schema and show missing
 references and unassigned tables explicitly; the map is not a complete schema
 inventory. Table/column descriptions and relationships remain database metadata.
 
-`inspectSubsystems({ projectRoot })` and `genesis inspect subsystems --json`
+`inspectSubsystems({ projectRoot, rootMode })` and `genesis inspect subsystems --json`
 return `genesis.subsystems.v0`, normalized entries, status and a deterministic
 identity. Program inspection additionally validates membership and referenced
 modules. Context includes the relevant subsystem through its Program Sources;

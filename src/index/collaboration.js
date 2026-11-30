@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { GenesisError } from './errors.js';
-import { gitContext } from './git.js';
+import { gitContext, inspectionRoot } from './git.js';
 import { COLLABORATION_PATH } from './paths.js';
 import { normalizeSource, writeFileAtomic } from './utils.js';
 
@@ -363,9 +363,12 @@ export async function materializeDefaultCollaboration({ projectRoot } = {}) {
   return { changedFiles: [COLLABORATION_PATH] };
 }
 
-export async function inspectProjectCollaboration({ projectRoot } = {}) {
-  const root = (await gitContext(projectRoot)).repositoryRoot;
-  return readCollaboration(root);
+/**
+ * The project's collaboration approach. The default `rootMode: 'repository'` discovers the enclosing Git worktree;
+ * `'directory'` reads an explicit absolute directory the caller knows is the project root, starting no Git process.
+ */
+export async function inspectProjectCollaboration({ projectRoot, rootMode = 'repository' } = {}) {
+  return readCollaboration(await inspectionRoot({ projectRoot, rootMode, subject: 'Collaboration' }));
 }
 
 export async function setProjectCollaboration({

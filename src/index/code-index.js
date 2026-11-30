@@ -11,7 +11,7 @@ import { cityPathExcluded } from './stack-city-presentation.js';
 import { gitContext } from './git.js';
 import { isProjectContentPath } from './paths.js';
 import { inspectProgram } from './program.js';
-import { inspectSubsystems } from './subsystems.js';
+import { inspectSubsystemsAtRoot } from './subsystems.js';
 import { buildArchitectureFacts } from './architecture.js';
 import { CALL_WEB_PATH, buildCallWeb } from './call-web.js';
 import { absentExtractions, extractionCachePath, extractionCacheRoot, loadExtractions, pruneExtractions, storeExtractions } from './extraction-cache.js';
@@ -456,7 +456,7 @@ export async function buildProjectIndex({
     indexers,
   });
   const program = await programCity(root);
-  const subsystemMap = await inspectSubsystems({ projectRoot: root });
+  const subsystemMap = await inspectSubsystemsAtRoot(root);
   const architectureDiagnostics = [];
   for (const entry of subsystemMap.subsystems) {
     try {
@@ -519,7 +519,7 @@ export async function buildProjectIndex({
   const finalStates = await gitVisibleFileStates(root, { includePath });
   const finalFiles = [...finalStates].filter(([filePath, state]) => state.exists && !state.symlink && !state.special && state.hash && !cityPathExcluded(filePath, stack.cityExclusions)).map(([filePath, state]) => ({ path: filePath, hash: state.hash, mode: state.mode }));
   const finalStack = await readStack(root, { allowUnresolvedSections, stackPackages });
-  const finalMap = await inspectSubsystems({ projectRoot: root }).catch(() => null);
+  const finalMap = await inspectSubsystemsAtRoot(root).catch(() => null);
   if (stableJson(finalFiles) !== stableJson(files) || finalStack.identityHash !== stack.identityHash || (finalMap?.identity || null) !== (subsystemMap?.identity || null)) {
     throw new GenesisError('ARCHITECTURE_SOURCE_CHANGED', 'Source or Stack changed during architecture analysis. The previous index is retained; refresh after the changes settle.');
   }

@@ -16,6 +16,9 @@ those preferences in one host or repeating them in every user message.
 
 `inspectCollaboration()`, `setCollaboration()`, and `genesis collaboration
 show|set` expose one portable `genesis.collaboration.v1` declaration.
+`inspectCollaboration({ projectRoot, rootMode })` discovers the Git worktree by
+default; `rootMode: "directory"` reads an explicit absolute project root
+without starting Git.
 `genesis/collaboration.md` records one supported tone, response length,
 assumed-experience level, explanation style, and long-checks handling plus
 optional project-specific requirements. Genesis owns the choices and their

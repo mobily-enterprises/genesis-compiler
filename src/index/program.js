@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { inspectSubsystems, subsystemOwning } from './subsystems.js';
+import { inspectSubsystemsAtRoot, subsystemOwning } from './subsystems.js';
 import { GenesisError } from './errors.js';
 import { isProjectContentPath, PROGRAM_ROOT } from './paths.js';
 import { normalizeRelative } from './utils.js';
@@ -185,7 +185,8 @@ function moduleContents(source, programPath) {
 
 export async function inspectProgram(projectRoot) {
   const { files, found } = await markdownFiles(projectRoot);
-  const subsystemMap = await inspectSubsystems({ projectRoot });
+  // Every caller passes the project root it resolved: the map is read there, never discovered again.
+  const subsystemMap = await inspectSubsystemsAtRoot(projectRoot);
   const assignments = new Map(subsystemMap.subsystems.flatMap((entry) => entry.program.map((file) => [file, entry.id])));
   for (const [file, subsystem] of assignments) {
     if (!files.includes(file)) {
