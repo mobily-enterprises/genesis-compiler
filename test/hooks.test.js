@@ -176,7 +176,7 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /^## How you work$/mu);
   assert.match(sanityChecks, /Edit a generated file instead of its source/u);
   assert.match(sanityChecks, /^- Stop a process by name or pattern .+\n\s+instead of the pid you started or the project's stop command: the match also\n\s+stops other projects' servers on the same machine\.$/mu);
-  assert.match(sanityChecks, /^- Send real email, messages or payments from anywhere but production:\n\s+development logs them, and staging sends them only to test addresses and the\n\s+provider's sandbox\.$/mu);
+  assert.match(sanityChecks, /^- Send real email, messages or payments from anywhere but production:\n\s+development logs them, and staging sends them only to test addresses and the\n\s+provider's sandbox, unless the host says real people use that staging copy\.$/mu);
   assert.doesNotMatch(sanityChecks, /side-effects setting/u);
   assert.match(sanityChecks, /^- Keep a workaround after its cause is fixed: the behavior it changed \(a page\n\s+made public\) stays wrong\. Mark each with a comment naming its cause; once\n\s+that is fixed, remove it, restore the intended behavior and check it\.$/mu);
   assert.match(sanityChecks, /^- Narrow a broad or capped read in code: a broad one reads what it discards, a\s+capped one loses every match past the cap\.$/mu);
@@ -215,7 +215,11 @@ test('fresh init writes Codex hook configuration accepted by stable Codex', asyn
   assert.match(sanityChecks, /One setting names the environment[\s\S]+?every\s+decision\s+that\s+depends\s+on\s+where\s+the\s+software\s+runs\s+reads\s+only\s+it/u);
   assert.match(sanityChecks, /The build or optimisation mode[\s\S]+?never decides behaviour/u);
   assert.match(sanityChecks, /Automated test runs use the framework's own test name[\s\S]+?the test runner sets it/u);
-  assert.match(sanityChecks, /Staging acts like production but never reaches real people/u);
+  assert.match(sanityChecks, /Staging acts like production but reaches no one real/u);
+  // A staging copy that real people already use (an app with no production yet) is the host's word, and it changes
+  // only who receives email and messages.
+  assert.match(sanityChecks, /While real people already use a staging copy[\s\S]+?the host says so[\s\S]+?only email and\s+messages then reach the people they are for/u);
+  assert.doesNotMatch(sanityChecks, /never reaches real people/u);
   assert.match(sanityChecks, /Each environment has its own data, buckets, keys and sender accounts/u);
   assert.match(sanityChecks, /A missing or unknown environment name refuses to start/u);
   assert.match(sanityChecks, /walk what it would send and where/u);

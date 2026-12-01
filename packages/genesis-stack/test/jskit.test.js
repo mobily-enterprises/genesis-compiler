@@ -45,7 +45,7 @@ test("jskit guidance explains who sets production mode and what it enforces", ()
   }
   const adoption = section("Adoption");
   assert.match(adoption, /Serve step lacks `NODE_ENV=production`/u);
-  assert.match(adoption, /production environment already holds every value/u);
+  assert.match(adoption, /Each deployed environment's settings first hold what staging and\s+production require/u);
 });
 
 test("jskit's Deployment generates the local authentication session secret, and adoption adds it", () => {

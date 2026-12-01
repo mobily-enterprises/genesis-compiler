@@ -257,16 +257,15 @@ test("each server-side piece points at running on more than one server and names
     assert.match(guidance(await read(id)), /Before\s+running\s+a\s+second\s+copy,\s+apply\s+the\s+"Running\s+on\s+more\s+than\s+one\s+server"\s+section/u, id);
   }
 
-  const jskit = await read("jskit");
-  for (const name of [
-    "JSKIT_STORAGE_DRIVER=s3",
-    "JSKIT_STORAGE_S3_BUCKET",
-    "JSKIT_STORAGE_S3_REGION",
-    "JSKIT_STORAGE_S3_ENDPOINT",
-    "JSKIT_STORAGE_S3_ACCESS_KEY_ID",
-    "JSKIT_STORAGE_S3_SECRET_ACCESS_KEY",
-    "REALTIME_REDIS_URL"
-  ]) assert.ok(jskit.includes(`\`${name}\``), name);
+  // JSKIT's guide and the jskit-bucket and jskit-redis pieces own the storage and Redis settings; the jskit piece points
+  // at them instead of restating names that would go stale.
+  const jskit = guidance(await read("jskit"));
+  const jskitServers = jskit.match(/^- Running on more than one server with JSKIT\.[\s\S]*?(?=^- |(?![\s\S]))/mu)[0];
+  assert.ok(jskitServers.includes("`https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/more-than-one-server`"));
+  for (const name of ["jskit-bucket", "jskit-redis", "@jskit-ai/auth-provider-local-db-core", "AUTH_LOCAL_STORE_DIR", "rateLimit"]) {
+    assert.ok(jskitServers.includes(`\`${name}\``), name);
+  }
+  assert.doesNotMatch(jskitServers, /JSKIT_STORAGE_|REALTIME_REDIS_URL/u);
   const laravel = await read("laravel");
   assert.match(laravel, /`FILESYSTEM_DISK=s3` with `AWS_ACCESS_KEY_ID`/u);
   assert.match(laravel, /`->onOneServer\(\)`/u);
@@ -297,9 +296,17 @@ test("each server-side piece maps the environments guidance onto its own names",
     assert.match(guidance(await read(id)), /Before\s+deploying,\s+apply\s+the\s+guide's\s+"Environments"\s+section/u, id);
   }
 
-  for (const name of ["APP_ENV", "NODE_ENV=production", "STAGING_EMAIL_TO", "STAGING_SMS_TO", "SIDE_EFFECTS"]) {
+  for (const name of ["APP_ENV", "NODE_ENV=production", "STAGING_EMAIL_TO", "STAGING_SMS_TO", "SIDE_EFFECTS",
+    "STAGING_REACHES_REAL_PEOPLE=true", "https://mobily-enterprises.github.io/jskit-ai/guide/framework/environments"]) {
     assert.ok(sections.jskit.includes(`\`${name}\``), name);
   }
+  // The host gives each deployment its APP_ENV; neither the project's settings nor its Deployment can set it.
+  assert.match(sections.jskit, /the\s+host\s+gives\s+each\s+deployed\s+environment\s+`staging`\s+or\s+`production`/u);
+  assert.doesNotMatch(sections.jskit, /each deployed environment's settings supply/u);
+  // A JSKIT server reads APP_ENV, so a Deployment without NODE_ENV=production no longer means development mode.
+  const jskitAdoption = (await read("jskit")).match(/^## Adoption\n([\s\S]*?)(?=^## )/mu)[1];
+  assert.match(jskitAdoption, /a server whose `APP_ENV` is `staging` or `production` refuses to start\s+without it/u);
+  assert.doesNotMatch(jskitAdoption, /has been running in development mode|simulated ones/u);
   assert.doesNotMatch(sections.jskit, /JSKIT and application code read\s+it/u);
   assert.match(sections.laravel, /`Mail::alwaysTo\(\.\.\.\)`[\s\S]+`\$this->app->environment\('staging'\)`/u);
   assert.match(sections.laravel, /`APP_DEBUG=false`/u);
