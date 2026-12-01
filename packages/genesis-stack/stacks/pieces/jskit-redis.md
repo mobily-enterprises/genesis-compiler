@@ -48,9 +48,11 @@ JSKIT realtime's shared Redis for an app running as more than one process.
 - The environment supplies `REALTIME_REDIS_URL`; never write its value into a
   file in Git. Set `REDIS_NAMESPACE` only when other applications share the
   same Redis, to keep this app's channels apart.
-- Socket.IO starts each connection with HTTP long-polling, whose requests must
-  all reach the process that opened it: keep each browser on one process at
-  the load balancer, or connect by WebSocket only, as the realtime guide shows.
+- JSKIT's realtime connects over WebSocket only
+  (`https://mobily-enterprises.github.io/jskit-ai/guide/app-extras/realtime#websocket-only`):
+  it fixes Socket.IO's transports to WebSocket and refuses polling, so each
+  browser's connection is one WebSocket and the load balancer needs no sticky
+  sessions for it, only to pass WebSocket upgrades on `/socket.io`.
 - Refresh hints stay best effort with Redis: it adds no event journal or
   replay, so a client reads again from the server when it reconnects.
 - Sanity checks with JSKIT and Redis: the jskit and redis pieces' checks
