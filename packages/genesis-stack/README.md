@@ -45,7 +45,8 @@ one server. Each framework piece's "Environments with <stack>" guidance maps
 the guide's "Environments" section onto that framework: where the environment
 name lives (`APP_ENV`, Spring profiles, ASP.NET Core's own setting), how its
 build mode stays separate, which test name its test runner sets, and how
-staging's mail reaches test addresses only;
+staging's mail reaches test addresses, or the people it is for once the host
+says real people use that staging copy;
 the language pieces point deployed processes at that section.
 
 Genesis still supports optional Agent Skills generically. A Stack piece from

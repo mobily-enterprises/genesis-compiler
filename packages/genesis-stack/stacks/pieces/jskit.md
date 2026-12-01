@@ -72,15 +72,19 @@ https://mobily-enterprises.github.io/jskit-ai/
   create users for it.
 - Environments with JSKIT. Apply the "Environments" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` through
-  `APP_ENV`: `development`, `staging` or `production`, and JSKIT's own `test`
+  `APP_ENV`, as JSKIT's environments guide at
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/environments`
+  says: `development`, `staging` or `production`, and JSKIT's own `test`
   inside automated test runs. JSKIT's development command sets `development`
-  and its test commands `test`; each deployed environment's settings supply
-  `staging` or `production`. JSKIT and application code decide side
-  effects, development shortcuts, the environment banner and test databases
-  through JSKIT's one helper for it, never `NODE_ENV`; a missing or unknown
+  and its test commands `test`; the host gives each deployed environment
+  `staging` or `production`. JSKIT and application code decide side effects,
+  development shortcuts, the environment banner and test databases through
+  JSKIT's one helper for it, never `NODE_ENV`; a missing or unknown
   `APP_ENV`, or a leftover `SIDE_EFFECTS`, refuses to start. Staging sends
   email and SMS only to `STAGING_EMAIL_TO` and `STAGING_SMS_TO` (logged when
-  unset) and logs push, webhooks and connector writes; development logs all.
+  unset), or to the people they are for when the host sets
+  `STAGING_REACHES_REAL_PEOPLE=true`, and logs push, webhooks and connector
+  writes; development logs all.
 - `NODE_ENV=production` picks optimised builds and library modes only, on
   staging and production alike, and a server whose `APP_ENV` is `staging` or
   `production` refuses to start without it. JSKIT never sets it. The proposed
@@ -159,18 +163,15 @@ https://mobily-enterprises.github.io/jskit-ai/
   maps `searchSchema.q`.
 - Running on more than one server with JSKIT. Apply the "Running on more than
   one server" section of
-  `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's
-  switches. Stored files go to object storage with `JSKIT_STORAGE_DRIVER=s3`,
-  `JSKIT_STORAGE_S3_BUCKET`, `JSKIT_STORAGE_S3_REGION`,
-  `JSKIT_STORAGE_S3_ACCESS_KEY_ID`, `JSKIT_STORAGE_S3_SECRET_ACCESS_KEY` and,
-  for a bucket outside AWS, `JSKIT_STORAGE_S3_ENDPOINT`; the default `fs`
-  driver writes under the app's own `data/storage`. Realtime reaches every copy
-  once `REALTIME_REDIS_URL` names a shared Redis; left empty, it stays in one
-  process. Local sign-in keeps users and sessions in the database with
+  `.agents/skills/genesis-project/references/sanity-checks.md` as JSKIT's guide
+  at `https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/more-than-one-server`
+  says, read completely. Select `jskit-bucket` for stored files and
+  `jskit-redis` for live updates; those pieces own their settings. Local
+  sign-in keeps users and sessions in the database with
   `@jskit-ai/auth-provider-local-db-core`, and in files under
   `AUTH_LOCAL_STORE_DIR` without it, which ties the app to one server. A
-  route's `rateLimit` counts in each process's memory, so each copy allows the
-  whole limit: tell the person when that matters.
+  route's `rateLimit` and auth's own limits count in each copy's memory, so
+  each copy allows the whole limit: tell the person when that matters.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor
@@ -257,13 +258,12 @@ https://mobily-enterprises.github.io/jskit-ai/
   that extra section opaque; the deployment consumer validates it. Older source
   needs a complete project-owned override until a separately approved port
   supplies the current commands.
-- When an established Deployment's Serve step lacks `NODE_ENV=production`, the
-  application has been running in development mode. Add it only when the
-  production environment already holds every value the application's source
-  requires in production mode (for example real email, payment or storage
-  providers instead of simulated ones, and `AUTH_LOCAL_SESSION_SECRET` unless
-  the Deployment generates it); the next deployment then starts in production
-  mode, and a missing value stops it from starting.
+- When an established Deployment's Serve step lacks `NODE_ENV=production`, add
+  it: a server whose `APP_ENV` is `staging` or `production` refuses to start
+  without it. Each deployed environment's settings first hold what staging and
+  production require, such as a sender for its email and
+  `AUTH_LOCAL_SESSION_SECRET` unless the Deployment generates it; a missing
+  value stops the next deployment from starting, naming it.
 - When an established Deployment lacks the proposal's
   ``- Generated secrets: `AUTH_LOCAL_SESSION_SECRET` `` entry, add it (keeping
   any names it already lists), so the deployment consumer supplies the

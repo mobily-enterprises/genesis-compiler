@@ -94,7 +94,8 @@ server only; each framework piece names its own switches for it. Its
 "Environments" section says how deployed software tells development, staging
 and production apart: one setting names the environment and decides
 behaviour, the build mode stays separate, test runs keep the framework's own
-test name set by its test runner, staging never reaches real people,
+test name set by its test runner, staging reaches real people only by email
+and messages and only once the host says they use it,
 each environment has its own data and keys, and a missing name refuses to
 start; each framework piece maps it onto that framework's own names.
 Project policy and explicit user requests still govern broad and final checks.

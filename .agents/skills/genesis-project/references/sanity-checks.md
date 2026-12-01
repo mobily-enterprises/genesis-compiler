@@ -33,7 +33,7 @@ Each one silently loses data, protection or a whole run.
 - Run production with development settings, fallbacks, hosts or secrets.
 - Send real email, messages or payments from anywhere but production:
   development logs them, and staging sends them only to test addresses and the
-  provider's sandbox.
+  provider's sandbox, unless the host says real people use that staging copy.
 - Release a test's servers, processes or timers only where a timeout skips it.
 - Stop a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`)
   instead of the pid you started or the project's stop command: the match also
@@ -596,11 +596,14 @@ Software that is never deployed (a library, a command-line tool) can skip it.
 - The build or optimisation mode (a minified bundle, a library's production
   mode) is a separate setting and never decides behaviour: staging runs
   production's optimised build while still acting as staging.
-- Staging acts like production but never reaches real people: email and
-  messages go only to test addresses, payments to the provider's sandbox, and
-  other outward effects (push notifications, webhooks, writes to other
-  services) are logged instead. Development logs them all; only production
-  acts for real.
+- Staging acts like production but reaches no one real: email and messages
+  go only to test addresses, payments to the provider's sandbox, and other
+  outward effects (push notifications, webhooks, writes to other services) are
+  logged instead. Development logs them all; only production acts for real.
+  While real people already use a staging copy (an app with no production
+  yet), the host says so in a setting of its own, and only email and
+  messages then reach the people they are for; everything else stays as
+  staging has it.
 - Each environment has its own data, buckets, keys and sender accounts: a
   shared one lets a staging check change production's data or send from the
   real sender.
@@ -620,8 +623,9 @@ the server with the environment name unset, then misspelt, and see it refuse.
   `development` and `test`), so staging had to run as `production` and nothing
   left could tell it from production.
 
-**Outer limit:** a development or staging copy that can email, charge or
-notify a real person, or two environments sharing a database, bucket or key.
+**Outer limit:** a development or staging copy that can charge or notify a real
+person, or email one without the host saying real people use that staging
+copy, or two environments sharing a database, bucket or key.
 
 ## Running on more than one server
 
