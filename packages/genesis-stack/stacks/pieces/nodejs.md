@@ -56,6 +56,10 @@ Node.js package, command, module, dependency, and test conventions.
   or the environment rather than hard-coding them, and fail if the port is
   taken instead of silently choosing another. For Express or Next.js select
   `express` or `nextjs`; that piece owns the framework traps.
+- A dependency that node-gyp compiles (one with a `binding.gyp` and no prebuilt
+  binary for the platform) needs Python and a C++ toolchain, so every step that
+  installs or rebuilds it also uses `cpp` and `python`, the Deployment's
+  Runtimes included.
 - Sanity checks with Node.js. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Node's and
   Playwright's own tools:
