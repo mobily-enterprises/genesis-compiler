@@ -324,3 +324,14 @@ test("each server-side piece maps the environments guidance onto its own names",
   assert.match(sections.jskit, /JSKIT's development command sets `development`\s+and its test commands `test`/u);
   assert.match(guidance(await read("csharp")), /`ASPNETCORE_ENVIRONMENT`/u);
 });
+
+// The guide lets a host say real people already use a staging copy (an app with no production yet); Vibe64 and JSKIT
+// name that word STAGING_REACHES_REAL_PEOPLE=true. A framework's staging mail redirect that ignores it sends real
+// people's mail to the testers' inbox.
+test("each framework piece's staging mail goes to the test address unless the host says real people use that staging copy", async () => {
+  for (const id of ["laravel", "rails", "django", "spring-boot", "express", "nextjs"]) {
+    const piece = await readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8");
+    const environments = piece.match(/^- Environments with [\s\S]*?(?=^- |^## |(?![\s\S]))/mu)?.[0] || "";
+    assert.match(environments, words("the test address unless the host sets `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use that staging copy"), id);
+  }
+});
