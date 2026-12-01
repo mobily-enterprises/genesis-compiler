@@ -121,7 +121,7 @@ https://docs.spring.io/spring-boot/
 
 ## Workspace setup
 
-- Prepare `Compile application` with `java` when `pom.xml` exists: `./mvnw` `-B` `-DskipTests` `compile`
+- Prepare `Compile application` from `**/pom.xml` `**/src/main/**` `mvnw` `.mvn` with `java` when `pom.xml` exists: `./mvnw` `-B` `-DskipTests` `compile`
 
 ## Outputs
 

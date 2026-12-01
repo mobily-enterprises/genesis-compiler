@@ -274,7 +274,7 @@ https://mobily-enterprises.github.io/jskit-ai/
 
 ## Workspace setup
 
-- Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `install`
+- Prepare `Install dependencies` from `package.json` `package-lock.json` `packages/*/package.json` `.npmrc` with `nodejs` when `package.json` exists: `npm` `install`
 
 ## Environment files
 

@@ -81,6 +81,10 @@ has no reliable development command, and a Vue proposal would compete with the
 framework that owns the process. Changed proposal bodies reach only new
 selections: an established JSKIT project keeps its own `Deployment` until it
 adds production mode or the generated secret itself, as its Adoption guidance says.
+Proposed Workspace setup steps that install dependencies or prepare a database
+name the files their command reads after `from`; steps whose reads are
+open-ended name none. `packages/genesis-stack/test/package.test.js` holds every
+piece's declarations in one table.
 
 ## Implementation map
 

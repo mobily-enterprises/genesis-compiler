@@ -166,10 +166,10 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
 ## Workspace setup
 
 - Prepare `Keep gems inside the project` with `ruby` when `Gemfile` exists: `bundle` `config` `set` `--local` `path` `vendor/bundle`
-- Prepare `Install Ruby dependencies` with `ruby` `cpp` when `Gemfile` exists: `bundle` `install`
-- Prepare `Install JavaScript dependencies` with `nodejs` if `package.json` exists: `npm` `install`
-- Prepare `Prepare database` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`
-- Prepare `Seed development data` with `ruby` when `bin/rails` exists: `bin/rails` `db:seed`
+- Prepare `Install Ruby dependencies` from `Gemfile` `Gemfile.lock` with `ruby` `cpp` when `Gemfile` exists: `bundle` `install`
+- Prepare `Install JavaScript dependencies` from `package.json` `package-lock.json` `.npmrc` with `nodejs` if `package.json` exists: `npm` `install`
+- Prepare `Prepare database` from `db` `config/database.yml` `Gemfile.lock` with `ruby` when `bin/rails` exists: `bin/rails` `db:prepare`
+- Prepare `Seed development data` from `db` with `ruby` when `bin/rails` exists: `bin/rails` `db:seed`
 
 ## Outputs
 

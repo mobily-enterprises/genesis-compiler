@@ -1058,7 +1058,7 @@ add or replace complete project sections when its real scripts differ.
 
 | Project contract | Command or probe | Purpose | Executor |
 | --- | --- | --- | --- |
-| `Workspace setup` | `npm install` | Install development dependencies when `package.json` exists. | The operator or host preparing a workspace. |
+| `Workspace setup` | `npm install` | Install development dependencies when `package.json` exists. It names the files it reads (`package.json`, `package-lock.json`, `packages/*/package.json`, `.npmrc`), so the host may skip it while they are unchanged. | The operator or host preparing a workspace. |
 | `Outputs` | `npm run develop` | Start the interactive development web application. | The operator or output host. |
 | `Outputs` readiness | `GET /api/health` → `200` | Decide when the development output is ready; preferred port is `3000`. | The output host. |
 | `Verification` | `npm run verify` | Run the application's finite declared checks. | `genesis verify` executes this one directly. |
