@@ -42,7 +42,9 @@ Go package, exported callable, interface, concurrency, resource, and test conven
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   Take the listen address from an argument or environment variable rather than
-  hard-coding it.
+  hard-coding it. Before running a second copy, apply the "Running on more
+  than one server" section of the sanity checks guide below. Before deploying,
+  apply the guide's "Environments" section.
 - Sanity checks with Go. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with Go's own
   tools:

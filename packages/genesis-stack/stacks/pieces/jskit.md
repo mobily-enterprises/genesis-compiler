@@ -70,15 +70,27 @@ https://mobily-enterprises.github.io/jskit-ai/
   with `npm run jskit:update` before declaring the target.
   Which existing accounts the preview uses stays the person's choice; never
   create users for it.
-- Production mode is `NODE_ENV=production`. JSKIT and application code read
-  it; JSKIT never sets it. The proposed Deployment sets it on the Serve step
-  only. Never make it a project-wide default or set
-  it for dependency installation: `npm ci` would then omit the
-  devDependencies the Build step needs, such as Vite. `vite build` sets it for
-  its own process only. In production JSKIT's local authentication requires
-  `AUTH_LOCAL_SESSION_SECRET`, refuses `AUTH_DEV_BYPASS_ENABLED`, and issues
-  `Secure` session and CSRF cookies with the `__Host-` prefix, so the first
-  production-mode start signs everyone out once.
+- Environments with JSKIT. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` through
+  `APP_ENV`: `development`, `staging` or `production`, and JSKIT's own `test`
+  inside automated test runs. JSKIT's development command sets `development`
+  and its test commands `test`; each deployed environment's settings supply
+  `staging` or `production`. JSKIT and application code decide side
+  effects, development shortcuts, the environment banner and test databases
+  through JSKIT's one helper for it, never `NODE_ENV`; a missing or unknown
+  `APP_ENV`, or a leftover `SIDE_EFFECTS`, refuses to start. Staging sends
+  email and SMS only to `STAGING_EMAIL_TO` and `STAGING_SMS_TO` (logged when
+  unset) and logs push, webhooks and connector writes; development logs all.
+- `NODE_ENV=production` picks optimised builds and library modes only, on
+  staging and production alike, and a server whose `APP_ENV` is `staging` or
+  `production` refuses to start without it. JSKIT never sets it. The proposed
+  Deployment sets it on the Serve step only. Never make it a
+  project-wide default or set it for dependency installation: `npm ci` would
+  then omit the devDependencies the Build step needs, such as Vite.
+  `vite build` sets it for its own process only. In staging and production
+  JSKIT's local authentication requires `AUTH_LOCAL_SESSION_SECRET`, refuses
+  `AUTH_DEV_BYPASS_ENABLED`, and issues `Secure` session and CSRF cookies with
+  the `__Host-` prefix, so the first such start signs everyone out once.
 - Before creating or modifying JSKIT Vue/Vuetify UI, read the Material 3
   contract at
   `https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3`
@@ -145,6 +157,20 @@ https://mobily-enterprises.github.io/jskit-ai/
   or `slice` on rows a query returned; a list's Search box and a lookup field's
   autocomplete send `q` to the server, which narrows only where that resource
   maps `searchSchema.q`.
+- Running on more than one server with JSKIT. Apply the "Running on more than
+  one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with JSKIT's
+  switches. Stored files go to object storage with `JSKIT_STORAGE_DRIVER=s3`,
+  `JSKIT_STORAGE_S3_BUCKET`, `JSKIT_STORAGE_S3_REGION`,
+  `JSKIT_STORAGE_S3_ACCESS_KEY_ID`, `JSKIT_STORAGE_S3_SECRET_ACCESS_KEY` and,
+  for a bucket outside AWS, `JSKIT_STORAGE_S3_ENDPOINT`; the default `fs`
+  driver writes under the app's own `data/storage`. Realtime reaches every copy
+  once `REALTIME_REDIS_URL` names a shared Redis; left empty, it stays in one
+  process. Local sign-in keeps users and sessions in the database with
+  `@jskit-ai/auth-provider-local-db-core`, and in files under
+  `AUTH_LOCAL_STORE_DIR` without it, which ties the app to one server. A
+  route's `rateLimit` counts in each process's memory, so each copy allows the
+  whole limit: tell the person when that matters.
 
 - When application integrations are requested or `integrations.json` exists,
   treat that file as the application-owned configuration used by both editor
@@ -471,8 +497,8 @@ https://mobily-enterprises.github.io/jskit-ai/
   completely: each route's `auth` and `permission`, a table resource's
   `ownership` and row policy scoping every handle call, `expectScoped()` for
   another workspace's rows, `rateLimit` and `config.auth.rateLimits`, the
-  first account's setup code, and what `NODE_ENV=production` requires, such as
-  `AUTH_LOCAL_SESSION_SECRET`.
+  first account's setup code, and what staging and production require, such
+  as `AUTH_LOCAL_SESSION_SECRET`.
 - Try each refusal through `app.inject` on the test server; `npm run verify`
   is the whole run the pass asks the person about at its end.
 

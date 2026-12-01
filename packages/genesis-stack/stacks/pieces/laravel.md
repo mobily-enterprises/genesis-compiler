@@ -27,7 +27,7 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   invalidates sessions and encrypted data.
 - The proposed Workspace setup runs `php artisan migrate --force` after Composer
   installation. Setup never uses `migrate:fresh`; development sets
-  `APP_ENV=local`.
+  `APP_ENV=development` (see "Environments with Laravel").
 - A production deployment runs, in order:
   `composer install --no-dev --optimize-autoloader --no-interaction`,
   `npm ci` and `npm run build`, optionally `php artisan config:cache` and
@@ -126,6 +126,38 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
     Test each action with a user who must be refused.
   - The starter kits throttle sign-in. A hand-written sign-in adds a rate
     limiter and a test that expects 429.
+- Running on more than one server with Laravel. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Laravel's
+  drivers. Files: `FILESYSTEM_DISK=s3` with `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET` and, outside AWS,
+  `AWS_ENDPOINT` (it needs `league/flysystem-aws-s3-v3`), since the `local`
+  disk writes under `storage/app`. `QUEUE_CONNECTION`, `CACHE_STORE` and
+  `SESSION_DRIVER` use `redis` or `database`, never `file` or `array`: rate
+  limiting and the scheduler's locks live in the cache. Reverb reaches every
+  server with `REVERB_SCALING_ENABLED=true` and one shared Redis. Each server
+  runs `schedule:run` every minute, so each task is marked `->onOneServer()`;
+  several servers migrating at once use `migrate --isolated`. `/up` shows only
+  that the app booted: add database checks through the `DiagnosingHealth`
+  event.
+- Environments with Laravel. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` through
+  Laravel's own `APP_ENV`. Development is `development`, not Laravel's
+  conventional `local`, so every stack reads the same names: check
+  `app()->environment('development')`, never `isLocal()`, and change
+  local-only tooling registered under `environment('local')` (Telescope's
+  published provider, for example) to that check; adopting an app renames its
+  `local`. Tests keep Laravel's own `testing`, because its test helpers depend
+  on it (`runningUnitTests()`, which lets feature tests post without a CSRF
+  token, answers only for `testing`): `phpunit.xml` sets
+  `<env name="APP_ENV" value="testing" force="true"/>`, since without `force`
+  a shell's `APP_ENV` wins, and Laravel then loads `.env.testing`. A service
+  provider refuses to boot on any name but `development`, `testing`,
+  `staging` and `production`. Deployed environments, staging included, set
+  `APP_DEBUG=false`. Development keeps `MAIL_MAILER=log`;
+  staging calls `Mail::alwaysTo(...)` with its test address from a service
+  provider's `boot` when `$this->app->environment('staging')`, which also
+  drops cc and bcc.
 
 ## Adoption
 

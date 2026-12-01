@@ -28,6 +28,10 @@ MySQL persistence and migration conventions.
   `information_schema` reads off request paths and time schema helpers on a
   server holding many databases, and have each test run drop the databases it
   created.
+- With more than one copy of the app, each copy opens its own connection pool:
+  keep the pools of all copies together under the server's `max_connections`.
+  A job that must run once can hold a named lock from `GET_LOCK()` while it
+  runs.
 
 ## Adoption
 

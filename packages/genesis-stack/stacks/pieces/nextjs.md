@@ -86,9 +86,9 @@ framework documentation: https://nextjs.org/docs
   the project Stack; this piece does not choose a database.
 - Production: `next build` then `next start`. `next start` reads `PORT` but not
   `HOST`; bind it explicitly (`next start --hostname <host>`), as the proposed
-  Serve does. Set `NODE_ENV=production` only through the production
-  environment, never as a project-wide default; `next build` and `next start`
-  set it themselves. `output: "standalone"` changes the start command to
+  Serve does. Set `NODE_ENV=production` only through the staging and
+  production environments, never as a project-wide default; `next build` and
+  `next start` set it themselves. `output: "standalone"` changes the start command to
   `node .next/standalone/server.js` (which reads `HOSTNAME` and `PORT`) and
   requires copying `public/` and `.next/static/`; update Deployment if the
   application uses it. `output: "export"` produces static files with no server.
@@ -119,6 +119,26 @@ framework documentation: https://nextjs.org/docs
   `nodejs` piece's test tools, and read each route's first-load bytes and
   request count in a production build as the "Screens in use" section
   describes.
+- Running on more than one server with Next.js. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` as Next.js's
+  self-hosting guide describes: every copy runs the same build (one
+  `next build`, or a fixed `generateBuildId` or `deploymentId`); all copies
+  share one `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, so each can read what another
+  encrypted; a shared `cacheHandler` (and `cacheHandlers` for `"use cache"`)
+  with `cacheMaxMemorySize: 0` makes a revalidation reach every copy instead of
+  one copy's memory and `.next` folder. Uploads go to object storage: files
+  added to `public/` after the build are not served. Auth.js sessions without a
+  database adapter are cookies that need only the same `AUTH_SECRET`.
+- Environments with Next.js. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`: staging runs
+  `NODE_ENV=production` like production (Next.js allows only `production`,
+  `development` and `test`), so `.env.production` loads on staging too and
+  holds nothing that differs between them. `APP_ENV` names the environment,
+  read on the server per request by one module that refuses a missing or
+  unknown name; a `NEXT_PUBLIC_` copy is frozen into the build, so the one
+  build promoted from staging would still say staging. The test script sets
+  `APP_ENV=test` itself, over the shell's.
 
 ## Adoption
 

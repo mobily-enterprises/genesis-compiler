@@ -55,7 +55,10 @@ Node.js package, command, module, dependency, and test conventions.
 - Long-running web processes accept their listen host and port from arguments
   or the environment rather than hard-coding them, and fail if the port is
   taken instead of silently choosing another. For Express or Next.js select
-  `express` or `nextjs`; that piece owns the framework traps.
+  `express` or `nextjs`; that piece owns the framework traps. Before running a
+  second copy, apply the "Running on more than one server" section of the
+  sanity checks guide below. Before deploying, apply the guide's
+  "Environments" section.
 - A dependency that node-gyp compiles (one with a `binding.gyp` and no prebuilt
   binary for the platform) needs Python and a C++ toolchain, so every step that
   installs or rebuilds it also uses `cpp` and `python`, the Deployment's

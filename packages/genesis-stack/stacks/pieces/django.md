@@ -132,6 +132,30 @@ https://docs.djangoproject.com/
   - `startproject` writes `DEBUG = True`; this piece reads `DJANGO_DEBUG` and
     defaults it off. `SECURE_HSTS_SECONDS` defaults to `0`, so HSTS is off until
     set.
+- Running on more than one server with Django. Apply the "Running on more than
+  one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Django's
+  tools. Media files go through django-storages
+  (`STORAGES["default"]["BACKEND"] = "storages.backends.s3.S3Storage"`, with
+  `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME`, `AWS_S3_ENDPOINT_URL`
+  outside AWS, and keys read from the environment). `CACHES` uses a shared
+  backend such as `django.core.cache.backends.redis.RedisCache`: the default
+  `LocMemCache` is private to each process, and cache-based rate limits with
+  it. Channels uses `channels_redis.core.RedisChannelLayer`, never the
+  in-memory layer. Sessions stay in the database (the default) or a shared
+  cache. Celery beat runs once for the whole app, since a second beat sends
+  every task twice. `migrate` runs once, as the Deployment's Migrate step.
+- Environments with Django. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md`: settings read
+  `APP_ENV` once and refuse a missing or unknown name, and `DJANGO_DEBUG`
+  outside development. Split settings modules stay (a staging module
+  importing the production one), chosen from `APP_ENV` rather than by a
+  `DJANGO_SETTINGS_MODULE` per environment, which `manage.py`, `wsgi.py` and
+  `asgi.py` silently default with `setdefault`. Test runs name themselves
+  `test` where settings already detect them (a test settings module or
+  `sys.argv[1:2] == ["test"]`), over the shell's. Development keeps the console
+  email backend; staging's backend subclasses the production one and, in
+  `send_messages()`, sends each message only to the test address.
 
 ## Adoption
 

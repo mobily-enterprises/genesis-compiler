@@ -61,9 +61,9 @@ https://docs.spring.io/spring-boot/
   connection. An application that must not expose Actuator replaces both
   readiness lines with another unauthenticated route.
 - Select profiles with `SPRING_PROFILES_ACTIVE` set separately in each
-  environment (for example `dev` locally); never make a development profile
-  the project-wide default, because defaults also reach deployment. Keep
-  profile-specific values in `application-<profile>.properties`.
+  environment (for example `development` locally); never make a development
+  profile the project-wide default, because defaults also reach deployment.
+  Keep profile-specific values in `application-<profile>.properties`.
 - Read credentials from the environment through property placeholders; never
   commit passwords or tokens in `application*.properties`. Spring Boot has no
   framework secret key of its own; application secrets, such as a token
@@ -105,6 +105,28 @@ https://docs.spring.io/spring-boot/
   databases without replaying every migration per test class. Narrow in the
   repository query (a derived `findBy`, `existsBy` or `countBy` method,
   `@Query`, a `Specification`), never with a stream `filter` over `findAll()`.
+- Running on more than one server with Spring Boot. Apply the "Running on more
+  than one server" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's
+  modules. Files go to S3 through the AWS SDK's S3 client (or Spring Cloud
+  AWS's `S3Template`), with bucket, region and keys from the environment.
+  Sessions use Spring Session's JDBC or Redis store
+  (`spring-boot-starter-session-jdbc` or `-session-data-redis` on Boot 4), and
+  Redis comes from `spring.data.redis.url`. Every copy runs `@Scheduled`
+  methods, so guard each with a database lock (ShedLock's `@SchedulerLock`) or
+  use Quartz's JDBC job store with `org.quartz.jobStore.isClustered=true`.
+  WebSocket messaging uses a STOMP broker relay, since the simple broker lives
+  in one process. Flyway and Liquibase lock the database while migrating, so
+  copies starting together apply each migration once.
+- Environments with Spring Boot. Apply the "Environments" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` through
+  profiles: `SPRING_PROFILES_ACTIVE` is the environment's name
+  (`development`, `staging` or `production`), its values live in
+  `application-staging.properties` and the like, and a startup check refuses
+  to start unless exactly one of those, or `test`, is active, since with none
+  Spring quietly runs its `default` profile. Test classes take `test` from
+  `@ActiveProfiles("test")`. Staging's mail sender is a
+  `@Profile("staging")` bean that sends only to the test address.
 
 ## Adoption
 

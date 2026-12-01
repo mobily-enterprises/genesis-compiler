@@ -44,6 +44,14 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   headers only from a loopback proxy, and read secrets from the environment.
   ASP.NET Core: call `UseForwardedHeaders` with the loopback addresses in
   `KnownProxies`, and take the listen URL from `ASPNETCORE_URLS` or `--urls`.
+  Before running a second copy, apply the "Running on more than one server"
+  section of the sanity checks guide below. ASP.NET Core copies share their
+  Data Protection keys (`PersistKeysToDbContext`), or each refuses the cookies
+  another issued; a shared cache comes from `AddStackExchangeRedisCache`, and
+  SignalR's `AddStackExchangeRedis` backplane still needs sticky sessions.
+  Before deploying, apply the guide's "Environments" section: ASP.NET Core
+  reads the name from `ASPNETCORE_ENVIRONMENT` (`Development`, `Staging`,
+  `Production`) and assumes `Production` when it is unset, so check it is set.
 - Sanity checks with C#. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   project's own test framework and data-access tools, as their official

@@ -86,7 +86,17 @@ points to the genesis-project skill's
 `references/sanity-checks.md`, which gives each check's examples and outer
 limits on demand, so the always-loaded baseline takes at most 11,000 characters
 of the 36,000-character session guide. Stack pieces name each stack's tools for the
-checks; the baseline and guide stay stack-neutral.
+checks; the baseline and guide stay stack-neutral. The guide's "Running on
+more than one server" section says what software serving people over a network
+keeps outside any one copy (written files, messages, sessions, rate limits,
+scheduled jobs, settings) and when to tell the person an app runs on one
+server only; each framework piece names its own switches for it. Its
+"Environments" section says how deployed software tells development, staging
+and production apart: one setting names the environment and decides
+behaviour, the build mode stays separate, test runs keep the framework's own
+test name set by its test runner, staging never reaches real people,
+each environment has its own data and keys, and a missing name refuses to
+start; each framework piece maps it onto that framework's own names.
 Project policy and explicit user requests still govern broad and final checks.
 `focused.v1` is the safe default for a project missing the new file; `genesis
 init` records that default without replacing existing authored material.

@@ -43,6 +43,9 @@ Java package, public type, dependency, lifecycle, and test conventions.
 - Running a web process: bind the supplied listen host and port, trust forwarded
   headers only from a loopback proxy, and read secrets from the environment.
   For Spring Boot select `spring-boot`; its piece owns the framework traps.
+  Before running a second copy, apply the "Running on more than one server"
+  section of the sanity checks guide below. Before deploying, apply the
+  guide's "Environments" section.
 - Sanity checks with Java. Apply the checks in
   `.agents/skills/genesis-project/references/sanity-checks.md` with the
   project's own build, test runner and data-access tools, as their official
