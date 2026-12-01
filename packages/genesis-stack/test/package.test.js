@@ -189,3 +189,14 @@ test("every piece says how to apply the sanity checks with its own tools", async
   assert.match(await read("vue"), /give it `no-filter` and load its items on `update:search`/u);
   assert.match(await read("jskit"), /lookup field's\s+autocomplete send `q` to the server/u);
 });
+
+// node-gyp runs Python to generate its build files and a C++ compiler to build the addon, so a step that installs a
+// dependency without a prebuilt binary for its platform fails unless the Stack gives that step both runtimes: a host's
+// runtime guard refuses python3 to a command that did not declare `python`, and node-gyp reports only an empty Python
+// path.
+test("the nodejs piece says a dependency node-gyp compiles has its install and rebuild steps use cpp and python", async () => {
+  const piece = await readFile(path.join(root, "stacks/pieces/nodejs.md"), "utf8");
+  const guidance = piece.match(/^## Guidance\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+  assert.match(guidance, words("A dependency that node-gyp compiles"));
+  assert.match(guidance, words("every step that installs or rebuilds it also uses `cpp` and `python`, the Deployment's Runtimes included."));
+});
