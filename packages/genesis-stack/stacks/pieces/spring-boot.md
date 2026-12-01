@@ -126,7 +126,9 @@ https://docs.spring.io/spring-boot/
   to start unless exactly one of those, or `test`, is active, since with none
   Spring quietly runs its `default` profile. Test classes take `test` from
   `@ActiveProfiles("test")`. Staging's mail sender is a
-  `@Profile("staging")` bean that sends only to the test address.
+  `@Profile("staging")` bean that sends only to the test address unless the
+  host sets `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use
+  that staging copy.
 
 ## Adoption
 

@@ -136,8 +136,10 @@ framework documentation: https://nextjs.org/docs
   `development` and `test`), so `.env.production` loads on staging too and
   holds nothing that differs between them. `APP_ENV` names the environment,
   read on the server per request by one module that refuses a missing or
-  unknown name; a `NEXT_PUBLIC_` copy is frozen into the build, so the one
-  build promoted from staging would still say staging. The test script sets
+  unknown name, and that on staging sends mail only to the test address unless
+  the host sets `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people
+  use that staging copy; a `NEXT_PUBLIC_` copy is frozen into the build, so the
+  one build promoted from staging would still say staging. The test script sets
   `APP_ENV=test` itself, over the shell's.
 
 ## Adoption

@@ -124,8 +124,11 @@ documentation: https://expressjs.com/
   `NODE_ENV=production` like production, for Express's view cache and short
   error messages, and `APP_ENV` names the environment. One module reads
   `APP_ENV`, refuses a missing or unknown name, and decides the mail
-  transport, payment keys and development shortcuts; nothing branches on
-  `NODE_ENV` or on `app.get('env')`, which mirrors it. The test script sets
+  transport, payment keys and development shortcuts: staging's transport
+  sends only to the test address unless the host sets
+  `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use that
+  staging copy. Nothing branches on `NODE_ENV` or on `app.get('env')`, which
+  mirrors it. The test script sets
   `APP_ENV=test` itself, over the shell's.
 
 ## Adoption

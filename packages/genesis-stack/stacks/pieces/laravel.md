@@ -157,7 +157,9 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
   `APP_DEBUG=false`. Development keeps `MAIL_MAILER=log`;
   staging calls `Mail::alwaysTo(...)` with its test address from a service
   provider's `boot` when `$this->app->environment('staging')`, which also
-  drops cc and bcc.
+  drops cc and bcc, so mail goes only to the test address unless the host sets
+  `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use that
+  staging copy.
 
 ## Adoption
 

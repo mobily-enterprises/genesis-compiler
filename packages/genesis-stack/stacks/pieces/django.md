@@ -155,7 +155,9 @@ https://docs.djangoproject.com/
   `test` where settings already detect them (a test settings module or
   `sys.argv[1:2] == ["test"]`), over the shell's. Development keeps the console
   email backend; staging's backend subclasses the production one and, in
-  `send_messages()`, sends each message only to the test address.
+  `send_messages()`, sends each message only to the test address unless the
+  host sets `STAGING_REACHES_REAL_PEOPLE=true`, its word that real people use
+  that staging copy.
 
 ## Adoption
 
