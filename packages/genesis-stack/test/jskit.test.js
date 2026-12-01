@@ -365,3 +365,14 @@ test("jskit's Deslop holds server code to JSKIT's Size limits section and states
     /\b\d[\d,]*[- ](?:lines?|characters|columns)\b|\b(?:files?|functions?|lines?) (?:\w+ ){0,2}(?:under|below|over|at most|within) \d/iu
   );
 });
+
+// JSKIT's realtime guide ("WebSocket only"): realtime fixes Socket.IO's transports to WebSocket and refuses polling, so
+// each browser's connection is one WebSocket and the load balancer needs no sticky sessions, only to pass WebSocket
+// upgrades on /socket.io.
+test("jskit-redis says JSKIT's realtime connects by WebSocket only, so a load balancer passes its upgrades and needs no sticky sessions", async () => {
+  const guidance = flat((await piece("jskit-redis")).section("Guidance"));
+  assert.ok(guidance.includes("https://mobily-enterprises.github.io/jskit-ai/guide/app-extras/realtime#websocket-only"));
+  assert.match(guidance, /JSKIT's realtime connects over WebSocket only/u);
+  assert.match(guidance, /needs no sticky sessions for it, only to pass WebSocket upgrades on `\/socket\.io`/u);
+  assert.doesNotMatch(guidance, /long-polling, whose requests must|keep each browser on one process/u);
+});
