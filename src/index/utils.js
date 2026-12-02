@@ -83,6 +83,13 @@ export function uniqueSorted(values = []) {
   return [...new Set(values)].sort();
 }
 
+// The temporary file writeFileAtomic writes beside its target before renaming it into place.
+const ATOMIC_TEMPORARY = /\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/u;
+
+export function isAtomicTemporary(name) {
+  return ATOMIC_TEMPORARY.test(name);
+}
+
 export async function writeFileAtomic(filePath, source, { mode = 0o666 } = {}) {
   const temporary = `${filePath}.${randomUUID()}.tmp`;
   await mkdir(path.dirname(filePath), { recursive: true });

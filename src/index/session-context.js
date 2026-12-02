@@ -1,6 +1,6 @@
 import { readCollaboration } from './collaboration.js';
 import { inspectAgentIntegrations } from './agent-integrations.js';
-import { inspectProjectSkills, renderAgentSkillCatalog } from './agent-skills.js';
+import { inspectProjectSkills, renderAgentSkillCatalog, syncManagedCopies } from './agent-skills.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
 import { readEngineering, readEngineeringBaseline } from './engineering.js';
 import { asDiagnostic } from './errors.js';
@@ -58,6 +58,18 @@ async function optionalCollaboration(projectRoot) {
   }
 }
 
+/**
+ * The project's skill copies, after regenerating the ones Git ignores when they are missing or outdated: they are a
+ * local cache Git never offers for commit, so a fresh clone has its guidance at the first session. Copies Git tracks
+ * are source, so nothing is written while any of them needs a sync; that stays an explicit `genesis skills sync`.
+ */
+async function sessionSkills(root, stack) {
+  const inspected = await inspectProjectSkills({ projectRoot: root, stack });
+  if (inspected.ignored !== 'stale' || ['invalid', 'missing', 'outdated'].includes(inspected.status)) return inspected;
+  await syncManagedCopies({ projectRoot: root, stack });
+  return inspectProjectSkills({ projectRoot: root, stack });
+}
+
 async function optionalStackComponentIds(projectRoot, stack, stackPackages) {
   try {
     const packages = [...new Set([...(stack?.stackPackages || []), ...stackPackages])];
@@ -87,7 +99,7 @@ export async function projectSessionContext({
   const current = inspection.projectFormat.status === 'current';
   const [skills, integrations] = await Promise.all([
     stack && current
-      ? inspectProjectSkills({ projectRoot: root, stack }).catch((error) => ({
+      ? sessionSkills(root, stack).catch((error) => ({
           diagnostics: [asDiagnostic(error)],
         }))
       : { diagnostics: [] },
@@ -108,7 +120,7 @@ export async function projectSessionContext({
     ] : inspection.state === 'attention' ? [
       `- Genesis needs attention: ${inspection.diagnostics.map(diagnosticText).join(' ')} Next action: ${inspection.nextAction}. Preserve source and explain the specific issue before the relevant migration or repair. Do not offer seeds.`,
     ] : []),
-    '- Opening or resuming a session only reads project metadata and content paths. Do not run verification, tests, builds, dependency installation, or database preparation just because a session started. Run relevant checks when the requested work calls for them.',
+    '- Opening or resuming a session only reads project metadata and content paths, and regenerates the Agent Skill copies Git ignores. Do not run verification, tests, builds, dependency installation, or database preparation just because a session started. Run relevant checks when the requested work calls for them.',
     '- Your own test loop: make all of a step\'s changes, then run once, never after each small edit; the engineering approach\'s "Your own test loop" has the rest.',
     '- Read `genesis/blueprint.md`, `genesis/collaboration.md`, `genesis/engineering.md`, and `genesis/stack.md` for product intent, collaboration approach, engineering approach, and selected technology.',
     '- For a new project whose Blueprint does not yet establish product direction, do not research technology or create source until the user has made clear what is being built, who or what will use or invoke it, and the first observable useful outcome. Ask only unresolved high-impact questions. A reply confirms only what it explicitly answers; Stack confirmation is not product intent.',

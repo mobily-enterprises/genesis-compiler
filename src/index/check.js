@@ -156,7 +156,8 @@ export async function checkProject({
   guidance.push('Use genesis prompt --task review for a semantic, evidence-based comparison.');
 
   // Committed skill copies that are not this Genesis's fail the check, so they never go stale silently beside a newer
-  // pin; a copy the project customized is its own and passes.
+  // pin. Copies Git ignores are a local cache that genesis skills sync or the next session start regenerates, so their
+  // state never fails it (inspectProjectSkills leaves them out of its status).
   const staleSkills = ['missing', 'outdated'].includes(skills.status);
   const needsAttention = pendingStack.length > 0
     || program.status === 'missing'

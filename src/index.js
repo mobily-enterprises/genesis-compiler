@@ -2,7 +2,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { checkProject } from './index/check.js';
-import { inspectProjectSkills, syncProjectSkills } from './index/agent-skills.js';
+import { ignoreManagedCopies, inspectProjectSkills, syncManagedCopies } from './index/agent-skills.js';
 import { gitContext } from './index/git.js';
 import { inspectProjectFormatAtRoot, requireCurrentProjectFormat } from './index/project-format.js';
 import { buildProjectIndex, GENESIS_DERIVED_ARTIFACTS } from './index/code-index.js';
@@ -263,9 +263,12 @@ export async function inspectSkills(options) {
 
 export async function syncSkills(options) {
   const context = await projectSkillContext(options);
-  const result = await syncProjectSkills(context);
+  const ignored = await ignoreManagedCopies(context.projectRoot);
+  const result = await syncManagedCopies(context);
   return {
     ...result,
+    status: ignored ? 'updated' : result.status,
+    changedFiles: [...(ignored ? [ignored] : []), ...result.changedFiles].sort(),
     inspection: await inspectProjectSkills(context),
     guidance: 'Review changed skills in the ordinary Git diff. An assistant that already loaded them needs its supported context refresh before using the new guidance.',
   };

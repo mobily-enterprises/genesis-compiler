@@ -1,14 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import {
-  lstat,
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { lstat, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,14 +8,33 @@ import { parse as parseYaml } from 'yaml';
 
 import { asDiagnostic, GenesisError } from './errors.js';
 import { claudeSkillLinks } from './claude-hooks.js';
+import { inspectOpenCodePlugin, installOpenCodePlugin } from './opencode-plugin.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { sha256, stableJson, writeFileAtomic } from './utils.js';
+import { OPENCODE_PLUGIN_PATH } from './paths.js';
+import { runGit } from './process.js';
+import { isAtomicTemporary, sha256, stableJson, writeFileAtomic } from './utils.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
 const SKILLS_ROOT = '.agents/skills';
 const MANIFEST_PATH = `${SKILLS_ROOT}/.genesis-managed.json`;
 const MANIFEST_VERSION = 1;
+// The copies Genesis writes into a project come from the Genesis that runs it, like node_modules, so projects ignore
+// them: genesis skills sync and init append this block to the project's .gitignore when it lacks any of its lines.
+export const MANAGED_COPIES_GITIGNORE_LINES = Object.freeze([
+  '# Genesis writes its own Agent Skill copies here, from the Genesis that runs it; genesis skills sync regenerates them',
+  '/.agents/skills/genesis-*/',
+  `/${MANIFEST_PATH}`,
+  '/.claude/skills/genesis-*',
+  `/${OPENCODE_PLUGIN_PATH}`,
+]);
+// The same copies as Git pathspecs, for finding the ones Git still tracks and untracking them.
+const MANAGED_COPY_PATHSPECS = Object.freeze([
+  '.agents/skills/genesis-*',
+  MANIFEST_PATH,
+  '.claude/skills/genesis-*',
+  OPENCODE_PLUGIN_PATH,
+]);
 const HASH = /^sha256:[0-9a-f]{64}$/u;
 // A release version, as a Genesis's package.json gives it: major.minor.patch, an optional prerelease and build.
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
@@ -188,6 +198,8 @@ async function skillTree(directory, relative = '') {
   const entries = await readdir(path.join(directory, relative), { withFileTypes: true });
   const files = [];
   for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+    // Another sync's file being written; it is renamed into place or removed.
+    if (isAtomicTemporary(entry.name)) continue;
     const child = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isSymbolicLink()) invalidSkill(`Agent Skill contains a symbolic link: ${child}.`);
     if (entry.isDirectory()) {
@@ -481,57 +493,43 @@ async function readManifest(projectRoot) {
   return { location, value };
 }
 
-async function replaceSkill(source, target) {
-  const temporary = `${target}.${randomUUID()}.tmp`;
-  const backup = `${target}.${randomUUID()}.backup`;
-  await mkdir(path.dirname(target), { recursive: true });
-  let replaced = false;
-  try {
-    await copySkillTree(source, temporary);
-    try {
-      await rename(target, backup);
-      replaced = true;
-    } catch (error) {
-      if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
-    }
-    await rename(temporary, target);
-  } catch (error) {
-    if (replaced) {
-      await rm(target, { recursive: true, force: true }).catch(() => {});
-      await rename(backup, target).catch(() => {});
-    }
-    throw error;
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-    await rm(backup, { recursive: true, force: true });
+// Writes the skill's files into target, each one atomically (a temporary file renamed into place), and removes what
+// the skill does not have. Several syncs at once (Claude starts four session hooks together) each leave whole files.
+async function replaceSkill(skill, target) {
+  const wanted = new Set(skill.files.map(({ path: file }) => file));
+  for (const { path: file, mode } of skill.files) {
+    const content = await readFile(path.join(skill.directory, file));
+    await writeFileAtomic(path.join(target, file), content, { mode: mode === 0o100755 ? 0o777 : 0o666 });
   }
+  await removeUnwanted(target, '', wanted);
 }
 
-async function copySkillTree(source, target) {
-  const info = await lstat(source);
-  if (info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())) {
-    invalidSkill(`Agent Skill contains a non-ordinary entry: ${source}.`);
+async function removeUnwanted(target, relative, wanted) {
+  let entries;
+  try { entries = await readdir(path.join(target, relative), { withFileTypes: true }); } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return;
+    throw error;
   }
-  if (info.isDirectory()) {
-    await mkdir(target, { mode: 0o777 });
-    const entries = await readdir(source, { withFileTypes: true });
-    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
-      await copySkillTree(path.join(source, entry.name), path.join(target, entry.name));
+  for (const entry of entries) {
+    if (isAtomicTemporary(entry.name)) continue;
+    const child = relative ? `${relative}/${entry.name}` : entry.name;
+    if (entry.isDirectory() && [...wanted].some((file) => file.startsWith(`${child}/`))) {
+      await removeUnwanted(target, child, wanted);
+    } else if (entry.isDirectory() || !wanted.has(child)) {
+      await rm(path.join(target, child), { recursive: true, force: true });
     }
-    return;
   }
-  const mode = (info.mode & 0o100) === 0 ? 0o666 : 0o777;
-  await writeFile(target, await readFile(source), { flag: 'wx', mode });
 }
 
 function targetFiles(skill) {
   return skill.files.map(({ path: file }) => `${SKILLS_ROOT}/${skill.name}/${file}`);
 }
 
+// A copy the manifest records is always Genesis's: one that differs from the expected skill, edited or not, is outdated.
+// A skill the manifest does not record is the project's own (unmanaged), and Genesis never touches it.
 function skillStatus(installed, managed, expected) {
   if (!installed) return 'missing';
   if (!managed) return 'unmanaged';
-  if (installed.hash !== managed.hash && installed.hash !== expected.hash) return 'customized';
   if (installed.hash !== expected.hash || managed.hash !== expected.hash || managed.source !== expected.source) {
     return 'outdated';
   }
@@ -561,13 +559,18 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
 
   for (const skill of desired) {
     const target = path.join(projectRoot, SKILLS_ROOT, skill.name);
-    const installed = await describeSkill(target, `project:${skill.name}`);
     const managed = Object.hasOwn(manifest.value.skills, skill.name)
       ? manifest.value.skills[skill.name]
       : null;
+    let installed;
+    try { installed = await describeSkill(target, `project:${skill.name}`); } catch (error) {
+      // A managed copy that no longer reads as a skill is replaced like any other that differs.
+      if (!managed) throw error;
+      installed = { hash: null, files: [] };
+    }
     const status = skillStatus(installed, managed, skill);
     if (status === 'missing') {
-      await replaceSkill(skill.directory, target);
+      await replaceSkill(skill, target);
       manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
       changedFiles.push(...targetFiles(skill));
       continue;
@@ -580,36 +583,22 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
       });
       continue;
     }
-    if (status === 'customized') {
-      diagnostics.push({
-        code: 'AGENT_SKILL_CUSTOMIZED',
-        message: `Preserved locally modified Agent Skill ${skill.name}.`,
-        details: { name: skill.name, path: `${SKILLS_ROOT}/${skill.name}/SKILL.md` },
-      });
-      continue;
-    }
     if (status === 'outdated') {
       if (installed.hash !== skill.hash) {
-        await replaceSkill(skill.directory, target);
+        await replaceSkill(skill, target);
         changedFiles.push(...targetFiles(installed), ...targetFiles(skill));
       }
       manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
     }
   }
 
-  for (const [name, record] of Object.entries(manifest.value.skills)) {
+  for (const name of Object.keys(manifest.value.skills)) {
     if (desiredNames.has(name)) continue;
     const target = path.join(projectRoot, SKILLS_ROOT, name);
     const installed = await describeSkill(target, `project:${name}`);
-    if (installed?.hash === record.hash) {
+    if (installed) {
       await rm(target, { recursive: true, force: true });
       changedFiles.push(...targetFiles(installed));
-    } else if (installed) {
-      diagnostics.push({
-        code: 'AGENT_SKILL_PRESERVED',
-        message: `Preserved modified deselected Agent Skill ${name} and released Genesis ownership.`,
-        details: { name, path: `${SKILLS_ROOT}/${name}/SKILL.md` },
-      });
     }
     delete manifest.value.skills[name];
   }
@@ -636,20 +625,93 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
 }
 
 /**
+ * The copies genesis skills sync writes: the skills with their manifest and Claude links, and the OpenCode plugin.
+ * Session start runs it too, for copies Git ignores.
+ */
+export async function syncManagedCopies({ projectRoot, stack } = {}) {
+  const skills = await syncProjectSkills({ projectRoot, stack });
+  const plugin = await installOpenCodePlugin({ projectRoot });
+  const changedFiles = [...skills.changedFiles, ...plugin.changedFiles].sort();
+  return { ...skills, status: changedFiles.length > 0 ? 'updated' : 'unchanged', changedFiles };
+}
+
+/** Appends the managed copies' ignore block to the project's .gitignore when it lacks any of its lines. */
+export async function ignoreManagedCopies(projectRoot) {
+  const location = path.join(projectRoot, '.gitignore');
+  let source = '';
+  try { source = await readFile(location, 'utf8'); } catch (error) {
+    if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) throw error;
+  }
+  const present = new Set(source.split(/\r?\n/u).map((line) => line.trim()));
+  if (MANAGED_COPIES_GITIGNORE_LINES.every((line) => present.has(line))) return null;
+  const separator = source && !source.endsWith('\n') ? '\n' : '';
+  await writeFileAtomic(location, `${source}${separator}${MANAGED_COPIES_GITIGNORE_LINES.join('\n')}\n`);
+  return '.gitignore';
+}
+
+// The project paths Git ignores: matched by an ignore rule and not tracked (Git never ignores a tracked file).
+async function gitIgnored(projectRoot, paths) {
+  try {
+    const { stdout } = await runGit(projectRoot, ['check-ignore', '-z', '--stdin'], { input: `${paths.join('\0')}\0` });
+    return new Set(stdout.toString('utf8').split('\0').filter(Boolean));
+  } catch (error) {
+    if (error.details?.status === 1) return new Set();
+    throw error;
+  }
+}
+
+// Copies Git still tracks are source: their state is checked as ever, and one message names the fix.
+async function trackedCopiesDiagnostics(projectRoot) {
+  const { stdout } = await runGit(projectRoot, ['ls-files', '-z', '--cached', '--', ...MANAGED_COPY_PATHSPECS]);
+  if (!stdout.toString('utf8').split('\0').some(Boolean)) return [];
+  const pathspecs = MANAGED_COPY_PATHSPECS.map((spec) => (spec.includes('*') ? `'${spec}'` : spec)).join(' ');
+  return [{
+    code: 'AGENT_SKILL_COPIES_TRACKED',
+    message: "Git tracks Genesis's Agent Skill copies, which Genesis regenerates in every working copy, like "
+      + `node_modules. Run \`genesis skills sync\`, then \`git rm -r --cached --ignore-unmatch -- ${pathspecs}\`, and commit.`,
+  }];
+}
+
+/**
+ * Which selected skills' copies (by name) Git ignores, and whether the OpenCode plugin is an ignored copy that is
+ * missing or outdated. Ignored copies are a local cache: their state is reported apart and never fails the check.
+ */
+async function ignoredCopies(projectRoot, names) {
+  const ignored = await gitIgnored(projectRoot, [
+    ...names.map((name) => `${SKILLS_ROOT}/${name}/SKILL.md`),
+    OPENCODE_PLUGIN_PATH,
+  ]);
+  return {
+    names: new Set(names.filter((name) => ignored.has(`${SKILLS_ROOT}/${name}/SKILL.md`))),
+    stalePlugin: ignored.has(OPENCODE_PLUGIN_PATH)
+      && (await inspectOpenCodePlugin({ projectRoot })).status !== 'current',
+  };
+}
+
+/**
  * Inspects copies a newer Genesis wrote, against the manifest that Genesis recorded: each one current while it is as
- * written, customized when changed since, missing when gone (only that Genesis or a newer one restores it).
+ * written, outdated when changed since, missing when gone (only that Genesis or a newer one restores it).
  */
 async function inspectNewerGenesisCopies({ projectRoot, manifest, written, running }) {
   const diagnostics = [newerGenesisDiagnostic(written, running)];
   const skills = [];
   let invalid = false;
   let missing = false;
-  let customized = false;
-  for (const [name, record] of Object.entries(manifest.value.skills).sort(([left], [right]) => left.localeCompare(right))) {
+  let outdated = false;
+  let stale = false;
+  const entries = Object.entries(manifest.value.skills).sort(([left], [right]) => left.localeCompare(right));
+  const ignored = await ignoredCopies(projectRoot, entries.map(([name]) => name));
+  for (const [name, record] of entries) {
+    const cached = ignored.names.has(name);
     let installed;
     try { installed = await describeSkill(path.join(projectRoot, SKILLS_ROOT, name), `project:${name}`); } catch (error) {
+      if (cached) { stale = true; continue; }
       invalid = true;
       diagnostics.push(asDiagnostic(error));
+      continue;
+    }
+    if (!installed && cached) {
+      stale = true;
       continue;
     }
     if (!installed) {
@@ -662,12 +724,15 @@ async function inspectNewerGenesisCopies({ projectRoot, manifest, written, runni
       });
       continue;
     }
-    const status = installed.hash === record.hash ? 'current' : 'customized';
-    if (status === 'customized') {
-      customized = true;
+    const status = installed.hash === record.hash ? 'current' : 'outdated';
+    if (status === 'outdated' && cached) {
+      stale = true;
+    } else if (status === 'outdated') {
+      outdated = true;
       diagnostics.push({
-        code: 'AGENT_SKILL_CUSTOMIZED',
-        message: `Project Agent Skill ${name} differs from its Genesis-managed source.`,
+        code: 'AGENT_SKILL_OUTDATED',
+        message: `Project Agent Skill ${name} differs from what genesis-compiler ${written} wrote; genesis-compiler `
+          + `${written} or newer restores it with \`genesis skills sync\`.`,
         details: { name, path: `${SKILLS_ROOT}/${name}/SKILL.md` },
       });
     }
@@ -677,34 +742,54 @@ async function inspectNewerGenesisCopies({ projectRoot, manifest, written, runni
       path: `${SKILLS_ROOT}/${installed.name}/SKILL.md`,
       component: null,
       status,
+      ...(cached ? { ignored: true } : {}),
     });
   }
   return {
-    status: invalid ? 'invalid' : missing ? 'missing' : customized ? 'customized' : 'current',
+    status: invalid ? 'invalid' : missing ? 'missing' : outdated ? 'outdated' : 'current',
+    ignored: stale || ignored.stalePlugin ? 'stale' : ignored.names.size > 0 ? 'current' : 'none',
     diagnostics,
     skills,
   };
 }
 
-/** Inspects the exact project copies without changing them. */
+/**
+ * Inspects the exact project copies without changing them. `status` covers the copies Git does not ignore, which the
+ * project commits; `ignored` is the state of those it ignores (none, current or stale), a local cache that
+ * genesis skills sync, or the next session start, regenerates.
+ */
 export async function inspectProjectSkills({ projectRoot, stack } = {}) {
   const manifest = await readManifest(projectRoot);
   const running = await servingGenesisVersion(projectRoot);
   const written = newerGenesisWriter(manifest, running);
-  if (written) return inspectNewerGenesisCopies({ projectRoot, manifest, written, running });
+  const result = written
+    ? await inspectNewerGenesisCopies({ projectRoot, manifest, written, running })
+    : await inspectSelectedCopies({ projectRoot, manifest, stack });
+  return { ...result, diagnostics: [...result.diagnostics, ...await trackedCopiesDiagnostics(projectRoot)] };
+}
+
+async function inspectSelectedCopies({ projectRoot, manifest, stack }) {
   const desired = await projectSkillPlan(stack, { projectRoot });
+  const ignored = await ignoredCopies(projectRoot, desired.map(({ name }) => name));
   const diagnostics = [];
   const skills = [];
-  let customized = false;
+  let unmanaged = false;
   let invalid = false;
   let missing = false;
   let outdated = false;
+  let stale = false;
   for (const expected of desired) {
     const target = path.join(projectRoot, SKILLS_ROOT, expected.name);
+    const cached = ignored.names.has(expected.name);
     let installed;
     try { installed = await describeSkill(target, `project:${expected.name}`); } catch (error) {
+      if (cached) { stale = true; continue; }
       invalid = true;
       diagnostics.push(asDiagnostic(error));
+      continue;
+    }
+    if (!installed && cached) {
+      stale = true;
       continue;
     }
     if (!installed) {
@@ -720,25 +805,20 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
       ? manifest.value.skills[expected.name]
       : null;
     const status = skillStatus(installed, managed, expected);
-    if (status === 'unmanaged') {
-      customized = true;
+    if (cached) {
+      if (status === 'outdated') stale = true;
+    } else if (status === 'unmanaged') {
+      unmanaged = true;
       diagnostics.push({
         code: 'AGENT_SKILL_EXTERNAL',
         message: `Project Agent Skill ${expected.name} is externally managed; Genesis preserved it.`,
-        details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
-      });
-    } else if (status === 'customized') {
-      customized = true;
-      diagnostics.push({
-        code: 'AGENT_SKILL_CUSTOMIZED',
-        message: `Project Agent Skill ${expected.name} differs from its Genesis-managed source.`,
         details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
       });
     } else if (status === 'outdated') {
       outdated = true;
       diagnostics.push({
         code: 'AGENT_SKILL_OUTDATED',
-        message: `Project Agent Skill ${expected.name} is outdated relative to the installed source. Run \`genesis skills sync\` to update unmodified managed skills.`,
+        message: `Project Agent Skill ${expected.name} is outdated relative to the installed source. Run \`genesis skills sync\` to replace it.`,
         details: { name: expected.name, path: `${SKILLS_ROOT}/${expected.name}/SKILL.md` },
       });
     }
@@ -748,10 +828,12 @@ export async function inspectProjectSkills({ projectRoot, stack } = {}) {
       path: `${SKILLS_ROOT}/${installed.name}/SKILL.md`,
       component: expected.component,
       status,
+      ...(cached ? { ignored: true } : {}),
     });
   }
   return {
-    status: invalid ? 'invalid' : missing ? 'missing' : outdated ? 'outdated' : customized ? 'customized' : 'current',
+    status: invalid ? 'invalid' : missing ? 'missing' : outdated ? 'outdated' : unmanaged ? 'unmanaged' : 'current',
+    ignored: stale || ignored.stalePlugin ? 'stale' : ignored.names.size > 0 ? 'current' : 'none',
     diagnostics,
     skills,
   };

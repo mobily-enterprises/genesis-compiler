@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { CORE_SKILL_NAMES } from './agent-skills.js';
+import { CORE_SKILL_NAMES, MANAGED_COPIES_GITIGNORE_LINES } from './agent-skills.js';
 import { readBlueprint } from './blueprint.js';
 import { readCollaboration } from './collaboration.js';
 import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
@@ -40,14 +40,15 @@ export const GENESIS_BOOTSTRAP_PATHS = Object.freeze([
 const bootstrapPaths = new Set(GENESIS_BOOTSTRAP_PATHS);
 // A path with a node_modules folder anywhere in it.
 const NODE_MODULES_SEGMENT = /(?:^|\/)node_modules(?:\/|$)/u;
-// Genesis creates .gitignore only to ignore its Cities; any other content is the project's.
-// Earlier releases wrote fewer derived-artifact lines; any such subset is still Genesis's.
+// Genesis creates .gitignore only to ignore its Cities and its managed copies; any other content is the project's.
+// Earlier releases wrote fewer of those lines; any such subset is still Genesis's.
+const GENESIS_GITIGNORE_LINES = new Set([...GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES, ...MANAGED_COPIES_GITIGNORE_LINES]);
 async function isBootstrapGitignore(projectRoot, paths) {
   if (!paths.includes('.gitignore')) return false;
   try {
     const lines = (await readFile(path.join(projectRoot, '.gitignore'), 'utf8')).split('\n');
     return lines.pop() === '' && lines.length > 0 && new Set(lines).size === lines.length
-      && lines.every(line => GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES.includes(line));
+      && lines.every(line => GENESIS_GITIGNORE_LINES.has(line));
   } catch (error) {
     if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error?.code)) return false;
     throw error;

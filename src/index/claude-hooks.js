@@ -1,10 +1,11 @@
-import { mkdir, readFile, readdir, readlink, rm, symlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { gitContext } from './git.js';
 import { genesisHookCommand } from './hook-command.js';
-import { writeFileAtomic } from './utils.js';
+import { isAtomicTemporary, writeFileAtomic } from './utils.js';
 
 const SETTINGS_PATH = '.claude/settings.json';
 const SESSION_COMMANDS = [1, 2, 3, 4].map((claudePart) => genesisHookCommand('session', { claudePart }));
@@ -64,7 +65,8 @@ export async function claudeSkillLinks(root, write = false) {
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   }));
   const names = new Set(canonical.filter((entry) => entry.isDirectory()).map(({ name }) => name));
-  const existing = new Map(installed.map((entry) => [entry.name, entry]));
+  // Another sync's link being written is renamed into place, or removed.
+  const existing = new Map(installed.filter(({ name }) => !isAtomicTemporary(name)).map((entry) => [entry.name, entry]));
   const changedFiles = [];
   const warnings = [];
   for (const name of new Set([...names, ...existing.keys()])) {
@@ -76,13 +78,20 @@ export async function claudeSkillLinks(root, write = false) {
     if (!names.has(name)) {
       if (owned) {
         changedFiles.push(relative);
-        if (write) await rm(location);
+        if (write) await rm(location, { force: true });
       }
     } else if (!entry) {
       changedFiles.push(relative);
       if (write) {
+        // Created beside its place and renamed into it, so several syncs at once each leave one whole link.
+        const temporary = `${location}.${randomUUID()}.tmp`;
         await mkdir(path.dirname(location), { recursive: true });
-        await symlink(target, location, 'dir');
+        try {
+          await symlink(target, temporary, 'dir');
+          await rename(temporary, location);
+        } finally {
+          await rm(temporary, { force: true });
+        }
       }
     } else if (!owned) {
       warnings.push({ code: 'CLAUDE_SKILL_OVERRIDE', message: `${relative} is user-owned and was preserved; Claude uses it instead of the canonical .agents/skills/${name}.` });

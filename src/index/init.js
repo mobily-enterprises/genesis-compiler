@@ -2,7 +2,7 @@ import { SUBSYSTEMS_PATH, EMPTY_SUBSYSTEMS_SOURCE } from './subsystems.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { syncProjectSkills } from './agent-skills.js';
+import { ignoreManagedCopies, syncProjectSkills } from './agent-skills.js';
 import { BLUEPRINT_SKELETON_SOURCE } from './blueprint.js';
 import { syncAgentIntegrations } from './agent-integrations.js';
 import { GENESIS_DERIVED_ARTIFACTS_GITIGNORE_LINES } from './code-index.js';
@@ -70,6 +70,9 @@ export async function initializeProject({
     createIfMissing(root, STACK_PATH, EMPTY_STACK_SOURCE),
     ignoreDerivedArtifacts(root),
   ])).filter(Boolean);
+  // After the Cities' lines, which the same file receives.
+  const ignored = await ignoreManagedCopies(root);
+  if (ignored && !created.includes(ignored)) created.push(ignored);
   await mkdir(path.join(root, PROGRAM_ROOT), { recursive: true });
   const stack = await readStack(root, { allowUnresolvedSections, stackPackages });
   const decisions = stackDecisionResult(stack);
