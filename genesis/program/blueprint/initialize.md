@@ -32,8 +32,9 @@ selecting technology or replacing existing authored material.
 declaration that leaves the Long checks choice to the person, a default focused `genesis/engineering.md`, an empty optional
 `genesis/stack.md`, the current
 `genesis/version`, the Genesis workflow Agent Skills, selected Stack skills,
-and the project-local Codex, Claude Code and OpenCode guidance adapters while preserving
-authored files, unmanaged or customized skills, unrelated hooks and Claude settings. Its
+and the project-local Codex, Claude Code and OpenCode guidance adapters, and appends the
+managed copies' ignore block to `.gitignore`, while preserving
+authored files, unmanaged skills, unrelated hooks and Claude settings. Its
 session guide prevents technology research and source creation for a new
 application until the person has established what is being built, who or what
 uses or invokes it, and its first observable useful outcome. It then asks the

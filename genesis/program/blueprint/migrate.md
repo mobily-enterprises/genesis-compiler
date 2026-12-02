@@ -47,7 +47,7 @@ After advancing the format, migration performs the ordinary initialization
 sync, refreshes both derived City projections, and returns a fresh structural
 check alongside the starting version, target version, current format projection,
 and changed-file list. This creates newly required managed files and updates
-Genesis-owned skills and hooks while preserving authored or customized material.
+Genesis-owned skills and hooks while preserving authored material.
 Repeating migration on a current project converges without another format
 change.
 It does not reconcile new catalog proposals for that current format. A missing

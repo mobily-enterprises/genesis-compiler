@@ -64,8 +64,9 @@ component conflicts fail mechanically, while prose remains ordinary
 instructional text rather than a claim that contradictions were detected.
 Post-change prose applies to the original implementation turn and does not
 change verification identity. Selection also synchronizes the complete
-authoritative Agent Skill directories declared by selected pieces; unmanaged
-and locally customized project skills are preserved. Selection also refreshes
+authoritative Agent Skill directories declared by selected pieces; skills the
+manifest does not record are preserved, and a managed copy that differs is
+replaced. Selection also refreshes
 both derived City files so newly selected structural indexers become available
 immediately. A changed selection also returns one preparation prompt containing
 every exact project contract. The current agent must make source and commands

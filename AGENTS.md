@@ -26,12 +26,13 @@ Program are in `genesis/`; this file adds only how to work in this repository.
 ## Skills, prompts and the baseline
 
 - `skills/` is the source of every project's managed Agent Skill copies. A
-  change there reaches every project at the next release, and each project's
-  `genesis check` fails until it runs `genesis skills sync` and commits the
-  refreshed copies; say so in the commit when a change needs projects to act.
-- This repository keeps its own managed copies in `.agents/skills` (with
-  `.claude/skills` links): refresh them in the same commit with
-  `npm exec --no -- genesis skills sync`, never by hand.
+  change there reaches every project at the next release: projects ignore the
+  copies, and `genesis skills sync` or the next session start regenerates them.
+  A project that still tracks them fails `genesis check` until it syncs; say so
+  in the commit when a change needs projects to act.
+- This repository ignores its own managed copies in `.agents/skills` (with
+  `.claude/skills` links) like every project: regenerate them with
+  `npm exec --no -- genesis skills sync`, never by hand, and never commit them.
 - `profiles/engineering/baseline.md` stays within the character cap
   `test/engineering.test.js` sets; details belong in the sanity checks guide
   (`skills/genesis-project/references/sanity-checks.md`).

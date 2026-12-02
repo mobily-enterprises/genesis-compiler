@@ -113,17 +113,24 @@ environment files that a host can materialize from its own resolved values.
 Genesis returns only their formats and paths; it never reads values, writes
 environment files, invents credentials, or stores secrets.
 Genesis installs its own workflow skills and any explicitly declared selected
-technology skills below `.agents/skills/` while preserving skills owned or
-customized by the project. Selecting a technology does not imply that it owns a
+technology skills below `.agents/skills/` while preserving skills the project
+owns: those its manifest does not record (`genesis-*` names are Genesis's).
+Selecting a technology does not imply that it owns a
 Skill, and Genesis does not replace generic official technology skills with its
-own variants. People and hosts can inspect whether managed copies are current
-and explicitly refresh them without reinitializing the project. That refresh
-uses the running Genesis's skills for every project, whatever `genesis-compiler`
-the project declares (Genesis's own source repository uses its own), preserves
-local customizations, and does not install packages or run application commands.
-Read-only guidance reports outdated copies, and the project check fails while
-a selected managed copy is missing or outdated; an existing assistant still
-needs its normal context refresh to use changed instructions.
+own variants. The copies Genesis writes come from the Genesis that runs it, like
+`node_modules`, so projects ignore them instead of committing them: skills sync
+and initialization append the ignore block to `.gitignore`, and the next session
+start regenerates ignored copies that are missing or outdated, so a fresh clone
+has its guidance at the first agent start. People and hosts can inspect whether
+managed copies are current and explicitly refresh them without reinitializing
+the project. That refresh uses the running Genesis's skills for every project,
+whatever `genesis-compiler` the project declares (Genesis's own source
+repository uses its own), replaces any managed copy that differs, and does not
+install packages or run application commands. The project check stays
+read-only: ignored copies are a local cache whose state never fails it, while a
+selected managed copy Git still tracks fails it when missing or outdated, with
+one message naming the `git rm -r --cached` that untracks it; an existing
+assistant still needs its normal context refresh to use changed instructions.
 Concise Stack Guidance applies across implementation,
 explanation, review, and cleanup whether or not the piece declares a Skill,
 without becoming verification evidence. The generated work prompt may use an

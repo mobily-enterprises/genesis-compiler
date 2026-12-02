@@ -223,16 +223,41 @@ A piece's optional `## Guidance` is concise supplemental
 project-work guidance; it does not create or replace a generic technology
 skill.
 
+The copies Genesis writes into a project are generated from the Genesis that
+runs it, like `node_modules`, so projects ignore them instead of committing them.
+`genesis skills sync` and `genesis init` append this block to the project's
+`.gitignore` when it lacks any of its lines:
+
+```gitignore
+# Genesis writes its own Agent Skill copies here, from the Genesis that runs it; genesis skills sync regenerates them
+/.agents/skills/genesis-*/
+/.agents/skills/.genesis-managed.json
+/.claude/skills/genesis-*
+/.opencode/plugins/genesis-project-guidance.js
+```
+
+`genesis skills sync` writes them all (the skills, their manifest, the Claude
+links and the OpenCode plugin), and the next session start regenerates ignored
+copies that are missing or outdated, so a fresh clone has its guidance at the
+first agent start. `genesis check` stays read-only and reads ignored copies as a
+local cache: their state never fails it. Copies Git still tracks are checked as
+before, and `AGENT_SKILL_COPIES_TRACKED` names the fix: `genesis skills sync`,
+then `git rm -r --cached --ignore-unmatch -- '.agents/skills/genesis-*'
+.agents/skills/.genesis-managed.json '.claude/skills/genesis-*'
+.opencode/plugins/genesis-project-guidance.js`, and a commit.
+
 `.agents/skills/.genesis-managed.json` records only copies Genesis owns, and
 the `genesis-compiler` release that last synchronized them (`genesisVersion`).
-Genesis never overwrites an unmanaged skill and preserves locally modified
-managed skills. It never downgrades either: a Genesis older than the recorded
+A copy it records is always Genesis's: sync replaces one that differs, edited
+or not, and removes it once its component is deselected. A skill it does not
+record is the project's own, and Genesis never touches it; `genesis-*` names
+are Genesis's, so a project names its own skills otherwise. Genesis never
+downgrades: a Genesis older than the recorded
 release leaves every copy as it is (`genesis skills sync` changes nothing) and
 reports `AGENT_SKILL_NEWER_GENESIS`, so a machine still on an older release
-never undoes a newer one's skills. `genesis check` and `genesis inspect skills` distinguish outdated
-managed copies from local customizations, and `genesis check` fails (status `failed`, exit 2) while a
-selected managed copy is missing or outdated against the Genesis that runs it, so committed copies never
-go stale beside a newer pin. Where agents start without `genesis` on `PATH`, the project's agent hooks
+never undoes a newer one's skills. `genesis check` fails (status `failed`, exit 2) while a
+selected managed copy Git tracks is missing or outdated against the Genesis that runs it, so tracked
+copies never go stale beside a newer pin. Where agents start without `genesis` on `PATH`, the project's agent hooks
 load the `genesis-compiler` the project installs: declare it at the version the project pins and install
 it, or sessions start without Genesis's guidance. After updating Genesis or a selected
 skill package, run `genesis skills sync` to refresh only those skill directories
@@ -246,8 +271,9 @@ never needs to declare Genesis, and a declared release serves only the
 project's own scripts. Genesis's own source repository, whose `package.json` is
 named `genesis-compiler`, alone uses its source skills.
 
-Inspection, context generation, and session hooks remain read-only and report
-skill maintenance diagnostics. An assistant that already loaded old skills
+Inspection and context generation remain read-only and report skill
+maintenance diagnostics. Session hooks report them too, and regenerate only the
+copies Git ignores (never a tracked source file). An assistant that already loaded old skills
 needs its supported context refresh before using their replacement; changing
 files alone does not refresh its existing context.
 
@@ -263,7 +289,7 @@ files alone does not refresh its existing context.
 | `genesis engineering set <profile>` | Records the selected engineering profile while preserving project-specific requirements. |
 | `genesis stack list` | Lists technology components from the installed Stack catalog. |
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
-| `genesis skills sync` | Refreshes selected, unmodified managed skills while preserving customized and unmanaged copies. |
+| `genesis skills sync` | Appends the managed copies' ignore block to `.gitignore` when missing, and regenerates the managed copies (skills, manifest, Claude links, OpenCode plugin), preserving skills the manifest does not record. |
 | `genesis passes done <pass>` | Records that a pass finished now, in `genesis/passes.json` or, for a pass added since Genesis 1.10.21, `genesis/passes-added.json`; every pass run's prompt ends with it. |
 | `genesis passes done master-pass <pass...>` | Records that a Master pass finished now, with the passes it ran; its prompt ends with it. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
@@ -1159,9 +1185,10 @@ genesis check
   running CLI, or invalid;
 - Blueprint, engineering approach, and Stack validity;
 - selected Agent Skill presence and structural validity, failing (status
-  `failed`, exit 2) while a selected managed copy is missing or outdated
-  against the running Genesis: run `genesis skills sync` and commit the
-  refreshed `.agents/skills` copies;
+  `failed`, exit 2) while a selected managed copy Git tracks is missing or
+  outdated against the running Genesis; copies Git ignores are a local cache
+  that never fails it, and tracked ones get `AGENT_SKILL_COPIES_TRACKED`, which
+  names the `git rm -r --cached` that untracks them;
 - Program presence and structural validity;
 - environment declarations as `ready`, `missing-inputs`, `unknown` (a library
   caller passed no `environment`, the Env the project's commands receive; the
@@ -1282,10 +1309,11 @@ project selection used by the CLI and hosts.
 communication declaration and Genesis-owned choice expansions.
 `inspectSkills()` and `syncSkills()` expose the same inspection and narrow
 synchronization used by the CLI. Both accept `projectRoot` and `stackPackages`.
-Inspection returns aggregate status, per-skill status for valid installed copies,
-and diagnostics for missing, invalid, outdated, customized, or unmanaged skills.
-Synchronization returns changed paths, preservation diagnostics, and the resulting
-`inspection`. Hosts own source-write exclusion and assistant context lifecycle.
+Inspection returns aggregate status for the copies Git does not ignore, `ignored`
+(`none`, `current` or `stale`) for those it ignores, per-skill status for valid
+installed copies, and diagnostics for missing, invalid, outdated, unmanaged or
+tracked copies. Synchronization returns changed paths, diagnostics, and the
+resulting `inspection`. Hosts own source-write exclusion and assistant context lifecycle.
 `projectSessionContext()` composes stable project guidance with one explicitly
 supplied host-driver result. A project file Genesis cannot read does not stop
 it: the context names the file, the line and the text Genesis found there, so

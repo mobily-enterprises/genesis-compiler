@@ -320,9 +320,10 @@ is a finding too, since it lets the next slowdown pass unseen.
 - **Current tooling.** The test tooling the Stack names is at its current
   release, updated the project's normal way, with what the update breaks fixed,
   the Stack's list of known breakages first.
-- **Agent skills.** The committed copies of agent skills match the Genesis that
-  serves the project: `genesis check` passes, and `genesis skills sync`
-  refreshes them, never a hand edit. Where agents start without `genesis` on
+- **Agent skills.** The agent skill copies Genesis writes are ignored and
+  regenerated from the Genesis that serves the project, like `node_modules`:
+  `genesis check` names no tracked copy, and `genesis skills sync` refreshes
+  them, never a hand edit. Where agents start without `genesis` on
   `PATH`, the project's agent hooks load the `genesis-compiler` the project
   installs: the project declares it at the version it pins and installs it,
   or its sessions start without Genesis's guidance.

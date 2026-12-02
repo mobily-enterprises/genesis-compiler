@@ -20,8 +20,8 @@ Program directory, current project-format marker, Genesis workflow Agent Skills,
 selected Stack skills, and project-local Codex and OpenCode guidance adapters,
 then return a directly usable `describe` prompt. Optional guidance is included
 in that prompt.
-Repeating adoption preserves authored Genesis material, unmanaged or customized
-skills, and source code. Existing non-current Genesis material is migrated
+Repeating adoption preserves authored Genesis material, unmanaged skills, and
+source code. Existing non-current Genesis material is migrated
 through the separate migration operation rather than reinterpreted by adoption.
 
 The prompt lets an agent divide a large codebase inspection among subagents

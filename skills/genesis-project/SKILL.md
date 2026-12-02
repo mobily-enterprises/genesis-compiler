@@ -36,25 +36,24 @@ Genesis operation or `genesis --version` as an availability probe.
    Genesis without fetching another package. If it is not installed, report
    that the repository's dependencies are not prepared; do not fall back to
    another Genesis version.
-2. Otherwise, do not try `npm exec`, except as step 4 says. Run
+2. Otherwise, do not try `npm exec`. Run
    `command -v genesis` (or the current shell's equivalent `PATH` lookup). When it resolves an executable, invoke
    `genesis <arguments>` directly; inside Vibe64 that is the platform's Genesis.
    A `genesis-compiler` that the project's `package.json` declares does not
    serve the project: it belongs to the project's own scripts, so never run it
-   through `npm exec`, `npx` or `node_modules/.bin`, except as step 4 says.
+   through `npm exec`, `npx` or `node_modules/.bin`.
 3. When neither source is available, stop and report that Genesis is
    unavailable. Never install or update Genesis, or add it to the project's
    dependencies, merely to satisfy a workflow instruction.
-4. The committed Agent Skill copies must pass every Genesis that checks them.
-   When the project's own scripts run `genesis check` through the
-   `genesis-compiler` the project declares, refresh the copies with
-   `genesis skills sync` and then `npm exec --no -- genesis skills sync`, and
-   check them with `npm exec --no -- genesis check` as those scripts do.
-   Genesis never replaces copies a newer Genesis wrote, so the newer of the
-   two writes them and both accept them; commit the refreshed
-   `.agents/skills`. A `genesis-compiler` older than 1.10.31 replaces them
-   anyway: the project moves to a newer one first. Run no other operation
-   through the project's own `genesis-compiler`.
+4. The Agent Skill copies Genesis writes (`.agents/skills/genesis-*` with
+   their manifest, the `.claude/skills/genesis-*` links and the OpenCode
+   plugin) are generated, like `node_modules`: the project ignores them, and
+   `genesis skills sync`, or the next session start, regenerates them from the
+   Genesis that runs it. Never commit or hand-edit them; their state never
+   fails `genesis check`. Where Git still tracks them, `genesis check` names
+   the fix: `genesis skills sync`, its `git rm -r --cached` command, and a
+   commit. `genesis-*` skill names are Genesis's: name the project's own
+   skills otherwise.
 
 Successful invocation resolution is routine. Do not narrate which Genesis was
 selected, and never describe direct `PATH` use as a fallback. Mention how the

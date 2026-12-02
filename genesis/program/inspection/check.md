@@ -68,9 +68,12 @@ components make but the project has not adopted require attention as
 reason to treat the Stack as invalid.
 Optional missing or stale material requires attention; malformed required
 structure is invalid.
-Outdated unmodified Agent Skills require attention and name `genesis skills
-sync` as the narrow repair. Customizations remain preserved and visible in
-diagnostics; an unchanged installed copy is not automatically up to date.
+A selected managed Agent Skill copy Git tracks fails the check while missing or
+outdated and names `genesis skills sync` as the narrow repair; a managed copy
+that differs, edited or not, is outdated. Copies Git ignores are a local cache
+whose state never fails the check, and tracked copies add
+`AGENT_SKILL_COPIES_TRACKED`, which names the `git rm -r --cached` that untracks
+them. The check writes nothing.
 
 ## Implementation map
 

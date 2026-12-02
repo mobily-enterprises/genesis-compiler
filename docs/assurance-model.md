@@ -15,8 +15,10 @@ Genesis reports only facts it can establish mechanically:
 4. Named verification commands exited successfully against one exact code and
    Stack identity.
 5. Selected project Agent Skills have valid standard metadata and exist at the
-   expected paths. Genesis preserves unmanaged and locally customized skills
-   rather than claiming ownership of them.
+   expected paths. Genesis preserves skills its manifest does not record rather
+   than claiming ownership of them; the managed copies are ignored and
+   regenerated, like `node_modules`, so their state proves nothing about a
+   commit.
 6. Machine City records what selected structural parsers observed, and Program
    City projects the Program modules and source citations that exist. Neither
    proves semantic equivalence, complete dynamic dispatch, or true duplication.

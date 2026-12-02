@@ -837,7 +837,7 @@ test('identity, quality, data, security, user experience, speed and test passes 
     "The pass's own measurement, one run of each part before the work and one after, is part of the pass the person asked for",
     "A final whole-suite run needs the person's OK",
     // Guidance and tooling.
-    'committed copies of agent skills match the Genesis that serves the project',
+    'agent skill copies Genesis writes are ignored and regenerated from the Genesis that serves the project',
     // The run is read for repeated work, and each cut has its proof.
     'From that run, rank the time by file and by parametrized test (a test\'s variants summed)',
     'take each test\'s time before its first check',

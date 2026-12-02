@@ -35,11 +35,14 @@ a larger one is cut after its last whole line that fits, closed by a line that
 tells the agent the rest is missing, with a `HOST_CONTEXT_TRUNCATED` warning
 giving the sizes, so Genesis's own guidance always arrives whole
 (`boundedHostContext`, which a host uses for a contribution it delivers alone).
-For a current-format project, the session guide also reports selected-skill
-maintenance diagnostics, including outdated managed copies and their explicit
-synchronization command. Those diagnostics are returned as structured warnings.
-Rendering remains read-only and does not authorize a source write or prove that
-an already-running assistant has refreshed its context.
+For a current-format project, the session guide first regenerates the managed
+copies Git ignores when they are missing or outdated (`sessionSkills`), the same
+synchronization `genesis skills sync` runs, so a fresh clone has its skills at
+the first session; it writes nothing while a copy Git tracks needs a sync. It
+then reports selected-skill maintenance diagnostics, including outdated tracked
+copies and their explicit synchronization command. Those diagnostics are
+returned as structured warnings. Tracked source is never written, and rendering
+does not prove that an already-running assistant has refreshed its context.
 
 `projectTurnContext()` invokes that same optional driver only for
 `scope: "turn"`, returns at most 512 bytes separately from the user message,

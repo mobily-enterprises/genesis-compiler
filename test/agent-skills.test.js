@@ -68,9 +68,10 @@ test('an initialized project contains standard Genesis Agent Skills and managed 
     }
     if (name === 'genesis-project') {
       assert.match(source, /Every Genesis skill runs Genesis operations as this section says/u);
-      // Committed copies pass both Genesis versions that check them: the one on PATH and the project's own.
-      assert.match(source, /refresh the copies with\s+`genesis skills sync` and then `npm exec --no -- genesis skills sync`/u);
-      assert.match(source, /Run no other operation\s+through the project's own `genesis-compiler`/u);
+      // The copies are generated, like node_modules: ignored and regenerated, never committed.
+      assert.match(source, /are generated, like `node_modules`: the project ignores them/u);
+      assert.match(source, /Never commit or hand-edit them/u);
+      assert.doesNotMatch(source, /except as step 4 says/u);
       assert.match(source, /Read the repository-root `package\.json`/u);
       assert.match(source, /manifest's `name` is `genesis-compiler`/u);
       assert.match(source, /npm exec --no -- genesis\s+<arguments>/u);

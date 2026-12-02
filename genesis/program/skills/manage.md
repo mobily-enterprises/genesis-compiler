@@ -37,9 +37,31 @@ produce override diagnostics. No second copy of skill content is maintained.
 `genesis init`, `genesis adopt`, `genesis migrate`, and `genesis stack add`
 synchronize complete standard Agent Skill directories below `.agents/skills/`.
 `syncSkills()` and `genesis skills sync` perform that synchronization alone,
-returning changed paths, preservation diagnostics, and a fresh inspection.
-They do not initialize hooks or project files, migrate formats, build indexes,
-install packages, or execute verification. A second synchronization is a no-op.
+with the OpenCode plugin, returning changed paths, diagnostics, and a fresh
+inspection. They do not initialize hooks or other project files, migrate formats,
+build indexes, install packages, or execute verification. A second
+synchronization is a no-op.
+
+The copies Genesis writes (`.agents/skills/genesis-*`, the manifest, the
+`.claude/skills/genesis-*` links and the OpenCode plugin) come from the Genesis
+that runs it, like `node_modules`, so projects ignore them instead of committing
+them. `genesis skills sync` and `genesis init` append this block to `.gitignore`
+when it lacks any of its lines, recognising the one projects already carry:
+
+```gitignore
+# Genesis writes its own Agent Skill copies here, from the Genesis that runs it; genesis skills sync regenerates them
+/.agents/skills/genesis-*/
+/.agents/skills/.genesis-managed.json
+/.claude/skills/genesis-*
+/.opencode/plugins/genesis-project-guidance.js
+```
+
+Session start runs the same synchronization when copies Git ignores are missing
+or outdated and no copy Git tracks needs one, so a fresh clone has its guidance
+at the first agent start. Each skill file and Claude link is written atomically
+(a temporary beside it, renamed into place), so Claude's four session hooks
+starting at once each leave whole files; there are no locks. Copies Git tracks
+are source: session start never writes them.
 Every project gets the Genesis workflow skills: the project and Program
 skills and one for each pass. A selected Stack piece
 may add one authoritative skill from Genesis or an installed npm package only
@@ -103,23 +125,30 @@ default. The skill requires the agent to establish ownership from task history
 and preserve unrelated edits and the index, without requiring a clean worktree.
 
 The small `.agents/skills/.genesis-managed.json` manifest records only copies
-Genesis owns. Synchronization updates unmodified owned copies, removes an
-unmodified owned skill when its component is deselected, and preserves
-unmanaged or locally modified directories. Skill validation requires standard
+Genesis owns, and a copy it records is always Genesis's: synchronization
+replaces one that differs, edited or unreadable, and removes it when its
+component is deselected. A skill directory the manifest does not record is the
+project's own and is never touched; `genesis-*` names are Genesis's, so a
+project names its own skills otherwise. Skill validation requires standard
 YAML name and description metadata, safe ordinary files, a directory name
 matching the skill name, and relative Markdown references that exist inside the
 same relocatable Skill root.
 
 `inspectSkills()`, `genesis inspect skills`, and the skill portion of `genesis
 check` compare the project copy with both its recorded ownership and its
-currently selected source. An unchanged older managed copy is outdated, not
-current. Customized and unmanaged copies remain preserved. Outdated ownership
+currently selected source. A managed copy that differs, older or edited, is
+outdated, not current; unmanaged copies remain preserved. Outdated ownership
 metadata for an already-current copy is repaired without replacing its files.
 Inspection returns per-skill status for valid copies and diagnostics for missing
-or invalid copies; aggregate precedence is invalid, missing, outdated,
-customized (including unmanaged), then current. `genesis check` fails, with status `failed`
-and exit 2, while that aggregate is missing or outdated, so committed copies
-never go stale silently beside a newer pin; customized copies pass.
+or invalid copies; its aggregate covers the copies Git does not ignore, with
+precedence invalid, missing, outdated, unmanaged, then current. Copies Git
+ignores are a local cache, reported apart as `ignored` (`none`, `current` or
+`stale`). `genesis check` stays read-only and fails, with status `failed` and
+exit 2, while that aggregate is missing or outdated, so tracked copies never go
+stale silently beside a newer pin; ignored copies never fail it. While Git still
+tracks any managed copy, `AGENT_SKILL_COPIES_TRACKED` names the fix:
+`genesis skills sync`, then `git rm -r --cached --ignore-unmatch --` of the
+managed paths, and a commit.
 
 The manifest also records, as `genesisVersion`, the `genesis-compiler` release
 of the Genesis that last synchronized the copies (the one that serves the
@@ -128,7 +157,7 @@ Genesis never downgrades: when the recorded release is newer than its own,
 synchronization installs, replaces and removes nothing (deselected skills and
 Claude links included) and leaves the manifest as it is, and inspection reads
 the copies against that manifest alone, without this Genesis's selection: each
-is current while it is as recorded, customized once changed, missing once gone
+is current while it is as recorded, outdated once changed, missing once gone
 (only that release or a newer one restores it), with an
 `AGENT_SKILL_NEWER_GENESIS` diagnostic naming both releases. So a machine still
 running an older Genesis, after a platform release pinned a newer one, never
@@ -145,7 +174,7 @@ skills. Selected technology skills retain their declared source resolution. Upda
 synchronizing its project copies.
 
 Context, prompt, and session guidance expose maintenance diagnostics without
-changing source. CLI text and JSON carry those same diagnostics. Synchronization
+changing source; session guidance regenerates only copies Git ignores. CLI text and JSON carry those same diagnostics. Synchronization
 does not restart an assistant or rewrite its context; the person or host owns
 the provider's supported refresh lifecycle.
 
@@ -153,7 +182,9 @@ the provider's supported refresh lifecycle.
 
 - `projectGenesis()` — finds the Genesis that serves the project (the running one, or Genesis's own source) and its core skills.
 - `projectSkillPlan()` — resolves core and selected authoritative skill sources.
-- `syncProjectSkills()` — safely reconciles owned copies with project directories.
+- `syncProjectSkills()` — safely reconciles owned copies with project directories, one atomic file write at a time.
+- `syncManagedCopies()` — `genesis skills sync`'s and session start's sync: the skills, their links and manifest, and the OpenCode plugin.
+- `ignoreManagedCopies()` — appends the managed copies' ignore block to `.gitignore` when it lacks any of its lines.
 - `skillStatus()` — classifies ownership and freshness for both inspection and synchronization.
-- `inspectProjectSkills()` — reports current, outdated, customized, missing, or invalid aggregate state.
+- `inspectProjectSkills()` — reports current, outdated, unmanaged, missing, or invalid aggregate state for tracked copies, the ignored copies' state apart, and tracked managed copies.
 - `renderAgentSkillCatalog()` — renders concise progressive-loading entrypoints.
