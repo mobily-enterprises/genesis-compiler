@@ -93,8 +93,11 @@ test('applying a template preserves authored context and history and records the
   assert.equal(await readFile(path.join(target, 'genesis/blueprint.md'), 'utf8'), intent);
   assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
   assert.equal(await readFile(path.join(target, '.gitignore'), 'utf8'),
-    'node_modules\n/.genesis/machine-city.json\n/.genesis/program-city.json\n/.genesis/call-web.json\n',
-    'The starter keeps its ignores and initialization re-adds the City lines');
+    'node_modules\n/.genesis/machine-city.json\n/.genesis/program-city.json\n/.genesis/call-web.json\n'
+      + '# Genesis writes its own Agent Skill copies here, from the Genesis that runs it; genesis skills sync regenerates them\n'
+      + '/.agents/skills/genesis-*/\n/.agents/skills/.genesis-managed.json\n/.claude/skills/genesis-*\n'
+      + '/.opencode/plugins/genesis-project-guidance.js\n',
+    'The starter keeps its ignores and initialization re-adds the City lines and the managed copies\' block');
   assert.equal(await readFile(path.join(target, 'genesis/subsystems.md'), 'utf8'),
     await readFile(path.join(source, 'genesis/subsystems.md'), 'utf8'),
     'The empty destination bootstrap must not replace the starter map that owns its Program');

@@ -37,7 +37,9 @@ test('init ignores the derived Cities without claiming an authored .gitignore', 
   assert.equal((await inspectProject({ projectRoot: older })).templateEligible, true, 'an earlier release\'s ignore lines remain Genesis bootstrap');
   const root = await project(t);
   await initialize({ projectRoot: root });
-  const lines = '/.genesis/machine-city.json\n/.genesis/program-city.json\n/.genesis/call-web.json\n';
+  // The Cities' lines, then the block of the copies Genesis writes into the project.
+  const copies = '# Genesis writes its own Agent Skill copies here, from the Genesis that runs it; genesis skills sync regenerates them\n/.agents/skills/genesis-*/\n/.agents/skills/.genesis-managed.json\n/.claude/skills/genesis-*\n/.opencode/plugins/genesis-project-guidance.js\n';
+  const lines = `/.genesis/machine-city.json\n/.genesis/program-city.json\n/.genesis/call-web.json\n${copies}`;
   assert.equal(await readFile(path.join(root, '.gitignore'), 'utf8'), lines);
   await initialize({ projectRoot: root });
   assert.equal(await readFile(path.join(root, '.gitignore'), 'utf8'), lines);
@@ -47,7 +49,7 @@ test('init ignores the derived Cities without claiming an authored .gitignore', 
   await writeFile(path.join(authored, '.gitignore'), 'dist\n.genesis/program-city.json');
   await initialize({ projectRoot: authored });
   assert.equal(await readFile(path.join(authored, '.gitignore'), 'utf8'),
-    'dist\n.genesis/program-city.json\n/.genesis/machine-city.json\n/.genesis/call-web.json\n');
+    `dist\n.genesis/program-city.json\n/.genesis/machine-city.json\n/.genesis/call-web.json\n${copies}`);
   assert.equal((await inspectProject({ projectRoot: authored })).state, 'adoption');
 });
 

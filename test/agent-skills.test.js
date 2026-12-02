@@ -197,18 +197,22 @@ test('check rejects a local Markdown reference that escapes the managed skill ro
   assert.equal(reference.target, '../../reference/autogen/PATTERN_INDEX.md');
 });
 
-test('skill synchronization preserves a locally customized managed skill', async (t) => {
+test('skill synchronization replaces a hand-edited or unreadable managed skill: a managed copy is always Genesis\'s', async (t) => {
   const root = await testProject(t, { stack: [] });
   const location = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
-  const customized = `${await readFile(location, 'utf8')}\nProject cleanup rule.\n`;
-  await writeFile(location, customized);
+  const original = await readFile(location, 'utf8');
+  await writeFile(location, `${original}\nProject cleanup rule.\n`);
+  await writeFile(path.join(root, '.agents/skills/genesis-review/SKILL.md'), '');
 
+  assert.equal((await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) })).status, 'invalid');
   const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
   const inspected = await inspectProjectSkills({ projectRoot: root, stack: await readStack(root) });
 
-  assert.equal(await readFile(location, 'utf8'), customized);
-  assert.equal(result.diagnostics.some(({ code }) => code === 'AGENT_SKILL_CUSTOMIZED'), true);
-  assert.equal(inspected.status, 'customized');
+  assert.equal(await readFile(location, 'utf8'), original);
+  assert.equal(result.changedFiles.includes('.agents/skills/genesis-deslop/SKILL.md'), true);
+  assert.equal(result.changedFiles.includes('.agents/skills/genesis-review/SKILL.md'), true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(inspected.status, 'current');
 });
 
 test('skill synchronization repairs stale ownership metadata for an authoritative current copy', async (t) => {
@@ -284,7 +288,10 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   assert.equal(result.status, 'updated');
   assert.equal(result.inspection.status, 'current');
   assert.equal(result.changedFiles.includes(relativeSkill), true);
-  assert.equal(result.changedFiles.every((file) => file.startsWith('.agents/skills/')), true);
+  assert.deepEqual(result.changedFiles.filter((file) => !file.startsWith('.agents/skills/')), [
+    '.gitignore',
+    '.opencode/plugins/genesis-project-guidance.js',
+  ]);
   assert.equal(await readFile(skillPath, 'utf8'), expected);
   const repeated = await syncSkills({ projectRoot: root });
   assert.equal(repeated.status, 'unchanged');
@@ -294,12 +301,12 @@ test('CLI and API detect an installed package upgrade and explicitly synchronize
   assert.equal(plainSync.code, 0, plainSync.stderr);
   assert.match(plainSync.stdout, /skills: unchanged/u);
   assert.deepEqual(await Promise.all(projectFiles.map((name) => readFile(path.join(root, 'genesis', name), 'utf8'))), projectBefore);
-  for (const absent of ['.genesis', '.codex', '.opencode', 'verification-ran']) {
+  for (const absent of ['.genesis', '.codex', 'verification-ran']) {
     await assert.rejects(access(path.join(root, absent)), { code: 'ENOENT' });
   }
 });
 
-test('check fails when a selected managed skill this Genesis ships is missing, and passes on customized copies', async (t) => {
+test('check fails when a selected managed skill this Genesis ships is missing or was edited', async (t) => {
   const root = await testProject(t, { stack: [] });
   await rm(path.join(root, '.agents/skills/genesis-review'), { recursive: true, force: true });
   const missing = await checkProject({ projectRoot: root });
@@ -307,17 +314,17 @@ test('check fails when a selected managed skill this Genesis ships is missing, a
   assert.equal(missing.status, 'failed');
   assert.match(missing.guidance, /genesis skills sync/u);
   assert.equal((await runCliInProcess(['check', '--project-root', root])).code, 2);
-  await syncSkills({ projectRoot: root });
-  // A copy the project changed on purpose is its own, and the check keeps it.
+  await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
+  // A managed copy is always Genesis's: one changed by hand is outdated, as a stale one is.
   const location = path.join(root, '.agents/skills/genesis-deslop/SKILL.md');
   await writeFile(location, `${await readFile(location, 'utf8')}\nProject cleanup rule.\n`);
-  const customized = await checkProject({ projectRoot: root });
-  assert.equal(customized.skills, 'customized');
-  assert.notEqual(customized.status, 'failed');
+  const edited = await checkProject({ projectRoot: root });
+  assert.equal(edited.skills, 'outdated');
+  assert.equal(edited.status, 'failed');
 });
 
-test('upgrading a skill package preserves both customized and unmanaged project copies', async (t) => {
-  for (const ownership of ['customized', 'unmanaged']) {
+test('upgrading a skill package replaces an edited managed copy and preserves an unmanaged one', async (t) => {
+  for (const ownership of ['managed', 'unmanaged']) {
     const root = await testProject(t, {
       stack: ['example-framework'],
       stackPackages: ['external-skill-stack'],
@@ -334,11 +341,11 @@ test('upgrading a skill package preserves both customized and unmanaged project 
       await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     }
     const before = await inspectSkills({ projectRoot: root });
-    assert.equal(before.skills.find(({ name }) => name === 'example-framework').status, ownership);
+    assert.equal(before.skills.find(({ name }) => name === 'example-framework').status, ownership === 'managed' ? 'outdated' : 'unmanaged');
     const result = await syncSkills({ projectRoot: root });
-    assert.equal(result.inspection.status, 'customized');
-    assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), false);
-    assert.equal(await readFile(location, 'utf8'), custom);
+    assert.equal(result.inspection.status, ownership === 'managed' ? 'current' : 'unmanaged');
+    assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), ownership === 'managed');
+    assert.equal(await readFile(location, 'utf8'), ownership === 'managed' ? `${original}\nNew upstream instruction.\n` : custom);
   }
 });
 
@@ -404,6 +411,11 @@ async function skillFiles(root) {
 
 test('an older Genesis leaves the copies a newer Genesis wrote as they are, and says so', async (t) => {
   const root = await testProject(t, { stack: [] });
+  // The copies stay ones Git would offer for commit (no ignore block), whose state the check reads.
+  const syncSkills = async () => ({
+    ...await syncProjectSkills({ projectRoot: root, stack: await readStack(root) }),
+    inspection: await inspectSkills({ projectRoot: root }),
+  });
   const manifestPath = path.join(root, '.agents/skills/.genesis-managed.json');
   const own = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
   assert.equal(JSON.parse(await readFile(manifestPath, 'utf8')).genesisVersion, own, 'a sync records the release that wrote the copies');
@@ -447,10 +459,12 @@ test('an older Genesis leaves the copies a newer Genesis wrote as they are, and 
   const session = await projectSessionContext({ projectRoot: root });
   assert.equal(session.output.includes('Path: `.agents/skills/genesis-future-pass/SKILL.md`'), true);
 
-  // A copy changed since the newer Genesis wrote it is the project's own, as ever.
+  // A copy changed since the newer Genesis wrote it is outdated, and only that Genesis or a newer one restores it.
   const projectSkill = path.join(root, '.agents/skills/genesis-project/SKILL.md');
   await writeFile(projectSkill, `${newer}\nA project rule.\n`);
-  assert.equal((await inspectSkills({ projectRoot: root })).status, 'customized');
+  const edited = await inspectSkills({ projectRoot: root });
+  assert.equal(edited.status, 'outdated');
+  assert.match(edited.diagnostics.find(({ code }) => code === 'AGENT_SKILL_OUTDATED').message, /genesis-compiler 99\.0\.0 or newer restores it/u);
   await writeFile(projectSkill, newer);
 
   // A writer no newer than this Genesis, or none recorded (a manifest written before it was recorded), is inspected and
@@ -536,16 +550,19 @@ description: Stock Vue instructions owned outside Genesis.
   assert.deepEqual((await readStack(root)).components.map(({ id }) => id), ['nodejs', 'vue']);
 });
 
-test('deselecting a Stack component removes only its unmodified managed skill', async (t) => {
+test('deselecting a Stack component removes its managed skill, edited or not', async (t) => {
   const root = await testProject(t, {
     stack: ['example-framework'],
     stackPackages: ['external-skill-stack'],
   });
+  const location = path.join(root, '.agents/skills/example-framework/SKILL.md');
+  await writeFile(location, `${await readFile(location, 'utf8')}\nA hand edit.\n`);
   await writeFile(path.join(root, 'genesis/stack.md'), '# Stack\n\n## Components\n');
 
   const result = await syncProjectSkills({ projectRoot: root, stack: await readStack(root) });
 
   assert.equal(result.changedFiles.includes('.agents/skills/example-framework/SKILL.md'), true);
+  assert.deepEqual(result.diagnostics, []);
   await assert.rejects(access(path.join(root, '.agents/skills/example-framework/SKILL.md')));
   await access(path.join(root, '.agents/skills/genesis-project/SKILL.md'));
 });
