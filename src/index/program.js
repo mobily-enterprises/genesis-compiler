@@ -8,6 +8,8 @@ import { normalizeRelative, textCache } from './utils.js';
 
 const SOURCE_LINE = /^- (Main: )?`([^`]+)`$/u;
 const TITLE_LINE = /^#\s+\S/u;
+// A CommonMark code fence's opening or closing line: three or more backticks or tildes, indented at most three spaces.
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
 // The latest texts seen at each Program path, with what they parse to: an unchanged module is not parsed again on the
 // next inspection, an edited one is, and one that fails to parse is never kept.
 const parsedModules = textCache({ keys: 1024 });
@@ -174,10 +176,26 @@ function moduleSources(lines, sections, programPath) {
   return { entries, main: mains[0] };
 }
 
-function moduleContents(lines, titleIndex, programPath) {
+// Whether each line is Markdown structure rather than fenced code: a `#` comment quoted in a code block is not a heading.
+function outsideFences(lines) {
+  let fence = null;
+  return lines.map((line) => {
+    const match = FENCE_LINE.exec(line);
+    if (fence === null) {
+      if (match && !(match[1][0] === '`' && match[2].includes('`'))) fence = match[1];
+      return fence === null;
+    }
+    if (match && match[1][0] === fence[0] && match[1].length >= fence.length && !match[2].trim()) fence = null;
+    return false;
+  });
+}
+
+function moduleContents(lines, structural, titleIndex, programPath) {
   const title = lines[titleIndex].replace(/^#\s+/u, '').trim();
   const headings = [];
-  for (const [index, line] of lines.entries()) if (line.startsWith('##') && /^##\s+/u.test(line)) headings.push({ line, index });
+  for (const [index, line] of lines.entries()) {
+    if (structural[index] && line.startsWith('##') && /^##\s+/u.test(line)) headings.push({ line, index });
+  }
   const sections = moduleSections(headings, programPath);
   const { entries, main } = moduleSources(lines, sections, programPath);
   const nextHeading = headings.find(({ index }) => index > sections.contract);
@@ -217,14 +235,15 @@ function moduleContents(lines, titleIndex, programPath) {
 // One module's parse, or its refusal: its one title, its path's identity and its sections.
 function parseModule(source, programPath) {
   const lines = source.replace(/\r\n?/gu, '\n').split('\n');
+  const structural = outsideFences(lines);
   const titleLines = [];
-  for (const [index, line] of lines.entries()) if (line.startsWith('#') && TITLE_LINE.test(line)) titleLines.push(index + 1);
+  for (const [index, line] of lines.entries()) if (structural[index] && TITLE_LINE.test(line)) titleLines.push(index + 1);
   if (titleLines.length !== 1) {
     refuse('PROGRAM_INVALID', programPath, titleLines[1], titleLines.length
       ? `has a second \`# \` title (the first is on line ${titleLines[0]}); keep one title and make its sections \`## \` headings.`
       : 'has no title; start it with one `# <operation name>` line.');
   }
-  return { identity: moduleIdentity(programPath), contents: moduleContents(lines, titleLines[0] - 1, programPath) };
+  return { identity: moduleIdentity(programPath), contents: moduleContents(lines, structural, titleLines[0] - 1, programPath) };
 }
 
 export async function inspectProgram(projectRoot) {

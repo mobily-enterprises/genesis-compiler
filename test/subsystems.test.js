@@ -174,6 +174,17 @@ test('a project-root owner cannot take a one-letter subsystem anchor', async t =
   assert.equal((await inspectProgram(root)).modules[0].mainSource, 'a/forms.js');
 });
 
+test('lines inside fenced code blocks are content, never a module\'s title or sections', async t => {
+  const root = await fixture(t);
+  // A session stopped at "has a second `# ` title" for a gitignore comment quoted in a module's contract.
+  const contract = 'Adds this block:\n\n```gitignore\n# Generated copies\n/build/\n```\n\n~~~~markdown\n## Sources\n```\n## Public contract\n~~~~\n\nDone.';
+  await writeFile(path.join(root, file), `# Render\n\n## Sources\n- Main: \`src/forms.js\`\n\n## Public contract\n${contract}\n\n## Implementation map\n- render\n`);
+  const [module] = (await inspectProgram(root)).modules;
+  assert.equal(module.title, 'Render');
+  assert.equal(module.publicContract, contract);
+  assert.equal(module.implementationMap, '- render');
+});
+
 test('every Program refusal names the module, its line, what to change and where the format is', async t => {
   const root = await fixture(t);
   const guide = 'See Program modules in `genesis --help`.';
