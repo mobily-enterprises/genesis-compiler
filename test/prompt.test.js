@@ -867,8 +867,10 @@ test('identity, quality, data, security, user experience, speed and test passes 
 // The passes added since genesis-compiler 1.10.21, recorded in genesis/passes-added.json.
 const ADDED_PASSES = ['review', 'test-pass', 'ui-masterclass-pass'];
 // The passes that run only when a person names them: recommended on request alone, with no run over a base a host
-// chooses, and left out of a Master pass that names no passes.
-const ONLY_WHEN_NAMED = ['ui-masterclass-pass'];
+// chooses, and left out of a Master pass that names no passes, in their Master order.
+const ONLY_WHEN_NAMED = ['identity-pass', 'ui-masterclass-pass'];
+// When a host suggests a person ask for the identity pass: it decides the app's look once.
+const IDENTITY_HINT = 'only when a person asks for it by name: once a first working version exists, and again only for a rebrand or a big new area, named as its scope';
 // The passes that commit their work as they go in every run, so their record lands in their last commit.
 const COMMITS_AS_IT_GOES = ['ui-masterclass-pass'];
 
@@ -890,7 +892,7 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       request: `${pass.title}: the changes since base commit {base}, judged against the whole app.`,
       deep: `${pass.title} deeply: the changes since base commit {base}, judged against the whole app.`,
     }, pass.id);
-    assert.ok((ONLY_WHEN_NAMED.includes(pass.id) ? ['on-request'] : ['after-change', 'first-version', 'periodic']).includes(pass.recommend.when), pass.id);
+    assert.ok((ONLY_WHEN_NAMED.includes(pass.id) ? ['on-request'] : ['after-change', 'periodic']).includes(pass.recommend.when), pass.id);
     // A pass names the whole app, and a project with no completed run offers the whole run and the deep run.
     assert.match(pass.request, /the whole app/u);
     const { files, lines } = pass.runs[1];
@@ -942,7 +944,7 @@ test('passes list each pass with its metadata and whether the selected Stack gui
   // The review fixes what it finds, each defect after its failing test, rather than changing only tests.
   assert.match(byId.review.description, /fixing each defect after its failing test\.$/u);
   assert.equal(byId['identity-pass'].title, 'Visual identity');
-  assert.deepEqual(byId['identity-pass'].recommend, { when: 'first-version', hint: 'once a first working version exists' });
+  assert.deepEqual(byId['identity-pass'].recommend, { when: 'on-request', hint: IDENTITY_HINT });
   for (const id of ['quality-pass', 'data-pass']) {
     assert.deepEqual(byId[id].recommend, {
       when: 'periodic',
@@ -1436,6 +1438,48 @@ const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task 
 test('the Master pass has a place for every pass, the review first, then the tests, then security, and Deslop last', () => {
   assert.deepEqual(MASTER_PASS.order, MASTER_ORDER);
   assert.deepEqual([...MASTER_PASS.order].sort(), PASSES.map(({ task }) => task).sort(), 'a pass added later takes a place in the order');
+});
+
+// The identity pass decides the app's look once: run again on every whole-app Master pass, it would rethink the seed
+// colour, logo and artwork, and a look that keeps shifting is worse than one that is merely good.
+test('the identity pass runs only when a person names it: never scheduled, never over a base a host chose, and in a Master pass only when named, in its place', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  const base = await commitAll(root, 'Where a piece of work started');
+  const listing = await inspectPasses({ projectRoot: root });
+  const identity = listing.passes.find(({ id }) => id === 'identity-pass');
+  // A host offers it for a person to ask for: once a first working version exists, then for a rebrand or a big new area.
+  assert.deepEqual(identity.recommend, { when: 'on-request', hint: IDENTITY_HINT });
+  // It keeps its own runs, and offers no run over a base, so no host runs it after a plan.
+  assert.deepEqual(identity.runs.map(({ id }) => id), ['whole', 'deep']);
+  assert.equal(identity.sinceBase, null);
+  for (const request of [
+    `Visual identity: the changes since base commit ${base}, judged against the whole app.`,
+    `Visual identity deeply: the changes since base commit ${base}, judged against the whole app.`,
+  ]) {
+    await assert.rejects(generatePrompt({ projectRoot: root, task: 'identity-pass', request }), { code: 'PASS_REQUEST_INVALID' }, request);
+  }
+  // It keeps its place in the Master order, after the user experience pass; a Master pass that names no passes leaves
+  // it out and says so, and the listing names it apart.
+  assert.equal(MASTER_PASS.order.indexOf('identity-pass'), MASTER_PASS.order.indexOf('ux-pass') + 1);
+  assert.equal(listing.master.passes.includes('identity-pass'), false);
+  assert.deepEqual(listing.master.onlyWhenNamed, ['identity-pass', 'ui-masterclass-pass']);
+  for (const request of [undefined, 'Master pass the whole app.']) {
+    const prompt = await masterPrompt(root, request);
+    assert.deepEqual(masterList(prompt).map(({ task }) => task), listing.master.passes, String(request));
+    assert.match(prompt, /It leaves out the Visual identity and the UI masterclass pass, which run only when a request names them\./u, String(request));
+  }
+  // Named, by title, id or without "pass", it runs as its own Deep run in its place in the order.
+  const selected = listing.master.runs[0].selectedRequest;
+  for (const name of ['Visual identity', 'identity-pass', 'identity']) {
+    const prompt = await masterPrompt(root, selected.replace('{passes}', `deslop, ${name}, security`));
+    assert.deepEqual(masterList(prompt), [
+      { title: 'Security pass', task: 'security-pass', request: 'Security pass the whole app deeply.' },
+      { title: 'Visual identity', task: 'identity-pass', request: 'Give the whole app its visual identity deeply.' },
+      { title: 'Deslop', task: 'deslop', request: 'Deslop the whole app deeply.' },
+    ], name);
+    assert.doesNotMatch(prompt, /It leaves out/u, name);
+  }
 });
 
 test('the repositories the app is built from are in the whole app: deep runs are sized over them and the scope names them', async (t) => {

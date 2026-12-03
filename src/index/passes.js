@@ -6,14 +6,16 @@
  * The task's request when none is given is the task's own (prompt.js), which for Deslop and the UI pass stays the
  * agent's own changes.
  * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
- * (`when`: `after-change`, `first-version` or `periodic`), never a schedule. A host may also run a pass over the
+ * (`when`: `after-change`, `periodic` or `on-request`), never a schedule. A host may also run a pass over the
  * changes since a base commit it chooses, such as where a piece of work started (baseRequest); Genesis never records
  * those runs, so they never move the pass's last completed run.
  * `selfContained` marks a pass whose prompt carries all its instructions, without its skill: it was a task before it
  * was a pass, so it still runs as that task, and over a base, where the Genesis that serves the project lacks the pass.
  * `onlyWhenNamed` marks a pass that runs only when a person asks for it by name: its recommendation is `on-request`,
  * never a schedule; it has no run over a base, which a host runs after a plan; and a Master pass that names no passes
- * leaves it out. `commitsAsItGoes` marks a pass that commits its own work step by step in every run, as a deep run
+ * leaves it out. The identity pass is one: it decides the app's look once, and run again by every whole-app Master pass
+ * it would rethink the seed colour, logo and artwork; a look that keeps shifting is worse than one that is merely good.
+ * `commitsAsItGoes` marks a pass that commits its own work step by step in every run, as a deep run
  * does, so its record lands as its run's last commit.
  */
 export const PASSES = Object.freeze([
@@ -41,11 +43,15 @@ export const PASSES = Object.freeze([
     task: 'identity-pass',
     title: 'Visual identity',
     description: 'Gives the app a look of its own: one seed colour, artwork drawn for its content, a logo, empty states, a loading screen and a sign-in page.',
-    recommend: { when: 'first-version', hint: 'once a first working version exists' },
+    recommend: {
+      when: 'on-request',
+      hint: 'only when a person asks for it by name: once a first working version exists, and again only for a rebrand or a big new area, named as its scope',
+    },
     request: 'Give the whole app its visual identity.',
     section: 'Identity pass',
     field: 'identityPass',
     heading: 'SELECTED STACK IDENTITY PASS GUIDANCE',
+    onlyWhenNamed: true,
   },
   {
     task: 'quality-pass',
@@ -140,7 +146,8 @@ export const PASSES = Object.freeze([
  * later pass's own checks and the final whole run use a correct, fast suite, then security, so later passes build on the
  * access it fixes, and Deslop last, so it cleans up after what the others changed. Every pass has a place in `order`; a
  * pass added later takes one there. A pass that runs only when named keeps its place, and a Master pass runs it there
- * only when its request names it: the UI masterclass pass just before the UI pass, which then checks what it built.
+ * only when its request names it: the identity pass after the user experience pass, and the UI masterclass pass just
+ * before the UI pass, which then checks what it built.
  */
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',

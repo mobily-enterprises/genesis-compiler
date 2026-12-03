@@ -181,12 +181,12 @@ whole app.` or its deep form (`baseRequest()`, listed as each pass's
 `sinceBase`); it refuses a base that is not a commit with
 `PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
 `PASS RECORD` step, so the pass's last completed run never moves.
-A pass marked `onlyWhenNamed`, the UI masterclass pass, runs only when a person
+A pass marked `onlyWhenNamed`, the identity or the UI masterclass pass, runs only when a person
 names it: its `recommend.when` is `on-request`, its `sinceBase` is null and
 `baseRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
 runs it after a plan, and a Master pass that names no passes leaves it out
 (`masterSelection()` returns it as `left`, and `masterPassSection()` says so).
-A pass marked `commitsAsItGoes`, the same pass, commits its work in every run,
+A pass marked `commitsAsItGoes`, the UI masterclass pass, commits its work in every run,
 so `passRecordStep()` commits its record as the run's last commit, as a deep
 run's.
 A run over the changes since a commit (since-last, a base, their deep forms, or

@@ -1,13 +1,16 @@
 ---
 name: genesis-identity-pass
-description: Give software a visual identity of its own (one seed colour, artwork drawn in code for each kind of content, a logo, empty states, a loading screen and a sign-in page) through an explicitly requested identity pass over the whole app, a named section, or the agent's own changes. Use when asked for a visual identity, a look, artwork or a logo, or to make an app look designed rather than like a default template.
+description: Give software a visual identity of its own (one seed colour, artwork drawn in code for each kind of content, a logo, empty states, a loading screen and a sign-in page) through an explicitly requested identity pass over the whole app, a named section, or the agent's own changes. Use when asked for a visual identity, a look, artwork or a logo, or to make an app look designed rather than like a default template; never automatically, after a plan, or in a Master pass that does not name it.
 ---
 
 # Genesis identity pass
 
 Give the software a look of its own, drawn in code, so it reads as designed
 rather than as a default template. An identity pass is explicit: never run it
-merely because implementation finished.
+merely because implementation finished. It decides the look once, so it runs
+only when a person asks for it by name: once a first working version exists,
+and again only for a rebrand or a big new area, named as its scope. It is never
+run after a plan, and a Master pass runs it only when its request names it.
 
 Run Genesis operations as the "Run Genesis commands" section of
 `.agents/skills/genesis-project/SKILL.md` says, resolving the invocation once,

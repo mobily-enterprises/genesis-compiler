@@ -767,7 +767,10 @@ genesis inspect passes --json
 
 The identity pass gives the software a look of its own: one seed colour, art
 drawn in code for each kind of content, a logo, empty states, a loading screen
-and sign-in. The quality pass makes loading, empty, error and refused states,
+and sign-in. It decides the look once, so it runs only when you ask for it by
+name: once a first working version exists, and again only for a rebrand or a
+big new area, named as its scope; never after a plan, and in a Master pass only
+when named. The UI pass is the one that runs again and again. The quality pass makes loading, empty, error and refused states,
 edge cases and accessibility hold up, proved by using the software. The data
 pass makes queries, constraints, migrations and indexes hold up at real sizes,
 proved by counts. The security pass makes every way in refuse what it should
@@ -821,7 +824,7 @@ A Master pass runs every pass deeply, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
 one order: review, test, security, data, quality, speed, user experience,
 visual identity, UI masterclass, UI and Deslop. Without names it leaves out the
-UI masterclass pass, which runs only when named. Each pass is its own Deep run from its own prompt, and is committed
+visual identity and UI masterclass passes, which run only when named. Each pass is its own Deep run from its own prompt, and is committed
 with lint and the tests covering its changes passing, in one run, before the
 next starts; the whole test suite
 runs once, at the end, only with the person's OK, and every pass is recorded

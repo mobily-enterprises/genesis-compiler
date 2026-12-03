@@ -116,7 +116,8 @@ test('the UI masterclass pass runs only when a person names it: never recommende
   const listed = listing.passes.find(({ id }) => id === ID);
   // A host never schedules it: its hint says it runs on request alone.
   assert.deepEqual(listed.recommend, { when: 'on-request', hint: 'only when a person asks for it by name: it is rare, long and costly' });
-  for (const other of listing.passes.filter(({ id }) => id !== ID)) assert.notEqual(other.recommend.when, 'on-request', other.id);
+  // Only the passes that run only when named are recommended on request: this one and the identity pass.
+  assert.deepEqual(listing.passes.filter(({ recommend }) => recommend.when === 'on-request').map(({ id }) => id), ['identity-pass', ID]);
   // A host runs a pass over a base after a plan; this pass offers no such run, and refuses its request.
   assert.equal(listed.sinceBase, null);
   for (const request of [
@@ -134,13 +135,13 @@ test('the UI masterclass pass runs only when a person names it: never recommende
   assert.ok(MASTER_PASS.order.includes(ID));
   assert.equal(MASTER_PASS.order.indexOf(ID), MASTER_PASS.order.indexOf('ui-pass') - 1);
   // A Master pass that names no passes leaves it out, and says so; the listing names it apart, as a pass to name.
-  const everyOther = MASTER_PASS.order.filter((id) => id !== ID);
+  const everyOther = MASTER_PASS.order.filter((id) => !['identity-pass', ID].includes(id));
   assert.deepEqual(listing.master.passes, everyOther);
-  assert.deepEqual(listing.master.onlyWhenNamed, [ID]);
+  assert.deepEqual(listing.master.onlyWhenNamed, ['identity-pass', ID]);
   for (const request of [undefined, 'Master pass the whole app.']) {
     const { prompt } = await generatePrompt({ projectRoot: root, task: 'master-pass', request });
     assert.deepEqual(masterList(prompt).map(({ task }) => task), everyOther, String(request));
-    assert.match(prompt, /It leaves out the UI masterclass pass, which runs only when a request names it\./u, String(request));
+    assert.match(prompt, /It leaves out the Visual identity and the UI masterclass pass, which run only when a request names them\./u, String(request));
   }
   // Named, by title, id or without "pass", it runs as its own Deep run in its place in the order, and records itself.
   const selected = listing.master.runs[0].selectedRequest;

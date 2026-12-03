@@ -9,7 +9,7 @@ for that (see [Runs over a base](#runs-over-a-base)). Genesis has eleven:
 |---|---|---|---|
 | Deslop | `deslop` | `Deslop the whole app.` | Simplifies the app's code without changing what it does. See [Deslop](deslop.md). |
 | UI pass | `ui-pass` | `UI pass the whole app.` | Makes screens exact to the Stack's design rules. See [UI pass](ui-pass.md). |
-| Visual identity | `identity-pass` | `Give the whole app its visual identity.` | Gives the software a look of its own. |
+| Visual identity | `identity-pass` | `Give the whole app its visual identity.` | Gives the software a look of its own. It decides the look once, so it runs only when a person names it. |
 | Quality pass | `quality-pass` | `Quality pass the whole app.` | Makes states, edge cases, refusals and accessibility hold up in use. |
 | Data pass | `data-pass` | `Data pass the whole app.` | Makes queries, constraints, migrations and indexes hold up at real sizes. |
 | Security pass | `security-pass` | `Security pass the whole app.` | Makes every way in refuse what it should, each fix proved by trying the attack. |
@@ -33,12 +33,18 @@ instructions (`selfContained` in `src/index/passes.js`). A project whose own
 Genesis predates the Review pass still runs the review task and its runs over a
 base; it has no Review run of its own, Deep run or record until it updates.
 
-The UI masterclass pass runs only when a person asks for it by name
-(`onlyWhenNamed` in `src/index/passes.js`): its recommendation is `on-request`,
-it offers no run over a base, so a host never runs it after a plan, and a
-Master pass runs it only when its request names it. It commits its own work as
-it goes in every run (`commitsAsItGoes`), so its record step commits the record
-as the run's last commit. See [the UI masterclass pass](ui-masterclass-pass.md).
+The visual identity pass and the UI masterclass pass run only when a person
+asks for them by name (`onlyWhenNamed` in `src/index/passes.js`): their
+recommendation is `on-request`, they offer no run over a base, so a host never
+runs them after a plan, and a Master pass runs them only when its request names
+them. The identity pass decides the app's look once: run again by every
+whole-app Master pass, it would rethink the seed colour, logo and artwork, and a
+look that keeps shifting is worse than one that is merely good. So it runs once
+a first working version exists, and again only for a rebrand or a big new area,
+named as its scope; the UI pass is the one that runs again and again. The UI
+masterclass pass commits its own work as it goes in every run
+(`commitsAsItGoes`), so its record step commits the record as the run's last
+commit. See [the UI masterclass pass](ui-masterclass-pass.md).
 
 ## Runs
 
@@ -96,9 +102,9 @@ runs, so it never moves the pass's last completed run, which stays with the
 whole, deep and since-last runs a person starts. A base that is not a commit
 of the repository is refused with `PASS_REQUEST_INVALID`.
 
-A pass that runs only when named, the UI masterclass pass, has no run over a
-base: its `sinceBase` is null and its base requests are refused with
-`PASS_REQUEST_INVALID`, so no host runs it after a plan.
+A pass that runs only when named, the visual identity or the UI masterclass
+pass, has no run over a base: its `sinceBase` is null and its base requests are
+refused with `PASS_REQUEST_INVALID`, so no host runs it after a plan.
 
 ```bash
 genesis prompt --task review "Review: the changes since base commit a1b2c3d, judged against the whole app."
@@ -238,15 +244,15 @@ run, and one whole-suite run at the
 end, only with the person's OK. It is explicit, like every pass.
 
 - **Which passes.** `Master pass the whole app.` runs every pass the project's
-  own Genesis offers, except a pass that runs only when named, the UI
-  masterclass pass, which it leaves out and says so. Naming passes in brackets after "Master pass" runs only
+  own Genesis offers, except the passes that run only when named, the visual
+  identity and UI masterclass passes, which it leaves out and says so. Naming passes in brackets after "Master pass" runs only
   those, for example `Master pass (security, data, deslop) the whole app.`: a
   pass's id or title works, with or without "pass", separated by commas or
   "and". A name no offered pass has is refused with `PASS_UNKNOWN`, naming the
   passes it can run; any other request is refused with `PASS_REQUEST_INVALID`.
 - **In one order**, whatever order they were named in: review, test, security,
-  data, quality, speed, user experience, visual identity, UI masterclass (when
-  named), UI, Deslop. The
+  data, quality, speed, user experience, visual identity (when named), UI
+  masterclass (when named), UI, Deslop. The
   review comes first so every later pass starts from tested work, the Test pass
   next so every later pass's own checks and the final whole run use a correct,
   fast suite, security next so later passes build on the access it fixes, and
@@ -351,35 +357,35 @@ genesis inspect passes --json
   "unavailable": null,
   "passes": [
     {
-      "id": "identity-pass",
-      "title": "Visual identity",
-      "description": "Gives the app a look of its own: one seed colour, artwork drawn for its content, a logo, empty states, a loading screen and a sign-in page.",
-      "recommend": { "when": "first-version", "hint": "once a first working version exists" },
-      "request": "Give the whole app its visual identity.",
-      "skill": "genesis-identity-pass",
+      "id": "quality-pass",
+      "title": "Quality pass",
+      "description": "Makes the app hold up in use: loading, empty and error states, edge cases, refusals the person understands and accessibility, checked by using it.",
+      "recommend": { "when": "periodic", "hint": "after a stretch of changes, about every few weeks of active work" },
+      "request": "Quality pass the whole app.",
+      "skill": "genesis-quality-pass",
       "stackGuidance": true,
       "lastRun": "2026-03-01T10:20:30Z",
       "unavailable": null,
       "runs": [
-        { "id": "whole", "label": "Whole app", "request": "Give the whole app its visual identity." },
+        { "id": "whole", "label": "Whole app", "request": "Quality pass the whole app." },
         {
           "id": "since-last",
           "label": "Since last completed (a1b2c3d, 42 commits)",
-          "request": "Visual identity: the changes since commit a1b2c3d, judged against the whole app.",
+          "request": "Quality pass: the changes since commit a1b2c3d, judged against the whole app.",
           "commit": "a1b2c3d",
           "commitsSince": 42
         },
         {
           "id": "deep",
           "label": "Deep (412 files, 38,950 lines)",
-          "request": "Give the whole app its visual identity deeply.",
+          "request": "Quality pass the whole app deeply.",
           "files": 412,
           "lines": 38950
         }
       ],
       "sinceBase": {
-        "request": "Visual identity: the changes since base commit {base}, judged against the whole app.",
-        "deep": "Visual identity deeply: the changes since base commit {base}, judged against the whole app."
+        "request": "Quality pass: the changes since base commit {base}, judged against the whole app.",
+        "deep": "Quality pass deeply: the changes since base commit {base}, judged against the whole app."
       }
     }
   ],
@@ -392,8 +398,8 @@ genesis inspect passes --json
     "lastRun": "2026-03-01T12:00:00Z",
     "lastPasses": ["security-pass", "data-pass", "deslop"],
     "unavailable": null,
-    "passes": ["review", "test-pass", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "identity-pass", "ui-pass", "deslop"],
-    "onlyWhenNamed": ["ui-masterclass-pass"],
+    "passes": ["review", "test-pass", "security-pass", "data-pass", "quality-pass", "speed-pass", "ux-pass", "ui-pass", "deslop"],
+    "onlyWhenNamed": ["identity-pass", "ui-masterclass-pass"],
     "runs": [
       {
         "id": "whole",
@@ -437,10 +443,10 @@ files.
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   <run request>` or `generatePrompt({ task: id, request: run.request })`.
 - `title` and `description` are short display text.
-- `recommend.when` is `after-change` (Deslop, the UI pass and the review), `first-version`
-  (identity) or `periodic` (quality, data, security, user experience and
-  speed), or `on-request` (the UI masterclass pass), which a host never
-  suggests or schedules: it offers the pass for a person to ask for by name;
+- `recommend.when` is `after-change` (Deslop, the UI pass and the review),
+  `periodic` (quality, data, security, user experience, speed and test), or
+  `on-request` (the visual identity and UI masterclass passes), which a host
+  never suggests or schedules: it offers the pass for a person to ask for by name;
   `recommend.hint` says it in words. Both are hints, never a schedule: the
   host decides when to suggest a pass.
 - `request` is the pass request, the whole app; it is the whole run's request.
@@ -589,6 +595,12 @@ item's id, empty states, the logo and icons, the loading screen and sign-in.
 It proves the result with screenshots in light and dark at phone and desktop
 widths, the same art for the same item on every load, measured contrast and no
 layout shift, and adds a short paragraph on the look to the Blueprint.
+
+It decides the look once, so it runs only when a person asks for it by name:
+once a first working version exists, and again only for a rebrand or a big new
+area, which the request names as its scope (`Give the Orders section its visual
+identity`). A host never suggests it on a schedule or runs it after a plan, and
+a Master pass runs it only when named.
 
 ## The quality pass
 

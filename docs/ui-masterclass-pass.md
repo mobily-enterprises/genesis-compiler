@@ -22,8 +22,9 @@ long and costly, so it runs only when a person asks for it by name.
   run, just before the UI pass, which then checks what it built.
 - A request for a UI pass, of any scope or depth, is always the UI pass.
 
-The flag is `onlyWhenNamed` on its entry in `src/index/passes.js`; any pass
-added later with it behaves the same way.
+The flag is `onlyWhenNamed` on its entry in `src/index/passes.js`; the visual
+identity pass has it too, and any pass added later with it behaves the same
+way.
 
 ## Runs and scope
 

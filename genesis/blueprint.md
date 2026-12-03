@@ -348,7 +348,12 @@ checking every changed file, the code around it and the whole app for what
 those changes duplicate or leave dead.
 The identity pass gives the software a look of its own drawn in code (one seed colour, one module for every non-interface colour,
 seeded artwork per kind of content, a logo, empty states, a loading screen and
-sign-in) under a chosen style option. The quality pass makes every state, edge
+sign-in) under a chosen style option. It decides the look once, since a look
+that keeps shifting is worse than one that is merely good, so it runs only when
+a person names it: once a first working version exists, and again only for a
+rebrand or a big new area, named as its scope. Like the UI masterclass pass it
+is never recommended on a schedule, offers no run over a base a host chooses,
+and a Master pass that names no passes leaves it out. The quality pass makes every state, edge
 case, refusal and accessibility basic hold up and proves it by using the
 software. The data pass makes queries, constraints, migrations and indexes hold
 up at realistic sizes and proves it with counts. The security pass makes every
