@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import fsPromises, { access, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -138,6 +139,39 @@ test('copies Git tracks behave as before, plus one message naming the fix', asyn
   const fixed = await checkProject({ projectRoot: root });
   assert.equal(fixed.skills, 'current');
   assert.deepEqual(fixed.diagnostics.filter(({ code }) => code.startsWith('AGENT_SKILL')), []);
+});
+
+// Claude starts four session hooks at once, so one sync can meet another's copy just as it lands in the skills folder.
+test('a sync that meets another sync\'s copy as it lands finds it whole, and together they record every copy', async (t) => {
+  const root = await freshClone(t);
+  const skills = path.join(root, '.agents/skills');
+  const { rename } = fsPromises;
+  let other = null;
+  fsPromises.rename = async function landing(from, to, ...rest) {
+    const result = await rename.call(this, from, to, ...rest);
+    if (!other && String(to).startsWith(`${skills}${path.sep}genesis-`)) {
+      // The first write into a copy has landed: a second session hook's sync runs now, before the first goes on.
+      other = syncSkills({ projectRoot: root }).then(() => null, (error) => error);
+      assert.equal(await other, null, 'the second sync never meets a copy half written');
+    }
+    return result;
+  };
+  syncBuiltinESMExports();
+  try {
+    await syncSkills({ projectRoot: root });
+  } finally {
+    fsPromises.rename = rename;
+    syncBuiltinESMExports();
+  }
+  assert.ok(other, 'a second sync ran while the first was writing');
+  await assertCopiesPresent(root);
+  // Every copy is whole, recorded in the manifest as Genesis's, and nothing either sync built is left beside them.
+  const names = (await readdir(skills, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map(({ name }) => name).sort();
+  const manifest = JSON.parse(await readFile(path.join(skills, '.genesis-managed.json'), 'utf8'));
+  assert.deepEqual(Object.keys(manifest.skills).sort(), names);
+  const session = await projectSessionContext({ projectRoot: root });
+  assert.doesNotMatch(session.output, /Agent Skill maintenance/u);
+  assert.equal(await status(root), '');
 });
 
 test('session start regenerates ignored copies that are missing or outdated, with Claude\'s four parts at once', async (t) => {

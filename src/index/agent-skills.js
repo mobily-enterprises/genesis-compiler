@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { lstat, readFile, readdir, rm } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -493,31 +494,55 @@ async function readManifest(projectRoot) {
   return { location, value };
 }
 
-// Writes the skill's files into target, each one atomically (a temporary file renamed into place), and removes what
-// the skill does not have. Several syncs at once (Claude starts four session hooks together) each leave whole files.
+// Writes the skill's whole copy in a directory beside target, then renames it into place: a reader finds the old copy,
+// no copy or the new one, never one half written. Several syncs at once (Claude starts four session hooks together)
+// each build their own; the first lands, and a sync that finds the same copy already there leaves it. An outdated
+// copy is moved aside, the new one renamed into its place, and the old one removed.
 async function replaceSkill(skill, target) {
-  const wanted = new Set(skill.files.map(({ path: file }) => file));
-  for (const { path: file, mode } of skill.files) {
-    const content = await readFile(path.join(skill.directory, file));
-    await writeFileAtomic(path.join(target, file), content, { mode: mode === 0o100755 ? 0o777 : 0o666 });
+  const built = `${target}.${randomUUID()}.tmp`;
+  try {
+    for (const { path: file, mode } of skill.files) {
+      const location = path.join(built, file);
+      await mkdir(path.dirname(location), { recursive: true });
+      await writeFile(location, await readFile(path.join(skill.directory, file)), {
+        flag: 'wx',
+        mode: mode === 0o100755 ? 0o777 : 0o666,
+      });
+    }
+    if (await landCopy(built, target) || await holdsCopy(target, skill)) return;
+    const previous = `${target}.${randomUUID()}.tmp`;
+    try { await rename(target, previous); } catch (error) {
+      // Another sync moved it aside first.
+      if (error?.code !== 'ENOENT') throw error;
+    }
+    try {
+      if (await landCopy(built, target) || await holdsCopy(target, skill)) return;
+      invalidSkill(`Another sync wrote a different Agent Skill copy at the same time: ${target}. Run genesis skills sync again.`);
+    } finally {
+      await rm(previous, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(built, { recursive: true, force: true });
   }
-  await removeUnwanted(target, '', wanted);
 }
 
-async function removeUnwanted(target, relative, wanted) {
-  let entries;
-  try { entries = await readdir(path.join(target, relative), { withFileTypes: true }); } catch (error) {
-    if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return;
+// Renames a built copy into place, or reports that a copy is already there.
+async function landCopy(built, target) {
+  try {
+    await rename(built, target);
+    return true;
+  } catch (error) {
+    if (['ENOTEMPTY', 'EEXIST'].includes(error?.code)) return false;
     throw error;
   }
-  for (const entry of entries) {
-    if (isAtomicTemporary(entry.name)) continue;
-    const child = relative ? `${relative}/${entry.name}` : entry.name;
-    if (entry.isDirectory() && [...wanted].some((file) => file.startsWith(`${child}/`))) {
-      await removeUnwanted(target, child, wanted);
-    } else if (entry.isDirectory() || !wanted.has(child)) {
-      await rm(path.join(target, child), { recursive: true, force: true });
-    }
+}
+
+// Whether target is already this skill's whole copy, which another sync landed.
+async function holdsCopy(target, skill) {
+  try {
+    return (await describeSkill(target, `project:${skill.name}`))?.hash === skill.hash;
+  } catch {
+    return false;
   }
 }
 
@@ -568,7 +593,13 @@ export async function syncProjectSkills({ projectRoot, stack } = {}) {
       if (!managed) throw error;
       installed = { hash: null, files: [] };
     }
-    const status = skillStatus(installed, managed, skill);
+    // A copy the manifest does not record yet, identical to the skill, is the one another sync running now landed
+    // before recording it: it is Genesis's, like any copy that sync records.
+    const status = !managed && installed?.hash === skill.hash ? 'current' : skillStatus(installed, managed, skill);
+    if (status === 'current' && !managed) {
+      manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };
+      continue;
+    }
     if (status === 'missing') {
       await replaceSkill(skill, target);
       manifest.value.skills[skill.name] = { hash: skill.hash, source: skill.source };

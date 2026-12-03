@@ -64,7 +64,8 @@ export async function claudeSkillLinks(root, write = false) {
     try { return await readdir(path.join(root, directory), { withFileTypes: true }); }
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   }));
-  const names = new Set(canonical.filter((entry) => entry.isDirectory()).map(({ name }) => name));
+  // A copy a sync is building beside its place, or moving away, is never a skill.
+  const names = new Set(canonical.filter((entry) => entry.isDirectory() && !isAtomicTemporary(entry.name)).map(({ name }) => name));
   // Another sync's link being written is renamed into place, or removed.
   const existing = new Map(installed.filter(({ name }) => !isAtomicTemporary(name)).map((entry) => [entry.name, entry]));
   const changedFiles = [];
