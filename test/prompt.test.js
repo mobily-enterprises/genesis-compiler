@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 
 import * as genesis from '../src/index.js';
 import { GENESIS_CONTRACTS, generatePrompt, inspectPasses, inspectPromptTasks, recordPassDone } from '../src/index.js';
+import { masterSelection } from '../src/index/master-pass.js';
 import { MASTER_PASS, PASSES } from '../src/index/passes.js';
 import { initGitRepository, testProject, writeSubsystemMap } from './helpers.js';
 
@@ -920,6 +921,13 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       'stopped early, was abandoned, or still has failing checks.',
     ].join('\n')), `${pass.id} ends with its record step`);
     const skill = await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8');
+    // A pass that runs only when named has no run over a base, and its skill never describes one.
+    if (ONLY_WHEN_NAMED.includes(pass.id)) {
+      assert.doesNotMatch(skill, /run over the changes since a base commit/u, pass.id);
+      assert.ok(skill.replace(/\s+/gu, ' ').includes('This pass has no run over a base commit a host chooses.'), pass.id);
+    } else {
+      assert.ok(skill.replace(/\s+/gu, ' ').includes('or a run over the changes since a base commit the request names'), pass.id);
+    }
     assert.match(skill, new RegExp(`Genesis \`passes done ${pass.id}\` operation records it in \`genesis/passes${ADDED_PASSES.includes(pass.id) ? '-added' : ''}\\.json\``, 'u'));
     // Every pass's skill records it only after the whole-suite run the person allowed, or their OK to finish without it.
     assert.ok(skill.replace(/\s+/gu, ' ').includes("Take it only after the whole-suite run, asked for once at the end, passed with the person's OK, or after the person explicitly accepted finishing without it, as `PASS REPORT` says; until the end, run focused checks only."), pass.id);
@@ -1434,6 +1442,28 @@ const masterPrompt = async (root, request) => (await generatePrompt({ projectRoo
 // The `MASTER PASS` section's numbered passes: each pass's title and the request of its own Deep run.
 const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "(.+)"`$/gmu)]
   .map(([, title, task, request]) => ({ title, task, request }));
+
+test('a Master pass request names each pass by its id or its title, with or without "pass", in any case', () => {
+  const runs = [{ request: 'Master pass the whole app.' }];
+  const offered = MASTER_PASS.order.map((id) => PASSES.find(({ task }) => task === id));
+  const named = (name) => masterSelection(`Master pass (${name}) the whole app.`, runs, offered).passes.map(({ task }) => task);
+  for (const pass of PASSES) {
+    const id = pass.task.replace(/-pass$/u, '');
+    const title = pass.title.replace(/ pass$/iu, '');
+    for (const name of [
+      pass.task, id, `${id}-pass`, `${id} pass`, pass.title, title, `${title} pass`,
+      pass.task.toUpperCase(), `${title} pass`.toUpperCase(), ` ${title.toLowerCase()} `,
+    ]) {
+      assert.deepEqual(named(name), [pass.task], `${pass.task}: "${name}"`);
+    }
+  }
+  // For instance, the Visual identity, whose title has no "pass".
+  for (const name of ['identity pass', 'Visual identity pass', 'visual-identity']) assert.deepEqual(named(name), ['identity-pass'], name);
+  // "pass" alone, or a word no pass has, is refused.
+  for (const name of ['pass', 'masterclass', 'identity passes']) {
+    assert.throws(() => named(name), { code: 'PASS_UNKNOWN' }, name);
+  }
+});
 
 test('the Master pass has a place for every pass, the review first, then the tests, then security, and Deslop last', () => {
   assert.deepEqual(MASTER_PASS.order, MASTER_ORDER);

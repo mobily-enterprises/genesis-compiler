@@ -2,10 +2,12 @@ import { GenesisError } from './errors.js';
 import { ADDED_PASS_RECORD_PATH } from './pass-record.js';
 import { deepRequest, MASTER_PASS } from './passes.js';
 
-// The names a request may give a pass: its id or its title, either without "pass", in any case.
+// A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
+const nameKey = (name) => name.toLowerCase().replace(/[-\s]+/gu, ' ').trim().replace(/ pass$/u, '');
+
+// The names a request may give a pass: its id or its title, each with or without "pass", in any case.
 function passNames(pass) {
-  return [pass.task, pass.title, pass.task.replace(/-pass$/u, ''), pass.title.replace(/ pass$/iu, '')]
-    .map((name) => name.toLowerCase());
+  return [nameKey(pass.task), nameKey(pass.title)];
 }
 
 const NAMED = new RegExp(`^${MASTER_PASS.title} \\(([^()]*)\\)(.*)$`, 'su');
@@ -32,7 +34,7 @@ export function masterSelection(request, runs, offered) {
   }
   const chosen = new Set();
   for (const name of named[1].split(/,|\s+and\s+/u).map((part) => part.trim()).filter(Boolean)) {
-    const pass = offered.find((entry) => passNames(entry).includes(name.toLowerCase()));
+    const pass = offered.find((entry) => passNames(entry).includes(nameKey(name)));
     if (!pass) {
       throw new GenesisError('PASS_UNKNOWN', `The ${MASTER_PASS.title} cannot run "${name}". Name any of: `
         + `${offered.map(({ task, title }) => `${title} (${task})`).join(', ')}.`, { pass: name });
