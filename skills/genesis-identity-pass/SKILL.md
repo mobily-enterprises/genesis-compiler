@@ -269,9 +269,11 @@ pass's end.
 
 ## Deep run
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, parts, commits and report work for every pass. This pass adds to the
-checklist:
+When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
+and its `Deep run:` first line, the inventory, the parts and their `Files:`
+lines, reading every file in full, evidence, commits and report work for every
+pass. This pass adds to the checklist, as items without a `Files:` line, which
+are not parts:
 
 - every screen, every kind of content, each empty state, the loading screen,
   sign-in, the logo and the icons;

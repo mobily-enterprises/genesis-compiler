@@ -361,12 +361,13 @@ async function passPath(root, name) {
 
 // How a deep run works, for every pass alike: where its checklist and working files live, then the guidance written
 // once in prompts/pass-deep.txt; each pass's skill adds only its lens's checklist items. The checklist is the plan
-// the host keeps for the person, when it keeps one, so a host's plan and Genesis never name two places for it.
-async function deepRunGuidance(root, task) {
+// the host keeps for the person, when it keeps one, so a host's plan and Genesis never name two places for it. Its
+// first line is `Deep run: ` and the run's request word for word, which a host can match to the run it started.
+async function deepRunGuidance(root, task, request) {
   const [folder, guidance] = await Promise.all([passPath(root, task), readInstalledAsset('pass-deep')]);
   return 'When the host keeps a plan of its own that the person sees, this run\'s checklist is that plan, with no '
     + `second copy; otherwise it is the file \`${folder}.md\`. Its working files, such as the measurements and output `
-    + `it keeps, always stay in the folder \`${folder}\`.\n\n${guidance.trim()}`;
+    + `it keeps, always stay in the folder \`${folder}\`.\n\n${guidance.trim().replace('{request}', () => request)}`;
 }
 
 // A pass task's selected Stack prose under its own heading, the pass run its request asks for with a deep run's
@@ -865,7 +866,7 @@ export async function generateProjectPrompt({
     collaborationForPrompt(root),
     readEngineering(root),
     pass || master ? readInstalledAsset('pass-report') : '',
-    ['deep', 'deep-since', 'deep-base'].includes(run?.id) ? deepRunGuidance(root, task) : '',
+    ['deep', 'deep-since', 'deep-base'].includes(run?.id) ? deepRunGuidance(root, task, run.request) : '',
   ]);
   const sessionPrompt = stableSessionPromptParts({
     collaboration,

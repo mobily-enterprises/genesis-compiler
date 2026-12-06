@@ -1074,7 +1074,7 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     assert.match(prompt, new RegExp(`PASS RUN\n\nThis request is a deep ${pass.title} run over the whole app: the project's own source in every subsystem`, 'u'));
     // The checklist comes first, where DEEP RUN opens by saying it lives, and an interrupted run finds it again.
     assert.match(prompt, /Before changing anything, write the checklist in the plan or file named above,\s+never in the project's tracked files, so an interrupted run finds it again\./u);
-    assert.match(prompt, /Its items are every file of the project's own source in the scope that\s+PASS RUN states, each read in full, line by line, plus what this pass's skill\s+adds under "Deep run" for its lens\./u);
+    assert.match(prompt, /The run's inventory is every file of the project's own source in the scope\s+that PASS RUN states, each named by its path from the project's root: never\s+Genesis's own files, lockfiles, links or binary files\./u);
     // Ticks point to evidence someone else can verify; prose alone never ticks what the pass asks to prove.
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
@@ -1099,35 +1099,45 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
 
 // 2026-12-06: a deep run's helper agents only searched one part (28 screen files, about 4,400 lines) and said so, and
 // the coordinating agent ticked it anyway; another read one file "through four passes' lenses at once". Every deep
-// run says, before its checklist, that each part names its files, the parts cover the inventory, every file is read in
-// full under the pass's own lens once per pass, search never counts as reading, and a part is ticked only when every
-// one of its files was read in full: words a host can enforce from the agents' own tool calls.
-test('a deep run reads every file of its inventory in full, part by part, and ticks a part only when each of its files was', async (t) => {
+// run's checklist opens with `Deep run: ` and its request word for word, names each part's files on a `Files:` line,
+// covers its inventory exactly, and ticks a part only when every one of its files was read in full: the format and
+// words a host checks from the checklist and the agents' own tool calls.
+test('a deep run\'s checklist names its request, its parts\' files and its inventory, and ticks a part only when each file was read in full', async (t) => {
   const flat = (text) => text.replace(/\s+/gu, ' ');
   const runs = await deepRuns(t);
-  for (const { pass, prompt } of runs) {
-    const deep = flat(prompt.split('\nDEEP RUN\n\n')[1]);
-    const rule = deep.indexOf('Every file read in full');
-    assert.ok(rule > 0 && rule < deep.indexOf('Checklist first'), `${pass.id}: the rule comes before the checklist`);
+  for (const { pass, deep, prompt } of runs) {
+    const section = prompt.split('\nDEEP RUN\n\n')[1];
+    assert.ok(section.includes(`\n  Its first line is exactly this, the run's request word for word:\n\n  Deep run: ${deep.request}\n\n  Below it, record the commit the run starts from.\n`), pass.id);
+    assert.ok(section.includes('\n  - [ ] Part 3: client screens\n    Files: `src/pages/`, `src/App.vue`\n'), pass.id);
+    const text = flat(section);
+    const order = ['The checklist and its first line', 'The inventory', 'Parts', 'Every file read in full', 'Ticks need evidence a reader can check']
+      .map((heading) => text.indexOf(` ${heading} - `));
+    assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), `${pass.id}: ${order}`);
     for (const sentence of [
-      'The run\'s inventory is every file of its scope.',
-      'It works in parts, and each part names its files.',
-      'The parts together cover the whole inventory: every file of the scope is in exactly one part.',
-      'Every file is read in full, every line, under this pass\'s own lens, once per pass.',
-      'One reading never serves several passes\' lenses at once: each pass reads the file again under its own.',
-      'Search never counts as reading: grep, rg, head, tail, a partial line range, a symbol outline or an index lookup reads part of a file, and a file only searched is not read in full.',
+      'The run works in parts. Each part is a checklist item with an indented `Files:` line of backticked paths',
+      'A path ending in `/` covers every inventory file below it. A file belongs to the part that names it most specifically, so a big file can split out of its folder\'s part into a part of its own.',
+      'The parts together cover the inventory exactly: every file of it is in exactly one part, none is left out, and no part names a file outside it.',
+      'The host may check this and refuse the checklist, naming each file left out, outside the inventory, or in two parts.',
+      'Items without a `Files:` line, such as this pass\'s lens items and its cross-subsystem item, are not parts.',
+      'Every file is read in full, every line, under this pass\'s own lens, once per pass. One reading never serves several passes\' lenses at once: each pass reads the file again under its own.',
+      'reads whose line ranges join up to its last line, or a command whose output is exactly the file, such as `cat`, `cat -n`, `nl -ba` or `sed -n \'A,Bp\'` covering every line, alone, over a glob or in a loop.',
+      'Search never counts as reading: grep, rg, head, tail, a partial line range, a symbol outline, an index lookup or output cut short reads only part of a file.',
+      'Output saved elsewhere because it was too long counts once that saved output is read to its end. A file changed after it was read is read again.',
       'A part too big to read in full is split into smaller parts, never searched instead.',
-      'A helper agent\'s report lists each file of its part it read in full.',
+      'Every helper agent\'s brief carries the checklist\'s `Deep run:` line word for word: a host may count a helper\'s reads only when its brief does.',
       'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
-      'A part is ticked only when every one of its files was read in full.',
-      'The host may check this from the agents\' own tool calls and refuse the tick, naming the files not read in full.',
-    ]) assert.ok(deep.includes(sentence), `${pass.id} lacks: ${sentence}`);
-    assert.match(deep, /Work in parts that follow the subsystem map/u, pass.id);
-    assert.doesNotMatch(deep, /chunk/iu, pass.id);
+      'A part is ticked, with any mark, only when every one of its files was read in full. The host may compute this from the agents\' own tool calls and refuse the tick, naming the files not read in full. Only the person accepts a part as it is, with a reason; the run never does.',
+    ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
+    assert.doesNotMatch(text, /chunk/iu, pass.id);
   }
   const { root } = runs[0];
+  for (const { pass } of runs) {
+    const skill = flat(await readFile(path.join(root, `.agents/skills/genesis-${pass.id}/SKILL.md`), 'utf8'));
+    assert.ok(skill.includes('When the prompt has a `DEEP RUN` section, follow it: it says how the checklist and its `Deep run:` first line, the inventory, the parts and their `Files:` lines, reading every file in full, evidence, commits and report work for every pass.'), pass.id);
+    if (skill.includes('This pass adds to the checklist')) assert.ok(skill.includes('This pass adds to the checklist, as items without a `Files:` line, which are not parts:'), pass.id);
+  }
   const master = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
-  assert.ok(master.includes('Each pass reads every file of its inventory in full, under its own lens, as its `DEEP RUN` says; a file read for one pass is read again in full for the next, never read once for several passes\' lenses at once.'));
+  assert.ok(master.includes('Each pass reads every file of its inventory in full, under its own lens, as its `DEEP RUN` says; a file read for one pass is read again in full for the next, never read once for several passes\' lenses at once. Each pass\'s checklist is its own, starting with that pass\'s own `Deep run:` line, and every helper agent\'s brief carries that line word for word.'));
   assert.ok(master.includes('the pass gives its parts to them as its `DEEP RUN` says'));
   assert.doesNotMatch(master, /chunk/iu);
   const masterRun = flat(await masterPrompt(root, (await masterOf(root)).runs[0].request));
@@ -1734,9 +1744,10 @@ test('a deep run since the last Master pass checks every change, its neighbours 
   const since = (await masterOf(root)).runs[1];
   for (const { task, request } of masterList(await masterPrompt(root, since.request))) {
     const prompt = (await generatePrompt({ projectRoot: root, task, request })).prompt;
-    assert.match(prompt, /When PASS RUN starts the run from the changes since a commit, its items are\s+instead: every changed or added file; every file those changes call, are\s+called by or replace; the lens's items those changes touch; and, for each\s+change, a cross-check against the whole app for what elsewhere already does\s+what it adds and for older code it should have reused or now leaves dead\./u, task);
-    assert.match(prompt, /a change\s+can duplicate, contradict or bypass code it never touches, so it needs\s+evidence like any other item\./u, task);
-    assert.match(prompt, /The report says plainly which files were read\s+in full and which were only searched against the whole app\./u, task);
+    assert.match(prompt, /When PASS RUN starts the run from the changes since a commit, the inventory\s+is instead every file changed or added since that commit that still exists\.\s+The run's lens items then add every file those changes call, are called by\s+or replace, each read in full, and, for each change, a cross-check against\s+the whole app for what elsewhere already does what it adds and for older\s+code it should have reused or now leaves dead\./u, task);
+    assert.ok(prompt.includes(`\n  Deep run: ${request}\n`), `${task}: the checklist starts with its request word for word`);
+    assert.match(prompt, /a change can duplicate, contradict or\s+bypass code it never touches, so it needs evidence like any other item\./u, task);
+    assert.match(prompt, /The report\s+says plainly which files were read in full and which were only searched\s+against the whole app\./u, task);
   }
 });
 

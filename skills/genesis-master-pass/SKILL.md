@@ -56,7 +56,9 @@ section says how the checklist, evidence, parts, agents, commits and report
 work, and its skill says what its lens adds and what it may change. Each pass
 reads every file of its inventory in full, under its own lens, as its
 `DEEP RUN` says; a file read for one pass is read again in full for the next,
-never read once for several passes' lenses at once. The Master
+never read once for several passes' lenses at once. Each pass's checklist is
+its own, starting with that pass's own `Deep run:` line, and every helper
+agent's brief carries that line word for word. The Master
 pass never restates, shortens or loosens that guidance; it adds only the order,
 the checkpoint between passes, the ledger, the one whole-suite question at its
 end and the combined report.

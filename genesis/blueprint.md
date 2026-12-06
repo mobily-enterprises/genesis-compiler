@@ -331,7 +331,9 @@ seen to fail once; one locking in a protection that already held fails because
 the product was broken on purpose, and every such break is reverted, with the
 test seen passing again, before the pass ends. Every pass also runs
 deeply over the whole app: the run first writes a checklist of every file of
-the project's own source and every item its lens adds, reads every file of
+the project's own source and every item its lens adds, opens that checklist
+with `Deep run: ` and its request word for word, names each part's files on a
+`Files:` line so the parts cover the inventory exactly, reads every file of
 that inventory in full under its own lens, part by part, once per pass, never
 counting a search as reading, ticks a part only when every one of its files was
 read in full and each item only with evidence a reader can check, gives its

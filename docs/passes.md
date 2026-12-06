@@ -133,16 +133,22 @@ What it means is written once, in the shared `DEEP RUN` section every deep run's
 prompt carries (`prompts/pass-deep.txt`); each pass's skill adds only what its
 lens puts on the checklist, under its own `## Deep run`.
 
-- **Every file read in full.** The run's inventory is every file of its
-  scope, worked in parts that each name their files and together cover the
-  whole inventory. Every file is read in full, every line, under the pass's own
-  lens, once per pass: one reading never serves several passes' lenses. Search
-  (grep, rg, head, a partial range) never counts as reading; a part too big to
-  read in full is split into smaller parts. A helper agent's report lists each
-  file it read in full, a part whose report shows a file not read in full goes
-  back to its agent, and a part is ticked only when every one of its files was
-  read in full, which a host may check from the agents' own tool calls and
-  refuse, naming the missing files.
+- **Every file read in full.** The checklist's first line is `Deep run: `
+  and the run's request word for word, and every helper agent's brief carries
+  that line. The run's inventory is every file of its scope (for a run since a
+  commit, the files changed or added since it), without Genesis's own files,
+  lockfiles, links or binary files. It works in parts: each part is a checklist
+  item with an indented `Files:` line of backticked paths, a path ending in `/`
+  covering every inventory file below it and a file belonging to the part that
+  names it most specifically. The parts cover the inventory exactly; items
+  without a `Files:` line, such as the lens's items, are not parts. Every file
+  is read in full, every line, under the pass's own lens, once per pass: reads
+  whose ranges join up to the last line, or output that is exactly the file.
+  Search (grep, rg, head, tail, a partial range, output cut short) never counts;
+  a part too big to read in full is split. A part is ticked only when every one
+  of its files was read in full, which a host may compute from the agents' own
+  tool calls and refuse, naming the files not read; only the person accepts a
+  part as it is.
 - **Checklist first.** Before changing anything, the run writes a checklist of
   every item in its scope: every file of the project's own source, each read in
   full, plus the lens's items (every way in for the security pass, every query,

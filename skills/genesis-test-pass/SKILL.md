@@ -400,8 +400,10 @@ end.
 
 ## Deep run
 
-When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, parts, commits and report work for every pass.
+When the prompt has a `DEEP RUN` section, follow it: it says how the checklist
+and its `Deep run:` first line, the inventory, the parts and their `Files:`
+lines, reading every file in full, evidence, commits and report work for every
+pass.
 
 A deep run starts by running the whole suite once, as the project's final run
 runs it (its commands, environment and test budget, every part even after one
@@ -413,7 +415,8 @@ files or packages run one after another, failures, skips with no covering run,
 and guard or warning lines. Fix from that run's evidence, never from guesses or
 partial runs, and prove each fix against its numbers.
 
-This pass adds to the checklist:
+This pass adds to the checklist, as items without a `Files:` line, which are not
+parts:
 
 - every test file, read in full: what it proves, its level, its time, what it
   owns and what it shares, and every test in it weakened, skipped, retried,

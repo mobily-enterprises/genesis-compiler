@@ -139,7 +139,9 @@ deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
 directory for the worktree), the folder beside that file that always keeps its
-working files, and the shared `prompts/pass-deep.txt` guidance (every file of the inventory read in full,
+working files, and the shared `prompts/pass-deep.txt` guidance (a checklist opening with `Deep run: ` and the
+run's request word for word, each part an item whose `Files:` line names its
+files, the parts covering the inventory exactly, every file of it read in full,
 part by part, under the pass's own lens, search never counting as reading and a
 part ticked only when each of its files was; checklist first, ticks only with
 evidence a reader can check, parts given to several agents where the host can
@@ -309,7 +311,7 @@ or repeated prompt.
 - `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
-- `deepRunGuidance()` — gives a deep run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `DEEP RUN` guidance.
+- `deepRunGuidance()` — gives a deep run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `DEEP RUN` guidance with the run's request filled into its `Deep run: ` line.
 - `passRecordCommits()` — finds with Git, in one walk of each record file's history, the commit that recorded each pass's last completed run, and the commits since.
 - `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.

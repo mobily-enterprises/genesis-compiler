@@ -2,49 +2,78 @@ A deep run works through every item in its scope and ticks each one only with
 evidence a reader can check, because a search finds only what it looks for and
 a report can be trusted only item by item.
 
-Every file read in full
-
-- The run's inventory is every file of its scope. It works in parts, and each
-  part names its files. The parts together cover the whole inventory: every
-  file of the scope is in exactly one part.
-- Every file is read in full, every line, under this pass's own lens, once per
-  pass. One reading never serves several passes' lenses at once: each pass
-  reads the file again under its own.
-- Search never counts as reading: grep, rg, head, tail, a partial line range,
-  a symbol outline or an index lookup reads part of a file, and a file only
-  searched is not read in full. A long file read in ranges is read in full
-  only when its ranges together cover every line.
-- A part too big to read in full is split into smaller parts, never searched
-  instead.
-- A helper agent's report lists each file of its part it read in full. A part
-  whose report shows any file not read in full goes back to its agent, or to a
-  new one, until every file is read in full.
-- A part is ticked only when every one of its files was read in full. The host
-  may check this from the agents' own tool calls and refuse the tick, naming
-  the files not read in full.
-
-Checklist first
+The checklist and its first line
 
 - Before changing anything, write the checklist in the plan or file named above,
   never in the project's tracked files, so an interrupted run finds it again.
-  Start it with this run's request and the commit it starts from.
-- Its items are every file of the project's own source in the scope that
-  PASS RUN states, each read in full, line by line, plus what this pass's skill
-  adds under "Deep run" for its lens. The files are grouped into its parts.
-- When PASS RUN starts the run from the changes since a commit, its items are
-  instead: every changed or added file; every file those changes call, are
-  called by or replace; the lens's items those changes touch; and, for each
-  change, a cross-check against the whole app for what elsewhere already does
-  what it adds and for older code it should have reused or now leaves dead.
-  That cross-check is how the run is judged against the whole app: a change
-  can duplicate, contradict or bypass code it never touches, so it needs
-  evidence like any other item. Those files are the run's inventory, each read
-  in full; the cross-check's searches of the rest of the app never tick a file
-  as read. The report says plainly which files were read
-  in full and which were only searched against the whole app.
+  Its first line is exactly this, the run's request word for word:
+
+  Deep run: {request}
+
+  Below it, record the commit the run starts from.
 - A checklist already there for the same request that is not finished is
   continued from its first unticked item rather than started again; any other
   is replaced.
+
+The inventory
+
+- The run's inventory is every file of the project's own source in the scope
+  that PASS RUN states, each named by its path from the project's root: never
+  Genesis's own files, lockfiles, links or binary files.
+- When PASS RUN starts the run from the changes since a commit, the inventory
+  is instead every file changed or added since that commit that still exists.
+  The run's lens items then add every file those changes call, are called by
+  or replace, each read in full, and, for each change, a cross-check against
+  the whole app for what elsewhere already does what it adds and for older
+  code it should have reused or now leaves dead. That cross-check is how the
+  run is judged against the whole app: a change can duplicate, contradict or
+  bypass code it never touches, so it needs evidence like any other item. Its
+  searches of the rest of the app never count as reading a file. The report
+  says plainly which files were read in full and which were only searched
+  against the whole app.
+
+Parts
+
+- The run works in parts. Each part is a checklist item with an indented
+  `Files:` line of backticked paths, for example:
+
+  - [ ] Part 3: client screens
+    Files: `src/pages/`, `src/App.vue`
+
+- A path ending in `/` covers every inventory file below it. A file belongs to
+  the part that names it most specifically, so a big file can split out of its
+  folder's part into a part of its own.
+- The parts together cover the inventory exactly: every file of it is in
+  exactly one part, none is left out, and no part names a file outside it. The
+  host may check this and refuse the checklist, naming each file left out,
+  outside the inventory, or in two parts.
+- Items without a `Files:` line, such as this pass's lens items and its
+  cross-subsystem item, are not parts.
+
+Every file read in full
+
+- Every file is read in full, every line, under this pass's own lens, once per
+  pass. One reading never serves several passes' lenses at once: each pass
+  reads the file again under its own.
+- A file is read in full when the run has seen its whole content as it is now:
+  reads whose line ranges join up to its last line, or a command whose output
+  is exactly the file, such as `cat`, `cat -n`, `nl -ba` or `sed -n 'A,Bp'`
+  covering every line, alone, over a glob or in a loop.
+- Search never counts as reading: grep, rg, head, tail, a partial line range,
+  a symbol outline, an index lookup or output cut short reads only part of a
+  file. Output saved elsewhere because it was too long counts once that saved
+  output is read to its end. A file changed after it was read is read again.
+- A part too big to read in full is split into smaller parts, never searched
+  instead.
+- Every helper agent's brief carries the checklist's `Deep run:` line word for
+  word: a host may count a helper's reads only when its brief does. A helper's
+  report lists each file of its part it read in full. A part whose report
+  shows any file not read in full goes back to its agent, or to a new one,
+  until every file is read in full.
+- A part is ticked, with any mark, only when every one of its files was read
+  in full. The host may compute this from the agents' own tool calls and
+  refuse the tick, naming the files not read in full. Only the person accepts
+  a part as it is, with a reason; the run never does.
 
 Ticks need evidence a reader can check
 
