@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -11,8 +11,9 @@ import { gitContext } from '../src/index/git.js';
 const exec = promisify(execFile);
 const gitModule = new URL('../src/index/git.js', import.meta.url).href;
 
+// Resolved, as Git and gitContext resolve it: a host's temporary folder may sit behind a link.
 async function fixture(t) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-discovery-'));
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-discovery-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
