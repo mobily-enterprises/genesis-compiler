@@ -52,8 +52,11 @@ changed. If you see a reason in
 this project for another order, say so in the report rather than changing it.
 
 Each pass runs as that pass's own Deep run, from its own prompt. Its `DEEP RUN`
-section says how the checklist, evidence, chunks, agents, commits and report
-work, and its skill says what its lens adds and what it may change. The Master
+section says how the checklist, evidence, parts, agents, commits and report
+work, and its skill says what its lens adds and what it may change. Each pass
+reads every file of its inventory in full, under its own lens, as its
+`DEEP RUN` says; a file read for one pass is read again in full for the next,
+never read once for several passes' lenses at once. The Master
 pass never restates, shortens or loosens that guidance; it adds only the order,
 the checkpoint between passes, the ledger, the one whole-suite question at its
 end and the combined report.
@@ -91,7 +94,7 @@ For each listed pass, in order:
    the Master pass. It works as the engineering approach's "Your own test
    loop" says: it fixes in groups, runs the narrow files that cover each group
    once, and leaves the full run to the Master pass's end.
-3. Where the host can run several agents, the pass gives its chunks to them as
+3. Where the host can run several agents, the pass gives its parts to them as
    its `DEEP RUN` says, as many as the host's test budget and limits allow, and
    you coordinate them. The passes themselves run one after another, never at
    the same time, because each one starts from the tree the last one committed.

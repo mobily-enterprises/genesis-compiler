@@ -256,7 +256,7 @@ end.
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, chunks, commits and report work for every pass. This pass adds to the
+evidence, parts, commits and report work for every pass. This pass adds to the
 checklist:
 
 - every main task, walked as a new and as a returning person, with its steps

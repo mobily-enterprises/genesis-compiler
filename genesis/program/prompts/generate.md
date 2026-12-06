@@ -139,8 +139,10 @@ deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
 directory for the worktree), the folder beside that file that always keeps its
-working files, and the shared `prompts/pass-deep.txt` guidance (checklist first, ticks only with
-evidence a reader can check, chunks given to several agents where the host can
+working files, and the shared `prompts/pass-deep.txt` guidance (every file of the inventory read in full,
+part by part, under the pass's own lens, search never counting as reading and a
+part ticked only when each of its files was; checklist first, ticks only with
+evidence a reader can check, parts given to several agents where the host can
 run them, small commits, lint and the tests covering the pass's changes in one
 run, then one whole-suite run only with the person's OK at the end, a report that opens with the checklist count); each pass skill's own `## Deep run` adds only its lens's
 items. Its `PASS RECORD` step commits the record as the run's last commit. A prompt whose

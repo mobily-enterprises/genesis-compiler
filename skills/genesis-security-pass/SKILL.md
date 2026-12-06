@@ -278,7 +278,7 @@ end.
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, chunks, commits and report work for every pass. This pass adds to the
+evidence, parts, commits and report work for every pass. This pass adds to the
 checklist:
 
 - every way in from the map (each route, page, command, action, handler,

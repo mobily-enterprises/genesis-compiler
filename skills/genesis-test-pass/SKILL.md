@@ -401,7 +401,7 @@ end.
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, chunks, commits and report work for every pass.
+evidence, parts, commits and report work for every pass.
 
 A deep run starts by running the whole suite once, as the project's final run
 runs it (its commands, environment and test budget, every part even after one

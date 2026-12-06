@@ -331,9 +331,11 @@ seen to fail once; one locking in a protection that already held fails because
 the product was broken on purpose, and every such break is reverted, with the
 test seen passing again, before the pass ends. Every pass also runs
 deeply over the whole app: the run first writes a checklist of every file of
-the project's own source and every item its lens adds, ticks each item only
-with evidence a reader can check, gives its chunks to several agents where the
-host can run them, commits its own work in small steps and opens its report
+the project's own source and every item its lens adds, reads every file of
+that inventory in full under its own lens, part by part, once per pass, never
+counting a search as reading, ticks a part only when every one of its files was
+read in full and each item only with evidence a reader can check, gives its
+parts to several agents where the host can run them, commits its own work in small steps and opens its report
 with the count of items ticked; what a deep run means is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
 the ones a person names, deeply and one after another in a fixed order

@@ -1079,7 +1079,7 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     assert.match(prompt, /Tick an item only when it says what was read and checked and points to\s+evidence someone else can verify: a test, by its file and name, that exists,\s+is part of the whole suite and passed; a measurement or output file the run\s+kept; a commit; or the command run and the refusal it saw\./u);
     assert.match(prompt, /Prose alone, such as "checked, looks fine", never ticks an item the pass asks\s+to prove\./u);
     assert.match(prompt, /An item not done stays unticked, with its reason: work the run carries on\s+with in its next turn, or a question for the person\. Never tick an item to\s+finish the run\./u);
-    assert.match(prompt, /Open with the checklist count, for example "212 of 212 items ticked with\s+evidence", then how many ticks rest on each kind of evidence/u);
+    assert.match(prompt, /Open with the checklist count, for example "212 of 212 items ticked with\s+evidence", and the files read in full out of the inventory, then how many\s+ticks rest on each kind of evidence/u);
     assert.match(prompt, /List every unticked item with its reason/u);
     // The refactor rule is referred to, not restated, and the pass keeps its own limits.
     assert.match(prompt, /The engineering approach's refactor rule, and the "Refactors keep behavior"\s+section of the sanity checks guide, apply to every change\. The pass keeps its\s+own limits on what it may change\./u);
@@ -1095,6 +1095,43 @@ test('every pass offers a deep run that keeps a checklist and ticks it only with
     const whole = await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request });
     assert.doesNotMatch(whole.prompt, /DEEP RUN/u, pass.id);
   }
+});
+
+// 2026-12-06: a deep run's helper agents only searched one part (28 screen files, about 4,400 lines) and said so, and
+// the coordinating agent ticked it anyway; another read one file "through four passes' lenses at once". Every deep
+// run says, before its checklist, that each part names its files, the parts cover the inventory, every file is read in
+// full under the pass's own lens once per pass, search never counts as reading, and a part is ticked only when every
+// one of its files was read in full: words a host can enforce from the agents' own tool calls.
+test('a deep run reads every file of its inventory in full, part by part, and ticks a part only when each of its files was', async (t) => {
+  const flat = (text) => text.replace(/\s+/gu, ' ');
+  const runs = await deepRuns(t);
+  for (const { pass, prompt } of runs) {
+    const deep = flat(prompt.split('\nDEEP RUN\n\n')[1]);
+    const rule = deep.indexOf('Every file read in full');
+    assert.ok(rule > 0 && rule < deep.indexOf('Checklist first'), `${pass.id}: the rule comes before the checklist`);
+    for (const sentence of [
+      'The run\'s inventory is every file of its scope.',
+      'It works in parts, and each part names its files.',
+      'The parts together cover the whole inventory: every file of the scope is in exactly one part.',
+      'Every file is read in full, every line, under this pass\'s own lens, once per pass.',
+      'One reading never serves several passes\' lenses at once: each pass reads the file again under its own.',
+      'Search never counts as reading: grep, rg, head, tail, a partial line range, a symbol outline or an index lookup reads part of a file, and a file only searched is not read in full.',
+      'A part too big to read in full is split into smaller parts, never searched instead.',
+      'A helper agent\'s report lists each file of its part it read in full.',
+      'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
+      'A part is ticked only when every one of its files was read in full.',
+      'The host may check this from the agents\' own tool calls and refuse the tick, naming the files not read in full.',
+    ]) assert.ok(deep.includes(sentence), `${pass.id} lacks: ${sentence}`);
+    assert.match(deep, /Work in parts that follow the subsystem map/u, pass.id);
+    assert.doesNotMatch(deep, /chunk/iu, pass.id);
+  }
+  const { root } = runs[0];
+  const master = flat(await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8'));
+  assert.ok(master.includes('Each pass reads every file of its inventory in full, under its own lens, as its `DEEP RUN` says; a file read for one pass is read again in full for the next, never read once for several passes\' lenses at once.'));
+  assert.ok(master.includes('the pass gives its parts to them as its `DEEP RUN` says'));
+  assert.doesNotMatch(master, /chunk/iu);
+  const masterRun = flat(await masterPrompt(root, (await masterOf(root)).runs[0].request));
+  assert.ok(masterRun.includes('Each pass reads every file of its inventory in full, every line, under its own lens, as its own Deep run says: one reading never serves several passes\' lenses at once, and search never counts as reading.'));
 });
 
 // 2026-11-30: a UI masterclass pass's skill kept its plan in a file in Git's own directory while its host said every
@@ -1134,14 +1171,14 @@ test('a deep run commits its own work as it goes and says what now behaves diffe
   }
 });
 
-test('a deep run gives its chunks to several agents where the host can, and completes as one agent where it cannot', async (t) => {
+test('a deep run gives its parts to several agents where the host can, and completes as one agent where it cannot', async (t) => {
   for (const { pass, prompt } of await deepRuns(t)) {
-    assert.match(prompt, /Work in chunks that follow the subsystem map \(`genesis\/subsystems\.md` where\s+the project has one, otherwise its top-level source folders\), the biggest\s+files first/u, pass.id);
-    assert.match(prompt, /Where your host can run several agents \(subagents or parallel workers\), give\s+each chunk to its own agent, as many at once as the host's test budget and\s+limits allow, with the checklist as their shared record/u, pass.id);
+    assert.match(prompt, /Work in parts that follow the subsystem map \(`genesis\/subsystems\.md` where\s+the project has one, otherwise its top-level source folders\), the biggest\s+files first/u, pass.id);
+    assert.match(prompt, /Where your host can run several agents \(subagents or parallel workers\), give\s+each part to its own agent, as many at once as the host's test budget and\s+limits allow, with the checklist as their shared record/u, pass.id);
     assert.match(prompt, /Coordinate them yourself, and do the\s+cross-subsystem pass and the end of the run \(the whole-suite question, and\s+the run if the person allows it\) yourself/u, pass.id);
     assert.match(prompt, /The agents run focused checks only, never the whole suite\./u, pass.id);
-    assert.match(prompt, /A host that runs one agent works through the chunks in turn and still\s+completes the whole checklist\./u, pass.id);
-    assert.match(prompt, /Say how the run was done: with several agents \(how many, over which chunks\),\s+or as one agent working through the chunks in turn\./u, pass.id);
+    assert.match(prompt, /A host that runs one agent works through the parts in turn and still\s+completes the whole checklist\./u, pass.id);
+    assert.match(prompt, /Say how the run was done: with several agents \(how many, over which parts\),\s+or as one agent working through the parts in turn\./u, pass.id);
   }
 });
 
@@ -1703,7 +1740,7 @@ test('a deep run since the last Master pass checks every change, its neighbours 
   }
 });
 
-test('the Master pass commits each pass before the next starts and gives each pass\'s chunks to several agents where the host can', async (t) => {
+test('the Master pass commits each pass before the next starts and gives each pass\'s parts to several agents where the host can', async (t) => {
   const root = await testProject(t, { stack: [] });
   const skill = await readFile(path.join(root, '.agents/skills/genesis-master-pass/SKILL.md'), 'utf8');
   // Commits as it goes: each pass committed before the next starts, nothing left uncommitted, each pass's commits reported.
@@ -1720,8 +1757,8 @@ test('the Master pass commits each pass before the next starts and gives each pa
   assert.doesNotMatch(skill, /final whole-suite run passed|committed and tested/u);
   assert.match(skill, /its checklist count and how many ticks rest on each kind of evidence,\s+what changed, its commits,/u);
   assert.match(skill, /A pass that changes behaviour on purpose, such as the security, data or\s+quality pass, states plainly what now behaves differently; a pass that keeps\s+behaviour, such as Deslop, states that behaviour is unchanged and how that was\s+proven\./u);
-  // Several agents: each pass's chunks go to them, the passes run one after another, and the report says how.
-  assert.match(skill, /Where the host can run several agents, the pass gives its chunks to them as\s+its `DEEP RUN` says, as many as the host's test budget and limits allow, and\s+you coordinate them\./u);
+  // Several agents: each pass's parts go to them, the passes run one after another, and the report says how.
+  assert.match(skill, /Where the host can run several agents, the pass gives its parts to them as\s+its `DEEP RUN` says, as many as the host's test budget and limits allow, and\s+you coordinate them\./u);
   assert.match(skill, /The passes themselves run one after another, never at\s+the same time, because each one starts from the tree the last one committed\./u);
   assert.match(skill, /how the\s+work was split across agents \(or that it ran as one agent\)/u);
   // It is resumable from its ledger.

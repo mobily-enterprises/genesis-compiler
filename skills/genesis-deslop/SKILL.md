@@ -170,7 +170,7 @@ end.
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, chunks, commits and report work for every pass. This pass adds to the
+evidence, parts, commits and report work for every pass. This pass adds to the
 checklist:
 
 - each file read in full for code harder to follow than it needs to be, parts

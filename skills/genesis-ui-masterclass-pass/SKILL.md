@@ -319,7 +319,7 @@ changes in one run, and leave the full run to the pass's end.
 ## Deep run
 
 When the prompt has a `DEEP RUN` section, follow it: it says how the checklist,
-evidence, chunks, commits and report work for every pass. Its checklist is this
+evidence, parts, commits and report work for every pass. Its checklist is this
 pass's plan. This pass adds to the checklist:
 
 - every screen in the inventory, each in every state, width, colour scheme and

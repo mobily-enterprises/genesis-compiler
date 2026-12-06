@@ -133,6 +133,16 @@ What it means is written once, in the shared `DEEP RUN` section every deep run's
 prompt carries (`prompts/pass-deep.txt`); each pass's skill adds only what its
 lens puts on the checklist, under its own `## Deep run`.
 
+- **Every file read in full.** The run's inventory is every file of its
+  scope, worked in parts that each name their files and together cover the
+  whole inventory. Every file is read in full, every line, under the pass's own
+  lens, once per pass: one reading never serves several passes' lenses. Search
+  (grep, rg, head, a partial range) never counts as reading; a part too big to
+  read in full is split into smaller parts. A helper agent's report lists each
+  file it read in full, a part whose report shows a file not read in full goes
+  back to its agent, and a part is ticked only when every one of its files was
+  read in full, which a host may check from the agents' own tool calls and
+  refuse, naming the missing files.
 - **Checklist first.** Before changing anything, the run writes a checklist of
   every item in its scope: every file of the project's own source, each read in
   full, plus the lens's items (every way in for the security pass, every query,
@@ -151,14 +161,14 @@ lens puts on the checklist, under its own `## Deep run`.
   a commit; or the command and the refusal it saw. Prose alone never ticks an
   item the pass asks to prove, and an item not done stays unticked with its
   reason: work for the run's next turn, or a question for the person.
-- **Chunks and agents.** The run follows the subsystem map
+- **Parts and agents.** The run follows the subsystem map
   (`genesis/subsystems.md`, otherwise the top-level source folders), biggest
-  files first. Where the host can run several agents, each chunk goes to its
+  files first. Where the host can run several agents, each part goes to its
   own agent, as many as the host's test budget and limits allow, with the
   checklist as their shared record; the agents run focused checks only, and the
   coordinating agent does the cross-subsystem pass, which each lens names, and
   the end of the run: the whole-suite question, and the run if the person allows
-  it. A host that runs one agent works through the chunks in turn.
+  it. A host that runs one agent works through the parts in turn.
 - **Changes.** The engineering approach's refactor rule applies, and each pass
   keeps its own limits: Deslop's cleanups still keep behaviour, and a defect it
   finds is a separate fix with its own test.
@@ -262,8 +272,10 @@ end, only with the person's OK. It is explicit, like every pass.
 - **Each pass is its own Deep run.** The prompt's `MASTER PASS` section lists
   each selected pass with the exact request of its Deep run; the agent
   generates that pass's prompt with it and follows it in full, so the deep
-  guidance is written once and never copied into the Master pass. The pass's
-  chunks go to several agents where the host can run them; the passes
+  guidance is written once and never copied into the Master pass. Each pass
+  reads every file of its inventory in full under its own lens, never one
+  reading for several passes' lenses. The pass's
+  parts go to several agents where the host can run them; the passes
   themselves run one after another, because each starts from the tree the last
   one committed. A pass that does not apply to the software, such as the UI
   pass for software with no screens, is skipped with its reason; none is

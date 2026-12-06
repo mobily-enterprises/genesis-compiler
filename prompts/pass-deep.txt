@@ -2,6 +2,27 @@ A deep run works through every item in its scope and ticks each one only with
 evidence a reader can check, because a search finds only what it looks for and
 a report can be trusted only item by item.
 
+Every file read in full
+
+- The run's inventory is every file of its scope. It works in parts, and each
+  part names its files. The parts together cover the whole inventory: every
+  file of the scope is in exactly one part.
+- Every file is read in full, every line, under this pass's own lens, once per
+  pass. One reading never serves several passes' lenses at once: each pass
+  reads the file again under its own.
+- Search never counts as reading: grep, rg, head, tail, a partial line range,
+  a symbol outline or an index lookup reads part of a file, and a file only
+  searched is not read in full. A long file read in ranges is read in full
+  only when its ranges together cover every line.
+- A part too big to read in full is split into smaller parts, never searched
+  instead.
+- A helper agent's report lists each file of its part it read in full. A part
+  whose report shows any file not read in full goes back to its agent, or to a
+  new one, until every file is read in full.
+- A part is ticked only when every one of its files was read in full. The host
+  may check this from the agents' own tool calls and refuse the tick, naming
+  the files not read in full.
+
 Checklist first
 
 - Before changing anything, write the checklist in the plan or file named above,
@@ -9,7 +30,7 @@ Checklist first
   Start it with this run's request and the commit it starts from.
 - Its items are every file of the project's own source in the scope that
   PASS RUN states, each read in full, line by line, plus what this pass's skill
-  adds under "Deep run" for its lens.
+  adds under "Deep run" for its lens. The files are grouped into its parts.
 - When PASS RUN starts the run from the changes since a commit, its items are
   instead: every changed or added file; every file those changes call, are
   called by or replace; the lens's items those changes touch; and, for each
@@ -17,7 +38,9 @@ Checklist first
   what it adds and for older code it should have reused or now leaves dead.
   That cross-check is how the run is judged against the whole app: a change
   can duplicate, contradict or bypass code it never touches, so it needs
-  evidence like any other item. The report says plainly which files were read
+  evidence like any other item. Those files are the run's inventory, each read
+  in full; the cross-check's searches of the rest of the app never tick a file
+  as read. The report says plainly which files were read
   in full and which were only searched against the whole app.
 - A checklist already there for the same request that is not finished is
   continued from its first unticked item rather than started again; any other
@@ -35,21 +58,21 @@ Ticks need evidence a reader can check
   with in its next turn, or a question for the person. Never tick an item to
   finish the run.
 
-Chunks and several agents
+Parts and several agents
 
-- Work in chunks that follow the subsystem map (`genesis/subsystems.md` where
+- Work in parts that follow the subsystem map (`genesis/subsystems.md` where
   the project has one, otherwise its top-level source folders), the biggest
   files first, because they hide the most.
 - Where your host can run several agents (subagents or parallel workers), give
-  each chunk to its own agent, as many at once as the host's test budget and
-  limits allow, with the checklist as their shared record: one chunk at a time
+  each part to its own agent, as many at once as the host's test budget and
+  limits allow, with the checklist as their shared record: one part at a time
   takes far longer than the work needs. Coordinate them yourself, and do the
   cross-subsystem pass and the end of the run (the whole-suite question, and
   the run if the person allows it) yourself, because only the coordinator sees
-  every chunk. The agents run focused checks only, never the whole suite.
-- A host that runs one agent works through the chunks in turn and still
+  every part. The agents run focused checks only, never the whole suite.
+- A host that runs one agent works through the parts in turn and still
   completes the whole checklist.
-- After the chunks, make one cross-subsystem pass for what no chunk alone can
+- After the parts, make one cross-subsystem pass for what no part alone can
   see, as the skill's "Deep run" names it for this pass. It is an item with
   evidence like any other.
 
@@ -71,11 +94,12 @@ Changes and commits
 Report
 
 - Open with the checklist count, for example "212 of 212 items ticked with
-  evidence", then how many ticks rest on each kind of evidence: tests, kept
-  measurements or output, commits, and commands with the refusals they saw.
+  evidence", and the files read in full out of the inventory, then how many
+  ticks rest on each kind of evidence: tests, kept measurements or output,
+  commits, and commands with the refusals they saw.
 - List every unticked item with its reason, and every commit of the run.
-- Say how the run was done: with several agents (how many, over which chunks),
-  or as one agent working through the chunks in turn.
+- Say how the run was done: with several agents (how many, over which parts),
+  or as one agent working through the parts in turn.
 - A pass whose contract keeps behaviour, such as Deslop, states that behaviour
   is unchanged and how that was proven; any other pass states plainly what now
   behaves differently.
