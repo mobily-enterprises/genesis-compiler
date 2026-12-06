@@ -148,7 +148,9 @@ lens puts on the checklist, under its own `## Deep run`.
   a part too big to read in full is split. A part is ticked only when every one
   of its files was read in full, which a host may compute from the agents' own
   tool calls and refuse, naming the files not read; only the person accepts a
-  part as it is.
+  part as it is. Where a host offers a read-coverage check, the run checks each
+  part's files with it before ticking, and the host's report outranks any
+  agent's account of what it read.
 - **Checklist first.** Before changing anything, the run writes a checklist of
   every item in its scope: every file of the project's own source, each read in
   full, plus the lens's items (every way in for the security pass, every query,

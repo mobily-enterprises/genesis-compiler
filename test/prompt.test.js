@@ -1127,6 +1127,8 @@ test('a deep run\'s checklist names its request, its parts\' files and its inven
       'Every helper agent\'s brief carries the checklist\'s `Deep run:` line word for word: a host may count a helper\'s reads only when its brief does.',
       'A part whose report shows any file not read in full goes back to its agent, or to a new one, until every file is read in full.',
       'A part is ticked, with any mark, only when every one of its files was read in full. The host may compute this from the agents\' own tool calls and refuse the tick, naming the files not read in full. Only the person accepts a part as it is, with a reason; the run never does.',
+      // A host may offer a coverage check without gating ticks; its report outranks an agent's account.
+      'Read coverage. When the host offers a read-coverage check, run it on the part\'s files, at the run\'s current tree and counting reads since the run started, and tick the part only when it reports none of them missing. A file it reports missing is read in full, or its part is split; a host\'s report outranks any agent\'s account of what it read.',
     ]) assert.ok(text.includes(sentence), `${pass.id} lacks: ${sentence}`);
     assert.doesNotMatch(text, /chunk/iu, pass.id);
   }

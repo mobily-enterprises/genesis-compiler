@@ -74,6 +74,11 @@ Every file read in full
   in full. The host may compute this from the agents' own tool calls and
   refuse the tick, naming the files not read in full. Only the person accepts
   a part as it is, with a reason; the run never does.
+- Read coverage. When the host offers a read-coverage check, run it on the
+  part's files, at the run's current tree and counting reads since the run
+  started, and tick the part only when it reports none of them missing. A file
+  it reports missing is read in full, or its part is split; a host's report
+  outranks any agent's account of what it read.
 
 Ticks need evidence a reader can check
 
