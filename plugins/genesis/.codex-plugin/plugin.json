@@ -1,6 +1,6 @@
 {
   "name": "genesis",
-  "version": "1.10.42",
+  "version": "1.10.43",
   "description": "Makes Codex aware of optional Genesis adoption for existing projects.",
   "author": {
     "name": "Mobily Enterprises"
