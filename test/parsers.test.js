@@ -37,7 +37,9 @@ async function fixture(t) {
   `);
   await chmod(npm, 0o755);
   const directory = path.join(root, 'cache');
-  const environment = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GENESIS_PARSER_ROOT: directory };
+  // Only this fixture's parser settings: a host's own GENESIS_* settings, such as disabled automatic installation, stay out.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GENESIS_')));
+  const environment = { ...inherited, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GENESIS_PARSER_ROOT: directory };
   return { root, directory, environment, calls };
 }
 

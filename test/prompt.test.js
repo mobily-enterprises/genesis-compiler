@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { ChildProcess, execFile } from 'node:child_process';
-import fsPromises, { access, cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import fsPromises, { access, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -1581,6 +1581,15 @@ test('the repositories the app is built from are in the whole app: deep runs are
     assert.match(prompt, new RegExp(`the project's own source in every subsystem, and the source of the repository it is built from, \`${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\`, every file of it the app takes, whoever changed it`, 'u'));
     assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: own.id, request })).prompt, /the source of the repository it is built from/u);
   }
+  // A host whose folders sit behind a link names both roots through it: Genesis resolves the project root, so it
+  // resolves the repositories the app is built from too, and still names this one `../<copies>/kit`.
+  const linked = `${path.dirname(root)}-link-${path.basename(root)}`;
+  await symlink(path.dirname(root), linked);
+  t.after(() => rm(linked, { force: true }));
+  const through = (await inspectPasses({ projectRoot: path.join(linked, path.basename(root)), connectedRoots: [path.join(linked, path.basename(copies), 'kit')] })).passes[0];
+  assert.deepEqual([deep(through).files, deep(through).lines], [deep(built).files, deep(built).lines]);
+  const { prompt: linkedPrompt } = await generatePrompt({ projectRoot: path.join(linked, path.basename(root)), task: own.id, request: own.request, connectedRoots: [path.join(linked, path.basename(copies), 'kit')] });
+  assert.ok(linkedPrompt.includes(`the source of the repository it is built from, \`${name}\`, every file`), 'named from the resolved root');
   await assert.rejects(inspectPasses({ projectRoot: root, connectedRoots: ['connected/kit'] }), TypeError);
 });
 

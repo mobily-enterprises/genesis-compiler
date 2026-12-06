@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -121,7 +122,15 @@ export function connectedSourceNames(root, connectedRoots = []) {
   if (!Array.isArray(connectedRoots) || connectedRoots.some((entry) => typeof entry !== 'string' || !path.isAbsolute(entry))) {
     throw new TypeError('connectedRoots lists the absolute roots of the repositories the app is built from.');
   }
-  return connectedRoots.map((entry) => path.relative(root, entry).split(path.sep).join('/'));
+  // `root` is resolved, so each repository is too: a host's folders behind a link keep their names (`../connected/kit`).
+  return connectedRoots.map((entry) => path.relative(root, resolved(entry)).split(path.sep).join('/'));
+}
+
+function resolved(location) {
+  try { return realpathSync(location); } catch (error) {
+    if (error?.code === 'ENOENT') return location;
+    throw error;
+  }
 }
 
 /**

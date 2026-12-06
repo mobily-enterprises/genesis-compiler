@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { rmSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -122,7 +122,8 @@ export async function testProject(t, {
   materializeContracts = true,
   syncSkills = true,
 } = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'genesis-test-'));
+  // Resolved, as Genesis resolves a project root: a host's temporary folder may sit behind a link.
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'genesis-test-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   await initGitRepository(root);
   // genesis-stack is served beside the running Genesis, whatever a project installs; a test that changes catalogue

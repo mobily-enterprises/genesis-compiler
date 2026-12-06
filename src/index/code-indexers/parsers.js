@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { access, chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -123,8 +123,10 @@ async function installParser(definition, root, { signal, onProgress, environment
     ], { cwd: staging, env: environment, signal, timeoutMs: 180_000, code: 'PARSER_INSTALL_FAILED' });
     const installation = await installedParser(definition, staging);
     const libraryPath = await verifyParser(definition, installation, signal);
-    const prebuilds = path.join(installation.packageRoot, 'prebuilds');
-    const selected = path.dirname(libraryPath);
+    // Node reports the loaded library by its resolved path, so compare resolved paths: a parser root behind a link
+    // (a host's temporary folder, a linked cache) still holds this platform's binary.
+    const prebuilds = path.join(await realpath(installation.packageRoot), 'prebuilds');
+    const selected = await realpath(path.dirname(libraryPath));
     if (path.dirname(selected) !== prebuilds) {
       fail('PARSER_PLATFORM_UNSUPPORTED', `No packaged parser binary is available for ${process.platform}-${process.arch}.`);
     }
