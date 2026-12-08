@@ -56,7 +56,10 @@ one separate full-history check, and test files stay independent so identical
 runs agree. A refactor lists its behaviors and their tests first and walks the
 list again afterwards. A failing test is a defect to explain, not noise, a
 baseline or "environmental" (a missing tool or an environment's refusal is a
-defect to fix, named), and a final run is one whole run of the pushed tree,
+defect to fix, named). Before diagnosing a failure the agent searches history
+for its own words and the code it names; a fix commit states the symptom word
+for word, the cause and the class it belongs to, and a class that comes back
+gets a guard that fails when it returns. A final run is one whole run of the pushed tree,
 run only with the person's explicit OK, asked at the end once the work is
 complete and its focused checks pass, never detached without a way to follow and stop it. Declared
 constraints and protections are each tried with an input that breaks them,

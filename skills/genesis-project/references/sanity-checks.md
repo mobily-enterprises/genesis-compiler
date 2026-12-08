@@ -302,6 +302,19 @@ Compare the tested commit with the pushed one. List every skip with
 its reason and the run that covers it, against the last run's count. See each
 new test fail once. Diagnosis runs may stop early; a final run runs everything
 and reports what did not run. Report a speed win with its absolute number.
+Before diagnosing a failure, search the history: `git log -i --grep` for the
+failure's own words and `git log -S` for a code string it names, in the
+repository and each connected one.
+
+A fix commit's body, so the next person finds it by the error's own words:
+
+```text
+Symptom: tests fail with "Command failed with ENOENT: git ... diff --name-only".
+Cause: the test machine's PATH lacked the session's git, so spawning it failed.
+Class: every command started through the same helper; all now take the session
+PATH, and a search found no other place that builds its own.
+Guard: a test starts the helper with a stripped PATH and fails if git is missing.
+```
 
 **Examples:**
 - A preparation script ended with `exit $status` instead of

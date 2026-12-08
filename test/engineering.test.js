@@ -123,7 +123,25 @@ test('engineering selection preserves project requirements and is idempotent', a
   // the database tests too after a Data pass, and the whole suite once, at the end.
   assert.match(inspection.guidance, /isolation\.\n- After each pass, run lint and only the tests that cover what it changed, batched into one run; after a Data pass, the database tests too, since it changes queries and migrations\. The whole suite runs once, at the end: after a Master pass's last pass, or at a single pass's end\.\n/u);
   assert.match(inspection.guidance, /- A check you rerun that takes minutes, runs files one at a time, rebuilds its database each run or reruns for a flaky helper or the environment is a defect, as in the suite: fix it first, timed before and after, or, outside the task, tell the person at once with its cause and numbers, never paying it silently run after run\. Never skip, shorten or lighten a pass, plan step or requested check to save time\.\n\n### Sanity checks\n\n- A request, job or test costs/u);
+  // History an agent can use: an agent spent hours on "Command failed with ENOENT: git … diff --name-only", called it
+  // environmental and stopped, though the same class had been fixed the day before under a commit that named neither
+  // symptom nor cause. Search history by the failure's own words first; a fix commit tells its story; a class that
+  // comes back gets a guard. They sit right after the failing-test rule.
+  const history = [
+    "- Search history before diagnosing a failure: its own distinctive words in commit messages (`git log -i --grep`) and a code string it names (`git log -S`), in the repository and each connected one. A fix found there gives the cause and where the class was fixed before.",
+    "- A fix commit tells its story: its subject says what changed, and its body states the symptom word for word (the exact error text someone will search for), the cause, and the class: what else could fail the same way, and what was checked or fixed.",
+    "- A class of failure that comes back gets a guard: a check that fails when it returns, naming the fix. History explains; the guard prevents.",
+  ].join('\n');
+  assert.ok(inspection.guidance.includes(`A skipped test records its reason and the run that covers it.\n${history}\n`), history);
   assert.match(inspection.guidance, /Support offline field work/u);
+});
+
+test('the sanity checks guide shows a fix commit that tells its story, with no project names', async () => {
+  const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
+  const section = guide.slice(guide.indexOf('## Failing tests are bugs'), guide.indexOf('## Tests: time'));
+  assert.ok(section.replace(/\s+/gu, ' ').includes("search the history: `git log -i --grep` for the failure's own words and `git log -S` for a code string it names, in the repository and each connected one."));
+  assert.match(section, /A fix commit's body, so the next person finds it by the error's own words:\n\n```text\n/u);
+  for (const part of ['Symptom: ', 'Cause: ', 'Class: ', 'Guard: ']) assert.ok(section.includes(`\n${part}`), part);
 });
 
 test('missing engineering file safely defaults to focused without writing', async (t) => {
