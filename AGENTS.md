@@ -10,7 +10,10 @@ Program are in `genesis/`; this file adds only how to work in this repository.
   only when the person asks.
 - `genesis-compiler` (this repository) and `genesis-stack`
   (`packages/genesis-stack`) are published only by the person, as part of the
-  platform release. Never bump their versions, tag or run `npm publish`.
+  platform release: the release commit on main, then the person runs the
+  Publish workflow (`.github/workflows/publish.yml`, npm trusted publishing,
+  no token) once Verify has passed on it. Never bump their versions, tag or
+  run `npm publish`.
 - Genesis is public: name no private repository, host, customer or product other
   than the public ones its guidance already names.
 

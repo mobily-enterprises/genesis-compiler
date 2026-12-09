@@ -1,0 +1,74 @@
+name: Publish
+
+# npm trusted publishing: genesis-compiler and genesis-stack upload through this job's GitHub Actions OIDC identity,
+# with provenance; no npm token exists in or is read by this workflow. Each package's trusted publisher on npmjs.com
+# names this repository, this file (publish.yml) and the npm-publish environment. The person runs it from main once
+# the release commit (`jskit-release prepare`, committed and pushed) is on main and Verify passed on it:
+# `jskit-release publish --trusted-publishing` refuses any other commit, publishes only the versions npm lacks, and
+# commits and pushes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate package publication without publishing
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One publish at a time; a second waits rather than cancelling one mid-upload.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # A release is published from main only.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The environment each package's npm trusted publisher names: only a job in it can publish, and its protection
+    # rules gate every release.
+    environment: npm-publish
+    permissions:
+      contents: read
+      # jskit-release's CI gate reads the GitHub Actions runs of the commit it publishes.
+      actions: read
+      # npm trusted publishing: npm exchanges this job's OIDC token for a one-time publish credential.
+      id-token: write
+    steps:
+      # The exact commit the run was started on: jskit-release refuses it unless it is still origin's main.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      # No registry-url: setup-node's .npmrc would read NODE_AUTH_TOKEN, which trusted publishing never uses.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test the release source
+        run: npm test
+
+      # GH_TOKEN only lets the CI gate read this commit's runs: every run on push of it must have passed.
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          npm --version
+          release=(npx --yes @jskit-ai/release@0.1.24 publish --trusted-publishing)
+          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+            "${release[@]}" --dry-run
+          else
+            "${release[@]}"
+          fi
