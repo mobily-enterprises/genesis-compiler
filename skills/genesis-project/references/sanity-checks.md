@@ -411,27 +411,31 @@ agent, pays for it for as long as it exists.
 
 **Good:** every suite, unit and browser alike, runs with a time limit for each
 test and one for each file, or for the whole run where the runner bounds no
-file, both set from measured need. A runner with no per-test limit uses its
+file, both set from measured need with room for a loaded machine (a few times
+the measured time, never ten). A runner with no per-test limit uses its
 narrowest bound (a package's, a file's or the run's), and every wait inside its
-tests is bounded. Where the runner can, a limit stops the test from outside it
-(another thread, a signal, its own process), so a test stuck in a blocking call
-still ends; where it cannot, the command's own bound does. A test or file that
-needs longer has a written exception holding its measured time and the reason:
-in the runner's configuration where it can hold one, otherwise in the runner's
-own override beside the test (its timeout marker, metadata, attribute or size),
-so a search for that override lists them all. An exception records a measured
-need; it never covers slowness that can be fixed. It is added or raised only
-with a reason and a fresh measurement, and the list is expected to shrink as
-the slowness behind each one is fixed. Every run prints its slowest tests, or
-its saved report lists them. A whole run noticeably slower than the last
-passing one says so and names the files and tests that grew: the last passing
-whole run's report of each test's time (the runner's JUnit XML or JSON) is kept
-and compared, unless the host's check results already compare them. Browser
-tests build their data directly, through the app's API, fixtures, factories or
-database, and start signed in from a
-state saved once per worker and role, each worker with its own account when
-tests change that account's state; only the one journey that proves a screen,
-the sign-in screen included, drives it.
+tests is bounded. Where the runner can without breaking what the tests rely
+on, a limit stops the test from outside it (another thread, a signal, its own
+process), so a test stuck in a blocking call still ends; where it cannot, the
+command's own bound does. A test or file that needs longer has a written
+exception holding its measured time and the reason: in the runner's
+configuration where it can hold one, otherwise in the runner's own override
+beside the test (its timeout marker, metadata, attribute or size), so a search
+for that override lists them all. An exception records a measured need; it
+never covers slowness that can be fixed. It is added or raised only with a
+reason and a fresh measurement, and the list is expected to shrink as the
+slowness behind each one is fixed. Every run prints its slowest tests, or its
+saved report lists them. A whole run noticeably slower than the last passing
+one says so and names the files and tests that grew: the last passing whole
+run's report of each test's time (the runner's JUnit XML or JSON) is kept and
+compared, unless the host's check results already compare them. Browser tests
+build their data directly, through the app's API, fixtures, factories or
+database, and start signed in from a state saved once per worker and role,
+each worker with its own account when tests change that account's state. Each
+test still names the role it signs in as, and a test that signs out, ends or
+changes its session signs in on its own, since it would break the state the
+worker's other tests share. Only the one journey that proves a screen, the
+sign-in screen included, drives it.
 
 **Check:** read the suite's configuration for both limits. A runner whose
 default is no limit (`Infinity`, `0`, none) has none until one is set, and a
@@ -451,8 +455,9 @@ journey that proves that form.
 
 **Outer limit:** a suite, browser or not, with no per-test limit where its
 runner offers one, or, where it offers none, with no narrowest bound or an
-unbounded wait inside its tests; an exception with no measured time or reason;
-or an exception list that only grows.
+unbounded wait inside its tests; a suite with no per-file or whole-run bound;
+an exception with no measured time or reason; or an exception list that only
+grows.
 
 ## Tests: your own loop
 

@@ -68,8 +68,10 @@ PHP package, namespace, callable, dependency, and test conventions.
   - Sizes mark whole classes, so a test with a measured need moves to a class
     whose size's limit covers it, with a comment there giving its measured
     time and reason, so a search for the size attribute lists them all.
-  - Nothing bounds a file or the run: the whole command keeps a bound of its
-    own (the host's check, or coreutils `timeout`).
+  - Nothing bounds a file. PHPUnit 13.4 and later bound the run with
+    `--timeout <seconds>`, a command-line option only, which exits with 124
+    and from 13.5 refuses to start without `pcntl`; older versions keep the
+    command's own bound (the host's check, or coreutils `timeout`).
   - PHPUnit prints no slowest list. Pest's `--profile` prints the ten slowest
     tests (for Laravel, `php artisan test --profile`), and
     `--log-junit <file>` keeps each test's time.

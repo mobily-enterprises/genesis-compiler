@@ -65,18 +65,21 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
     element (milliseconds) or `testconfig.json`'s `timeout.test`, and
     `[Timeout(ms)]` is a test's exception. NUnit's `[CancelAfter(ms)]` goes on
     a test or a fixture, and xUnit v3's `[Fact(Timeout = ms)]` on any test,
-    async or not. MSTest fails a test at its limit but by default leaves it
-    running in the background (`CooperativeCancellation = true` signals its
-    token instead); NUnit and xUnit signal a token the test must observe
-    (xUnit v3's is `TestContext.Current.CancellationToken`). None of them
-    stops a test stuck in a call that ignores the token.
+    async or not; xUnit's timeouts are reliable only under the `conservative`
+    parallel algorithm or with parallelization off. MSTest and xUnit v3 fail a
+    test at its limit and leave it running in the background, xUnit v3
+    signalling `TestContext.Current.CancellationToken` and MSTest its token
+    only with `CooperativeCancellation = true`; NUnit signals the token and
+    waits for the test to observe it. None of them stops a test stuck in a
+    call that ignores the token.
   - The platform stops a stuck test from outside: VSTest's
     `dotnet test --blame-hang-timeout <duration>` dumps and ends the test host
     and its children once one test runs past it
     (`--blame-hang-dump-type none` skips the dump); on
     Microsoft.Testing.Platform, the HangDump extension's
-    `--hangdump --hangdump-timeout <duration>` dumps it after that long
-    without activity. The run's bound is `TestSessionTimeout` in the
+    `--hangdump --hangdump-timeout <duration>` dumps and ends the test host's
+    process tree after that long without activity (`--hangdump-type None`,
+    MTP 2.1+, skips the dump). The run's bound is `TestSessionTimeout` in the
     `.runsettings` `<RunConfiguration>` (milliseconds), or
     `--timeout <value>[h|m|s]` on Microsoft.Testing.Platform.
   - Microsoft.Testing.Platform 2.4+ prints the slowest tests with

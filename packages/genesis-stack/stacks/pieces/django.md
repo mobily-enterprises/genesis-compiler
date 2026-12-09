@@ -146,9 +146,11 @@ https://docs.djangoproject.com/
     screens (`setUpTestData()` belongs to `TestCase`). It starts signed in:
     `self.client.force_login(user)` skips the sign-in form and the password
     hasher, and the browser takes the test client's session cookie
-    (`settings.SESSION_COOKIE_NAME`) with `context.add_cookies()` or
-    `driver.add_cookie()`. Django's own Selenium example fills the sign-in
-    form, which only the sign-in screen's own test should do.
+    (`settings.SESSION_COOKIE_NAME`): Playwright's `context.add_cookies()`
+    needs each cookie's `url`, or its `domain` and `path`, and Selenium's
+    `driver.add_cookie()` works only once a page from the live server is
+    loaded. Django's own Selenium example fills the sign-in form, which only
+    the sign-in screen's own test should do.
 - Running on more than one server with Django. Apply the "Running on more than
   one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with Django's
