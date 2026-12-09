@@ -476,7 +476,8 @@ test('Claude hook parts preserve all guidance and report overflow without partia
     parts.push(native.stdout.replace(/^Genesis session guidance, part \d of \d \(read in numeric order\):\n/u, ''));
   }
   assert.equal(parts.join(''), plain.stdout.trimEnd());
-  assert.equal(parts[3], '');
+  // Parts fill in order: once one is empty, every later one is too (how many fill depends on how long the baseline is).
+  assert.ok(parts.every((part, index) => part === '' || parts.slice(0, index).every(Boolean)), 'a part follows an empty one');
   const overflow = (await readFile(path.join(root, 'genesis/collaboration.md'), 'utf8')) + 'More guidance. '.repeat(3000);
   await writeFile(path.join(root, 'genesis/collaboration.md'), overflow);
   for (const part of ['1', '4']) {
