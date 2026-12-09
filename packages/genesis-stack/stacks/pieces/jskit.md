@@ -161,6 +161,17 @@ https://mobily-enterprises.github.io/jskit-ai/
   or `slice` on rows a query returned; a list's Search box and a lookup field's
   autocomplete send `q` to the server, which narrows only where that resource
   maps `searchSchema.q`.
+- Test time limits with JSKIT. JSKIT's runner applies the "Tests: time
+  limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` itself:
+  `jskit test` and `browserTestConfig()` set the limits and print each run's
+  slowest files and tests, and `test-time-bounds.json` holds each measured
+  exception, as
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel`
+  and
+  `https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass#each-run-takes-the-time-its-work-needs`
+  describe. Use them rather than the nodejs piece's runner settings, and raise
+  a bound only as those pages say, with the measurement in the commit.
 - Running on more than one server with JSKIT. Apply the "Running on more than
   one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` as JSKIT's guide

@@ -57,6 +57,15 @@ C and C++ translation-unit, header, callable, ownership, build, and test convent
   it: tests run in parallel, each with its own temporary directory and a
   system-picked port, and the slowest tests are read after each run. CTest
   runs tests one at a time unless given `--parallel <n>`.
+- Test time limits with C++. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with CTest:
+  `ctest --timeout <seconds>` limits each test that has no `TIMEOUT` property
+  of its own, and past its limit CTest kills the test's process and moves on.
+  A test's exception is `set_tests_properties(<name> PROPERTIES TIMEOUT
+  <seconds>)` beside its `add_test`, with a comment giving its measured time
+  and reason. CTest prints each test's time but no slowest list;
+  `--output-junit <file>` (CMake 3.21+) keeps each test's time, and the whole
+  command keeps a bound of its own (the host's check, or coreutils `timeout`).
 
 ## Adoption
 

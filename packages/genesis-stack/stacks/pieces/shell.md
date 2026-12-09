@@ -38,6 +38,12 @@ Shell script function, process, environment, portability, and test conventions.
   preparation scripts: a script reports failure through its exit status, a
   preparation step that fails stops the run instead of letting the tests run
   on, and each script's own time and output size are read after a run.
+- Test time limits with shell. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` to the scripts
+  that run tests and prepare for them: each command that can hang runs under
+  coreutils `timeout <duration>`, which sends TERM past it
+  (`--kill-after=<duration>` adds KILL for one that ignores TERM) and exits
+  with 124, which the script reports as a timeout, naming the command.
 
 ## Deslop
 

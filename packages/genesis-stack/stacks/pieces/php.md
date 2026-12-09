@@ -52,6 +52,26 @@ PHP package, namespace, callable, dependency, and test conventions.
   tools: PHPUnit runs tests in one process, and `brianium/paratest` runs them in
   parallel. Keep `--stop-on-failure` for diagnosis runs. For Laravel, its piece
   names the framework's switches.
+- Test time limits with PHP. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with PHPUnit's
+  own limits, which need the `pcntl` extension and are not enforced while a
+  debugger is active:
+  - In `phpunit.xml`, `enforceTimeLimit="true"` turns them on;
+    `defaultTimeLimit="<seconds>"` limits each test of a class with no size
+    attribute, and `timeoutForSmallTests` (1 s by default),
+    `timeoutForMediumTests` (10 s) and `timeoutForLargeTests` (60 s) those of
+    classes marked `#[Small]`, `#[Medium]` or `#[Large]`. A test past its
+    limit is aborted and reported risky, which fails the run only with
+    `failOnRisky="true"`: set it. Pest reads the same file, or takes
+    `--enforce-time-limit` and `--default-time-limit <seconds>`.
+  - Sizes mark whole classes, so a test with a measured need moves to a class
+    whose size's limit covers it, with a comment there giving its measured
+    time and reason, so a search for the size attribute lists them all.
+  - Nothing bounds a file or the run: the whole command keeps a bound of its
+    own (the host's check, or coreutils `timeout`).
+  - PHPUnit prints no slowest list. Pest's `--profile` prints the ten slowest
+    tests (for Laravel, `php artisan test --profile`), and
+    `--log-junit <file>` keeps each test's time.
 
 ## Connected development
 

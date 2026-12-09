@@ -36,6 +36,13 @@ stack-neutral sanity checks with that stack's own tools, such as its strict
 loading mode, query-count assertion, query-side filters and parallel test
 runner; it names a
 framework default only where official documentation confirms it.
+Each piece with a test runner adds "Test time limits with <stack>" guidance
+that applies the guide's "Tests: time limits" section with that runner's own
+settings: a per-test limit that stops a hang from outside the test where the
+runner can, a per-file or whole-run bound, where measured exceptions are
+recorded, the slowest tests printed every run, a report of each test's time to
+compare with the last passing run, and browser tests that build their data
+directly and start signed in; the jskit piece points at JSKIT's own runner.
 Each framework piece's "Running on more than one server with <stack>" guidance
 names the switches that apply the guide's section of that name (object
 storage, a shared Redis, shared sessions, scheduled jobs that run once); the

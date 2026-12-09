@@ -58,6 +58,34 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   documentation describes them: count a list's queries at a few rows and at a
   realistic number, let independent test collections run in parallel with a
   database each, and read the slowest tests after each run.
+- Test time limits with C#. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the test
+  framework's and the test platform's own settings:
+  - MSTest's default limit is `TestTimeout` in the `.runsettings` `<MSTest>`
+    element (milliseconds) or `testconfig.json`'s `timeout.test`, and
+    `[Timeout(ms)]` is a test's exception. NUnit's `[CancelAfter(ms)]` goes on
+    a test or a fixture, and xUnit's `[Fact(Timeout = ms)]` on a test. MSTest
+    fails a test at its limit but by default leaves it running in the
+    background (`CooperativeCancellation = true` signals its token instead);
+    NUnit and xUnit signal a token the test must observe. None of them stops
+    a test stuck in a call that ignores the token.
+  - The platform stops a stuck test from outside: VSTest's
+    `dotnet test --blame-hang-timeout <duration>` dumps and ends the test host
+    and its children once one test runs past it
+    (`--blame-hang-dump-type none` skips the dump); on
+    Microsoft.Testing.Platform, the HangDump extension's
+    `--hangdump --hangdump-timeout <duration>` dumps it after that long
+    without activity. The run's bound is `TestSessionTimeout` in the
+    `.runsettings` `<RunConfiguration>` (milliseconds), or
+    `--timeout <value>[h|m|s]` on Microsoft.Testing.Platform.
+  - Microsoft.Testing.Platform 2.4+ prints the slowest tests with
+    `--show-slowest-tests <n>`; VSTest's `--logger trx` keeps each test's
+    duration.
+  - Playwright for .NET starts tests signed in from a state saved once:
+    `context.StorageStateAsync(new() { Path = ... })`, then
+    `browser.NewContextAsync(new() { StorageStatePath = ... })`. Tests create
+    their records through the app's API or the database, and only the sign-in
+    screen's own test fills its form.
 
 ## Connected development
 

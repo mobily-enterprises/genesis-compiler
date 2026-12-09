@@ -147,6 +147,17 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   - Keep the authentication generator's `rate_limit to: 10, within: 3.minutes`
     on sign-in and test the refusal. Default security headers are on; the
     Content Security Policy initializer is the app's to configure.
+- Test time limits with Rails. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Rails's
+  test runner and the ruby piece's notes: Minitest has no per-test limit, so
+  the whole command keeps a bound of its own, and `bin/rails test --profile`
+  lists the ten slowest tests, where `bin/rails test -h` lists the option. A
+  project on RSpec uses the ruby piece's hook. System tests read the fixtures
+  that `fixtures :all` loads for every test class, or build records with
+  Active Record in `setup`, never through the screens. They start signed in
+  through the authentication library's test helper where it has one
+  (Devise's documentation uses Warden's `login_as`), and only the sign-in
+  screen's own test fills its form.
 - Running on more than one server with Rails. Apply the "Running on more than
   one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with Rails's

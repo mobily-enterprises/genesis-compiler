@@ -90,6 +90,42 @@ Node.js package, command, module, dependency, and test conventions.
   - Narrow in the database client's query (its `where`, `limit` and count),
     never with an array's `filter`, `find`, `some` or `slice` on rows already
     read.
+- Test time limits with Node.js. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with each
+  runner's own settings. None of them bounds a file: Playwright's
+  `globalTimeout` bounds its run, and every other test command keeps a bound
+  of its own (the host's check, or coreutils `timeout`):
+  - `node --test`: `--test-timeout=<ms>` limits each test (its default,
+    `Infinity`, is no limit), and a test's own `{ timeout }` option is its
+    exception. Node's documentation warns that a test blocking the thread is
+    not stopped by it. Node prints no slowest list: add
+    `--test-reporter=junit --test-reporter-destination=<file>` beside
+    `--test-reporter=spec --test-reporter-destination=stdout`, and read and
+    keep each test's `time` there.
+  - Vitest: `testTimeout` (5 s by default, 15 s in browser mode) and
+    `hookTimeout` in the config; `test(name, fn, ms)` is a test's exception.
+    `slowTestThreshold` (300 ms by default) marks slow tests in the results,
+    and `reporters: ['default', ['junit', { outputFile: '<file>' }]]` keeps
+    each test's time.
+  - Jest: `testTimeout` (5 s by default); `test(name, fn, ms)` is a test's
+    exception. `slowTestThreshold` (5 s by default) marks slow tests, and
+    `--json --outputFile=<file>` keeps each test's `duration`.
+  - Playwright: `timeout` (30 s a test by default) covers the test, its
+    `beforeEach` hooks and its fixtures; set `globalTimeout` (none by default)
+    for the run, and `use.actionTimeout` and `use.navigationTimeout` (none by
+    default) so one stuck action fails in seconds. `test.setTimeout(ms)` or
+    `test.slow()` (three times the limit) inside a test is its exception, and
+    a slow worker-scoped fixture takes its own `{ timeout }`.
+    `reportSlowTests` lists slow files, by default only those over 5 minutes:
+    set its `threshold` from the suite's measured times. The `list` reporter
+    prints each test's time, and `['junit', { outputFile: '<file>' }]` keeps
+    them.
+  - Playwright tests create their records through the app's API (the
+    `request` fixture) or the database, and start signed in: a `setup` project
+    signs in once, through an API request where the app allows, saves
+    `storageState`, and the browser projects depend on it; a worker-scoped
+    fixture signs each worker in once, with its own account, when tests change
+    server-side state. Only the sign-in screen's own test fills its form.
 
 ## Adoption
 

@@ -68,6 +68,34 @@ Python package, module, callable, dependency, and test conventions.
   `-n auto` runs one worker per CPU, so give each worker its own database and
   temporary directory. `--durations=10` lists the slowest tests. For Django,
   its piece names the test runner's flags.
+- Test time limits with Python. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with pytest,
+  which has no limit of its own, and its `pytest-timeout` plugin:
+  - In `pytest.ini` (or `[tool.pytest.ini_options]`), `timeout = <seconds>`
+    limits each test, fixtures included (`timeout_func_only = true` times the
+    test function alone), and `session_timeout = <seconds>` (pytest-timeout
+    2.3+) bounds the run. The run's bound is checked between tests, so a stuck
+    test still needs the per-test limit.
+  - `timeout_method = signal`, the default where SIGALRM exists, fails the
+    test with `pytest.fail()` and the run goes on. `thread` also stops a test
+    stuck where no signal reaches it, but by ending the whole process, so
+    teardown and reports do not run. Keep `signal`, and give `thread` only to
+    tests that block signals or use SIGALRM themselves, with
+    `@pytest.mark.timeout(<seconds>, method="thread")`.
+  - A test's exception is `@pytest.mark.timeout(<seconds>)` beside it, with a
+    comment giving its measured time and reason, so a search for
+    `mark.timeout` lists them all.
+  - `--durations=10 --durations-min=1.0` in `addopts` prints the slowest tests
+    every run, and `--junitxml=<file>` keeps each test's time.
+  - Under `pytest-xdist` each worker is its own process, so `signal` works in
+    each, and a session-scoped fixture runs once per worker.
+  - `pytest-playwright` adds no test limit of its own. Its tests create their
+    records through the app's API or the database and start signed in: a
+    session-scoped fixture signs in once, through the app's API where it can,
+    and saves `storage_state(path=...)`, and `browser_context_args` returns
+    `{**browser_context_args, "storage_state": path}`.
+    `page.set_default_timeout(ms)` bounds each action. Only the sign-in
+    screen's own test fills its form.
 
 ## Connected development
 

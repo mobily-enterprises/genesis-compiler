@@ -426,7 +426,10 @@ constraint and protection is tried with one input that breaks it, access comes
 from the trusted context, and a change others depend on fails loudly where the
 old shape is still used. A short list names what is wrong in any context, such
 as a silently capped read, a read narrowed in code, an edited migration that has
-run, an edited generated file, or tests against a real database. A time limit
+run, an edited generated file, or tests against a real database. Every suite,
+browser tests included, runs under per-test and per-file time limits set from
+measured need, a longer one is a written exception holding its measured time
+and reason, and every run prints its slowest tests. A time limit
 catches a hang; a slow check is measured and its cause fixed, never hidden by a
 longer limit, retries or smaller data. A copy made for a task (a worktree, a
 clone, a scratch build or install) shares the project's installed dependencies
@@ -451,7 +454,9 @@ genesis-project skill's sanity checks guide (`references/sanity-checks.md`)
 gives each check's examples and outer limits and is read before the agent
 reports such work done, and each Stack piece's "Sanity checks with <stack>"
 guidance names the stack's own tools for them, such as its query counter,
-parallel test runner and strict loading mode.
+parallel test runner and strict loading mode, and its "Test time limits with
+<stack>" guidance names the settings that give each test and file its limit,
+record measured exceptions and print the slowest tests.
 
 The installed, versioned profile descriptions live in
 `profiles/engineering/*.md`. Straight Genesis users can inspect and select them

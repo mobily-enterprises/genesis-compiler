@@ -54,6 +54,18 @@ Kotlin package, public callable, coroutine, nullability, build, and test convent
   realistic number, run test classes in parallel, and read the slowest tests
   after each run. Gradle runs one test process unless `maxParallelForks` is
   raised. For Spring Boot, its piece adds the framework's view.
+- Test time limits with Kotlin. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with JUnit
+  Jupiter on Gradle: `junit.jupiter.execution.timeout.default = <n> s` in
+  `src/test/resources/junit-platform.properties` limits each test,
+  `@Timeout(<n>)` beside a test, with a comment giving its measured time and
+  reason, is its exception, and
+  `tasks.test { timeout.set(Duration.ofMinutes(<n>)) }` bounds the test task.
+  The default `SAME_THREAD` mode interrupts the test's thread, so a test that
+  ignores the interrupt runs on until the task's bound. Gradle's
+  `build/test-results/test/*.xml` holds each test's time, from which each run
+  reads its slowest tests. For Spring Boot, its piece adds the framework's
+  view.
 
 ## Connected development
 

@@ -52,6 +52,27 @@ Ruby module, class, callable, dependency, lifecycle, and test conventions.
   test files in parallel with a database and temporary directory each, and
   read the slowest tests after each run. For Rails, its piece names the
   framework's switches.
+- Test time limits with Ruby. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  project's test framework. Neither RSpec nor Minitest has a time limit of its
+  own:
+  - RSpec: an `around(:example)` hook in `spec/spec_helper.rb` runs each
+    example inside
+    `Timeout.timeout(example.metadata.fetch(:timeout, <seconds>)) { example.run }`,
+    and an example's exception is its metadata, `it "...", timeout: <seconds>`,
+    with a comment giving its measured time and reason, so a search for
+    `timeout:` lists them all. Ruby's documentation says `Timeout.timeout`
+    cannot be relied on when the code rescues its error or holds it in
+    `ensure`, so the whole command keeps a bound of its own (the host's check,
+    or coreutils `timeout`), which ends even a stuck process.
+  - `--profile` (or `config.profile_examples = 10`) prints the ten slowest
+    examples every run, and `--format progress --format json --out <file>`
+    keeps each example's `run_time`.
+  - Minitest: only the whole command's bound stops a hang. For Rails, its
+    piece names the runner's slowest-tests report.
+  - Capybara waits up to `Capybara.default_max_wait_time` (2 s by default) for
+    an element; one wait that needs longer passes `wait: <seconds>` to its
+    finder, beside a comment giving its measured need.
 
 ## Connected development
 
