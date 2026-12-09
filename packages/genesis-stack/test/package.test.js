@@ -207,7 +207,7 @@ test("each piece with a test runner says how its own settings apply the test tim
     python: ["timeout = <seconds>", "session_timeout = <seconds>", "timeout_method = signal", "@pytest.mark.timeout(<seconds>)", "--durations=10", "--junitxml=<file>", "storage_state(path=...)"],
     django: ["--durations 10", "pytest-django", "force_login(user)", "TransactionTestCase"],
     php: ['enforceTimeLimit="true"', 'defaultTimeLimit="<seconds>"', 'failOnRisky="true"', "pcntl", "--log-junit <file>"],
-    laravel: ["php artisan test --profile", "$browser->loginAs($user)", "DatabaseTruncation"],
+    laravel: ["php artisan test --profile", "phpunit.dusk.xml", "$browser->loginAs($user)", "DatabaseTruncation"],
     ruby: ["around(:example)", "Timeout.timeout", "--profile", "run_time"],
     rails: ["bin/rails test --profile", "fixtures :all"],
     go: ["-timeout", "Elapsed", "go help testflag"],
@@ -217,15 +217,13 @@ test("each piece with a test runner says how its own settings apply the test tim
     kotlin: ["junit.jupiter.execution.timeout.default", "timeout.set(Duration.ofMinutes(<n>))"],
     "spring-boot": ["SAME_THREAD", "@DirtiesContext", "RANDOM_PORT"],
     cpp: ["ctest --timeout <seconds>", "TIMEOUT", "--output-junit <file>"],
-    shell: ["timeout <duration>", "124"],
-    jskit: ["jskit test", "test-time-bounds.json", "https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass#each-run-takes-the-time-its-work-needs"]
+    shell: ["timeout <duration>", "124", "137"],
+    jskit: ["jskit test", "test-time-bounds.json", "`testMs`", "--test-timeout=<ms>", "https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass#each-run-takes-the-time-its-work-needs"]
   };
   for (const [id, names] of Object.entries(facts)) {
     const bullet = (await section(id)).replace(/\s+/gu, " ");
     for (const name of names) assert.ok(bullet.includes(name), `${id}: ${name}`);
   }
-  // JSKIT's runner is one step ahead: its piece points at it rather than restating Node's runner settings.
-  assert.doesNotMatch(await section("jskit"), /--test-timeout|testTimeout/u);
 });
 
 test("a Workspace setup step names the files its command reads, and only where they are known", async () => {

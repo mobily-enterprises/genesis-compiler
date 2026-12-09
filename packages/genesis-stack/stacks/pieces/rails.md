@@ -156,8 +156,8 @@ Authoritative framework documentation: https://guides.rubyonrails.org/
   that `fixtures :all` loads for every test class, or build records with
   Active Record in `setup`, never through the screens. They start signed in
   through the authentication library's test helper where it has one
-  (Devise's documentation uses Warden's `login_as`), and only the sign-in
-  screen's own test fills its form.
+  (Devise's `sign_in`, from `Devise::Test::IntegrationHelpers`), and only the
+  sign-in screen's own test fills its form.
 - Running on more than one server with Rails. Apply the "Running on more than
   one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with Rails's

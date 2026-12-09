@@ -427,9 +427,10 @@ from the trusted context, and a change others depend on fails loudly where the
 old shape is still used. A short list names what is wrong in any context, such
 as a silently capped read, a read narrowed in code, an edited migration that has
 run, an edited generated file, or tests against a real database. Every suite,
-browser tests included, runs under per-test and per-file time limits set from
-measured need, a longer one is a written exception holding its measured time
-and reason, and every run prints its slowest tests. A time limit
+browser tests included, runs under per-test and per-file (or whole-run) time
+limits set from measured need and prints its slowest tests; a test that truly
+needs longer gets a written exception holding its measured time and reason,
+never a raise that hides slowness. A time limit
 catches a hang; a slow check is measured and its cause fixed, never hidden by a
 longer limit, retries or smaller data. A copy made for a task (a worktree, a
 clone, a scratch build or install) shares the project's installed dependencies

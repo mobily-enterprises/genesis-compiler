@@ -87,8 +87,8 @@ Python package, module, callable, dependency, and test conventions.
     `mark.timeout` lists them all.
   - `--durations=10 --durations-min=1.0` in `addopts` prints the slowest tests
     every run, and `--junitxml=<file>` keeps each test's time.
-  - Under `pytest-xdist` each worker is its own process, so `signal` works in
-    each, and a session-scoped fixture runs once per worker.
+  - Under `pytest-xdist` each worker collects and runs its own share, so a
+    session-scoped fixture runs once in each worker.
   - `pytest-playwright` adds no test limit of its own. Its tests create their
     records through the app's API or the database and start signed in: a
     session-scoped fixture signs in once, through the app's API where it can,

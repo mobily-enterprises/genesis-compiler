@@ -129,16 +129,19 @@ conventions. Authoritative framework documentation: https://laravel.com/docs/
 - Test time limits with Laravel. Apply the "Tests: time limits" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with the php
   piece's PHPUnit limits, which `php artisan test` runs with, and
-  `php artisan test --profile`, which lists the ten slowest tests. Dusk runs
-  through PHPUnit, so the same limits bound its tests, and its `waitFor` gives
-  up after 5 seconds by default. A Dusk test builds its records with model
-  factories, never through the screens, and starts signed in with
-  `$browser->loginAs($user)`, which skips the sign-in screen and keeps the
-  session for the file's other tests; only the sign-in screen's own test fills
-  its form. Dusk tests use `DatabaseTruncation`, which migrates once and then
-  truncates, rather than `DatabaseMigrations`, which rebuilds the tables for
-  each test, and never `RefreshDatabase`, whose transaction does not reach the
-  browser's requests.
+  `php artisan test --profile`, which lists the ten slowest tests.
+  `php artisan dusk` runs PHPUnit with `phpunit.dusk.xml` (or
+  `phpunit.dusk.xml.dist`), writing a stub of its own when neither exists, so
+  `phpunit.xml`'s limits never reach Dusk tests: commit a `phpunit.dusk.xml`
+  that sets `enforceTimeLimit`, `defaultTimeLimit` and `failOnRisky` too.
+  Dusk's `waitFor` gives up after 5 seconds by default. A Dusk test builds
+  its records with model factories, never through the screens, and starts
+  signed in with `$browser->loginAs($user)`, which skips the sign-in screen and
+  keeps the session for the file's other tests; only the sign-in screen's own
+  test fills its form. Dusk tests use `DatabaseTruncation`, which migrates
+  once and then truncates, rather than `DatabaseMigrations`, which rebuilds the
+  tables for each test, and never `RefreshDatabase`, whose transaction does not
+  reach the browser's requests.
 - Running on more than one server with Laravel. Apply the "Running on more
   than one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with Laravel's

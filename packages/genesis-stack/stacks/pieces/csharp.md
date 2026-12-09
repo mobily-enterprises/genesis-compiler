@@ -64,11 +64,12 @@ C# namespace, public type, dependency, lifecycle, and test conventions.
   - MSTest's default limit is `TestTimeout` in the `.runsettings` `<MSTest>`
     element (milliseconds) or `testconfig.json`'s `timeout.test`, and
     `[Timeout(ms)]` is a test's exception. NUnit's `[CancelAfter(ms)]` goes on
-    a test or a fixture, and xUnit's `[Fact(Timeout = ms)]` on a test. MSTest
-    fails a test at its limit but by default leaves it running in the
-    background (`CooperativeCancellation = true` signals its token instead);
-    NUnit and xUnit signal a token the test must observe. None of them stops
-    a test stuck in a call that ignores the token.
+    a test or a fixture, and xUnit v3's `[Fact(Timeout = ms)]` on any test,
+    async or not. MSTest fails a test at its limit but by default leaves it
+    running in the background (`CooperativeCancellation = true` signals its
+    token instead); NUnit and xUnit signal a token the test must observe
+    (xUnit v3's is `TestContext.Current.CancellationToken`). None of them
+    stops a test stuck in a call that ignores the token.
   - The platform stops a stuck test from outside: VSTest's
     `dotnet test --blame-hang-timeout <duration>` dumps and ends the test host
     and its children once one test runs past it

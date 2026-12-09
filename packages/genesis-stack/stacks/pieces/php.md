@@ -56,12 +56,13 @@ PHP package, namespace, callable, dependency, and test conventions.
   `.agents/skills/genesis-project/references/sanity-checks.md` with PHPUnit's
   own limits, which need the `pcntl` extension and are not enforced while a
   debugger is active:
-  - In `phpunit.xml`, `enforceTimeLimit="true"` turns them on;
+  - In `phpunit.xml`, `enforceTimeLimit="true"` turns them on.
     `defaultTimeLimit="<seconds>"` limits each test of a class with no size
-    attribute, and `timeoutForSmallTests` (1 s by default),
-    `timeoutForMediumTests` (10 s) and `timeoutForLargeTests` (60 s) those of
-    classes marked `#[Small]`, `#[Medium]` or `#[Large]`. A test past its
-    limit is aborted and reported risky, which fails the run only with
+    attribute; set it from measured need, since current PHPUnit reads a
+    missing one as 1 s. `timeoutForSmallTests` (1 s by default),
+    `timeoutForMediumTests` (10 s) and `timeoutForLargeTests` (60 s) limit
+    those of classes marked `#[Small]`, `#[Medium]` or `#[Large]`. A test past
+    its limit is aborted and reported risky, which fails the run only with
     `failOnRisky="true"`: set it. Pest reads the same file, or takes
     `--enforce-time-limit` and `--default-time-limit <seconds>`.
   - Sizes mark whole classes, so a test with a measured need moves to a class
