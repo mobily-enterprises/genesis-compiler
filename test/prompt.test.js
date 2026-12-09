@@ -1585,9 +1585,12 @@ test('the repositories the app is built from are in the whole app: deep runs are
   }
   // A host whose folders sit behind a link names both roots through it: Genesis resolves the project root, so it
   // resolves the repositories the app is built from too, and still names this one `../<copies>/kit`.
-  const linked = `${path.dirname(root)}-link-${path.basename(root)}`;
+  // The link lives in a temporary folder of the test's own: beside the project's parent it would be `/tmp-link-…` where
+  // the parent is /tmp, which the account can't write.
+  const linkHome = await mkdtemp(path.join(os.tmpdir(), 'genesis-link-'));
+  t.after(() => rm(linkHome, { recursive: true, force: true }));
+  const linked = path.join(linkHome, 'parent');
   await symlink(path.dirname(root), linked);
-  t.after(() => rm(linked, { force: true }));
   const through = (await inspectPasses({ projectRoot: path.join(linked, path.basename(root)), connectedRoots: [path.join(linked, path.basename(copies), 'kit')] })).passes[0];
   assert.deepEqual([deep(through).files, deep(through).lines], [deep(built).files, deep(built).lines]);
   const { prompt: linkedPrompt } = await generatePrompt({ projectRoot: path.join(linked, path.basename(root)), task: own.id, request: own.request, connectedRoots: [path.join(linked, path.basename(copies), 'kit')] });
