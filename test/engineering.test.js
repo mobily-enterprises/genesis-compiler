@@ -32,7 +32,8 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // own length, and rules had been cut to stay under it (the whole suite's OK in full, a missing tool as a defect and
   // the detach examples, cut to fit 6,656 characters, and "expanding only when needed", cut to fit 7,976). They are
   // back, at 9,835 characters, and the cap is 11,000, about 10% above it, which the owner approved on 30 Nov 2026 for
-  // richer guidance rather than squeezing it: the largest session guide measured stays well under its 36,000.
+  // richer guidance rather than squeezing it: the largest session guide measured stays well under its 36,000. 10,810
+  // with the rule that every suite, browser tests included, runs under per-test and per-file time limits.
   assert.ok(baseline.length <= 11000,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
@@ -104,6 +105,9 @@ test('engineering selection preserves project requirements and is idempotent', a
   assert.match(inspection.guidance, /A read asks the store for exactly the rows the code uses: filters, sorting, limits, existence checks and counts go in the query, and pickers and lookups search on the server\./u);
   assert.doesNotMatch(inspection.guidance, /fails above a fixed query or time budget/u);
   assert.match(inspection.guidance, /A time limit catches a hang; it does not fix slowness/u);
+  // Browser tests ran for months with no time limit at 20 s to 2 min each: every suite has both limits, from measured
+  // need, with written exceptions and its slowest tests printed, as the guide's section of that name says.
+  assert.ok(inspection.guidance.includes('- Every suite, browser tests included, runs under per-test and per-file (or whole-run) time limits set from measured need and prints its slowest tests. A test that truly needs longer gets a written exception holding its measured time and reason, never a raise that hides slowness: the guide\'s "Tests: time limits".\n- A time limit catches a hang;'));
   // A check failing on one mismatch after another is fixed a round at a time, and a test slow to get ready is measured
   // before it runs again, not rerun one fix at a time.
   assert.match(inspection.guidance, /When a check fails on one mismatch after another, find them all, from the code under test or every failure of one run, and fix them together before rerunning\./u);
@@ -142,6 +146,24 @@ test('the sanity checks guide shows a fix commit that tells its story, with no p
   assert.ok(section.replace(/\s+/gu, ' ').includes("search the history: `git log -i --grep` for the failure's own words and `git log -S` for a code string it names, in the repository and each connected one."));
   assert.match(section, /A fix commit's body, so the next person finds it by the error's own words:\n\n```text\n/u);
   for (const part of ['Symptom: ', 'Cause: ', 'Class: ', 'Guard: ']) assert.ok(section.includes(`\n${part}`), part);
+});
+
+test('the sanity checks guide holds the test time limits section the baseline names', async () => {
+  const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
+  const section = guide.slice(guide.indexOf('## Tests: time limits'), guide.indexOf('## Tests: your own loop'));
+  for (const rule of [
+    'every suite, unit and browser alike, runs with a time limit for each test and one for each file',
+    'has a written exception holding its measured time and the reason',
+    'the list is expected to shrink',
+    'Every run prints its slowest tests, or its saved report lists them.',
+    'set from measured need with room for a loaded machine (a few times the measured time, never ten)',
+    'A runner with no per-test limit uses its narrowest bound',
+    'a test that signs out, ends or changes its session signs in on its own',
+    'state saved once per worker and role, each worker with its own account',
+    'A whole run noticeably slower than the last passing one says so and names the files and tests that grew',
+    'Browser tests build their data directly',
+    'Browser tests took 20 s to 2 min each with no time limit',
+  ]) assert.ok(section.replace(/\s+/gu, ' ').includes(rule), rule);
 });
 
 test('missing engineering file safely defaults to focused without writing', async (t) => {

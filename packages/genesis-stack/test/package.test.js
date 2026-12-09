@@ -190,6 +190,42 @@ test("every piece says how to apply the sanity checks with its own tools", async
   assert.match(await read("jskit"), /lookup field's\s+autocomplete send `q` to the server/u);
 });
 
+// A project's browser tests ran for months with no time limit, 20 s to 2 min each. The guide's "Tests: time limits"
+// section is the rule; each piece with a test runner says how its own settings apply it, and JSKIT's runner owns it
+// for jskit apps.
+test("each piece with a test runner says how its own settings apply the test time limits", async () => {
+  const read = (id) => readFile(path.join(root, "stacks/pieces", `${id}.md`), "utf8");
+  const section = async (id) => {
+    const guidance = (await read(id)).match(/^## Guidance\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
+    assert.equal(guidance.match(/^- Test time limits with /gmu)?.length, 1, id);
+    const bullet = guidance.match(/^- Test time limits with [\s\S]*?(?=^- |(?![\s\S]))/mu)[0];
+    assert.match(bullet, /"Tests:\s+time\s+limits"\s+section\s+of\s+`\.agents\/skills\/genesis-project\/references\/sanity-checks\.md`/u, id);
+    return bullet;
+  };
+  const facts = {
+    nodejs: ["--test-timeout=<ms>", "testTimeout", "slowTestThreshold", "globalTimeout", "test.setTimeout(ms)", "reportSlowTests", "storageState"],
+    python: ["timeout = <seconds>", "session_timeout = <seconds>", "timeout_method = signal", "@pytest.mark.timeout(<seconds>)", "--durations=10", "--junitxml=<file>", "storage_state(path=...)"],
+    django: ["--durations 10", "pytest-django", "force_login(user)", "TransactionTestCase"],
+    php: ['enforceTimeLimit="true"', 'defaultTimeLimit="<seconds>"', 'failOnRisky="true"', "pcntl", "--log-junit <file>"],
+    laravel: ["php artisan test --profile", "phpunit.dusk.xml", "$browser->loginAs($user)", "DatabaseTruncation"],
+    ruby: ["around(:example)", "Timeout.timeout", "--profile", "run_time"],
+    rails: ["bin/rails test --profile", "fixtures :all"],
+    go: ["-timeout", "Elapsed", "go help testflag"],
+    rust: ["slow-timeout = { period", "terminate-after", "global-timeout", "[[profile.default.overrides]]", "[profile.ci.junit]"],
+    csharp: ["TestTimeout", "[CancelAfter(ms)]", "--blame-hang-timeout <duration>", "TestSessionTimeout", "--show-slowest-tests <n>", "StorageStatePath"],
+    java: ["junit.jupiter.execution.timeout.default", "@Timeout(<n>)", "SAME_THREAD", "forkedProcessTimeoutInSeconds", "setStorageStatePath"],
+    kotlin: ["junit.jupiter.execution.timeout.default", "timeout.set(Duration.ofMinutes(<n>))"],
+    "spring-boot": ["SAME_THREAD", "@DirtiesContext", "RANDOM_PORT"],
+    cpp: ["ctest --timeout <seconds>", "TIMEOUT", "--output-junit <file>"],
+    shell: ["timeout <duration>", "124", "137"],
+    jskit: ["jskit test", "test-time-bounds.json", "`testMs`", "--test-timeout=<ms>", "https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass#each-run-takes-the-time-its-work-needs"]
+  };
+  for (const [id, names] of Object.entries(facts)) {
+    const bullet = (await section(id)).replace(/\s+/gu, " ");
+    for (const name of names) assert.ok(bullet.includes(name), `${id}: ${name}`);
+  }
+});
+
 test("a Workspace setup step names the files its command reads, and only where they are known", async () => {
   const piecesRoot = path.join(root, "stacks/pieces");
   const declared = {};

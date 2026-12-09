@@ -105,6 +105,18 @@ https://docs.spring.io/spring-boot/
   databases without replaying every migration per test class. Narrow in the
   repository query (a derived `findBy`, `existsBy` or `countBy` method,
   `@Query`, a `Specification`), never with a stream `filter` over `findAll()`.
+- Test time limits with Spring Boot. Apply the "Tests: time limits" section
+  of `.agents/skills/genesis-project/references/sanity-checks.md` with the
+  java piece's JUnit and build settings, keeping JUnit's default
+  `SAME_THREAD` mode, which Spring's test transactions need. Setup is paid
+  once: the test context is cached and reused by every test class with the
+  same configuration, so classes share one, and each `@DirtiesContext`,
+  distinct set of `@MockitoBean`s or profile starts another context. A browser
+  test runs the app with
+  `@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)`, builds its
+  records through repositories or `@Sql`, never through the screens, and
+  starts signed in from a Playwright state saved once, as the java piece says;
+  only the sign-in screen's own test fills its form.
 - Running on more than one server with Spring Boot. Apply the "Running on more
   than one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with Spring's

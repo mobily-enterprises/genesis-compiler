@@ -132,6 +132,25 @@ https://docs.djangoproject.com/
   - `startproject` writes `DEBUG = True`; this piece reads `DJANGO_DEBUG` and
     defaults it off. `SECURE_HSTS_SECONDS` defaults to `0`, so HSTS is off until
     set.
+- Test time limits with Django. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with Django's
+  tools and the python piece's:
+  - `manage.py test` has no time limit: `--durations 10` lists the slowest
+    tests and `--timing` the database setup, and only the whole command's
+    bound (the host's check, or coreutils `timeout`) stops a hang. For a
+    per-test limit, run the same `TestCase` classes with pytest and
+    `pytest-django`, where the python piece's `pytest-timeout` settings apply.
+  - A browser test on `StaticLiveServerTestCase`, with Playwright or Selenium,
+    is a `TransactionTestCase`, which empties the tables after each test, so
+    it builds its records with the ORM in `setUp()`, never through the
+    screens (`setUpTestData()` belongs to `TestCase`). It starts signed in:
+    `self.client.force_login(user)` skips the sign-in form and the password
+    hasher, and the browser takes the test client's session cookie
+    (`settings.SESSION_COOKIE_NAME`): Playwright's `context.add_cookies()`
+    needs each cookie's `url`, or its `domain` and `path`, and Selenium's
+    `driver.add_cookie()` works only once a page from the live server is
+    loaded. Django's own Selenium example fills the sign-in form, which only
+    the sign-in screen's own test should do.
 - Running on more than one server with Django. Apply the "Running on more than
   one server" section of
   `.agents/skills/genesis-project/references/sanity-checks.md` with Django's

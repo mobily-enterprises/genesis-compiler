@@ -13,7 +13,8 @@ reporting data access, tests, a refactor, a screen or a release done.
 - An outer limit marks what is clearly broken, never a target: code just under
   one is not thereby fine, and code is never bent to reach a number.
 - Apply each check with the tools your Stack pieces name under "Sanity checks
-  with <stack>": the query counter, the parallel runner, the strict mode.
+  with <stack>": the query counter, the parallel runner, the strict mode; and
+  test time limits with those named under "Test time limits with <stack>".
 - Examples come from real projects; one that depends on a stack names it.
 
 ## Never do these
@@ -405,6 +406,58 @@ preparation in minutes, or a limit ten times the measured need. A new test
 whose time is mostly its own setup, for a check that a cheaper level or an
 existing test could make, is not acceptable: every run, by every person and
 agent, pays for it for as long as it exists.
+
+## Tests: time limits
+
+**Good:** every suite, unit and browser alike, runs with a time limit for each
+test and one for each file, or for the whole run where the runner bounds no
+file, both set from measured need with room for a loaded machine (a few times
+the measured time, never ten). A runner with no per-test limit uses its
+narrowest bound (a package's, a file's or the run's), and every wait inside its
+tests is bounded. Where the runner can without breaking what the tests rely
+on, a limit stops the test from outside it (another thread, a signal, its own
+process), so a test stuck in a blocking call still ends; where it cannot, the
+command's own bound does. A test or file that needs longer has a written
+exception holding its measured time and the reason: in the runner's
+configuration where it can hold one, otherwise in the runner's own override
+beside the test (its timeout marker, metadata, attribute or size), so a search
+for that override lists them all. An exception records a measured need; it
+never covers slowness that can be fixed. It is added or raised only with a
+reason and a fresh measurement, and the list is expected to shrink as the
+slowness behind each one is fixed. Every run prints its slowest tests, or its
+saved report lists them. A whole run noticeably slower than the last passing
+one says so and names the files and tests that grew: the last passing whole
+run's report of each test's time (the runner's JUnit XML or JSON) is kept and
+compared, unless the host's check results already compare them. Browser tests
+build their data directly, through the app's API, fixtures, factories or
+database, and start signed in from a state saved once per worker and role,
+each worker with its own account when tests change that account's state. Each
+test still names the role it signs in as, and a test that signs out, ends or
+changes its session signs in on its own, since it would break the state the
+worker's other tests share. Only the one journey that proves a screen, the
+sign-in screen included, drives it.
+
+**Check:** read the suite's configuration for both limits. A runner whose
+default is no limit (`Infinity`, `0`, none) has none until one is set, and a
+browser suite is a suite like any other. Compare each limit and exception with
+the last whole run's measured times. Read each exception's history: it came
+with its measurement and reason, never to make a slow test pass, and the list
+is no longer than last time without a reason. After a whole run, read its
+slowest tests, and compare its time with the last passing run's. In a browser
+suite, find the tests that fill forms to create records or to sign in: each
+moves that setup to the API, a fixture or the database, unless it is the one
+journey that proves that form.
+
+**Examples:**
+- Browser tests took 20 s to 2 min each with no time limit, building their
+  records through the screens; nobody noticed for months, and every run cost
+  minutes.
+
+**Outer limit:** a suite, browser or not, with no per-test limit where its
+runner offers one, or, where it offers none, with no narrowest bound or an
+unbounded wait inside its tests; a suite with no per-file or whole-run bound;
+an exception with no measured time or reason; or an exception list that only
+grows.
 
 ## Tests: your own loop
 

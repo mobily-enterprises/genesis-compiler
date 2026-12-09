@@ -51,6 +51,23 @@ Rust module, public item, ownership, error, async, Cargo, and test conventions.
   documentation describes them: tests run beside each other, so each gets its
   own temporary directory and a system-picked port, and a list's queries are
   counted at a few rows and at a realistic number.
+- Test time limits with Rust. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with
+  cargo-nextest, since `cargo test` has no time limit (libtest's
+  `--report-time` and `--ensure-time` are unstable):
+  - In `.config/nextest.toml`, under `[profile.default]`,
+    `slow-timeout = { period = "<duration>", terminate-after = <n> }` marks a
+    test slow after each period and ends it after `terminate-after` periods
+    (SIGTERM, then SIGKILL after `grace-period`, 10 s by default). Each test
+    runs in its own process, so it ends from outside.
+    `global-timeout = "<duration>"` (nextest 0.9.100+) bounds the run.
+  - A test's exception is an override in the same file, with a comment giving
+    its measured time and reason: `[[profile.default.overrides]]` with
+    `filter = 'test(<name>)'` and its own `slow-timeout`.
+  - nextest prints each test's time and marks slow ones `SLOW`;
+    `final-status-level = "slow"` repeats them at the end, and
+    `[profile.ci.junit]` with `path = "junit.xml"` keeps each test's time
+    (in `target/nextest/ci/` when run with `--profile ci`).
 
 ## Connected development
 

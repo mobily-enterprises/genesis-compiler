@@ -57,6 +57,21 @@ Go package, exported callable, interface, concurrency, resource, and test conven
   - `-timeout` (10 minutes per test binary by default) bounds a hang; never
     raise it to make slow tests pass. `-shuffle=on` proves order independence
     and is off by default. Keep `-failfast` for diagnosis runs.
+- Test time limits with Go. Apply the "Tests: time limits" section of
+  `.agents/skills/genesis-project/references/sanity-checks.md` with `go test`'s
+  own flags:
+  - `-timeout` bounds each package's test binary (10 minutes by default): past
+    it the binary panics, naming the tests still running, so a stuck test ends
+    from outside its goroutine. Set it from the slowest package's measured
+    time; a package that needs longer runs in a command of its own,
+    `go test -timeout=<duration> ./<package>`, beside a comment giving its
+    measured time and reason.
+  - `go help testflag` names no per-test limit: a test that waits on something
+    bounds that wait itself, with `context.WithTimeout` or the binary's
+    deadline from `t.Deadline()`.
+  - `-json` reports each test's `Elapsed` seconds on its `pass` or `fail`
+    event: keep that output, and sort it for each run's slowest tests (`-v`
+    prints the same times as text).
 
 ## Connected development
 
