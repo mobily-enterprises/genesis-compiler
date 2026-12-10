@@ -495,6 +495,28 @@ or lighten a pass, plan step or requested check to save time.
 **Outer limit:** an agent's own check that takes minutes and runs again after
 every change, or a pass whose time is mostly reruns of the same check.
 
+## Tests: scripts leave where the tests are to the runner
+
+**Good:** a project's test scripts leave where the tests are to the runner's
+own configuration (Playwright's `testDir`, Vitest's or Jest's `include`,
+pytest's `testpaths`, the runner's default), so a script given test files runs
+only those. A check that fails then reruns only the files that failed, and one
+file runs through the same script as the whole suite.
+
+**Check:** run the script with one test file (`npm run test:e2e --
+tests/e2e/one.spec.ts`) and count what runs. A script that names its own
+folder or files (`playwright test tests/e2e`, `pytest tests/`,
+`node --test tests/`) runs all of them whatever else it is given, since a
+runner takes each name as one more set to run: move the folder into the
+runner's configuration and drop it from the script.
+
+**Example:** an app's `test:e2e` was `playwright test tests/e2e`. Its final
+check failed on one browser spec and on one Node test file; the Node part
+reran its one file in under a minute, while the browser part reran all 26
+specs, since the script's folder matched them all.
+
+**Outer limit:** a test script that runs every test whatever files it is given.
+
 ## Tests: each owns what it uses
 
 **Good:** each test creates and signs in as what it asserts, and each file owns

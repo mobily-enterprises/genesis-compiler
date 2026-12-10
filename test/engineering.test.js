@@ -33,7 +33,8 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // the detach examples, cut to fit 6,656 characters, and "expanding only when needed", cut to fit 7,976). They are
   // back, at 9,835 characters, and the cap is 11,000, about 10% above it, which the owner approved on 30 Nov 2026 for
   // richer guidance rather than squeezing it: the largest session guide measured stays well under its 36,000. 10,810
-  // with the rule that every suite, browser tests included, runs under per-test and per-file time limits.
+  // with the rule that every suite, browser tests included, runs under per-test and per-file time limits; 10,961 with
+  // the rule that a test script names no test folder or file (10 Dec 2026), its detail in the sanity checks guide.
   assert.ok(baseline.length <= 11000,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
