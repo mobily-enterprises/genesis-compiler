@@ -130,10 +130,12 @@ test('collaboration grammar rejects unknown choices and structure-breaking requi
 const LONG_CHECKS_QUESTION = 'The project has not chosen how agents handle long checks such as test suites and builds. Ask the person once, early, before running the first long check, which option they want:\n'
   + '- `conservative`: Saves the most tokens; results arrive only when each check ends.\n'
   + '- `normal`: Reacts sooner, uses more tokens.\n'
-  + 'Record the answer with `genesis collaboration set encouraging concise comfortable concise <conservative|normal>`. Until the person answers, use `conservative`: Run each long check as one unattended command, never detached without a way to follow and stop it,';
+  + 'Record the answer with `genesis collaboration set encouraging concise comfortable concise <conservative|normal>`. Until the person answers, use `conservative`: Run each long check as one command, never detached, bounded by a time limit,';
 const LONG_CHECKS_CHOICES = [
-  ['conservative', 'Do not watch it while it runs: no progress monitors, log tails, repeated status checks or interim reports. Pass this on to any agent you delegate checks to.'],
-  ['normal', "You may follow a long check's progress while it runs and stop a clearly broken run early."],
+  // The owner, 3 Dec 2026: a long check's log is watched for a stall in either mode, and a stalled run is stopped by its own
+  // process id and investigated, never waited on.
+  ['conservative', 'While it runs, follow no progress and report nothing, but a log quiet far longer than its work needs means it stalled: stop it by the process id you started, never by name, find why and report what its log showed; never wait on it. Pass this on to any agent you delegate checks to.'],
+  ['normal', "You may follow a long check's progress while it runs and stop a clearly broken run early. A log quiet far longer than its work needs means it stalled: stop it by the process id you started, never by name, find why and report what its log showed; never wait on it."],
 ];
 
 test('an unset Long checks choice asks the person and stays unset until chosen', async (t) => {

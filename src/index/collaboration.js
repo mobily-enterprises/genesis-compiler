@@ -78,12 +78,12 @@ const DIMENSIONS = {
     conservative: {
       name: 'Conservative',
       description: 'Saves the most tokens; results arrive only when each check ends.',
-      guidance: 'Run each long check as one unattended command, never detached without a way to follow and stop it, bounded by a time limit, that writes its complete output to a local file and exits with its status, so it ends with a single completion signal. Do not watch it while it runs: no progress monitors, log tails, repeated status checks or interim reports. Pass this on to any agent you delegate checks to.',
+      guidance: 'Run each long check as one command, never detached, bounded by a time limit, writing its complete output to a local file and exiting with its status. While it runs, follow no progress and report nothing, but a log quiet far longer than its work needs means it stalled: stop it by the process id you started, never by name, find why and report what its log showed; never wait on it. Pass this on to any agent you delegate checks to.',
     },
     normal: {
       name: 'Normal',
       description: 'Reacts sooner, uses more tokens.',
-      guidance: 'You may follow a long check\'s progress while it runs and stop a clearly broken run early. Still keep its full output in files and read only what you need.',
+      guidance: 'You may follow a long check\'s progress while it runs and stop a clearly broken run early. A log quiet far longer than its work needs means it stalled: stop it by the process id you started, never by name, find why and report what its log showed; never wait on it. Still keep its full output in files and read only what you need.',
     },
   },
 };
