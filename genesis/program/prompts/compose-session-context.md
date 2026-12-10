@@ -30,7 +30,7 @@ one explicitly supplied host-driver contribution. It returns normalized text
 and a stable identity. The driver receives only the host input explicitly
 provided for `scope: "session"`; Genesis validates the lane and bounded text
 result while treating host-specific fields as opaque. The normalized session
-contribution accepts up to 40 KiB (40,960 UTF-8 bytes, `HOST_CONTEXT_MAX_BYTES`);
+contribution accepts up to 48 KiB (49,152 UTF-8 bytes, `HOST_CONTEXT_MAX_BYTES`);
 a larger one is cut after its last whole line that fits, closed by a line that
 tells the agent the rest is missing, with a `HOST_CONTEXT_TRUNCATED` warning
 giving the sizes, so Genesis's own guidance always arrives whole

@@ -43,11 +43,12 @@ test('session context composes one explicitly supplied host-driver contribution'
 
 // 32 KiB until 30 Nov 2026, when a host's session rules had been moved out of its always-loaded guidance only to keep
 // room under it (Vibe64's largest session contribution with those rules back is 32,400 bytes): the owner chose richer
-// guidance over squeezing it, so a session takes 40 KiB, about a quarter above that.
-test('session host guidance accepts 40 KiB of UTF-8 text whole', async (t) => {
+// guidance over squeezing it, so a session took 40 KiB, about a quarter above that. 40 KiB until 10 Dec 2026, when the
+// owner lifted Vibe64's host guidance cap for its test machine rules, which its room for new rules had no space for.
+test('session host guidance accepts 48 KiB of UTF-8 text whole', async (t) => {
   const root = await testProject(t);
-  assert.equal(HOST_CONTEXT_MAX_BYTES.session, 40 * 1024);
-  for (const text of ['x'.repeat(40 * 1024), 'é'.repeat(20 * 1024)]) {
+  assert.equal(HOST_CONTEXT_MAX_BYTES.session, 48 * 1024);
+  for (const text of ['x'.repeat(48 * 1024), 'é'.repeat(24 * 1024)]) {
     const result = await projectSessionContext({ projectRoot: root, hostDriverInput: { scope: 'session' }, hostDriver: () => text });
     assert.ok(result.output.endsWith(`HOST CONTEXT\n\n${text}`));
     assert.deepEqual(result.warnings, []);
@@ -62,30 +63,30 @@ test('an oversized session host contribution is cut at a line, says so, and leav
   const options = { projectRoot: root, hostDriverInput: { scope: 'session' } };
   const whole = await projectSessionContext({ ...options, hostDriver: () => 'Host rule.' });
   const genesisPart = whole.output.slice(0, whole.output.indexOf('HOST CONTEXT'));
-  const lines = Array.from({ length: 48 }, (_, index) => `Rule ${index}: ${'é'.repeat(500)}`);
+  const lines = Array.from({ length: 56 }, (_, index) => `Rule ${index}: ${'é'.repeat(500)}`);
   const text = lines.join('\n');
   const bytes = Buffer.byteLength(text, 'utf8');
-  assert.ok(bytes > 40 * 1024);
+  assert.ok(bytes > 48 * 1024);
   const result = await projectSessionContext({ ...options, hostDriver: () => text });
   assert.ok(result.output.startsWith(genesisPart), 'Genesis guidance is kept whole');
   const host = result.output.slice(genesisPart.length + 'HOST CONTEXT\n\n'.length);
-  assert.ok(Buffer.byteLength(host, 'utf8') <= 40 * 1024);
+  assert.ok(Buffer.byteLength(host, 'utf8') <= 48 * 1024);
   const kept = host.split('\n');
   const marker = kept.pop();
   assert.ok(kept.length > 0 && kept.length < lines.length);
   assert.deepEqual(kept, lines.slice(0, kept.length), 'whole lines, in order, from the start');
   const keptBytes = Buffer.byteLength(kept.join('\n'), 'utf8');
   assert.equal(marker, `[The host's guidance ends here: Genesis left out its last ${bytes - keptBytes} of ${bytes} bytes, `
-    + 'over the 40960 a session takes.]');
+    + 'over the 49152 a session takes.]');
   assert.deepEqual(result.warnings, [{
     code: 'HOST_CONTEXT_TRUNCATED',
-    message: `The registered host driver's session contribution is ${bytes} bytes, over the 40960 Genesis takes: `
+    message: `The registered host driver's session contribution is ${bytes} bytes, over the 49152 Genesis takes: `
       + `Genesis kept its first ${keptBytes} bytes, whole lines, and left out the rest.`,
   }]);
   // A first line too long to keep leaves only the line saying so.
-  const single = await projectSessionContext({ ...options, hostDriver: () => 'x'.repeat(48 * 1024) });
-  assert.ok(single.output.endsWith('HOST CONTEXT\n\n[The host\'s guidance ends here: Genesis left out its last 49152 of '
-    + '49152 bytes, over the 40960 a session takes.]'));
+  const single = await projectSessionContext({ ...options, hostDriver: () => 'x'.repeat(56 * 1024) });
+  assert.ok(single.output.endsWith('HOST CONTEXT\n\n[The host\'s guidance ends here: Genesis left out its last 57344 of '
+    + '57344 bytes, over the 49152 a session takes.]'));
   assert.equal(single.warnings[0].code, 'HOST_CONTEXT_TRUNCATED');
 });
 

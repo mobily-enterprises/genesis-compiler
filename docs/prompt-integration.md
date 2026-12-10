@@ -76,10 +76,11 @@ its inputs are not in that Env yet, so the prompt reports it `pending`, with a
 message saying it is created at the session's first command, and warns of
 nothing missing. Inputs the Env already holds are present whatever the host names.
 
-The normalized host-driver contribution may contain at most 40 KiB (40,960
+The normalized host-driver contribution may contain at most 48 KiB (49,152
 UTF-8 bytes) for a session and 512 bytes for a turn (`HOST_CONTEXT_MAX_BYTES`).
 The session's bound was 32 KiB until a host moved rules out of its always-loaded
-guidance only to fit it; it was raised so a host keeps its rules whole.
+guidance only to fit it, then 40 KiB until a host's new rules had no room left
+under it; it is raised so a host keeps its rules whole.
 An oversized contribution never costs the project its Genesis guidance: Genesis
 keeps its own composition whole and cuts only the host's contribution, after its
 last whole line that fits, ending it with a line that tells the agent the rest is
