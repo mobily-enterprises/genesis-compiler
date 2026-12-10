@@ -829,7 +829,16 @@ test('identity, quality, data, security, user experience, speed and test passes 
     "Take these numbers from one whole run of each part of the suite, its files in parallel at the machine's real test budget",
     "A single-file run is for one change's red and green, never the way to take a baseline or a before-and-after table",
     'never one of serial runs queued one after another',
-    "the host's test machine, when the host offers one",
+    "the host's test machine, and for browser tests the host's managed browser runner on a test target with its own database, when the host offers them",
+    // Each run is bounded and kept, as the engineering profile's own test loop says.
+    'Bound each run by a time limit so a hang ends it, keep its full output and exit status in a file',
+    '**Time limits from measured need.**',
+    'A test or file that truly needs longer has a written exception holding its measured time and reason',
+    '**Split the part that bounds the run.**',
+    // A part's script names no test folder, so a failed check reruns only what failed.
+    '**A part runs only the files it is given.**',
+    'Prove it: run the part with one file named and count what runs',
+    'reruns, chunks and partial runs are reported as partial',
     'a time taken while other work loads the machine is reported as such and never used as a baseline',
     'Never raise a time limit, add retries, or shrink realistic data or coverage to get faster',
     // The run fails on any failed part and names it, proved by failing one on purpose.

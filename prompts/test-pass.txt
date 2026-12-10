@@ -27,5 +27,5 @@ minutes repeated across variants and spent before tests' first checks, and the
 test counts), each finding with its fix and the test seen to fail first, the
 run with outbound network refused, the failing part the run scripts were seen
 to name, every guidance change with its reason, files changed, checks actually
-run, and
+run (reruns, chunks and partial runs reported as partial), and
 what lies outside this scope, with what it needs and who must act.

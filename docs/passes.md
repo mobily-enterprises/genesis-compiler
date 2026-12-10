@@ -693,7 +693,9 @@ preparation, each test file and what it proves, what runs the parts together
 and in continuous integration, and every piece of guidance about tests), runs
 the Stack's mechanical checks, and measures one whole run of each part, its
 files in parallel at the machine's real test budget, on the host's test
-machine when the host offers one. That measurement, before and after, is part
+machine (browser tests on its managed browser runner, on a test target with its
+own database) when the host offers one, each run bounded by a time limit with
+its output kept in a file. That measurement, before and after, is part
 of the pass; a final whole-suite run still needs the person's OK. It then makes
 each behavior's test fail without it (breaking behaviors to see), restores
 every weakened, skipped, retried or loosened test, rewrites assertions that
@@ -704,10 +706,15 @@ development or production database or a real outside service by running with
 outbound network refused. It prepares databases and fixtures once per run from
 a snapshot, keeps the full migration history as one separate check, builds and
 starts servers once, runs browser tests on the built app, replaces fixed sleeps
-with waits for the condition, and runs files in parallel within the budget. It
-makes every part's command run its files in one parallel run, and the whole-run
-script exit non-zero naming any failed part, seen once with a part failed on
-purpose. It makes the project's guidance, Stack Verification, scripts, test
+with waits for the condition, and runs files in parallel within the budget,
+every part under per-test and per-file time limits set from measured need (a
+test that needs longer has a written exception with its measured time) and
+printing its slowest tests; where the host runs a check's parts in parallel,
+the part that bounds the run splits at its real seams. It makes every part's
+command run its files in one parallel run and only the files it is given (its
+script names no test folder or file, so a failed check reruns only what
+failed), and the whole-run script exit non-zero naming any failed part, seen
+once with a part failed on purpose. It makes the project's guidance, Stack Verification, scripts, test
 configuration and continuous integration describe the same suite, removes
 rotten instructions, keeps the test tooling current and the committed agent
 skill copies matching the Genesis that serves the project. Each fix to

@@ -81,9 +81,10 @@ Read the engineering approach's "Your own test loop" and its rules on tests,
 and these sections of the sanity checks guide
 (`.agents/skills/genesis-project/references/sanity-checks.md`): "How to use
 this guide", "Never do these", "Refactors keep behavior", "Failing tests are
-bugs", "Tests: time", "Tests: your own loop", "Tests: each owns what it uses",
-"Tests: nothing hangs or lingers", "Tests that prove behavior" and "Data:
-loading a dataset". They describe what good looks like; this pass checks the
+bugs", "Tests: time", "Tests: time limits", "Tests: your own loop", "Tests:
+scripts leave where the tests are to the runner", "Tests: each owns what it
+uses", "Tests: nothing hangs or lingers", "Tests that prove behavior" and
+"Data: loading a dataset". They describe what good looks like; this pass checks the
 whole scope against them and fixes what they find.
 
 The selected Stack's test pass guidance names, for its technology, the command,
@@ -131,9 +132,12 @@ reason). After a batch of fixes, run the part again for the times after, and
 compare per file and in total. A single-file run is for one change's red and
 green, never the way to take a baseline or a before-and-after table, and never
 one of serial runs queued one after another. Run where the project's tests
-run: the host's test machine, when the host offers one, not a shared
-development host; a time taken while other work loads the machine is reported
-as such and never used as a baseline.
+run: the host's test machine, and for browser tests the host's managed browser
+runner on a test target with its own database, when the host offers them, not
+a shared development host; a time taken while other work loads the machine is
+reported as such and never used as a baseline. Bound each run by a time limit
+so a hang ends it, keep its full output and exit status in a file, and read its
+counts, times and failures from that file, never a whole passing report.
 
 The pass's own measurement, one run of each part before the work and one
 after, is part of the pass the person asked for, and needs no other OK. It is
@@ -274,6 +278,19 @@ after, and the parts do not run again.
 - **Output a person can read.** A passing run prints what a person reads (the
   counts, the slowest files, the failures), not every request's log line.
 
+- **Time limits from measured need.** Every part, browser tests included, runs
+  with a time limit for each test and one for each file (or the whole run,
+  where the runner bounds no file), set from measured need, and prints its
+  slowest tests. A test or file that truly needs longer has a written exception
+  holding its measured time and reason, where the runner keeps them, so a
+  search lists them all. Prove it: the runner's configuration holds the limits,
+  and a run's output ends with its slowest tests.
+- **Split the part that bounds the run.** Where the host runs a check's parts
+  in parallel on its test machines, a part that holds a large share of the
+  run's wall time splits at its real seams into parts of its own, each one
+  command, never into chunks of one part's files by count. Prove it with the
+  run's wall time before and after.
+
 Never raise a time limit, add retries, or shrink realistic data or coverage to
 get faster: a raised limit hides the slowness, a retry hides a race, smaller
 data hides work done per row, and a dropped test or assertion stops proving
@@ -297,6 +314,11 @@ is a finding too, since it lets the next slowdown pass unseen.
 - **Each part fails on any failed test.** A failed, cancelled or timed-out test,
   a file that fails to load and a file the run's pattern leaves out all fail
   the part; the files the run lists match the test files on disk.
+- **A part runs only the files it is given.** Its script names no test folder
+  or file; the runner's configuration says where the tests are, so given test
+  files the part runs only those, a failed check reruns only what failed, and
+  one file runs through the same script as the whole suite. Prove it: run the
+  part with one file named and count what runs.
 
 ## The guidance says how the suite runs
 
@@ -379,8 +401,10 @@ the suite's map, each part's run before and after (wall time, the slowest
 files, the test counts, and whether it ran in parallel), each finding with its
 fix and the test seen to fail first, the run with outbound network refused and
 what it found, the failing part the whole-run script was seen to name, every
-guidance change with its reason, files changed, checks actually run, and
-what lies outside this scope, with what it needs and who must act. End the
+guidance change with its reason, files changed, checks actually run (a final
+run is one run of the whole suite on the tree that is committed; reruns,
+chunks and partial runs are reported as partial), and what lies outside this
+scope, with what it needs and who must act. End the
 report with one line: how many test runs the pass made, their total time and
 its longest single run.
 
