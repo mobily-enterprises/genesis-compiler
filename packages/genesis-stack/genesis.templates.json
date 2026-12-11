@@ -7,7 +7,8 @@
       "name": "JSKIT · Basic app",
       "description": "Adaptive shell and ready unit, client and browser tests. No accounts or database.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
-      "branch": "public"
+      "branch": "main",
+      "folder": "public"
     },
     {
       "id": "jskit/database",
@@ -15,7 +16,8 @@
       "name": "JSKIT · App with no users, but a database",
       "description": "Adaptive shell, MySQL migrations and isolated database/browser tests. No accounts.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
-      "branch": "database"
+      "branch": "main",
+      "folder": "database"
     },
     {
       "id": "jskit/accounts",
@@ -23,7 +25,8 @@
       "name": "JSKIT · App with users",
       "description": "Sign-up, login, a private home, MySQL persistence and isolated database/browser tests.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
-      "branch": "accounts"
+      "branch": "main",
+      "folder": "accounts"
     },
     {
       "id": "jskit/accounts-hub",
@@ -31,7 +34,8 @@
       "name": "JSKIT · Accounts hub",
       "description": "One sign-in for all your apps: your own accounts service with email sign-in, optional Google, and an Apps page where you approve each app.",
       "repository": "https://github.com/vibe64-dev/seed-jskit.git",
-      "branch": "accounts-hub"
+      "branch": "main",
+      "folder": "accounts-hub"
     },
     {
       "id": "django/basic",

@@ -11,18 +11,20 @@ import { resolveTemplate } from '../src/index/template-catalog.js';
 const exec = promisify(execFile);
 const stackPackages = ['genesis-stack'];
 
+// 11 Dec 2026: the JSKIT starters moved from four branches of seed-jskit to four folders of its main, so one
+// connected copy reaches them all; the other frameworks keep their basic branch.
 test('official catalogue offers the JSKIT starters first, then one basic starter per framework', async () => {
   const catalog = JSON.parse(await readFile(new URL('../packages/genesis-stack/genesis.templates.json', import.meta.url), 'utf8'));
-  assert.deepEqual(catalog.templates.map(({ id, branch, name }) => ({ id, branch, name })), [
-    { id: 'jskit/public', branch: 'public', name: 'JSKIT · Basic app' },
-    { id: 'jskit/database', branch: 'database', name: 'JSKIT · App with no users, but a database' },
-    { id: 'jskit/accounts', branch: 'accounts', name: 'JSKIT · App with users' },
-    { id: 'jskit/accounts-hub', branch: 'accounts-hub', name: 'JSKIT · Accounts hub' },
-    { id: 'django/basic', branch: 'basic', name: 'Django · Basic app' },
-    { id: 'rails/basic', branch: 'basic', name: 'Rails · Basic app' },
-    { id: 'spring-boot/basic', branch: 'basic', name: 'Spring Boot · Basic app' },
-    { id: 'express/basic', branch: 'basic', name: 'Express · Basic app' },
-    { id: 'nextjs/basic', branch: 'basic', name: 'Next.js · Basic app' }
+  assert.deepEqual(catalog.templates.map(({ id, branch, folder, name }) => ({ id, branch, folder, name })), [
+    { id: 'jskit/public', branch: 'main', folder: 'public', name: 'JSKIT · Basic app' },
+    { id: 'jskit/database', branch: 'main', folder: 'database', name: 'JSKIT · App with no users, but a database' },
+    { id: 'jskit/accounts', branch: 'main', folder: 'accounts', name: 'JSKIT · App with users' },
+    { id: 'jskit/accounts-hub', branch: 'main', folder: 'accounts-hub', name: 'JSKIT · Accounts hub' },
+    { id: 'django/basic', branch: 'basic', folder: undefined, name: 'Django · Basic app' },
+    { id: 'rails/basic', branch: 'basic', folder: undefined, name: 'Rails · Basic app' },
+    { id: 'spring-boot/basic', branch: 'basic', folder: undefined, name: 'Spring Boot · Basic app' },
+    { id: 'express/basic', branch: 'basic', folder: undefined, name: 'Express · Basic app' },
+    { id: 'nextjs/basic', branch: 'basic', folder: undefined, name: 'Next.js · Basic app' }
   ]);
   for (const { technology, repository } of catalog.templates) {
     assert.equal(repository, `https://github.com/vibe64-dev/seed-${technology}.git`);

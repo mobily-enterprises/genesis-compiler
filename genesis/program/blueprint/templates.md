@@ -16,9 +16,11 @@ People can select a configured starter for an empty or bootstrap-only Git projec
 ## Public contract
 
 The official JSKIT catalogue offers Basic app, App with no users, but a database, App with users,
-and Accounts hub. Basic retains the `jskit/public` identity and `public` branch.
-Database selects the `database` branch without authentication; Accounts retains
-`accounts`; Accounts hub selects `accounts-hub`.
+and Accounts hub, each a folder of seed-jskit's `main`: Basic retains the `jskit/public` identity and
+the `public` folder, Database selects the `database` folder without authentication, Accounts the `accounts`
+folder and Accounts hub the `accounts-hub` folder. Reading a folder needs genesis-compiler 1.10.49 or newer: an
+older one copies every starter's folder. genesis-stack stays a static catalog with no dependencies, so the host that
+installs both moves them together (Vibe64 pins both).
 Each is a complete application source with ready tests, rather than a pack.
 After them, Django, Rails, Spring Boot, Express and Next.js each offer one
 Basic app from the `basic` branch of their `vibe64-dev/seed-<technology>`
