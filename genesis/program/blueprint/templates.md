@@ -41,6 +41,11 @@ A starter Stack that predates a section its components now propose receives
 that current proposal, as migration would, so the new project starts complete
 rather than with pending proposals.
 
+A template may name a `folder` of its branch (`TEMPLATE_FOLDER` in `template-source.js`, checked again by
+`parseTemplateCatalog`): `readGitSnapshot` then reads, checks, limits and copies only that folder's files, at paths without
+it, so one repository and branch can hold several starters (11 Dec 2026: seed-jskit's four starters move from four
+branches to four folders of `main`, so one connected copy reaches them all). A folder with no files on the branch is
+refused (`TEMPLATE_TREE_INVALID`), and the applied source names the folder.
 Source snapshots reject unsafe paths, private environment files, installed
 dependencies and arbitrary links. Exact generated Claude discovery links to
 the corresponding canonical `.agents/skills` directory are omitted from the

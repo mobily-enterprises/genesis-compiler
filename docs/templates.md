@@ -119,7 +119,7 @@ current proposal, as `genesis migrate` would, so a new project never starts with
 pending proposals. A section whose proposals compete still fails validation
 before copying. No dependency command,
 database command, agent, or Git commit runs during import. The result reports
-the resolved source repository, branch and commit; no provenance ledger is
+the resolved source repository, branch, folder (when the template names one) and commit; no provenance ledger is
 written to the project. Review the ordinary diff and commit it, or save it through the host.
 
 The application declares its actual operations in `genesis/stack.md`. CLI users
@@ -144,6 +144,14 @@ A catalogue repository has `genesis.templates.json` at its branch root:
   }]
 }
 ```
+
+A template can also name a `"folder"` of its branch, such as `"folder":
+"accounts"`, so one repository and branch can hold several starters, each in a
+folder of its own. Only that folder's files are read, checked and copied, and
+they land at the project's root: the other starters beside it never arrive. A
+folder is a relative path of plain names (no `.`, `..` or `.git`), and one with
+no files on the branch is refused before anything is copied. The result's
+source names the folder too.
 
 Add explicit sources to either command, repeating the option for more sources:
 

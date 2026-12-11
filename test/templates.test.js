@@ -112,6 +112,35 @@ test('applying a template preserves authored context and history and records the
   await assert.rejects(applyTemplate(options), { code: 'TEMPLATE_PROJECT_NOT_EMPTY' });
 });
 
+// 11 Dec 2026: one repository holds several starters, each in a folder of one branch (seed-jskit's public, database,
+// accounts and accounts-hub), so one connection reaches them all. The template's folder is the project's root.
+test('a template may name a folder of its branch: only that folder arrives, at the project root', async (t) => {
+  const { source, target, catalog, options } = await fixture(t);
+  await mkdir(path.join(source, 'a'));
+  const { stdout } = await exec('git', ['ls-tree', '--name-only', 'HEAD'], { cwd: source });
+  for (const name of stdout.split('\n').filter(Boolean)) await exec('git', ['mv', name, `a/${name}`], { cwd: source });
+  await mkdir(path.join(source, 'b'));
+  await writeFile(path.join(source, 'b/other.js'), 'console.log("other starter");\n');
+  await commit(source);
+  const inFolder = (folder) => ({ ...options, templateSources: [{ namespace: 'test',
+    catalog: { ...catalog, templates: [{ ...catalog.templates[0], folder }] } }] });
+  const result = await applyTemplate(inFolder('a'));
+  assert.equal(result.status, 'applied');
+  assert.equal(result.source.folder, 'a');
+  assert.equal(await readFile(path.join(target, 'app.js'), 'utf8'), 'console.log("starter");\n');
+  assert.deepEqual((await readdir(target)).filter((name) => ['a', 'b', 'other.js'].includes(name)), [], 'no other starter, no folder');
+  for (const folder of ['../a', '.git', 'a/../b', '/a', 'a\\b']) {
+    await assert.rejects(listTemplates({ projectRoot: target, templateSources: inFolder(folder).templateSources }), { code: 'TEMPLATE_CATALOG_INVALID' }, folder);
+  }
+});
+
+test('a template folder with no files on its branch is refused, and nothing is applied', async (t) => {
+  const { target, catalog, options } = await fixture(t);
+  const missing = { ...options, templateSources: [{ namespace: 'test', catalog: { ...catalog, templates: [{ ...catalog.templates[0], folder: 'missing' }] } }] };
+  await assert.rejects(applyTemplate(missing), { code: 'TEMPLATE_TREE_INVALID', message: /folder missing holds no files/u });
+  await assert.rejects(readFile(path.join(target, 'app.js'), 'utf8'), { code: 'ENOENT' });
+});
+
 test('a starter Stack that predates a component proposal applies complete, never pending', async (t) => {
   const { source, target, options } = await fixture(t);
   const stackPath = path.join(source, 'genesis/stack.md');

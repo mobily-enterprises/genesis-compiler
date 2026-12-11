@@ -163,7 +163,8 @@ export async function applyTemplate({ projectRoot, templateId, stackPackages = [
       throw error;
     }
     return { contract: GENESIS_CONTRACTS.templateApplication, status: 'applied', template,
-      source: { repository: snapshot.repository, branch: snapshot.branch, revision: snapshot.revision },
+      source: { repository: snapshot.repository, branch: snapshot.branch, ...(snapshot.folder ? { folder: snapshot.folder } : {}),
+        revision: snapshot.revision },
       changedFiles: applied.map(({ path: name }) => name).sort(),
       guidance: 'The starting application is ready for its declared workspace setup. No application commands or Git commits were run.',
     };

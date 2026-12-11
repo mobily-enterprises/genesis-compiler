@@ -5,6 +5,12 @@ import { GenesisError } from './errors.js';
 import { runGit, runGitText } from './process.js';
 import { claudeSkillLinkTarget } from './claude-hooks.js';
 
+/**
+ * A template's folder of its branch (`folder` in genesis.templates.json): one repository can hold several starters,
+ * each in a folder whose files become the project's root. Names start with no dot, so `.`, `..` and `.git` never match.
+ */
+export const TEMPLATE_FOLDER = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/u;
+
 function validateRepository(repository) {
   if (typeof repository !== 'string' || !repository || repository.startsWith('-')) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template repository is required.');
@@ -41,14 +47,19 @@ async function readBlobs(root, entries) {
 }
 
 /**
- * Fetch a branch once and read ordinary blobs; never execute or check out remote hooks/filters.
+ * Fetch a branch once and read ordinary blobs; never execute or check out remote hooks/filters. With a folder, only that
+ * folder's files are read, checked and counted, at paths without it: the folder is the project's root.
  * The scratch repository is created below scratchRoot (the system temporary directory by default).
  */
-export async function readGitSnapshot({ repository, branch, scratchRoot = os.tmpdir() }) {
+export async function readGitSnapshot({ repository, branch, folder = '', scratchRoot = os.tmpdir() }) {
   validateRepository(repository);
   if (typeof branch !== 'string' || !branch || branch.startsWith('-')) {
     throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template branch is required.');
   }
+  if (folder !== '' && (typeof folder !== 'string' || !TEMPLATE_FOLDER.test(folder))) {
+    throw new GenesisError('TEMPLATE_SOURCE_INVALID', 'A template folder is a relative path of plain names.');
+  }
+  const prefix = folder ? `${folder}/` : '';
   const temporaryRoot = await mkdtemp(path.join(scratchRoot, 'genesis-template-source-'));
   try {
     await runGit(temporaryRoot, ['init', '--bare', '--quiet']);
@@ -63,7 +74,10 @@ export async function readGitSnapshot({ repository, branch, scratchRoot = os.tmp
     for (const item of tree.stdout.toString('utf8').split('\0').filter(Boolean)) {
       const separator = item.indexOf('\t');
       const [mode, type, object, size] = item.slice(0, separator).split(/ +/u);
-      const name = item.slice(separator + 1);
+      const listed = item.slice(separator + 1);
+      // Another starter's files, beside this template's folder, are not this template's.
+      if (prefix && !listed.startsWith(prefix)) continue;
+      const name = listed.slice(prefix.length);
       if (!['100644', '100755', '120000'].includes(mode) || type !== 'blob' || path.isAbsolute(name)
         || name.includes('\\') || name.split('/').some((part) => !part || ['.', '..', '.git'].includes(part.toLowerCase()))) {
         throw new GenesisError('TEMPLATE_TREE_INVALID', `Template contains an unsupported path or file: ${name}.`);
@@ -80,6 +94,9 @@ export async function readGitSnapshot({ repository, branch, scratchRoot = os.tmp
       }
       entries.push({ mode, object, name, size: Number(size) });
     }
+    if (prefix && entries.length === 0) {
+      throw new GenesisError('TEMPLATE_TREE_INVALID', `Template folder ${folder} holds no files on branch ${branch}.`);
+    }
     const blobs = await readBlobs(temporaryRoot, entries);
     const files = [];
     for (const [index, { mode, name }] of entries.entries()) {
@@ -93,6 +110,6 @@ export async function readGitSnapshot({ repository, branch, scratchRoot = os.tmp
       }
       files.push({ path: name, contents: blobs[index], mode: mode === '100755' ? 0o777 : 0o666 });
     }
-    return { repository, branch, revision, files };
+    return { repository, branch, ...(folder ? { folder } : {}), revision, files };
   } finally { await rm(temporaryRoot, { recursive: true, force: true }); }
 }

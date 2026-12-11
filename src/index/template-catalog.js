@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { GenesisError } from './errors.js';
 import { GENESIS_CONTRACTS } from './contracts.js';
-import { readGitSnapshot } from './template-source.js';
+import { TEMPLATE_FOLDER, readGitSnapshot } from './template-source.js';
 import { readStack } from './stack.js';
 import { stackPackageDirectory } from './stack-catalog.js';
 
@@ -24,6 +24,7 @@ function parseTemplateCatalog(value, namespace) {
       || typeof entry.name !== 'string' || !entry.name.trim()
       || typeof entry.repository !== 'string' || !entry.repository
       || typeof entry.branch !== 'string' || !entry.branch
+      || (entry.folder !== undefined && (typeof entry.folder !== 'string' || !TEMPLATE_FOLDER.test(entry.folder)))
       || entry.technology !== entry.id.split('/')[0]) {
       throw templateCatalogError(`Invalid or duplicate template in ${namespace}: ${entry?.id || '(missing id)'}.`);
     }
@@ -37,6 +38,7 @@ function parseTemplateCatalog(value, namespace) {
       description: typeof entry.description === 'string' ? entry.description.trim() : '',
       repository: entry.repository,
       branch: entry.branch,
+      ...(entry.folder ? { folder: entry.folder } : {}),
     };
   });
 }
