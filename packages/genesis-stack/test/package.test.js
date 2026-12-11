@@ -229,11 +229,13 @@ test("each piece with a test runner says how its own settings apply the test tim
 test("a Workspace setup step names the files its command reads, and only where they are known", async () => {
   const piecesRoot = path.join(root, "stacks/pieces");
   const declared = {};
+  const databaseSteps = [];
   for (const name of (await readdir(piecesRoot)).filter((file) => file.endsWith(".md")).sort()) {
     const source = await readFile(path.join(piecesRoot, name), "utf8");
     const setup = source.match(/^## Workspace setup\n([\s\S]*?)(?=^## |(?![\s\S]))/mu)?.[1] || "";
     for (const line of setup.split("\n").filter((entry) => entry.startsWith("- Prepare "))) {
-      const [, label, inputs] = line.match(/^- Prepare `([^`]+)` (?:from ((?:`[^`]+` )+))?with /u);
+      const [, database, label, inputs] = line.match(/^- Prepare (database )?`([^`]+)` (?:from ((?:`[^`]+` )+))?with /u);
+      if (database) databaseSteps.push(`${name.slice(0, -".md".length)}: ${label}`);
       (declared[name.slice(0, -".md".length)] ||= {})[label] = inputs
         ? inputs.trim().split(" ").map((input) => input.slice(1, -1))
         : "every preparation";
@@ -267,6 +269,14 @@ test("a Workspace setup step names the files its command reads, and only where t
     },
     "spring-boot": { "Compile application": ["**/pom.xml", "**/src/main/**", "mvnw", ".mvn"] }
   });
+  // Exactly the steps that prepare the development database say so, which a staging host leaves out: its database
+  // comes from its own data and the Deployment's Migrate.
+  assert.deepEqual(databaseSteps, [
+    "django: Apply migrations",
+    "laravel: Migrate database",
+    "rails: Prepare database",
+    "rails: Seed development data"
+  ]);
 });
 
 // node-gyp runs Python to generate its build files and a C++ compiler to build the addon, so a step that installs a

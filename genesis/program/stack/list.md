@@ -83,7 +83,10 @@ selections: an established JSKIT project keeps its own `Deployment` until it
 adds production mode or the generated secret itself, as its Adoption guidance says.
 Proposed Workspace setup steps that install dependencies or prepare a database
 name the files their command reads after `from`; steps whose reads are
-open-ended name none. `packages/genesis-stack/test/package.test.js` holds every
+open-ended name none. A step that prepares the development database (its
+migrations or seed data) is written `Prepare database`, so a staging host,
+whose database comes from its own data and the Deployment's Migrate, leaves it
+out. `packages/genesis-stack/test/package.test.js` holds every
 piece's declarations in one table.
 
 ## Implementation map
