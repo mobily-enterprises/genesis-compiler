@@ -45,9 +45,9 @@ instructions for this same turn; do not dispatch it to another agent and do not
 generate it again. This step composes the selected Stack's UI masterclass pass
 guidance and any project customization with the portable contract below.
 
-When the user asks for a deep run of this pass, pass its Deep request,
-`UI masterclass pass the whole app deeply.`, exactly;
-Genesis then adds the run's `DEEP RUN` section.
+When the user asks for this pass or for the whole app, pass the pass's
+request, `UI masterclass pass the whole app deeply.`, exactly; Genesis then adds the
+pass's `PASS RUN`, `DEEP RUN` and `PASS RECORD` sections.
 
 ## Resolve the scope
 
@@ -56,9 +56,9 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard other people's changes.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, the changes since its last completed run judged against
-the whole app, or a deep run), and its scope is the one that section states,
-whatever the defaults below say. A deep run's prompt also has a `DEEP RUN`
+runs (the whole app, or the changes since its last completed run judged
+against the whole app), and its scope is the one that section states,
+whatever the defaults below say. Each of the pass's own runs also has a `DEEP RUN`
 section; follow it with "Deep run" below. This pass has no run over a base
 commit a host chooses.
 

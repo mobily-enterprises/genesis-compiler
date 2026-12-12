@@ -193,7 +193,7 @@ empty optional Stack, the current `genesis/version`, thirteen project Agent Skil
 and project-local guidance adapters for Codex, Claude Code and OpenCode. The skills are ordinary
 [Agent Skills](https://agentskills.io): `genesis-project`, `genesis-program`,
 and one for each pass (`genesis-deslop`, `genesis-ui-pass`, `genesis-identity-pass`,
-`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass`, `genesis-review`, `genesis-test-pass` and `genesis-ui-masterclass-pass`), and `genesis-master-pass`, which runs them deeply in turn, each with standard `SKILL.md` and
+`genesis-quality-pass`, `genesis-data-pass`, `genesis-security-pass`, `genesis-ux-pass`, `genesis-speed-pass`, `genesis-review`, `genesis-test-pass` and `genesis-ui-masterclass-pass`), and `genesis-master-pass`, which runs them in turn, each with standard `SKILL.md` and
 `agents/openai.yaml` metadata. Open `/hooks` once in Codex to review and trust the guidance hook;
 Claude Code loads its project hooks and OpenCode discovers its local project plugin automatically. All three use the same
 Genesis-owned operating guide for new sessions and after compaction. When the
@@ -682,9 +682,10 @@ Stack component. Project additions or overrides from
 The main `genesis/stack.md` records component selection and durable project
 operations; it intentionally does not duplicate installed guidance bodies.
 
-`Deslop the whole app.` is the Deslop pass itself: the project's own source in
-every subsystem, recorded when it finishes (see [Passes](docs/passes.md)). A
-bare `Deslop` keeps to the agent's own changes and is never recorded.
+`Deslop the whole app deeply.` is the Deslop pass itself: every file of the
+project's own source in every subsystem, read in full, recorded when it
+finishes (see [Passes](docs/passes.md)). A bare `Deslop` keeps to the agent's
+own changes and is never recorded.
 
 The whole dirty diff is not automatically the agent's work. Deslop preserves
 the user's and other agents' changes, including edits in the same files. With
@@ -746,8 +747,8 @@ The skill holds the portable method; the selected Stack's
 
 Seven more passes run only when asked, over the whole app unless the request
 names a section or your changes. Every pass, Deslop and the UI pass included,
-runs as a pass over the whole app, over the changes since its last completed
-run judged against the whole app, or deeply over the whole app, item by item,
+runs over the whole app or over the changes since its last completed run
+judged against the whole app, reading every file of its scope, item by item,
 and only those runs are recorded:
 
 ```text
@@ -810,7 +811,7 @@ gets every pass the running Genesis has, whatever `genesis-compiler` it
 declares. See
 [docs/passes.md](docs/passes.md).
 
-A deep run, such as `Security pass the whole app deeply.`, first writes a
+Every run of a pass, such as `Security pass the whole app deeply.`, first writes a
 checklist of every file of the project's own source plus what the pass's lens
 adds (every way in for the security pass, every screen for the UI pass), then
 ticks each item only with evidence a reader can check: a named test of the
@@ -818,7 +819,7 @@ whole suite that passed, a kept measurement or output, a commit, or a command an
 the refusal it saw. It splits the work by subsystem across several agents where
 the host can run them, commits its own work in small steps, and opens its report
 with the count of items ticked. `genesis inspect passes` shows its size, the
-files and lines its checklist starts from. Every pass report, deep or not, says
+files and lines its checklist starts from. Every pass report says
 what it read in full and what it only searched, and every pass ends one of two
 ways: finished, with everything found in its scope fixed and proven, or with
 numbered questions for the person, each with a recommended answer, which it
@@ -826,11 +827,11 @@ picks itself when the person said to. What lies outside its scope goes in one
 short "Outside this scope" list at the end, and the report's last line says how
 many test runs the pass made, their total time and its longest single run.
 
-A Master pass runs every pass deeply, one after another, or only the passes
+A Master pass runs every pass, one after another, or only the passes
 named, such as `Master pass (security, data, deslop) the whole app.`, always in
 one order: review, test, security, data, quality, speed, user experience,
 visual identity, UI masterclass, UI and Deslop. Without names it leaves out the
-visual identity and UI masterclass passes, which run only when named. Each pass is its own Deep run from its own prompt, and is committed
+visual identity and UI masterclass passes, which run only when named. Each pass is its own run from its own prompt, and is committed
 with lint and the tests covering its changes passing, in one run, before the
 next starts; the whole test suite
 runs once, at the end, only with the person's OK, and every pass is recorded

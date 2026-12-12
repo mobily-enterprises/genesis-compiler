@@ -63,13 +63,13 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   // Its description says plainly what it costs and that it runs only when asked for by name.
   assert.match(listed.description, /^Rebuilds the whole app's UI and UX to the design system's own standard/u);
   assert.match(listed.description, /rare, long and costly, so it runs only when you ask for it by name\.$/u);
-  assert.deepEqual(listed.runs.map(({ id }) => id), ['whole', 'deep']);
-  assert.equal(listed.runs[1].request, DEEP);
+  assert.deepEqual(listed.runs.map(({ id }) => id), ['whole']);
+  assert.equal(listed.runs[0].request, DEEP);
   assert.equal((await inspectPromptTasks({ projectRoot: root })).tasks.find(({ task }) => task === ID).stackGuidance, true);
 
   // The bare task is its pass, over the whole app, from its own skill.
   const { prompt } = await generatePrompt({ projectRoot: root, task: ID });
-  assert.equal(requestOf(prompt), REQUEST);
+  assert.equal(requestOf(prompt), DEEP);
   assert.match(prompt, /Read and follow\s+`\.agents\/skills\/genesis-ui-masterclass-pass\/SKILL\.md`\s+completely/u);
   assert.match(prompt, /With no stated scope it\s+covers\s+the\s+whole\s+app\./u);
   assert.match(prompt, /PASS RUN\n\nThis request is a UI masterclass pass run over the whole app: the project's own source/u);

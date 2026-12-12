@@ -34,15 +34,15 @@ its new tests, as the engineering approach's "Your own test loop" says.
 
 Nothing else is an ending: not "partial", "for later", "not run here", "worth
 knowing" or a follow-up left unchanged. A pass that runs out of room says what
-it has not covered yet and carries on in its next turn, a deep run from its
-checklist. A check that cannot run is made to run, or becomes a question; a
+it has not covered yet and carries on in its next turn, from its checklist when
+it has one. A check that cannot run is made to run, or becomes a question; a
 broken setup is a question that blocks the pass. When the person said to pick
 the recommendation, pick it, record the choice in the report and finish
 without asking.
 
 The pass decides what it looks for, not what it may fix: fix what you find
-within the scope. In a run over the whole app, deep or not, almost everything
-is in scope. Only what lies outside it is left unchanged: in a run over
+within the scope. In a run over the whole app, almost everything is in scope.
+Only what lies outside it is left unchanged: in a run over
 changes, what those changes neither touch nor cause; another repository; a
 setting only the person can change.
 

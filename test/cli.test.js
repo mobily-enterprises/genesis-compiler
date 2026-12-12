@@ -168,7 +168,8 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.match(text, /^ui-masterclass-pass: UI masterclass pass — Rebuilds the whole app's UI and UX/mu);
   assert.match(text, /^ {2}recommended only when a person asks for it by name: it is rare, long and costly; Stack guidance: yes; last run: never$/mu);
   assert.equal(listed.master.id, 'master-pass');
-  assert.match(text, /^master-pass: Master pass — Runs every pass deeply/mu);
+  assert.match(text, /^master-pass: Master pass — Runs every pass, one after another/mu);
+  assert.doesNotMatch(text, /deep/iu);
   assert.match(text, /^ {2}runs, in order: review, test-pass, security-pass, data-pass, quality-pass, speed-pass, ux-pass, ui-pass, deslop; only when named: identity-pass, ui-masterclass-pass; last run: never$/mu);
 
   const recorded = JSON.parse((await succeeds(['passes', 'done', 'quality-pass', '--project-root', root, '--json'])).stdout);

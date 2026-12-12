@@ -66,7 +66,7 @@ technology guidance for an agent the person already uses.
 `program`, `blueprint`, `describe`, `review`, or a pass: `deslop`, `ui-pass`,
 `identity-pass`, `quality-pass`, `data-pass`, `security-pass`, `ux-pass`,
 `speed-pass`, `test-pass` or `ui-masterclass-pass`, or the `master-pass` that
-runs passes deeply in turn.
+runs passes in turn.
 `review` judges the tests: it runs the relevant ones and reports what ran and
 what was not verified,
 writes missing tests for changed behavior, treats a test
@@ -122,20 +122,22 @@ Every pass is one entry of a single table (task, title, description,
 recommendation hint, pass request naming the whole app, Stack section and
 prompt heading), from which the prompt tasks, the passes' Stack fields and core
 skills follow. A bare Deslop or UI pass task keeps the agent's own changes as
-its default request; the identity, quality, data, security, user experience
-and speed tasks default to their pass request. Each pass composes its selected
+its default request, and a bare review keeps its own; every other pass's task
+defaults to the pass's run over the whole app. Each pass composes its selected
 Stack section under its own heading. `inspectPasses()` and `genesis inspect
 passes` return that table with each pass's skill, whether the selected Stack guides it, when it last finished, why
 the Genesis that serves the project cannot run it (`unavailable`) and its runs
 (`genesis.passes.v1`), so a host lists the passes and decides when to recommend
-one without naming them. A pass offers up to three runs, each with a request
-Genesis writes: the whole app; while the commit that recorded its last
+one without naming them. A pass offers up to two runs, each with a request
+Genesis writes and both reading every file of their scope: the whole app
+(`<pass request> deeply.`); and, while the commit that recorded its last
 completed run is in `HEAD`'s history, the changes since that commit judged
-against the whole app (`passRecordCommits()` finds every pass's commit with
-Git, in one walk of each record file's history back to a day before the oldest
-recorded run, since a run is committed after its time is recorded); and,
-when the Genesis that serves the project declares the deep-run contract, the whole app
-deeply (`<pass request> deeply.`). A deep run's prompt also gets a `DEEP RUN`
+against the whole app (`<pass title> deeply: the changes since commit
+<commit>, judged against the whole app.`; `passRecordCommits()` finds every
+pass's commit with Git, in one walk of each record file's history back to a day
+before the oldest recorded run, since a run is committed after its time is
+recorded). There is no lighter run of a pass, and the pass request alone is
+the task, never recorded. Each run's prompt also gets a `DEEP RUN`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
 directory for the worktree), the folder beside that file that always keeps its
@@ -175,7 +177,8 @@ a run whole or complete only when every item in its scope was covered.
 `projectPassSupport()` reads what the Genesis that serves the project ships:
 the running Genesis for every project, whatever `genesis-compiler` it declares,
 which runs every pass, or Genesis's own source repository: its
-`genesisContracts.passRuns` and `deepRuns` declarations and its skills folder; a pass task whose
+`genesisContracts.passRuns` and `deepRuns` declarations and its skills folder (a source that declares
+`passRuns` without `deepRuns` predates passes that read every file, so it runs none, saying why); a pass task whose
 skill it lacks fails with `PASS_UNAVAILABLE`, except the
 review, a task before it was a pass (`selfContained`): its prompt needs no
 skill, so there it still runs as that task and over a base, with no run of its
@@ -190,10 +193,8 @@ names it: its `recommend.when` is `on-request`, its `sinceBase` is null and
 `baseRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
 runs it after a plan, and a Master pass that names no passes leaves it out
 (`masterSelection()` returns it as `left`, and `masterPassSection()` says so).
-A pass marked `commitsAsItGoes`, the UI masterclass pass, commits its work in every run,
-so `passRecordStep()` commits its record as the run's last commit, as a deep
-run's.
-A run over the changes since a commit (since-last, a base, their deep forms, or
+
+A run over the changes since a commit (since-last, a base or its deep form, or
 a Master pass since its last completed run) carries `scopedProgramContext()`:
 the subsystems and Program modules those changes touch (`changedSince()`) in
 full, a module when they touch its Program file or a cited source, a subsystem
@@ -203,7 +204,7 @@ every other subsystem only as its id and directory and every other module only
 as its path and subsystem, with a `scope` line giving the counts. A whole-app
 run carries the complete Program.
 The Master pass (`MASTER_PASS` in `src/index/passes.js`, task `master-pass`)
-runs passes deeply, one after another, in one fixed order (review, test,
+runs passes one after another, in one fixed order (review, test,
 security, data, quality, speed, user experience, identity, UI masterclass, UI,
 Deslop). The listing gives it as `master`: the passes the Genesis that serves
 the project offers it, in that order, as `passes`, but those that run only when
@@ -212,18 +213,19 @@ pass is committed, the changes since it, each with `request` for every pass and
 `selectedRequest`, which names the chosen passes in brackets after "Master
 pass". `masterSelection()` reads that request and refuses any other, or a name
 no offered pass has, naming the passes it can run. Its prompt's `MASTER PASS`
-section lists each selected pass with its own Deep run's request and the
-Master ledger's path in Git's own directory; it never copies the deep
+section lists each selected pass with its own run's request and the
+Master ledger's path in Git's own directory; it never copies the `DEEP RUN`
 guidance, which each pass's own prompt carries. Run since the last Master
 pass, each pass's request is `<pass title> deeply: the changes since commit
-<commit>, judged against the whole app.`, which that pass's prompt recognises
-as a deep run over those changes. `genesis passes done master-pass <pass...>`
+<commit>, judged against the whole app.`, the form of the pass's own run since
+its last completed one, which that pass's prompt recognises and records as its
+own run over those changes. `genesis passes done master-pass <pass...>`
 records it as `{ "lastRun": <time>, "passes": [<ids in the Master order>] }`
 after each pass recorded itself; its passes end with lint and the tests covering
 their changes in one run, and it asks once, at its end, about the whole-suite run, recording every pass after it. A pass that ends with questions for the person
 stops the Master pass there, unless the person said to pick the
 recommendation.
-The listing sizes each deep run and each Master run with `files` and `lines`,
+The listing sizes each pass's whole run and each Master run with `files` and `lines`,
 also in its label: `projectSourceLines()` walks the project's own source once
 per listing (Git's index and status, never a subprocess per file or a walk per
 pass), counting Git-visible text files outside Genesis's own files,
@@ -233,8 +235,8 @@ too) and lockfiles; a Master run since its last completion counts the files
 (its copies of connected repositories) passes their absolute roots as
 `connectedRoots` to the listing and the prompt alike: the walk counts each
 one's files too, named from the project's root (`connectedSourceNames()`:
-`../connected/<name>/<file>`), and `passRunScope()` names them in a whole or
-deep run's scope, so a deep run's checklist lists their files. A file Git's
+`../connected/<name>/<file>`), and `passRunScope()` names them in a whole
+run's scope, so its checklist lists their files. A file Git's
 status shows unchanged is counted by its blob id, from line counts kept in the
 repository's Genesis cache (`<git-common-dir>/genesis-cache/source-lines/`),
 so its content is read only the first time it is seen; a changed or untracked
@@ -301,17 +303,17 @@ or repeated prompt.
 - `requestText()` — validates and supplies the task's explicit/default request.
 - `stackPromptContext()` — the JSON Stack facts: components without their guidance text, sections, defaults, resources, files and extensions.
 - `resourceInputs()` — checks declared resource inputs against the Env the caller says commands receive, or reports them unknown; a resource the host creates at the session's first command is pending.
-- `passRuns()` — writes each pass's runs and their requests: the whole app, the changes since its last completed run, and the whole app deeply.
+- `passRuns()` — writes each pass's runs and their requests: the whole app and the changes since its last completed run, both read file by file.
 - `masterRuns()` — writes the Master pass's runs, each with the request for the passes a person chooses.
 - `masterSelection()` — reads the run and the passes a Master pass request asks for, in the Master order, refusing any other.
-- `masterPassSection()` — lists a Master pass's passes with each one's Deep run request and the Master ledger.
+- `masterPassSection()` — lists a Master pass's passes with each one's run request and the Master ledger.
 - `projectSourceLines()` — walks the project's own source once, and each repository the app is built from, giving each text file's line count for run sizes.
 - `connectedSourceNames()` — names the repositories the app is built from relative to the project's root, refusing a root that is not absolute.
 - `requestedRun()` — recognises one of those requests, alone or as a host-framed request's last paragraph.
 - `baseRun()` — recognises a run over the changes since a base commit a host chose, refusing a base that is not a commit.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
-- `deepRunGuidance()` — gives a deep run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `DEEP RUN` guidance with the run's request filled into its `Deep run: ` line.
+- `deepRunGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `DEEP RUN` guidance with the run's request filled into its `Deep run: ` line.
 - `passRecordCommits()` — finds with Git, in one walk of each record file's history, the commit that recorded each pass's last completed run, and the commits since.
 - `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.

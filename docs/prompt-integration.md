@@ -337,23 +337,24 @@ explicit prompt tasks of the same family, whose default scope is the whole
 app. A host lists every pass, with its title, description, recommendation hint, last run
 and the runs it offers, through `inspectPasses()` or `genesis inspect passes
 --json`, instead of naming them itself, and sends a run's `request` as written:
-Genesis recognises its own run requests, adds the run's `PASS RUN` scope and
-`PASS RECORD` step, and records nothing else. Every pass prompt, whatever its
+a pass offers its run over the whole app and, once it has completed, its run
+over the changes since then, and every run reads every file of its scope.
+Genesis recognises its own run requests, adds the run's `PASS RUN` scope, its
+`DEEP RUN` section and its `PASS RECORD` step, and records nothing else. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. It also runs the whole test
 suite once, at the end, only with the person's OK, and records the pass only
 after that run passed or the person explicitly accepted finishing without it.
 A host that chains passes, as the Master pass does, asks once, after the last
-one, and has each pass recorded only after that answer. A deep run's prompt also
-carries the shared `DEEP RUN` section. A pass the Genesis that serves the
-project cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
+one, and has each pass recorded only after that answer. A pass the Genesis that
+serves the project cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
 request, and its deep form, of a run over the changes since a base commit the
 host chooses (`{base}` stands for it), such as where a piece of work started;
 Genesis scopes that run to the base and never records it. The listing's `master` entry is
 the Master pass: a host sends its run's `request` for every pass, or its
 `selectedRequest` with the chosen pass titles in place of `{passes}`, and the
-`master-pass` prompt lists each pass's own Deep run request in its `MASTER PASS`
+`master-pass` prompt lists each pass's own run request in its `MASTER PASS`
 section; see [Passes](passes.md).
 
 The visual identity pass (`identity-pass`) and the UI masterclass pass

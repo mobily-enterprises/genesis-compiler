@@ -307,10 +307,11 @@ the canonical project prompt once in the same turn, ensuring those selected
 Stack additions are present without creating another agent turn.
 
 Deslop is one of eleven passes a person asks for by name, each with its own
-workflow skill and Stack field. A pass covers the whole app: it runs over the
-project's own source, never generated, vendored or dependency files, or over
-the changes since its last completed run judged against the whole app, each
-with a request Genesis writes. As prompt tasks, a bare Deslop or UI pass keeps
+workflow skill and Stack field. A pass covers the whole app and checks every
+file of its scope: it runs over the project's own source, never generated,
+vendored or dependency files, or over the changes since its last completed run
+judged against the whole app, each with a request Genesis writes; there is no
+lighter run of it. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience, speed, test and UI masterclass tasks default to their pass, and any of them can be
@@ -332,8 +333,8 @@ for later, carries on in its next turn when it runs out of room, and lists
 only what lies outside its scope, apart from its fixes. Its new tests are each
 seen to fail once; one locking in a protection that already held fails because
 the product was broken on purpose, and every such break is reverted, with the
-test seen passing again, before the pass ends. Every pass also runs
-deeply over the whole app: the run first writes a checklist of every file of
+test seen passing again, before the pass ends. Every run of a pass
+reads every file of its scope: the run first writes a checklist of every file of
 the project's own source and every item its lens adds, opens that checklist
 with `Deep run: ` and its request word for word, names each part's files on a
 `Files:` line so the parts cover the inventory exactly, reads every file of
@@ -341,9 +342,9 @@ that inventory in full under its own lens, part by part, once per pass, never
 counting a search as reading, ticks a part only when every one of its files was
 read in full and each item only with evidence a reader can check, gives its
 parts to several agents where the host can run them, commits its own work in small steps and opens its report
-with the count of items ticked; what a deep run means is written once and each
+with the count of items ticked; how a pass reads every file is written once and each
 pass adds only its lens. The Master pass runs every pass the project offers, or
-the ones a person names, deeply and one after another in a fixed order
+the ones a person names, one after another in a fixed order
 (the review first, then the tests, then security, Deslop last), each committed with lint and the tests covering
 its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's

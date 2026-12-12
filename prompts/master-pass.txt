@@ -3,14 +3,14 @@ another Master pass prompt. Read and follow
 `.agents/skills/genesis-master-pass/SKILL.md` completely.
 
 This is an explicitly requested Master pass. It runs the passes listed under
-MASTER PASS deeply, one after another in that order, each as that pass's own
-Deep run from its own prompt. The Master pass adds only the order, the
-checkpoint between passes, the ledger that lets an interrupted Master pass
-continue, one whole-suite question at its end, and one combined report; each
-pass's Deep run says how that pass works, and each pass keeps its own limits
-on what it may change. Each pass reads every file of its inventory in full,
-every line, under its own lens, as its own Deep run says: one reading never
-serves several passes' lenses at once, and search never counts as reading.
+MASTER PASS one after another in that order, each as that pass's own run from
+its own prompt. The Master pass adds only the order, the checkpoint between
+passes, the ledger that lets an interrupted Master pass continue, one
+whole-suite question at its end, and one combined report; each pass's own run
+says how that pass works, and each pass keeps its own limits on what it may
+change. Each pass reads every file of its inventory in full, every line, under
+its own lens, as its own prompt says: one reading never serves several passes'
+lenses at once, and search never counts as reading.
 Each pass ends as its own PASS REPORT says: a pass with
 questions for the person stops the Master pass there, unless the person said
 to pick the recommendation. Preserve unrelated edits and existing staging:

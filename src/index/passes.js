@@ -1,10 +1,11 @@
 /**
  * The passes: operations a person asks for by name over a scope of the project, never run because a turn finished.
  * Each is a prompt task (`task`) with a workflow skill (`genesis-<task>`) and a Stack section (`section`), whose prose
- * the selected components add to the task's prompt under `heading`. `request` is the pass's own request, which names
- * the whole app: a pass covers the whole app, and Genesis records a pass only when its prompt carries this request.
- * The task's request when none is given is the task's own (prompt.js), which for Deslop and the UI pass stays the
- * agent's own changes.
+ * the selected components add to the task's prompt under `heading`. `request` is the pass request, which names the
+ * whole app: a pass covers the whole app, reading every file of it, and its run there asks for it deeply
+ * (deepRequest); Genesis records a pass only when its prompt carries one of its runs' requests. The task's request
+ * when none is given is that run's (prompt.js), except for Deslop and the UI pass, whose bare task stays the agent's
+ * own changes, and the review, which keeps its own.
  * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
  * (`when`: `after-change`, `periodic` or `on-request`), never a schedule. A host may also run a pass over the
  * changes since a base commit it chooses, such as where a piece of work started (baseRequest); Genesis never records
@@ -15,8 +16,6 @@
  * never a schedule; it has no run over a base, which a host runs after a plan; and a Master pass that names no passes
  * leaves it out. The identity pass is one: it decides the app's look once, and run again by every whole-app Master pass
  * it would rethink the seed colour, logo and artwork; a look that keeps shifting is worse than one that is merely good.
- * `commitsAsItGoes` marks a pass that commits its own work step by step in every run, as a deep run
- * does, so its record lands as its run's last commit.
  */
 export const PASSES = Object.freeze([
   {
@@ -134,12 +133,11 @@ export const PASSES = Object.freeze([
     field: 'uiMasterclassPass',
     heading: 'SELECTED STACK UI MASTERCLASS PASS GUIDANCE',
     onlyWhenNamed: true,
-    commitsAsItGoes: true,
   },
 ].map((pass) => Object.freeze({ ...pass, recommend: Object.freeze(pass.recommend) })));
 
 /**
- * The Master pass: the passes run deeply, one after another, each as its own Deep run, committed with lint and the
+ * The Master pass: the passes run one after another, each as its own run, committed with lint and the
  * tests covering its changes passing in one run before the next starts, and one whole-suite run at its end, only with
  * the person's OK. It runs every pass the project offers, or the ones a request names, always in `order`, whatever
  * order they were named in: the review first, so every later pass starts from tested work, then the Test pass, so every
@@ -152,7 +150,7 @@ export const PASSES = Object.freeze([
 export const MASTER_PASS = Object.freeze({
   task: 'master-pass',
   title: 'Master pass',
-  description: 'Runs every pass deeply, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
+  description: 'Runs every pass, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.',
   request: 'Master pass the whole app.',
   order: Object.freeze([
     'review', 'test-pass', 'security-pass', 'data-pass', 'quality-pass', 'speed-pass', 'ux-pass', 'identity-pass',
@@ -161,10 +159,11 @@ export const MASTER_PASS = Object.freeze({
 });
 
 /**
- * The request of a pass's Deep run: its pass request deeply, or, for a Master pass since its last completed run, the
- * changes since that commit deeply, judged against the whole app.
+ * The request of a pass's own run, which reads every file of its scope: its pass request deeply, over the whole app,
+ * or the changes since a commit deeply, judged against the whole app. A run since the pass's own last completed run
+ * and a Master pass's run of it since the Master pass's last completed run take this one form.
  * @param {{ title: string, request: string }} pass
- * @param {string | null} [commit] the commit of the Master pass's last completed run, for a run since it
+ * @param {string | null} [commit] the commit the run starts from, for a run since it
  */
 export function deepRequest(pass, commit = null) {
   return commit

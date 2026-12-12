@@ -29,15 +29,12 @@ Otherwise, before resolving scope, run the Genesis `prompt --task ui-pass`
 operation once using the invocation rule above. For a bare `UI pass` request,
 pass no request argument. When the user names commits or a section, pass that
 exact request as one safely quoted argument. When the user asks for the UI pass
-of the whole app, pass its own pass request, `UI pass the whole app.`, exactly;
-Genesis then adds the pass's `PASS RUN` and `PASS RECORD` steps. Treat the printed
+of the whole app, pass the pass's request,
+`UI pass the whole app deeply.`, exactly; Genesis then adds the pass's
+`PASS RUN`, `DEEP RUN` and `PASS RECORD` sections. Treat the printed
 prompt as the instructions for this same turn; do not dispatch it to another
 agent and do not generate it again. This step composes the selected Stack's UI
 pass guidance and any project customization with the portable contract below.
-
-When the user asks for a deep run of this pass, pass its Deep request,
-`UI pass the whole app deeply.`, exactly;
-Genesis then adds the run's `DEEP RUN` section.
 
 ## Resolve the scope
 
@@ -46,10 +43,10 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, the changes since its last completed run judged against
-the whole app, or a deep run) or a run over the changes since a base commit the
+runs (the whole app, or the changes since its last completed run judged
+against the whole app) or a run over the changes since a base commit the
 request names, and its scope is the one that section states, whatever the
-defaults below say. A deep run's prompt also has a `DEEP RUN`
+defaults below say. Each of the pass's own runs also has a `DEEP RUN`
 section; follow it with "Deep run" below.
 
 - **The changes (default).** With no stated scope, select only your own changes
@@ -64,7 +61,7 @@ section; follow it with "Deep run" below.
   UI changes, report that there is nothing to pass.
 - **A section.** A named area (a module, a route subtree, a set of screens, or
   a shared component family): every screen in it, touched or not.
-- **The whole app.** The UI pass's own pass request, `UI pass the whole app.`:
+- **The whole app.** The UI pass's run over it, `UI pass the whole app deeply.`:
   every screen of the project's own source, the shell and navigation included,
   whoever changed it and whenever. It never includes generated output, vendored
   or copied third-party UI, or dependency directories.
@@ -130,7 +127,7 @@ total time and its longest single run.
 
 When the prompt ends with a `PASS RECORD` step, take it once the pass has
 finished: the Genesis `passes done ui-pass` operation records it in `genesis/passes.json`,
-an uncommitted change that lands in the pass's own commit. Genesis adds that
+a change committed as the run's last commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so a UI pass
 of your own changes, a section or commits is never recorded as the pass;
 neither is a pass that stopped early, was abandoned or still has failing

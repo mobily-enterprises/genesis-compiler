@@ -24,14 +24,14 @@ Each pass is also an ordinary prompt task that a request can narrow: a section
 commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
 keeps its task's default, the agent's own changes for the current task, and a
 bare `Review` keeps its own, the relationship between Blueprint, code, Program
-and tests; the other seven tasks default to their pass request. Only a pass's own
-runs are the pass, and only they are recorded. The
-[Master pass](#the-master-pass) runs them deeply, one after another.
+and tests; every other pass's task defaults to the pass's run over the whole
+app. Only a pass's own runs are the pass, and only they are recorded. The
+[Master pass](#the-master-pass) runs them one after another.
 
 The review was a task before it was a pass, and its prompt carries all its
 instructions (`selfContained` in `src/index/passes.js`). A project whose own
 Genesis predates the Review pass still runs the review task and its runs over a
-base; it has no Review run of its own, Deep run or record until it updates.
+base; it has no Review run of its own or record until it updates.
 
 The visual identity pass and the UI masterclass pass run only when a person
 asks for them by name (`onlyWhenNamed` in `src/index/passes.js`): their
@@ -41,45 +41,44 @@ them. The identity pass decides the app's look once: run again by every
 whole-app Master pass, it would rethink the seed colour, logo and artwork, and a
 look that keeps shifting is worse than one that is merely good. So it runs once
 a first working version exists, and again only for a rebrand or a big new area,
-named as its scope; the UI pass is the one that runs again and again. The UI
-masterclass pass commits its own work as it goes in every run
-(`commitsAsItGoes`), so its record step commits the record as the run's last
-commit. See [the UI masterclass pass](ui-masterclass-pass.md).
+named as its scope; the UI pass is the one that runs again and again. See
+[the UI masterclass pass](ui-masterclass-pass.md).
 
 ## Runs
 
-A pass offers up to three runs, each with a request Genesis writes:
+A pass takes a series of files and checks all of them: every run of a pass
+reads every file of its scope, item by item, and there is no lighter run of it.
+A pass offers up to two runs, each with a request Genesis writes:
 
-- **Whole app**, always: the pass request above. The scope is the project's own
-  source in every subsystem; generated output, build artifacts, vendored or
-  copied third-party code, dependency directories and lockfiles are never part
-  of it.
+- **Whole app**, always: the pass request above with `deeply` before its full
+  stop, for example `Security pass the whole app deeply.` The scope is the
+  project's own source in every subsystem; generated output, build artifacts,
+  vendored or copied third-party code, dependency directories and lockfiles are
+  never part of it.
 - **Since last completed**, while the commit of the pass's last completed run
-  is still in `HEAD`'s history: `<Title>: the changes since commit <commit>,
-  judged against the whole app.` The agent starts from the changes since that
-  commit, then judges them against the rest of the project's own source,
-  because what they duplicate, what they should reuse and the checks they lack
-  show only there, and fixes what they need wherever the fix lands. The diff is
-  where the run starts; what those changes neither touch nor cause is outside
-  its scope.
-- **Deep**, when the Genesis that serves the project runs it: the pass request with
-  `deeply` before its full stop, for example `Security pass the whole app
-  deeply.` The whole app again, worked through item by item with a checklist;
-  see [Deep runs](#deep-runs).
+  is still in `HEAD`'s history: `<Title> deeply: the changes since commit
+  <commit>, judged against the whole app.` The agent reads every file changed
+  or added since that commit and every file those changes call, are called by
+  or replace, and checks each change against the whole app for what elsewhere
+  already does what it adds and for older code it should have reused or now
+  leaves dead. A [Master pass](#the-master-pass) since its own last completed
+  run gives each pass a request of this same form.
 
-Every run records the pass, so a whole or deep run followed by runs since the
-last one covers every change. When a prompt's request is one of these requests, alone or
-as the last paragraph after a host's own framing, Genesis adds a `PASS RUN`
-section stating the run's scope and a `PASS RECORD` step, and a deep run's a
-`DEEP RUN` section. Genesis recognises
-the exact text it wrote and reads nothing into other wording: a bare `Deslop`,
-a Deslop of one commit or of the agent's own changes, or a narrowed pass gets
-neither and is never recorded.
+Both are worked through with a checklist, as [How a pass reads every
+file](#how-a-pass-reads-every-file) says, and both record the pass, so a whole
+run followed by runs since the last one covers every change. A pass that has
+never completed offers the whole run only. When a prompt's request is one of
+these requests, alone or as the last paragraph after a host's own framing,
+Genesis adds a `PASS RUN` section stating the run's scope, a `DEEP RUN` section
+and a `PASS RECORD` step. Genesis recognises the exact text it wrote and reads
+nothing into other wording: a bare `Deslop`, a Deslop of one commit or of the
+agent's own changes, a narrowed pass, or the pass request alone (`Deslop the
+whole app.`, which would leave how much to read to the agent) gets none of
+them and is never recorded.
 
 ```bash
-genesis prompt --task deslop "Deslop the whole app."
-genesis prompt --task deslop "Deslop: the changes since commit a1b2c3d, judged against the whole app."
-genesis prompt --task security-pass "Security pass the whole app deeply."
+genesis prompt --task deslop "Deslop the whole app deeply."
+genesis prompt --task deslop "Deslop deeply: the changes since commit a1b2c3d, judged against the whole app."
 ```
 
 ## Runs over a base
@@ -90,16 +89,19 @@ example after each completed plan. The listing gives each pass the requests as
 `sinceBase`, with `{base}` standing for the commit's hash:
 
 - `<Title>: the changes since base commit {base}, judged against the whole
-  app.` The scope is that of a run since the last completed one, starting from
-  `git diff <base>`.
+  app.` The agent starts from `git diff <base>`, then judges those changes
+  against the rest of the project's own source and fixes what they need
+  wherever the fix lands; what they neither touch nor cause is outside its
+  scope.
 - `<Title> deeply: the changes since base commit {base}, judged against the
-  whole app.`, when the Genesis that serves the project runs Deep runs: the same changes
-  worked through item by item as a [deep run](#deep-runs).
+  whole app.`, when the Genesis that serves the project runs the pass: the same
+  changes read file by file, as [How a pass reads every
+  file](#how-a-pass-reads-every-file) says.
 
 Genesis adds the `PASS RUN` section (and the deep form's `DEEP RUN` section)
 and never a `PASS RECORD` step: a run over a base is not one of the pass's own
 runs, so it never moves the pass's last completed run, which stays with the
-whole, deep and since-last runs a person starts. A base that is not a commit
+whole and since-last runs a person starts. A base that is not a commit
 of the repository is refused with `PASS_REQUEST_INVALID`.
 
 A pass that runs only when named, the visual identity or the UI masterclass
@@ -113,7 +115,7 @@ genesis prompt --task review "Review: the changes since base commit a1b2c3d, jud
 ## The Program a run over changes carries
 
 A run over the changes since a commit (since the last completed run, since a
-base, either deeply, or a Master pass since its last completed run) gives in
+base, deeply or not, or a Master pass since its last completed run) gives in
 full, in its `GENESIS CONTEXT`, only the subsystems and Program modules those
 changes touch, as `git diff <commit>` lists them: a module when they touch its
 Program file or a source it cites, a subsystem when they touch a file of the
@@ -121,17 +123,19 @@ project's own source in its directory or one of its modules. Every other
 subsystem is named only by its id and directory, and every other module only by
 its path and subsystem, so nothing is lost, only referenced, and the agent reads
 one in `genesis/subsystems.md` or at its path when the work reaches it. The
-Program's `scope` says how many of each it carries. A run over the whole app,
-deep or not, carries them all.
+Program's `scope` says how many of each it carries. A run over the whole app
+carries them all.
 
-## Deep runs
+## How a pass reads every file
 
 A search for the usual kinds of mess finds only what it searches for; code
 harder to follow than it needs to be, oversized parts and one job written in
-different words show only when every file is read. A deep run reads them all.
-What it means is written once, in the shared `DEEP RUN` section every deep run's
-prompt carries (`prompts/pass-deep.txt`); each pass's skill adds only what its
-lens puts on the checklist, under its own `## Deep run`.
+different words show only when every file is read. A pass reads them all. How
+is written once, in the shared `DEEP RUN` section that every run of a pass, and
+the deep form of a run over a base, carries (`prompts/pass-deep.txt`); each
+pass's skill adds only what its lens puts on the checklist, under its own
+`## Deep run`. The section's name and the checklist's `Deep run:` first line
+are what a host matches.
 
 - **Every file read in full.** The checklist's first line is `Deep run: `
   and the run's request word for word, and every helper agent's brief carries
@@ -204,7 +208,7 @@ after); or **questions for the person**, numbered, each with a recommended
 answer, and the pass finishes once they are answered. "Partial", "for later",
 "not run here", "worth knowing" and a follow-up left unchanged are not
 endings: a pass that runs out of room says so and carries on in its next turn,
-a deep run from its checklist; a check that cannot run is made to run or
+from its checklist; a check that cannot run is made to run or
 becomes a question; and a broken setup is a question that blocks the pass.
 When the person said to pick the recommendation, the pass picks it, records
 the choice in its report and finishes without asking.
@@ -255,7 +259,7 @@ total time and its longest single run, so the cost of its own test loop shows.
 
 ## The Master pass
 
-The Master pass (task `master-pass`) runs passes deeply, one after another, so
+The Master pass (task `master-pass`) runs passes one after another, so
 a person can ask for every pass at once and get software that came out of each
 one committed, with lint and the tests covering its changes passing in one
 run, and one whole-suite run at the
@@ -277,10 +281,10 @@ end, only with the person's OK. It is explicit, like every pass.
   Deslop last so it cleans up after the others; the UI masterclass pass comes
   just before the UI pass, which then checks what it built. An agent that sees a reason in a project for
   another order says so in its report rather than changing it.
-- **Each pass is its own Deep run.** The prompt's `MASTER PASS` section lists
-  each selected pass with the exact request of its Deep run; the agent
-  generates that pass's prompt with it and follows it in full, so the deep
-  guidance is written once and never copied into the Master pass. Each pass
+- **Each pass is its own run.** The prompt's `MASTER PASS` section lists
+  each selected pass with the exact request of its own run; the agent
+  generates that pass's prompt with it and follows it in full, so the
+  `DEEP RUN` guidance is written once and never copied into the Master pass. Each pass
   reads every file of its inventory in full under its own lens, never one
   reading for several passes' lenses. The pass's
   parts go to several agents where the host can run them; the passes
@@ -321,9 +325,10 @@ end, only with the person's OK. It is explicit, like every pass.
 Once a Master pass is committed, it also offers **Since last completed**:
 `Master pass: the changes since commit <commit>, judged against the whole
 app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
-deeply over those changes, with the request `<Title> deeply: the changes since
-commit <commit>, judged against the whole app.`, which that pass's prompt
-recognises and records as its own run. Its checklist holds every changed or
+over those changes, with the request `<Title> deeply: the changes since commit
+<commit>, judged against the whole app.`, the form of the pass's own run since
+its last completed one, which that pass's prompt recognises and records as its
+own run. Its checklist holds every changed or
 added file; every file those changes call, are called by or replace; and, for
 each change, a cross-check against the whole app for what elsewhere already
 does what it adds and for older code it should have reused or now leaves dead,
@@ -387,20 +392,19 @@ genesis inspect passes --json
       "lastRun": "2026-03-01T10:20:30Z",
       "unavailable": null,
       "runs": [
-        { "id": "whole", "label": "Whole app", "request": "Quality pass the whole app." },
         {
-          "id": "since-last",
-          "label": "Since last completed (a1b2c3d, 42 commits)",
-          "request": "Quality pass: the changes since commit a1b2c3d, judged against the whole app.",
-          "commit": "a1b2c3d",
-          "commitsSince": 42
-        },
-        {
-          "id": "deep",
-          "label": "Deep (412 files, 38,950 lines)",
+          "id": "whole",
+          "label": "Whole app (412 files, 38,950 lines)",
           "request": "Quality pass the whole app deeply.",
           "files": 412,
           "lines": 38950
+        },
+        {
+          "id": "since-last",
+          "label": "Since last completed (a1b2c3d, 42 commits)",
+          "request": "Quality pass deeply: the changes since commit a1b2c3d, judged against the whole app.",
+          "commit": "a1b2c3d",
+          "commitsSince": 42
         }
       ],
       "sinceBase": {
@@ -412,7 +416,7 @@ genesis inspect passes --json
   "master": {
     "id": "master-pass",
     "title": "Master pass",
-    "description": "Runs every pass deeply, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
+    "description": "Runs every pass, one after another, or the passes you choose, committing each, and asks you before one whole test suite run at the end.",
     "request": "Master pass the whole app.",
     "skill": "genesis-master-pass",
     "lastRun": "2026-03-01T12:00:00Z",
@@ -454,10 +458,10 @@ asking Git for it. `passes` lists every pass in a stable order:
 
 A host whose app is built from other repositories beside the project, such as
 its copies of connected repositories, passes their absolute roots as
-`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike. The deep
-runs and the Master pass are then sized over their source too (named from the
-project's root, `../connected/<name>/<file>`), and a run over the whole app,
-deep or not, names them in its PASS RUN scope, so its checklist lists their
+`connectedRoots`, to `inspectPasses` and to `generatePrompt` alike. Each
+pass's whole run and the Master pass are then sized over their source too
+(named from the project's root, `../connected/<name>/<file>`), and a run over
+the whole app names them in its PASS RUN scope, so its checklist lists their
 files.
 
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
@@ -469,7 +473,9 @@ files.
   never suggests or schedules: it offers the pass for a person to ask for by name;
   `recommend.hint` says it in words. Both are hints, never a schedule: the
   host decides when to suggest a pass.
-- `request` is the pass request, the whole app; it is the whole run's request.
+- `request` is the pass request, naming the whole app; the whole run's request
+  is it with `deeply` before its full stop. Sent as it is, it is the task,
+  never the pass.
 - `skill` is the pass's workflow skill, installed in every project whose own
   Genesis has the pass.
 - `stackGuidance` is true when a selected Stack component, or a project
@@ -479,12 +485,12 @@ files.
   `recommend.when` to show which passes have not run for too long; it never
   reads the record file itself.
 - `runs` lists the runs the pass offers, in order: `whole`, then `since-last`
-  when it applies, then `deep` when the Genesis that serves the project runs it. Each has
-  a display `label` and the `request` a host sends as written; `since-last`
-  also carries the record's `commit` (short id) and `commitsSince`, the commits
-  on `HEAD` since it. `deep` also carries `files` and `lines`, the size of the
-  project's own source its checklist starts from, which its label shows too.
-  A host shows the runs it gets and adds none of its own.
+  when it applies; both read every file of their scope. Each has a display
+  `label` and the `request` a host sends as written; `whole` also carries
+  `files` and `lines`, the size of the project's own source its checklist
+  starts from, which its label shows too, and `since-last` the record's
+  `commit` (short id) and `commitsSince`, the commits on `HEAD` since it. A
+  host shows the runs it gets and adds none of its own.
 - `unavailable` is null when the Genesis that serves the project runs the
   pass, as the running Genesis runs every pass it has. Otherwise (only in
   Genesis's own source repository; see [The Genesis that serves the
@@ -493,7 +499,7 @@ files.
   all.
 - `sinceBase` holds the requests of a [run over a base](#runs-over-a-base),
   `{base}` standing for the commit: `request`, and `deep` when the Genesis that
-  serves the project runs Deep runs (otherwise null). It is null when the pass is
+  serves the project runs the pass (otherwise null). It is null when the pass is
   unavailable, except for the review, whose prompt needs nothing from that
   Genesis, and always null for a pass that runs only when named. A host fills
   in `{base}` and sends it as written.
@@ -509,7 +515,7 @@ files.
   run carries `files` and `lines`, in its label too: the whole app's own source
   for `whole`, and for `since-last` the files its changes touch.
 
-One walk of the project's own source sizes every deep run and the Master pass,
+One walk of the project's own source sizes every pass's whole run and the Master pass,
 whatever the number of passes. The walk counts Git-visible text files outside
 Genesis's own files, the Stack's package folders and lockfiles. Git's index
 names each file Git knows unchanged by its blob id, whose line count Genesis
@@ -534,22 +540,25 @@ Genesis's own source repository, whose `package.json` is named
 `genesis-compiler`, is the one exception: it serves its own skills and its own
 `genesis passes done`, so it alone decides what it runs, from what it ships:
 
-- it runs passes when its `package.json` declares this pass-run contract,
-  `"genesisContracts": { "passRuns": "genesis.pass-runs.v1" }`;
+- it runs passes when its `package.json` declares this pass-run contract and
+  this deep-run contract, `"genesisContracts": { "passRuns":
+  "genesis.pass-runs.v1", "deepRuns": "genesis.deep-runs.v1" }`: every run of
+  a pass reads every file of its scope, as the deep-run contract promises;
 - it has a pass when its `skills/` folder holds the pass's workflow skill
-  `genesis-<id>`;
-- it runs each pass's Deep run when its `package.json` also declares the
-  deep-run contract, `"deepRuns": "genesis.deep-runs.v1"`, beside `passRuns`.
-  Without it, it offers the whole and since-last runs only.
+  `genesis-<id>`.
 
 A source without the pass-run declaration lists every pass as unavailable with
 one plain reason, `This Genesis source (genesis-compiler 1.10.15) cannot run
-passes.`, and one that declares another contract says it runs passes
-differently from the running Genesis. A source that lacks one pass lists only
-that pass as unavailable, for example `This Genesis source (genesis-compiler
-1.10.21) has no Data pass.` Its prompt still renders a bare or narrowed task
-the source has, without a `PASS RECORD` step, and a task whose skill the source
-lacks fails with `PASS_UNAVAILABLE` and the same reason.
+passes.`; one that declares the pass-run contract without the deep-run one
+predates passes that read every file, so it runs none rather than a lighter
+one: `This Genesis source (genesis-compiler 1.10.21) cannot run passes: it
+predates passes that read every file of their scope.`; and one that declares
+another contract says it runs passes differently from the running Genesis. A
+source that lacks one pass lists only that pass as unavailable, for example
+`This Genesis source (genesis-compiler <version>) has no Data pass.` Its prompt
+still renders a bare or narrowed task the source has, without a `PASS RECORD`
+step, and a task whose skill the source lacks fails with `PASS_UNAVAILABLE` and
+the same reason.
 
 ## The pass record
 
@@ -589,10 +598,9 @@ finished, its last step is
 genesis passes done <id>
 ```
 
-which writes the time and leaves the file changed beside the pass's other
-changes, so the record lands in the pass's own commit; a deep run, which commits
-as it goes, commits it as its last commit, and so does every run of the UI
-masterclass pass, which commits as it goes too. A pass that stopped
+which writes the time; every run of a pass commits its own work as it goes,
+so it commits that change as its last commit and the record lands in the run's
+own history. A pass that stopped
 early, was abandoned or still has failing checks is never recorded, and
 neither is one whose changes are discarded. Because the record lands in the
 pass's own commit, Git keeps which commit completed each run: the commit that
@@ -732,8 +740,8 @@ work. It reports what makes requests or tests slower than their work, behavior
 a refactor dropped, and protections nothing enforces, and runs the tests the
 scope needs, reporting what actually ran. It fixes what it finds: for each
 defect it writes the test that fails first, then fixes the code.
-Its Deep run puts every behavior the source exposes, every test file and every
-list, batch and write path on the checklist. The prompt is `prompts/review.txt`
+Its checklist holds every behavior the source exposes, every test file and
+every list, batch and write path. The prompt is `prompts/review.txt`
 and the workflow skill `genesis-review`.
 
 ## The UI masterclass pass

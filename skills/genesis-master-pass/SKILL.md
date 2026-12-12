@@ -1,12 +1,12 @@
 ---
 name: genesis-master-pass
-description: Run the project's passes deeply, one after another, through an explicitly requested Master pass over the whole app or the changes since its last completed run, every pass or the ones named, each as that pass's own Deep run, committed with lint and the tests covering its changes passing in one run before the next starts and one whole-suite run at the end only with the person's OK, with a ledger that lets an interrupted Master pass continue and one combined report. Use when asked for a Master pass, to run every pass, or to run several passes deeply in turn.
+description: Run the project's passes one after another, through an explicitly requested Master pass over the whole app or the changes since its last completed run, every pass or the ones named, each as that pass's own run, committed with lint and the tests covering its changes passing in one run before the next starts and one whole-suite run at the end only with the person's OK, with a ledger that lets an interrupted Master pass continue and one combined report. Use when asked for a Master pass, to run every pass, or to run several passes in turn.
 ---
 
 # Genesis Master pass
 
-Run the selected passes deeply, one after another, so the software comes out of
-each one committed, with lint and the tests covering its changes passing in one
+Run the selected passes one after another, so the software comes out of each
+one committed, with lint and the tests covering its changes passing in one
 run, before the next starts, and the whole suite runs once, at the end, only
 with the person's OK, as the engineering approach's "Your own test loop" says.
 A Master pass is explicit: never run it merely because implementation finished.
@@ -43,7 +43,7 @@ it again.
 ## What the Master pass adds, and what it does not
 
 The prompt's `MASTER PASS` section lists the passes to run, in order, each with
-the exact request of its own Deep run. Run them in that order, whatever order
+the exact request of its own run. Run them in that order, whatever order
 they were named in: the review first, so every later pass starts from tested
 work, then the Test pass, so every later pass's own checks and the final whole
 run use a correct, fast suite, then security, so later passes build on the
@@ -51,7 +51,7 @@ access it fixes, and Deslop last, so it cleans up after what the others
 changed. If you see a reason in
 this project for another order, say so in the report rather than changing it.
 
-Each pass runs as that pass's own Deep run, from its own prompt. Its `DEEP RUN`
+Each pass runs as that pass's own run, from its own prompt. Its `DEEP RUN`
 section says how the checklist, evidence, parts, agents, commits and report
 work, and its skill says what its lens adds and what it may change. Each pass
 reads every file of its inventory in full, under its own lens, as its

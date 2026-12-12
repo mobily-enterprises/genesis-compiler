@@ -36,9 +36,9 @@ as the instructions for this same turn; do not dispatch it to another agent and
 do not generate it again. This step composes the selected Stack's identity pass
 guidance and any project customization with the portable contract below.
 
-When the user asks for a deep run of this pass, pass its Deep request,
-`Give the whole app its visual identity deeply.`, exactly;
-Genesis then adds the run's `DEEP RUN` section.
+When the user asks for this pass or for the whole app, pass the pass's
+request, `Give the whole app its visual identity deeply.`, exactly; Genesis then adds the
+pass's `PASS RUN`, `DEEP RUN` and `PASS RECORD` sections.
 
 ## Resolve the scope
 
@@ -47,9 +47,9 @@ A dirty worktree is allowed. Preserve the existing index and unrelated work; do
 not stage, stash, commit, or discard changes as a prerequisite.
 
 When the prompt has a `PASS RUN` section, the request is one of the pass's own
-runs (the whole app, the changes since its last completed run judged against
-the whole app, or a deep run), and its scope is the one that section states,
-whatever the defaults below say. A deep run's prompt also has a `DEEP RUN`
+runs (the whole app, or the changes since its last completed run judged
+against the whole app), and its scope is the one that section states,
+whatever the defaults below say. Each of the pass's own runs also has a `DEEP RUN`
 section; follow it with "Deep run" below. This pass has no run over a base
 commit a host chooses.
 
@@ -255,7 +255,7 @@ single run.
 
 When the prompt ends with a `PASS RECORD` step, take it once the pass has
 finished: the Genesis `passes done identity-pass` operation records it in `genesis/passes.json`,
-an uncommitted change that lands in the pass's own commit. Genesis adds that
+a change committed as the run's last commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so an
 identity pass of a section, commits or your own changes is never recorded as
 the pass; neither is a pass that stopped early, was abandoned or still has

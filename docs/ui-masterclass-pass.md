@@ -18,7 +18,7 @@ long and costly, so it runs only when a person asks for it by name.
 - A Master pass that names no passes leaves it out, and its `MASTER PASS`
   section says so; the listing gives it as the Master pass's `onlyWhenNamed`.
   A Master pass that names it, for example
-  `Master pass (UI masterclass, deslop) the whole app.`, runs it as its own Deep
+  `Master pass (UI masterclass, deslop) the whole app.`, runs it as its own
   run, just before the UI pass, which then checks what it built.
 - A request for a UI pass, of any scope or depth, is always the UI pass.
 
@@ -28,20 +28,18 @@ way.
 
 ## Runs and scope
 
-Like every pass it has the whole run, `UI masterclass pass the whole app.`, the
-run since its last completed one, and a Deep run,
-`UI masterclass pass the whole app deeply.`, all recorded in
+Like every pass it has the whole run, `UI masterclass pass the whole app
+deeply.`, and the run since its last completed one, both recorded in
 `genesis/passes-added.json`. A request can narrow it to a section
 (`UI masterclass pass the Orders section`), the agent's own changes or explicit
 commits; a narrowed run is the task, never recorded as the pass. It commits its
-own work as it goes in every run, one screen or small group of screens per
-step (`commitsAsItGoes`), so its `PASS RECORD` step commits the record as the
-run's last commit.
+own work as it goes, one screen or small group of screens per step, as every
+pass's run does, so its `PASS RECORD` step commits the record as the run's last
+commit.
 
 ```bash
 genesis prompt --task ui-masterclass-pass
 genesis prompt --task ui-masterclass-pass "UI masterclass pass the Orders section"
-genesis prompt --task ui-masterclass-pass "UI masterclass pass the whole app deeply."
 genesis prompt --task master-pass "Master pass (UI masterclass, deslop) the whole app."
 ```
 

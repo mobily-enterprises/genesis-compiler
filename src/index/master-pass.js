@@ -49,8 +49,8 @@ export function masterSelection(request, runs, offered) {
 
 /**
  * The prompt's MASTER PASS section: the run's scope, the passes to run in order, each with the request of its own
- * Deep run, the passes it leaves out because they run only when a request names them, and where the Master ledger
- * lives. The Master pass adds only this sequence: each pass's Deep run says how that pass works, from that pass's own
+ * run, the passes it leaves out because they run only when a request names them, and where the Master ledger
+ * lives. The Master pass adds only this sequence: each pass's own run says how that pass works, from that pass's own
  * prompt, and is never copied here.
  */
 export function masterPassSection({ run, passes, left = [], ledger }) {
@@ -58,8 +58,8 @@ export function masterPassSection({ run, passes, left = [], ledger }) {
     ? `over the changes since commit ${run.commit}, the commit of its last completed run, judged against the whole app`
     : 'over the whole app';
   return [
-    `This request is a ${MASTER_PASS.title} ${scope}. It runs these passes deeply, one after another, in this`,
-    'order, each as that pass\'s own Deep run: generate its prompt with the Genesis `prompt` operation and the exact',
+    `This request is a ${MASTER_PASS.title} ${scope}. It runs these passes one after another, in this`,
+    'order, each as that pass\'s own run: generate its prompt with the Genesis `prompt` operation and the exact',
     `request below, as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\` says, and follow it in full before the`,
     'next pass starts.',
     '',
