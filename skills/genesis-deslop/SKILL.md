@@ -150,8 +150,9 @@ how many test runs the cleanup made, their total time and its longest single
 run.
 
 When the prompt ends with a `PASS RECORD` step, take it once the pass has
-finished: the Genesis `passes done deslop` operation records it in `genesis/passes.json`,
-a change committed as the run's last commit. Genesis adds that
+finished: the Genesis `passes done deslop` operation records it in `genesis/passes.json`
+with the commit the run started from, which the step's `--from` names: a change
+committed as the run's last commit. Genesis adds that
 step only to the pass's own runs, whose requests it writes itself, so a Deslop
 of your own changes, a section or commits is never recorded as the pass;
 neither is a pass that stopped early, was abandoned or still has failing

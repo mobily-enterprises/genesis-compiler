@@ -128,9 +128,10 @@ run on the committed tree, as `PASS REPORT` says, and note the question and the
 answer in the ledger. Only after that run passed, or after the person
 explicitly accepted finishing without it, record: take each finished pass's
 own `PASS RECORD` step, in order, each as its own commit, then the prompt's
-`PASS RECORD` step: the Genesis `passes done master-pass <pass id...>`
-operation, naming the passes it ran and leaving out those it skipped, records
-the Master pass in `genesis/passes-added.json`; commit that change as its last
+`PASS RECORD` step: the Genesis `passes done master-pass <pass id...>` operation,
+with the `--from` commit the step names, naming the passes it ran and leaving out
+those it skipped, records the Master pass, with the commit it started from, in
+`genesis/passes-added.json`; commit that change as its last
 commit, so nothing is left uncommitted and its next run since the last one
 starts there.
 

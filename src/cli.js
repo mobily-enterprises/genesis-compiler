@@ -26,8 +26,8 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis skills sync
-  genesis passes done <pass>
-  genesis passes done master-pass <pass...>
+  genesis passes done <pass> [--from <commit>]
+  genesis passes done master-pass [--from <commit>] <pass...>
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -54,6 +54,7 @@ Options:
   --task <task>          Select the prompt task (default: work)
   --directory <path>     Parser cache directory (parsers commands only)
   --all                  Select every parser (parsers install/verify only)
+  --from <commit>        The commit a pass's run started from (passes done only)
   --call-web             Also build .genesis/call-web.json (index only)
   --json                 Emit one machine-readable result
   --claude-part <1-4>    Emit one bounded Claude session-hook part
@@ -130,6 +131,7 @@ function parseCommand(argv) {
         all: { type: 'boolean', default: false },
         'call-web': { type: 'boolean', default: false },
         directory: { type: 'string' },
+        from: { type: 'string' },
         'project-root': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
         'template-source': { type: 'string', multiple: true, default: [] },
@@ -145,6 +147,7 @@ function parseCommand(argv) {
     all: parsed.values.all,
     callWeb: parsed.values['call-web'],
     directory: parsed.values.directory,
+    from: parsed.values.from,
     projectRoot: parsed.values['project-root'],
     stackPackages: parsed.values['stack-package'],
     templateSources: parsed.values['template-source'].map((source) => {
@@ -171,6 +174,9 @@ function parseCommand(argv) {
   }
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
+  }
+  if (options.from !== undefined && command !== 'passes') {
+    fail('CLI_OPTION_NOT_APPLICABLE', `Option --from is not applicable to ${command}.`);
   }
   if (command === 'parsers') {
     const [action, ...languages] = operands;
@@ -361,6 +367,7 @@ function writeResult(command, result) {
   }
   if (command === 'inspect' && result.inspection === 'passes') {
     if (result.unavailable) line(process.stdout, result.unavailable);
+    for (const warning of result.warnings) line(process.stdout, `${warning.code}: ${warning.message}`);
     for (const pass of result.passes) {
       line(process.stdout, `${pass.id}: ${pass.title} — ${pass.description}`);
       line(process.stdout, `  recommended ${pass.recommend.hint}; Stack guidance: ${pass.stackGuidance ? 'yes' : 'no'}; last run: ${pass.lastRun ?? 'never'}`);
@@ -377,7 +384,8 @@ function writeResult(command, result) {
   }
   if (command === 'passes') {
     const ran = result.passes ? ` with ${result.passes.join(', ')}` : '';
-    line(process.stdout, `${result.pass}: recorded ${result.lastRun}${ran} in ${result.path}`);
+    const from = result.commit ? `, started from ${result.commit},` : '';
+    line(process.stdout, `${result.pass}: recorded ${result.lastRun}${from}${ran} in ${result.path}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {

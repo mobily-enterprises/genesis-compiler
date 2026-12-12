@@ -73,17 +73,18 @@ export function masterPassSection({ run, passes, left = [], ledger }) {
   ].join('\n');
 }
 
-// A Master pass's prompt ends with recording it, with the passes it ran, as its last commit: after its one whole-suite
-// run, at its end, passed with the person's OK, or the person accepted finishing without it.
-export function masterRecordStep() {
+// A Master pass's prompt ends with recording it, with the commit it started from (`start`, none before the project's
+// first commit) and the passes it ran, as its last commit: after its one whole-suite run, at its end, passed with the
+// person's OK, or the person accepted finishing without it.
+export function masterRecordStep(start) {
   return [
     'Only once every listed pass has finished or been skipped, and the whole-suite run',
     'at its end passed with the person\'s OK or the person explicitly accepted finishing',
     'without it (the report says which), make your last step the',
-    `Genesis \`passes done ${MASTER_PASS.task} <pass id...>\` operation, naming the passes it ran`,
+    `Genesis \`passes done ${MASTER_PASS.task}${start ? ` --from ${start}` : ''} <pass id...>\` operation, naming the passes it ran`,
     `and leaving out those it skipped, invoked as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\``,
-    `says. It records the time and those passes in \`${ADDED_PASS_RECORD_PATH}\`; commit that change`,
-    `as the ${MASTER_PASS.title}'s last commit. Do not run it for a ${MASTER_PASS.title} that stopped`,
-    'early, was abandoned, or still has failing checks.',
+    'says. It records the time, the commit this Master pass started from and those passes in',
+    `\`${ADDED_PASS_RECORD_PATH}\`; commit that change as the ${MASTER_PASS.title}'s last commit. Do not run`,
+    `it for a ${MASTER_PASS.title} that stopped early, was abandoned, or still has failing checks.`,
   ].join('\n');
 }

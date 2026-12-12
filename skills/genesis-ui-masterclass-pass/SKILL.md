@@ -304,8 +304,9 @@ needs and who must act. End the report with one line: how many test runs the
 pass made, their total time and its longest single run.
 
 When the prompt ends with a `PASS RECORD` step, take it once the pass has
-finished: the Genesis `passes done ui-masterclass-pass` operation records it in `genesis/passes-added.json`,
-a change committed as the run's last commit. Genesis adds that step only to the
+finished: the Genesis `passes done ui-masterclass-pass` operation records it in `genesis/passes-added.json`
+with the commit the run started from, which the step's `--from` names: a change
+committed as the run's last commit. Genesis adds that step only to the
 pass's own runs, whose requests it writes itself, so a UI masterclass pass of a
 section, commits or your own changes is never recorded as the pass; neither is
 a pass that stopped early, was abandoned or still has failing checks. Take it

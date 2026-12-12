@@ -89,10 +89,10 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
     'person\'s OK or the person explicitly accepted finishing without it (the',
     'report says which), make your last step the Genesis',
     '`passes done ui-masterclass-pass` operation, invoked as',
-    '`.agents/skills/genesis-ui-masterclass-pass/SKILL.md` says. It records the time in',
-    '`genesis/passes-added.json`; commit that change as the run\'s last commit, so the',
-    'record lands in the run\'s own history. Do not run it for a pass that',
-    'stopped early, was abandoned, or still has failing checks.',
+    '`.agents/skills/genesis-ui-masterclass-pass/SKILL.md` says. It records the time, and the',
+    'commit this run started from, in `genesis/passes-added.json`; commit that change as',
+    'the run\'s last commit, so the record lands in the run\'s own history. Do not',
+    'run it for a pass that stopped early, was abandoned, or still has failing checks.',
   ].join('\n')));
   const deep = await generatePrompt({ projectRoot: root, task: ID, request: DEEP });
   assert.match(deep.prompt, /\nDEEP RUN\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`\./u);
@@ -153,7 +153,7 @@ test('the UI masterclass pass runs only when a person names it: never recommende
   }
   const ownDeep = (await generatePrompt({ projectRoot: root, task: ID, request: DEEP })).prompt;
   assert.match(ownDeep, /\nDEEP RUN\n/u);
-  assert.match(ownDeep, /`passes done ui-masterclass-pass` operation/u);
+  assert.match(ownDeep, /`passes done ui-masterclass-pass --from [0-9a-f]{40}` operation/u);
   const master = await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop', ID], now: new Date('2026-03-01T12:00:00Z') });
   assert.deepEqual(master.passes, [ID, 'deslop']);
 });

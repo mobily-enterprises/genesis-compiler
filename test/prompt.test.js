@@ -918,10 +918,10 @@ test('passes list each pass with its metadata and whether the selected Stack gui
       'person\'s OK or the person explicitly accepted finishing without it (the',
       'report says which), make your last step the Genesis',
       `\`passes done ${pass.id}\` operation, invoked as`,
-      `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time in`,
-      `\`${ADDED_PASSES.includes(pass.id) ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; commit that change as the run's last commit, so the`,
-      'record lands in the run\'s own history. Do not run it for a pass that',
-      'stopped early, was abandoned, or still has failing checks.',
+      `\`.agents/skills/genesis-${pass.id}/SKILL.md\` says. It records the time, and the`,
+      `commit this run started from, in \`${ADDED_PASSES.includes(pass.id) ? 'genesis/passes-added.json' : 'genesis/passes.json'}\`; commit that change as`,
+      'the run\'s last commit, so the record lands in the run\'s own history. Do not',
+      'run it for a pass that stopped early, was abandoned, or still has failing checks.',
     ].join('\n')), `${pass.id} ends with its record step`);
     // The pass request alone, read as lightly as the agent chooses, is not a run of the pass and is never recorded.
     assert.doesNotMatch((await generatePrompt({ projectRoot: root, task: pass.id, request: pass.request })).prompt, /PASS RUN|DEEP RUN|PASS RECORD|passes done/u, pass.id);
@@ -1186,7 +1186,7 @@ test('a pass run commits its own work as it goes and says what now behaves diffe
     assert.match(prompt, /List every unticked item with its reason, and every commit of the run\./u, pass.id);
     assert.match(prompt, /A pass whose contract keeps behaviour, such as Deslop, states that behaviour\s+is unchanged and how that was proven; any other pass states plainly what now\s+behaves differently\./u, pass.id);
     // Its record lands in its last commit, not in uncommitted work.
-    assert.match(prompt, /`genesis\/passes(?:-added)?\.json`; commit that change as the run's last commit, so the\nrecord lands in the run's own history\./u, pass.id);
+    assert.match(prompt, /`genesis\/passes(?:-added)?\.json`; commit that change as\nthe run's last commit, so the record lands in the run's own history\./u, pass.id);
     assert.doesNotMatch(prompt, /leave that change uncommitted/u, pass.id);
   }
 });
@@ -1207,17 +1207,18 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
   const recordPath = path.join(root, 'genesis/passes.json');
   const lastRuns = async () => Object.fromEntries((await inspectPasses({ projectRoot: root })).passes.map(({ id, lastRun }) => [id, lastRun]));
 
+  // A run that started before the project's first commit records no commit.
   const first = await recordPassDone({ projectRoot: root, pass: 'data-pass', now: new Date('2026-03-01T10:20:30.456Z') });
   assert.deepEqual(first, {
-    status: 'recorded', pass: 'data-pass', lastRun: '2026-03-01T10:20:30Z',
+    status: 'recorded', pass: 'data-pass', lastRun: '2026-03-01T10:20:30Z', commit: null,
     path: 'genesis/passes.json', changedFiles: ['genesis/passes.json'],
   });
-  assert.equal(await readFile(recordPath, 'utf8'), '{\n  "data-pass": "2026-03-01T10:20:30Z"\n}\n');
+  assert.equal(await readFile(recordPath, 'utf8'), '{\n  "data-pass": {\n    "commit": null,\n    "lastRun": "2026-03-01T10:20:30Z"\n  }\n}\n');
   await recordPassDone({ projectRoot: root, pass: 'deslop', now: new Date('2026-03-02T08:00:00Z') });
   await recordPassDone({ projectRoot: root, pass: 'data-pass', now: new Date('2026-04-05T06:07:08Z') });
   assert.deepEqual(JSON.parse(await readFile(recordPath, 'utf8')), {
-    'data-pass': '2026-04-05T06:07:08Z',
-    deslop: '2026-03-02T08:00:00Z',
+    'data-pass': { lastRun: '2026-04-05T06:07:08Z', commit: null },
+    deslop: { lastRun: '2026-03-02T08:00:00Z', commit: null },
   });
   assert.deepEqual(await lastRuns(), {
     deslop: '2026-03-02T08:00:00Z',
@@ -1234,7 +1235,9 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
   });
 
   await assert.rejects(recordPassDone({ projectRoot: root, pass: 'work' }), { code: 'PASS_UNKNOWN' });
-  for (const source of ['not json', '[]', '{"review": "2026-03-01T10:20:30Z"}', '{"deslop": "yesterday"}', '{"deslop": "2026-03-01T10:20:30+01:00"}']) {
+  for (const source of ['not json', '[]', '{"review": "2026-03-01T10:20:30Z"}', '{"deslop": "yesterday"}', '{"deslop": "2026-03-01T10:20:30+01:00"}',
+    '{"deslop": {"lastRun": "2026-03-01T10:20:30Z"}}', '{"deslop": {"lastRun": "2026-03-01T10:20:30Z", "commit": "a1b2c3d"}}',
+    '{"deslop": {"lastRun": "2026-03-01T10:20:30Z", "commit": null, "passes": ["deslop"]}}']) {
     await writeFile(recordPath, source);
     await assert.rejects(inspectPasses({ projectRoot: root }), { code: 'PASS_RECORD_INVALID' });
     await assert.rejects(recordPassDone({ projectRoot: root, pass: 'deslop' }), { code: 'PASS_RECORD_INVALID' });
@@ -1242,11 +1245,8 @@ test('a finished pass records when it ran in genesis/passes.json, which the list
   }
 });
 
-// What genesis-compiler 1.10.21 accepts in genesis/passes.json, the only record file it reads: the passes it knew, each
-// with a UTC time. Anything else there fails every listing and record of an older Genesis.
+// The passes genesis-compiler 1.10.21 knew, which stay in genesis/passes.json, the only record file it reads.
 const OLDER_GENESIS_PASSES = ['deslop', 'ui-pass', 'identity-pass', 'quality-pass', 'data-pass', 'security-pass', 'ux-pass', 'speed-pass'];
-const olderGenesisReads = (record) => Object.entries(record)
-  .every(([id, time]) => OLDER_GENESIS_PASSES.includes(id) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u.test(time));
 
 test('passes added since an older Genesis are recorded where it never reads them, and entries a newer Genesis wrote are kept unused', async (t) => {
   const root = await testProject(t, { stack: [] });
@@ -1256,8 +1256,8 @@ test('passes added since an older Genesis are recorded where it never reads them
   const review = await recordPassDone({ projectRoot: root, pass: 'review', now: new Date('2026-03-01T11:00:00Z') });
   assert.deepEqual(review.changedFiles, ['genesis/passes-added.json']);
   await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['review', 'deslop'], now: new Date('2026-03-01T12:00:00Z') });
-  // An older Genesis still reads its own file; the new passes are beside it.
-  assert.ok(olderGenesisReads(JSON.parse(await readFile(passesPath, 'utf8'))), 'genesis/passes.json holds only what Genesis 1.10.21 reads');
+  // genesis/passes.json keeps the passes an older Genesis knew; the new passes are beside it.
+  assert.ok(Object.keys(JSON.parse(await readFile(passesPath, 'utf8'))).every((id) => OLDER_GENESIS_PASSES.includes(id)));
   assert.deepEqual(Object.keys(JSON.parse(await readFile(addedPath, 'utf8'))), ['master-pass', 'review']);
   const listed = await inspectPasses({ projectRoot: root });
   assert.equal(listed.passes.find(({ id }) => id === 'review').lastRun, '2026-03-01T11:00:00Z');
@@ -1325,33 +1325,36 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
     assert.doesNotMatch(prompt, PASS_RECORD, String(request));
   }
 
-  // A completed run that is not committed yet offers nothing since it; once its commit lands, the run since it does.
-  await recordPassDone({ projectRoot: root, pass: 'deslop', now: new Date('2026-03-01T10:20:30Z') });
-  assert.deepEqual((await deslop()).runs.map(({ id }) => id), ['whole']);
-  const recorded = await commitAll(root, 'Deslop the whole app');
+  // The whole run's record step names the commit the run starts from; recorded with it, the run since it is offered
+  // at once, counting from that commit.
+  const started = (await git(root, ['rev-parse', 'HEAD'])).stdout.trim();
+  assert.match(await promptFor('Deslop the whole app deeply.'), new RegExp(`\`passes done deslop --from ${started}\` operation`, 'u'));
+  await recordPassDone({ projectRoot: root, pass: 'deslop', from: started, now: new Date('2026-03-01T10:20:30Z') });
+  assert.deepEqual((await deslop()).runs.map(({ id }) => id), ['whole', 'since-last']);
+  await commitAll(root, 'Deslop the whole app');
   await commitAll(root, 'A change');
   await commitAll(root, 'Another change');
   // A later pass's record in the same file leaves Deslop's run where it was.
-  await recordPassDone({ projectRoot: root, pass: 'ui-pass', now: new Date('2026-03-02T10:20:30Z') });
+  await recordPassDone({ projectRoot: root, pass: 'ui-pass', from: 'HEAD', now: new Date('2026-03-02T10:20:30Z') });
   await commitAll(root, 'UI pass the whole app');
   const since = (await deslop()).runs[1];
   const commit = since.commit;
-  assert.ok(commit.length >= 7 && recorded.startsWith(commit), `${commit} is the short id of ${recorded}`);
+  assert.ok(commit.length >= 7 && started.startsWith(commit), `${commit} is the short id of ${started}`);
   // It reads every file those changes touch, as the Master pass's run of it since the Master pass's commit does, with
   // the same request form.
   assert.deepEqual(since, {
     id: 'since-last',
-    label: `Since last completed (${commit}, 3 commits)`,
+    label: `Since last completed (${commit}, 4 commits)`,
     request: `Deslop deeply: the changes since commit ${commit}, judged against the whole app.`,
     commit,
-    commitsSince: 3,
+    commitsSince: 4,
   });
   const sincePrompt = await promptFor(since.request);
   assert.match(sincePrompt, new RegExp(`PASS RUN\n\nThis request is a Deslop run over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app and worked through item by item as DEEP RUN says\\. Start from those changes: \`git diff ${commit}\``, 'u'));
   assert.ok(sincePrompt.includes(`\n  Deep run: ${since.request}\n`), 'its checklist starts with its request word for word');
   assert.doesNotMatch(sincePrompt, /not its limit|wherever that leads/u);
   assert.match(sincePrompt, PASS_RECORD);
-  assert.match(sincePrompt, /commit that change as the run's last commit/u);
+  assert.match(sincePrompt, /commit that change as\s+the run's last commit/u);
   // The same changes asked for lightly, or a run since another commit, is not a run Genesis offers now.
   for (const request of [`Deslop: the changes since commit ${commit}, judged against the whole app.`,
     'Deslop deeply: the changes since commit 0000000, judged against the whole app.']) {
@@ -1359,6 +1362,105 @@ test('only the runs Genesis writes for a pass are the pass: each states its scop
     assert.doesNotMatch(prompt, /PASS RUN|DEEP RUN/u, request);
     assert.doesNotMatch(prompt, PASS_RECORD, request);
   }
+});
+
+// 2026-12-12: a deep Review started from the saved commit, and a test pass after it in the same session; the session's
+// Save folded both, records included, into one commit after five other sessions' saves. Counted from the commit that
+// carried the record, the Review's run since it would have skipped every change it never saw.
+test('a pass counts its run since the last completed one from the saved commit its run started from, whichever later commit carried the record', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  // The saved history is the default branch's remote-tracking branch, as in a host's session clone.
+  const saved = await commitAll(root, 'Main, where the session started');
+  await git(root, ['update-ref', 'refs/remotes/origin/main', saved]);
+  const listed = async (id) => (await inspectPasses({ projectRoot: root })).passes.find((pass) => pass.id === id);
+  const promptFor = async (task, request) => (await generatePrompt({ projectRoot: root, task, request })).prompt;
+  // The review starts on the saved commit, and commits its fixes in the session, unsaved.
+  assert.match(await promptFor('review', 'Review the whole app deeply.'), new RegExp(`\`passes done review --from ${saved}\` operation`, 'u'));
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src/review-fix.js'), 'export const fixed = true;\n');
+  await commitAll(root, 'The review fixes');
+  await recordPassDone({ projectRoot: root, pass: 'review', from: saved, now: new Date('2026-12-12T02:55:20Z') });
+  // The test pass starts later in the same session, on those unsaved commits: it counts from the saved commit they
+  // descend from, never from a commit the save will fold away.
+  assert.match(await promptFor('test-pass', 'Test pass the whole app deeply.'), new RegExp(`\`passes done test-pass --from ${saved}\` operation`, 'u'));
+  await writeFile(path.join(root, 'src/test-fix.js'), 'export const tested = true;\n');
+  await recordPassDone({ projectRoot: root, pass: 'test-pass', from: saved, now: new Date('2026-12-12T09:00:00Z') });
+  const session = await commitAll(root, 'The test pass');
+
+  // Five other sessions save first; then this session's Save folds its commits, both records among them, into one.
+  await git(root, ['checkout', '-q', '--detach', saved]);
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  for (let index = 1; index <= 5; index += 1) {
+    await writeFile(path.join(root, `src/other-${index}.js`), `export const other = ${index};\n`);
+    await commitAll(root, `Another session's save ${index}`);
+  }
+  await git(root, ['checkout', session, '--', '.']);
+  const save = await commitAll(root, 'Save: the review and the test pass');
+  await git(root, ['update-ref', 'refs/remotes/origin/main', save]);
+  await writeFile(path.join(root, 'src/later.js'), 'export const later = true;\n');
+  await commitAll(root, 'Later work in a new session');
+
+  // Each pass's run since its last completed one still starts where its run started, before the other saves.
+  const short = (await git(root, ['rev-parse', '--short', saved])).stdout.trim();
+  for (const id of ['review', 'test-pass']) {
+    const since = (await listed(id)).runs.find((run) => run.id === 'since-last');
+    assert.deepEqual({ commit: since.commit, commitsSince: since.commitsSince }, { commit: short, commitsSince: 7 }, id);
+  }
+  const since = (await listed('review')).runs[1];
+  const sincePrompt = await promptFor('review', since.request);
+  assert.match(sincePrompt, new RegExp(`Start from those changes: \`git diff ${short}\``, 'u'));
+  // That run starts on the unsaved later work, so it counts from the save it descends from.
+  assert.match(sincePrompt, new RegExp(`\`passes done review --from ${save}\` operation`, 'u'));
+});
+
+// Records Genesis wrote before it kept the commit each run started from.
+const OLD_RECORDS = {
+  'genesis/passes.json': { deslop: '2026-12-10T08:00:00Z' },
+  'genesis/passes-added.json': { 'master-pass': { lastRun: '2026-12-11T08:00:00Z', passes: ['deslop'] }, review: '2026-12-12T02:55:20Z' },
+};
+
+test('a record holding only a time is the old shape: Genesis names the one-time fix, and the pass offers its whole run only until it has the start', async (t) => {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  const started = await commitAll(root, 'A project');
+  for (const [file, record] of Object.entries(OLD_RECORDS)) await writeFile(path.join(root, file), JSON.stringify(record));
+  await commitAll(root, 'The records');
+  await commitAll(root, 'Later work');
+  const message = (ids, fixes) => `The pass record holds only a time for ${ids}: Genesis now counts each pass's run since `
+    + 'its last completed one from the commit that run started from, which these entries do not hold, so these passes '
+    + 'offer their whole-app run only. To keep the run since the last completed one, write each entry once with the '
+    + 'full id (git rev-parse <commit>) of the saved commit its last run started from, or null if it is not known: '
+    + `${fixes.join('; ')}. A pass's next completed run records it as well.`;
+  const fixes = {
+    deslop: 'in genesis/passes.json, "deslop": { "lastRun": "2026-12-10T08:00:00Z", "commit": "<commit id>" }',
+    'master-pass': 'in genesis/passes-added.json, "master-pass": { "lastRun": "2026-12-11T08:00:00Z", "commit": "<commit id>", "passes": ["deslop"] }',
+    review: 'in genesis/passes-added.json, "review": { "lastRun": "2026-12-12T02:55:20Z", "commit": "<commit id>" }',
+  };
+  const old = (warnings) => warnings.filter(({ code }) => code === 'PASS_RECORD_OLD').map(({ message: text }) => text);
+
+  // Each still says when its pass last finished; none offers a run since it.
+  let listing = await inspectPasses({ projectRoot: root });
+  const byId = Object.fromEntries(listing.passes.map((pass) => [pass.id, pass]));
+  assert.deepEqual([byId.deslop.lastRun, byId.review.lastRun, listing.master.lastRun], ['2026-12-10T08:00:00Z', '2026-12-12T02:55:20Z', '2026-12-11T08:00:00Z']);
+  assert.deepEqual(listing.master.lastPasses, ['deslop']);
+  for (const runs of [byId.deslop.runs, byId.review.runs, listing.master.runs]) assert.deepEqual(runs.map(({ id }) => id), ['whole']);
+  // The listing and every pass prompt say so, naming each entry and the JSON to write.
+  const expected = message('deslop, master-pass, review', [fixes.deslop, fixes['master-pass'], fixes.review]);
+  assert.deepEqual(old(listing.warnings), [expected]);
+  for (const [task, request] of [['review', 'Review the whole app deeply.'], ['security-pass', undefined], ['master-pass', undefined]]) {
+    assert.deepEqual(old((await generatePrompt({ projectRoot: root, task, request })).warnings), [expected], task);
+  }
+  // Written as it says, the entry counts its run since from that commit; a pass's next completed run records it too.
+  const added = JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8'));
+  await writeFile(path.join(root, 'genesis/passes-added.json'), JSON.stringify({ ...added, review: { lastRun: added.review, commit: started } }));
+  await recordPassDone({ projectRoot: root, pass: 'deslop', from: 'HEAD', now: new Date('2026-12-13T08:00:00Z') });
+  listing = await inspectPasses({ projectRoot: root });
+  const review = listing.passes.find(({ id }) => id === 'review');
+  assert.deepEqual(review.runs.map(({ id }) => id), ['whole', 'since-last']);
+  assert.ok(started.startsWith(review.runs[1].commit));
+  assert.equal(review.runs[1].commitsSince, 2);
+  assert.deepEqual(old(listing.warnings), [message('master-pass', [fixes['master-pass']])]);
 });
 
 test('a run since a base commit the host chose is scoped to that base, deep only when asked, and never records the pass', async (t) => {
@@ -1482,7 +1584,7 @@ test('a run over changes gives in full only the subsystems and Program modules t
   }
 
   // A Master pass over the changes since its last completed run carries the same scoped Program.
-  await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['security-pass'], now: new Date('2026-03-01T12:00:00Z') });
+  await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['security-pass'], from: 'HEAD', now: new Date('2026-03-01T12:00:00Z') });
   await commitAll(root, 'Master pass the whole app');
   await writeFile(path.join(root, 'src/accounts/sign-in.js'), 'export const value = 4;\n');
   await commitAll(root, 'Later work');
@@ -1669,9 +1771,9 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
       'without it (the report says which), make your last step the',
       'Genesis `passes done master-pass <pass id...>` operation, naming the passes it ran',
       'and leaving out those it skipped, invoked as `.agents/skills/genesis-master-pass/SKILL.md`',
-      'says. It records the time and those passes in `genesis/passes-added.json`; commit that change',
-      'as the Master pass\'s last commit. Do not run it for a Master pass that stopped',
-      'early, was abandoned, or still has failing checks.',
+      'says. It records the time, the commit this Master pass started from and those passes in',
+      '`genesis/passes-added.json`; commit that change as the Master pass\'s last commit. Do not run',
+      'it for a Master pass that stopped early, was abandoned, or still has failing checks.',
     ].join('\n')), 'the Master pass records itself last');
     // It adds the sequence only: each pass's deep guidance comes from that pass's own prompt.
     assert.doesNotMatch(prompt, /DEEP RUN|Tick an item only when|Commit your own work as you go/u);
@@ -1700,49 +1802,52 @@ test('a Master pass runs each selected pass as that pass\'s own run, in the Mast
 test('a Master pass records itself with the passes it ran, and then offers a run since it that runs each pass over those changes', async (t) => {
   const root = await testProject(t, { stack: [] });
   await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
-  await commitAll(root, 'A project');
-  // Each pass records itself as it finishes; the Master pass last, with the passes it ran, in its order.
-  await recordPassDone({ projectRoot: root, pass: 'security-pass', now: new Date('2026-03-01T10:00:00Z') });
-  await recordPassDone({ projectRoot: root, pass: 'deslop', now: new Date('2026-03-01T11:00:00Z') });
-  const recorded = await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop', 'security-pass'], now: new Date('2026-03-01T12:00:00Z') });
+  const started = await commitAll(root, 'A project');
+  // Its prompt's record step names the commit it starts from.
+  assert.match(await masterPrompt(root), new RegExp(`\`passes done master-pass --from ${started} <pass id\\.\\.\\.>\` operation`, 'u'));
+  // Each pass records itself as it finishes, with the commit its own run started from; the Master pass last, with the
+  // passes it ran, in its order.
+  await recordPassDone({ projectRoot: root, pass: 'security-pass', from: started, now: new Date('2026-03-01T10:00:00Z') });
+  await recordPassDone({ projectRoot: root, pass: 'deslop', from: started, now: new Date('2026-03-01T11:00:00Z') });
+  const recorded = await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop', 'security-pass'], from: started, now: new Date('2026-03-01T12:00:00Z') });
   assert.deepEqual(recorded, {
-    status: 'recorded', pass: 'master-pass', lastRun: '2026-03-01T12:00:00Z', passes: ['security-pass', 'deslop'],
+    status: 'recorded', pass: 'master-pass', lastRun: '2026-03-01T12:00:00Z', commit: started, passes: ['security-pass', 'deslop'],
     path: 'genesis/passes-added.json', changedFiles: ['genesis/passes-added.json'],
   });
   // The Master pass is recorded beside the passes an older Genesis reads, never among them.
   assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes-added.json'), 'utf8')), {
-    'master-pass': { lastRun: '2026-03-01T12:00:00Z', passes: ['security-pass', 'deslop'] },
+    'master-pass': { lastRun: '2026-03-01T12:00:00Z', commit: started, passes: ['security-pass', 'deslop'] },
   });
   assert.deepEqual(JSON.parse(await readFile(path.join(root, 'genesis/passes.json'), 'utf8')), {
-    deslop: '2026-03-01T11:00:00Z',
-    'security-pass': '2026-03-01T10:00:00Z',
+    deslop: { lastRun: '2026-03-01T11:00:00Z', commit: started },
+    'security-pass': { lastRun: '2026-03-01T10:00:00Z', commit: started },
   });
   let master = await masterOf(root);
   assert.equal(master.lastRun, '2026-03-01T12:00:00Z');
   assert.deepEqual(master.lastPasses, ['security-pass', 'deslop']);
-  // Not committed yet: nothing to run since it.
-  assert.deepEqual(master.runs.map(({ id }) => id), ['whole']);
-  const masterCommit = await commitAll(root, 'Master pass the whole app');
+  // Its run since it counts from the commit it started from, whichever commit carries the record.
+  assert.deepEqual(master.runs.map(({ id }) => id), ['whole', 'since-last']);
+  await commitAll(root, 'Master pass the whole app');
   await mkdir(path.join(root, 'src'), { recursive: true });
   await writeFile(path.join(root, 'src/change.js'), 'one\ntwo\n');
   await commitAll(root, 'A change');
   master = await masterOf(root);
   const since = master.runs[1];
   const commit = since.commit;
-  assert.ok(masterCommit.startsWith(commit));
+  assert.ok(started.startsWith(commit));
   // Sized by the files its changes touch.
   assert.deepEqual(since, {
     id: 'since-last',
-    label: `Since last completed (${commit}, 1 commit; 1 files, 2 lines)`,
+    label: `Since last completed (${commit}, 2 commits; 1 files, 2 lines)`,
     request: `Master pass: the changes since commit ${commit}, judged against the whole app.`,
     commit,
-    commitsSince: 1,
+    commitsSince: 2,
     selectedRequest: `Master pass ({passes}): the changes since commit ${commit}, judged against the whole app.`,
     files: 1,
     lines: 2,
   });
   // Its passes run over the same changes, each its own run, which each pass recognises and records. Deslop's and the
-  // Security pass's own records landed in the Master pass's commit, so for them that request is also their own run since
+  // Security pass's own runs started where the Master pass did, so for them that request is also their own run since
   // their last completed one, and reads as that.
   const prompt = await masterPrompt(root, since.request);
   assert.match(prompt, new RegExp(`This request is a Master pass over the changes since commit ${commit}, the commit of its last completed run, judged against the whole app\\.`, 'u'));
@@ -1754,7 +1859,7 @@ test('a Master pass records itself with the passes it ran, and then offers a run
     const from = ['deslop', 'security-pass'].includes(task) ? 'the commit of its last completed run' : 'the commit of the last completed Master pass';
     assert.match(pass, new RegExp(`PASS RUN\n\nThis request is a ${title} run over the changes since commit ${commit}, ${from}, judged against the whole app`, 'u'), task);
     assert.match(pass, /\nDEEP RUN\n/u, task);
-    assert.match(pass, new RegExp(`\`passes done ${task}\` operation`, 'u'), task);
+    assert.match(pass, new RegExp(`\`passes done ${task} --from [0-9a-f]{40}\` operation`, 'u'), task);
   }
   // Their own runs since their last completed ones are the very requests the Master pass gives them: one request form,
   // recognised and recorded either way.
@@ -1778,7 +1883,8 @@ test('a Master pass records itself with the passes it ran, and then offers a run
 test('a deep run since the last Master pass checks every change, its neighbours and the whole app, each with evidence', async (t) => {
   const root = await testProject(t, { stack: [] });
   await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
-  await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop'], now: new Date('2026-03-01T12:00:00Z') });
+  await commitAll(root, 'A project');
+  await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop'], from: 'HEAD', now: new Date('2026-03-01T12:00:00Z') });
   await commitAll(root, 'Master pass the whole app');
   const since = (await masterOf(root)).runs[1];
   for (const { task, request } of masterList(await masterPrompt(root, since.request))) {
@@ -1885,7 +1991,7 @@ test('one walk of the project\'s own source sizes every pass\'s whole run and th
   assert.equal(sizes[300].spawns, sizes[3].spawns);
 });
 
-test('a pass listing reads no file Git knows unchanged once its content is counted, and finds every recorded pass in one walk of each record file\'s history', async (t) => {
+test('a pass listing reads no file Git knows unchanged once its content is counted, and never walks history to find where a pass\'s run since its last one starts', async (t) => {
   const work = {};
   for (const count of [3, 300]) {
     const root = await realpath(await testProject(t, { stack: [] }));
@@ -1895,15 +2001,17 @@ test('a pass listing reads no file Git knows unchanged once its content is count
     await writeFile(path.join(source, 'logo.png'), Buffer.from([0x89, 0x50, 0x00, 0x0a]));
     await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
     await commitAll(root, 'A project');
-    // Every pass and then the Master pass recorded in its own commit, as a Master pass commits them, then more work.
+    // Every pass and then the Master pass recorded in its own commit, as a Master pass commits them, each with the commit
+    // its run started from, then more work.
     const recorded = {};
     const ids = [...PASSES.map(({ task }) => task), MASTER_PASS.task];
     for (const [index, pass] of ids.entries()) {
+      recorded[pass] = (await git(root, ['rev-parse', '--short', 'HEAD'])).stdout.trim();
       await recordPassDone({
-        projectRoot: root, pass, now: new Date(Date.UTC(2026, 2, 1, 10, index)),
+        projectRoot: root, pass, from: 'HEAD', now: new Date(Date.UTC(2026, 2, 1, 10, index)),
         ...(pass === MASTER_PASS.task ? { passes: PASSES.map(({ task }) => task) } : {}),
       });
-      recorded[pass] = (await git(root, ['rev-parse', '--short', await commitAll(root, `${pass} done`)])).stdout.trim();
+      await commitAll(root, `${pass} done`);
     }
     await commitAll(root, 'Later work');
     const first = await listingWork(root, root + path.sep);
@@ -1922,10 +2030,10 @@ test('a pass listing reads no file Git knows unchanged once its content is count
       sizes: [whole(first), whole(warm), whole(changed)],
       historyWalks: warm.commands.filter((argv) => argv.includes('log')).length,
     };
-    // Each pass's run since its last completed one starts from the commit that recorded it.
+    // Each pass's run since its last completed one starts from the commit its run started from.
     for (const pass of [...warm.listing.passes, warm.listing.master]) {
       const since = pass.runs.find(({ id }) => id === 'since-last');
-      const expected = ids.length - ids.indexOf(pass.id);
+      const expected = ids.length - ids.indexOf(pass.id) + 1;
       assert.deepEqual({ commit: since?.commit, commitsSince: since?.commitsSince }, { commit: recorded[pass.id], commitsSince: expected }, pass.id);
     }
   }
@@ -1939,8 +2047,8 @@ test('a pass listing reads no file Git knows unchanged once its content is count
     // The sizes follow the files: a line more in one, a new file of one line, and three lines and a file fewer.
     assert.deepEqual(sizes[1], sizes[0], `${count} files`);
     assert.deepEqual(sizes[2], { files: sizes[0].files, lines: sizes[0].lines - 1 }, `${count} files`);
-    // One walk of history for each of the two record files, whatever the number of passes recorded.
-    assert.equal(historyWalks, 2, `${count} files`);
+    // No walk of history: the record names each start.
+    assert.equal(historyWalks, 0, `${count} files`);
   }
   assert.deepEqual([work[300].sizes[0].files - work[3].sizes[0].files, work[300].sizes[0].lines - work[3].sizes[0].lines], [297, 891]);
 });

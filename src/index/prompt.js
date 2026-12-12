@@ -27,7 +27,9 @@ import { masterPassSection, masterRecordStep, masterSelection } from './master-p
 import { isProjectContentPath } from './paths.js';
 import { subsystemOwning } from './subsystems.js';
 import { baseRequest, deepRequest, MASTER_PASS, PASSES } from './passes.js';
-import { inspectPassRecord, passRecordCommit, passRecordCommits, passRecordPath, readPassRecord, unknownRecordMessage } from './pass-record.js';
+import {
+  inspectPassRecord, oldRecordMessage, passRecordPath, passRecordStart, passRecordStarts, unknownRecordMessage,
+} from './pass-record.js';
 import { projectPassSupport } from './pass-support.js';
 import { changedSince, connectedSourceNames, projectSourceLines, sourceSize } from './source-size.js';
 import { runGitText } from './process.js';
@@ -249,8 +251,8 @@ function passRuns(pass, since, size = null) {
   ];
 }
 
-async function projectPassRuns(root, pass, lastRun) {
-  return passRuns(pass, await passRecordCommit(root, pass.task, lastRun));
+async function projectPassRuns(root, pass, entry) {
+  return passRuns(pass, await passRecordStart(root, pass.task, entry?.commit ?? null));
 }
 
 // The Master pass's runs: the whole app, and the changes since its last completed run, each with the request for every
@@ -271,9 +273,35 @@ function masterRuns(since, whole = null, changed = null) {
   });
 }
 
-// The commit of the Master pass's last completed run, and the commits since it, or null.
+// The commit the Master pass's last completed run started from, and the commits since it, or null.
 function masterSince(root, record) {
-  return passRecordCommit(root, MASTER_PASS.task, record[MASTER_PASS.task]?.lastRun ?? null);
+  return passRecordStart(root, MASTER_PASS.task, record[MASTER_PASS.task]?.commit ?? null);
+}
+
+// What a prompt or a listing says about the pass record: the entries holding only a time, with their one-time fix,
+// and the entries a newer Genesis wrote.
+function recordWarnings({ old, unknown }) {
+  return [
+    ...(old.length ? [asDiagnostic(new GenesisError('PASS_RECORD_OLD', oldRecordMessage(old)))] : []),
+    ...(unknown.length ? [asDiagnostic(new GenesisError('PASS_RECORD_UNKNOWN', unknownRecordMessage(unknown)))] : []),
+  ];
+}
+
+// The commit a pass's run starts from, which its record keeps: the newest commit of HEAD's history that a
+// remote-tracking branch holds, HEAD itself once it is pushed. A host may fold a session's commits into one at each
+// save (Vibe64's sessions are single-branch clones of the default branch, whose remote-tracking branch is the saved
+// history), so a run that starts on commits not saved yet counts from the saved commit they descend from: never later
+// than the run's real start, so the next run since it may read a change again but never skips one. HEAD when no
+// remote-tracking branch shares its history, as in a repository that saves nowhere, and null before the first commit.
+async function runStartCommit(root) {
+  const git = (args) => runGitText(root, args).catch((error) => {
+    if (error?.code === 'GIT_EXEC_FAILED') return '';
+    throw error;
+  });
+  const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+  if (!head) return null;
+  const saved = (await git(['for-each-ref', '--format=%(objectname)', 'refs/remotes'])).split('\n').filter(Boolean);
+  return (saved.length && await git(['merge-base', head, ...new Set(saved)])) || head;
 }
 
 // A request's last paragraph: a host may frame Genesis's request with its own paragraphs before it.
@@ -379,9 +407,10 @@ async function deepRunGuidance(root, task, request) {
 
 // A pass task's selected Stack prose under its own heading, the pass run its request asks for with its DEEP RUN
 // guidance, what every report of the pass states (whatever its scope, so no report overstates its coverage), and its
-// record step: only for one of the pass's own runs, which exist only where the project's own Genesis runs and records
-// the pass, never for a run over a base a host chose. Null for other tasks.
-function passPromptGuidance({ pass, stack, run, report, deep, connected }) {
+// record step, naming the commit the run starts from (`start`): only for one of the pass's own runs, which exist only
+// where the project's own Genesis runs and records the pass, never for a run over a base a host chose. Null for other
+// tasks.
+function passPromptGuidance({ pass, stack, run, start, report, deep, connected }) {
   if (!pass) return null;
   const recorded = run && !['base', 'deep-base'].includes(run.id);
   return {
@@ -392,23 +421,23 @@ function passPromptGuidance({ pass, stack, run, report, deep, connected }) {
     connected,
     deep,
     report,
-    record: recorded ? passRecordStep(pass.task) : '',
+    record: recorded ? passRecordStep(pass.task, start) : '',
   };
 }
 
-// A pass's prompt ends with recording the pass as the run's last commit, since every run of the pass commits its own
-// work as it goes, so the record lands in the run's own history. Only after the whole-suite run the person allowed
-// passed, or the person accepted finishing without it, as PASS REPORT says.
-function passRecordStep(task) {
+// A pass's prompt ends with recording the pass, with the commit its run started from, as the run's last commit, since
+// every run of the pass commits its own work as it goes, so the record lands in the run's own history. Only after the
+// whole-suite run the person allowed passed, or the person accepted finishing without it, as PASS REPORT says.
+function passRecordStep(task, start) {
   return [
     'Only once this pass has finished, and its whole-suite run passed with the',
     'person\'s OK or the person explicitly accepted finishing without it (the',
     'report says which), make your last step the Genesis',
-    `\`passes done ${task}\` operation, invoked as`,
-    `\`.agents/skills/genesis-${task}/SKILL.md\` says. It records the time in`,
-    `\`${passRecordPath(task)}\`; commit that change as the run's last commit, so the`,
-    'record lands in the run\'s own history. Do not run it for a pass that',
-    'stopped early, was abandoned, or still has failing checks.',
+    `\`passes done ${task}${start ? ` --from ${start}` : ''}\` operation, invoked as`,
+    `\`.agents/skills/genesis-${task}/SKILL.md\` says. It records the time, and the`,
+    `commit this run started from, in \`${passRecordPath(task)}\`; commit that change as`,
+    'the run\'s last commit, so the record lands in the run\'s own history. Do not',
+    'run it for a pass that stopped early, was abandoned, or still has failing checks.',
   ].join('\n');
 }
 
@@ -423,13 +452,14 @@ function masterOffered(support) {
 // that lets an interrupted Master pass continue, and its record step. A request that is not one of its runs, or names
 // a pass the project does not offer, is refused here, before anything else is read.
 async function masterPromptGuidance({ root, request, support }) {
-  const record = await readPassRecord(root);
+  const inspected = await inspectPassRecord(root);
   const offered = masterOffered(support);
-  const { run, passes, left } = masterSelection(lastParagraph(request), masterRuns(await masterSince(root, record)), offered);
+  const { run, passes, left } = masterSelection(lastParagraph(request), masterRuns(await masterSince(root, inspected.record)), offered);
   return {
     commit: run.commit ?? null,
     master: masterPassSection({ run, passes, left, ledger: `${await passPath(root, MASTER_PASS.task)}.md` }),
-    record: masterRecordStep(),
+    record: masterRecordStep(await runStartCommit(root)),
+    warnings: recordWarnings(inspected),
   };
 }
 
@@ -731,29 +761,31 @@ export async function inspectProjectPromptTasks({ projectRoot, stackPackages = [
 export async function inspectProjectPasses({ projectRoot, rootMode = 'repository', stackPackages = [], connectedRoots = [] } = {}) {
   const root = await inspectionRoot({ projectRoot, rootMode, subject: 'Pass inspection' });
   connectedSourceNames(root, connectedRoots);
-  const [stack, record, support] = await Promise.all([
+  const [stack, inspected, support] = await Promise.all([
     readStack(root, { stackPackages }),
-    readPassRecord(root),
+    inspectPassRecord(root),
     projectPassSupport(root),
   ]);
+  const { record } = inspected;
   const masterUnavailable = support.unavailableFor(MASTER_PASS);
   const masterRecord = record[MASTER_PASS.task] ?? null;
   // One walk of the project's own source, and of the repositories it is built from, sizes every pass's whole run and
   // the Master pass.
   const sources = support.unavailable ? null : await projectSourceLines(root, stack, connectedRoots);
   const whole = sources && sourceSize(sources);
-  // One walk of the pass record's history finds the commit of every pass's last completed run.
-  const commits = await passRecordCommits(root, [
-    ...PASSES.filter((pass) => !support.unavailableFor(pass)).map((pass) => [pass.task, record[pass.task] ?? null]),
-    ...(masterUnavailable ? [] : [[MASTER_PASS.task, masterRecord?.lastRun ?? null]]),
+  // Each pass's run since its last completed one starts from the commit that run started from, as the record holds it.
+  const commits = await passRecordStarts(root, [
+    ...PASSES.filter((pass) => !support.unavailableFor(pass)).map((pass) => [pass.task, record[pass.task]?.commit ?? null]),
+    ...(masterUnavailable ? [] : [[MASTER_PASS.task, masterRecord?.commit ?? null]]),
   ]);
   const since = commits.get(MASTER_PASS.task) ?? null;
   const changed = since && sources && sourceSize(sources, await changedSince(root, since.commit));
   return {
     contract: GENESIS_CONTRACTS.passes,
     unavailable: support.unavailable,
+    warnings: recordWarnings(inspected),
     passes: PASSES.map((pass) => {
-      const lastRun = record[pass.task] ?? null;
+      const lastRun = record[pass.task]?.lastRun ?? null;
       const unavailable = support.unavailableFor(pass);
       return {
         id: pass.task,
@@ -837,10 +869,9 @@ export async function generateProjectPrompt({
   let runs = ownRuns ? passRuns(pass, null) : [];
   if (ownRuns) {
     try {
-      const { record, unknown } = await inspectPassRecord(root);
-      if (unknown.length) {
-        passWarnings.push(asDiagnostic(new GenesisError('PASS_RECORD_UNKNOWN', unknownRecordMessage(unknown))));
-      }
+      const inspected = await inspectPassRecord(root);
+      const { record } = inspected;
+      passWarnings.push(...recordWarnings(inspected));
       runs = await projectPassRuns(root, pass, record[task] ?? null);
       const since = await masterSince(root, record);
       if (since) runs.push({ id: 'master-since', request: deepRequest(pass, since.commit), commit: since.commit });
@@ -855,6 +886,8 @@ export async function generateProjectPrompt({
   const masterGuidance = master
     ? await masterPromptGuidance({ root, request: userRequest, support: passSupport })
     : null;
+  // A pass's own run records the commit it starts from.
+  const start = run && !['base', 'deep-base'].includes(run.id) ? await runStartCommit(root) : null;
   const openingInspection = task === 'start' ? await inspectProject({ projectRoot: root, stackPackages }) : null;
   if (openingInspection) {
     const inspection = openingInspection;
@@ -981,6 +1014,7 @@ export async function generateProjectPrompt({
     ...missing,
     ...projectSkills.diagnostics,
     ...passWarnings,
+    ...(masterGuidance?.warnings ?? []),
   ];
   const context = {
     task,
@@ -1013,6 +1047,7 @@ export async function generateProjectPrompt({
       pass,
       stack,
       run,
+      start,
       report: passReport,
       deep: deepGuidance,
       connected: connectedSourceNames(root, connectedRoots),

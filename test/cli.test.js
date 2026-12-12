@@ -176,6 +176,8 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.equal(recorded.action, 'done');
   assert.equal(recorded.pass, 'quality-pass');
   assert.match(recorded.lastRun, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u);
+  // Before the project's first commit, a run starts from none.
+  assert.equal(recorded.commit, null);
   assert.deepEqual(recorded.changedFiles, ['genesis/passes.json']);
   const after = JSON.parse((await succeeds(['inspect', 'passes', '--project-root', root, '--json'])).stdout);
   assert.equal(after.passes.find(({ id }) => id === 'quality-pass').lastRun, recorded.lastRun);
@@ -184,6 +186,24 @@ test('CLI lists the passes as text and as one JSON result', async (t) => {
   assert.match(
     (await succeeds(['passes', 'done', 'master-pass', 'deslop', 'security-pass', '--project-root', root])).stdout,
     /^master-pass: recorded \S+Z with security-pass, deslop in genesis\/passes-added\.json$/mu,
+  );
+  // A run's record keeps the commit it started from, which its PASS RECORD step names with --from.
+  await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', 'commit', '-q', '--allow-empty', '-m', 'A project'], { cwd: root });
+  assert.match(
+    (await succeeds(['passes', 'done', 'data-pass', '--from', 'HEAD', '--project-root', root])).stdout,
+    /^data-pass: recorded \S+Z, started from [0-9a-f]{40}, in genesis\/passes\.json$/mu,
+  );
+  const notCommit = await runCliInProcess(['passes', 'done', 'data-pass', '--from', '0000000', '--project-root', root]);
+  assert.equal(notCommit.code, 1);
+  assert.match(notCommit.stderr, /^PASS_RECORD_COMMIT_INVALID: "0000000" is not a commit of this repository/mu);
+  const elsewhere = await runCliInProcess(['inspect', 'passes', '--from', 'HEAD', '--project-root', root]);
+  assert.equal(elsewhere.code, 1);
+  assert.match(elsewhere.stderr, /CLI_OPTION_NOT_APPLICABLE: Option --from is not applicable to inspect\./u);
+  // A record holding only a time is named in the listing, with its one-time fix.
+  await writeFile(path.join(root, 'genesis/passes-added.json'), '{ "review": "2026-12-12T02:55:20Z" }\n');
+  assert.match(
+    (await succeeds(['inspect', 'passes', '--project-root', root])).stdout,
+    /^PASS_RECORD_OLD: The pass record holds only a time for review: .* in genesis\/passes-added\.json, "review": \{ "lastRun": "2026-12-12T02:55:20Z", "commit": "<commit id>" \}\. /mu,
   );
   const master = await runCliInProcess(['passes', 'done', 'master-pass', 'work', '--project-root', root]);
   assert.equal(master.code, 1);

@@ -73,7 +73,7 @@ async function execute({ command, operands, options }, { signal, hostContext = n
   if (command === 'migrate') return migrate({ environment: process.env, projectRoot, stackPackages });
   if (command === 'skills') return syncSkills({ projectRoot, stackPackages });
   if (command === 'passes') {
-    return { action: 'done', ...await recordPassDone({ projectRoot, pass: operands[1], passes: operands.slice(2) }) };
+    return { action: 'done', ...await recordPassDone({ projectRoot, pass: operands[1], passes: operands.slice(2), from: options.from ?? null }) };
   }
   // adopt, prompt, check, migrate and inspect environment check resource inputs against the CLI's own environment: it
   // runs in the shell whose commands they are about, so that is the Env those commands receive.

@@ -403,11 +403,14 @@ engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a
 recommendation hint each, from Genesis instead of naming them, and decides
 itself when to offer one; it offers the runs Genesis lists, sending each run's
-request as written. Each pass run's last step records when it finished in the
-project's committed pass record, so the record lands in the pass's own commit
-and a pass that never finished is never recorded; the listing reports that
-time, so a host can show which passes have not run for too long, and Git keeps
-which commit completed it, where the next run since the last one starts. The
+request as written. Each pass run's last step records when it finished, and the saved commit its
+run started from, in the project's committed pass record, and a pass that never
+finished is never recorded; the listing reports that time, so a host can show
+which passes have not run for too long, and the next run since the last one
+starts from that commit, whichever later commit carried the record, so a save
+that folds a session's work in after others' saves never skips a change the
+pass did not see. A record holding only a time, as Genesis wrote it before,
+offers the whole run only, with a warning that names the one-time fix. The
 running Genesis serves every project, whatever `genesis-compiler` its
 `package.json` declares, so every project gets every pass it has; only
 Genesis's own source repository serves its own skills and passes, and gets
