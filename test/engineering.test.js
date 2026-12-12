@@ -164,6 +164,20 @@ test('the sanity checks guide holds the test time limits section the baseline na
     'A whole run noticeably slower than the last passing one says so and names the files and tests that grew',
     'Browser tests build their data directly',
     'Browser tests took 20 s to 2 min each with no time limit',
+    'a reason that says where the time goes and why the test needs it',
+  ]) assert.ok(section.replace(/\s+/gu, ' ').includes(rule), rule);
+});
+
+test('the sanity checks guide keeps tests off the machine they run on and their databases off the disk', async () => {
+  const guide = await readFile(new URL('../skills/genesis-project/references/sanity-checks.md', import.meta.url), 'utf8');
+  const section = guide.slice(guide.indexOf('## Tests: each owns what it uses'), guide.indexOf('## Tests: nothing hangs or lingers'));
+  for (const rule of [
+    "reads a home folder or settings gets the test's own, never the account's",
+    'start programs from the PATH, never at a fixed path such as `/usr/bin/git`',
+    'A skip caused by the environment is a failure.',
+    'A disposable test database server runs without durability',
+    'as an ordinary account, never root',
+    'a file skipped on one (as root, a tool missing) is never proved there',
   ]) assert.ok(section.replace(/\s+/gu, ' ').includes(rule), rule);
 });
 

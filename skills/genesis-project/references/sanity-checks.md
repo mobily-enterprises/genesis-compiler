@@ -366,8 +366,9 @@ every run, read the suite time, each phase's time
 to the sum of the files' times means they ran one at a time: find why. In a
 slow file, find where the time goes: repeated preparation, replayed
 migrations, fixed sleeps, polling, a process per test, repeated builds,
-sign-ins or page loads. Split test time into the app's request time and the
-harness's before choosing a fix. Remove exact repeats across CI jobs. Each
+sign-ins or page loads, a disposable database's flushes to disk. Split test
+time into the app's request time and the harness's before choosing a fix.
+Remove exact repeats across CI jobs. Each
 sleep names the condition it waits for; wait for that. Compare each raised
 time limit with the measured need, and check a limit exists. Assert counts,
 not tight times. Before adding a test, find the cheapest level that proves the
@@ -423,9 +424,11 @@ configuration where it can hold one, otherwise in the runner's own override
 beside the test (its timeout marker, metadata, attribute or size), so a search
 for that override lists them all. An exception records a measured need; it
 never covers slowness that can be fixed. It is added or raised only with a
-reason and a fresh measurement, and the list is expected to shrink as the
-slowness behind each one is fixed. Every run prints its slowest tests, or its
-saved report lists them. A whole run noticeably slower than the last passing
+fresh measurement and a reason that says where the time goes and why the test
+needs it ("it is new" or "it ran for the first time" says neither), and the
+list is expected to shrink as the slowness behind each one is fixed. Every run
+prints its slowest tests, or its saved report lists them. A whole run
+noticeably slower than the last passing
 one says so and names the files and tests that grew: the last passing whole
 run's report of each test's time (the runner's JUnit XML or JSON) is kept and
 compared, unless the host's check results already compare them. Browser tests
@@ -452,6 +455,9 @@ journey that proves that form.
 - Browser tests took 20 s to 2 min each with no time limit, building their
   records through the screens; nobody noticed for months, and every run cost
   minutes.
+- Five database test files got limits of 70 to 220 s whose reason was that
+  they ran for the first time; their time was disk flushes their disposable
+  servers did not need.
 
 **Outer limit:** a suite, browser or not, with no per-test limit where its
 runner offers one, or, where it offers none, with no narrowest bound or an
@@ -520,24 +526,44 @@ specs, since the script's folder matched them all.
 ## Tests: each owns what it uses
 
 **Good:** each test creates and signs in as what it asserts, and each file owns
-its data, system-picked ports, directories and caches. A skip caused by the
-environment is a failure.
+its data, system-picked ports, directories and caches. Code under test that
+reads a home folder or settings gets the test's own, never the account's: no
+test reads the person's or the machine's (a Git identity, a tool's sign-in),
+and where a machine keeps its account's home never decides a result. Tests
+start programs from the PATH, never at a fixed path such as `/usr/bin/git`, and
+a program they need that is missing fails, naming it. A skip caused by the
+environment is a failure. A disposable test database server runs without
+durability, since its flushes to disk are most of its time: PostgreSQL's
+`fsync`, `synchronous_commit` and `full_page_writes` off, MySQL's and MariaDB's
+`innodb_flush_log_at_trx_commit=0` and `sync_binlog=0`.
 
 **Check:** where a file's isolation is in doubt (it shares a name, port,
 directory or row with another, or fails only beside others), run it twice,
 beside another, reversed and shuffled; the result does not change. Two whole
 suites at once only when the doubt is between runs, and only on the person's OK
 like any whole run. Run at a fake time near midnight, in another time zone and
-in a clean environment. Each seed names what needs it;
-volume fixtures belong to the volume tests. A disposable test database server
-may relax durability; each run drops what it made.
+in a clean environment, as an ordinary account, never root. Read a run's skips
+on each machine that runs the suite: a file skipped on one (as root, a tool
+missing) is never proved there. Each seed names what needs it;
+volume fixtures belong to the volume tests. Read the settings each disposable
+database server starts with; each run drops what it made.
 
 **Examples:**
 - Specs passed only after an earlier spec left a signed-in user behind.
 - Two parallel runs collided on one fixed port and one shared cache directory.
+- Code reading the Git identity ran Git in the account's home folder, which a
+  test machine kept below `/var/cache`: 207 tests failed there and passed on
+  every laptop. Others started `/usr/bin/git`, which a machine with Git
+  elsewhere lacks.
+- Test files that start their own database servers skipped wherever checks ran
+  as root, so the test machines never ran them; once checks ran as an ordinary
+  account, they took 34 s to 1.8 min each.
+- Disposable PostgreSQL servers kept `fsync` on: 16 database copies took 17 s
+  on a test machine, and 0.8 s with it off.
 
-**Outer limit:** a test that passes only in one order, or two identical runs
-that differ.
+**Outer limit:** a test that passes only in one order, two identical runs
+that differ, or a result that depends on the machine's account, home folder or
+program paths.
 
 ## Tests: nothing hangs or lingers
 
