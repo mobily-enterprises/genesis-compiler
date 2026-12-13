@@ -91,7 +91,7 @@ process.stdout.write(JSON.stringify({ kind: 'delivery', text: 'Host instructions
     results.index = await genesis.indexCodebase({ projectRoot: root });
     results.verify = await genesis.verify({ projectRoot: root });
     results.check = await genesis.check({ projectRoot: root });
-    results.recorded = await genesis.recordPassDone({ projectRoot: root, pass: 'review', now: new Date('2026-03-01T10:00:00Z') });
+    results.recorded = await genesis.recordPassDone({ projectRoot: root, passes: ['review'], now: new Date('2026-03-01T10:00:00Z') });
     results.hook = await runCliInProcess(['hook', 'session', '--project-root', root], {
       environment: { GENESIS_HOST_CONTEXT_RESOLVER: resolver },
       input: JSON.stringify({ session_id: 'managed' }),

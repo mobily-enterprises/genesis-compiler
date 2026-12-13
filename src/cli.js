@@ -26,8 +26,9 @@ const USAGE = `Usage:
   genesis stack list
   genesis stack add <piece...>
   genesis skills sync
-  genesis passes done <pass> [--from <commit>]
-  genesis passes done master-pass [--from <commit>] <pass...>
+  genesis passes done <pass...> [--at <commit>] [--commit]
+  genesis passes done master-pass <pass...> [--at <commit>] [--commit]
+  genesis passes done --request <run request> [--at <commit>] [--commit]
   genesis templates list
   genesis templates apply <catalogue:technology/variant>
   genesis context <path...>
@@ -54,7 +55,9 @@ Options:
   --task <task>          Select the prompt task (default: work)
   --directory <path>     Parser cache directory (parsers commands only)
   --all                  Select every parser (parsers install/verify only)
-  --from <commit>        The commit a pass's run started from (passes done only)
+  --at <commit>          The commit a pass counts from (passes done only; default: the commit carrying its record)
+  --commit               Commit the record files alone (passes done only)
+  --request <text>       Record the passes a run request ran (passes done only; exit 3 when it is not a pass run)
   --call-web             Also build .genesis/call-web.json (index only)
   --json                 Emit one machine-readable result
   --claude-part <1-4>    Emit one bounded Claude session-hook part
@@ -129,12 +132,14 @@ function parseCommand(argv) {
         json: { type: 'boolean', default: false },
         'claude-part': { type: 'string' },
         all: { type: 'boolean', default: false },
+        at: { type: 'string' },
+        commit: { type: 'boolean', default: false },
         'call-web': { type: 'boolean', default: false },
         directory: { type: 'string' },
-        from: { type: 'string' },
         'project-root': { type: 'string' },
         'stack-package': { type: 'string', multiple: true, default: [] },
         'template-source': { type: 'string', multiple: true, default: [] },
+        request: { type: 'string' },
         task: { type: 'string' },
       },
     });
@@ -145,9 +150,10 @@ function parseCommand(argv) {
     json: parsed.values.json,
     claudePart: parsed.values['claude-part'],
     all: parsed.values.all,
+    at: parsed.values.at,
+    commit: parsed.values.commit,
     callWeb: parsed.values['call-web'],
     directory: parsed.values.directory,
-    from: parsed.values.from,
     projectRoot: parsed.values['project-root'],
     stackPackages: parsed.values['stack-package'],
     templateSources: parsed.values['template-source'].map((source) => {
@@ -157,6 +163,7 @@ function parseCommand(argv) {
       const hash = repositoryRef.lastIndexOf('#');
       return { namespace: source.slice(0, separator), repository: hash < 0 ? repositoryRef : repositoryRef.slice(0, hash), branch: hash < 0 ? 'main' : repositoryRef.slice(hash + 1) };
     }),
+    request: parsed.values.request,
     task: parsed.values.task,
   };
   const operands = parsed.positionals;
@@ -175,8 +182,8 @@ function parseCommand(argv) {
   if (options.task !== undefined && command !== 'prompt') {
     fail('CLI_OPTION_NOT_APPLICABLE', `Option --task is not applicable to ${command}.`);
   }
-  if (options.from !== undefined && command !== 'passes') {
-    fail('CLI_OPTION_NOT_APPLICABLE', `Option --from is not applicable to ${command}.`);
+  if ((options.at !== undefined || options.commit || options.request !== undefined) && command !== 'passes') {
+    fail('CLI_OPTION_NOT_APPLICABLE', 'Options --at, --commit and --request apply only to passes done.');
   }
   if (command === 'parsers') {
     const [action, ...languages] = operands;
@@ -232,10 +239,9 @@ function parseCommand(argv) {
       fail('CLI_SKILLS_ACTION_REQUIRED', 'Command skills requires exactly: sync.');
     }
   } else if (command === 'passes') {
-    // Only the Master pass records the passes it ran with it.
-    const master = operands[1] === 'master-pass';
-    if (operands[0] !== 'done' || (master ? operands.length < 3 : operands.length !== 2)) {
-      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass>, or done master-pass <pass...>.');
+    // The passes to record are named, or recognised from the request of the run that ran them, never both.
+    if (operands[0] !== 'done' || (options.request === undefined ? operands.length < 2 : operands.length !== 1)) {
+      fail('CLI_PASSES_ACTION_REQUIRED', 'Command passes requires exactly: done <pass...>, done master-pass <pass...>, or done --request <run request>.');
     }
   } else if (command === 'codex') {
     if (operands.length !== 1 || operands[0] !== 'install') {
@@ -383,9 +389,14 @@ function writeResult(command, result) {
     return;
   }
   if (command === 'passes') {
-    const ran = result.passes ? ` with ${result.passes.join(', ')}` : '';
-    const from = result.commit ? `, started from ${result.commit},` : '';
-    line(process.stdout, `${result.pass}: recorded ${result.lastRun}${from}${ran} in ${result.path}`);
+    if (result.status === 'not-a-pass') {
+      line(process.stdout, 'Not a pass run: nothing recorded.');
+      return;
+    }
+    const at = result.commit ? ` at ${result.commit}` : '';
+    const committed = result.committed ? `, committed as ${result.committed}` : '';
+    const counts = result.commit ? '' : '; it counts from the commit that carries it';
+    line(process.stdout, `${result.recorded.join(', ')}: recorded ${result.lastRun}${at} in ${result.changedFiles.join(', ')}${committed}${counts}`);
     return;
   }
   if (command === 'inspect' && result.inspection === 'skills') {
@@ -636,6 +647,8 @@ export async function runCli(argv = process.argv.slice(2)) {
         if (warning.code !== formatDiagnostic?.code) line(process.stderr, `WARNING: ${warning.code}: ${warning.message}`);
       }
     }
+    // 3: `passes done --request` was given a request that is not a pass run, and recorded nothing.
+    if (result?.status === 'not-a-pass') return 3;
     return ['blocked', 'failed', 'invalid'].includes(result?.status) ? 2 : 0;
   } catch (error) {
     const diagnostic = asDiagnostic(error);

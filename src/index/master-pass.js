@@ -1,5 +1,4 @@
 import { GenesisError } from './errors.js';
-import { ADDED_PASS_RECORD_PATH } from './pass-record.js';
 import { deepRequest, MASTER_PASS } from './passes.js';
 
 // A name as a request may give it: in any case, a hyphen and a space alike, with or without a last "pass".
@@ -13,11 +12,11 @@ function passNames(pass) {
 const NAMED = new RegExp(`^${MASTER_PASS.title} \\(([^()]*)\\)(.*)$`, 'su');
 
 /**
- * The run and the passes a Master pass request asks for. The request is one of the runs Genesis writes (`runs`),
- * optionally naming the passes in brackets after "Master pass", such as `Master pass (security, data, deslop) the whole
- * app.`; without names it runs every pass the project offers but those that run only when named, which it returns as
- * `left`. The passes run in the Master order, whatever order they were named in. Any other request, or a name the
- * project offers no pass for, is refused, naming what it accepts.
+ * The run and the passes a Master pass request asks for, or null when the request is not one of the runs Genesis
+ * writes (`runs`). The request is one of them, optionally naming the passes in brackets after "Master pass", such as
+ * `Master pass (security, data, deslop) the whole app.`; without names it runs every pass the project offers but those
+ * that run only when named, which it returns as `left`. The passes run in the Master order, whatever order they were
+ * named in. A name the project offers no pass for is refused, naming the passes it can run.
  * @param {string} request the request's last paragraph, after any framing a host put before it
  * @param {{ request: string }[]} runs the Master pass's runs
  * @param {{ task: string, title: string }[]} offered the passes the project offers, in the Master order
@@ -25,10 +24,7 @@ const NAMED = new RegExp(`^${MASTER_PASS.title} \\(([^()]*)\\)(.*)$`, 'su');
 export function masterSelection(request, runs, offered) {
   const named = NAMED.exec(request);
   const run = runs.find((entry) => entry.request === (named ? `${MASTER_PASS.title}${named[2]}` : request));
-  if (!run) {
-    throw new GenesisError('PASS_REQUEST_INVALID', `A ${MASTER_PASS.title} request is ${runs.map(({ request: text }) => `"${text}"`).join(' or ')}, `
-      + `naming the passes to run, if not all, in brackets after "${MASTER_PASS.title}", such as "${MASTER_PASS.title} (security, data, deslop) the whole app."`);
-  }
+  if (!run) return null;
   if (!named) {
     return { run, passes: offered.filter((pass) => !pass.onlyWhenNamed), left: offered.filter((pass) => pass.onlyWhenNamed) };
   }
@@ -70,21 +66,5 @@ export function masterPassSection({ run, passes, left = [], ledger }) {
       '',
     ] : []),
     `Keep the Master ledger at \`${ledger}\`.`,
-  ].join('\n');
-}
-
-// A Master pass's prompt ends with recording it, with the commit it started from (`start`, none before the project's
-// first commit) and the passes it ran, as its last commit: after its one whole-suite run, at its end, passed with the
-// person's OK, or the person accepted finishing without it.
-export function masterRecordStep(start) {
-  return [
-    'Only once every listed pass has finished or been skipped, and the whole-suite run',
-    'at its end passed with the person\'s OK or the person explicitly accepted finishing',
-    'without it (the report says which), make your last step the',
-    `Genesis \`passes done ${MASTER_PASS.task}${start ? ` --from ${start}` : ''} <pass id...>\` operation, naming the passes it ran`,
-    `and leaving out those it skipped, invoked as \`.agents/skills/genesis-${MASTER_PASS.task}/SKILL.md\``,
-    'says. It records the time, the commit this Master pass started from and those passes in',
-    `\`${ADDED_PASS_RECORD_PATH}\`; commit that change as the ${MASTER_PASS.title}'s last commit. Do not run`,
-    `it for a ${MASTER_PASS.title} that stopped early, was abandoned, or still has failing checks.`,
   ].join('\n');
 }

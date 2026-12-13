@@ -25,7 +25,8 @@ commits, with the meanings Deslop gives them. A bare `Deslop` or `UI pass`
 keeps its task's default, the agent's own changes for the current task, and a
 bare `Review` keeps its own, the relationship between Blueprint, code, Program
 and tests; every other pass's task defaults to the pass's run over the whole
-app. Only a pass's own runs are the pass, and only they are recorded. The
+app. Only a pass's own runs are the pass, and only they are recorded, once
+declared finished (see [The pass record](#the-pass-record)). The
 [Master pass](#the-master-pass) runs them one after another.
 
 The review was a task before it was a pass, and its prompt carries all its
@@ -55,8 +56,8 @@ A pass offers up to two runs, each with a request Genesis writes:
   project's own source in every subsystem; generated output, build artifacts,
   vendored or copied third-party code, dependency directories and lockfiles are
   never part of it.
-- **Since last completed**, while the commit the pass's last completed run
-  started from is still in `HEAD`'s history (see [The pass record](#the-pass-record)): `<Title> deeply: the changes since commit
+- **Since last completed**, once a commit in `HEAD`'s history marks where the
+  pass was last finished (see [The pass record](#the-pass-record)): `<Title> deeply: the changes since commit
   <commit>, judged against the whole app.` The agent reads every file changed
   or added since that commit and every file those changes call, are called by
   or replace, and checks each change against the whole app for what elsewhere
@@ -65,16 +66,16 @@ A pass offers up to two runs, each with a request Genesis writes:
   run gives each pass a request of this same form.
 
 Both are worked through with a checklist, as [How a pass reads every
-file](#how-a-pass-reads-every-file) says, and both record the pass, so a whole
-run followed by runs since the last one covers every change. A pass that has
-never completed offers the whole run only. When a prompt's request is one of
-these requests, alone or as the last paragraph after a host's own framing,
-Genesis adds a `PASS RUN` section stating the run's scope, a `DEEP RUN` section
-and a `PASS RECORD` step. Genesis recognises the exact text it wrote and reads
+file](#how-a-pass-reads-every-file) says, and both are the pass, recorded once
+declared finished, so a whole run followed by runs since the last one covers
+every change. A pass that has never completed offers the whole run only. When a
+prompt's request is one of these requests, alone or as the last paragraph after
+a host's own framing, Genesis adds a `PASS RUN` section stating the run's scope
+and a `DEEP RUN` section. Genesis recognises the exact text it wrote and reads
 nothing into other wording: a bare `Deslop`, a Deslop of one commit or of the
 agent's own changes, a narrowed pass, or the pass request alone (`Deslop the
-whole app.`, which would leave how much to read to the agent) gets none of
-them and is never recorded.
+whole app.`, which would leave how much to read to the agent) gets neither
+and is never the pass.
 
 ```bash
 genesis prompt --task deslop "Deslop the whole app deeply."
@@ -98,10 +99,10 @@ example after each completed plan. The listing gives each pass the requests as
   changes read file by file, as [How a pass reads every
   file](#how-a-pass-reads-every-file) says.
 
-Genesis adds the `PASS RUN` section (and the deep form's `DEEP RUN` section)
-and never a `PASS RECORD` step: a run over a base is not one of the pass's own
-runs, so it never moves the pass's last completed run, which stays with the
-whole and since-last runs a person starts. A base that is not a commit
+Genesis adds the `PASS RUN` section (and the deep form's `DEEP RUN` section).
+A run over a base is not one of the pass's own runs, so it is never recorded
+and never moves the pass's last completed run, which stays with the whole and
+since-last runs a person starts. A base that is not a commit
 of the repository is refused with `PASS_REQUEST_INVALID`.
 
 A pass that runs only when named, the visual identity or the UI masterclass
@@ -188,7 +189,7 @@ are what a host matches.
   commit with a message saying what changed and why, leaves nothing
   uncommitted, and ends with lint and the tests covering its changes passing,
   in one run, on the final tree, and the question about one whole-suite run.
-  Its pass record lands in its last commit.
+  It never records the pass: see [The pass record](#the-pass-record).
 - **Report.** It opens with the checklist count, for example "212 of 212 items
   ticked with evidence", says how many ticks rest on each kind of evidence,
   lists every unticked item with its reason and every commit, says whether it
@@ -222,8 +223,10 @@ whole suite, saying what will run
 and roughly how long, and runs it never detached without a way to follow and stop it. Picking the recommendation never answers that question. Every failure is
 explained, never called pre-existing or environmental: a missing tool or an
 environment's refusal is a defect to fix, reported with what is missing. The
-pass is recorded only after that run passed, or after the person explicitly
-accepted finishing without it, which the report states.
+report states whether that run passed or the person explicitly accepted
+finishing without it. The agent never records the pass: the run ends with its
+report, and the pass is finished only when the person, or the host on their
+behalf, declares it finished (see [The pass record](#the-pass-record)).
 
 A new test is seen to fail once before it proves anything, and a test that
 locks in a protection which already held, the usual result of a security or
@@ -309,11 +312,12 @@ end, only with the person's OK. It is explicit, like every pass.
 - **One whole-suite run, at the end.** Once every pass is done or skipped, the
   agent asks the person whether to run the whole suite, saying what will run and
   roughly how long, and runs it only on their OK.
-- **Records.** Only after that run passed, or after the person explicitly
-  accepted finishing without it, each finished pass records itself, in order,
-  then the Master pass records itself last, with the passes it ran:
-  `genesis passes done master-pass --from <commit> security-pass data-pass deslop`. Each pass's
-  own next run since its last completed one starts there.
+- **Recorded when declared finished.** Neither the Master pass nor its passes
+  record themselves. When the person, or the host on their behalf, declares the
+  Master pass finished, `genesis passes done master-pass security-pass data-pass
+  deslop`, or `genesis passes done --request "<its request>"`, records it with
+  the passes it ran, and each of those passes, all counting from the same
+  commit.
 - **One combined report:** the ending reached; for each pass, its checklist
   count and kinds of evidence, what changed (what now behaves differently, or,
   for Deslop, that behaviour is unchanged and how that was proven), its commits
@@ -327,8 +331,7 @@ Once a Master pass is committed, it also offers **Since last completed**:
 app.`, or `Master pass (<names>): …` for chosen passes. Each pass then runs
 over those changes, with the request `<Title> deeply: the changes since commit
 <commit>, judged against the whole app.`, the form of the pass's own run since
-its last completed one, which that pass's prompt recognises and records as its
-own run. Its checklist holds every changed or
+its last completed one, which that pass's prompt recognises as its own run. Its checklist holds every changed or
 added file; every file those changes call, are called by or replace; and, for
 each change, a cross-check against the whole app for what elsewhere already
 does what it adds and for older code it should have reused or now leaves dead,
@@ -466,9 +469,10 @@ the whole app names them in its PASS RUN scope, so its checklist lists their
 files.
 
 - `warnings` are what a host shows about the pass record: `PASS_RECORD_OLD`
-  for entries holding only a time, with the one-time fix (see [Entries holding
-  only a time](#entries-holding-only-a-time)), and `PASS_RECORD_UNKNOWN` for
-  entries a newer Genesis wrote.
+  for entries that are a bare time, with their fix (see [Entries that are a
+  bare time](#entries-that-are-a-bare-time)), `PASS_RECORD_UNCOMMITTED` for
+  entries no commit carries yet, which offer no run since them until they are
+  committed, and `PASS_RECORD_UNKNOWN` for entries a newer Genesis wrote.
 - `id` is the prompt task: run a pass with `genesis prompt --task <id>
   <run request>` or `generatePrompt({ task: id, request: run.request })`.
 - `title` and `description` are short display text.
@@ -485,8 +489,8 @@ files.
   Genesis has the pass.
 - `stackGuidance` is true when a selected Stack component, or a project
   customization, adds its own guidance to the pass.
-- `lastRun` is the UTC time the pass last finished, from the project's pass
-  record, or `null` when it never has. A host compares it with
+- `lastRun` is the UTC time the pass was last declared finished, from the
+  project's pass record, or `null` when it never has been. A host compares it with
   `recommend.when` to show which passes have not run for too long; it never
   reads the record file itself.
 - `runs` lists the runs the pass offers, in order: `whole`, then `since-last`
@@ -494,7 +498,7 @@ files.
   `label` and the `request` a host sends as written; `whole` also carries
   `files` and `lines`, the size of the project's own source its checklist
   starts from, which its label shows too, and `since-last` the `commit` (short
-  id) its last completed run started from and `commitsSince`, the commits on
+  id) the pass counts from and `commitsSince`, the commits on
   `HEAD` since it. A
   host shows the runs it gets and adds none of its own.
 - `unavailable` is null when the Genesis that serves the project runs the
@@ -528,23 +532,24 @@ names each file Git knows unchanged by its blob id, whose line count Genesis
 keeps in the repository's Genesis cache, so a listing reads only the files
 changed since Git's index and content it has never counted: a listing costs
 what the changes cost, not the codebase. Each pass's run since its last
-completed one starts from the commit its record holds: the listing checks that
-`HEAD`'s history still holds it and counts the commits since, once for each
-distinct commit, and walks no history to find it.
+completed one starts from the commit its entry names, which the listing checks
+`HEAD`'s history still holds, walking no history to find it, or else from the
+commit that carries its entry, which one pickaxe search of its record file's
+history from `HEAD` finds (`git log -1 -S`), back only as far as that commit;
+it counts the commits since once for each distinct commit.
 
 ## The Genesis that serves the project
 
-A pass's prompt sends the agent to the installed workflow skill, and its
-`PASS RECORD` step to `genesis passes done`. Both come from the Genesis that
-serves the project: the running Genesis, for every project in every language,
+A pass's prompt sends the agent to the installed workflow skill, which comes
+from the Genesis that serves the project: the running Genesis, for every project in every language,
 whatever `genesis-compiler` the project's `package.json` declares. A declared
 release serves only the project's own scripts, never the passes, so every
 project runs every pass the running Genesis has, and nothing asks a project to
 declare, install or update `genesis-compiler`.
 
 Genesis's own source repository, whose `package.json` is named
-`genesis-compiler`, is the one exception: it serves its own skills and its own
-`genesis passes done`, so it alone decides what it runs, from what it ships:
+`genesis-compiler`, is the one exception: it serves its own skills, so it
+alone decides what it runs, from what it ships:
 
 - it runs passes when its `package.json` declares this pass-run contract and
   this deep-run contract, `"genesisContracts": { "passRuns":
@@ -562,100 +567,135 @@ predates passes that read every file of their scope.`; and one that declares
 another contract says it runs passes differently from the running Genesis. A
 source that lacks one pass lists only that pass as unavailable, for example
 `This Genesis source (genesis-compiler <version>) has no Data pass.` Its prompt
-still renders a bare or narrowed task the source has, without a `PASS RECORD`
-step, and a task whose skill the source lacks fails with `PASS_UNAVAILABLE` and
-the same reason.
+still renders a bare or narrowed task the source has, and a task whose skill
+the source lacks fails with `PASS_UNAVAILABLE` and the same reason.
 
 ## The pass record
 
-Two committed files record when each pass last finished and the commit its run
-started from, so every clone and every host sees the same record.
-`genesis/passes.json` records the passes genesis-compiler 1.10.21 knew (Deslop,
-UI, identity, quality, data, security, user experience and speed);
-`genesis/passes-added.json` records every pass added since, the review, the
-Test pass, the UI masterclass pass and the Master pass among them:
+A pass is finished only when it is declared finished, by the person or by the
+host on their behalf, never by the agent's own last step: a run ends with its
+report, and the person's review and later fixes may still follow it. Vibe64
+declares a pass finished when the person archives a completed pass plan.
+Declaring it records it:
+
+```bash
+genesis passes done <pass...> [--at <commit>] [--commit]
+genesis passes done master-pass <pass...> [--at <commit>] [--commit]
+genesis passes done --request "<run request>" [--at <commit>] [--commit]
+```
+
+Each pass named is recorded; `master-pass` first records a Master pass that
+ran the passes after it, in the order it runs them, and each of those passes
+too. `--request` takes the request a run was given instead, as written,
+host framing included, and records the passes it ran, recognised as its prompt
+recognises them: one of a pass's own runs records that pass, and one of the
+Master pass's runs records the Master pass with the passes its request selects.
+Any other request, such as the pass request alone, a narrowed pass or a run
+over a base, is not a pass run: it records nothing, prints `Not a pass run:
+nothing recorded.`, and exits with status 3, apart from 1 for an error.
+
+Two committed files hold the record, so every clone and every host sees the
+same one. `genesis/passes.json` records the passes genesis-compiler 1.10.21
+knew (Deslop, UI, identity, quality, data, security, user experience and
+speed); `genesis/passes-added.json` records every pass added since, the
+review, the Test pass, the UI masterclass pass and the Master pass among them:
 
 ```json
 {
-  "data-pass": { "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "lastRun": "2026-04-05T06:07:08Z" },
+  "data-pass": { "lastRun": "2026-04-05T06:07:08Z" },
   "deslop": { "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "lastRun": "2026-03-02T08:00:00Z" }
 }
 ```
 
 ```json
 {
-  "master-pass": { "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "lastRun": "2026-04-05T09:00:00Z", "passes": ["data-pass", "deslop"] },
-  "review": { "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "lastRun": "2026-04-05T07:00:00Z" }
+  "master-pass": { "lastRun": "2026-04-05T09:00:00Z", "passes": ["data-pass", "deslop"] },
+  "review": { "lastRun": "2026-04-05T07:00:00Z" }
 }
 ```
 
-`commit` is the full id of the commit the run started from, or `null` for a run
-that started before the project's first commit. The Master pass's entry also
-lists the passes it ran, in the order it runs them.
+`lastRun` is when the pass was declared finished. The pass's next **Since last
+completed** run counts the changes after the commit in `HEAD`'s history that
+carries its entry: the newest commit whose change to the record file adds the
+entry's text, as Genesis writes it. A record committed right after the pass's
+work therefore marks the end of that work, and a squash that folds the work
+and the record into one commit marks the squash. An entry that no commit
+carries yet, as before it is committed, offers no run since it, and the
+listing warns with `PASS_RECORD_UNCOMMITTED` until it is committed.
 
-A pass run's prompt ends with a `PASS RECORD` step: once the pass has
-finished, its last step is
+The commit that carries the record is the mark, so whatever that commit holds
+counts as checked: a record committed together with later work the pass never
+saw marks that work as checked too. That is why a host keeps the commit that
+carries a record apart from later work. Vibe64 records a pass inside the
+session when the person archives its plan, with `--request` and `--commit`,
+and its Save keeps that boundary: everything up to and including the "Pass
+finished" commit becomes one commit on main.
+
+`--at <commit>`, any name Git resolves for a commit in `HEAD`'s history, is
+the explicit form, to repair a record that landed with later work: the entry
+also holds that commit's full id as `commit`, and the pass counts from it,
+whichever commit carries the record. Any other `--at` is refused with
+`PASS_RECORD_COMMIT_INVALID`, naming the fix. (A `commit` of `null`, which
+genesis-compiler 1.10.50 wrote when a run started before the first commit,
+offers no run since it.)
+
+`genesis passes done` writes the record files and leaves them for the caller
+to commit. `--commit` commits them, and only them, whatever else is staged, as
+the person would commit them, with the message `Pass finished: <titles> at
+<commit>`: the `--at` commit, or `HEAD`, where the work ends. Without a host,
+a pass is declared finished in two steps: commit the pass's work, then
 
 ```bash
-genesis passes done <id> --from <commit>
+genesis passes done test-pass --commit
 ```
 
-with the commit the step names, which Genesis chose when it wrote the prompt:
-the newest commit of `HEAD`'s history that a remote-tracking branch holds
-(`HEAD` itself once it is pushed), or `HEAD` where no remote-tracking branch
-shares its history. A host may fold a session's commits into one at each save,
-as Vibe64 does, whose sessions are single-branch clones of the default branch;
-a commit that is not saved yet disappears then, so a run that starts on one
-records the saved commit it descends from instead. That commit is never later
-than the run's real start: the next run since it may read a change again, but
-never skips one. It writes the time and that commit; every run of a pass
-commits its own work as it goes, so it commits that change as its last commit.
-A pass that stopped early, was abandoned or still has failing checks is never
-recorded, and neither is one whose changes are discarded.
+which records it in a commit of its own, right after the work, which the next
+run since it counts from.
 
-The pass's next **Since last completed** run starts from the recorded commit,
-while it is in `HEAD`'s history, whichever later commit carried the record: a
-save that also holds other work, or that lands after other sessions' saves,
-moves nothing. A record without a commit offers the whole run only. `--json`
-returns `{ "action": "done", "status": "recorded", "pass", "lastRun",
-"commit", "path", "changedFiles" }`, with `passes` for the Master pass. A
-record file that is not an object, an entry of a known pass that is not one of
-the shapes above, a `--from` that is not a commit of the repository
-(`PASS_RECORD_COMMIT_INVALID`), or a known pass in the other file fails listing
-and recording with `PASS_RECORD_INVALID`, naming the file and the fix.
+`--json` prints `{ "status": "recorded", "recorded": [<pass ids, the Master
+pass first>], "lastRun", "commit", "committed", "changedFiles" }`: `commit` is
+the commit the passes count from where it is known (the `--at` commit, or the
+commit `--commit` made), otherwise null; `committed` is the commit `--commit`
+made, or null. A request that is not a pass run prints `{ "status":
+"not-a-pass", "recorded": [], "commit": null }`. A record file that is not an
+object, an entry of a known pass that is not one of the shapes above, or a
+known pass in the other file fails listing and recording with
+`PASS_RECORD_INVALID`, naming the file and the fix.
 
-### Entries holding only a time
+### Entries that are a bare time
 
-Genesis releases before the one that records the start wrote a bare time
-(`"review": "2026-12-12T02:55:20Z"`), and the Master pass's entry without
-`commit`. Such an entry still says when the
-pass last finished, but not where its run started, so the pass offers its whole
-run only, and every listing (`warnings`) and every pass and Master pass prompt
-warns with `PASS_RECORD_OLD`, naming each entry and the JSON to write once:
+Genesis releases before 1.10.50 wrote a pass's entry as a bare time
+(`"review": "2026-12-12T02:55:20Z"`), as the pass's own last step, so the
+commit that carries it may hold later work the pass never saw. Such an entry
+still says when the pass last finished, but the pass offers its whole run
+only, and every listing (`warnings`) and every pass and Master pass prompt
+warns with `PASS_RECORD_OLD`, naming each entry's fix: record it again at the
+commit the person chooses as the one it was finished at,
 
-```json
-"review": { "lastRun": "2026-12-12T02:55:20Z", "commit": "<full id of the saved commit its last run started from>" }
+```bash
+genesis passes done review --at <commit>
 ```
 
-or `null` for `commit` when it is not known, which keeps the whole run only and
-ends the warning. A pass's next completed run writes its entry in the new shape
-too.
+which writes the entry in the current shape and ends the warning. Those
+releases wrote the Master pass's entry with its time and passes alone, which
+is the shape Genesis writes now: it counts from the commit that carries it.
 
 ### Older Genesis releases
 
 genesis-compiler 1.10.21 and earlier read only `genesis/passes.json` and refuse
 a pass they do not know there, which is why the passes added since live in the
-other file. Every release before the one that records the start, 1.10.21
-included, also refuses an entry that is not a bare time (or, for the Master
-pass, `lastRun` and `passes` alone), in either file it reads, with
-`PASS_RECORD_INVALID`. So once a project records a pass in this shape, only a
-release that records the start lists, runs or records that project's passes; an older one says to fix or remove the entry,
-which loses the start, and the fix is to update Genesis instead. The running
-Genesis serves every project, so a platform release moves every project at once.
-A Genesis since 1.10.22 keeps an entry it does not know, which a newer Genesis
-wrote, unchanged and unused, and a prompt warns with `PASS_RECORD_UNKNOWN`,
-naming the update that uses it; `genesis passes done` with a pass it does not
-know says the same.
+other file. Every release before this one refuses a pass's entry, the Master
+pass's apart, that holds its time in an object without `commit`, in either file
+it reads, with `PASS_RECORD_INVALID`, and every release before 1.10.50 refuses any entry that
+is not a bare time (or, for the Master pass, `lastRun` and `passes` alone). So
+once a project records a pass in the current shape, only this release or a
+later one lists, runs or records that project's passes; an older one says to
+fix or remove the entry, and the fix is to update Genesis instead. The running
+Genesis serves every project, so a platform release moves every project at
+once. A Genesis since 1.10.22 keeps an entry it does not know, which a newer
+Genesis wrote, unchanged and unused, and a prompt warns with
+`PASS_RECORD_UNKNOWN`, naming the update that uses it; `genesis passes done`
+with a pass it does not know says the same.
 
 ## The identity pass
 

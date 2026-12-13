@@ -30,7 +30,7 @@ bare `Deslop` request, pass no request argument. When the user names a count,
 commit, or range, pass that exact request as one safely quoted argument. When
 the user asks for the Deslop pass or the whole app, pass the pass's request,
 `Deslop the whole app deeply.`, exactly; Genesis then adds the pass's
-`PASS RUN`, `DEEP RUN` and `PASS RECORD` sections. Treat
+`PASS RUN` and `DEEP RUN` sections. Treat
 the printed prompt as the instructions for this same turn; do not dispatch it
 to another agent and do not generate it again. This step composes the selected
 Stack's technology-specific Deslop guidance and any project customization with
@@ -149,20 +149,13 @@ with its test, and what lies outside this scope. End the report with one line:
 how many test runs the cleanup made, their total time and its longest single
 run.
 
-When the prompt ends with a `PASS RECORD` step, take it once the pass has
-finished: the Genesis `passes done deslop` operation records it in `genesis/passes.json`
-with the commit the run started from, which the step's `--from` names: a change
-committed as the run's last commit. Genesis adds that
-step only to the pass's own runs, whose requests it writes itself, so a Deslop
-of your own changes, a section or commits is never recorded as the pass;
-neither is a pass that stopped early, was abandoned or still has failing
-checks. Take it only after the whole-suite run, asked for once at the end,
-passed with the person's OK, or after the person explicitly accepted finishing
-without it, as `PASS REPORT` says; until the end, run focused checks only.
-Work as the engineering approach's "Your own test loop" says: fix in groups,
-run the narrow files that cover each group once, then lint and the tests
-covering the pass's changes in one run, and leave the full run to the pass's
-end.
+The pass never records itself: it ends with its report. It is finished only when
+the person, or the host on their behalf, declares it finished, which records it.
+The whole suite runs once, at the end, only with the person's OK, as `PASS
+REPORT` says; until the end, run focused checks only. Work as the engineering
+approach's "Your own test loop" says: fix in groups, run the narrow files that
+cover each group once, then lint and the tests covering the pass's changes in
+one run, and leave the full run to the pass's end.
 
 ## Deep run
 

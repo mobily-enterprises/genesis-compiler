@@ -29,7 +29,7 @@ genesis/
   stack.md           selected components, resources, verification, and project-owned operation contracts
   stack/             optional per-component Description, Guidance, Adoption, Post-change, and pass customization
   subsystems.md      authored responsibilities, Program membership, and data ownership/use
-  passes.json        when each pass Genesis 1.10.21 knew last finished, written by its last step (absent until one does)
+  passes.json        when each pass Genesis 1.10.21 knew was last declared finished (absent until one is)
   passes-added.json  the same for every pass added since, such as the review and the Master pass
   program/           concise public-operation explanations
 .agents/skills/
@@ -290,8 +290,9 @@ files alone does not refresh its existing context.
 | `genesis stack list` | Lists technology components from the installed Stack catalog. |
 | `genesis stack add <piece...>` | Resolves component dependencies/conflicts, records the selection, materializes missing project contracts, synchronizes declared skills, and prints the one-time preparation prompt. It does not install application packages or run an agent. |
 | `genesis skills sync` | Appends the managed copies' ignore block to `.gitignore` when missing, and regenerates the managed copies (skills, manifest, Claude links, OpenCode plugin), preserving skills the manifest does not record. |
-| `genesis passes done <pass> --from <commit>` | Records that a pass finished now, with the commit its run started from, in `genesis/passes.json` or, for a pass added since Genesis 1.10.21, `genesis/passes-added.json`; every pass run's prompt ends with it. |
-| `genesis passes done master-pass --from <commit> <pass...>` | Records that a Master pass finished now, with the commit it started from and the passes it ran; its prompt ends with it. |
+| `genesis passes done <pass...> [--at <commit>] [--commit]` | Records that passes were declared finished now, in `genesis/passes.json` or, for a pass added since Genesis 1.10.21, `genesis/passes-added.json`; each counts from the commit that carries its record, or from the `--at` commit. `--commit` commits the record files alone. The person, or the host on their behalf, runs it; a pass never records itself. |
+| `genesis passes done master-pass <pass...> [--at <commit>] [--commit]` | Records that a Master pass was declared finished now, with the passes it ran, and each of those passes. |
+| `genesis passes done --request <run request> [--at <commit>] [--commit]` | Records the passes a run request ran, recognised as its prompt recognises them; a request that is not a pass run records nothing and exits with status 3. |
 | `genesis context <path...>` | Returns path-focused Program explanations, indexed functions, selected technology guidance, exact project contracts, and relevant skills. |
 | `genesis index [--call-web] [function-or-path...]` | Regenerates the derived code indexes and optionally searches the existing function/method inventory. `--call-web` also writes the derived function call web. |
 | `genesis inspect environment` | Reports declared resources, public defaults, missing input names, and environment-file paths without returning secret values. |
@@ -683,8 +684,8 @@ The main `genesis/stack.md` records component selection and durable project
 operations; it intentionally does not duplicate installed guidance bodies.
 
 `Deslop the whole app deeply.` is the Deslop pass itself: every file of the
-project's own source in every subsystem, read in full, recorded when it
-finishes (see [Passes](docs/passes.md)). A bare `Deslop` keeps to the agent's
+project's own source in every subsystem, read in full, recorded when it is
+declared finished (see [Passes](docs/passes.md)). A bare `Deslop` keeps to the agent's
 own changes and is never recorded.
 
 The whole dirty diff is not automatically the agent's work. Deslop preserves
@@ -749,7 +750,7 @@ Seven more passes run only when asked, over the whole app unless the request
 names a section or your changes. Every pass, Deslop and the UI pass included,
 runs over the whole app or over the changes since its last completed run
 judged against the whole app, reading every file of its scope, item by item,
-and only those runs are recorded:
+and only those runs are the pass, recorded once declared finished:
 
 ```text
 Give the app its visual identity
@@ -801,14 +802,18 @@ suite runs; it owns the tests' speed. Each skill holds the portable method and p
 sanity checks guide; selected Stack components add where each piece lives in
 their technology. `genesis inspect passes` lists every pass, Deslop and the UI
 pass included, for a host to offer, with when each last finished and the runs
-it offers, each with the request to send: a pass run's last step, `genesis
-passes done <pass> --from <commit>`, records that, with the saved commit the run
-started from, where its next run since the last completed one starts, in the
-committed `genesis/passes.json` (for a pass added since Genesis 1.10.21,
-`genesis/passes-added.json`), only after the
-whole-suite run the person allowed at the end passed, or after the person
-explicitly accepted finishing without it; during a pass the agent runs focused
-checks only. Every project
+it offers, each with the request to send. A pass is finished only when it is
+declared finished, by the person or by the host on their behalf, never by the
+agent's own last step: Vibe64 declares it when the person archives a completed
+pass plan, with `genesis passes done --request "<the plan's request>" --commit`.
+That records it in the committed `genesis/passes.json` (for a pass added since
+Genesis 1.10.21, `genesis/passes-added.json`), and its next run since the last
+completed one counts from the commit that carries the record, so a host keeps
+that commit apart from later work. Without a host it takes two steps: commit
+the pass's work, then run `genesis passes done <pass> --commit`, which commits
+the record alone, right after the work. The whole suite runs once, at a pass's
+end, only with the person's OK; during a pass the agent runs focused checks
+only. Every project
 gets every pass the running Genesis has, whatever `genesis-compiler` it
 declares. See
 [docs/passes.md](docs/passes.md).
@@ -836,8 +841,8 @@ visual identity, UI masterclass, UI and Deslop. Without names it leaves out the
 visual identity and UI masterclass passes, which run only when named. Each pass is its own run from its own prompt, and is committed
 with lint and the tests covering its changes passing, in one run, before the
 next starts; the whole test suite
-runs once, at the end, only with the person's OK, and every pass is recorded
-after it; a pass with questions
+runs once, at the end, only with the person's OK; once the Master pass is
+declared finished, it and every pass it ran are recorded; a pass with questions
 for the person stops it there until they are answered; a ledger lets an
 interrupted Master pass continue, and one combined report covers every pass.
 Once a Master pass is committed, it also runs over the changes since it: each

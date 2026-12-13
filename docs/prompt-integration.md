@@ -339,15 +339,21 @@ and the runs it offers, through `inspectPasses()` or `genesis inspect passes
 --json`, instead of naming them itself, and sends a run's `request` as written:
 a pass offers its run over the whole app and, once it has completed, its run
 over the changes since then, and every run reads every file of its scope.
-Genesis recognises its own run requests, adds the run's `PASS RUN` scope, its
-`DEEP RUN` section and its `PASS RECORD` step, and records nothing else. Every pass prompt, whatever its
+Genesis recognises its own run requests and adds the run's `PASS RUN` scope and
+its `DEEP RUN` section. Every pass prompt, whatever its
 request, carries the `PASS REPORT` section, so its report states what it read
 in full and what it only searched, with its coverage in numbers, and calls a
 run whole only when it covered all of its scope. It also runs the whole test
-suite once, at the end, only with the person's OK, and records the pass only
-after that run passed or the person explicitly accepted finishing without it.
-A host that chains passes, as the Master pass does, asks once, after the last
-one, and has each pass recorded only after that answer. A pass the Genesis that
+suite once, at the end, only with the person's OK, and never records the pass:
+the pass is finished only when the person, or the host on their behalf,
+declares it finished. A host declares it with `genesis passes done --request
+"<the run's request>" --commit`, which records the passes that run ran,
+recognised as its prompt recognises them, and commits the record alone; a
+request that is not a pass run records nothing and exits with status 3. The
+pass's next run since it counts from the commit that carries the record, so the
+host keeps that commit apart from later work, as Vibe64's Save does when the
+person archives a completed pass plan. A host that chains passes, as the Master
+pass does, asks about the whole suite once, after the last one. A pass the Genesis that
 serves the project cannot run carries `unavailable` and no runs. Each pass's `sinceBase` gives the
 request, and its deep form, of a run over the changes since a base commit the
 host chooses (`{base}` stands for it), such as where a piece of work started;

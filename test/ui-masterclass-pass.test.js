@@ -15,9 +15,9 @@ const REQUEST = 'UI masterclass pass the whole app.';
 const DEEP = 'UI masterclass pass the whole app deeply.';
 const HEADING = 'SELECTED STACK UI MASTERCLASS PASS GUIDANCE';
 const requestOf = (prompt) => prompt.split('USER REQUEST\n\n')[1].split('\n\nGENESIS CONTEXT')[0];
-// A pass prompt's own Stack guidance: the text under its heading, up to the pass run, report or record.
+// A pass prompt's own Stack guidance: the text under its heading, up to the pass run or report.
 const passSection = (prompt, heading) => prompt.split(`\n${heading}\n\n`)[1]
-  ?.split(/\n\n(?:PASS RUN|DEEP RUN|MASTER PASS|PASS REPORT|PASS RECORD)\n\n/u)[0];
+  ?.split(/\n\n(?:PASS RUN|DEEP RUN|MASTER PASS|PASS REPORT)\n\n/u)[0];
 const flat = (text) => text.replace(/\s+/gu, ' ');
 // The `MASTER PASS` section's numbered passes: each pass's title and the request of its own Deep run.
 const masterList = (prompt) => [...prompt.matchAll(/^\d+\. (.+): `prompt --task (\S+) "(.+)"`$/gmu)]
@@ -82,18 +82,9 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
   for (const value of MATERIAL_3) assert.ok(guidance.includes(value), value);
   assert.ok(guidance.includes('https://mobily-enterprises.github.io/jskit-ai/guide/framework/material-3'));
   assert.ok(guidance.includes('`npx jskit check m3`'));
-  // It commits its work as it goes in every run, so its record lands in its last commit, beside the passes added
-  // since Genesis 1.10.21.
-  assert.ok(prompt.trimEnd().endsWith('PASS RECORD\n\n' + [
-    'Only once this pass has finished, and its whole-suite run passed with the',
-    'person\'s OK or the person explicitly accepted finishing without it (the',
-    'report says which), make your last step the Genesis',
-    '`passes done ui-masterclass-pass` operation, invoked as',
-    '`.agents/skills/genesis-ui-masterclass-pass/SKILL.md` says. It records the time, and the',
-    'commit this run started from, in `genesis/passes-added.json`; commit that change as',
-    'the run\'s last commit, so the record lands in the run\'s own history. Do not',
-    'run it for a pass that stopped early, was abandoned, or still has failing checks.',
-  ].join('\n')));
+  // It ends with its report: the person, or the host on their behalf, records it once they declare it finished.
+  assert.match(prompt, /\nPASS REPORT\n/u);
+  assert.doesNotMatch(prompt, /PASS RECORD|passes done/u);
   const deep = await generatePrompt({ projectRoot: root, task: ID, request: DEEP });
   assert.match(deep.prompt, /\nDEEP RUN\n\nWhen the host keeps a plan of its own that the person sees, this run's checklist is that plan, with no second copy; otherwise it is the file `[^`]+\/\.git\/genesis\/passes\/ui-masterclass-pass\.md`\./u);
   // A narrowed request is the task, never the pass.
@@ -103,7 +94,8 @@ test('the UI masterclass pass is a pass of its own: its task, skill, prompt, Mat
 
   const metadata = await readFile(path.join(root, '.agents/skills/genesis-ui-masterclass-pass/agents/openai.yaml'), 'utf8');
   assert.match(metadata, /default_prompt: "Use \$genesis-ui-masterclass-pass to UI masterclass pass the whole app\."/u);
-  const recorded = await recordPassDone({ projectRoot: root, pass: ID, now: new Date('2026-03-01T10:00:00Z') });
+  // Recorded, it lands beside the passes added since Genesis 1.10.21.
+  const recorded = await recordPassDone({ projectRoot: root, passes: [ID], now: new Date('2026-03-01T10:00:00Z') });
   assert.deepEqual(recorded.changedFiles, ['genesis/passes-added.json']);
   assert.equal((await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === ID).lastRun, '2026-03-01T10:00:00Z');
 });
@@ -143,7 +135,7 @@ test('the UI masterclass pass runs only when a person names it: never recommende
     assert.deepEqual(masterList(prompt).map(({ task }) => task), everyOther, String(request));
     assert.match(prompt, /It leaves out the Visual identity and the UI masterclass pass, which run only when a request names them\./u, String(request));
   }
-  // Named, by title, id or without "pass", it runs as its own Deep run in its place in the order, and records itself.
+  // Named, by title, id or without "pass", it runs as its own Deep run in its place in the order.
   const selected = listing.master.runs[0].selectedRequest;
   for (const name of ['UI masterclass pass', 'UI masterclass', 'ui-masterclass-pass', 'ui-masterclass']) {
     const { prompt } = await generatePrompt({ projectRoot: root, task: 'master-pass', request: selected.replace('{passes}', `deslop, ${name}, ui`) });
@@ -153,9 +145,9 @@ test('the UI masterclass pass runs only when a person names it: never recommende
   }
   const ownDeep = (await generatePrompt({ projectRoot: root, task: ID, request: DEEP })).prompt;
   assert.match(ownDeep, /\nDEEP RUN\n/u);
-  assert.match(ownDeep, /`passes done ui-masterclass-pass --from [0-9a-f]{40}` operation/u);
-  const master = await recordPassDone({ projectRoot: root, pass: 'master-pass', passes: ['deslop', ID], now: new Date('2026-03-01T12:00:00Z') });
-  assert.deepEqual(master.passes, [ID, 'deslop']);
+  assert.doesNotMatch(ownDeep, /PASS RECORD|passes done/u);
+  const master = await recordPassDone({ projectRoot: root, passes: ['deslop', ID], master: true, now: new Date('2026-03-01T12:00:00Z') });
+  assert.deepEqual(master.recorded, ['master-pass', ID, 'deslop']);
 });
 
 test("the UI masterclass pass's skill is the portable method, whole: authority, rubric, BE BRAVE, the experts' tick, one plan, shared screens, theming and how it is executed", async (t) => {

@@ -4,24 +4,27 @@ import path from 'node:path';
 import { fail } from './errors.js';
 import { gitContext } from './git.js';
 import { MASTER_PASS, PASSES } from './passes.js';
-import { runGitText } from './process.js';
+import { runGitText, runProcess } from './process.js';
 import { inspectProjectFormatAtRoot } from './project-format.js';
 import { stableJson, writeFileAtomic } from './utils.js';
 
-// When each pass last finished and the commit its run started from, committed with the project so every clone and
-// host sees the same record: `{ "<pass id>": { "lastRun": "<UTC time>", "commit": "<commit>" } }`, and the Master
-// pass's with the passes it ran, `"master-pass": { "lastRun": ..., "commit": ..., "passes": ["<pass id>", ...] }`.
-// `commit` is the full id of the saved commit the run started from (prompt.js's runStartCommit), or null for a run
-// that started before the project's first commit; the pass's next run since its last completed one starts there,
-// whichever later commit happened to carry the record. The pass's own last step writes it, so a pass that never
-// finished is never recorded. An entry holding only a time (for the Master pass, no `commit`) is the shape Genesis
-// wrote before it recorded the start: it still says when the pass last finished, and a warning names the one-time fix.
+// When each pass was last declared finished, committed with the project so every clone and host sees the same record:
+// `{ "<pass id>": { "lastRun": "<UTC time>" } }`, and the Master pass's with the passes it ran,
+// `"master-pass": { "lastRun": ..., "passes": ["<pass id>", ...] }`. A pass is finished only when the person, or the
+// host on their behalf, declares it finished: `genesis passes done` records it then, never the pass's own run. The
+// pass's next run since its last completed one counts from the commit in HEAD's history that carries its entry, the
+// newest commit whose change to the record file adds the entry's text, so a host keeps the commit that carries it
+// apart from any later work. An entry written with `--at` also holds `"commit": "<full id>"`, the commit the pass
+// counts from instead, whichever commit carries it (null, as genesis-compiler 1.10.50 wrote when it knew none: no run
+// since it). An entry that is a bare time is the shape Genesis wrote before 1.10.50, as the pass's own last step: the
+// commit that carries it may hold later work the pass never saw, so it offers no run since it, and a warning names the
+// fix.
 // Two files, so that genesis-compiler 1.10.21 and earlier, which read only `genesis/passes.json` and refuse an id they
 // do not know, never met a pass added since: the passes they knew stay there, and every pass added since, the Master
-// pass among them, is recorded in `genesis/passes-added.json`. Every Genesis before the one that records the start
-// refuses an entry that is not a bare time, in either file, so once a pass is recorded with its start, only a Genesis
-// that records it lists or records that project's passes. This Genesis keeps an entry it does not know, which a
-// newer Genesis wrote, and leaves it unused, so a pass added later never strands it.
+// pass among them, is recorded in `genesis/passes-added.json`. Every Genesis before this one refuses a pass's entry,
+// the Master pass's apart, that holds only its time in an object, in either file, so once a pass is recorded so, only
+// this Genesis or a later one lists or records that project's passes. This Genesis keeps an entry it does not know, which a newer Genesis wrote,
+// and leaves it unused, so a pass added later never strands it.
 export const PASS_RECORD_PATH = 'genesis/passes.json';
 export const ADDED_PASS_RECORD_PATH = 'genesis/passes-added.json';
 
@@ -40,11 +43,11 @@ export function passRecordPath(pass) {
 }
 
 function invalidRecord(file, problem) {
-  fail('PASS_RECORD_INVALID', `${file} ${problem}. It maps pass ids to { "lastRun": <UTC time such as 2026-01-31T09:30:00Z>, "commit": <the full id of the commit the run started from, or null> }, and ${MASTER_PASS.task} to the same with "passes": [<pass id>, ...]; fix or remove the entry.`, { path: file });
+  fail('PASS_RECORD_INVALID', `${file} ${problem}. It maps pass ids to { "lastRun": <UTC time such as 2026-01-31T09:30:00Z> }, with "commit": <the full id of the commit the pass counts from> when --at named one, and ${MASTER_PASS.task} to the same with "passes": [<pass id>, ...]; fix or remove the entry.`, { path: file });
 }
 
 const utcTime = (value) => typeof value === 'string' && UTC_TIME.test(value) && !Number.isNaN(Date.parse(value));
-const startCommit = (value) => value === null || (typeof value === 'string' && COMMIT_ID.test(value));
+const markCommit = (value) => value === null || (typeof value === 'string' && COMMIT_ID.test(value));
 const hasKeys = (value, keys) => value !== null && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 
@@ -73,11 +76,11 @@ async function readRecordFile(root, file) {
 }
 
 /**
- * The project's pass record, from both files: each recorded pass id with the UTC time it last finished and the commit
- * its run started from, and the Master pass's with the passes it ran; as `old`, the entries holding only a time, which
- * Genesis wrote before it recorded the start: they still give the time, with a null commit; and, as `unknown`, the
- * entries this Genesis does not know, which it keeps and does not use. Missing files record none.
- * @returns {Promise<{ record: object, old: { id: string, path: string, entry: object }[], unknown: { id: string, path: string }[] }>}
+ * The project's pass record, from both files: each recorded pass id with its entry, the UTC time it was last declared
+ * finished, the commit it counts from when `--at` named one, and the Master pass's with the passes it ran; as `old`,
+ * the entries that are a bare time, which Genesis wrote before 1.10.50: they still give the time, with a null commit;
+ * and, as `unknown`, the entries this Genesis does not know, which it keeps and does not use. Missing files record none.
+ * @returns {Promise<{ record: object, old: { id: string, path: string }[], unknown: { id: string, path: string }[] }>}
  */
 export async function inspectPassRecord(root) {
   const record = {};
@@ -91,15 +94,15 @@ export async function inspectPassRecord(root) {
       }
       if (passRecordPath(id) !== file) invalidRecord(file, `records ${id}, which belongs in ${passRecordPath(id)}; move the entry there`);
       const master = id === MASTER_PASS.task;
-      const ran = master ? ['passes'] : [];
-      if (master ? hasKeys(value, ['lastRun', 'passes']) && utcTime(value.lastRun) && passList(value.passes) : utcTime(value)) {
-        old.push({ id, path: file, entry: master ? value : { lastRun: value } });
-        record[id] = master ? { lastRun: value.lastRun, commit: null, passes: value.passes } : { lastRun: value, commit: null };
+      if (!master && utcTime(value)) {
+        old.push({ id, path: file });
+        record[id] = { lastRun: value, commit: null };
         continue;
       }
-      if (!hasKeys(value, ['lastRun', 'commit', ...ran]) || !utcTime(value.lastRun) || !startCommit(value.commit)
-        || (master && !passList(value.passes))) {
-        invalidRecord(file, `records ${JSON.stringify(value)} for ${id}, which is not a UTC time with the commit its run started from${master ? ' and the passes it ran' : ''}`);
+      const ran = master ? ['passes'] : [];
+      if (![['lastRun', ...ran], ['lastRun', 'commit', ...ran]].some((keys) => hasKeys(value, keys)) || !utcTime(value.lastRun)
+        || (Object.hasOwn(value, 'commit') && !markCommit(value.commit)) || (master && !passList(value.passes))) {
+        invalidRecord(file, `records ${JSON.stringify(value)} for ${id}, which is not a UTC time, with the full id of a commit or none${master ? ', and the passes it ran' : ''}`);
       }
       record[id] = value;
     }
@@ -108,18 +111,22 @@ export async function inspectPassRecord(root) {
 }
 
 /**
- * What a reader says about entries holding only a time: where each pass's next run since its last completed one would
- * start is unknown, so each offers its whole-app run only until it is recorded again or the entry gets, once, the
- * commit its last run started from.
+ * What a reader says about entries that are a bare time: the pass's own last step wrote each, so the commit that carries
+ * it may hold later work the pass never saw, and each offers its whole-app run only until it is recorded again, at the
+ * commit the person chooses.
  */
 export function oldRecordMessage(old) {
-  const fixes = old.map(({ id, path: file, entry: { lastRun, passes } }) => `in ${file}, "${id}": { "lastRun": `
-    + `"${lastRun}", "commit": "<commit id>"${passes ? `, "passes": ${JSON.stringify(passes)}` : ''} }`);
-  return `The pass record holds only a time for ${old.map(({ id }) => id).join(', ')}: Genesis now counts each pass's run `
-    + 'since its last completed one from the commit that run started from, which these entries do not hold, so these '
-    + 'passes offer their whole-app run only. To keep the run since the last completed one, write each entry once with '
-    + 'the full id (git rev-parse <commit>) of the saved commit its last run started from, or null if it is not known: '
-    + `${fixes.join('; ')}. A pass's next completed run records it as well.`;
+  return `The pass record holds a bare time for ${old.map(({ id }) => id).join(', ')}, as Genesis wrote it before `
+    + '1.10.50, at the end of the pass\'s own run: the commit that carries such an entry may hold later work the pass '
+    + 'never saw, so these passes offer their whole-app run only. To keep the run since the last completed one, record '
+    + `each again at the commit you choose as the one it was finished at: ${old.map(({ id }) => `genesis passes done ${id} --at <commit>`).join('; ')}.`;
+}
+
+/** What a reader says about entries that no commit in HEAD's history carries yet, which offer no run since them. */
+export function uncommittedRecordMessage(ids) {
+  return `The pass record's entries for ${ids.join(', ')} are not committed: each pass recorded without --at counts `
+    + 'its run since its last completed one from the commit that carries its entry, so that run is offered once the '
+    + 'entry is committed.';
 }
 
 /** What a reader says about entries it does not know: a newer Genesis wrote them, and a release that has them uses them. */
@@ -130,19 +137,24 @@ export function unknownRecordMessage(unknown) {
 }
 
 /**
- * Records that `pass` finished now, as its last step, with `from`, the commit its run started from, which its PASS
- * RECORD step names (none for a run that started before the project's first commit); the Master pass records the
- * passes it ran with it, in the order it runs them. Entries this Genesis does not know stay as they are.
+ * Records that `passes` were declared finished now, or, with `master`, that the Master pass that ran them was, which
+ * records it with them, in the order it runs them, and each of them too. The person, or the host on their behalf,
+ * declares a pass finished, never the pass's own run. Each entry holds its time; with `at`, a commit of HEAD's history,
+ * it also holds that commit, which the pass counts from, and otherwise the pass counts from the commit that carries
+ * its entry. The record files are written and left for the caller to commit; with `commitRecord`, Genesis commits
+ * them, and only them, as the person would, with a message naming the passes. Entries this Genesis does not know
+ * stay as they are.
+ * @returns the passes recorded (the Master pass first), their time, `commit`, the commit each counts from where it is
+ * known (`at`, or the commit Genesis made), `committed`, the commit Genesis made or null, and the files changed
  */
-export async function recordProjectPassDone({ projectRoot, pass, passes = [], from = null, now = new Date() } = {}) {
-  if (!RECORDED_IDS.includes(pass)) {
-    fail('PASS_UNKNOWN', `${JSON.stringify(pass)} is not a pass this Genesis knows; use one of ${RECORDED_IDS.join(', ')}; a Genesis release that added it records it.`);
+export async function recordProjectPassDone({ projectRoot, passes = [], master = false, at = null, commitRecord = false, now = new Date() } = {}) {
+  const unknown = passes.find((id) => !RECORDED_IDS.includes(id));
+  if (unknown !== undefined) {
+    fail('PASS_UNKNOWN', `${JSON.stringify(unknown)} is not a pass this Genesis knows; use one of ${RECORDED_IDS.join(', ')}; a Genesis release that added it records it.`);
   }
-  const master = pass === MASTER_PASS.task;
-  if (master ? !passList(passes, PASS_IDS) : passes.length > 0) {
-    fail('PASS_RECORD_PASSES_INVALID', master
-      ? `The ${MASTER_PASS.title} records the passes it ran, each once: name at least one of ${PASS_IDS.join(', ')}.`
-      : `Only the ${MASTER_PASS.title} records the passes it ran; record ${pass} on its own.`);
+  if (!passList(passes, PASS_IDS)) {
+    fail('PASS_RECORD_PASSES_INVALID', `Name each pass to record once, one or more of ${PASS_IDS.join(', ')}; `
+      + `for a ${MASTER_PASS.title}, name ${MASTER_PASS.task} first, then the passes it ran.`);
   }
   const root = (await gitContext(projectRoot)).repositoryRoot;
   const format = await inspectProjectFormatAtRoot(root);
@@ -150,54 +162,101 @@ export async function recordProjectPassDone({ projectRoot, pass, passes = [], fr
     fail('PASS_RECORD_PROJECT_REQUIRED', `Passes are recorded in a current Genesis project; this one is ${format.status} (next action: ${format.action}).`);
   }
   await inspectPassRecord(root);
-  const commit = from === null ? null : await runGitText(root, ['rev-parse', '--verify', '--quiet', `${from}^{commit}`]).catch((error) => {
-    if (error?.code !== 'GIT_EXEC_FAILED') throw error;
-    return fail('PASS_RECORD_COMMIT_INVALID', `${JSON.stringify(from)} is not a commit of this repository; pass --from the commit this run started from, as its PASS RECORD step names it.`, { pass });
-  });
-  const file = passRecordPath(pass);
+  const commit = at === null ? null : await atCommit(root, at);
   const lastRun = now.toISOString().replace(/\.\d{3}Z$/u, 'Z');
-  const ran = MASTER_PASS.order.filter((id) => passes.includes(id));
-  const entries = { ...await readRecordFile(root, file), [pass]: { lastRun, commit, ...(master ? { passes: ran } : {}) } };
-  await writeFileAtomic(path.join(root, file), stableJson(entries));
-  return {
-    status: 'recorded',
-    pass,
-    lastRun,
-    commit,
-    ...(master ? { passes: ran } : {}),
-    path: file,
-    changedFiles: [file],
-  };
+  const mark = commit ? { commit } : {};
+  const ran = master ? MASTER_PASS.order.filter((id) => passes.includes(id)) : passes;
+  const entries = [
+    ...(master ? [[MASTER_PASS.task, { lastRun, ...mark, passes: ran }]] : []),
+    ...ran.map((id) => [id, { lastRun, ...mark }]),
+  ];
+  const byFile = new Map();
+  for (const [id, entry] of entries) byFile.set(passRecordPath(id), { ...byFile.get(passRecordPath(id)), [id]: entry });
+  const changedFiles = [PASS_RECORD_PATH, ADDED_PASS_RECORD_PATH].filter((file) => byFile.has(file));
+  for (const file of changedFiles) {
+    await writeFileAtomic(path.join(root, file), stableJson({ ...await readRecordFile(root, file), ...byFile.get(file) }));
+  }
+  const recorded = entries.map(([id]) => id);
+  const committed = commitRecord ? await commitPassRecord(root, recorded, commit, changedFiles) : null;
+  return { status: 'recorded', recorded, lastRun, commit: commit ?? committed, committed, changedFiles };
+}
+
+// Commits the record files alone, as the person would commit them, whatever else is staged: "Pass finished: <titles>
+// at <commit>", the commit the passes count from, or HEAD, where the work they checked ends. The new commit's full id.
+async function commitPassRecord(root, recorded, commit, files) {
+  const at = commit ?? await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+  const titles = recorded.map((id) => (id === MASTER_PASS.task ? MASTER_PASS : PASSES.find(({ task }) => task === id)).title);
+  const message = `Pass finished: ${titles.join(', ')}${at ? ` at ${await runGitText(root, ['rev-parse', '--short', at])}` : ''}`;
+  const git = (args) => runProcess('git', args, { cwd: root, env: process.env, code: 'PASS_RECORD_COMMIT_FAILED' });
+  await git(['add', '--', ...files]);
+  await git(['commit', '--quiet', '--message', message, '--only', '--', ...files]);
+  return runGitText(root, ['rev-parse', 'HEAD']);
+}
+
+// The full id of the commit `--at` names, which HEAD's history must hold.
+async function atCommit(root, at) {
+  const commit = await gitOrEmpty(root, ['rev-parse', '--verify', '--quiet', `${at}^{commit}`]);
+  if (!commit || !await inHeadHistory(root, commit)) {
+    fail('PASS_RECORD_COMMIT_INVALID', `${JSON.stringify(at)} is not a commit in HEAD's history; name one that is with --at (git log lists them), or leave --at out to count from the commit that carries the record.`);
+  }
+  return commit;
 }
 
 /**
- * Where each pass's run since its last completed one starts: the commit that run started from, as its record holds
- * it, by its short id, with the commits on HEAD since it; null when the record holds no commit or HEAD's history no
- * longer holds it, as after a history rewrite. Each distinct commit is looked up once.
+ * Where each pass's run since its last completed one starts, by the commit's short id, with the commits on HEAD since
+ * it: the commit its entry names (`--at`), while HEAD's history holds it, and otherwise the commit in HEAD's history
+ * that carries its entry; null for an entry with neither, such as one not committed yet, a null commit or a bare time.
+ * Each distinct commit is looked up once, and each record file's text at HEAD is read once.
  * @param {string} root the project's repository root
- * @param {[string, string | null][]} starts each pass id with the commit its last run started from, from readPassRecord
+ * @param {[string, object | null][]} entries each pass id with its entry, as inspectPassRecord gives it, or null
  * @returns {Promise<Map<string, { commit: string, commitsSince: number } | null>>} by pass id
  */
-export async function passRecordStarts(root, starts) {
-  const distinct = [...new Set(starts.map(([, commit]) => commit).filter(Boolean))];
+export async function passRecordStarts(root, entries) {
+  const atHead = new Map();
+  const headText = (file) => {
+    if (!atHead.has(file)) atHead.set(file, gitOrEmpty(root, ['show', `HEAD:${file}`]));
+    return atHead.get(file);
+  };
+  const marks = await Promise.all(entries.map(async ([id, entry]) => [id, !entry ? null
+    : Object.hasOwn(entry, 'commit') ? entry.commit : await carrierCommit(root, id, entry, headText)]));
+  const distinct = [...new Set(marks.map(([, commit]) => commit).filter(Boolean))];
   const found = new Map(await Promise.all(distinct.map(async (commit) => [commit, await commitSince(root, commit)])));
-  return new Map(starts.map(([pass, commit]) => [pass, commit ? found.get(commit) : null]));
+  return new Map(marks.map(([id, commit]) => [id, commit ? found.get(commit) : null]));
 }
 
 /** Where one pass's run since its last completed one starts, as passRecordStarts finds it. */
-export async function passRecordStart(root, pass, commit) {
-  return (await passRecordStarts(root, [[pass, commit]])).get(pass);
+export async function passRecordStart(root, pass, entry) {
+  return (await passRecordStarts(root, [[pass, entry]])).get(pass);
 }
 
-// A commit's short id and the commits on HEAD since it, while HEAD's history holds it; otherwise null. The merge base
-// of a commit with HEAD is that commit exactly when HEAD's history holds it, and Git fails for a repository without
-// commits and a commit it does not have.
-async function commitSince(root, commit) {
-  const base = await runGitText(root, ['merge-base', commit, 'HEAD']).catch((error) => {
+// The commit in HEAD's history that carries an entry holding no commit: the newest commit whose change to the record
+// file adds the entry's text, as Genesis writes it, while HEAD's file holds that text; null otherwise, as before the
+// entry is committed. Git's pickaxe finds the newest commit that changed how often the file holds that text, which is
+// the one that added it while HEAD holds it.
+async function carrierCommit(root, id, entry, headText) {
+  const file = passRecordPath(id);
+  const text = stableJson({ [id]: entry }).slice(2, -3);
+  if (!(await headText(file)).includes(text)) return null;
+  return (await gitOrEmpty(root, ['log', '-1', '--format=%H', `-S${text}`, 'HEAD', '--', file])) || null;
+}
+
+// Git's output, or '' where Git fails, as for a repository without commits and a commit it does not have.
+function gitOrEmpty(root, args) {
+  return runGitText(root, args).catch((error) => {
     if (error?.code === 'GIT_EXEC_FAILED') return '';
     throw error;
   });
-  if (base !== commit) return null;
+}
+
+// Whether HEAD's history holds a commit, by its full id: the merge base of a commit with HEAD is that commit exactly
+// when it does.
+async function inHeadHistory(root, commit) {
+  return await gitOrEmpty(root, ['merge-base', commit, 'HEAD']) === commit;
+}
+
+// A commit's short id and the commits on HEAD since it, while HEAD's history holds it; otherwise null.
+async function commitSince(root, commit) {
+  if (!await inHeadHistory(root, commit)) return null;
   const [short, count] = await Promise.all([
     runGitText(root, ['rev-parse', '--short', commit]),
     runGitText(root, ['rev-list', '--count', `${commit}..HEAD`]),

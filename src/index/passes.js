@@ -3,13 +3,13 @@
  * Each is a prompt task (`task`) with a workflow skill (`genesis-<task>`) and a Stack section (`section`), whose prose
  * the selected components add to the task's prompt under `heading`. `request` is the pass request, which names the
  * whole app: a pass covers the whole app, reading every file of it, and its run there asks for it deeply
- * (deepRequest); Genesis records a pass only when its prompt carries one of its runs' requests. The task's request
- * when none is given is that run's (prompt.js), except for Deslop and the UI pass, whose bare task stays the agent's
- * own changes, and the review, which keeps its own.
+ * (deepRequest); only a prompt that carries one of its runs' requests is the pass, which the person or the host records
+ * once they declare it finished. The task's request when none is given is that run's (prompt.js), except for Deslop
+ * and the UI pass, whose bare task stays the agent's own changes, and the review, which keeps its own.
  * A host lists the passes with inspectPasses() and decides itself when to offer one: `recommend` is a hint
  * (`when`: `after-change`, `periodic` or `on-request`), never a schedule. A host may also run a pass over the
- * changes since a base commit it chooses, such as where a piece of work started (baseRequest); Genesis never records
- * those runs, so they never move the pass's last completed run.
+ * changes since a base commit it chooses, such as where a piece of work started (baseRequest); those runs are never
+ * the pass's own, so they are never recorded and never move the pass's last completed run.
  * `selfContained` marks a pass whose prompt carries all its instructions, without its skill: it was a task before it
  * was a pass, so it still runs as that task, and over a base, where the Genesis that serves the project lacks the pass.
  * `onlyWhenNamed` marks a pass that runs only when a person asks for it by name: its recommendation is `on-request`,
@@ -173,7 +173,7 @@ export function deepRequest(pass, commit = null) {
 
 /**
  * The request of a run over the changes since a base commit a host chooses, judged against the whole app, or of its
- * deep form; `{base}` stands for the commit. Genesis never records these runs.
+ * deep form; `{base}` stands for the commit. These runs are never recorded.
  * @param {{ title: string }} pass
  * @param {boolean} [deep]
  */

@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+
+import { generatePrompt, inspectPasses, recordPassDone } from '../src/index.js';
+import { passRecordPath } from '../src/index/pass-record.js';
+import { MASTER_PASS, PASSES } from '../src/index/passes.js';
+import { runCliInProcess, testProject } from './helpers.js';
+
+const exec = promisify(execFile);
+const git = async (root, args) => (await exec('git', ['-c', 'user.name=Genesis Test', '-c', 'user.email=genesis@example.test', ...args], { cwd: root })).stdout.trim();
+const commitAll = async (root, message) => {
+  await git(root, ['add', '-A']);
+  await git(root, ['commit', '-q', '--allow-empty', '-m', message]);
+  return git(root, ['rev-parse', 'HEAD']);
+};
+const short = (root, commit) => git(root, ['rev-parse', '--short', commit]);
+const flat = (text) => text.replace(/\s+/gu, ' ');
+const readJson = async (root, file) => JSON.parse(await readFile(path.join(root, file), 'utf8'));
+// `--commit` commits as the person would, with the repository's own identity; no machine-wide Git settings.
+const OWN_GIT = { environment: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } };
+
+async function succeeds(args, options) {
+  const result = await runCliInProcess(args, options);
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+const done = async (root, args, options) => JSON.parse((await succeeds(['passes', 'done', ...args, '--project-root', root, '--json'], options)).stdout);
+
+// A pass's run since its last completed one, as the listing offers it: its commit and the commits since, or null.
+async function since(root, id) {
+  const listing = await inspectPasses({ projectRoot: root });
+  const runs = id === MASTER_PASS.task ? listing.master.runs : listing.passes.find((pass) => pass.id === id).runs;
+  const run = runs.find((entry) => entry.id === 'since-last');
+  return run ? { commit: run.commit, commitsSince: run.commitsSince } : null;
+}
+
+// A project with two commits, `first` and `head`, whose own Git settings name who commits.
+async function committedProject(t) {
+  const root = await testProject(t, { stack: [] });
+  await writeFile(path.join(root, '.gitignore'), 'node_modules/\n.genesis/\n');
+  await git(root, ['config', 'user.name', 'Genesis Test']);
+  await git(root, ['config', 'user.email', 'genesis@example.test']);
+  const first = await commitAll(root, 'A project');
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src/work.js'), 'export const work = 1;\n');
+  const head = await commitAll(root, 'Later work');
+  return { root, first, head };
+}
+
+test('a pass run ends with its report: no PASS RECORD step, and the person or the host declares it finished', async (t) => {
+  const { root, head } = await committedProject(t);
+  // Every pass, and the Master pass, completed once, so each offers its run since then beside its whole run.
+  const files = {};
+  for (const id of [...PASSES.map(({ task }) => task), MASTER_PASS.task]) {
+    (files[passRecordPath(id)] ??= {})[id] = {
+      lastRun: '2026-12-13T08:00:00Z', commit: head, ...(id === MASTER_PASS.task ? { passes: ['deslop'] } : {}),
+    };
+  }
+  for (const [file, record] of Object.entries(files)) await writeFile(path.join(root, file), JSON.stringify(record));
+  await commitAll(root, 'The records');
+  const listing = await inspectPasses({ projectRoot: root });
+  const runs = [
+    ...listing.passes.flatMap((pass) => pass.runs.map((run) => [pass.id, run])),
+    ...listing.master.runs.map((run) => [MASTER_PASS.task, run]),
+  ];
+  assert.deepEqual([...new Set(runs.map(([, run]) => run.id))], ['whole', 'since-last']);
+  assert.equal(runs.length, 2 * (PASSES.length + 1));
+  for (const [task, run] of runs) {
+    const { prompt } = await generatePrompt({ projectRoot: root, task, request: run.request });
+    const name = `${task} ${run.id}`;
+    assert.match(prompt, /\nPASS REPORT\n/u, name);
+    assert.doesNotMatch(prompt, /PASS RECORD|passes done/u, name);
+    assert.ok(flat(prompt).includes('You never record the pass: the run ends with its report, and the pass is finished '
+      + 'only when the person, or the host on their behalf, declares it finished, which records it.'), name);
+  }
+});
+
+test('passes done <pass> --at <commit> records exactly that commit, and the pass counts from it', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  const recorded = await done(root, ['deslop', '--at', first]);
+  assert.deepEqual(recorded, {
+    status: 'recorded', recorded: ['deslop'], lastRun: recorded.lastRun, commit: first, committed: null,
+    changedFiles: ['genesis/passes.json'],
+  });
+  assert.match(recorded.lastRun, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u);
+  assert.deepEqual(await readJson(root, 'genesis/passes.json'), { deslop: { lastRun: recorded.lastRun, commit: first } });
+  // Any name of the commit records its full id.
+  assert.match(
+    (await succeeds(['passes', 'done', 'review', '--at', await short(root, first), '--project-root', root])).stdout,
+    new RegExp(`^review: recorded \\S+Z at ${first} in genesis/passes-added\\.json$`, 'mu'),
+  );
+  // Whichever commit carries the record, the pass counts from the commit --at named.
+  await commitAll(root, 'The records');
+  await commitAll(root, 'Even later work');
+  assert.deepEqual(await since(root, 'review'), { commit: await short(root, first), commitsSince: 3 });
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, first), commitsSince: 3 });
+  assert.notEqual(head, first);
+});
+
+test('passes done refuses an --at that is not a commit in HEAD\'s history, naming the fix', async (t) => {
+  const { root, head } = await committedProject(t);
+  // A commit Git has whose history is not HEAD's.
+  const elsewhere = await git(root, ['commit-tree', `${head}^{tree}`, '-p', head, '-m', 'Another branch']);
+  for (const at of ['0000000', 'no-such-branch', elsewhere]) {
+    const refused = await runCliInProcess(['passes', 'done', 'deslop', '--at', at, '--project-root', root]);
+    assert.equal(refused.code, 1, at);
+    assert.equal(refused.stderr.trim(), `PASS_RECORD_COMMIT_INVALID: "${at}" is not a commit in HEAD's history; `
+      + 'name one that is with --at (git log lists them), or leave --at out to count from the commit that carries the record.', at);
+  }
+  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
+});
+
+test('a pass recorded without --at holds only its time, and counts from the commit that carries it', async (t) => {
+  const { root } = await committedProject(t);
+  const written = await done(root, ['deslop']);
+  assert.deepEqual(written, {
+    status: 'recorded', recorded: ['deslop'], lastRun: written.lastRun, commit: null, committed: null,
+    changedFiles: ['genesis/passes.json'],
+  });
+  assert.deepEqual(await readJson(root, 'genesis/passes.json'), { deslop: { lastRun: written.lastRun } });
+  // Not committed yet: no commit carries it, so it offers no run since it, and the listing says why.
+  assert.equal(await since(root, 'deslop'), null);
+  const uncommitted = (await inspectPasses({ projectRoot: root })).warnings.filter(({ code }) => code === 'PASS_RECORD_UNCOMMITTED');
+  assert.deepEqual(uncommitted.map(({ message }) => message), ['The pass record\'s entries for deslop are not committed: '
+    + 'each pass recorded without --at counts its run since its last completed one from the commit that carries its '
+    + 'entry, so that run is offered once the entry is committed.']);
+  // A record committed right after the work marks that commit; later commits count.
+  const record = await commitAll(root, 'Pass finished: Deslop');
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, record), commitsSince: 0 });
+  assert.deepEqual((await inspectPasses({ projectRoot: root })).warnings, []);
+  await writeFile(path.join(root, 'src/later.js'), 'export const later = 1;\n');
+  await commitAll(root, 'Later work');
+  await commitAll(root, 'More work');
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, record), commitsSince: 2 });
+  const listed = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'deslop').runs[1];
+  assert.equal(listed.request, `Deslop deeply: the changes since commit ${await short(root, record)}, judged against the whole app.`);
+  // Recorded again, at a later time, it counts from the commit that carries the new entry. (Recorded within the same
+  // second, the entry's text would not change, and it would still count from the first record's commit.)
+  await recordPassDone({ projectRoot: root, passes: ['deslop'], now: new Date(Date.parse(written.lastRun) + 60_000) });
+  const again = await commitAll(root, 'Pass finished: Deslop, again');
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, again), commitsSince: 0 });
+});
+
+test('a squash that folds the work and its record into one commit marks that squash', async (t) => {
+  const { root, head } = await committedProject(t);
+  await writeFile(path.join(root, 'src/review-fix.js'), 'export const fixed = true;\n');
+  await commitAll(root, 'The review fixes');
+  await done(root, ['review', '--commit'], OWN_GIT);
+  // A host's save folds the session's commits into one.
+  await git(root, ['reset', '-q', '--soft', head]);
+  const squash = await commitAll(root, 'Save: the review');
+  assert.deepEqual(await since(root, 'review'), { commit: await short(root, squash), commitsSince: 0 });
+  await commitAll(root, 'Later work');
+  assert.deepEqual(await since(root, 'review'), { commit: await short(root, squash), commitsSince: 1 });
+});
+
+// Why a host keeps the boundary: the record marks the commit that carries it, so work folded into that commit after the
+// pass finished counts as checked.
+test('a record committed with later unrelated work marks that commit', async (t) => {
+  const { root } = await committedProject(t);
+  await done(root, ['deslop']);
+  await writeFile(path.join(root, 'src/unrelated.js'), 'export const unrelated = 1;\n');
+  const mixed = await commitAll(root, 'The record and later unrelated work');
+  assert.deepEqual(await since(root, 'deslop'), { commit: await short(root, mixed), commitsSince: 0 });
+});
+
+test('passes done records several passes, or the Master pass and each pass it names, at one commit', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  // An entry of another pass stays as it is.
+  const security = { lastRun: '2026-12-01T08:00:00Z', commit: head };
+  await writeFile(path.join(root, 'genesis/passes.json'), JSON.stringify({ 'security-pass': security }));
+  const master = await done(root, ['master-pass', '--at', first, 'deslop', 'review']);
+  const { lastRun } = master;
+  assert.deepEqual(master, {
+    status: 'recorded', recorded: ['master-pass', 'review', 'deslop'], lastRun, commit: first, committed: null,
+    changedFiles: ['genesis/passes.json', 'genesis/passes-added.json'],
+  });
+  assert.deepEqual(await readJson(root, 'genesis/passes.json'), { deslop: { lastRun, commit: first }, 'security-pass': security });
+  assert.deepEqual(await readJson(root, 'genesis/passes-added.json'), {
+    'master-pass': { lastRun, commit: first, passes: ['review', 'deslop'] },
+    review: { lastRun, commit: first },
+  });
+  for (const id of ['deslop', 'review', 'master-pass']) assert.deepEqual(await since(root, id), { commit: await short(root, first), commitsSince: 1 }, id);
+  // Without --at, each entry holds its time and counts from the commit that carries it.
+  const several = await done(root, ['ux-pass', 'test-pass']);
+  assert.deepEqual(several.recorded, ['ux-pass', 'test-pass']);
+  assert.deepEqual((await readJson(root, 'genesis/passes.json'))['ux-pass'], { lastRun: several.lastRun });
+  assert.deepEqual((await readJson(root, 'genesis/passes-added.json'))['test-pass'], { lastRun: several.lastRun });
+  const masterAgain = await done(root, ['master-pass', 'security-pass']);
+  assert.deepEqual(await readJson(root, 'genesis/passes-added.json').then((record) => record['master-pass']), { lastRun: masterAgain.lastRun, passes: ['security-pass'] });
+  const record = await commitAll(root, 'The records');
+  for (const id of ['ux-pass', 'test-pass', 'security-pass', 'master-pass']) assert.deepEqual(await since(root, id), { commit: await short(root, record), commitsSince: 0 }, id);
+  // The Master pass comes first, with at least one pass; a pass is named once.
+  for (const passes of [['master-pass'], ['deslop', 'master-pass', 'review'], ['deslop', 'deslop'], ['master-pass', 'review', 'review']]) {
+    const refused = await runCliInProcess(['passes', 'done', ...passes, '--project-root', root]);
+    assert.equal(refused.code, 1, passes.join(' '));
+    assert.match(refused.stderr, /^PASS_RECORD_PASSES_INVALID: /mu, passes.join(' '));
+  }
+});
+
+test('passes done --request records the passes a run request ran, recognised as its prompt recognises them', async (t) => {
+  const { root, first } = await committedProject(t);
+  // A pass's whole run, alone or after a host's framing.
+  let result = await done(root, ['--request', '[Host role: Senior.]\nPerform the plan.\n\nSecurity pass the whole app deeply.', '--at', first]);
+  assert.deepEqual([result.status, result.recorded, result.commit], ['recorded', ['security-pass'], first]);
+  // Its run since its last completed one, as the listing offers it.
+  const sinceLast = (await inspectPasses({ projectRoot: root })).passes.find(({ id }) => id === 'security-pass').runs[1];
+  assert.equal(sinceLast.id, 'since-last');
+  assert.deepEqual((await done(root, ['--request', sinceLast.request])).recorded, ['security-pass']);
+  // A Master pass's run records it with the passes its request selects, in the Master order, and each of them.
+  const { master } = await inspectPasses({ projectRoot: root });
+  result = await done(root, ['--request', master.runs[0].selectedRequest.replace('{passes}', 'deslop, review')]);
+  assert.deepEqual(result.recorded, ['master-pass', 'review', 'deslop']);
+  assert.deepEqual((await readJson(root, 'genesis/passes-added.json'))['master-pass'].passes, ['review', 'deslop']);
+  // Without names, every pass it runs but those that run only when named.
+  result = await done(root, ['--request', 'Master pass the whole app.']);
+  assert.deepEqual(result.recorded, ['master-pass', ...master.passes]);
+  assert.match(
+    (await succeeds(['passes', 'done', '--request', 'Deslop the whole app deeply.', '--project-root', root])).stdout,
+    /^deslop: recorded \S+Z in genesis\/passes\.json; it counts from the commit that carries it$/mu,
+  );
+});
+
+test('passes done --request records nothing for a request that is not a pass run, and says so with its own exit status', async (t) => {
+  const { root, first } = await committedProject(t);
+  for (const request of ['Deslop the whole app.', 'Deslop the last commit', 'Fix the sign-in page',
+    `Security pass: the changes since base commit ${first}, judged against the whole app.`]) {
+    const json = await runCliInProcess(['passes', 'done', '--request', request, '--project-root', root, '--json']);
+    assert.equal(json.code, 3, request);
+    assert.deepEqual(JSON.parse(json.stdout), { status: 'not-a-pass', recorded: [], commit: null }, request);
+    const text = await runCliInProcess(['passes', 'done', '--request', request, '--commit', '--project-root', root], OWN_GIT);
+    assert.equal(text.code, 3, request);
+    assert.equal(text.stdout, 'Not a pass run: nothing recorded.\n', request);
+  }
+  await assert.rejects(readFile(path.join(root, 'genesis/passes.json')), { code: 'ENOENT' });
+  await assert.rejects(readFile(path.join(root, 'genesis/passes-added.json')), { code: 'ENOENT' });
+  assert.equal(await git(root, ['rev-list', '--count', 'HEAD']), '2');
+  // A request names the passes itself, so it takes no pass names beside it.
+  for (const args of [['passes', 'done', 'deslop', '--request', 'Deslop the whole app deeply.'], ['passes', 'done', '--at', first]]) {
+    const refused = await runCliInProcess([...args, '--project-root', root]);
+    assert.equal(refused.code, 1, args.join(' '));
+    assert.match(refused.stderr, /^CLI_PASSES_ACTION_REQUIRED: /mu, args.join(' '));
+  }
+});
+
+test('passes done --commit commits only the record, as one commit naming the passes, which then counts from it', async (t) => {
+  const { root, first, head } = await committedProject(t);
+  // Other work, staged or not, stays as it is.
+  await writeFile(path.join(root, 'staged.js'), 'export const staged = 1;\n');
+  await git(root, ['add', 'staged.js']);
+  await writeFile(path.join(root, 'loose.js'), 'export const loose = 1;\n');
+  const result = await done(root, ['test-pass', '--commit'], OWN_GIT);
+  const record = await git(root, ['rev-parse', 'HEAD']);
+  assert.deepEqual(result, {
+    status: 'recorded', recorded: ['test-pass'], lastRun: result.lastRun, commit: record, committed: record,
+    changedFiles: ['genesis/passes-added.json'],
+  });
+  assert.equal(await git(root, ['rev-parse', 'HEAD^']), head);
+  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Test pass at ${await short(root, head)}`);
+  assert.equal(await git(root, ['show', '--name-only', '--format=', 'HEAD']), 'genesis/passes-added.json');
+  assert.equal(await git(root, ['status', '--porcelain']), 'A  staged.js\n?? loose.js');
+  assert.deepEqual(await since(root, 'test-pass'), { commit: await short(root, record), commitsSince: 0 });
+  // With --at, the record counts from that commit, and the message names it and every pass recorded.
+  const master = await done(root, ['master-pass', 'deslop', 'review', '--at', first, '--commit'], OWN_GIT);
+  const second = await git(root, ['rev-parse', 'HEAD']);
+  assert.deepEqual([master.commit, master.committed], [first, second]);
+  assert.equal(await git(root, ['log', '-1', '--format=%s']), `Pass finished: Master pass, Review, Deslop at ${await short(root, first)}`);
+  assert.equal(await git(root, ['show', '--name-only', '--format=', 'HEAD']), 'genesis/passes-added.json\ngenesis/passes.json');
+  assert.match(
+    (await succeeds(['passes', 'done', 'ux-pass', '--commit', '--project-root', root], OWN_GIT)).stdout,
+    /^ux-pass: recorded \S+Z at [0-9a-f]{40} in genesis\/passes\.json, committed as [0-9a-f]{40}$/mu,
+  );
+});

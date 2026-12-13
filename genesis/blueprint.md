@@ -315,11 +315,11 @@ lighter run of it. As prompt tasks, a bare Deslop or UI pass keeps
 to the agent's own changes, a bare review keeps to the relationship between
 Blueprint, code, Program and tests, the identity, quality, data, security, user
 experience, speed, test and UI masterclass tasks default to their pass, and any of them can be
-narrowed to a section or explicit commits; only a pass's own runs are recorded.
+narrowed to a section or explicit commits; only a pass's own runs are the pass.
 The review was a task before it was a pass and still runs as one where the
 Genesis that serves the project predates its pass. A host may also run any pass over the
 changes since a base it chooses, such as where a piece of work started; Genesis
-writes that request too and never records such a run, so it never moves the
+writes that request too, and such a run is never recorded, so it never moves the
 pass's last completed run. A run over changes carries in full only the
 subsystems and Program explanations those changes touch and names every other
 one by its place, so its prompt stays the size of the change and loses nothing.
@@ -349,8 +349,8 @@ the ones a person names, one after another in a fixed order
 its changes passing in one run before the next starts and a pass's questions stopping it until they are
 answered; the whole test suite runs once, at its end, only with the person's
 OK; it keeps a ledger so an interrupted Master pass
-continues, records every pass and itself only after that run passed or the
-person accepted finishing without it, gives one combined report,
+continues, gives one combined report, is recorded with every pass it ran once
+it is declared finished,
 and, once one has completed, also runs over the changes since it, each pass
 checking every changed file, the code around it and the whole app for what
 those changes duplicate or leave dead.
@@ -403,14 +403,19 @@ engineering approach and sanity checks guide; selected technologies add where
 each piece lives. A host lists the passes, with a title, a description and a
 recommendation hint each, from Genesis instead of naming them, and decides
 itself when to offer one; it offers the runs Genesis lists, sending each run's
-request as written. Each pass run's last step records when it finished, and the saved commit its
-run started from, in the project's committed pass record, and a pass that never
-finished is never recorded; the listing reports that time, so a host can show
+request as written. A pass is finished only when it is declared finished, by
+the person or by the host on their behalf, never by the agent's own last step,
+since the person's review and later fixes may follow the run's report; Vibe64
+declares it when the person archives a completed pass plan. Declaring it
+records the time in the project's committed pass record, with one command that
+can also commit the record alone, so a person without a host commits the pass's
+work and then records it; the listing reports that time, so a host can show
 which passes have not run for too long, and the next run since the last one
-starts from that commit, whichever later commit carried the record, so a save
-that folds a session's work in after others' saves never skips a change the
-pass did not see. A record holding only a time, as Genesis wrote it before,
-offers the whole run only, with a warning that names the one-time fix. The
+counts from the commit that carries the record, so a host keeps that commit
+apart from later work. A record may instead name the commit it counts from, to
+repair one that landed with later work. A record that is a bare time, as
+Genesis wrote it before, offers the whole run only, with a warning that names
+the fix. The
 running Genesis serves every project, whatever `genesis-compiler` its
 `package.json` declares, so every project gets every pass it has; only
 Genesis's own source repository serves its own skills and passes, and gets

@@ -34,8 +34,8 @@ deeply.`, and the run since its last completed one, both recorded in
 (`UI masterclass pass the Orders section`), the agent's own changes or explicit
 commits; a narrowed run is the task, never recorded as the pass. It commits its
 own work as it goes, one screen or small group of screens per step, as every
-pass's run does, so its `PASS RECORD` step commits the record as the run's last
-commit.
+pass's run does, and ends with its report: it is recorded once the person, or
+the host on their behalf, declares it finished.
 
 ```bash
 genesis prompt --task ui-masterclass-pass

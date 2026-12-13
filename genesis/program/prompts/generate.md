@@ -130,13 +130,15 @@ the Genesis that serves the project cannot run it (`unavailable`) and its runs
 (`genesis.passes.v1`), so a host lists the passes and decides when to recommend
 one without naming them. A pass offers up to two runs, each with a request
 Genesis writes and both reading every file of their scope: the whole app
-(`<pass request> deeply.`); and, while the commit that recorded its last
-completed run is in `HEAD`'s history, the changes since that commit judged
-against the whole app (`<pass title> deeply: the changes since commit
-<commit>, judged against the whole app.`, from the commit the last completed
-run started from, as its record holds it, while `HEAD`'s history holds it:
-`passRecordStarts()` checks each distinct commit once and walks no history). There is no lighter run of a pass, and the pass request alone is
-the task, never recorded. Each run's prompt also gets a `DEEP RUN`
+(`<pass request> deeply.`); and, once a commit in `HEAD`'s history marks its
+last completed run, the changes since that commit judged against the whole app
+(`<pass title> deeply: the changes since commit <commit>, judged against the
+whole app.`; `passRecordStarts()` finds the commit: the one the entry names,
+while `HEAD`'s history holds it, or else the commit that carries the entry, the
+newest whose change to the record file adds the entry's text, by one
+`git log -1 -S` search from `HEAD`, and counts the commits since each distinct
+commit once). There is no lighter run of a pass, and the pass request alone is
+the task, never the pass. Each run's prompt also gets a `DEEP RUN`
 section: where its checklist lives (the plan the host keeps for the person to
 see, when it keeps one, with no second copy; otherwise a file in Git's own
 directory for the worktree), the folder beside that file that always keeps its
@@ -148,25 +150,31 @@ part ticked only when each of its files was; checklist first, ticks only with
 evidence a reader can check, parts given to several agents where the host can
 run them, small commits, lint and the tests covering the pass's changes in one
 run, then one whole-suite run only with the person's OK at the end, a report that opens with the checklist count); each pass skill's own `## Deep run` adds only its lens's
-items. Its `PASS RECORD` step commits the record as the run's last commit. A prompt whose
-request is one of them, alone or as its last paragraph, gets a `PASS RUN`
-scope section and, when the Genesis that serves the project runs and records passes, a
-`PASS RECORD` step: once the pass has finished and its whole-suite run passed
-with the person's OK, or the person explicitly accepted finishing without it
-(the shared `prompts/pass-report.txt` asks that question once, at the end),
-`genesis passes done <pass> --from <commit>` writes `{ "lastRun": <UTC time>, "commit": <full commit id or null> }`
-to the committed `genesis/passes.json` for the passes Genesis 1.10.21 knew, which it reads, and to
-`genesis/passes-added.json` for every pass added since (`passRecordPath()`). The step names the commit
-`runStartCommit()` chose when it wrote the prompt: the newest commit of `HEAD`'s history that a
-remote-tracking branch holds (the saved history, where a host folds a session's commits into one at each
-save), `HEAD` where none shares its history, and none before the first commit, so it is never later than
-the run's real start. Listing and recording refuse a malformed entry with `PASS_RECORD_INVALID`; an entry
-holding only a time, as Genesis wrote it before it recorded the start, still gives the time, offers the whole
-run only and warns with `PASS_RECORD_OLD`, naming the JSON to write once (`oldRecordMessage()`), in every
-listing's `warnings` and every pass and Master pass prompt. Every Genesis before this record refuses its new
-entries, so only a Genesis that records the start serves such a project. An entry this Genesis does not
-know is kept and unused, and a prompt warns with `PASS_RECORD_UNKNOWN`, naming the update
-(`inspectPassRecord()`). No other request, such as a bare Deslop or one commit, is recorded.
+items. A prompt whose request is one of them, alone or as its last paragraph,
+gets a `PASS RUN` scope section, and no prompt asks the agent to record the
+pass: a run ends with its report, and the pass is finished only when the person,
+or the host on their behalf, declares it finished (Vibe64 when the person
+archives a completed pass plan). `genesis passes done <pass...>`,
+`genesis passes done master-pass <pass...>` or `genesis passes done --request
+<run request>` (`recordPassDone()`, which recognises a request's passes with
+`requestedPasses()`, as a prompt recognises its run, and returns `not-a-pass`,
+exit status 3, for any other request) writes `{ "lastRun": <UTC time> }`, with
+`"commit": <full id>` for `--at`, to the committed `genesis/passes.json` for
+the passes Genesis 1.10.21 knew, which it reads, and to
+`genesis/passes-added.json` for every pass added since (`passRecordPath()`);
+`--commit` commits those files alone, "Pass finished: <titles> at <commit>".
+A pass recorded without `--at` counts from the commit that carries its entry,
+so a host keeps that commit apart from later work; an entry no commit carries
+yet offers no run since it and the listing warns with
+`PASS_RECORD_UNCOMMITTED`. Listing and recording refuse a malformed entry with
+`PASS_RECORD_INVALID`; an entry that is a bare time, as Genesis wrote it before
+1.10.50, still gives the time, offers the whole run only and warns with
+`PASS_RECORD_OLD`, naming its fix, `genesis passes done <pass> --at <commit>`
+(`oldRecordMessage()`), in every listing's `warnings` and every pass and Master
+pass prompt. Every Genesis before this one refuses an entry holding only its
+time in an object, so only this Genesis or a later one serves such a project.
+An entry this Genesis does not know is kept and unused, and a prompt warns with
+`PASS_RECORD_UNKNOWN`, naming the update (`inspectPassRecord()`).
 Every pass task's prompt, whatever its request, carries `prompts/pass-report.txt`
 as its `PASS REPORT` section: the pass ends finished (everything found within
 its scope fixed and proven, each fix by a test seen to fail first, and a test
@@ -192,7 +200,7 @@ chose, `<pass title>: the changes since base commit <hash>, judged against the
 whole app.` or its deep form (`baseRequest()`, listed as each pass's
 `sinceBase`); it refuses a base that is not a commit with
 `PASS_REQUEST_INVALID`, scopes the run to `git diff <base>`, and never adds a
-`PASS RECORD` step, so the pass's last completed run never moves.
+record, so the pass's last completed run never moves.
 A pass marked `onlyWhenNamed`, the identity or the UI masterclass pass, runs only when a person
 names it: its `recommend.when` is `on-request`, its `sinceBase` is null and
 `baseRun()` refuses its base requests with `PASS_REQUEST_INVALID`, so no host
@@ -223,11 +231,12 @@ Master ledger's path in Git's own directory; it never copies the `DEEP RUN`
 guidance, which each pass's own prompt carries. Run since the last Master
 pass, each pass's request is `<pass title> deeply: the changes since commit
 <commit>, judged against the whole app.`, the form of the pass's own run since
-its last completed one, which that pass's prompt recognises and records as its
-own run over those changes. `genesis passes done master-pass --from <commit> <pass...>`
-records it as `{ "lastRun": <time>, "commit": <the commit it started from>, "passes": [<ids in the Master order>] }`
-after each pass recorded itself; its passes end with lint and the tests covering
-their changes in one run, and it asks once, at its end, about the whole-suite run, recording every pass after it. A pass that ends with questions for the person
+its last completed one, which that pass's prompt recognises as its own run
+over those changes. `genesis passes done master-pass <pass...>` records it as
+`{ "lastRun": <time>, "passes": [<ids in the Master order>] }`, and each of
+those passes, once it is declared finished; neither it nor its passes record
+themselves. Its passes end with lint and the tests covering their changes in
+one run, and it asks once, at its end, about the whole-suite run. A pass that ends with questions for the person
 stops the Master pass there, unless the person said to pick the
 recommendation.
 The listing sizes each pass's whole run and each Master run with `files` and `lines`,
@@ -319,8 +328,8 @@ or repeated prompt.
 - `passRunScope()` — states a pass run's scope in the prompt's `PASS RUN` section.
 - `scopedProgramContext()` — gives a run over changes the subsystems and Program modules they touch in full and names the rest by path.
 - `deepRunGuidance()` — gives a pass's run the one rule for where its checklist lives (the host's own plan, when it keeps one the person sees, otherwise a file in Git's own directory) and its working files' folder there, then the shared `DEEP RUN` guidance with the run's request filled into its `Deep run: ` line.
-- `runStartCommit()` — chooses the commit a pass's run starts from, which its record step names: the newest saved commit of `HEAD`'s history.
-- `passRecordStarts()` — finds where each pass's run since its last completed one starts: the commit its record holds, while `HEAD`'s history holds it, and the commits since.
+- `requestedPasses()` — recognises the passes a run request ran, as a prompt recognises its run, for `passes done --request`.
+- `passRecordStarts()` — finds where each pass's run since its last completed one starts: the commit its entry names, while `HEAD`'s history holds it, or the commit that carries its entry, and the commits since.
 - `projectPassSupport()` — reads which passes the Genesis that serves the project runs, saying why when it cannot.
 - `startInstructions()` — combines the common opening launcher with exactly one project-kind launcher.
 - `startProgramContext()` — reduces opening Program context to status, subsystem names, and a module count.

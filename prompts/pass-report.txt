@@ -18,9 +18,11 @@ their explicit OK, never detached without a way to follow and stop
 it. That question is the person's alone: picking the
 recommendation never answers it. Explain every failure; never call one
 pre-existing or environmental: a missing tool or an environment's refusal is
-a defect to fix, reported with what is missing. Record the pass done only
-after that run passed, or after the person explicitly accepted finishing
-without it, which the report states.
+a defect to fix, reported with what is missing. The report states whether that
+run passed or the person explicitly accepted finishing without it. You never
+record the pass: the run ends with its report, and the pass is finished only
+when the person, or the host on their behalf, declares it finished, which
+records it.
 
 A new test is seen to fail once before it proves anything. A test that locks
 in a protection which already held, the usual result of a security or data

@@ -92,8 +92,8 @@ For each listed pass, in order:
    request listed for it, for example `prompt --task security-pass "Security
    pass the whole app deeply."`, and follow that prompt in full as this pass's
    instructions, except its end: it runs focused checks, never the whole suite,
-   and leaves its whole-suite question and its `PASS RECORD` step to the end of
-   the Master pass. It works as the engineering approach's "Your own test
+   and leaves its whole-suite question to the end of the Master pass.
+   It works as the engineering approach's "Your own test
    loop" says: it fixes in groups, runs the narrow files that cover each group
    once, and leaves the full run to the Master pass's end.
 3. Where the host can run several agents, the pass gives its parts to them as
@@ -121,19 +121,14 @@ pass where the software has no screens, and write the reason in the ledger and
 the report. Never skip, shorten or lighten a pass because it is long, hard or
 slow: a slow check is a defect to fix first, as the engineering approach says.
 
-## Record and report
+## Report
 
 Once every listed pass is done or skipped, ask the person about one whole-suite
 run on the committed tree, as `PASS REPORT` says, and note the question and the
-answer in the ledger. Only after that run passed, or after the person
-explicitly accepted finishing without it, record: take each finished pass's
-own `PASS RECORD` step, in order, each as its own commit, then the prompt's
-`PASS RECORD` step: the Genesis `passes done master-pass <pass id...>` operation,
-with the `--from` commit the step names, naming the passes it ran and leaving out
-those it skipped, records the Master pass, with the commit it started from, in
-`genesis/passes-added.json`; commit that change as its last
-commit, so nothing is left uncommitted and its next run since the last one
-starts there.
+answer in the ledger. Neither the Master pass nor its passes record themselves:
+it ends with its report, and it is finished only when the person, or the host on
+their behalf, declares it finished, which records the Master pass and each pass
+it ran.
 
 End with one combined report. Open with the ending reached (finished, or the
 questions of the pass where it stopped), the passes run and skipped, and how the

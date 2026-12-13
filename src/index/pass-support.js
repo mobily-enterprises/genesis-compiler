@@ -12,13 +12,12 @@ async function readManifest(directory) {
 
 /**
  * Which of this Genesis's passes the Genesis that serves the project runs. A pass's prompt sends the agent to that
- * Genesis's workflow skill, and its PASS RECORD step to that Genesis's `passes done`. That is this Genesis for every
- * project, whatever genesis-compiler its package.json declares, so every pass runs; only Genesis's own source
- * repository serves its own, which decides from what it ships: it runs passes when its package declares this pass-run
- * contract (`genesisContracts.passRuns`) and this deep-run contract (`genesisContracts.deepRuns`), since every pass
- * reads every file of its scope, and it has a pass when its skills folder holds the pass's workflow skill. A source
- * that declares the pass-run contract alone predates passes that read every file, so it runs none rather than a
- * lighter one.
+ * Genesis's workflow skill. That is this Genesis for every project, whatever genesis-compiler its package.json
+ * declares, so every pass runs; only Genesis's own source repository serves its own, which decides from what it ships:
+ * it runs passes when its package declares this pass-run contract (`genesisContracts.passRuns`) and this deep-run
+ * contract (`genesisContracts.deepRuns`), since every pass reads every file of its scope, and it has a pass when its
+ * skills folder holds the pass's workflow skill. A source that declares the pass-run contract alone predates passes
+ * that read every file, so it runs none rather than a lighter one.
  * @param {string} projectRoot the project's repository root
  */
 export async function projectPassSupport(projectRoot) {
