@@ -35,6 +35,8 @@ test('engineering catalog exposes versioned profiles and one universal gate', as
   // richer guidance rather than squeezing it: the largest session guide measured stays well under its 36,000. 10,810
   // with the rule that every suite, browser tests included, runs under per-test and per-file time limits; 10,961 with
   // the rule that a test script names no test folder or file (10 Dec 2026), its detail in the sanity checks guide.
+  // 10,999 with the rule that a fix goes in the layer that implements the behavior (16 Dec 2026), merged into the
+  // ownership rule and paid for by tightening the history rules' wording, so the owner's 11,000 holds.
   assert.ok(baseline.length <= 11000,
     'every session guide carries the baseline under its 36,000-character cap beside the host; details belong in the sanity checks guide');
 });
@@ -121,6 +123,10 @@ test('engineering selection preserves project requirements and is idempotent', a
   // The agent's own test loop has its own section right after the complexity rules, led by its first rule: all of a
   // step's changes, then one run of the narrowest test; one batch of failing proofs; one prepared setup reused. A slow
   // or flaky check of its own is fixed first or reported, and no pass is lightened.
+  // 16 Dec 2026: twice an agent named the wrong layer for a fix (a host-side path for compaction a dependency's
+  // assistant core owns; a scoped read in a framework whose scoping is its data layer's, the framework's calls being
+  // pass-throughs), each about to copy a lower layer's logic higher up. The rule sits right after ownership boundaries.
+  assert.ok(inspection.guidance.includes("- Prefer direct control flow, existing ownership boundaries, and established project or technology seams. Fix behavior where it is implemented, traced by following the call, owned dependencies included; never wrap or copy a lower layer's behavior higher up.\n- Do not overengineer"));
   assert.match(inspection.guidance, /## Universal complexity gate\n\n- Every implementation must be easy to reason about/u);
   assert.match(inspection.guidance, /stop before writing it\.[^\n]*\n\n### Your own test loop\n\n- Make all of a step's changes, then run once, never after each small edit: even fast tests take ages rerun at every change\. While iterating, run only the narrowest test that covers the change, and its browser or wider checks once, when the step is done\. Run the whole suite or other broad checks only on the person's OK at the end, and as project policy says\./u);
   assert.match(inspection.guidance, /See each new test fail once, all in one run: break several behaviors or revert the fix once\. Reuse one started server, prepared database and fixtures across runs, preserving required coverage and isolation\.\n/u);
@@ -133,9 +139,9 @@ test('engineering selection preserves project requirements and is idempotent', a
   // symptom nor cause. Search history by the failure's own words first; a fix commit tells its story; a class that
   // comes back gets a guard. They sit right after the failing-test rule.
   const history = [
-    "- Search history before diagnosing a failure: its own distinctive words in commit messages (`git log -i --grep`) and a code string it names (`git log -S`), in the repository and each connected one. A fix found there gives the cause and where the class was fixed before.",
-    "- A fix commit tells its story: its subject says what changed, and its body states the symptom word for word (the exact error text someone will search for), the cause, and the class: what else could fail the same way, and what was checked or fixed.",
-    "- A class of failure that comes back gets a guard: a check that fails when it returns, naming the fix. History explains; the guard prevents.",
+    "- Before diagnosing, search commits for a failure's own words (`git log -i --grep`) and code it names (`git log -S`), here and in connected repositories: a fix found gives the cause and where its class was fixed.",
+    "- A fix commit's subject says what changed; its body gives the symptom word for word (the exact error text), the cause, and the class: what else could fail the same way, and what was checked or fixed.",
+    "- A failure class that returns gets a guard: a check that fails when it does, naming the fix; history explains, the guard prevents.",
   ].join('\n');
   assert.ok(inspection.guidance.includes(`A skipped test records its reason and the run that covers it.\n${history}\n`), history);
   assert.match(inspection.guidance, /Support offline field work/u);
